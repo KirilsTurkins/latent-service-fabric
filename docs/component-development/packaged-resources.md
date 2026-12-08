@@ -279,6 +279,8 @@ selection in the registered TypeScript workflow runs only these three compiler
 refusals under a separate 20-minute job, reusing authenticated historical public
 contracts/packager tools; it performs no native rebuild or node invocation.
 Its current compiler receipt and original compiled-source ancestry remain separate.
+
+On the activation runtime a project that explicitly declares a resource manifest can open those signed bytes through the [read-only Node file API](typescript-dependencies.md#read-a-packaged-file-from-node-code). The package manifest supplies the complete file namespace for this selection.
 [Actual three-case qualification](../testing/evidence/typescript-scratch-refusals-2026-10-20.json)
 passed at source99eaccd694 in run39350623578/job118393691728: all three outside
 packages were captured/reviewed, originals removed and the actual compiler

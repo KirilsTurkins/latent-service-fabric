@@ -13,10 +13,10 @@ PROVIDER = "crates/vendor/wasmtime"
 NAME = "wasmtime"
 VERSION = "48.0.11"
 COHORT = "wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44"
-RECORD_SHA256 = "c1c032d18601faf0abb83c8ddfc3d93e7edc7e834b5bfd9587313644da875889"
+RECORD_SHA256 = "c0e8c569754127c80fce2ba336601e89dd87aa6843abae5c96ea35a6487fcc36"
 # Explicit reviewed postimages; the remaining original files use the immutable
 # registry inventory. Changing a claimed record or patch cannot authorize bytes.
-POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': '60341af96b89aa2c3da262f717ae8cfd545ee3a5614d36e48055422e27d6bb21'},
+POSTIMAGES = {'Cargo.lock': {'bytes': 61220, 'sha256': '9ddc546dff94452c8e0da015cbb9bb869d6c9d117fe36bed811908c21352d774'},
  'Cargo.toml': {'bytes': 11155, 'sha256': '17ef27da05870827358763511b2fa0ff2efeb4933356fd1f8c0ac8b9c8fa17a3'},
  'latent-dynamic-memory.patch': {'bytes': 818021,
                                  'sha256': '61085e1992fbcdbf34ce7a4e1ca0ae5c148983ef2f38b218c410df94239eb00d'},

@@ -6,7 +6,7 @@ use super::RustComponentRoutingReceipt;
 mod current {
     use super::super::{
         MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES, RustComponentRoutingReceipt,
-        compare_combined_encoded_main, derive_worker_http_core, header, section,
+        compare_combined_encoded_main, header, require_combined_wit, section,
     };
     use crate::rust_original_delta;
     use sha2::{Digest, Sha256};
@@ -22,8 +22,20 @@ mod current {
         digest: [u8; 32],
     }
 
-    // Current Cargo builds remap both workspace and registry source paths.
+    // The dependency-updated SDK builds the 0.2.12 HTTP adapter with 12 more
+    // bytes in its core. Its WIT and application child routing stay the same.
     const OUTER: Shell = Shell {
+        offset: 339228,
+        kind: 4,
+        bytes: 361614,
+        digest: [
+            0xf0, 0x89, 0x8b, 0x0a, 0xaa, 0x44, 0x49, 0x4f, 0x9f, 0x36, 0xcc, 0x7f, 0xa5, 0xcb,
+            0x8c, 0x0f, 0xf1, 0x60, 0xc9, 0xa3, 0x19, 0xe9, 0x47, 0x16, 0x6d, 0xc1, 0xcd, 0x29,
+            0x0b, 0xb2, 0x25, 0x6d,
+        ],
+    };
+    // Preserve packages built with the previous remapped Cargo adapter.
+    const PREVIOUS_OUTER: Shell = Shell {
         offset: 339216,
         kind: 4,
         bytes: 361602,
@@ -53,6 +65,17 @@ mod current {
             0xad, 0xe3, 0xfb, 0x1e, 0x9b, 0x8c, 0x06, 0x65, 0x87, 0x04, 0x55, 0x76, 0x8c, 0x13,
             0xd6, 0x21, 0xfe, 0x47,
         ],
+    };
+
+    // The guard-progress std changes the original function import order in
+    // the encoded application. Keep its exact shim and routing graph.
+    const GUARD_APPLICATION: Shell = Shell {
+        digest: [
+            0x37, 0x77, 0xca, 0xc5, 0xf2, 0xb0, 0x09, 0x59, 0x73, 0x8c, 0x55, 0xf4, 0xff, 0x54,
+            0xa1, 0xe7, 0xa1, 0x0d, 0x9e, 0xbf, 0xf2, 0x2b, 0x75, 0xdb, 0x4b, 0x9e, 0xb0, 0x92,
+            0x3f, 0x57, 0x09, 0x7b,
+        ],
+        ..APPLICATION
     };
 
     fn child<'a>(component: &'a [u8], shell: &Shell) -> Result<&'a [u8], &'static str> {
@@ -89,13 +112,27 @@ mod current {
     /// The caller reserves verification work before entering this operation.
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
-        let application = child(component, &OUTER).or_else(|_| child(component, &LEGACY_OUTER))?;
-        let main = child(application, &APPLICATION)?;
+        let application = child(component, &OUTER)
+            .or_else(|_| child(component, &PREVIOUS_OUTER))
+            .or_else(|_| child(component, &LEGACY_OUTER))?;
+        let (main, guard_shell) = match child(application, &APPLICATION) {
+            Ok(main) => (main, false),
+            Err(_) => (child(application, &GUARD_APPLICATION)?, true),
+        };
         if main.len() > MAX_ORIGINAL_BYTES {
             return Err("rust-worker-http-main-bound");
         }
         let original = rust_original_delta::reconstruct(component, delta)?;
-        let (derived, proof) = derive_worker_http_core(&original)?;
+        require_combined_wit(&original)?;
+        let (derived, proof) = crate::rust_objects::derive_combined_preview_core(
+            &original,
+            super::super::PUBLIC,
+            super::super::POST,
+            crate::admission::returns_start_error(main),
+        )?;
+        if guard_shell && !proof.uses_guard_progress() {
+            return Err("rust-worker-http-guard-shell-source");
+        }
         if derived.len() > MAX_ORIGINAL_BYTES {
             return Err("rust-worker-http-derived-bound");
         }

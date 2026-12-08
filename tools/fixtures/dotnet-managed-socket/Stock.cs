@@ -4,6 +4,9 @@ using OrdinaryMail;
 int port = int.Parse(args[0]);
 string value = args[2] switch {
     "smtp" => Delivery.ConnectStream(port, args[1]),
+    "smtp-host" => Delivery.Connect(port, args[1]),
+    "host-message" => MessageDelivery.Send(port, args[1], hostAndPort: true),
+    "apm" => ApmExchange.Connect(port),
     "context" => ContextExchange.Run(port),
     "periodic-cancel" or "periodic-coalesce" => PeriodicExchange.Run(args[2], port),
     "wait-timeout" or "wait-cancel" => WaitExchange.Run(args[2], port),

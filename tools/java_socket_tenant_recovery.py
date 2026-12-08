@@ -21,12 +21,17 @@ def build_resource(directory, commands, native, wasi_sdk, cache):
     return artifact
 
 
-def scope_primary_bindings(settings, service):
-    require(service == 'examples/my-greeting', 'java-socket-original-primary-identity')
+def scope_primary_bindings(settings, service, *, expected_service='examples/my-greeting', entropy=False, activation=True):
+    require(service == expected_service, 'java-socket-original-primary-identity')
     selected = [row for row in settings['providers']['bindings']
                 if row['tenant'] == 'examples' and row['consumerService'] == 'my-greeting']
     from tools.java_checkpoint_gc_fixture import ACTIVATION
-    require(len(selected) == 3 and {row['contract'] for row in selected} == {*CLOCKS, ACTIVATION},
+    contracts = set(CLOCKS)
+    if activation:
+        contracts.add(ACTIVATION)
+    if entropy:
+        contracts.add('latent:random/random@0.1.0')
+    require(len(selected) == len(contracts) and {row['contract'] for row in selected} == contracts,
             'java-socket-exact-original-primary-bindings')
     for row in selected:
         row['consumerService'] = service

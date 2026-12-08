@@ -1,3 +1,10 @@
+    if matches!(name.as_str(), "child-mutex" | "child-write" | "child-read") {
+        application_dependency::worker_owned_probe(&name);
+        return Ok(format!("{name}: child-owned guard released"));
+    }
+    if name == "sequential-starts" {
+        return Ok(application_dependency::sequential_worker_starts());
+    }
     if name == "pools" {
         let first = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
         let second = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
@@ -9,6 +16,16 @@
         second.spawn_ok(async move { exchange.signal(observe); });
         let value = result_receive.recv().map_err(|e| e.to_string())?;
         return Ok(format!("outside-timed-workers:{value}"));
+    }
+    if matches!(name.as_str(), "try-lock" | "try-read" | "try-write") {
+        return Ok(application_dependency::contended_probe(&name));
+    }
+    if matches!(name.as_str(), "park-empty" | "park-held" | "park-fresh") {
+        let bytes = if name == "park-held" { 2 * 1024 * 1024 } else { 0 };
+        return Ok(application_dependency::parked_capacity(bytes));
+    }
+    if name == "guard-progress" {
+        return Ok(application_dependency::guard_progress());
     }
     if name == "scoped" {
         return Ok(application_dependency::scoped_workers());

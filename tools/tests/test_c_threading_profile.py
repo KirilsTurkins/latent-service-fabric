@@ -53,7 +53,8 @@ class CThreadingProfile(unittest.TestCase):
             self.assertTrue(threading.captured_barrier_port(project / 'vendor/lsf/sdk/c-guest/runtime'))
             selected = {name for name in files if name.startswith('vendor/lsf/sdk/c-guest/runtime/')}
             self.assertEqual(selected, {'vendor/lsf/sdk/c-guest/runtime/' + name for name in
-                                       ('thread-abi.h', 'thread-abi.json', 'threads.c', 'tls-keys.c', 'template-copy.c', 'synchronization.c', 'spinlocks.c', 'timed-symbols.rsp')})
+                                       ('thread-abi.h', 'thread-abi.json', 'threads.c', 'tls-keys.c', 'template-copy.c', 'synchronization.c', 'spinlocks.c', 'timed-symbols.rsp',
+                                        'atomics.c', 'atomics/stdatomic.h', 'atomics/profile-types.h')})
             # A previously captured SDK without the new optional response
             # remains a valid legacy input when its lock matches those bytes.
             from tools.rust_capsule_project import inventory

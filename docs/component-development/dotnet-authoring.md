@@ -102,8 +102,8 @@ The profile accepts IPv4 addresses through the ordinary `TcpClient.Connect(strin
 `TcpClient.Connect(IPAddress[], port)` and socket overloads. A numeric port still needs its
 destination grant. The socket adapter parses dotted IPv4 locally. A name such as
 `localhost` returns the WASI access-denied error without a DNS query. The .NET 10
-name-resolution API exposes that refusal as `SocketError`. TLS and UDP need additional
-runtime support. The build records the selected framework methods and the
+name-resolution API exposes that refusal as `SocketError`. Applications that need TLS can enable the trust-anchor profile described below.
+UDP remains outside this stream profile. The build records the selected framework methods and the
 public and private assembly inputs in `standard-socket-framework.json`.
 The signed qualification includes a split reply held until the original read
 waits for more data, a subsequent fresh connection and grant revocation.
@@ -149,9 +149,7 @@ A stock .NET and a signed NativeAOT workload each kept the same connection open
 while a `CancellationTokenSource` expired. The callback wrote the byte that
 released the peer's reply. Both the delayed constructor and rearming
 `CancelAfter` completed once. Disposing another armed source suppressed its
-callback. The direct MailKit host-and-port overload still requires CLR
-asynchronous socket readiness. The public stream overload works with this
-profile. [Signed socket and timer results](../testing/evidence/dotnet-managed-socket-cancellation-2026-12-06.json)
+callback. [Signed socket and timer results](../testing/evidence/dotnet-managed-socket-cancellation-2026-12-06.json)
 
 An `AsyncLocal<T>` value flows into each queued `Task.Run` and into a
 cancellation callback when it is registered. Code that calls
@@ -172,7 +170,7 @@ Pass `--guest-host-name client.capsule.test` with `--runtime-profile dotnet-stan
 
 For that build, `Dns.GetHostName()` and `IPGlobalProperties.GetIPGlobalProperties().HostName` return the configured name verbatim. Ordinary libraries can transmit it to peers. MailKit uses it in its default SMTP EHLO. The compiler embeds this public setting in the capsule. Connections and lookups still require their own grants. Reading another abstract network property raises the framework's platform-unsupported exception. Omitting the setting selects the original WASI assembly.
 
-The released MailKit 5.0.0 client completed SMTP EHLO, NOOP and QUIT over both an ordinary `TcpClient.GetStream()` and a `BufferedStream` wrapping it. Each permitted invocation opened one physical connection. Its direct host-and-port overload still requires timer-backed cancellation and asynchronous socket connect support. [Stock and signed SMTP results](../testing/evidence/dotnet-mailkit-networkstream-deadlines-2026-12-06.json)
+The released MailKit 5.0.0 client completed SMTP EHLO, NOOP and QUIT over both an ordinary `TcpClient.GetStream()` and a `BufferedStream` wrapping it. Each permitted invocation opened one physical connection. [Stock and signed SMTP results](../testing/evidence/dotnet-mailkit-networkstream-deadlines-2026-12-06.json)
 
 Use `NetworkStream.ReadTimeout` and `WriteTimeout` to set synchronous waits in milliseconds. Both accept a positive duration or `Timeout.Infinite`. The underlying socket exposes those durations through `Socket.ReceiveTimeout` and `SendTimeout`, with zero representing an unlimited socket wait. The activation and provider deadlines continue to apply. A signed read raised `IOException` with an inner `SocketException` carrying `SocketError.TimedOut`, then exchanged more bytes on the same connection. A separate write timed out while the peer held a partially received payload. [Observed deadlines and byte counts](../testing/evidence/dotnet-mailkit-networkstream-deadlines-2026-12-06.json)
 
@@ -184,6 +182,18 @@ bytes, including dot-stuffing. A rejected recipient produced
 before sending the final reply, MailKit raised `SmtpProtocolException`. The
 peer recorded one delivery. A fresh activation then delivered successfully.
 [MailKit delivery and peer observations](../testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json)
+
+With `dotnet-managed-tcp-v1`, MailKit can open the connection itself. Call
+`SmtpClient.Connect("127.0.0.1", port, SecureSocketOptions.None)` and then
+`Send(message)`. Its ordinary socket callback, readiness poll and byte-array
+reads and writes use the granted endpoint. The signed client delivered the
+message, reported SMTP 550 and 554 refusals and surfaced a lost final reply
+without resending. A denied port failed before the peer saw a connection.
+[Stock and signed host-and-port delivery](../testing/evidence/dotnet-mailkit-default-host-delivery-2026-12-07.json)
+
+To send the same message over TLS, create the socket project with `--tls-ca public-root.der` and supply the pinned Mbed TLS source at build time. MailKit 5 can open a direct connection using `SecureSocketOptions.SslOnConnect` or upgrade an existing stream with `SecureSocketOptions.StartTls`. The latter accepts the server name separately from the numeric transport address. Both modes validate the server name and chain before sending the message. The signed client completed each delivery and rejected a different server name before sending any encrypted SMTP command. [Stock and signed secure MailKit deliveries](../testing/evidence/dotnet-mailkit-tls-2026-12-08.json)
+
+The certificate passed to a `RemoteCertificateValidationCallback` exposes the peer's public DER, serial number, validity period and SHA-256 or SHA-384 fingerprint. The callback receives the authenticated leaf and a null `X509Chain`. Applications can use the leaf to apply an additional pin. [Signed certificate pin and TLS results](../testing/evidence/dotnet-sslstream-2026-12-08.json)
 
 ## 2. Build and package the project
 

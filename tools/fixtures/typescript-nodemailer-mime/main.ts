@@ -8,6 +8,10 @@ import { detectMimeType, encodeWord } from 'nodemailer/lib/mime-funcs';
 import path from 'node:path';
 import {posix} from 'path/posix';
 import DataStream from 'nodemailer/lib/smtp-connection/data-stream.js';
+import RelaxedBody from 'nodemailer/lib/dkim/relaxed-body.js';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import fs from 'node:fs';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -195,8 +199,160 @@ async function observerCapacity() {
   return {overflow, callbacks, listenersRestored};
 }
 
+async function dkimBody(layout: number) {
+  const stream = new RelaxedBody({debug: true});
+  let digest = '', canonical = '', transmitted = '';
+  stream.on('hash', (value: string, body: Buffer) => { digest = value; canonical = body.toString('utf8'); });
+  stream.on('data', (chunk: Buffer) => { transmitted += chunk.toString('utf8'); });
+  const closed = once(stream, 'close');
+  const chunks = ['Meeting  ', 'notes \t\r', '\nAgenda\t', 'items\r\n', '\r\n'];
+  if (layout === 0) for (const chunk of chunks) stream.write(Buffer.from(chunk));
+  if (layout === 1) stream.write(Buffer.from(chunks.join('')));
+  stream.end();
+  await closed;
+  return {digest, canonical, transmitted, bytes: stream.byteLength};
+}
+
+function digestAlgorithms() {
+  const input = new Uint8Array([99, 1, 2, 3, 98]).subarray(1, 4);
+  const names = ['sha224', 'sha256', 'sha384', 'sha512', 'sha512-256', 'sha3-256', 'blake2s256', 'ripemd160', 'sha1', 'md5'];
+  const branch = crypto.createHash('sha256').update('prefix');
+  const mac = crypto.createHmac('md5', 'published reference key').update(input);
+  const signature = mac.digest('hex');
+  return {digests: names.map(name => crypto.hash(name, input)), included: names.every(name => crypto.getHashes().includes(name)),
+    left: branch.copy().update('left').digest('hex'), right: branch.update('right').digest('hex'),
+    signature, repeatedMac: mac.digest('hex'),
+    hkdf: Buffer.from(crypto.hkdfSync('sha256', input, 'signed-fixture', 'info', 24)).toString('hex'),
+    pbkdf: crypto.pbkdf2Sync('public fixture', input, 8, 24, 'sha512').toString('hex')};
+}
+
+async function hashStream() {
+  const stream = crypto.createHash('sha256');
+  let digest = '';
+  stream.on('data', (chunk: Buffer) => { digest += chunk.toString('hex'); });
+  const closed = once(stream, 'close');
+  stream.write(Buffer.from('stream-'));
+  stream.end(Buffer.from('digest'));
+  await closed;
+  return {digest};
+}
+
+const firstMember = Buffer.from('1f8b08000000000002fff34d4d2dc9cc4b57c8cb2f492de6e5020002a046d90f000000', 'hex');
+const secondMember = Buffer.from('1f8b08000000000002ff734c4fcd4b4954c82c49cd2de6e50200839673b30e000000', 'hex');
+const wrapped = Buffer.from('789cf34d4d2dc9cc4b57c8cb2f492de6e502002d08052a', 'hex');
+const rawDeflate = Buffer.from('f34d4d2dc9cc4b57c8cb2f492de6e50200', 'hex');
+
+function compressionFormats() {
+  const part = new Uint8Array([0, 77, 97, 105, 108, 255]).subarray(1, 5);
+  const wrappedText = zlib.inflateSync(wrapped).toString();
+  return {gzip: zlib.gunzipSync(firstMember).toString(), wrapped: wrappedText,
+    raw: zlib.inflateRawSync(rawDeflate).toString(), auto: zlib.unzipSync(wrapped).toString(),
+    reopened: [zlib.gunzipSync(zlib.gzipSync(part)), zlib.inflateSync(zlib.deflateSync(part)),
+      zlib.inflateRawSync(zlib.deflateRawSync(part))].map(chunk => chunk.toString())};
+}
+
+async function compressedMail(layout: number) {
+  const decoder = zlib.createUnzip({chunkSize: 64, writableHighWaterMark: 1});
+  const canonical = new RelaxedBody({debug: true});
+  let text = '', hash = '';
+  canonical.on('data', (chunk: Buffer) => { text += chunk.toString(); });
+  canonical.on('hash', (value: string) => { hash = value; });
+  const result = runPipeline(decoder, canonical);
+  const both = Buffer.concat([firstMember, secondMember]);
+  if (layout === 0) { decoder.write(firstMember); decoder.end(secondMember); }
+  else if (layout === 1) decoder.end(both);
+  else {
+    for (const byte of both) {
+      if (!decoder.write(Buffer.from([byte]))) await once(decoder, 'drain');
+    }
+    decoder.end();
+  }
+  await result;
+  return {text, hash};
+}
+
+function compressionErrors() {
+  const badCrc = Buffer.from(firstMember), badAdler = Buffer.from(wrapped);
+  badCrc[badCrc.length - 8] ^= 1;
+  badAdler[badAdler.length - 1] ^= 1;
+  function code(operation: () => unknown) {
+    try { operation(); return 'accepted'; }
+    catch (error) { return (error as {code: string}).code; }
+  }
+  return {crc: code(() => zlib.gunzipSync(badCrc)), adler: code(() => zlib.inflateSync(badAdler)),
+    truncated: code(() => zlib.gunzipSync(firstMember.subarray(0, firstMember.length - 2))),
+    limited: code(() => zlib.unzipSync(firstMember, {maxOutputLength: 4}))};
+}
+
+const attachmentPath = 'attachments/meeting.bin';
+
+async function fileAttachment(layout: number) {
+  const stream = fs.createReadStream(attachmentPath, layout ? {start: 1, end: 6, highWaterMark: 2} : {highWaterMark: 1});
+  const encoder = new Base64();
+  let encoded = '', opens = 0, ready = 0;
+  stream.once('open', () => ++opens);
+  stream.once('ready', () => ++ready);
+  encoder.on('data', (value: Buffer) => { encoded += value.toString(); });
+  const closed = once(stream, 'close'), ended = once(encoder, 'end');
+  stream.pipe(encoder);
+  await Promise.all([closed, ended]);
+  return {encoded, bytes: stream.bytesRead, opens, ready, closed: stream.fd === null};
+}
+
+function fileDescriptor() {
+  const fd = fs.openSync(attachmentPath, 'r');
+  const buf = Buffer.alloc(4);
+  const first = fs.readSync(fd, buf, 0, 2, null);
+  fs.readSync(fd, buf, 0, 4, 2);
+  const at = buf.toString('hex'), next = fs.readFileSync(fd).toString('hex');
+  fs.closeSync(fd);
+  let closed = '';
+  try { fs.readSync(fd, buf, 0, 1, null); } catch (error) { closed = (error as {code: string}).code; }
+  const value = fs.readFileSync(attachmentPath);
+  value[0] = 99;
+  return {first, at, next, reopened: fs.readFileSync(attachmentPath, 'hex'), closed, available: fs.existsSync(attachmentPath)};
+}
+
+async function missingAttachment() {
+  const path = 'attachments/missing.bin';
+  let sync = '';
+  try { fs.readFileSync(path); } catch (error) { sync = (error as {code: string}).code; }
+  const stream = fs.createReadStream(path);
+  const [err] = await once(stream, 'error');
+  const callback = await new Promise(resolve => fs.readFile(path, error => resolve((error as Error & {code: string}).code)));
+  return {sync, stream: err.code, callback};
+}
+
+function descriptorLimit() {
+  const fds: number[] = [];
+  let failure = '';
+  try { while (fds.length < 33) fds.push(fs.openSync(attachmentPath)); }
+  catch (error) { failure = (error as {code: string}).code; }
+  finally { for (const fd of fds) fs.closeSync(fd); }
+  const fresh = fs.openSync(attachmentPath);
+  fs.closeSync(fresh);
+  return {opened: fds.length, failure, reusable: true};
+}
+
+function entropyAvailability() {
+  const empty = crypto.randomBytes(0).length;
+  try { return {empty, status: crypto.randomBytes(8).length === 8 ? 'available' : 'invalid-length'}; }
+  catch (error) { return {empty, status: (error as {code: string}).code}; }
+}
+
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 23) return JSON.stringify(await fileAttachment(layout));
+    if (mode === 24) return JSON.stringify(fileDescriptor());
+    if (mode === 25) return JSON.stringify(await missingAttachment());
+    if (mode === 26) return JSON.stringify(descriptorLimit());
+    if (mode === 20) return JSON.stringify(compressionFormats());
+    if (mode === 21) return JSON.stringify(await compressedMail(layout));
+    if (mode === 22) return JSON.stringify(compressionErrors());
+    if (mode === 16) return JSON.stringify(await dkimBody(layout));
+    if (mode === 17) return JSON.stringify(digestAlgorithms());
+    if (mode === 18) return JSON.stringify(await hashStream());
+    if (mode === 19) return JSON.stringify(entropyAvailability());
     if (mode === 11) return JSON.stringify(await promisedMail(layout));
     if (mode === 12) return JSON.stringify(await promisedAbort(layout));
     if (mode === 13) return JSON.stringify(await promisedOpenDestination());

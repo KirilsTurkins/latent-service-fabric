@@ -1,0 +1,156 @@
+"""Admit signed guest TLS clients and run direct, STARTTLS and hostname-verification exchanges."""
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+import socket
+import socketserver
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+
+from tools import qualify_java_standard_socket as sockets, resource_tenant_node as tenants
+from tools.build_process_signals import owned_cancellation
+from tools.java_checkpoint_gc_fixture import ACTIVATION, CLOCKS
+from tools.installed_smtp_rotation import original_stream_operations
+from tools.java_http_release_preparation import prepare
+from tools.java_resource_runtime_node import OPERATIONS, _grant
+from tools.phase2_operator_process import read_json, require, stopped_record, write_json
+from tools.phase2_operator_scenario import connect, stop
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, delete_all, deploy
+from tools.rust_capsule_project import fresh
+
+HOST = 'mail.capsule.test'
+RANDOM = 'latent:random/random@0.1.0'
+CASES = (('direct', HOST, 'TLSv1.3:pong'), ('starttls', HOST, 'TLSv1.2:pong'),
+         ('starttls', 'other.capsule.test', 'TLS peer rejected'))
+
+
+@contextmanager
+def peer(pki):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(pki / 'server.pem', pki / 'server.key')
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.request.settimeout(8)
+            try:
+                if self.request.recv(1, socket.MSG_PEEK) != b'\x16':
+                    plain = self.request.makefile('rb', buffering=0)
+                    with plain:
+                        if plain.readline(32) != b'STARTTLS\n': return
+                    self.request.sendall(b'OK\n')
+                with context.wrap_socket(self.request, server_side=True) as channel:
+                    with channel.makefile('rb') as incoming:
+                        if incoming.readline(32) == b'ping\n':
+                            channel.sendall(b'pong\n')
+                            self.server.exchanges.append(channel.version())
+                    channel.unwrap().close()
+            except (ssl.SSLError, ConnectionError):
+                pass  # The wrong-name control terminates before application data.
+
+    with socketserver.ThreadingTCPServer(('127.0.0.1', 0), Handler) as server:
+        server.daemon_threads = True
+        server.exchanges = []
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield server.server_address[1], server.exchanges
+        finally:
+            server.shutdown()
+            worker.join(5)
+
+
+def _signed_installation(work, preparation, output, cancel, cli, binary, signed, package, manifest, capsule,
+                         component, service, port, language, hostname, connect_host, indexed_cases, invoke):
+    with ExitStack() as owners:
+        directory = work / 'node'
+        config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
+                                            service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST, language=language)
+        client = AuditPageRecordingClient(cli, work, cancel, time.monotonic() + 400,
+            evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
+        node = connect(client, binary, directory, config, 'examples', 0)
+        owners.callback(node.close)
+        release = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
+                              '--operation-id', 'guest-tls-publish', '--expected-generation', '0')
+        require(release['data']['release']['digest'] == component, 'guest-tls-signed-package')
+        publication = release['data']['operation']['publication']['id']
+        prepare(client, publication, 'examples', component, preparation)
+        target = deploy(client, manifest, publication)
+        for clock in CLOCKS:
+            name, profile, kind, operations = tenants.PROFILES[clock]
+            target = _grant(client, node, manifest, publication, target, 'examples', capability=clock,
+                            name=name, profile=profile, kind=kind, operations=operations, service='runtime-host')
+        # NativeAOT seeds the CLR through bytes and fills its cryptographic buffers through u64-value.
+        random_operations = ('bytes', 'u64-value') if language == 'dotnet' else ('bytes',)
+        target = _grant(client, node, manifest, publication, target, 'examples', capability=RANDOM, name='random',
+                        profile='system-random-v1', kind='random', operations=random_operations, service='runtime-host')
+        if any(row['contract'] == ACTIVATION for row in capsule['imports']):
+            target = _grant(client, node, manifest, publication, target, 'examples', capability=ACTIVATION,
+                            name='activation', profile='activation-owned-v1', kind='clock', operations=OPERATIONS,
+                            service='activation-host')
+        host = connect_host
+        grant_args = sockets.operator_arguments(client, work, node, {**endpoint, 'host': host}, publication,
+                                                service, hostname=hostname)
+        grant = sockets.operator('grant', grant_args)
+        target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
+        journal_records = read_json(config)['audit']['records']
+        rows = []
+        for i, (mode, name, expected) in indexed_cases:
+            start = time.time_ns() // 1_000_000
+            row, passed = invoke(client, target, i, mode, host, name, port, expected)
+            write_json(output / ('case-' + str(i) + '.json'), row)
+            if not passed:
+                journal = original_stream_operations(TenantJournalReader(client, work / 'journal', journal_records),
+                    row['activation'], start, time.time_ns() // 1_000_000 + 1,
+                    operations=sockets.stream.NAMED_OPERATIONS, page_size=128, record_limit=journal_records)
+                write_json(output / ('case-' + str(i) + '-journal.json'), journal)
+            require(passed, 'guest-tls-' + mode + '-' + str(i))
+            # Each independent exchange starts with the previous activation and
+            # its durable stream outcomes retired, including a failed handshake.
+            if language == 'typescript':
+                sockets.audit_cleanup_ready(client)
+            tenants.provider_idle(client, target)
+            rows.append(expected)
+        delete_all(client, [target['name']])
+        stop(client, node)
+        require(stopped_record(node)['record']['clean'], 'guest-tls-node-shutdown')
+        return rows
+
+
+def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST,
+            cases=CASES, peer_factory=peer):
+    output = fresh(output)
+    component = sockets.identity(artifact / 'component.wasm')
+    cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
+    with tempfile.TemporaryDirectory(prefix='lsf-signed-tls-') as name, owned_cancellation() as cancel, ExitStack() as owners:
+        work = Path(name)
+        port, exchanges = owners.enter_context(peer_factory(pki))
+        stock = reference(work, port)
+        signed = work / 'signed'
+        subprocess.run([signer, 'demo-sign-neutral-resources', signed, artifact], check=True,
+                       capture_output=True, timeout=90)
+        name = read_json(artifact / 'deployment.json')['metadata']['name']
+        package = signed / name
+        deployment = read_json(package / 'deployment.json')
+        require(deployment['metadata'].get('tenant') is None and deployment['spec']['service'] == name
+                and deployment['spec']['grants'] == [], 'guest-tls-neutral-deployment')
+        deployment['metadata'].update(tenant='examples', name='resource-examples')
+        manifest = work / 'deployment.json'
+        write_json(manifest, deployment)
+        service = deployment['spec']['service']
+        cases = tuple(enumerate(cases))
+        # JS polls the authorized clock during a TLS handshake. Each independent
+        # certificate case gets a full, bounded journal on its own clean node.
+        groups = [(case,) for case in cases] if language == 'typescript' else [cases]
+        rows = []
+        capsule = read_json(artifact / 'capsule.json')
+        for index, group in enumerate(groups):
+            installation = fresh(work / ('installation-' + str(index)))
+            preparation = fresh(output / ('installation-' + str(index))) if len(groups) > 1 else output
+            rows.extend(_signed_installation(installation, preparation, output, cancel, cli, binary, signed, package,
+                manifest, capsule, component, service, port, language, hostname, connect_host, group, invoke))
+        require(exchanges == ['TLSv1.3', 'TLSv1.2'] * 2, 'guest-tls-authenticated-application-records')
+    result = {'component': component, reference_name: stock, 'signedComponent': rows}
+    write_json(output / 'result.json', result)
+    return result

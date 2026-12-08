@@ -7,6 +7,18 @@
     },
     "name": "Signed Rust worker HTTP through the ordinary SDK",
     "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "crates/latent-component-threading/src/rust_component/worker_http.rs",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "sdk/rust-standard-runtime/**",
+          "tools/rust_wasi_http_inputs.py",
+          "tools/qualify_rust_worker_http.py"
+        ]
+      },
       "push": {
         "branches": [
           "sdk/689-ordinary-two-pool-http-20261203"

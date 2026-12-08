@@ -255,6 +255,24 @@ class Compiler:
             'signedQualification': False}
         return guard_object, observed
 
+    def compile_private_atomics(self, destination: Path):
+        source = self.sdk / 'runtime/atomics.c'
+        target = destination / 'c11-atomics.o'
+        # This translation unit uses Clang atomic operations on
+        # private Store memory. Scheduling and TLS stay in the regular PAL.
+        flags = ['cc', '-std=c11', '-target', 'wasm32-wasi', '-O2', '-Wall', '-Wextra', '-Werror',
+                 '-mno-atomics', '-fno-lto']
+        observed = []
+        if self.isolation is not None:
+            depfile = destination / 'c11-atomics.d'
+            self.run('zig', *flags, '-M', '-MT', 'lsf-inputs', '-MF', str(depfile), str(source))
+            observed = self.isolation.observe_inputs(depfile)
+        self.run('zig', *flags, '-c', str(source), '-o', str(target))
+        self.run('wasm-tools', 'validate', '--features=-threads,-memory64', str(target))
+        if self.isolation is not None:
+            self.isolation.receipt['c11PrivateIntAtomics'] = file_identity(target, target.name)
+        return target, observed
+
     def check_unchanged(self) -> None:
         self.closed_filesystem.check_unchanged()
         if getattr(self, 'closed_header_boundary', None) is not None:
@@ -427,6 +445,7 @@ class Compiler:
         public = None
         time_response = None
         header_object, header_observed = None, []
+        atomic_object, atomic_observed = None, []
         if use_closed_headers:
             header_object, header_observed = self.stage_closed_headers(destination)
         if threaded:
@@ -456,7 +475,14 @@ class Compiler:
             if threading.captured_barrier_port(runtime):
                 self.select_threading_barrier_inputs()
                 defines = threading.barrier_defines(defines)
-            if 'spinlock' in threading.captured_optional_ports(runtime):
+            ports = threading.captured_optional_ports(runtime)
+            if 'intAtomics' in ports:
+                if any(value.split('=', 1)[0] == 'LSF_C11_INT_ATOMICS' for value in defines):
+                    raise ValueError('c-threading-compiler-owned-atomic-profile')
+                atomic_object, atomic_observed = self.compile_private_atomics(destination)
+                include_directories = (runtime / 'atomics', *include_directories)
+                defines = (*defines, 'LSF_C11_INT_ATOMICS=1')
+            if 'spinlock' in ports:
                 defines = threading.spin_defines(defines)
         numeric_resolver = (runtime_profile in standard_facilities.STREAM_PROFILES and
                             self.sdk / 'src' / standard_facilities.RESOLVER_SOURCE in sources)
@@ -469,6 +495,8 @@ class Compiler:
                    "-Wl,--no-entry", "-Wl,--export-memory", "-Wl,-z,stack-size=65536",
                    f"-Wl,--max-memory={memory_bytes}", "-I", str(generated),
                    "-I", str(self.sdk / "include"), *map(str, sources)]
+        if atomic_object is not None:
+            command.insert(command.index(str(sources[0])), str(atomic_object))
         if use_closed_headers:
             command[command.index('-I'):command.index('-I')] = ['-I', str(self.closed_header_stage.directory)]
             command.insert(command.index(str(sources[0])), str(header_object))
@@ -529,7 +557,7 @@ class Compiler:
             selected_sources = [*sources, generated / "probe.c"]
             if trap:
                 selected_sources.append(self.sdk / "src/trap.c")
-            observed = list(header_observed)
+            observed = [*header_observed, *atomic_observed]
             for index, source in enumerate(selected_sources):
                 depfile = destination / f"inputs-{index:04}.d"
                 self.run("zig", *preprocessor, "-M", "-MT", "lsf-inputs", "-MF", str(depfile), str(source))
@@ -542,7 +570,8 @@ class Compiler:
             # imposing the SDK/application's warning-as-error policy on it.
             # Fresh objects use the same target, optimization, headers and thread ABI;
             # this does not admit opaque archives or caller-provided flags.
-            link_inputs = [*([header_object] if header_object else []), *sources, *static_libraries, generated / 'probe.c', generated / 'probe_component_type.o']
+            link_inputs = [*(p for p in (header_object, atomic_object) if p is not None),
+                           *sources, *static_libraries, generated / 'probe.c', generated / 'probe_component_type.o']
             if trap:
                 link_inputs.append(self.sdk / 'src/trap.c')
             options = self.translation_options(command, link_inputs)

@@ -161,6 +161,8 @@ on:
       - '.github/workflows/c-timed-runtime.yml'
       - 'sdk/c-guest/runtime/synchronization.c'
       - 'sdk/c-guest/runtime/threads.c'
+      - 'sdk/c-guest/runtime/atomics.c'
+      - 'sdk/c-guest/runtime/atomics/**'
       - 'sdk/c-guest/runtime/thread-abi.json'
       - 'tools/c_guest/compiler.py'
       - 'tools/c_guest/standard_facilities.py'

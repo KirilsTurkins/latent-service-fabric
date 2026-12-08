@@ -71,6 +71,7 @@ class DotnetDependencyAuthoring(unittest.TestCase):
         self.assertEqual(environment['MSBUILDDISABLENODEREUSE'], '1')
         self.assertTrue(Path(environment['NUGET_PACKAGES']).is_relative_to(cwd))
         if command[1:] == ['--version']:
+            self.assertEqual((Path(cwd) / 'global.json').read_bytes(), self.original['global.json'])
             return SimpleNamespace(stdout=b'10.0.100\n')
         if command[1] == 'restore':
             self.assertIn('--disable-parallel', command)

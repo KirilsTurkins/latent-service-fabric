@@ -1,11 +1,28 @@
-/* Callable from the ordinary greeting and the stock executable. */
+/* Shared by the captured dependency and the stock executable. */
 #include "mailbox.h"
 #include "session.h"
+#include <stddef.h>
+
+struct session_case { const char *name; unsigned seed; };
+static const struct session_case cases[] = {
+    {"scheduling-solo", 11}, {"scheduling-pthread", 7}, {"scheduling-c11", 13},
+    {"poll-pthread", 17}, {"poll-c11", 19}, {"poll-read-lock", 23}, {"poll-write-lock", 29},
+    {"poll-semaphore", 31}, {"poll-spin", 37}, {"block-spin", 41},
+    {"atomic-solo", 43}, {"atomic-publish", 47}, {"atomic-cas", 53},
+    {"atomic-integer-widths", 59}, {"atomic-flag-handoff", 61},
+    {"atomic-wide-cas", 67}, {"atomic-bit-handoff", 71}
+};
+
+const char *session_name(int api)
+{
+    return api >= 0 && (unsigned)api < sizeof(cases) / sizeof(cases[0]) ? cases[api].name : NULL;
+}
 
 int run_session(int api)
 {
-    const unsigned seeds[] = {11, 7, 13, 17, 19, 23, 29, 31, 37, 41};
-    if (api < 0 || (unsigned)api >= sizeof(seeds) / sizeof(seeds[0])) return -2;
-    if (api >= 3) return polling_handoff(api - 3, seeds[api]);
-    return mailbox_exchange(api, seeds[api]);
+    if (!session_name(api)) return -2;
+    if (api >= 13) return integer_handoff(api - 13, cases[api].seed);
+    if (api >= 10) return atomic_handoff(api - 10, cases[api].seed);
+    if (api >= 3) return polling_handoff(api - 3, cases[api].seed);
+    return mailbox_exchange(api, cases[api].seed);
 }

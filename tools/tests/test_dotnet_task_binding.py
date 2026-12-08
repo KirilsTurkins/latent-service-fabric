@@ -34,6 +34,11 @@ class TaskRuntimeFinalBindingTests(unittest.TestCase):
         current = current_port()
         before = copy.deepcopy(current)
         require_current_task_wait_binding(current, require_monitor=True)
+        from tools.dotnet_guest.managed_work import LAZY_TABLE_REWRITE_RECEIPT
+        lazy = dict(current, managedAcceptedWork=copy.deepcopy(LAZY_TABLE_REWRITE_RECEIPT), generatedHelperCount=119)
+        require_current_task_wait_binding(lazy, require_monitor=True)
+        with self.assertRaises((ValueError, WorkflowError)):
+            require_current_task_wait_binding({**lazy, 'generatedHelperCount': 118}, require_monitor=True)
         previous = copy.deepcopy(current)
         previous.update(aggregateTaskWait=copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
                         generatedHelperCount=116, unchangedOriginalMethods=44702)

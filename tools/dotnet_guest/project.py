@@ -6,6 +6,8 @@ import re
 import tomllib
 from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, decode_json, digest,
     fresh, inventory, read_file, snapshot, template_source)
+from tools import guest_tls_library
+from tools.dotnet_guest import tls
 from tools.dotnet_guest.runtime import ACTIVATION, EXAMPLES, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILES, STREAM, WALL
 
 CLOCK = "latent:clock/monotonic@0.1.0"
@@ -57,7 +59,7 @@ def sdk_inputs(root: Path) -> dict[str, bytes]:
     for path in ("Cargo.toml", "Cargo.lock", "tools/toolchain.toml", "LICENSE", "NOTICE",
                  "tools/toolchain-smoke/Cargo.toml", *EXAMPLES, "tools/dotnet_guest_bindings.py",
                  "tools/dotnet_guest/async_exports.py",
-                 "tools/dotnet_guest/closed_io.py",
+                 "tools/dotnet_guest/closed_io.py", *guest_tls_library.RECIPE,
                  "sdk/dotnet-guest/component-composer.json",
                  "sdk/dotnet-guest/global.json", "sdk/dotnet-guest/nuget.config",
                  "sdk/dotnet-guest/probes/smoke/Smoke.csproj", "sdk/dotnet-guest/probes/smoke/packages.lock.json"):
@@ -80,7 +82,9 @@ def authoring_inputs(root: Path) -> dict[str, bytes]:
 
 
 def create(directory: Path, template: str, name: str | None = None, *, event_profile: str | None = None,
-           runtime_profile: str | None = None, guest_host_name: str | None = None) -> Path:
+           runtime_profile: str | None = None, guest_host_name: str | None = None, tls_ca: Path | None = None) -> Path:
+    if tls_ca is not None and runtime_profile not in SOCKET_PROFILES:
+        raise ValueError('guest TLS requires a standard socket profile')
     if guest_host_name is not None:
         public_host_name(guest_host_name)
         if runtime_profile not in SOCKET_PROFILES:
@@ -119,6 +123,13 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if tls_ca is not None:
+        project['guestTls'] = tls.PROFILE
+        files[tls.CA_PATH] = guest_tls_library.certificate(read_file(tls_ca, guest_tls_library.MAX_CA_BYTES))
+        if WALL.encode() not in files['wit/world.wit']:
+            files['wit/world.wit'] = files['wit/world.wit'].replace(b'world service {',
+                b'world service {\n    import ' + WALL.encode() + b';', 1)
+        limits['cpuFuel'] = 4_000_000_000
     if guest_host_name is not None:
         project['guestHostName'] = guest_host_name
     lock = {"formatVersion": 1, "language": "dotnet", "sdk": json.loads(inventory(vendor)),
@@ -144,6 +155,11 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
             f"\nThe `{runtime_profile}` profile runs synchronous IPv4 stream operations on the activation. "
             "Set an outbound request budget in capsule-project.json and grant the publication "
             "its exact TCP endpoint, monotonic clock and noncryptographic runtime entropy.\n"
+        ).encode()
+    if tls_ca is not None:
+        files["README.md"] += (
+            "\nUse SslStream with the public CA in tls/ca.der. Grant both clocks and random bytes and u64-value "
+            "alongside the TCP endpoint. Supply the pinned Mbed TLS source with --guest-tls-source when building.\n"
         ).encode()
     if runtime_profile == MANAGED_SOCKET_PROFILE:
         files["README.md"] += (
@@ -175,9 +191,13 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if not {"capsule-project.json", "sdk-lock.json", "src/Main.cs", "wit/world.wit"} <= files.keys():
         raise ValueError("incomplete C# capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
-    if (not isinstance(project, dict) or set(project) - {"guestHostName"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
+    if (not isinstance(project, dict) or set(project) - {"guestHostName", "guestTls"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
+    if "guestTls" in project:
+        if project["guestTls"] != tls.PROFILE:
+            raise ValueError("unsupported C# guest TLS profile")
+        guest_tls_library.certificate(files.get(tls.CA_PATH, b""))
     if "guestHostName" in project:
         public_host_name(project["guestHostName"])
     if not isinstance(project["name"], str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", project["name"]) or len(project["name"]) > 64:

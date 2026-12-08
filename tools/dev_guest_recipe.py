@@ -121,23 +121,24 @@ def compile_managed(payload: Path, project: Path, output: Path, check, language:
     staged = unpack(sdk, cache / "managed", check)
     os.environ["PATH"] = str(sdk / "bin") + os.pathsep + os.defpath
     repository = "https://github.com/KirilsTurkins/latent-service-fabric"
-    if language == "java":
-        from tools.java_capsule_build import build
+    managed_options = {}
+    if language in {"java", "dotnet"}:
         from tools.guest_tls_library import BUNDLE_PATH
-        java_options = {}
         if executable_approval is not None:
-            java_options['executable_approval'] = executable_approval
+            managed_options["executable_approval"] = executable_approval
         tls_archive = sdk / BUNDLE_PATH
         if tls_archive.is_file():
             from tools.guest_dependency_inputs import application_root
             from tools.rust_capsule_project import read_file
-            application = application_root(project, 'java')
-            if 'guestTls' in json.loads(read_file(application / 'capsule-project.json')):
-                java_options['guest_tls_source'] = tls_archive
+            application = application_root(project, language)
+            if "guestTls" in json.loads(read_file(application / "capsule-project.json")):
+                managed_options["guest_tls_source"] = tls_archive
+    if language == "java":
+        from tools.java_capsule_build import build
         os.environ.update(JAVA_HOME=str(staged / "jdk"), PATH=str(staged / "jdk/bin") + os.pathsep + os.environ["PATH"])
         build(project, output, sdk / "bin/capsule-contracts", None, repository, staged / "wasi-sdk",
               gradle=str(staged / "gradle/bin/gradle"), offline_cache=staged / "gradle-cache",
-              **java_options)
+              **managed_options)
     elif language == "dotnet":
         from tools.dotnet_guest.build import build
         os.environ["PATH"] = str(staged / "dotnet") + os.pathsep + os.environ["PATH"]
@@ -145,7 +146,7 @@ def compile_managed(payload: Path, project: Path, output: Path, check, language:
         # Only this private copy is relocated; the captured bundle is immutable.
         (staged / "tools/wasi-sdk.json").write_bytes(encode({"path": str(staged / "wasi-sdk")}))
         build(project, output, sdk / "bin/capsule-contracts", None, repository,
-              tools=staged / "tools", offline=True, executable_approval=executable_approval)
+              tools=staged / "tools", offline=True, **managed_options)
     elif language == "go":
         from tools import application_dependencies, guest_dependency_inputs
         from tools.go_capsule_build import build
@@ -162,8 +163,15 @@ def compile_managed(payload: Path, project: Path, output: Path, check, language:
         from tools.typescript_guest.build import build
         from tools.typescript_guest.runtime_bundle import compiler_options
         os.environ["PATH"] = str(staged / "node/bin") + os.pathsep + os.environ["PATH"]
-        build(project, output, sdk / "bin/capsule-contracts", None, repository, tools=staged / "tools",
-              **compiler_options(staged,project))
+        from tools.guest_dependency_inputs import application_root
+        from tools.rust_capsule_project import read_json
+        application = application_root(project, 'typescript')
+        options = compiler_options(staged, application)
+        if 'guestTls' in read_json(application / 'capsule-project.json'):
+            archive = sdk / 'typescript-guest-tls'
+            require(archive.is_dir(), 'installed-typescript-tls-compiler-required')
+            options['guest_tls_tools'] = unpack(archive, cache / 'typescript-guest-tls', check) / 'typescript-tls'
+        build(project, output, sdk / "bin/capsule-contracts", None, repository, tools=staged / "tools", **options)
     check()
 
 

@@ -62,13 +62,24 @@ class StandardThreadSource(unittest.TestCase):
                           + profile.SELECTOR + ')) => {').encode()
                 self.assertEqual(after.count(branch), 1)
                 self.assertEqual(after.replace(branch, needle, 1), before)
+            elif name in profile.GUARDS:
+                self.assertEqual(after.count(profile.GUARD_CHECKPOINT), len(profile.GUARDS[name]))
+                self.assertTrue(after.endswith(profile.PROBE_ERROR))
+                original_locations = after.removesuffix(profile.PROBE_ERROR).replace(profile.GUARD_CHECKPOINT, b'')
+                self.assertEqual(original_locations.count(b'Err(lsf_contended_probe())'), len(profile.BUSY_PROBES[name]))
+                self.assertEqual(original_locations.replace(b'Err(lsf_contended_probe())', b'Err(TryLockError::WouldBlock)'), before)
             elif name != profile.LIFECYCLE:
                 selected = ('cfg_select! {\n    ' + profile.SELECTOR + ' => {\n        '
                             + profile.BRANCHES[name] + '\n    }\n').encode()
                 self.assertEqual(after.count(selected), 1)
                 self.assertEqual(after.replace(selected, b'cfg_select! {\n'), before)
         for name, source in profile.SOURCES.items():
-            self.assertEqual(changes[name], runtime[source])
+            if name in profile.GUARD_SOURCES:
+                addition, anchor = profile.GUARD_SOURCES[name]
+                self.assertEqual(changes[name].count(runtime[addition]), 1)
+                self.assertEqual(changes[name].replace(runtime[addition] + b'\n' + anchor, anchor), runtime[source])
+            else:
+                self.assertEqual(changes[name], runtime[source])
 
     def test_changed_upstream_selector_or_packet_is_refused_before_derivation(self):
         for name in profile.ORIGINALS:
@@ -87,6 +98,14 @@ class StandardThreadSource(unittest.TestCase):
             else: tls += b'\n'
             with self.subTest(kind=kind), self.assertRaises(DevError):
                 profile.overlay(original, altered, tls_reference=tls)
+
+    def test_timer_profile_preserves_its_reviewed_runtime_and_guard_bodies(self):
+        original, inputs = self.originals(), self.runtime()
+        timer = profile.complete_overlay(original, inputs, guard_progress=False)
+        for path in profile.GUARDS:
+            self.assertEqual(timer[path], original[path])
+        for path in profile.GUARD_SOURCES:
+            self.assertEqual(timer[path], inputs[profile.SOURCES[path]])
 
     def test_source_build_keeps_legacy_recipe_and_closes_first_thread_profile_combinations(self):
         import builtins

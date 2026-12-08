@@ -217,7 +217,8 @@ public final class RuntimePlugin implements TeaVMPlugin {
             || suffix.startsWith("AbstractExecutorService$") || suffix.startsWith("Executors$")
             || suffix.startsWith("TimeUnit$") || suffix.equals("CompletableFuture$Action")
             || suffix.equals("CompletableFuture$Aggregate") || suffix.equals("CompletableFuture$DefaultExecutor")
-            || suffix.equals("CompletableFuture$DeadlineCompletion");
+            || suffix.equals("CompletableFuture$DeadlineCompletion") || suffix.equals("CompletableFuture$DelayedExecutor")
+            || suffix.equals("CompletableFuture$TaskSubmitter");
     }
 
     private static String concurrentReference(String name) {

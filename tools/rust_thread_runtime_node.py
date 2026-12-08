@@ -150,7 +150,9 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
 
 
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
-               scoped_result: str | None = None, runtime_limits=None, programme=CASES):
+               scoped_result: str | None = None, guard_progress: str | None = None,
+               contended_probes: dict | None = None, parked_capacity: dict | None = None,
+               runtime_limits=None, programme=CASES):
     """Exercise an assembled SDK package under the same signed retirement controls."""
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
@@ -173,6 +175,16 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
             'rust-thread-normal-authoring-materials')
     cases = tuple((argument, activation, code, pool_result if argument == 'pools' and code == 0 else result)
                   for argument, activation, code, result in programme)
+    if guard_progress is not None:
+        cases += (('guard-progress', 'guard-release-sibling-progress', 0, guard_progress),)
+    if contended_probes:
+        cases += tuple((kind, kind + '-sibling-progress', 0, result) for kind, result in contended_probes.items())
+    if parked_capacity:
+        cases += (('sequential-starts', 'sequential-bounded-starts', 0, 'sequential-starts-refusal'),
+                  ('sequential-starts', 'sequential-fresh-starts', 0, 'sequential-starts-refusal'),
+                  ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
+                  ('park-held', 'park-held', 0, parked_capacity['park-held']),
+                  ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
@@ -182,6 +194,12 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
 def matches_invocation(row, code, result):
     if row['exitCode'] != code:
         return False
+    if code == 0 and result == 'sequential-starts-refusal':
+        values = row['decoded']
+        if not isinstance(values, list) or len(values) != 1 or not isinstance(values[0], dict):
+            return False
+        observed = re.fullmatch(r'joined=([1-9][0-9]*), refused=WouldBlock, retry=WouldBlock', values[0].get('ok', ''))
+        return observed is not None and 0 < int(observed[1]) < LIMITS['nativeOwners']
     if code == 4:
         response = row['response']
         error = response.get('error') or {}
@@ -263,8 +281,16 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 write_json(output / ('retirement-' + activation + '.json'), retirement)
                 record['programme'].append({'activation': activation, 'argument': argument,
                     'typedResult': row['decoded'], 'physicalRetirementObserved': True})
+                if argument in ('park-empty', 'park-held', 'park-fresh'):
+                    record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
                 if code == 4:
                     record['programme'][-1]['guestTrapKind'] = result
+            parked = {row['argument']: row['peakMemoryBytes'] for row in record['programme'] if 'peakMemoryBytes' in row}
+            if parked:
+                starts = [row['typedResult'] for row in record['programme'] if row['argument'] == 'sequential-starts']
+                require(len(starts) == 2 and starts[0] == starts[1], 'rust-fresh-store-restores-native-starts')
+                require(parked['park-held'] > max(parked['park-empty'], parked['park-fresh']),
+                        'rust-parked-capture-charged-to-original-memory')
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'rust-thread-after-deletes', 0)
             stop(client, node)

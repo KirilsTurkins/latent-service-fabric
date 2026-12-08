@@ -419,7 +419,8 @@ class ScheduledReadyShutdownControl(unittest.TestCase):
         def read(path, *args):
             raw = original(path, *args)
             if path.name == 'ScheduledThreadPoolExecutor.java':
-                return raw.replace(b'queue.remove(index); running++;', b'changed dequeue')
+                self.assertEqual(raw.count(b'running++;'), 1)
+                return raw.replace(b'running++;', b'running += 1;')
             return raw
         calls = []
         def run(stage, *args):

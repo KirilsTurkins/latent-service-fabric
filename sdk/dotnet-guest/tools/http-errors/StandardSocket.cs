@@ -34,6 +34,43 @@ internal static class StandardSocket
         "System.Net.Sockets.SocketAsyncContext::SendTo(System.ReadOnlySpan`1<System.Byte>,System.Net.Sockets.SocketFlags,System.Memory`1<System.Byte>,System.Int32,System.Int32&)",
     ];
 
+    private static readonly string[] ManagedNames = [
+        "System.Net.Sockets.Socket::Poll(System.Int32,System.Net.Sockets.SelectMode)",
+        "System.Net.Sockets.Socket::Send(System.Byte[],System.Int32,System.Int32,System.Net.Sockets.SocketFlags)",
+        "System.Net.Sockets.Socket::Send(System.Byte[],System.Int32,System.Int32,System.Net.Sockets.SocketFlags,System.Net.Sockets.SocketError&)",
+        "System.Net.Sockets.Socket::Receive(System.Byte[],System.Int32,System.Int32,System.Net.Sockets.SocketFlags)",
+        "System.Net.Sockets.Socket::Receive(System.Byte[],System.Int32,System.Int32,System.Net.Sockets.SocketFlags,System.Net.Sockets.SocketError&)",
+    ];
+
+    private static void SelectSocketArray(MethodDefinition method)
+    {
+        var original = method.Body.Instructions;
+        var validate = original.Single(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference m &&
+            m.FullName == "System.Void System.Net.Sockets.Socket::ValidateBufferArguments(System.Byte[],System.Int32,System.Int32)");
+        Require(validate.Previous.OpCode == OpCodes.Ldarg_3 && original.TakeWhile(i => i != validate).Any(i =>
+            i.Operand is MethodReference m && m.Name == "ThrowIfDisposed") && method.Body.ExceptionHandlers.Count == 0);
+        var span = "System." + (method.Name == "Send" ? "ReadOnlySpan" : "Span") + "`1<System.Byte>";
+        var makeSpan = method.Module.GetMemberReferences().OfType<MethodReference>().Single(m =>
+            m.FullName == "System.Void " + span + "::.ctor(!0[],System.Int32,System.Int32)");
+        var transfer = method.DeclaringType.Methods.Single(m => m.Name == method.Name && m.Parameters.Count == 3 &&
+            m.Parameters[0].ParameterType.FullName == span && m.Parameters[2].ParameterType.FullName ==
+                "System.Net.Sockets.SocketError&");
+        // Preserve the framework's disposal and buffer checks in their original
+        // order. Its existing span overload owns polling, partial transfers,
+        // status updates and SocketError translation on this platform.
+        var il = method.Body.GetILProcessor();
+        while (validate.Next is not null) il.Remove(validate.Next);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Ldarg_2);
+        il.Emit(OpCodes.Ldarg_3);
+        il.Emit(OpCodes.Newobj, makeSpan);
+        il.Emit(OpCodes.Ldarg, method.Parameters[3]);
+        il.Emit(OpCodes.Ldarg, method.Parameters[4]);
+        il.Emit(OpCodes.Call, transfer);
+        il.Emit(OpCodes.Ret);
+    }
+
     // Keep the framework's argument, disposal, access and exception handling.
     // Only the socket call inside its existing try block needs the WASI span path.
     private static void SelectArrayTransfer(MethodDefinition method)
@@ -267,7 +304,107 @@ internal static class StandardSocket
         platformCheck.Operand = null;
     }
 
-    internal static int Run(string[] args)
+    private static void EmitConnectValidation(ILProcessor il, TypeDefinition socket)
+    {
+        // The IPEndPoint was constructed by the original numeric overload. The
+        // remaining synchronous errors precede Task submission on the stock CLR.
+        var eventArgs = socket.Methods.Single(m => m.Name == "ConnectAsync" && m.Parameters.Count == 4 &&
+            m.Parameters[0].ParameterType.FullName == "System.Net.Sockets.SocketAsyncEventArgs");
+        var calls = eventArgs.Body.Instructions.Select(i => i.Operand).OfType<MethodReference>().ToArray();
+        MethodReference Original(string name) => calls.First(m => m.FullName == name);
+        var connected = il.Create(OpCodes.Ldarg_1);
+        var valid = il.Create(OpCodes.Nop);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Call, Original("System.Void System.Net.Sockets.Socket::ThrowIfDisposed()"));
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Ldfld, socket.Fields.Single(f => f.Name == "_isListening"));
+        il.Emit(OpCodes.Brfalse_S, connected);
+        il.Emit(OpCodes.Call, Original("System.String System.SR::get_net_sockets_mustnotlisten()"));
+        il.Emit(OpCodes.Newobj, Original("System.Void System.InvalidOperationException::.ctor(System.String)"));
+        il.Emit(OpCodes.Throw);
+        il.Append(connected);
+        il.Emit(OpCodes.Call, Original("System.Void System.Net.Sockets.Socket::ThrowIfConnectedStreamSocket()"));
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Call, Original("System.Void System.Net.Sockets.Socket::ValidateForMultiConnect()"));
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Ldarg_2);
+        il.Emit(OpCodes.Callvirt, Original("System.Net.Sockets.AddressFamily System.Net.EndPoint::get_AddressFamily()"));
+        il.Emit(OpCodes.Call, Original("System.Boolean System.Net.Sockets.Socket::CanTryAddressFamily(System.Net.Sockets.AddressFamily)"));
+        il.Emit(OpCodes.Brtrue_S, valid);
+        il.Emit(OpCodes.Call, Original("System.String System.SR::get_net_invalidversion()"));
+        il.Emit(OpCodes.Newobj, Original("System.Void System.NotSupportedException::.ctor(System.String)"));
+        il.Emit(OpCodes.Throw);
+        il.Append(valid);
+    }
+
+    // A numeric APM connect goes through this Task overload and the CLR's own
+    // TaskToAsyncResult callback/state machinery. Queue the existing bounded
+    // Connect on a managed worker so the caller can yield at its ordinary wait.
+    private static MethodDefinition SelectManagedConnect(ModuleDefinition module, TypeDefinition socket)
+    {
+        var entry = socket.Methods.Single(m => m.FullName ==
+            "System.Threading.Tasks.Task System.Net.Sockets.Socket::ConnectAsync(System.Net.IPAddress,System.Int32)");
+        var call = entry.Body.Instructions.Single(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference m &&
+            m.FullName == "System.Threading.Tasks.Task System.Net.Sockets.Socket::ConnectAsync(System.Net.EndPoint)");
+        Require(call.Previous.OpCode == OpCodes.Newobj && call.Previous.Operand is MethodReference endpointConstructor &&
+            endpointConstructor.FullName == "System.Void System.Net.IPEndPoint::.ctor(System.Net.IPAddress,System.Int32)" &&
+            call.Next.OpCode == OpCodes.Ret);
+        var endpoint = ((MethodReference)call.Operand).Parameters[0].ParameterType;
+        var connect = socket.Methods.Single(m => m.Name == "Connect" && m.Parameters.Count == 1 &&
+            m.Parameters[0].ParameterType.FullName == endpoint.FullName);
+        var work = new TypeDefinition("", "LsfManagedConnect", TypeAttributes.NestedPrivate | TypeAttributes.Sealed |
+            TypeAttributes.BeforeFieldInit, module.TypeSystem.Object);
+        socket.NestedTypes.Add(work);
+        var owner = new FieldDefinition("socket", FieldAttributes.Private | FieldAttributes.InitOnly, socket);
+        var remote = new FieldDefinition("endpoint", FieldAttributes.Private | FieldAttributes.InitOnly, endpoint);
+        work.Fields.Add(owner);
+        work.Fields.Add(remote);
+        var constructor = new MethodDefinition(".ctor", MethodAttributes.Assembly | MethodAttributes.HideBySig |
+            MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, module.TypeSystem.Void);
+        constructor.Parameters.Add(new ParameterDefinition(socket));
+        constructor.Parameters.Add(new ParameterDefinition(endpoint));
+        work.Methods.Add(constructor);
+        var init = constructor.Body.GetILProcessor();
+        init.Emit(OpCodes.Ldarg_0);
+        init.Emit(OpCodes.Call, new MethodReference(".ctor", module.TypeSystem.Void, module.TypeSystem.Object) { HasThis = true });
+        EmitConnectValidation(init, socket);
+        init.Emit(OpCodes.Ldarg_0);
+        init.Emit(OpCodes.Ldarg_1);
+        init.Emit(OpCodes.Stfld, owner);
+        init.Emit(OpCodes.Ldarg_0);
+        init.Emit(OpCodes.Ldarg_2);
+        init.Emit(OpCodes.Stfld, remote);
+        init.Emit(OpCodes.Ret);
+        var execute = new MethodDefinition("Connect", MethodAttributes.Assembly | MethodAttributes.HideBySig, module.TypeSystem.Void);
+        work.Methods.Add(execute);
+        var invoke = execute.Body.GetILProcessor();
+        invoke.Emit(OpCodes.Ldarg_0);
+        invoke.Emit(OpCodes.Ldfld, owner);
+        invoke.Emit(OpCodes.Ldarg_0);
+        invoke.Emit(OpCodes.Ldfld, remote);
+        invoke.Emit(OpCodes.Call, connect);
+        invoke.Emit(OpCodes.Ret);
+
+        var action = new TypeReference("System", "Action", module, module.TypeSystem.Object.Scope);
+        var makeAction = new MethodReference(".ctor", module.TypeSystem.Void, action) { HasThis = true };
+        makeAction.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object));
+        makeAction.Parameters.Add(new ParameterDefinition(module.TypeSystem.IntPtr));
+        var submit = new MethodReference("Run", entry.ReturnType, entry.ReturnType);
+        submit.Parameters.Add(new ParameterDefinition(action));
+        var il = entry.Body.GetILProcessor();
+        // An explicitly nonblocking socket keeps its original async event path.
+        il.InsertBefore(call, il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(call, il.Create(OpCodes.Ldfld, socket.Fields.Single(f => f.Name == "_willBlock")));
+        il.InsertBefore(call, il.Create(OpCodes.Brfalse_S, call));
+        il.InsertBefore(call, il.Create(OpCodes.Newobj, constructor));
+        il.InsertBefore(call, il.Create(OpCodes.Ldftn, execute));
+        il.InsertBefore(call, il.Create(OpCodes.Newobj, makeAction));
+        il.InsertBefore(call, il.Create(OpCodes.Call, submit));
+        il.InsertBefore(call, il.Create(OpCodes.Ret));
+        return entry;
+    }
+
+    internal static int Run(string[] args, bool managed = false)
     {
         var input = Path.GetFullPath(args[0]);
         var output = Path.GetFullPath(args[1]);
@@ -280,7 +417,7 @@ internal static class StandardSocket
         var methods = module.GetTypes().SelectMany(t => t.Methods).ToArray();
         var before = Bodies(module);
         var selected = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var signature in Names)
+        foreach (var signature in managed ? Names.Concat(ManagedNames) : Names)
         {
             var method = methods.Single(m => m.FullName.EndsWith(" " + signature, StringComparison.Ordinal));
             var body = method.Body.Instructions;
@@ -301,6 +438,9 @@ internal static class StandardSocket
                 if (method.DeclaringType.Name == "NetworkStream" && method.Parameters.Count == 3 &&
                     method.Parameters[0].ParameterType.FullName == "System.Byte[]")
                     SelectArrayTransfer(method);
+                if (method.DeclaringType.Name == "Socket" && method.Parameters.Count == 5 &&
+                    method.Parameters[0].ParameterType.FullName == "System.Byte[]" && method.Name is "Send" or "Receive")
+                    SelectSocketArray(method);
             }
         }
         // Shutdown restores _willBlockInternal onto the SafeSocketHandle. A
@@ -329,18 +469,27 @@ internal static class StandardSocket
         selected.Add(receive.FullName, before[receive.FullName]);
         SelectConnectedReceive(receive);
         SelectStreamTimeouts(module, method => selected.Add(method.FullName, before[method.FullName]));
+        if (managed)
+        {
+            var connect = SelectManagedConnect(module, socket);
+            selected.Add(connect.FullName, before[connect.FullName]);
+        }
         var after = Bodies(module);
-        Require(selected.Count == Names.Length + 3 + 9 && before.All(row =>
+        var added = after.Where(row => !before.ContainsKey(row.Key)).ToDictionary();
+        Require(added.Count == (managed ? 2 : 0));
+        Require(selected.Count == Names.Length + 3 + 9 + (managed ? ManagedNames.Length + 1 : 0) && before.All(row =>
             selected.ContainsKey(row.Key) == (after[row.Key] != row.Value)));
         module.Write(output, new WriterParameters { WriteSymbols = false, DeterministicMvid = true });
         using var written = ModuleDefinition.ReadModule(output);
         var writtenBodies = Bodies(written);
         Require(writtenBodies.Count == after.Count && after.All(row => writtenBodies[row.Key] == row.Value));
         Require(Digest(input) == "sha256:" + Original);
-        File.WriteAllText(receipt, JsonSerializer.Serialize(new {
-            original = Digest(input), derived = Digest(output), methods = selected,
-            unchangedMethods = before.Count - selected.Count,
-        }));
+        var proof = new Dictionary<string, object> {
+            ["original"] = Digest(input), ["derived"] = Digest(output), ["methods"] = selected,
+            ["unchangedMethods"] = before.Count - selected.Count,
+        };
+        if (managed) proof["addedMethods"] = added;
+        File.WriteAllText(receipt, JsonSerializer.Serialize(proof));
         return 0;
     }
 }

@@ -16,6 +16,7 @@
           "sdk/guest-tls/**",
           "sdk/c-guest/ports/mbedtls/configure.cmake",
           "tools/guest_tls_library.py",
+          "tools/guest_tls_socket_node.py",
           "tools/sdk_source_archive.py",
           "tools/java_guest/tls.py",
           "tools/fixtures/java-standard-tls/**",
@@ -64,7 +65,7 @@
   "requiredJobs": [
     "signed-socket"
   ],
-  "reviewReason": "Run stock and signed JSSE direct and STARTTLS exchanges with the existing Java socket toolchain and retain the component results.",
+  "reviewReason": "Run the signed Java socket and TLS cases when their shared peer or admission harness changes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-standard-socket.yml"
 }

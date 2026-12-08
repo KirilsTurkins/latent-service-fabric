@@ -22,7 +22,7 @@
       "resourceClass": "runtime-bounded",
       "runArgs": [],
       "source": "../../tools/runtime_owner_storage_witness.rs",
-      "sourceSha256": "accfc0b0f70e083a37577c5a3e7dc57b87c4bc93b776a24a0aeead12acf12d73",
+      "sourceSha256": "41c69ff92b6598282eee68dc5299919578e5770a03e350352120c0f22e0544d6",
       "successMarker": "runtime owner backing: exact allocation, drop, and refusal passed",
       "target": "runtime_owner_storage_witness",
       "timeoutSeconds": 30

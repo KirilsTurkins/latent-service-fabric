@@ -1,6 +1,14 @@
 name: Signed Rust worker HTTP through the ordinary SDK
 on:
   workflow_dispatch: {}
+  pull_request:
+    branches: [development]
+    paths:
+      - 'crates/latent-component-threading/src/rust_component/worker_http.rs'
+      - 'crates/latent-component-threading/src/rust_objects.rs'
+      - 'sdk/rust-standard-runtime/**'
+      - 'tools/rust_wasi_http_inputs.py'
+      - 'tools/qualify_rust_worker_http.py'
   push:
     branches: ['sdk/689-ordinary-two-pool-http-20261203']
 permissions:
@@ -79,6 +87,7 @@ jobs:
             ${{ runner.temp }}/rust-worker-http/http-compiler-stderr.txt
             ${{ runner.temp }}/rust-worker-http/application-build/BUILD-COMPLETE.json
             ${{ runner.temp }}/rust-worker-http/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-worker-http/application-build/logs/*-rust-thread-http-routing.stderr.txt
             ${{ runner.temp }}/rust-worker-http/application-build/rust-thread-component.json
             ${{ runner.temp }}/rust-worker-http/application-build/rust-http-composition.json
             ${{ runner.temp }}/rust-worker-http/node/witness.json

@@ -16,11 +16,13 @@ from tools.rust_capsule_project import (ROOT, checked_path, digest, fresh, inven
     read_file, read_json, snapshot, write_json)
 from tools.typescript_guest.compiler import Compiler
 from tools.typescript_guest.project import validate
-from tools.typescript_guest import buffer_profile, net_profile, path_profile, stream_profile, standard_global_types, runtime_profile as runtime
+from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, standard_global_types, url_profile, zlib_profile, runtime_profile as runtime
 from tools.application_dependencies import prepare
 from tools.typescript_application_dependencies import source_snapshot, bundle_configuration
 
 BUILD_TYPE = "https://latent.dev/build/typescript-capsule/v1"
+# Shared limit for independently staged compiler sources and fallback qualification.
+MAX_COMPILER_SOURCE_FILES = 320
 RECIPE = ("tools/typescript_capsule.py", "tools/typescript_guest/project.py", "tools/typescript_guest/build.py",
     "tools/typescript_guest/compiler.py", "tools/typescript_guest/probe.py", "tools/typescript_guest/bundle.mjs",
     "tools/typescript_guest/componentize.mjs", "tools/typescript_guest/signed64.mjs", "tools/typescript_guest/resources.mjs",
@@ -69,7 +71,7 @@ RECIPE += ('tools/typescript_guest/node_buffer.mjs', 'tools/typescript_guest/buf
            'tools/typescript_guest/buffer_profile.py', 'sdk/typescript-guest/runtime/buffer.d.ts')
 RECIPE += ('tools/typescript_guest/standard_global_types.py',)
 RECIPE += tuple(buffer_profile.GLOBAL_RECIPE.values())
-RECIPE += net_profile.RECIPE + stream_profile.RECIPE + path_profile.RECIPE
+RECIPE += net_profile.RECIPE + stream_profile.RECIPE + path_profile.RECIPE + url_profile.RECIPE + crypto_profile.RECIPE + zlib_profile.RECIPE + fs_profile.RECIPE
 
 
 def runtime_package_sources(original: dict[str, bytes], selected: dict,
@@ -102,6 +104,7 @@ def runtime_package_sources(original: dict[str, bytes], selected: dict,
 
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None, repository: str, *, tools: Path,
           runtime_engine: Path | None = None, runtime_engine_receipt: Path | None = None,
+          guest_tls_tools: Path | None = None,
           runtime_splicer: Path | None = None, runtime_splicer_receipt: Path | None = None,
           _deadline: float | None = None):
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
@@ -122,8 +125,19 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                                                          exclude_when_captured=('node_modules',))
         files = observed.files
         project, lock, pins = validate(files)
+        selected_resources = guest_resources.select(files)
         source_inputs = inventory(files)
-        recipe_files = {name: read_file(ROOT / name) for name in RECIPE}
+        guest_tls = None
+        extra_recipe = ()
+        if 'guestTls' in project:
+            from tools.typescript_guest import tls_profile
+            if guest_tls_tools is None:
+                raise ValueError('selected TypeScript TLS project requires --guest-tls-tools')
+            guest_tls = (checked_path(guest_tls_tools), files[tls_profile.CA_PATH])
+            extra_recipe = tls_profile.RECIPE
+        elif guest_tls_tools is not None:
+            raise ValueError('TLS tools require a selected TypeScript TLS project')
+        recipe_files = {name: read_file(ROOT / name) for name in (*RECIPE, *extra_recipe)}
         recipe = inventory(recipe_files)
         (output / "source-inputs.json").write_bytes(source_inputs)
         (output / "recipe-inputs.json").write_bytes(recipe)
@@ -166,6 +180,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             recipe = guest_compatibility_build.capture_host_recipe(output, recipe_files, recipe, surface)
             stage = "compiler-inputs"
             options = {'isolated_workspace': temporary if closure is not None else None}
+            if guest_tls:
+                options['guest_tls_tools'] = guest_tls[0]
             if runtime_profile in runtime.NATIVE_PROFILES:
                 options.update(isolated_workspace=temporary, runtime_profile=runtime_profile,
                                engine=runtime_engine, engine_receipt=runtime_engine_receipt)
@@ -186,7 +202,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             if compiler.isolation is not None:
                 write_json(output / "compiler-containment.json", compiler.isolation.receipt)
             stage = "compile"
-            component_path, generated = compiler.compile(work, project["world"], temporary / "compiled", application_modules=application_modules)
+            component_path, generated = compiler.compile(work, project["world"], temporary / "compiled",
+                application_modules=application_modules, **({'guest_tls': guest_tls} if guest_tls else {}),
+                **({'packaged_files': selected_resources} if selected_resources is not None and runtime_profile == runtime.IMPORT_PROFILE else {}))
             package_project = project
             package_sources = files
             runtime_assets = ()
@@ -212,6 +230,13 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                                   'application/vnd.latent.typescript.runtime-selection.v1+json'),)
                 raw = read_file(output/'typescript-runtime-selection.json', 65536)
                 runtime_materials.append({'name': 'typescript-runtime-selection', 'digest': digest(raw), 'size': len(raw)})
+            if guest_tls:
+                for name, media in (('typescript-tls-selection.json', 'application/json'),
+                                    ('mbedtls-LICENSE.txt', 'application/octet-stream')):
+                    raw = read_file(temporary / 'compiled' / name, 262144)
+                    (output / name).write_bytes(raw)
+                    runtime_assets += ((name, 'asset', media),)
+                    runtime_materials.append({'name': name, 'digest': digest(raw), 'size': len(raw)})
             component = read_file(component_path, 64 * 1024 * 1024)
             (output / "component.wasm").write_bytes(component)
             (output / "generated-bindings.js").write_bytes(read_file(temporary / "compiled/generated-bindings.js", 8 * 1024 * 1024))
@@ -237,10 +262,34 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             path_assets, path_materials = path_profile.retain(temporary/'compiled', output, ROOT)
             runtime_assets += path_assets
             runtime_materials.extend(path_materials)
+            url_assets, url_materials = url_profile.retain(temporary/'compiled', output, ROOT)
+            runtime_assets += url_assets
+            runtime_materials.extend(url_materials)
+            crypto_assets, crypto_materials = crypto_profile.retain(temporary/'compiled', output, ROOT)
+            runtime_assets += crypto_assets
+            runtime_materials.extend(crypto_materials)
+            zlib_assets, zlib_materials = zlib_profile.retain(temporary/'compiled', output, ROOT)
+            runtime_assets += zlib_assets
+            runtime_materials.extend(zlib_materials)
             type_assets, type_materials = standard_global_types.retain(
                 temporary/'compiled', output, compiler.standard_global_types_receipt)
             runtime_assets += type_assets
             runtime_materials.extend(type_materials)
+            fs_assets, fs_materials = fs_profile.retain(temporary/'compiled', output, ROOT, selected_resources)
+            runtime_assets += fs_assets
+            runtime_materials.extend(fs_materials)
+            if crypto_assets or zlib_assets or fs_assets:
+                # A profile with crypto, streams and TLS can exceed the compiler's
+                # eight additional layers. Keep the module receipts in one signed
+                # asset and their individual identities in the build provenance.
+                grouped = (*stream_assets, *path_assets, *url_assets, *crypto_assets, *zlib_assets, *fs_assets)
+                group_name = 'typescript-node-module-selections.json'
+                write_json(output / group_name, {'schemaVersion': 'latent.typescript.node-module-selections.v1',
+                    'selections': {name: read_json(output / name) for name, _, _ in grouped}})
+                runtime_assets = tuple(asset for asset in runtime_assets if asset not in grouped)
+                runtime_assets += ((group_name, 'asset', 'application/vnd.latent.typescript.module-selections.v1+json'),)
+                raw = read_file(output / group_name, 1024 * 1024)
+                runtime_materials.append({'name': group_name, 'digest': digest(raw), 'size': len(raw)})
             if closure is not None:
                 (output / "bundle-selected-inputs.json").write_bytes(read_file(temporary / "compiled/application.mjs.inputs.json", 8 * 1024 * 1024))
                 (output / "application.mjs.map").write_bytes(read_file(temporary / "compiled/application.mjs.map", 32 * 1024 * 1024))

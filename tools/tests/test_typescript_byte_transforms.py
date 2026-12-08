@@ -31,6 +31,32 @@ class NodeByteTransforms(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unused-streams'):
             profile.selection({'standardStreamsSources': pins}, ROOT)
 
+    def test_existing_stream_projects_use_their_captured_prior_declarations(self):
+        observed = {'standardStreamsProfile': profile.PROFILE, 'standardStreamsModules': ['node:stream'],
+                    'standardStreamsSources': json.loads((ROOT / profile.PINS).read_bytes())}
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            vendor, generated, package = work / 'vendor/lsf', work / 'gen', work / 'package'
+            generated.mkdir()
+            package.mkdir()
+            for name in profile.DECLARATIONS.values():
+                (vendor / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, vendor / name)
+            source = vendor / profile.DECLARATIONS['stream']
+            current = source.read_bytes()
+            previous = current[:current.index(b'export class Readable ')] + current[current.index(b'export class Duplex '):]
+            self.assertEqual(profile.digest(previous), profile.PRE_READABLE_DECLARATION)
+            source.write_bytes(previous)
+            profile.declarations([generated], {}, ROOT, vendor)
+            self.assertEqual((generated / 'stream-runtime.d.ts').read_bytes(), previous)
+            profile.save(observed, ROOT, work, generated)
+            profile.retain(generated, package, ROOT)
+            self.assertEqual(json.loads((package / profile.RECEIPT).read_bytes())['capturedStreamDeclaration'],
+                             profile.PRE_READABLE_DECLARATION)
+            source.write_bytes(previous + b'// unrecognized change')
+            with self.assertRaisesRegex(ValueError, 'captured-streams-declaration-drift'):
+                profile.save(observed, ROOT, work, generated)
+
     def test_module_loader_rejects_changed_frontend_bytes_and_private_imports(self):
         node = shutil.which('node')
         self.assertIsNotNone(node)

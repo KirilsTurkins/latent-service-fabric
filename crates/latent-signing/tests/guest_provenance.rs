@@ -472,6 +472,18 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             "sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc",
             154_958,
         ),
+        (
+            &value,
+            RUST_WASI_SOCKET_V3_BUILD_TYPE,
+            "sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf",
+            150_601,
+        ),
+        (
+            &secure,
+            RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
+            "sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c",
+            155_188,
+        ),
     ] {
         let mut current = legacy.clone();
         current.build_type = revised.into();
@@ -489,6 +501,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             RUST_WASI_SOCKET_V2_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
+            RUST_WASI_SOCKET_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
         ] {
             policy["requirements"][0]["buildType"] = kind.into();
             let result = verifier(&policy).verify_package(&subject(), evidence.as_ref(), NOW);

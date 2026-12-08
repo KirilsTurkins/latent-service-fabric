@@ -17,12 +17,38 @@ on stock Rust and on two fresh signed calls per package. Each of the fourteen
 signed calls in the two runs physically retired under the original project
 limits. [Scoped worker results](evidence/rust-scoped-worker-borrows-2026-12-06.json)
 
+Ordinary `Mutex` and `RwLock` guards now provide a cooperative scheduling
+point after Rust has updated poison state, released the lock, and woken its
+waiters. The owned-thread runtime checks its published child records every 64
+guard releases. A private dependency alternated 32 mutex turns and 32 write-lock
+turns between two scoped threads. Its spin loops have no explicit yield. Stock
+Rust and the signed capsule returned the same result. All eight signed calls
+retired their physical owners. A separate signed application used the same standard library
+with two default HTTP worker pools, completed four requests to a real peer, and shut down cleanly.
+[Lock progress results](evidence/rust-standard-lock-guard-progress-2026-12-08.json)
+
+A failed public `Mutex::try_lock`, `RwLock::try_read` or `RwLock::try_write`
+now counts toward the same 64-operation turn. The checkpoint runs after the
+platform probe has returned. In each stock and signed workload, a worker
+repeated the ordinary nonblocking call while its sibling held a conflicting
+guard. The sibling resumed after at least 128 busy results, released the guard
+and let the worker acquire it. The standalone node retired all eleven
+invocations and returned its cell to service.
+[Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
+
+A worker kept a 2,097,152-byte vector across a channel rendezvous and read it
+after its sibling released it. The stock and signed programs returned the same
+capacity and checksum. The original activation recorded a 5,689,238-byte peak for the
+empty vector, 7,851,911 bytes for the retained vector, and 5,689,238 bytes in
+a fresh invocation. Each call returned the execution cell to service.
+[Parked capture measurements](evidence/rust-parked-capture-2026-12-08.json)
+
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
 native contracts tool validates the original executor graph and the actual
 encoded component. It derives the packaged async WIT from that component.
 Applications outside the verified ABI retain their ordinary linked core and a
-compatibility report. Plain thread-only applications and CPU checkpoints have separate qualification requirements.
+compatibility report. Pure computation outside the supported synchronization operations still requires a separate progress mechanism.
 
 The outside project `neighbourhood-quantities` builds through the published
 `futures-executor` thread-pool API. Two default pools exchange 83 over a

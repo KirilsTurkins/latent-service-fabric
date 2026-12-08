@@ -71,10 +71,11 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
     managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
-    sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
+    sources = ([FIXTURE / 'Delivery.cs', FIXTURE / 'MessageDelivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
                 managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
                 managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
-                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs'] if managed else
+                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs',
+                managed_fixture / 'ApmExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -108,9 +109,13 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
                  '-p:RestoreConfigFile=' + str(stock / 'NuGet.Config'), '-p:RestorePackagesPath=' + str(work / 'packages'),
                  '-nodeReuse:false')
     compiler.check_unchanged()
+    captured = capture_mailkit(app, feed, tools, compiler.dotnet, work / 'mailkit-candidate.json', resolution_output)
+    return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
+
+
+def capture_mailkit(app, feed, tools, dotnet, candidate, resolution_output=None):
     dotnet_dependency_authoring.edit(app, 'add', identity='MailKit', version='5.0.0')
-    candidate = work / 'mailkit-candidate.json'
-    lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=compiler.dotnet, tools=tools, policy={'sources': [
+    lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=dotnet, tools=tools, policy={'sources': [
         {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(PACKAGES)}]})
     captured = {row['metadata']['package']: row['original'] for row in lock['artifacts']}
     require(captured == {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]}
@@ -119,7 +124,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     require(dotnet_dependency_authoring.status(app)['status'] == 'verified', 'mailkit-reviewed-capture')
     if resolution_output is not None:
         write_json(resolution_output, candidate_cost(candidate, elapsed))
-    return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
+    return captured
 
 
 def exchange(listener):
@@ -312,7 +317,9 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             with ThreadPoolExecutor(1) as worker:
                 future = None
                 drain = Event()
-                if managed and label in managed_socket.MODES:
+                if managed and label == 'apm':
+                    future = worker.submit(managed_socket.apm_peer, peers[0])
+                elif managed and label in managed_socket.MODES:
                     future = worker.submit(managed_socket.observe_peer, peers[0], label)
                 elif label in MESSAGES:
                     future = worker.submit(message_exchange, peers[0], label, NAME, gate=gate)
@@ -320,7 +327,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                     future = worker.submit(stalled_write, peers[0], drain)
                 elif label == 'deadline':
                     future = worker.submit(deadline_exchange, peers[0])
-                elif label in ('allowed', 'unbuffered', 'fresh'):
+                elif label in ('allowed', 'unbuffered', 'fresh', 'smtp-host'):
                     future = worker.submit(exchange, peers[0])
                 try:
                     key = 'mailkit-' + label
@@ -342,6 +349,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                     require(row['exitCode'] == 3 and len(row['decoded']) == 1 and 'err' in row['decoded'][0], 'mailkit-denied-alternate')
                 peer_result = future.result(timeout=12) if future else None
             commands = peer_result if isinstance(peer_result, list) else []
+            if label == 'apm':
+                require(peer_result == stock['entryPoints'][label]['observation'], 'managed-APM-reference-wire')
             if label in MESSAGES:
                 require(peer_result == stock['entryPoints'][label]['observation'], 'mailkit-stock-signed-message-' + label)
             if managed and label in managed_socket.MODES:
@@ -361,7 +370,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
             if measurement is not None:
                 rows[-1]['nodeProcessTree'] = measurement
-            if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
+            if label in ('deadline', 'write-deadline', 'apm') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
             if label == 'write-deadline':
                 journal = original_stream_operations(client, 'mailkit-write-deadline', started_millis,

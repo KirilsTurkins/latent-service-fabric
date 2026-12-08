@@ -18,13 +18,12 @@ if __package__ in {None, ''}:
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.typescript_guest.build import RECIPE, build
+from tools.typescript_guest.build import MAX_COMPILER_SOURCE_FILES, RECIPE, build
 from tools.typescript_guest.activation_engine import engine_input_paths
 from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
 from tools.phase2_operator_process import require
 from tools.rust_capsule_project import ROOT, checked_path, digest, fresh, inventory, read_file, read_json
 
-MAX_FILES = 256
 MAX_FILE = 1024 * 1024
 MAX_BYTES = 16 * 1024 * 1024
 MANIFEST = 'BUILD-SOURCE-INVENTORY.json'
@@ -94,7 +93,7 @@ def source_files(root):
         pending.remove(name)
         if name in selected:
             continue
-        require(len(selected) < MAX_FILES, 'catalogue-free-source-count')
+        require(len(selected) < MAX_COMPILER_SOURCE_FILES, 'catalogue-free-source-count')
         raw = source_file(root, name)
         total += len(raw)
         require(total <= MAX_BYTES, 'catalogue-free-source-bytes')
@@ -139,23 +138,28 @@ def verify(root):
             'catalogue-free-single-link-manifest')
     receipt = read_json(manifest, MAX_FILE)
     require(receipt['schemaVersion'] == 'latent.typescript.catalogue-free-build-source.v1'
-            and type(receipt['fileCount']) is int and 0 < receipt['fileCount'] <= MAX_FILES
+            and type(receipt['fileCount']) is int and 0 < receipt['fileCount'] <= MAX_COMPILER_SOURCE_FILES
             and type(receipt['sourceBytes']) is int and 0 < receipt['sourceBytes'] <= MAX_BYTES
             and receipt['optionalReferenceDataPresent'] is False and receipt['catalogueEligibilityCheck'] is False
             and receipt['actualComponentQualified'] is False, 'catalogue-free-stage-schema')
-    files, pending, visited = {}, [root], 0
+    files, pending, visited, source_bytes = {}, [root], 0, 0
     while pending:
         for path in sorted(pending.pop().iterdir()):
             visited += 1
-            require(visited <= MAX_FILES * 4 and not path.is_symlink(), 'catalogue-free-stage-entry')
+            require(visited <= MAX_COMPILER_SOURCE_FILES * 4 and not path.is_symlink(), 'catalogue-free-stage-entry')
             name = path.relative_to(root).as_posix()
             metadata = path.lstat()
             require(not getattr(metadata, 'st_file_attributes', 0) & 0x400, 'catalogue-free-stage-reparse')
             if stat.S_ISDIR(metadata.st_mode):
                 pending.append(path)
             elif name != MANIFEST:
-                files[name] = source_file(root, name)
-    require(len(files) == receipt['fileCount'] and sum(map(len, files.values())) == receipt['sourceBytes']
+                require(len(files) < receipt['fileCount']
+                        and metadata.st_size <= receipt['sourceBytes'] - source_bytes, 'catalogue-free-stage-mutated')
+                raw = source_file(root, name)
+                source_bytes += len(raw)
+                require(source_bytes <= receipt['sourceBytes'], 'catalogue-free-stage-mutated')
+                files[name] = raw
+    require(len(files) == receipt['fileCount'] and source_bytes == receipt['sourceBytes']
             and json.loads(inventory(files)) == receipt['files']
             and digest(inventory(files)) == receipt['inventoryDigest']
             and REQUIRED <= files.keys() and files == source_files(root), 'catalogue-free-stage-mutated')

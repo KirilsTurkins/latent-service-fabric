@@ -19,7 +19,8 @@ QUEUED_READ_RESULT = 'timed reader kept interrupt, both bytes read, both readers
 QUEUED_READ_WIRE = ['connected', 'queue-open', 'queue-timeout', 'queue-pair', 'queue-close', 'queue-fin']
 FUTURE_DEADLINES = {'future-expires': 'expired pending future',
                     'future-fallback': 'fallback won the earlier deadline',
-                    'future-early': 'early result and cancellation kept their outcomes'}
+                    'future-early': 'early result and cancellation kept their outcomes',
+                    'future-delayed-default': 'default worker', 'future-delayed-explicit': 'selected executor'}
 EXCHANGE = ['connected', 'request-42-fin', 'response-43-fin']
 COST_VALUE = '32768/4177920'
 COST_WIRE = ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof']
@@ -62,7 +63,8 @@ def project(directory: Path, *, named=False, published_mail=False, future_deadli
     target = app / 'src/dev/latent/app'
     if future_deadlines:
         source = (APPLICATION.parent / 'future/Capsule.java').read_bytes()
-        shutil.copyfile(APPLICATION.with_name('FutureDeadlines.java'), target / 'FutureDeadlines.java')
+        for name in ('FutureDeadlines.java', 'CoordinatedWorkers.java'):
+            shutil.copyfile(APPLICATION.with_name(name), target / name)
     elif published_mail:
         source = (mail / 'Capsule.java').read_bytes()
         for name in ('PublishedMailSocket.java', 'SocketSchedulerCost.java', 'CapturedMailBuffer.java'):
@@ -100,9 +102,9 @@ def stock_factories():
 def stock_future_deadlines():
     source = APPLICATION.with_name('FutureDeadlines.java')
     with tempfile.TemporaryDirectory(prefix='lsf-stock-java-deadlines-') as name, Peer() as peer:
-        subprocess.run(['javac', '-proc:none', '-d', name, source], check=True, capture_output=True, timeout=30)
+        subprocess.run(['javac', '-proc:none', '-d', name, source, source.with_name('CoordinatedWorkers.java')], check=True, capture_output=True, timeout=30)
         cases = {}
-        for mode, expected in FUTURE_DEADLINES.items():
+        for mode, expected in {**FUTURE_DEADLINES, 'future-workers': '12 workers/180/complete'}.items():
             first = len(peer.events)
             value = subprocess.check_output(['java', '-cp', name, 'dev.latent.app.FutureDeadlines', mode,
                                              str(peer.port)], text=True, timeout=10).strip()

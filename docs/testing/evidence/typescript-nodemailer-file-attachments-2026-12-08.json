@@ -1,0 +1,136 @@
+{
+  "stockNode": "24.22.3",
+  "package": "nodemailer@10.6.3",
+  "packageArchive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
+  "encoder": "sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5",
+  "component": "sha256:eff5273f0fa76b70bc7e96a4aea5adab52dbd0240cf5b8fd5a1e8fc4ee6cc496",
+  "resourceIndex": "sha256:d5b40f67f1f48a7b02dcf906268fdb38386d7b74b0124d9eab4a08a957b06428",
+  "files": {
+    "attachments/meeting.bin": "sha256:51887410e1ee6052b2ff6711aa24ca1b404e51e9276ed11e67396172da64a303"
+  },
+  "fileModule": "sha256:bff11fbce7c439a180da14f5fcccb32ed6867712d807d4061a1228bbabf534ea",
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:clock/wall@0.1.0",
+    "latent:runtime/activation@0.1.0"
+  ],
+  "cases": [
+    {
+      "case": "file-attachment-bytewise",
+      "stock": {
+        "encoded": "AP8NCkFCQ4AJ",
+        "bytes": 9,
+        "opens": 1,
+        "ready": 1,
+        "closed": true
+      },
+      "signed": {
+        "encoded": "AP8NCkFCQ4AJ",
+        "bytes": 9,
+        "opens": 1,
+        "ready": 1,
+        "closed": true
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "file-attachment-range",
+      "stock": {
+        "encoded": "/w0KQUJD",
+        "bytes": 6,
+        "opens": 1,
+        "ready": 1,
+        "closed": true
+      },
+      "signed": {
+        "encoded": "/w0KQUJD",
+        "bytes": 6,
+        "opens": 1,
+        "ready": 1,
+        "closed": true
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "file-descriptor-position",
+      "stock": {
+        "first": 2,
+        "at": "0d0a4142",
+        "next": "0d0a4142438009",
+        "reopened": "00ff0d0a4142438009",
+        "closed": "EBADF",
+        "available": true
+      },
+      "signed": {
+        "first": 2,
+        "at": "0d0a4142",
+        "next": "0d0a4142438009",
+        "reopened": "00ff0d0a4142438009",
+        "closed": "EBADF",
+        "available": true
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "file-missing",
+      "stock": {
+        "sync": "ENOENT",
+        "stream": "ENOENT",
+        "callback": "ENOENT"
+      },
+      "signed": {
+        "sync": "ENOENT",
+        "stream": "ENOENT",
+        "callback": "ENOENT"
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "file-capacity",
+      "stock": {
+        "opened": 33,
+        "failure": "",
+        "reusable": true
+      },
+      "signed": {
+        "opened": 32,
+        "failure": "EMFILE",
+        "reusable": true
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "fresh",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0
+    }
+  ],
+  "cleanShutdown": true
+}

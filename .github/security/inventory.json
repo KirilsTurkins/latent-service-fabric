@@ -42,7 +42,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "tools/native-fixture/Cargo.lock",
-      "manifest_sha256": "9ac038970337bd3fd2701fdd63d860e1e1098df8ae2fc6ffdbb37b41808f8dae",
+      "manifest_sha256": "458a162245e0cd7301a4699dd97017cd755e5f2ae77b232834b24963e9903c79",
       "path": "tools/native-fixture/Cargo.toml"
     },
     {
@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "64967865951eb8ffe856b101bb90701a3bcc1f8031833212bb3f6c8421989a09"
+      "sha256": "c920e7c6874dc20be3e83c6abb65254946470eca223d5205826f6c31f3256348"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "35a36c1c336c316da4d7d6f937bfe5cf1f291e81d3318dd4394dbc07d2d03d4c"
+      "sha256": "6abc47b93dac709cf3c3f55b7bd3ce3f1de45555b593936953c5c72bc4b9d48f"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",
@@ -339,6 +339,20 @@
       "path": "tools/tests/fixtures/c-feature-probe/CMakeLists.txt",
       "reason": "CMake feature-detection test fixture uses built-in check modules and captured C sources; it declares no external package or download.",
       "sha256": "70969017b26755cdffc4f87aca345f69b90abbdbafd21bb1b3d055d883a56aa8"
+    },
+    {
+      "absent_when_directory_missing": "sdk/dotnet-guest/tools/guest-tls",
+      "kind": "no-external-packages",
+      "path": "sdk/dotnet-guest/tools/guest-tls/GuestTls.csproj",
+      "reason": "The managed SslStream client uses the pinned .NET 10 reference assemblies.",
+      "sha256": "1a06b0e3b3a27e480367af8487dfe0ccc34c94413f81d1d0a2ae9ffac916b4c6"
+    },
+    {
+      "absent_when_directory_missing": "sdk/dotnet-guest/tools/guest-tls",
+      "kind": "no-external-packages",
+      "path": "sdk/dotnet-guest/tools/guest-tls/Rewrite.csproj",
+      "reason": "The SslStream compiler uses the Mono.Cecil assembly from the scanned Microsoft.NET.ILLink.Tasks 10.0.0 package.",
+      "sha256": "6e1326525ae6e33ba48cb09935bbeca2687910d8d016cbd565822f24f983cb5f"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tools/managed-entropy",

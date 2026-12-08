@@ -1,27 +1,14 @@
 """Build the opt-in JSSE client and bind its clock, trust and entropy to the capsule."""
 from pathlib import Path
-import ssl
 
 from tools import guest_tls_library as library
 from tools.rust_capsule_project import ROOT, digest, read_file
 
 PROFILE = 'mbedtls-x509-client-v1'
 CA_PATH = 'tls/ca.der'
-MAX_CA_BYTES = 65536
+MAX_CA_BYTES = library.MAX_CA_BYTES
+certificate = library.certificate
 RECIPE = (*library.RECIPE, 'tools/java_guest/tls.py')
-
-
-def certificate(data: bytes) -> bytes:
-    if not data or len(data) > MAX_CA_BYTES:
-        raise ValueError('Java TLS requires one bounded public DER CA certificate')
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    try:
-        context.load_verify_locations(cadata=data)
-    except ssl.SSLError as error:
-        raise ValueError('Java TLS requires one public DER CA certificate') from error
-    if context.get_ca_certs(binary_form=True) != [data]:
-        raise ValueError('Java TLS requires exactly one DER certificate with CA authority')
-    return data
 
 
 def selection(project, files):
@@ -40,16 +27,13 @@ def compile_client(compiler, destination, archive, ca):
     # The source release carries all upstream notices, including the bundled
     # acceleration code. Keep the upstream license alongside the capsule.
     (destination / 'mbedtls-LICENSE.txt').write_bytes(read_file(upstream / 'LICENSE'))
-    (work / 'ca.h').write_text('static const unsigned char ca_der[] = {\n' +
-        ',\n'.join(','.join(str(byte) for byte in ca[pos:pos + 32])
-                    for pos in range(0, len(ca), 32)) + '\n};\n', encoding='ascii')
+    library.write_ca_header(work / 'ca.h', ca)
     options = ('-target', 'wasm32-wasip1', '-std=c11', '-O2', '-ffunction-sections',
                '-fdata-sections', '-DMBEDTLS_CONFIG_FILE="' + str(work / 'guest-tls-config.h') + '"',
                '-I', work, '-I', upstream, '-I', upstream / 'include', '-I', destination / 'bindings',
                '-I', ROOT / 'sdk/guest-tls')
     objects = list(compiled)
-    for filename in ('platform.c', 'client-bridge.c'):
-        source = compiler.sdk / 'socket/tls' / filename
+    for source in (ROOT / library.PLATFORM, compiler.sdk / 'socket/tls/client-bridge.c'):
         obj = work / (source.stem + '.o')
         compiler.run('guest-tls-' + source.stem, 'clang', *options, '-c', source, '-o', obj)
         objects.append(obj)

@@ -8,6 +8,18 @@ namespace Lsf.CompilerOwned;
 // ledger. Those have separate exact metadata and signed-execution gates.
 public static partial class ManagedWorkRuntime
 {
+    internal static int TableSlots => (records?.Length ?? 0) + (queued?.Length ?? 0)
+        + (required?.Length ?? 0) + (timers?.Length ?? 0);
+
+    static partial void WorkTableAllocationControl()
+    {
+        if (global::StateControl.WorkTableCallback is { } callback)
+        {
+            global::StateControl.WorkTableCallback = null;
+            callback();
+        }
+    }
+
     static partial void StartupAllocationControl()
     {
         if (global::StateControl.StartupAllocationCallback is { } callback)

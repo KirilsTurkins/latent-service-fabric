@@ -1,0 +1,41 @@
+{
+  "profile": "rust-standard-owned-thread-v1",
+  "outsideCrate": {
+    "package": "timed-workers-f7b8a701450ca672",
+    "version": "1.0.0",
+    "artifact": "timed-workers-f7b8a701450ca672/1.0.0/3646945561fe8786",
+    "original": {
+      "digest": "sha256:ed25c63c78be7dcb65df300772806588ca42f623b1365a4b4de304c8240636c4",
+      "size": 235
+    },
+    "source": "sha256:b7c9b0b14b05483adc87b0e15b5506504006455133ffb8093a074b7b85b35679"
+  },
+  "targetSysroot": "sha256:cdacac11e0ca22a74336291ba525ebf3211e003f34ac097085d24151b130c048",
+  "core": "sha256:f95dae2eb715dfcf9adb60236497d6c309cc9688a967df84a83502b9f36814ca",
+  "component": "sha256:5493e2279db34c6c93553ff1a482b44b5986d91e17a8d196be38128fc1ce8964",
+  "stock": "joined=16, refused=none",
+  "signed": [
+    {
+      "argument": "sequential-starts",
+      "activation": "sequential-bounded-starts",
+      "typedResult": [
+        {
+          "ok": "joined=5, refused=WouldBlock, retry=WouldBlock"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "argument": "sequential-starts",
+      "activation": "sequential-fresh-starts",
+      "typedResult": [
+        {
+          "ok": "joined=5, refused=WouldBlock, retry=WouldBlock"
+        }
+      ],
+      "physicalRetirementObserved": true
+    }
+  ],
+  "totalSignedCalls": 19,
+  "retiredCalls": 19
+}

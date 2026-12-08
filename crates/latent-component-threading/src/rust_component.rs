@@ -346,7 +346,7 @@ pub fn derive_worker_http_core(
     #[cfg(rust_worker_u64_catalogue)]
     {
         require_combined_wit(original)?;
-        rust_objects::derive_combined_preview_core(original, PUBLIC, POST)
+        rust_objects::derive_combined_preview_core(original, PUBLIC, POST, true)
     }
     #[cfg(not(rust_worker_u64_catalogue))]
     {
@@ -439,7 +439,12 @@ pub(super) fn verify_combined_preview(
     require_combined_wit(original)?;
     // Exact host-owned envelope checks precede the larger profile's parser.
     let main = main_from_fixed_envelope(preview, COMBINED_PREVIEW_SHELL)?;
-    let (derived, proof) = rust_objects::derive_combined_preview_core(original, PUBLIC, POST)?;
+    let (derived, proof) = rust_objects::derive_combined_preview_core(
+        original,
+        PUBLIC,
+        POST,
+        crate::admission::returns_start_error(main),
+    )?;
     if derived.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-combined-derived-byte-bound");
     }
@@ -580,7 +585,12 @@ pub fn verify_embedded_combined_diagnostic(
     let main = combined_final_main(component)?;
     let original = crate::rust_original_delta::reconstruct(component, delta)?;
     require_combined_wit(&original)?;
-    let (derived, source) = rust_objects::derive_combined_preview_core(&original, PUBLIC, POST)?;
+    let (derived, source) = rust_objects::derive_combined_preview_core(
+        &original,
+        PUBLIC,
+        POST,
+        crate::admission::returns_start_error(main),
+    )?;
     if derived.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-combined-derived-byte-bound");
     }
@@ -630,7 +640,12 @@ pub fn verify_rust_component_routing(
     };
     #[cfg(not(rust_worker_u64_catalogue))]
     let main = main_from_envelope(component)?;
-    let (expected, proof) = derive_rust_public_core(original)?;
+    let (expected, proof) = rust_objects::derive_source_core_for_admission(
+        original,
+        PUBLIC,
+        POST,
+        crate::admission::returns_start_error(main),
+    )?;
     #[cfg(rust_worker_u64_catalogue)]
     if idle_timer != proof.uses_idle_timer() {
         return Err("rust-component-timer-envelope-source-mismatch");

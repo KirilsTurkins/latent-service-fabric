@@ -1,4 +1,4 @@
-"""Build a disposable User-Mode Linux kernel and run the LSF socket lifetime suite."""
+"""Boot the pinned Linux kernel under UML or a Q35 virtual machine and run the socket lifetime suite."""
 import argparse
 import hashlib
 import os
@@ -30,11 +30,26 @@ def overlay(source):
             shutil.copyfileobj(src, target)
 
 
-def run(source, build, log, jobs):
-    command = [sys.executable, 'tools/testing/kunit/kunit.py', 'run', '--arch=um',
-               '--jobs=' + str(jobs), '--timeout=100', '--build_dir=' + str(build),
-               '--kunitconfig=' + str(SUITE / 'kunitconfig'), 'lsf-stream-lifetime']
-    # KUnit runs the actual kernel as an ordinary Linux process and parses KTAP.
+Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
+              '-device virtio-net-pci,netdev=isolated,disable-legacy=on,romfile=,mac=52:54:00:12:34:56 '
+              '-netdev hubport,id=peer,hubid=0 '
+              '-device virtio-net-pci,netdev=peer,disable-legacy=on,romfile=,mac=52:54:00:12:34:57 '
+              '-netdev hubport,id=rx,hubid=0 '
+              '-device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58')
+
+
+def kernel(build, machine):
+    return build / ('arch/x86/boot/bzImage' if machine == 'q35' else 'linux')
+
+
+def run(source, build, log, jobs, *, machine='uml'):
+    arch = 'x86_64' if machine == 'q35' else 'um'
+    command = [sys.executable, 'tools/testing/kunit/kunit.py', 'run', '--arch=' + arch,
+               '--jobs=' + str(jobs), '--timeout=150', '--build_dir=' + str(build),
+               '--kunitconfig=' + str(SUITE / 'kunitconfig')]
+    if machine == 'q35':
+        command.extend(['--kunitconfig=' + str(SUITE / 'q35.kunitconfig'), '--qemu_args=' + Q35_DEVICE])
+    command.append('lsf-stream-lifetime')
     with log.open('xb') as output:
         subprocess.run(command, cwd=source, check=True, timeout=3600, stdout=output,
                        stderr=subprocess.STDOUT, env={**os.environ, 'TMPDIR': str(build.parent)})
@@ -42,15 +57,20 @@ def run(source, build, log, jobs):
     cases = ('socket_and_packet_final_frees', 'last_clone_releases_shared_head_and_pair',
              'timewait_outlives_the_connected_socket', 'tcp_send_capacity_precedes_allocation',
              'loopback_send_uses_prepaid_buffers')
+    if machine == 'q35':
+        cases += ('virtio_xmit_releases_tracked_frame', 'virtio_receive_page_survives_driver_removal')
+    cases += ('packet_list_releases_full_and_partial_bulk', 'napi_cache_retains_header_until_slab_bulk_free')
+    cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
+    cases += ('dns_reply_outlives_resolver_socket',)
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
-    return build / 'linux'
+    return kernel(build, machine)
 
 
-def package(source, build, log, archive):
+def package(source, build, log, archive, *, machine='uml'):
     with tarfile.open(archive, 'x:gz', compresslevel=4, dereference=True) as tar:
-        for path, name in ((build / 'linux', 'linux'), (build / '.config', 'kernel.config'),
+        for path, name in ((kernel(build, machine), kernel(build, machine).name), (build / '.config', 'kernel.config'),
                 (build / 'test.log', 'boot.log'), (log, 'kunit.log'),
                 (source / 'COPYING', 'COPYING'), (source / 'LICENSES', 'LICENSES'),
                 (MATERIALS / 'admission.h', 'overlay/admission.h'),
@@ -64,6 +84,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--linux-archive', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--machine', choices=('uml', 'q35'), default='uml')
     parser.add_argument('--jobs', type=int, default=4)
     args = parser.parse_args()
     if not 1 <= args.jobs <= 64:
@@ -81,8 +102,9 @@ def main():
     source = output / ('linux-' + info['version'])
     overlay(source)
     build, log = output / 'build', output / 'kunit.log'
-    run(source, build, log, args.jobs)
-    print(package(source, build, log, output / ('linux-' + info['version'] + '-stream-lifetime-uml.tar.gz')))
+    run(source, build, log, args.jobs, machine=args.machine)
+    archive = output / ('linux-' + info['version'] + '-stream-lifetime-' + args.machine + '.tar.gz')
+    print(package(source, build, log, archive, machine=args.machine))
 
 
 if __name__ == '__main__':

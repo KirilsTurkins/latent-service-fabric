@@ -86,13 +86,15 @@ def validate_receipt(value: dict, *, finite: bool = False, managed: bool = False
             'latent.dotnet.managed-accepted-work.v9', 'latent.dotnet.managed-accepted-work.v10',
             'latent.dotnet.managed-accepted-work.v11', 'latent.dotnet.managed-accepted-work.v12',
             'latent.dotnet.managed-accepted-work.v13', 'latent.dotnet.managed-accepted-work.v14',
-            'latent.dotnet.managed-accepted-work.v15', 'latent.dotnet.managed-accepted-work.v16')
+            'latent.dotnet.managed-accepted-work.v15', 'latent.dotnet.managed-accepted-work.v16',
+            'latent.dotnet.managed-accepted-work.v17')
         timers = prefetched or value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v2'
-        fault_holder = value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v16'
+        lazy_tables = value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v17'
+        fault_holder = lazy_tables or value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v16'
         inline_primary = fault_holder or value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v15'
         inline_pop = inline_primary or value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v14'
         reset_dispatch = inline_pop or value['managedAcceptedWork']['patch'] == 'latent.dotnet.managed-accepted-work.v13'
-        fixed.update(generatedHelperCount=(91 if timers else 77) + int(prefetched) + 9*int(reset_dispatch) + 2*int(inline_pop) + int(inline_primary) + 3*int(fault_holder),
+        fixed.update(generatedHelperCount=(91 if timers else 77) + int(prefetched) + 9*int(reset_dispatch) + 2*int(inline_pop) + int(inline_primary) + 3*int(fault_holder) + int(lazy_tables),
             unchangedOriginalMethods=(44719 - int(inline_pop) - 3*int(fault_holder)) if timers else 44723,
             managedAcceptedWork=value['managedAcceptedWork'])
     if aggregate:
@@ -103,9 +105,9 @@ def validate_receipt(value: dict, *, finite: bool = False, managed: bool = False
             RESULT_TRANSITION_REWRITE_RECEIPT, TIMER_RESERVATION_REWRITE_RECEIPT, REQUIRED_RESULT_REWRITE_RECEIPT,
             NATIVE_STARTUP_REWRITE_RECEIPT, TASK_IDENTITY_REWRITE_RECEIPT, MULTIPLE_UNWRAP_REWRITE_RECEIPT,
             DISPATCH_RESET_REWRITE_RECEIPT, INLINE_POP_REWRITE_RECEIPT, INLINE_PRIMARY_REWRITE_RECEIPT,
-            FAULT_HOLDER_REWRITE_RECEIPT)
+            FAULT_HOLDER_REWRITE_RECEIPT, LAZY_TABLE_REWRITE_RECEIPT)
         aggregate_task_wait.validate(value.get('aggregateTaskWait'))
-        expected_managed = (FAULT_HOLDER_REWRITE_RECEIPT if fault_holder
+        expected_managed = (LAZY_TABLE_REWRITE_RECEIPT if lazy_tables else FAULT_HOLDER_REWRITE_RECEIPT if fault_holder
             else INLINE_PRIMARY_REWRITE_RECEIPT
             if value['managedAcceptedWork']['patch'] == INLINE_PRIMARY_REWRITE_RECEIPT['patch']
             else INLINE_POP_REWRITE_RECEIPT
@@ -135,13 +137,16 @@ def validate_receipt(value: dict, *, finite: bool = False, managed: bool = False
                 or type(value.get('outputDigest')) is not str
                 or re.fullmatch(r'sha256:[0-9a-f]{64}', value['outputDigest']) is None):
             raise ValueError('task-wait-aggregate-managed-and-output-identities')
+        socket_apm = 'managedSocketApm' in value
+        if socket_apm:
+            fixed['managedSocketApm'] = 'original-TaskToAsyncResult-Begin'
         monitor_wait = value['aggregateTaskWait']['patch'] in (
             aggregate_task_wait.MONITOR_WAIT_EXPECTED['patch'], aggregate_task_wait.TIMED_EVENT_EXPECTED['patch'])
         wait_any = monitor_wait or value['aggregateTaskWait']['patch'] == aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED['patch']
         event_context = wait_any or value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_CONTEXT_EXPECTED['patch']
         event_wait = event_context or value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_WAIT_EXPECTED['patch']
-        fixed.update(generatedHelperCount=95 + int(prefetched) + 9*int(reset_dispatch) + 2*int(inline_pop) + int(inline_primary) + 3*int(fault_holder) + 4*int(event_context) + 2*int(monitor_wait),
-            unchangedOriginalMethods=44709 - int(inline_pop) - 2*int(event_wait) - 3*int(fault_holder) - int(wait_any) - 4*int(monitor_wait),
+        fixed.update(generatedHelperCount=95 + int(prefetched) + 9*int(reset_dispatch) + 2*int(inline_pop) + int(inline_primary) + 3*int(fault_holder) + int(lazy_tables) + 4*int(event_context) + 2*int(monitor_wait),
+            unchangedOriginalMethods=44709 - int(socket_apm) - int(inline_pop) - 2*int(event_wait) - 3*int(fault_holder) - int(wait_any) - 4*int(monitor_wait),
             timerDriverScheduledToFire='positive-batch-detachment-before-original-enumerator',
             aggregateTaskWait=value['aggregateTaskWait'])
     if 'finiteWaitObservation' in value:
@@ -178,7 +183,8 @@ def validate_current_receipt(value: dict, *, finite: bool = False,
         raise ValueError('task-wait-finite-observation-selection')
     if finite and require_finite_observation and value.get('finiteWaitObservation') != FINITE_OBSERVATION:
         raise ValueError('task-wait-current-finite-observation-required')
-    if managed and value['managedAcceptedWork']['patch'] != 'latent.dotnet.managed-accepted-work.v16':
+    if managed and value['managedAcceptedWork']['patch'] not in (
+            'latent.dotnet.managed-accepted-work.v16', 'latent.dotnet.managed-accepted-work.v17'):
         raise ValueError('task-wait-current-managed-readiness-required')
     if aggregate:
         from tools.dotnet_guest import aggregate_task_wait
@@ -280,9 +286,13 @@ def prepare(sdk: Path, tools: Path, packages: Path, dotnet: Path, declared: list
     captured = inventory(snapshot(sdk / 'tools/http-errors'))
     target = read_file(sdk / 'tools/http-errors/TaskWait.targets', http_errors.MAX_RECEIPT)
     targets.write_bytes(target)
+    socket_apm = managed and {runtime.STREAM, runtime.NONBLOCKING} <= set(declared)
+    selector = '--aggregate-task-wait' if managed else '--finite-task-wait' if finite else '--task-wait'
     run('task-wait-rewrite', dotnet, tools / 'http-errors/HttpErrors.dll',
-        '--aggregate-task-wait' if managed else '--finite-task-wait' if finite else '--task-wait', source, assembly, receipt)
+        '--managed-socket-task-wait' if socket_apm else selector, source, assembly, receipt)
     result = json.loads(read_file(receipt, http_errors.MAX_RECEIPT))
+    if socket_apm != ('managedSocketApm' in result):
+        raise ValueError('task-wait-managed-socket-APM-selection')
     if managed:
         from tools.dotnet_guest import aggregate_task_wait
         if result.get('aggregateTaskWait', {}).get('patch') != aggregate_task_wait.TIMED_EVENT_EXPECTED['patch']:

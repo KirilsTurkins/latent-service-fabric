@@ -3,7 +3,30 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("scoped") {
+    let argument = std::env::args().nth(1);
+    if let Some(kind @ ("try-lock" | "try-read" | "try-write")) = argument.as_deref() {
+        println!("{}", application_dependency::contended_probe(kind));
+        return;
+    }
+    if let Some(kind @ ("park-empty" | "park-held")) = argument.as_deref() {
+        let bytes = if kind == "park-held" { 2 * 1024 * 1024 } else { 0 };
+        println!("{}", application_dependency::parked_capacity(bytes));
+        return;
+    }
+    if argument.as_deref() == Some("guard-progress") {
+        println!("{}", application_dependency::guard_progress());
+        return;
+    }
+    if let Some(kind @ ("child-mutex" | "child-write" | "child-read")) = argument.as_deref() {
+        application_dependency::worker_owned_probe(kind);
+        println!("{kind}: child-owned guard released");
+        return;
+    }
+    if argument.as_deref() == Some("sequential-starts") {
+        println!("{}", application_dependency::sequential_worker_starts());
+        return;
+    }
+    if argument.as_deref() == Some("scoped") {
         println!("{}", application_dependency::scoped_workers());
         return;
     }

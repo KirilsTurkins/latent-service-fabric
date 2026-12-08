@@ -80,7 +80,7 @@ class Compiler:
     def __init__(self, tools: Path, commands, expected: dict[str, bytes], *, isolated_workspace: Path | None = None,
                  runtime_profile: str = 'spidermonkey-public-sync-v1', engine: Path | None = None,
                  engine_receipt: Path | None = None, splicer: Path | None = None,
-                 splicer_receipt: Path | None = None):
+                 splicer_receipt: Path | None = None, guest_tls_tools: Path | None = None):
         from tools.typescript_guest.runtime_profile import NATIVE_PROFILES, SYNC_PROFILE, IMPORT_PROFILE, selection, validate_engine
         from tools.typescript_guest.activation_engine import engine_input_paths
         selection(runtime_profile)
@@ -148,7 +148,9 @@ class Compiler:
             self.tools = staged
             self.recipe = isolated_workspace / "compiler-recipe"
             self.recipe.mkdir()
-            for name in ("node_path.mjs", "stream_builtin.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
+            for name in ("node_path.mjs", "url_builtin.mjs", "node_url.mjs", "node_querystring.mjs", "url_codec.mjs",
+                         "url_punycode.mjs", "node_fs.mjs", "node_zlib.mjs", "pako-3.0.3.mjs", "node_crypto.mjs", "crypto_builtin.mjs", "crypto-sources.json",
+                         "stream_builtin.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
                 (self.recipe / name).write_bytes(read_file(ROOT / "tools/typescript_guest" / name))
         modules = self.tools / "node_modules"
         self.jco = modules / "@bytecodealliance/jco/dist/jco.js"
@@ -176,6 +178,11 @@ class Compiler:
         if isolated_workspace is not None:
             from tools.captured_compiler_isolation import Isolation
             selected_tools = {"node": self.node, "wasm-tools": self.wasm}
+            if guest_tls_tools is not None:
+                from tools.typescript_guest import tls_profile
+                wac = guest_tls_tools / 'bin/wac'
+                tls_profile.composer_identity(wac)
+                selected_tools['tls-composer'] = wac
             # Native helpers are SDK compiler inputs. Application .node files
             # are never loaded into this host Node process.
             for path in sorted((self.tools / "node_modules").rglob("*")):
@@ -236,7 +243,7 @@ class Compiler:
         return {"files": rows, "bytes": total}
 
     def compile(self, work: Path, world: str, output: Path, *, application_modules: dict | None = None,
-                diagnostic_profile: str | None = None):
+                diagnostic_profile: str | None = None, guest_tls=None, packaged_files=None):
         from tools.typescript_guest import runtime_profile as runtime
         from tools.typescript_guest import borrow_probe_profile
         borrow_probe = borrow_probe_profile.validate(diagnostic_profile, work, world,
@@ -320,6 +327,22 @@ class Compiler:
         binding_canonical, binding_graph, binding_world = (
             (application_canonical, application_graph, application_world)
             if self.runtime_profile in runtime.NATIVE_PROFILES else (canonical, graph, world))
+        declaration_world = binding_world
+        if guest_tls:
+            from tools.typescript_guest import tls_profile
+            if (self.runtime_profile != runtime.IMPORT_PROFILE or borrow_probe or
+                    not {'latent:random/random@0.1.0', 'latent:network/streams@0.1.0'} <=
+                    runtime.public_graph(application_graph, application_world)['imports'].keys()):
+                raise ValueError('TypeScript TLS requires declared random and standard streams')
+            private_wit, binding_world = tls_profile.internal_world(
+                work / 'wit', application_world, output / 'tls-bindings-wit', 'application')
+            binding_canonical = command.run('tls-binding-wit', wasm, 'component', 'wit',
+                                            private_wit, '--no-docs').decode()
+            binding_graph = semantic(json.loads(command.run('tls-binding-types', wasm, 'component', 'wit',
+                                                            private_wit, '--json')))
+            owned_backend = self.recipe / 'node_tls.mjs'
+            if not owned_backend.exists():
+                owned_backend.write_bytes(read_file(ROOT / tls_profile.BACKEND))
         projected = output / "stackful.wit"
         projected.write_text(binding_canonical if self.runtime_profile == runtime.IMPORT_PROFILE else re.sub(r"\basync\s+func\b", "func", binding_canonical), encoding="utf-8")
         actual = semantic(json.loads(command.run("projected-types", wasm, "component", "wit", projected, "--json")))
@@ -330,9 +353,9 @@ class Compiler:
         # source declarations from the original async contract; only the
         # compiler's core binding ABI uses the established projection.
         declaration_wit = work / 'wit' if self.runtime_profile in runtime.NATIVE_PROFILES else projected
-        command.run("generate-types", self.node, self.jco, "types", declaration_wit, "--world-name", binding_world, "--name", "capsule", "--out-dir", generated)
+        command.run("generate-types", self.node, self.jco, "types", declaration_wit, "--world-name", declaration_world, "--name", "capsule", "--out-dir", generated)
         second = output / "generated-check"
-        command.run("regenerate-types", self.node, self.jco, "types", declaration_wit, "--world-name", binding_world, "--name", "capsule", "--out-dir", second)
+        command.run("regenerate-types", self.node, self.jco, "types", declaration_wit, "--world-name", declaration_world, "--name", "capsule", "--out-dir", second)
         # Preserve raw generated declarations separately from the reviewed
         # compiler spelling projection and compare both independent outputs.
         write_json(output / "raw-generated-bindings.json", tree_identity(generated))
@@ -360,7 +383,8 @@ class Compiler:
                 (directory/'activation-runtime-globals.d.ts').write_bytes(runtime_declaration)
                 if self.runtime_profile in runtime.CLOCK_PROFILES:
                     (directory/'clock-runtime-globals.d.ts').write_bytes(clock_declaration)
-        imports = import_identities(binding_graph, binding_world)
+        imports = (import_identities(application_graph, application_world) if guest_tls else
+                   import_identities(binding_graph, binding_world))
         if borrow_probe:
             if set(imports) != {borrow_probe_profile.ORIGINAL, borrow_probe_profile.GATE, borrow_probe_profile.DIAGNOSTIC}:
                 raise ValueError('compiler-owned-borrow-probe-import-graph')
@@ -386,7 +410,7 @@ class Compiler:
             console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
             for directory in (generated, second):
                 (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
-        from tools.typescript_guest import buffer_profile, net_profile, path_profile, stream_profile
+        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, url_profile, zlib_profile
         buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
@@ -395,8 +419,20 @@ class Compiler:
             (directory/'net-runtime.d.ts').write_bytes(net_declaration)
         paths = {}
         if self.runtime_profile == runtime.IMPORT_PROFILE:
-            stream_profile.declarations((generated, second), paths, ROOT)
+            stream_profile.declarations((generated, second), paths, ROOT, work / "vendor/lsf")
+            crypto_profile.declarations((generated, second), paths, ROOT)
+            zlib_profile.declarations((generated, second), paths, ROOT)
+            if packaged_files is not None and (work / "vendor/lsf" / fs_profile.DECLARATION).is_file():
+                fs_profile.declarations((generated, second), paths, ROOT)
         path_profile.declarations((generated, second), paths, ROOT)
+        url_profile.declarations((generated, second), paths, ROOT)
+        if guest_tls:
+            tls_decl = read_file(ROOT / tls_profile.DECLARATION)
+            if read_file(work / 'vendor/lsf' / tls_profile.DECLARATION) != tls_decl:
+                raise ValueError('captured TypeScript TLS declaration changed')
+            for directory in (generated, second):
+                (directory / 'tls-runtime.d.ts').write_bytes(tls_decl)
+            paths['tls'] = paths['node:tls'] = ['./generated/tls-runtime.d.ts']
         first_identity = tree_identity(generated)
         if first_identity != tree_identity(second):
             raise ValueError("generated binding drift between identical inputs")
@@ -451,8 +487,18 @@ class Compiler:
             standard_net, runtime_profile=self.runtime_profile)
         if 'standardNetProfile' in entropy_configuration:
             entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT)
+        if 'standardTlsProfile' in entropy_configuration:
+            raise ValueError('application-cannot-override-standard-tls-backend')
+        if guest_tls:
+            entropy_configuration['standardTlsProfile'] = tls_profile.PROFILE
         if borrow_probe:
             entropy_configuration['borrowProbeProfile'] = borrow_probe_profile.PROFILE
+        if 'standardFsResources' in entropy_configuration:
+            raise ValueError('application-cannot-override-packaged-fs')
+        fs_selection = None
+        if packaged_files is not None:
+            fs_selection = fs_profile.install(packaged_files, output)
+            entropy_configuration['standardFsResources'] = fs_selection
         write_json(bundle_configuration, entropy_configuration)
         if self.isolation is not None:
             self.isolation.protect_inputs(work)
@@ -479,6 +525,10 @@ class Compiler:
         command.run("typecheck", self.node, self.tsc, "--project", work / "tsconfig.json")
         stream_profile.save(bundled, ROOT, work, output)
         path_profile.save(bundled, ROOT, work, output)
+        url_profile.save(bundled, ROOT, work, output)
+        crypto_profile.save(bundled, ROOT, work, output, entropy_configuration)
+        zlib_profile.save(bundled, ROOT, work, output)
+        fs_profile.save(bundled, fs_selection, ROOT, work, output)
         net_selection = net_profile.selected(bundled, net_profile.identities(ROOT))
         if net_selection is not None:
             if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != net_declaration:
@@ -510,8 +560,15 @@ class Compiler:
         command.run("componentize", self.node, self.recipe / "componentize.mjs", *arguments)
         bare, embedded, component = (output / name for name in ("bare.wasm", "embedded.wasm", "component.wasm"))
         command.run("strip-projection", wasm, "strip", "--delete", "^component-type", output / "core.wasm", "-o", bare)
-        command.run("restore-authoritative-contract", wasm, "component", "embed", source, bare, "--world", world, "-o", embedded)
-        command.run("compose", wasm, "component", "new", embedded, "-o", component)
+        embedding_wit, embedding_world, application_component = source, world, component
+        if guest_tls:
+            embedding_wit, embedding_world = tls_profile.internal_world(source, world, output / 'tls-runtime-wit', 'runtime')
+            application_component = output / 'application-with-tls-import.wasm'
+        command.run("restore-authoritative-contract", wasm, "component", "embed", embedding_wit, bare,
+                    "--world", embedding_world, "-o", embedded)
+        command.run("compose", wasm, "component", "new", embedded, "-o", application_component)
+        if guest_tls:
+            tls_profile.compose(self, *guest_tls, application_component, component)
         command.run("validate", wasm, "validate", "--features", "all", component)
         surface = command.run("surface", wasm, "component", "wit", component).decode()
         if "import wasi:" in surface:

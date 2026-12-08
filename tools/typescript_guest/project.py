@@ -39,7 +39,7 @@ def authoring_inputs(root: Path) -> dict[str, bytes]:
         source = 'sdk/typescript-guest/templates/' + template + '.ts'
         files[world.as_posix()] = read_file(root / world)
         files[source] = read_file(root / source)
-    for name in ('sdk/profile/transaction-requirements-v1.json',
+    for name in ('sdk/typescript-guest/templates/tls-client.ts', 'sdk/profile/transaction-requirements-v1.json',
                  'examples/rust-capsules/transactional-aggregate/state-schema.json',
                  'examples/echo-contract/capsule.json'):
         files[name] = read_file(root / name)
@@ -47,11 +47,13 @@ def authoring_inputs(root: Path) -> dict[str, bytes]:
 
 
 def create(directory: Path, template: str, name: str | None = None, *, runtime_profile: str | None = None,
-           event_profile: str | None = None) -> Path:
+           event_profile: str | None = None, tls_ca: Path | None = None) -> Path:
     if event_profile is not None and (template != "transactional-aggregate" or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit TypeScript transaction event profile required")
     from tools.typescript_guest.runtime_profile import IMPORT_PROFILE, NATIVE_PROFILES, selected_profile
+    if tls_ca is not None and template not in SOCKET_TEMPLATES:
+        raise ValueError("the TLS client requires a TCP project")
     if template in SOCKET_TEMPLATES:
         if runtime_profile not in (None, IMPORT_PROFILE):
             raise ValueError("standard TCP requires the standard network import profile")
@@ -79,6 +81,19 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if tls_ca is not None:
+        from tools import guest_tls_library
+        from tools.typescript_guest import tls_profile
+        # The signed TLS 1.2 upgrade uses about 2.63 billion fuel here.
+        # This is the project's requested ceiling, enforced by the admitting node.
+        limits['cpuFuel'] = 4_000_000_000
+        if template == 'tcp-client':
+            files['src/main.ts'] = read_file(ROOT / 'sdk/typescript-guest/templates/tls-client.ts')
+        files[tls_profile.CA_PATH] = guest_tls_library.certificate(read_file(tls_ca, guest_tls_library.MAX_CA_BYTES))
+        files["wit/deps/random/package.wit"] = read_file(ROOT / "wit/platform/random/package.wit")
+        files["wit/world.wit"] = files["wit/world.wit"].replace(b'    export api;',
+            b'    import latent:random/random@0.1.0;\n    export api;')
+        project["guestTls"] = tls_profile.PROFILE
     if runtime_profile is not None:
         project['runtimeProfile'] = profile
     lock = {"formatVersion": 1, "language": "typescript", "sdk": json.loads(inventory(vendor)),
@@ -129,11 +144,18 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if not {"capsule-project.json", "sdk-lock.json", "src/main.ts", "wit/world.wit"} <= files.keys():
         raise ValueError("incomplete TypeScript capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
-    if (not isinstance(project, dict) or set(project) - {'runtimeProfile'} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
+    if (not isinstance(project, dict) or set(project) - {'runtimeProfile', 'guestTls'} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
     from tools.typescript_guest.runtime_profile import NATIVE_PROFILES, selected_profile
     profile = selected_profile(project)
+    if 'guestTls' in project:
+        from tools import guest_tls_library
+        from tools.typescript_guest import tls_profile
+        from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
+        if project['guestTls'] != tls_profile.PROFILE or profile != IMPORT_PROFILE:
+            raise ValueError('unsupported TypeScript TLS client profile')
+        guest_tls_library.certificate(files.get(tls_profile.CA_PATH, b''))
     if not isinstance(project["name"], str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", project["name"]) or len(project["name"]) > 64:
         raise ValueError("invalid TypeScript capsule name")
     if not all(isinstance(project[key], str) and 0 < len(project[key]) <= 512 for key in ("version", "service", "world")):

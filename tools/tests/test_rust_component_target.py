@@ -104,11 +104,15 @@ class ComponentTargetTests(unittest.TestCase):
             kit = SimpleNamespace(path=self.root, profile=profile, receipt=receipt)
             with patch.object(compose, 'observe', return_value=dict(actual)) as observe, patch.object(compose, 'read_json', return_value=receipt):
                 compose.Runtime.check(kit)
-            historical = receipt['recipeDigest'] in compose.PREVIOUS_RECIPES[profile]
-            observe.assert_called_once_with(self.root, profile=profile, historical=historical)
-            self.assertEqual(compose.Runtime.build_type.fget(kit), socket_runtime.build_type(profile, historical=historical))
+            version = compose.recipe_version(profile, receipt['recipeDigest'])
+            observe.assert_called_once_with(self.root, profile=profile, version=version)
+            self.assertEqual(compose.Runtime.build_type.fget(kit), socket_runtime.build_type(profile, version=version))
         verify(runtime.WASI_TCP, current, current)
         verify(runtime.WASI_TCP, original, current)
+        for profile, recipe in compose.V2_RECIPES.items():
+            selected = {**current, 'profile': profile}
+            self.assertEqual(compose.recipe_version(profile, recipe), 2)
+            verify(profile, {**selected, 'recipeDigest': recipe}, selected)
         previous = {
             runtime.WASI_TCP: {socket_runtime.ORIGINAL_NUMERIC_RECIPE,
                 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',

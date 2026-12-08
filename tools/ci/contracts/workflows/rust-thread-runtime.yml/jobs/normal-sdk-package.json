@@ -91,7 +91,7 @@
     "strategy": {
       "fail-fast": false,
       "matrix": {
-        "project": "${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"original\",\"outside\",\"alloc\",\"waits\",\"timers\"]' || '[\"timers\"]') }}"
+        "project": "${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"original\",\"outside\",\"alloc\",\"waits\",\"timers\"]' || '[\"timers\",\"waits\"]') }}"
       }
     },
     "timeout-minutes": 60

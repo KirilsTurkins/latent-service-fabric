@@ -8,6 +8,8 @@ import { bufferBuiltin, BUFFER_IMPLEMENTATION, BUFFER_PROFILE } from './buffer_b
 import { bufferGlobalReferences, bufferGlobalBuiltin, BUFFER_GLOBAL_PROFILE, BUFFER_GLOBAL_PRIVATE } from './buffer_globals.mjs';
 import { netBuiltin, NET_PROFILE, NET_PRIVATE } from './net_builtin.mjs';
 import { streamBuiltin } from './stream_builtin.mjs';
+import { urlBuiltin } from './url_builtin.mjs';
+import { cryptoBuiltin } from './crypto_builtin.mjs';
 import { borrowProbeConfiguration, borrowProbeBuiltin } from './borrow_probe.mjs';
 
 const [esbuildPath, projectPath, input, output, importsPath, configurationPath, parserPath] = process.argv.slice(2);
@@ -30,6 +32,10 @@ if (Object.keys(configuration).some(name => name.startsWith('standardNet') &&
       configuration.runtimeProfile !== 'spidermonkey-activation-promises-clocks-imports-v1' ||
       !imports.has('latent:network/streams@0.1.0') || !configuration.standardNetIdentities || !parserPath))
   throw new Error('standard-node-net-requires-exact-stream-profile');
+const tlsInterface = 'lsf:guest-tls/client@0.1.0';
+const standardTls = configuration.standardTlsProfile === 'lsf-node-tls-client-v1';
+if (configuration.standardTlsProfile !== undefined && (!standardTls || !standardNet ||
+    !imports.has('latent:random/random@0.1.0'))) throw new Error('standard-node-tls-requires-guest-profile');
 const netBackend = netBuiltin(await readFile(new URL('./node_net.mjs', import.meta.url), 'utf8'), standardNet);
 if (Object.keys(configuration).some(name => name.startsWith('standardStreams')))
   throw new Error('application-cannot-override-standard-streams-backend');
@@ -41,6 +47,7 @@ const streamBackend = streamBuiltin(resolve(dirname(esbuildPath), '../..'),
 if (Object.keys(configuration).some(name => name.startsWith('standardPath')))
   throw new Error('application-cannot-override-standard-path-backend');
 const pathSource = await readFile(new URL('./node_path.mjs', import.meta.url), 'utf8');
+const urlBackend = urlBuiltin();
 const captured = !!configuration.moduleRoot;
 const borrowProbe = borrowProbeConfiguration(configuration, imports);
 const phaseFetch = configuration.standardFetchProfile === 'lsf-fetch-phase-buffered-v2';
@@ -52,6 +59,19 @@ if ((!standardEntropy && entropyProfile !== 'lsf-math-random-unsupported-v1') ||
     standardEntropy !== imports.has('latent:random/random@0.1.0')) {
   throw new Error('standard-entropy-requires-exact-profile-and-declared-random');
 }
+const cryptoBackend = cryptoBuiltin(resolve(dirname(esbuildPath), '../..'),
+  await readFile(new URL('./node_crypto.mjs', import.meta.url), 'utf8'),
+  JSON.parse(await readFile(new URL('./crypto-sources.json', import.meta.url), 'utf8')),
+  configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1', standardEntropy);
+const fsNamespace = 'lsf-owned-node-fs';
+const fsTable = 'lsf-internal:packaged-files';
+const packagedFiles = configuration.standardFsResources;
+if (packagedFiles !== undefined && (packagedFiles.profile !== 'lsf-node-packaged-fs-v1' ||
+    configuration.runtimeProfile !== 'spidermonkey-activation-promises-clocks-imports-v1'))
+  throw new Error('packaged-fs-requires-activation-runtime');
+const zlibNamespace = 'lsf-owned-node-zlib';
+const zlibEngine = 'lsf-internal:zlib-engine';
+const zlibOriginal = '45f37901f1d2ce7811d162bfaad7c622cd6c8de48c58e420244f17c76cc7c41d';
 const standardConsole = configuration.standardConsoleProfile === 'lsf-console-strict-v1';
 if (configuration.standardConsoleProfile !== undefined && (!standardConsole ||
     !imports.has('latent:log/log@0.1.0') || !parserPath)) {
@@ -137,6 +157,32 @@ const options = {
       }
       if (['path', 'node:path', 'path/posix', 'node:path/posix'].includes(args.path))
         return {path: 'node:path', namespace: 'lsf-owned-node-path'};
+      if (args.path === tlsInterface) {
+        if (!standardTls || args.namespace !== 'lsf-owned-node-tls' || args.importer !== 'node:tls')
+          return {errors: [{text: 'compiler-private-tls-engine'}]};
+        return {path: tlsInterface, external: true};
+      }
+      if (standardTls && (args.path === 'tls' || args.path === 'node:tls'))
+        return {path: 'node:tls', namespace: 'lsf-owned-node-tls', sideEffects: false};
+      if (configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1' &&
+          (args.path === 'zlib' || args.path === 'node:zlib'))
+        return {path: 'node:zlib', namespace: zlibNamespace, sideEffects: false};
+      if (packagedFiles && (args.path === 'node:fs' || args.path === 'fs'))
+        return {path: 'node:fs', namespace: fsNamespace, sideEffects: false};
+      if (args.path === fsTable) {
+        if (!packagedFiles || args.namespace !== fsNamespace || args.importer !== 'node:fs')
+          return {errors: [{text: 'compiler-private-packaged-file-table'}]};
+        return {path: fsTable, namespace: fsNamespace};
+      }
+      if (args.path === zlibEngine) {
+        if (args.namespace !== zlibNamespace || args.importer !== 'node:zlib')
+          return {errors: [{text: 'compiler-private-zlib-engine'}]};
+        return {path: zlibEngine, namespace: zlibNamespace, sideEffects: false};
+      }
+      const ownedCrypto = cryptoBackend.resolve(args);
+      if (ownedCrypto) return ownedCrypto;
+      const ownedUrl = urlBackend.resolve(args);
+      if (ownedUrl) return ownedUrl;
       const ownedStream = streamBackend.resolve(args);
       if (ownedStream) return ownedStream;
       const ownedNet = netBackend.resolve(args);
@@ -157,9 +203,32 @@ const options = {
       }
       return undefined;
     });
+    builder.onLoad({filter: /.*/, namespace: fsNamespace}, async args => {
+      if (args.path === 'node:fs')
+        return {contents: await readFile(new URL('./node_fs.mjs', import.meta.url)), loader: 'js'};
+      if (args.path !== fsTable || packagedFiles.bytes > 16 * 1024 * 1024)
+        throw new Error('typescript-packaged-fs-embedded-byte-limit');
+      const module = await readFile(resolve(dirname(output), 'packaged-fs.mjs'));
+      if ('sha256:' + createHash('sha256').update(module).digest('hex') !== packagedFiles.moduleDigest)
+        throw new Error('typescript-packaged-fs-bytes-changed');
+      return {contents: module, loader: 'js'};
+    });
+    builder.onLoad({filter: /.*/, namespace: zlibNamespace}, async args => {
+      if (args.path === 'node:zlib')
+        return {contents: await readFile(new URL('./node_zlib.mjs', import.meta.url)), loader: 'js'};
+      if (args.path !== zlibEngine) throw new Error('typescript-zlib-module');
+      const engine = await readFile(new URL('./pako-3.0.3.mjs', import.meta.url));
+      if (createHash('sha256').update(engine).digest('hex') !== zlibOriginal)
+        throw new Error('typescript-zlib-upstream-source-drift');
+      return {contents: engine, loader: 'js'};
+    });
+    builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-crypto' }, args => cryptoBackend.load(args));
+    builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-url' }, args => urlBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-stream' }, args => streamBackend.load(args));
     builder.onLoad({ filter: /^node:path$/, namespace: 'lsf-owned-node-path' },
       () => ({contents: pathSource, loader: 'js'}));
+    builder.onLoad({ filter: /^node:tls$/, namespace: 'lsf-owned-node-tls' }, async () =>
+      ({contents: await readFile(new URL('./node_tls.mjs', import.meta.url), 'utf8'), loader: 'js'}));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-net' }, args => netBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-buffer' }, args => bufferBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-buffer-global' }, args => bufferGlobal.load(args));
@@ -208,8 +277,11 @@ for (const name of Object.keys(result.metafile.inputs)) {
     if (!bufferBackend.selection().length) throw new Error('compiler-owned-buffer-input-identity');
     continue;
   }
+  if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
   if (name === 'lsf-owned-node-path:node:path') continue;
-  if (streamBackend.owns(name)) continue;
+  if (packagedFiles && (name === fsNamespace + ':node:fs' || name === fsNamespace + ':' + fsTable)) continue;
+  if (name === zlibNamespace + ':node:zlib' || name === zlibNamespace + ':' + zlibEngine) continue;
+  if (streamBackend.owns(name) || urlBackend.owns(name) || cryptoBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
   if (name === 'lsf-owned-buffer-global:' + BUFFER_GLOBAL_PRIVATE) continue;
   const path = await realpath(resolve(project, name));
@@ -294,6 +366,10 @@ for (const file of result.outputFiles) {
 await writeFile(output + '.inputs.json', JSON.stringify({
   ...result.metafile, capturedInputs: inputs, selection: configuration,
   ...streamBackend.observation(),
+  ...urlBackend.observation(),
+  ...cryptoBackend.observation(result.metafile),
+  ...(Object.hasOwn(result.metafile.inputs, fsNamespace + ':node:fs') ? {standardFsDigest: packagedFiles.moduleDigest} : {}),
+  ...(Object.hasOwn(result.metafile.inputs, zlibNamespace + ':node:zlib') ? {standardZlibSource: zlibOriginal} : {}),
   ...(Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-path:node:path') ? {
     standardPathProfile: 'lsf-node-posix-lexical-v1',
     standardPathSourceDigest: 'sha256:' + createHash('sha256').update(pathSource).digest('hex'),

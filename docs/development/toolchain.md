@@ -33,7 +33,7 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | `wit-parser` |                               0.263.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
 | `wit-bindgen` Rust macro |                    0.63.0 | Rust guest bindings generated from WIT |
 | `wit-bindgen-cli` |                            0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
-| Serde / `serde_json` |                    1.0.229 / 1.0.154 | Rust contract serialization |
+| Serde / `serde_json` |                    1.0.229 / 1.0.157 | Rust contract serialization |
 | TOML |                                1.2.3 | Configuration parsing and serialization |
 | BLAKE3 / SHA-256 |                       1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` |                       4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |

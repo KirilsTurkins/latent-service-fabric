@@ -67,8 +67,10 @@ class GoNodeStopTimerObserver(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'crates/latent-wasmtime/src/host/runtime.rs').read_text()
         start = source[source.index('"timer-start",'):source.index('sync!("timer-stop"')]
-        self.assertLess(start.index('RuntimeTimer::new('), start.index('table.timers.push(timer);'))
-        self.assertLess(start.index('table.timers.push(timer);'), start.index('TimerEvent::StartAccepted'))
+        admission = source[source.index('fn start_timer('):source.index('fn register_owner(')]
+        self.assertLess(admission.index('RuntimeTimer::new('), admission.index('self.timers.push(timer);'))
+        self.assertLess(admission.index('self.timers.push(timer);'), admission.index('Ok(token)'))
+        self.assertLess(start.index('table.start_timer(first, period, parent)?'), start.index('TimerEvent::StartAccepted'))
         next_source = source[source.index('fn prepare_timer_next('):source.index('impl WaitingTimer')]
         self.assertLess(next_source.index('timer.begin_wait()?'), next_source.index('TimerEvent::NextEntered'))
         close = source[source.index('sync!("close"'):source.index('sync!("observe"')]

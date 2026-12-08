@@ -1,0 +1,60 @@
+{
+  "component": "sha256:3d826e040dc0dd26d2b0c316e8747b2c10a6c70e7c7092d4eff0754d539dd5ad",
+  "stockDotnet": [
+    "TLSv1.3:pong",
+    "TLSv1.2:pong",
+    "TLS peer rejected"
+  ],
+  "signedComponent": [
+    "TLSv1.3:pong",
+    "TLSv1.2:pong",
+    "TLS peer rejected"
+  ],
+  "runtimeProfile": "dotnet-standard-tcp-v1",
+  "tls": {
+    "release": "mbedtls-3.6.8",
+    "archive": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+    "engineDigest": "sha256:58b96fb54f3eae970829d990b07976a0080746d3a0221ef4ff35b2e3022f76c2",
+    "trustAnchorDigest": "sha256:7975ec01d33d868525605d6af7084bc8edcc51d89075ecf2582481eb396a3d38",
+    "nativeObject": "sha256:44c01343b02df841c327a0e24db77995d9dfecf25db84087770d7dd67d435ebe",
+    "derivedFramework": "sha256:41ad69189d0f5c8ea6fe2b5e0bf10de9de293f2436b05d6b29c69bfd6819ece4",
+    "originalFramework": "sha256:cc7c586ae911b6955f59066c0232e15d37be642f0989b3a0bd85716e68417dca",
+    "restoredMethods": 73,
+    "publicCertificate": {
+      "original": "sha256:7264a768f8e344533902eb61582fef1f737699bd5f11305b7f752193c809b8b4",
+      "composedFrom": "sha256:0e876616590dcce7d78456c55414768e0514f8fbab561608ff8b975117cf00f7",
+      "derived": "sha256:8376831a232d0034b09403d5e744cf8237a2abc2060e17d6aeb5079019c17cc5"
+    },
+    "certificateFingerprint": "SHA256",
+    "restoredCertificateMethods": 27
+  },
+  "calls": [
+    {
+      "mode": "direct",
+      "result": {
+        "ok": "TLSv1.3:pong"
+      },
+      "cpuFuel": 140284992,
+      "peakMemoryBytes": 57338530,
+      "outboundRequests": 1
+    },
+    {
+      "mode": "starttls",
+      "result": {
+        "ok": "TLSv1.2:pong"
+      },
+      "cpuFuel": 138481694,
+      "peakMemoryBytes": 57343655,
+      "outboundRequests": 1
+    },
+    {
+      "mode": "wrong-peer-name",
+      "result": {
+        "ok": "TLS peer rejected"
+      },
+      "cpuFuel": 65041800,
+      "peakMemoryBytes": 60795330,
+      "outboundRequests": 1
+    }
+  ]
+}

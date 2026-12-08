@@ -12,11 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tools/fixtures/c-mutex-mailbox'
 POLL_CASES = ('poll-pthread', 'poll-c11', 'poll-read-lock', 'poll-write-lock', 'poll-semaphore',
               'poll-spin', 'block-spin')
-CASES = ('scheduling-solo', 'scheduling-pthread', 'scheduling-c11', *POLL_CASES)
+INTEGER_ATOMIC_CASES = ('atomic-integer-widths', 'atomic-flag-handoff', 'atomic-wide-cas', 'atomic-bit-handoff')
+ATOMIC_CASES = ('atomic-solo', 'atomic-publish', 'atomic-cas', *INTEGER_ATOMIC_CASES)
+CASES = ('scheduling-solo', 'scheduling-pthread', 'scheduling-c11', *POLL_CASES, *ATOMIC_CASES)
 
 
 def expected(mode):
-    seeds = dict(zip(CASES, (11, 7, 13, 17, 19, 23, 29, 31, 37, 41), strict=True))
+    seeds = dict(zip(CASES, (11, 7, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71), strict=True))
     value = seeds[mode]
     for step in range(32):
         value = (3 * value + step + 1) % 65521
@@ -31,7 +33,7 @@ def install(project):
         for name in identifiers:
             source = outside / name
             source.mkdir()
-            sources = [name + '.c', 'polling.c'] if name == 'mailbox' else [name + '.c']
+            sources = [name + '.c', 'polling.c', 'atomics.c', 'integer-handoff.c'] if name == 'mailbox' else [name + '.c']
             for filename in [name + '.h', *sources]:
                 (source / filename).write_bytes((FIXTURE / filename).read_bytes())
             metadata = {'cSources': sources, 'includeDirectories': ['.'], 'license': 'Apache-2.0'}
@@ -51,7 +53,7 @@ def install(project):
 def reference(output):
     binary = output / 'stock-mutex-mailbox'
     subprocess.run(['cc', '-std=c11', '-O2', '-pthread', '-Wall', '-Wextra', '-Werror',
-                    *[str(FIXTURE / name) for name in ('reference.c', 'session.c', 'mailbox.c', 'polling.c')],
+                    *[str(FIXTURE / name) for name in ('reference.c', 'session.c', 'mailbox.c', 'polling.c', 'atomics.c', 'integer-handoff.c')],
                     '-o', str(binary)], check=True, timeout=30)
     actual = subprocess.check_output([binary], text=True, timeout=12).splitlines()
     require(actual == [str(expected(mode)) for mode in CASES], 'c-mutex-mailbox-stock-result')

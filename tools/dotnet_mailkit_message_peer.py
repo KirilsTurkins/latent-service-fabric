@@ -18,11 +18,16 @@ def message_exchange(listener, case, host_name, *, gate=None):
     require(case in MESSAGES, 'mailkit-message-case')
     require(select.select([listener], [], [], 12)[0] == [listener], 'mailkit-message-contact')
     conn, _ = listener.accept()
+    return message_session(conn, case, host_name, gate=gate)
+
+
+def message_session(conn, case, host_name, *, gate=None, greeting=True):
     commands = []
     content = bytearray()
     with conn, conn.makefile('rb') as wire:
         conn.settimeout(8)
-        conn.sendall(b'220 mx.example.test ESMTP\r\n')
+        if greeting:
+            conn.sendall(b'220 mx.example.test ESMTP\r\n')
 
         def reply(expected, response):
             line = wire.readline(512)

@@ -28,10 +28,11 @@ internal static class ManagedWorkPort
         }
         var changed = hooks.Changed.ToDictionary(method => method.FullName,
             method => originalBodies[method.DeclaringType.FullName + "#" + method.DeclaringType.Methods.IndexOf(method)]);
-        if (changed.Count != 27 || registry.Count != 72)
+        if (changed.Count != 27 || registry.Count != 73)
             throw new InvalidDataException("managed-work-selected-method-count");
         return (hooks.Changed, new {
-            patch = "latent.dotnet.managed-accepted-work.v16",
+            patch = "latent.dotnet.managed-accepted-work.v17",
+            tableAllocation = "first-admitted-producer-under-original-native-reservation",
             readiness = "original-prefetched-slot-or-counted-queues-and-polls",
             readinessControls = "four-actual-generated-slot-models",
             modifiedOriginalMethods = changed,

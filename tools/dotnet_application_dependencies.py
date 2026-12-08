@@ -432,9 +432,9 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
             DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1', DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE='true',
             DOTNET_CLI_USE_MSBUILD_SERVER='0', MSBUILDDISABLENODEREUSE='1', NUGET_PACKAGES=str(owned / 'packages'),
             NUGET_HTTP_CACHE_PATH=str(owned / 'http-cache'), NUGET_PLUGINS_CACHE_PATH=str(owned / 'plugin-cache'))
+        (owned / 'global.json').write_bytes(files['global.json'])
         if run_bounded([str(dotnet), '--version'], owned, environment, 10, 16384).stdout.strip() != b'10.0.100':
             raise DependencyError('nuget-resolver-sdk-version-not-pinned')
-        (owned / 'global.json').write_bytes(files['global.json'])
         config, source_policy = feed_config(policy, owned, files['vendor/lsf/sdk/dotnet-guest/nuget.config'])
         trust = dotnet_registry_tls.prepare(project, files, policy, owned, environment)
         if trust is not None:

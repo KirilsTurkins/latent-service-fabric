@@ -50,6 +50,15 @@ def observation(value, mode):
         checksum = mailbox.expected(mode)
         if value != str(checksum):
             raise ValueError('c-mutex-mailbox-checksum')
+        if mode in mailbox.INTEGER_ATOMIC_CASES:
+            return {'rounds': 32, 'checksum': checksum, 'workers': int(mode != 'atomic-integer-widths'),
+                    'sharedObject': {'atomic-integer-widths': 'C11 integer and Boolean operations',
+                                     'atomic-flag-handoff': 'C11 atomic_flag',
+                                     'atomic-wide-cas': 'C11 atomic_ullong',
+                                     'atomic-bit-handoff': 'C11 atomic_uchar'}[mode]}
+        if mode in mailbox.ATOMIC_CASES:
+            return {'rounds': 32, 'checksum': checksum, 'sharedObject': 'C11 atomic int and unsigned int',
+                    'workers': 0 if mode == 'atomic-solo' else 1}
         if mode in mailbox.POLL_CASES:
             return {'rounds': 32, 'checksum': checksum, 'logicalWorkers': 1, 'initialProbe': 'busy'}
         return {'rounds': 16, 'checksum': checksum, 'logicalWorkers': int(mode != 'scheduling-solo')}

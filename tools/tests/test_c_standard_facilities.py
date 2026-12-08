@@ -339,8 +339,16 @@ class StandardFacilities(unittest.TestCase):
         calls = []
         def run(tool, *arguments):
             if tool == 'zig':
+                if '-c' in arguments and arguments[-1].endswith('c11-atomics.o'):
+                    self.assertIn('-mno-atomics', arguments)
+                    self.assertIn('-fno-lto', arguments)
+                    return ''
                 calls.append(arguments)
                 raise CommandCaptured()
+            if tool == 'wasm-tools' and arguments[0] == 'validate':
+                self.assertEqual(arguments[1], '--features=-threads,-memory64')
+                self.assertEqual(Path(arguments[2]).name, 'c11-atomics.o')
+                return ''
             self.assertEqual((tool, arguments[:2]), ('wasm-tools', ('component', 'wit')))
             return json.dumps(graph())
         compiler.run = run
@@ -361,6 +369,7 @@ class StandardFacilities(unittest.TestCase):
                         self.root / ('command-' + str(ordinal)), runtime_profile=selected, memory_bytes=32 * 1024 * 1024,
                         threading_profile=threading_profile)
             command = calls[-1]
+            self.assertTrue(any(Path(item).name == 'c11-atomics.o' for item in command))
             self.assertFalse(any(item.startswith('-Wl,-u,') for item in command))
             self.assertNotIn('-Wl,--no-gc-sections', command)
             self.assertIn('-Wl,--max-memory=33554432', command)

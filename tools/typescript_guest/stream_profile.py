@@ -16,18 +16,24 @@ NOTICES = 'sdk/typescript-guest/runtime/node-stream-notices.txt'
 RECIPE += (NOTICES,)
 RECEIPT = 'typescript-streams-selection.json'
 MODULES = tuple('node:' + name for name in DECLARATIONS)
+# Projects captured before the standalone Readable class retain their public types.
+PRE_READABLE_DECLARATION = 'sha256:56df3375682d5490b1dab719fc7f6016f3d57d3c8a36821a91bcad3c63ff3939'
 
 
-def declarations(generated_dirs, paths, root):
+def declarations(generated_dirs, paths, root, vendor):
     for name, file in DECLARATIONS.items():
         raw = read_file(root / file)
+        if name == 'stream' and (vendor / file).is_file():
+            captured = read_file(vendor / file)
+            if digest(captured) == PRE_READABLE_DECLARATION:
+                raw = captured
         filename = name.replace('/', '-') + '-runtime.d.ts'
         for directory in generated_dirs:
             (directory / filename).write_bytes(raw)
         paths[name] = paths['node:' + name] = ['./generated/' + filename]
 
 
-def selection(observed, root):
+def selection(observed, root, *, captured_stream=None):
     modules = observed.get('standardStreamsModules', [])
     if (not isinstance(modules, list) or not all(item in MODULES for item in modules)
             or modules != sorted(set(modules))):
@@ -42,7 +48,12 @@ def selection(observed, root):
     if (fields != {'standardStreamsModules', 'standardStreamsProfile', 'standardStreamsSources'} or
             observed['standardStreamsProfile'] != PROFILE or observed['standardStreamsSources'] != expected):
         raise ValueError('typescript-streams-selected-source-drift')
-    return {'schemaVersion': 'latent.typescript.streams-selection.v1', 'profile': PROFILE, 'modules': modules,
+    captured = {}
+    if captured_stream is not None:
+        if captured_stream != PRE_READABLE_DECLARATION or modules == ['node:events']:
+            raise ValueError('typescript-streams-captured-declaration-identity')
+        captured['capturedStreamDeclaration'] = captured_stream
+    return {'schemaVersion': 'latent.typescript.streams-selection.v1', 'profile': PROFILE, 'modules': modules, **captured,
             'frontendSources': expected, 'thirdPartyNotices': read_file(root / NOTICES).decode('utf-8'),
             'compilerSources': {name: digest(read_file(root / name)) for name in RECIPE},
             'scheduling': 'activation-microtask', 'maximumPendingNextTicks': 256,
@@ -57,8 +68,11 @@ def save(observed, root, work, output):
     names = ('events',) if receipt['modules'] == ['node:events'] else DECLARATIONS
     for name in names:
         file = DECLARATIONS[name]
-        if read_file(work / 'vendor/lsf' / file) != read_file(root / file):
-            raise ValueError('typescript-captured-streams-declaration-drift')
+        captured = read_file(work / 'vendor/lsf' / file)
+        if captured != read_file(root / file):
+            if name != 'stream' or digest(captured) != PRE_READABLE_DECLARATION:
+                raise ValueError('typescript-captured-streams-declaration-drift')
+            receipt['capturedStreamDeclaration'] = PRE_READABLE_DECLARATION
     write_json(output / RECEIPT, receipt)
 
 
@@ -70,7 +84,8 @@ def retain(compiled, output, root):
     actual = json.loads(raw)
     expected = selection({'standardStreamsProfile': actual.get('profile'),
                           'standardStreamsModules': actual.get('modules'),
-                          'standardStreamsSources': actual.get('frontendSources')}, root)
+                          'standardStreamsSources': actual.get('frontendSources')}, root,
+                         captured_stream=actual.get('capturedStreamDeclaration'))
     if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise ValueError('typescript-streams-retained-selection-drift')
     (output / RECEIPT).write_bytes(raw)

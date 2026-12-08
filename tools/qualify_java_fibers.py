@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -526,7 +527,7 @@ def completable_model_control(compiler: Compiler, output: Path) -> dict:
                  "-d", output, *sources)
     expected = ("COMPLETABLE_FUTURE_MODEL_CONTROL PASS actual-missing-class-negative;canonical-api-and-helper-identities;"
         "resolved-reference-closure;unsupported-no-fallback;result-settlement-fence;queued-settlement-fence;"
-        "actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=214;actual-generated-callbacks=28;application-identity")
+        "actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=220;actual-generated-callbacks=28;application-identity")
     observed = compiler.run("completable-model-control", "java", "-Xmx256m", "-cp",
                             str(output) + os.pathsep + classpath,
                             "dev.latent.guest.runtime.compiler.CompletableFutureModelControl").strip()
@@ -535,9 +536,9 @@ def completable_model_control(compiler: Compiler, output: Path) -> dict:
                           str(output) + os.pathsep + classpath,
                           "dev.latent.guest.runtime.compiler.CompletableFutureFieldModelControl").strip()
     if fields != ("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;"
-                  "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;models=7"):
+                  "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;delayed-command-and-delegate;models=9"):
         raise ValueError("Java CompletableFuture field model control did not complete")
-    return {"status": "actual-locked-classlib-model-passed", "modelFingerprintVersion": 7, "modelMethodBodies": 214,
+    return {"status": "actual-locked-classlib-model-passed", "modelFingerprintVersion": 8, "modelMethodBodies": 220,
             "coroutineMonitorBodies": 33, "ownedCallbackBodies": 37, "actualGeneratedCallbacks": 28,
             "jarDigests": identities,
             "fieldReferences": "actual-declared-and-inherited-types-passed",
@@ -1082,12 +1083,13 @@ def scheduled_ready_shutdown_control(compiler: Compiler, output: Path, reference
         raise ValueError('Java scheduled post-dequeue control did not complete')
     # Arm the synthetic clock after dequeue to model a concurrent manual run.
     # This private splice is never included in a component.
-    needle = 'queue.remove(index); running++;'
-    if text.count(needle) != 1: raise ValueError('Java scheduled dequeue source is ambiguous')
+    armed, sites = re.subn(r'(queue\.remove\(index\);\s*running\+\+;)',
+                           r'\1 ScheduledReadyFakeClock.armAfterDequeue();', text)
+    if sites != 1: raise ValueError('Java scheduled dequeue source is ambiguous')
     manual = output / 'scheduled-ready-manual-clock'
     manual.mkdir()
     manual_port = manual / 'ScheduledThreadPoolExecutor.java'
-    manual_port.write_text(text.replace(needle, needle + ' ScheduledReadyFakeClock.armAfterDequeue();'), encoding='utf-8')
+    manual_port.write_text(armed, encoding='utf-8')
     compiler.run('scheduled-ready-manual-clock-compile', 'javac', '-proc:none', '--release', '25', '-d', manual,
                  *[path for path in ports if path != timer], manual_port,
                  private / 'ScheduledReadyFakeClock.java', private / 'ScheduledReadyClockControl.java',

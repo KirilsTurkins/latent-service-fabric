@@ -17,6 +17,12 @@ on:
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
+      - 'tools/qualify_typescript_guest_tls.py'
+      - 'tools/qualify_typescript_heap.py'
+      - 'tools/guest_tls*.py'
+      - 'tools/fixtures/typescript-standard-tls/**'
+      - 'sdk/guest-tls/**'
+      - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/qualify_stream_reachability.py'
       - 'tools/sdk_resolution_cost.py'
       - 'tools/sdk_network_residency.py'
@@ -166,6 +172,12 @@ on:
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
+      - 'tools/qualify_typescript_guest_tls.py'
+      - 'tools/qualify_typescript_heap.py'
+      - 'tools/guest_tls*.py'
+      - 'tools/fixtures/typescript-standard-tls/**'
+      - 'sdk/guest-tls/**'
+      - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/qualify_stream_reachability.py'
       - 'tools/sdk_resolution_cost.py'
       - 'tools/sdk_network_residency.py'
@@ -473,6 +485,23 @@ jobs:
           path: ${{ runner.temp }}/typescript-source-splicer-input
       - name: Link the explicit source-owned asynchronous import engine
         run: python3 tools/build_typescript_native_engine.py --library "$RUNNER_TEMP/typescript-promise-library" --source-splicer-build "$RUNNER_TEMP/typescript-source-splicer-input" --output "$RUNNER_TEMP/typescript-native-import-engine" --wit-bindgen "$RUNNER_TEMP/typescript-promise-tools/wit-bindgen"
+      - name: Link SpiderMonkey heap measurement bindings
+        id: link-heap-engine
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability) || needs.source-splicer.outputs.qualify-socket == 'true' }}
+        run: |
+          python3 tools/qualify_typescript_heap.py engine --library "$RUNNER_TEMP/typescript-promise-library" \
+            --source-splicer-build "$RUNNER_TEMP/typescript-source-splicer-input" \
+            --output "$RUNNER_TEMP/typescript-heap" --wit-bindgen "$RUNNER_TEMP/typescript-promise-tools/wit-bindgen"
+      - name: Retain the profiling engine for the signed workload
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability) || needs.source-splicer.outputs.qualify-socket == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typescript-heap-engine-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/typescript-heap/engine/engine.wasm
+            ${{ runner.temp }}/typescript-heap/engine/engine-input.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Freeze the exact engine for actual Fetch component construction
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -775,6 +804,11 @@ jobs:
         with:
           name: typescript-fetch-engine-input-${{ github.sha }}
           path: ${{ runner.temp }}/engine
+      - name: Read the profiling engine linked from this run's SpiderMonkey build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: typescript-heap-engine-${{ github.sha }}
+          path: ${{ runner.temp }}/heap-engine
       - name: Install the normal compiler and isolated frontend
         run: |
           python3 -m pip install --requirement tools/requirements.lock
@@ -789,7 +823,7 @@ jobs:
           cargo build --locked -p latent-policy --example capsule_authoring
           cargo build --locked -p latent-packaging --example capsule_contracts --example package
           install -d -m 700 "$RUNNER_TEMP/stream-native"
-          install -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring "$RUNNER_TEMP/stream-native/"
+          install -m 755 target/debug/latent target/debug/latentd target/debug/examples/{capsule_authoring,capsule_contracts,package} "$RUNNER_TEMP/stream-native/"
       - name: Resolve, capture and build the ordinary published client
         run: |
           work="$RUNNER_TEMP"
@@ -804,6 +838,23 @@ jobs:
           python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" --output "$work/artifact" --repository "https://github.com/$GITHUB_REPOSITORY" --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
       - name: Exercise the grant, live drain, normal restart and revocation on two controlled peers
         run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json"
+      - name: Compare stock Node and signed TLS clients on a controlled STARTTLS peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP"
+          python3 tools/install_guest_bindgen.py "$work/tls-bindgen"
+          python3 -B tools/qualify_typescript_guest_tls.py --output "$work/tls" \
+            --native "$work/stream-native" --node "$(command -v node)" --tools "$work/frontend" \
+            --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" \
+            --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json" \
+            --prepare-with-bindgen "$work/tls-bindgen/wit-bindgen"
+      - name: Measure live SpiderMonkey allocations across a suspended Promise
+        id: measure-signed-heap
+        run: |
+          python3 tools/qualify_typescript_heap.py signed --engine "$RUNNER_TEMP/heap-engine" \
+            --source-splicer-build "$RUNNER_TEMP/splicer" --tools "$RUNNER_TEMP/frontend" \
+            --native "$RUNNER_TEMP/stream-native" --output "$RUNNER_TEMP/heap"
       - name: Retain the public guest results and compiler inputs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -811,6 +862,11 @@ jobs:
           name: signed-stream-reachability-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             ${{ runner.temp }}/result/*.json
+            ${{ runner.temp }}/tls/authoring/typescript-tls-selection.json
+            ${{ runner.temp }}/tls/node/result.json
+            ${{ runner.temp }}/tls/node/case-*.json
+            ${{ runner.temp }}/heap/node/result.json
+            ${{ runner.temp }}/heap/profiling/profiling-source.json
             ${{ runner.temp }}/artifact/BUILD-COMPLETE.json
             ${{ runner.temp }}/artifact/build-observation.json
             ${{ runner.temp }}/artifact/application-dependencies.json

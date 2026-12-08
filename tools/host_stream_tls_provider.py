@@ -18,10 +18,10 @@ from tools.rust_capsule_project import ROOT, read_file
 PROVIDER = "crates/vendor/rustls-outbound"
 RECORD = "sdk/host-stream-tls/rustls-0.23.46-bounds/PROVIDER.json"
 NAME = "latent-rustls-outbound"
-RECORD_SHA256 = "e7f8d01b9b61ee9b4bb9868e95f31626e56bdec60a11e92f973b99b900f0cdea"
+RECORD_SHA256 = "1b032c0fc14660c48539bd9eedf5248faf317a95095b8733d44a85bfc9e19a9b"
 UPSTREAM_MANIFEST_SHA256 = "ef983ace35d7ad699e22682ee0ee45211f805b074fc9e84190b62f200259070f"
 UPSTREAM_LOCK_SHA256 = "8fb66853b333f7bb99c0d1c0cfcecf15d1a08940f09c7ce26eb3626af81ee6fa"
-MAINTAINED_LOCK_SHA256 = "52c650e082bdae0a19592b2ae0aa84894d2bc2570f02a198c3a047ca7b08597a"
+MAINTAINED_LOCK_SHA256 = "f41c77a37884a311da02e116ef9b2d67f9b490152a21d8836b1bd1a681ddf9f5"
 LOCK_UPDATES = (
     ("rustls-webpki", "0.103.15", "0.103.16",
      "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2",
@@ -29,6 +29,9 @@ LOCK_UPDATES = (
     ("webpki-roots", "1.0.9", "1.0.10",
      "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a",
      "1c1c8e20c8a38fc7d65abfe74eb7280e4aa667e8eec8bc84996d2874810748d9"),
+    ("serde_json", "1.0.151", "1.0.157",
+     "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+     "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"),
 )
 
 
@@ -43,7 +46,7 @@ def derived_manifest(original: bytes) -> bytes:
 
 
 def derived_lock(original: bytes) -> bytes:
-    """Reproduce the two precise Cargo updates and the private package identity."""
+    """Reproduce the precise Cargo updates and the private package identity."""
     if hashlib.sha256(original).hexdigest() != UPSTREAM_LOCK_SHA256:
         raise ValueError("host-tls-provider-lock-preimage")
     header, *blocks = original.split(b"[[package]]\n")

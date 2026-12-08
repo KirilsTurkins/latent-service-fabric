@@ -97,3 +97,175 @@ pub fn scoped_workers() -> String {
     let count = exited.load(Ordering::SeqCst);
     format!("joined={joined}, samples={samples:?}, TLS drops={count}")
 }
+
+/// A caller and a scoped worker exchange 32 turns without an explicit yield.
+pub fn guard_progress() -> String {
+    use std::sync::{Mutex, RwLock};
+
+    fn alternate<F: Fn(u32) -> bool + Sync>(advance: F) {
+        let turns = |parity| {
+            for turn in (parity..32).step_by(2) {
+                assert!((0..1_000_000).any(|_| advance(turn)), "sibling did not release its guard");
+            }
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| turns(1));
+            turns(0);
+        });
+    }
+
+    let mutex = Mutex::new(0);
+    alternate(|turn| {
+        let mut current = mutex.lock().unwrap();
+        if *current != turn { return false; }
+        *current += 1;
+        true
+    });
+    let shared = RwLock::new(0);
+    alternate(|turn| {
+        if *shared.read().unwrap() != turn { return false; }
+        let mut current = shared.write().unwrap();
+        assert_eq!(*current, turn);
+        *current += 1;
+        true
+    });
+    format!("mutex={}, rwlock={}", mutex.into_inner().unwrap(), shared.into_inner().unwrap())
+}
+
+/// Exercise one failed nonblocking std operation while another thread owns the lock.
+pub fn contended_probe(kind: &str) -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Mutex, RwLock, TryLockError, TryLockResult};
+
+    const REQUIRED_MISSES: usize = 128;
+
+    fn exercise<H, G>(held: H, probe: impl Fn() -> TryLockResult<G> + Sync) {
+        let misses = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let observer = scope.spawn(|| {
+                for _ in 0..1_000_000 {
+                    match probe() {
+                        Ok(_) => return,
+                        Err(TryLockError::WouldBlock) => { misses.fetch_add(1, Ordering::Release); }
+                        Err(TryLockError::Poisoned(_)) => panic!("unexpected poisoned probe"),
+                    }
+                }
+                panic!("try-lock did not allow its owner to resume");
+            });
+            let turn = Mutex::new(());
+            for _ in 0..1_000_000 {
+                if misses.load(Ordering::Acquire) >= REQUIRED_MISSES { break; }
+                drop(turn.lock().unwrap());
+            }
+            assert!(misses.load(Ordering::Acquire) >= REQUIRED_MISSES);
+            drop(held);
+            observer.join().unwrap();
+        });
+    }
+
+    let mutex = Mutex::new(());
+    let rwlock = RwLock::new(());
+    match kind {
+        "try-lock" => exercise(mutex.lock().unwrap(), || mutex.try_lock()),
+        "try-read" => exercise(rwlock.write().unwrap(), || rwlock.try_read()),
+        "try-write" => exercise(rwlock.read().unwrap(), || rwlock.try_write()),
+        _ => panic!("unknown contention workload"),
+    }
+    format!("{kind}: owner released after {REQUIRED_MISSES} or more busy probes")
+}
+
+/// Retain a caller-sized Vec on a scoped worker until the caller observes its
+/// capacity. The zero-capacity channels provide the two rendezvous points.
+pub fn parked_capacity(bytes: usize) -> String {
+    thread::scope(|scope| {
+        let (ready, observe) = mpsc::sync_channel(0);
+        let (release, parked) = mpsc::sync_channel(0);
+        let worker = scope.spawn(move || {
+            let mut payload = vec![0x5a_u8; bytes];
+            for index in (0..payload.len()).step_by(4096) {
+                payload[index] = (index / 4096) as u8;
+            }
+            ready.send(payload.capacity()).unwrap();
+            parked.recv().unwrap();
+            payload.into_iter().map(u64::from).sum::<u64>()
+        });
+        let capacity = observe.recv().unwrap();
+        release.send(()).unwrap();
+        let checksum = worker.join().unwrap();
+        format!("length={bytes}, capacity={capacity}, checksum={checksum}")
+    })
+}
+
+pub fn worker_owned_probe(kind: &str) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Mutex, RwLock, TryLockError, TryLockResult, mpsc};
+
+    const REQUIRED_MISSES: usize = 128;
+
+    fn poll<G>(misses: &AtomicUsize, mut probe: impl FnMut() -> TryLockResult<G>) {
+        for _ in 0..1_000_000 {
+            match probe() {
+                Ok(_) => {
+                    assert!(misses.load(Ordering::Acquire) >= REQUIRED_MISSES);
+                    return;
+                }
+                Err(TryLockError::WouldBlock) => { misses.fetch_add(1, Ordering::Release); }
+                Err(TryLockError::Poisoned(_)) => panic!("unexpected poisoned probe"),
+            }
+        }
+        panic!("try-lock did not give the guard owner a turn");
+    }
+
+    let mutex = Mutex::new(());
+    let rwlock = RwLock::new(());
+    let misses = AtomicUsize::new(0);
+    let (ready, receive) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let signal = || {
+            // The owner retains its guard until the other thread observed real
+            // contention. Use ordinary guard releases to let the observer run.
+            ready.send(()).unwrap();
+            let turn = Mutex::new(());
+            for _ in 0..1_000_000 {
+                if misses.load(Ordering::Acquire) >= REQUIRED_MISSES { return; }
+                drop(turn.lock().unwrap());
+            }
+            panic!("guard owner did not observe failed probes");
+        };
+        let (mutex, rwlock) = (&mutex, &rwlock);
+        let worker = scope.spawn(move || match kind {
+            "child-mutex" => { let _guard = mutex.lock().unwrap(); signal(); }
+            "child-write" => { let _guard = rwlock.write().unwrap(); signal(); }
+            _ => { let _guard = rwlock.read().unwrap(); signal(); }
+        });
+        receive.recv().unwrap();
+        match kind {
+            "child-mutex" => poll(&misses, || mutex.try_lock()),
+            "child-write" => poll(&misses, || rwlock.try_read()),
+            _ => poll(&misses, || rwlock.try_write()),
+        }
+        worker.join().unwrap();
+    });
+}
+
+/// Finish every child before asking the platform for the next physical stack.
+pub fn sequential_worker_starts() -> String {
+    let mut joined = 0;
+    for sequence in 0..16 {
+        let start = || thread::Builder::new().spawn(move || sequence);
+        match start() {
+            Ok(worker) => {
+                assert_eq!(worker.join().unwrap(), sequence);
+                joined += 1;
+            }
+            Err(error) => {
+                let retry = match start() {
+                    Err(refused) => format!("{:?}", refused.kind()),
+                    Ok(worker) => format!("joined-{}", worker.join().unwrap()),
+                };
+                return format!("joined={joined}, refused={:?}, retry={retry}", error.kind());
+            }
+        }
+    }
+    format!("joined={joined}, refused=none")
+}

@@ -25,7 +25,7 @@ from tools.sdk_provider_scenario import close_failed_provider, start_provider
 CASES = (('examples','gc'),('foreign','gc'),('examples','fresh'),('foreign','fresh'))
 
 
-def configuration(settings, capsule, *, entropy=False):
+def configuration(settings, capsule, *, entropy=False, language='java'):
     imports=capsule['imports']
     expected={*fixture.CLOCKS,fixture.ACTIVATION}
     if entropy:
@@ -33,10 +33,14 @@ def configuration(settings, capsule, *, entropy=False):
     require(len(imports)==len(expected) and {r['contract'] for r in imports}==expected
         and all(r=={'contract':r['contract'],'optional':False} for r in imports),
         'java-checkpoint-only-two-clocks-and-activation')
-    tenants.configure(settings,{**capsule,'imports':[r for r in imports if r['contract']!=fixture.ACTIVATION]},'java')
+    tenants.configure(settings,{**capsule,'imports':[r for r in imports if r['contract']!=fixture.ACTIVATION]},language)
+    limits = LIMITS
+    if language == 'typescript':
+        from tools.qualify_stream_reachability import RUNTIME_LIMITS
+        limits = RUNTIME_LIMITS
     providers=settings['providers']
     providers['activationRuntime']={'identity':{'id':'activation','tenant':'examples','service':'activation-host','epoch':1},
-        'limits':dict(LIMITS)}
+        'limits':dict(limits)}
     providers['scalarAliases'].append({'source':'activation','identity':{
         'id':'activation-foreign','tenant':'foreign','service':'foreign-activation','epoch':1}})
     for tenant in tenants.TENANTS:

@@ -1,0 +1,41 @@
+{
+  "kernel": "Linux 6.12.113",
+  "machine": "UML",
+  "date": "2026-12-08",
+  "suite": {
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0
+  },
+  "case": "dns_reply_outlives_resolver_socket",
+  "query": "lookup.sdk.test IN A",
+  "reply": {
+    "protocol": "UDP IPv4 with EDNS padding",
+    "bytes": 1232,
+    "address": "192.0.2.1"
+  },
+  "prepaidBytes": {
+    "socket": 8192,
+    "skbHeader": 1024,
+    "skbData": 4096
+  },
+  "afterSocketClose": {
+    "liveAllocations": 2,
+    "chargedBytes": 5120,
+    "finalFrees": 1,
+    "drained": false
+  },
+  "afterLastPacketRelease": {
+    "liveAllocations": 0,
+    "chargedBytes": 0,
+    "finalFrees": 3,
+    "drained": true
+  },
+  "source": "sha256:f6ef1fd822d111c7e0e0d55e0e1ca544f1175400cca931f8ffab93d6cfcac6ef",
+  "serialLog": "sha256:9661902a5e5f813d1514a29d644164be6bcb43df2fe2b1e5bf3c0aba8aab5b29",
+  "kernelDigest": "sha256:4ff6bf45e0d1e2858f5237762bf439794d70d8b162155824e4b86a5593d55cfd",
+  "bootableArchive": {
+    "bytes": 3539548,
+    "digest": "sha256:26d2f24fd8aaec242e587288556ddca3d2b6e9b62920fc71fe25ea9912b2de10"
+  }
+}

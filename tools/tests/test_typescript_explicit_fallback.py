@@ -79,7 +79,7 @@ for (const [index, [mode, seed, alternate]] of CASES.entries()) {
         from tools.qualify_sdk_explicit_fallback import MATERIALS as shared
         self.assertTrue(set(shared) <= set(MATERIALS))
         self.assertEqual(len(MATERIALS), len(set(MATERIALS)))
-        self.assertLessEqual(len(materials()), 256)
+        self.assertEqual(set(materials()), set(MATERIALS))
 
 
 if __name__ == '__main__': unittest.main()

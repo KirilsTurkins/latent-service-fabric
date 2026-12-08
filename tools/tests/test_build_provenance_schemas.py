@@ -119,10 +119,12 @@ class BuildProvenanceSchemaTests(unittest.TestCase):
         from tools.rust_standard_logging_inputs import WASI_TCP, WASI_WALL_ENTROPY
 
         versions = [
-            (WASI_TCP, True, socket.LEGACY_RUNTIME_DIGEST, socket.LEGACY_RUNTIME_SIZE),
-            (WASI_TCP, False, socket.RUNTIME_DIGEST, socket.RUNTIME_SIZE),
-            (WASI_WALL_ENTROPY, True, socket.LEGACY_SECURE_RUNTIME_DIGEST, socket.LEGACY_SECURE_RUNTIME_SIZE),
-            (WASI_WALL_ENTROPY, False, socket.SECURE_RUNTIME_DIGEST, socket.SECURE_RUNTIME_SIZE),
+            (WASI_TCP, 1, socket.LEGACY_RUNTIME_DIGEST, socket.LEGACY_RUNTIME_SIZE),
+            (WASI_TCP, 3, socket.RUNTIME_DIGEST, socket.RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, 1, socket.LEGACY_SECURE_RUNTIME_DIGEST, socket.LEGACY_SECURE_RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, 3, socket.SECURE_RUNTIME_DIGEST, socket.SECURE_RUNTIME_SIZE),
+            (WASI_TCP, 2, socket.V2_RUNTIME_DIGEST, socket.V2_RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, 2, socket.V2_SECURE_RUNTIME_DIGEST, socket.V2_SECURE_RUNTIME_SIZE),
         ]
         current = samples()
         value = current["build-observation"]
@@ -137,8 +139,8 @@ class BuildProvenanceSchemaTests(unittest.TestCase):
         provider = {"name": "rust-wasi-socket-provider"}
         composer = {"name": "rust-wasi-socket-composer", "digest": socket.composer.DIGEST, "size": socket.composer.SIZE}
         value["materials"].extend([provider, composer])
-        for profile, historical, digest, size in versions:
-            kind = socket.build_type(profile, historical=historical)
+        for profile, version, digest, size in versions:
+            kind = socket.build_type(profile, version=version)
             current["builder-policy"]["requirements"][0]["buildType"] = value["buildType"] = kind
             self.validators["builder-policy"].validate(current["builder-policy"])
             for _, _, supplied_digest, supplied_size in versions:

@@ -31,6 +31,11 @@ mod timer_catalogue;
 #[path = "rust_catalogue/timer-idle-v1/catalogue.rs"]
 mod idle_timer_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
+#[rustfmt::skip]
+#[allow(clippy::unreadable_literal, reason = "The generated table is byte-pinned by the original compiler receipt.")]
+#[path = "rust_catalogue/guard-progress-v1/catalogue.rs"]
+mod guard_catalogue;
+#[cfg(rust_worker_u64_catalogue)]
 #[path = "rust_objects/timer_original.rs"]
 mod timer_original;
 #[cfg(rust_worker_u64_catalogue)]
@@ -602,6 +607,8 @@ fn body_matches(
 enum OriginalBindings {
     Worker([u32; NODE_COUNT]),
     #[cfg(rust_worker_u64_catalogue)]
+    GuardProgress([u32; 1240]),
+    #[cfg(rust_worker_u64_catalogue)]
     IdleTimer([u32; 1459]),
 }
 
@@ -612,6 +619,8 @@ impl std::ops::Deref for OriginalBindings {
         match self {
             Self::Worker(bindings) => bindings,
             #[cfg(rust_worker_u64_catalogue)]
+            Self::GuardProgress(bindings) => bindings,
+            #[cfg(rust_worker_u64_catalogue)]
             Self::IdleTimer(bindings) => bindings,
         }
     }
@@ -621,6 +630,8 @@ impl OriginalBindings {
     fn nodes(&self) -> &'static [Node] {
         match self {
             Self::Worker(_) => catalogue::NODES,
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::GuardProgress(_) => guard_catalogue::NODES,
             #[cfg(rust_worker_u64_catalogue)]
             Self::IdleTimer(_) => idle_timer_catalogue::NODES,
         }
@@ -636,6 +647,12 @@ impl OriginalBindings {
                 catalogue::ORIGIN_HEAD,
                 catalogue::ORIGIN_RECIPE,
                 catalogue::BODY_DIGEST,
+            ),
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::GuardProgress(_) => (
+                guard_catalogue::ORIGIN_HEAD,
+                guard_catalogue::ORIGIN_RECIPE,
+                guard_catalogue::BODY_DIGEST,
             ),
             #[cfg(rust_worker_u64_catalogue)]
             Self::IdleTimer(_) => (
@@ -677,6 +694,18 @@ pub fn verify(input: &[u8]) -> Result<VerifiedOriginal, &'static str> {
     verify_with_limits(input, NORMAL_LIMITS)
 }
 
+/// Read one original direct-call operand to choose a host corpus. Admission
+/// still verifies every body and referent in the chosen graph.
+#[cfg(rust_worker_u64_catalogue)]
+fn uses_guard_progress(module: &Original<'_>) -> Result<bool, &'static str> {
+    let (begin, end, size) = guard_catalogue::COMMIT_CALLEE;
+    let root = module.body(module.export("__lsf_rust_pool_commit", 0)?)?;
+    let operand = root.get(begin..end).ok_or("rust-original-commit-call")?;
+    let mut reader = BinaryReader::new(operand, 0);
+    let target = u32_value(&mut reader)?;
+    Ok(reader.eof() && module.body(target)?.len() == size)
+}
+
 fn verify_with_limits(
     input: &[u8],
     limits: SourceLimits,
@@ -698,6 +727,21 @@ fn verify_with_limits(
         let bindings = timer_original::idle_bindings(input, &module)?;
         return Ok(VerifiedOriginal {
             bindings: OriginalBindings::IdleTimer(bindings),
+            stack_low: module.stack_low,
+            stack_high: module.stack_high,
+            memory_bytes,
+        });
+    }
+    #[cfg(rust_worker_u64_catalogue)]
+    if uses_guard_progress(&module).unwrap_or(false) {
+        let catalogue = SourceCatalogue {
+            nodes: guard_catalogue::NODES,
+            roots: guard_catalogue::ROOTS,
+            bodies: guard_catalogue::BODIES,
+        };
+        let bindings = bind_catalogue::<1240, { 5440 + 11 }>(input, &module, &catalogue, 11)?;
+        return Ok(VerifiedOriginal {
+            bindings: OriginalBindings::GuardProgress(bindings),
             stack_low: module.stack_low,
             stack_high: module.stack_high,
             memory_bytes,
@@ -2037,6 +2081,11 @@ pub struct RustSourceDerivationReceipt {
 
 #[cfg(rust_worker_u64_catalogue)]
 impl RustSourceDerivationReceipt {
+    pub(super) fn uses_guard_progress(&self) -> bool {
+        self.catalogue_body_digest == guard_catalogue::BODY_DIGEST
+    }
+
+    #[cfg(rust_worker_u64_catalogue)]
     pub(super) fn uses_idle_timer(&self) -> bool {
         self.catalogue_body_digest == idle_timer_catalogue::BODY_DIGEST
     }
@@ -2050,7 +2099,16 @@ pub fn derive_source_core(
     public: &str,
     post: &str,
 ) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
-    derive_source_core_with_limits(input, public, post, NORMAL_LIMITS, true)
+    derive_source_core_for_admission(input, public, post, true)
+}
+
+pub(super) fn derive_source_core_for_admission(
+    input: &[u8],
+    public: &str,
+    post: &str,
+    fallible: bool,
+) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
+    derive_source_core_with_limits(input, public, post, NORMAL_LIMITS, true, fallible)
 }
 
 // Source proof for the separately authenticated uncomposed HTTP preview only.
@@ -2067,8 +2125,16 @@ pub(super) fn derive_combined_preview_core(
     input: &[u8],
     public: &str,
     post: &str,
+    fallible: bool,
 ) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
-    derive_source_core_with_limits(input, public, post, COMBINED_PREVIEW_LIMITS, false)
+    derive_source_core_with_limits(
+        input,
+        public,
+        post,
+        COMBINED_PREVIEW_LIMITS,
+        false,
+        fallible,
+    )
 }
 
 fn derive_source_core_with_limits(
@@ -2077,6 +2143,7 @@ fn derive_source_core_with_limits(
     post: &str,
     limits: SourceLimits,
     adapt_wit: bool,
+    fallible: bool,
 ) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
     use sha2::{Digest, Sha256};
     let proof = verify_with_limits(input, limits)?;
@@ -2136,9 +2203,15 @@ fn derive_source_core_with_limits(
     {
         return Err("rust-source-derived-reservation-drift");
     }
-    let (derived, _) = if cfg!(rust_worker_u64_catalogue) {
-        super::transform_owned_thread_admission(&rooted, root.derived_digest)?
+    #[cfg(rust_worker_u64_catalogue)]
+    let (derived, _) = if fallible && matches!(proof.bindings, OriginalBindings::GuardProgress(_)) {
+        super::admission::transform_fallible_thread_admission(&rooted, root.derived_digest)?
     } else {
+        super::transform_owned_thread_admission(&rooted, root.derived_digest)?
+    };
+    #[cfg(not(rust_worker_u64_catalogue))]
+    let (derived, _) = {
+        let _ = fallible;
         super::admission::transform_derived_thread_admission(&rooted, root.derived_digest)?
     };
     let derived = if adapt_wit {

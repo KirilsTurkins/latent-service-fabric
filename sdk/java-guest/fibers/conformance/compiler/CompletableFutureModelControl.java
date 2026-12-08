@@ -145,7 +145,7 @@ public final class CompletableFutureModelControl {
         transform.setAccessible(true);
         var plugin = new RuntimePlugin();
         List<ClassHolder> models = new ArrayList<>(List.of(future, stage, exception));
-        for (String name : List.of("Action", "Aggregate", "DefaultExecutor", "DeadlineCompletion")) {
+        for (String name : List.of("Action", "Aggregate", "DefaultExecutor", "DeadlineCompletion", "DelayedExecutor", "TaskSubmitter")) {
             ClassHolder helper = source.get(SDK + "CompletableFuture$" + name);
             require(helper != null && helper.getName().equals(SDK + "CompletableFuture$" + name), "one-private-helper-identity");
             models.add(helper);
@@ -177,7 +177,12 @@ public final class CompletableFutureModelControl {
             ValueType.LONG, ValueType.object(STANDARD + "TimeUnit"), ValueType.object(STANDARD + "CompletableFuture"))) != null,
             "bounded-value-deadline");
         require(future.getMethod(new MethodDescriptor("delayedExecutor", ValueType.LONG, ValueType.object(STANDARD + "TimeUnit"),
-            ValueType.object(STANDARD + "Executor"))) == null, "unsupported-method-no-fallback");
+            ValueType.object(STANDARD + "Executor"))) != null, "bounded-default-delayed-executor");
+        require(future.getMethod(new MethodDescriptor("delayedExecutor", ValueType.LONG, ValueType.object(STANDARD + "TimeUnit"),
+            ValueType.object(STANDARD + "Executor"), ValueType.object(STANDARD + "Executor"))) != null,
+            "bounded-explicit-delayed-executor");
+        require(future.getMethod(new MethodDescriptor("delayedExecutor", ValueType.LONG, ValueType.object(STANDARD + "Executor")))
+            == null, "undeclared-delayed-executor-overload-has-no-fallback");
         int lowered = 0, monitorBodies = 0;
         boolean loweredResultSettlement = false, loweredQueuedSettlement = false;
         for (ClassHolder cls : models) for (MethodHolder method : cls.getMethods()) {

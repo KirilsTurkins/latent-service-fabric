@@ -22,6 +22,18 @@ PREVIOUS_RECIPES = {
                         'sha256:538a4b970c84b6a3c62ce0db107394f9691a3c30fb45151537582e315fc92b7b'},
 }
 
+V2_RECIPES = {
+    PROFILE: 'sha256:63013885fe3726f7dd56e9d1ca7821955241dd95dad8952754416bb4efb19541',
+    WASI_WALL_ENTROPY: 'sha256:a47298cad0af3cc4e30e7fbe0c1baf7cbff0d467dde48b4f780ea4567463bbfb',
+}
+
+
+def recipe_version(profile, recipe):
+    if isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[profile]:
+        return 1
+    return 2 if recipe == V2_RECIPES[profile] else 3
+
+
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
            for name, operations in internal_io.SOCKET_TARGETS.items()}
 
@@ -63,13 +75,13 @@ class Runtime:
 
     @property
     def build_type(self):
-        return build_type(self.profile, historical=self.receipt['recipeDigest'] in PREVIOUS_RECIPES[self.profile])
+        return build_type(self.profile, version=recipe_version(self.profile, self.receipt['recipeDigest']))
 
     def check(self):
         recipe = self.receipt.get('recipeDigest')
-        historical = isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[self.profile]
-        expected = observe(self.path, profile=self.profile, historical=historical)
-        if historical:
+        version = recipe_version(self.profile, recipe)
+        expected = observe(self.path, profile=self.profile, version=version)
+        if version < 3:
             expected['recipeDigest'] = recipe
         if expected != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
             raise ValueError('rust-wasi-socket-prepared-runtime-changed')
