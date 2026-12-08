@@ -34,6 +34,7 @@
           "tools/qualify_typescript_nodemailer_streams.py",
           "tools/qualify_typescript_socket_pipes.py",
           "tools/qualify_typescript_guest_tls.py",
+          "tools/qualify_typescript_heap.py",
           "tools/guest_tls*.py",
           "tools/fixtures/typescript-standard-tls/**",
           "sdk/guest-tls/**",
@@ -192,6 +193,7 @@
           "tools/qualify_typescript_nodemailer_streams.py",
           "tools/qualify_typescript_socket_pipes.py",
           "tools/qualify_typescript_guest_tls.py",
+          "tools/qualify_typescript_heap.py",
           "tools/guest_tls*.py",
           "tools/fixtures/typescript-standard-tls/**",
           "sdk/guest-tls/**",
@@ -406,7 +408,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Qualify direct TLS, STARTTLS and rejection on the same source-built Node socket client toolchain.",
+  "reviewReason": "Qualify source-built heap measurements and standard TLS clients.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

@@ -1,0 +1,95 @@
+{
+  "date": "2026-12-08",
+  "component": "sha256:0798153f534b727f5f312e71c4daa116ca0d3158d3f213017f82ab7ad3378941",
+  "guestEngine": "sha256:2fd61deae4d9e874ffd79c8598fa80a736cf33a855249aa531eb11f58d2a9b21",
+  "originalSpiderMonkey": {
+    "path": "obj/js/src/build/libjs_static.a",
+    "sha256": "sha256:a94edb5fb4b56d0812b496825071c074c16d520feee89e7d3cad7a6cf8ea2bd1",
+    "bytes": 535994792
+  },
+  "profilingSources": {
+    "profile": "typescript-spidermonkey-heap-observation-v1",
+    "originalNative": "sha256:8151efd90109c48ddc09e7107594cb838fe09ef9808b93447939b4d2bde6fea8",
+    "profilingNative": "sha256:4bedbd8b9096815fefc4b492bb38e1a4dc3e8417f5280932445da329c1f58f7d",
+    "originalFrontend": "sha256:97dc0cc891f102cdec46ba65273578f3ee72d32d06467c7a680f7d74010e285b",
+    "profilingFrontend": "sha256:2d0a7e3720564befb9a29504acd4498d12ba2ddcb76f53a5e087e0a088b05693",
+    "nativeObserver": "sha256:3766a169451e42160e8c13d39a366976bba1a163a47cf7c6cdf3757ac8bf8250",
+    "application": "sha256:ecfdca2b4a0c7a1d79a042496c5d53cd8127615e8bdf4b906b893c30bfef620e"
+  },
+  "originalMemoryBudget": 134217728,
+  "calls": [
+    {
+      "case": "baseline",
+      "before": {
+        "gcUsedBytes": 399288,
+        "gcUnusedBytes": 626624,
+        "gcAdminBytes": 22664,
+        "gcDecommittedBytes": 0,
+        "gcChunkBytes": 1048576,
+        "nurseryCapacityBytes": 262144,
+        "engineMallocBytes": 1727708,
+        "engineNonHeapBytes": 262144,
+        "linearBytes": 9502720,
+        "cStackCapacityBytes": 1048576,
+        "cStackFrameDepthBytes": 2224
+      },
+      "cpuFuel": 22501511,
+      "activationPeakBytes": 9923344
+    },
+    {
+      "case": "promise-capture",
+      "before": {
+        "gcUsedBytes": 399288,
+        "gcUnusedBytes": 626624,
+        "gcAdminBytes": 22664,
+        "gcDecommittedBytes": 0,
+        "gcChunkBytes": 1048576,
+        "nurseryCapacityBytes": 262144,
+        "engineMallocBytes": 1727708,
+        "engineNonHeapBytes": 262144,
+        "linearBytes": 9502720,
+        "cStackCapacityBytes": 1048576,
+        "cStackFrameDepthBytes": 2224
+      },
+      "cpuFuel": 116880419,
+      "activationPeakBytes": 16215312,
+      "held": {
+        "gcUsedBytes": 841544,
+        "gcUnusedBytes": 180976,
+        "gcAdminBytes": 26056,
+        "gcDecommittedBytes": 0,
+        "gcChunkBytes": 1048576,
+        "nurseryCapacityBytes": 458752,
+        "engineMallocBytes": 5992316,
+        "engineNonHeapBytes": 458752,
+        "linearBytes": 13697024,
+        "cStackCapacityBytes": 1048576,
+        "cStackFrameDepthBytes": 2224
+      },
+      "measuredGrowthBytes": 4903472
+    },
+    {
+      "case": "fresh",
+      "before": {
+        "gcUsedBytes": 399288,
+        "gcUnusedBytes": 626624,
+        "gcAdminBytes": 22664,
+        "gcDecommittedBytes": 0,
+        "gcChunkBytes": 1048576,
+        "nurseryCapacityBytes": 262144,
+        "engineMallocBytes": 1727708,
+        "engineNonHeapBytes": 262144,
+        "linearBytes": 9502720,
+        "cStackCapacityBytes": 1048576,
+        "cStackFrameDepthBytes": 2224
+      },
+      "cpuFuel": 22501511,
+      "activationPeakBytes": 9923344
+    }
+  ],
+  "nodeShutdown": {
+    "reaped": true,
+    "clean": true
+  },
+  "measurement": "The private profiling SDK uses the production SpiderMonkey library. Engine allocation, GC and C stack measurements are taken inside each signed call. The enclosing Wasm memory is reported separately."
+}

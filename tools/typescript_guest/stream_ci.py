@@ -10,6 +10,7 @@ SOCKET_PATHS = (
     'tools/typescript_guest/stream_ci.py',
     'tools/typescript_guest/node_net*.mjs', 'tools/typescript_guest/node_tls.mjs',
     'tools/typescript_guest/tls_profile.py', 'tools/qualify_typescript_guest_tls.py',
+    'tools/qualify_typescript_heap.py', 'tools/typescript_guest/heap_probe.py', 'sdk/typescript-guest/probes/heap/**',
     'tools/guest_tls*.py', 'tools/fixtures/typescript-standard-tls/**', 'sdk/guest-tls/**',
     'sdk/typescript-guest/runtime/tls.d.ts', 'sdk/typescript-guest/templates/tls-client.ts',
     'sdk/c-guest/ports/mbedtls/configure.cmake',

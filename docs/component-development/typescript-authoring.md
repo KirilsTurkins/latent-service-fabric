@@ -359,3 +359,13 @@ build, compilation, invocation, memory, cache and cleanup costs; these
 correctness experiments are not throughput or production-sizing claims.
 
 Ordinary Date/performance compatibility uses the explicitly selected [standard clock boundary](typescript-standard-clocks.md). Undeclared current-time reads fail concretely; deterministic Date arguments/parsing remain available. Its finite signed campaign is pending.
+
+### Measuring a suspended Promise
+
+The profiling workload takes SpiderMonkey GC and allocator measurements inside a signed
+activation while a Promise retains a 4 MiB buffer and 8,192 objects. The measured
+allocation grew by 4,903,472 bytes. The next activation returned to the original
+9,502,720-byte Wasm memory footprint. The result also records C stack use and capacity,
+activation fuel and the node's peak memory. GC chunks and Wasm memory enclose other
+allocations and must be interpreted separately. The measurement bindings are linked
+only into the profiling SDK. [Signed run and measurements](../testing/evidence/typescript-engine-heap-2026-12-08.json)
