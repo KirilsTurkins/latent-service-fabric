@@ -167,13 +167,10 @@ bool exports_examples_c_thread_runtime_api_greet(probe_string_t *input,
     volatile unsigned root_frame = 0x744;
     require(local == 7 && entered == 0 && destructed == 0);
 #if defined(QUALIFY_MAILBOX_EXCHANGE)
-    static const char *const sessions[] = {
-        "scheduling-solo", "scheduling-pthread", "scheduling-c11", "poll-pthread",
-        "poll-c11", "poll-read-lock", "poll-write-lock", "poll-semaphore", "poll-spin", "block-spin"
-    };
-    for (unsigned api = 0; api < sizeof(sessions) / sizeof(sessions[0]); ++api) {
-        if (!mode(input, sessions[api])) continue;
-        int value = run_session((int)api);
+    const char *session;
+    for (int api = 0; (session = session_name(api)) != NULL; ++api) {
+        if (!mode(input, session)) continue;
+        int value = run_session(api);
         probe_string_free(input);
         if (value < 0) {
             probe_string_dup(error, "mailbox did not progress");
