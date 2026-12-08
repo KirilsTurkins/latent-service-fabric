@@ -79,10 +79,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity
-    # The signed JS TLS campaign runs three clock-intensive handshakes on one
-    # installation. Keep one journal window for each, including peer rejection.
-    journal_records = 3 * 4096 if tls_peer is not None and language == 'typescript' else 4096
-    settings['audit'].update(records=journal_records, diskBytes=journal_records * 16384, queuedOperations=64)
+    settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
     endpoint = {'host': '127.0.0.1', 'port': port, 'transport': 'tcp'}
