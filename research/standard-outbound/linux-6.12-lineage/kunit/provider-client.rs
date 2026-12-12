@@ -1,5 +1,9 @@
+#[path = "../../../../crates/latent-streams/src/tls/client_profile.rs"]
+mod client_profile;
 #[path = "../../../../crates/latent-streams/src/kernel/native/stream_protocol.rs"]
 mod protocol;
+#[path = "provider-tls.rs"]
+mod tls;
 
 use protocol::{Family, Identity, Operation, Purpose, Request, Response, Scope, Status};
 use std::fs::File;
@@ -126,7 +130,8 @@ fn frames(resolver: bool) -> (Vec<u8>, Vec<u8>) {
 }
 
 #[no_mangle]
-pub extern "C" fn lsf_provider_roundtrip(expiry: u64, resolver: i32) -> i32 {
+pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
+    let resolver = mode == 1;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mut client = Client {
         file: unsafe { File::from_raw_fd(3) },
@@ -138,8 +143,8 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, resolver: i32) -> i32 {
         sequence: 1,
         expiry,
         port: listener.local_addr().unwrap().port(),
-        scope: Scope([1, 2, 3, 4, 5, 6, 7, 20 + resolver as u64]),
-        purpose: if resolver != 0 {
+        scope: Scope([1, 2, 3, 4, 5, 6, 7, 20 + mode as u64]),
+        purpose: if resolver {
             Purpose::DnsUdp
         } else {
             Purpose::Tcp
@@ -154,7 +159,7 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, resolver: i32) -> i32 {
         return 32;
     }
     client.scope.0[7] -= 1;
-    if resolver != 0 && !truncated_udp(&mut client) {
+    if resolver && !truncated_udp(&mut client) {
         return 42;
     }
     let connected = client.control(Operation::Connect);
@@ -171,27 +176,12 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, resolver: i32) -> i32 {
     {
         return 34;
     }
-    let (request, reply) = frames(resolver != 0);
-    let sent = client.call(Operation::Write, &request, &mut []);
-    if sent.status != Status::Complete
-        || !sent.may_have_applied
-        || sent.count as usize != request.len()
-    {
+    if mode >= 2 {
+        if !tls::exchange(&mut client, &mut peer, mode) {
+            return 43;
+        }
+    } else if !plaintext(&mut client, &mut peer, resolver) {
         return 35;
-    }
-    peer.read_exact(&mut buf[..request.len()]).unwrap();
-    if buf[..request.len()] != request {
-        return 36;
-    }
-    for part in [&reply[..2], &reply[2..]] {
-        peer.write_all(part).unwrap();
-        if client.wait(Operation::Ready).ready & 1 == 0 {
-            return 37;
-        }
-        let received = client.call(Operation::Read, &[], &mut buf);
-        if received.status != Status::Complete || &buf[..received.count as usize] != part {
-            return 38;
-        }
     }
     peer.shutdown(Shutdown::Write).unwrap();
     if client.wait(Operation::Ready).ready & 1 == 0
@@ -214,4 +204,31 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, resolver: i32) -> i32 {
         return 41;
     }
     0
+}
+
+fn plaintext(client: &mut Client, peer: &mut std::net::TcpStream, resolver: bool) -> bool {
+    let mut buf = [0; 128];
+    let (request, reply) = frames(resolver);
+    let sent = client.call(Operation::Write, &request, &mut []);
+    if sent.status != Status::Complete
+        || !sent.may_have_applied
+        || sent.count as usize != request.len()
+    {
+        return false;
+    }
+    peer.read_exact(&mut buf[..request.len()]).unwrap();
+    if buf[..request.len()] != request {
+        return false;
+    }
+    for part in [&reply[..2], &reply[2..]] {
+        peer.write_all(part).unwrap();
+        if client.wait(Operation::Ready).ready & 1 == 0 {
+            return false;
+        }
+        let received = client.call(Operation::Read, &[], &mut buf);
+        if received.status != Status::Complete || &buf[..received.count as usize] != part {
+            return false;
+        }
+    }
+    true
 }

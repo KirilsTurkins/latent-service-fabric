@@ -178,13 +178,14 @@ static void release_loan(void *unused)
         sock_put(loan.retained);
 }
 
-static void provider_lifetime(struct kunit *test, bool resolver)
+static void provider_lifetime(struct kunit *test, char *mode, unsigned int generation)
 {
+    bool resolver = generation == 21;
     struct file *file;
     struct counts counts;
     int err;
 
-    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(resolver ? 21 : 20, resolver ? LSF_DNS_BYTES : LSF_TCP_BYTES));
+    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, resolver ? LSF_DNS_BYTES : LSF_TCP_BYTES));
     rtnl_lock();
     err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
     rtnl_unlock();
@@ -200,7 +201,7 @@ static void provider_lifetime(struct kunit *test, bool resolver)
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_loan, &loan), 0);
     factory.actor = file;
-    err = run_client(resolver ? "provider-dns" : "provider", file, NULL);
+    err = run_client(mode, file, NULL);
     factory.actor = NULL;
     KUNIT_ASSERT_EQ(test, err, 0);
     counts = snapshot();
@@ -220,10 +221,25 @@ static void provider_lifetime(struct kunit *test, bool resolver)
 
 static void userspace_provider_retires_after_final_free(struct kunit *test)
 {
-    provider_lifetime(test, false);
+    provider_lifetime(test, "provider", 20);
 }
 
 static void userspace_provider_dns_fallback_shares_owner(struct kunit *test)
 {
-    provider_lifetime(test, true);
+    provider_lifetime(test, "provider-dns", 21);
+}
+
+static void userspace_provider_tls12_retires(struct kunit *test)
+{
+    provider_lifetime(test, "provider-tls12", 22);
+}
+
+static void userspace_provider_tls13_retires(struct kunit *test)
+{
+    provider_lifetime(test, "provider-tls13", 23);
+}
+
+static void userspace_provider_tls_name_denied(struct kunit *test)
+{
+    provider_lifetime(test, "provider-wrong-name", 24);
 }

@@ -94,7 +94,7 @@ static int observe_stale(void)
            poll(&interest, 1, 0) == 1 && interest.revents == POLLERR ? 0 : 13;
 }
 
-extern int lsf_provider_roundtrip(uint64_t expiry, int resolver);
+extern int lsf_provider_roundtrip(uint64_t expiry, int mode);
 
 int main(int argc, char **argv)
 {
@@ -112,12 +112,14 @@ int main(int argc, char **argv)
         return 1;
     if (argc != 2)
         return 8;
-    if (!strcmp(argv[1], "provider") || !strcmp(argv[1], "provider-dns")) {
+    const char *profiles[] = {"provider", "provider-dns", "provider-tls12", "provider-tls13", "provider-wrong-name"};
+    for (unsigned int mode = 0; mode < sizeof(profiles) / sizeof(*profiles); ++mode) {
         struct timespec now;
+        if (strcmp(argv[1], profiles[mode]))
+            continue;
         if (clock_gettime(CLOCK_MONOTONIC, &now))
             return 30;
-        return lsf_provider_roundtrip((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec,
-                                      !strcmp(argv[1], "provider-dns"));
+        return lsf_provider_roundtrip((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec, mode);
     }
     if (!strcmp(argv[1], "wait"))
         return observe_retirement(8192, 1);
