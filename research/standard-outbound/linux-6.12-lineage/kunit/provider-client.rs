@@ -185,11 +185,13 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
     } else if !plaintext(&mut client, &mut peer, resolver) {
         return 35;
     }
-    peer.shutdown(Shutdown::Write).unwrap();
-    if client.wait(Operation::Ready).ready & 1 == 0
-        || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
-    {
-        return 38;
+    if !tls::consumes_eof(mode) {
+        peer.shutdown(Shutdown::Write).unwrap();
+        if client.wait(Operation::Ready).ready & 1 == 0
+            || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
+        {
+            return 38;
+        }
     }
     if client.control(Operation::ShutdownSend) != Status::Complete
         || peer.read(&mut buf).unwrap() != 0
