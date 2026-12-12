@@ -194,6 +194,43 @@ def runtime_costs(build, deployed, initial, repeated, before, after):
     return values
 
 
+def reject_changed_inputs(command, frontend, controller, staged, lock):
+    """Exercise the packaged controller before trusting the relocated project."""
+    from tools.application_dependencies import LOCK, MAX_LOCK
+    from tools.dev_workflow import captured_inputs, dependencies
+
+    def reject(label, expected, code):
+        response = command(label, [frontend, '--state-root', controller, 'dev', 'dependencies',
+                                   '--project', staged, '--expect-lock', expected], expected=2)
+        value = decode(response.stdout)
+        require(value.get('uncertain') is False and value.get('code') == code, 'unexpected-transfer-refusal')
+        return code
+
+    wrong = lock[:-1] + ('1' if lock[-1] == '0' else '0')
+    stale = reject('refuse-other-review', wrong, 'dependency-lock-identity-mismatch')
+    raw = paths.read(staged, LOCK, MAX_LOCK)
+    require(digest(raw) == lock, 'watch-transfer-lock-changed')
+    document = dependencies.capture_document(raw)
+    rows = (row for artifact in document['artifacts'] for row in artifact['files'] if row['size'] > 0)
+    selected = min(rows, key=lambda row: row['size'], default=None)
+    require(selected is not None, 'watch-transfer-needs-nonempty-file')
+    name = captured_inputs.object_path(selected['digest'])
+    data = paths.read(staged, name, selected['size'])
+    require(digest(data) == selected['digest'], 'watch-transfer-file-changed')
+    # Replace only the staged copy. A one-byte difference preserves the
+    # object path and length. Restore the original even on a failed check.
+    original = staged / name
+    saved = staged.parent / 'retained-watch-object'
+    require(not os.path.lexists(saved), 'watch-transfer-needs-new-paths')
+    original.rename(saved)
+    try:
+        paths.write_new(original, bytes([data[0] ^ 1]) + data[1:])
+        tamper = reject('refuse-changed-object', lock, 'dependency-artifact-integrity')
+    finally:
+        saved.replace(original)
+    return [stale, tamper]
+
+
 def transfer_for_watch(command, frontend, controller, application):
     from tools.application_dependencies import LOCK, MAX_LOCK
 
@@ -212,12 +249,13 @@ def transfer_for_watch(command, frontend, controller, application):
             and staged.resolve(strict=True) == staged and staged.is_dir(), 'watch-transfer-identity')
     application.rename(saved)
     staged.rename(application)
+    refusals = reject_changed_inputs(command, frontend, controller, application, lock)
     offline = decode(command('verify-offline-inputs', [*prefix, application]).stdout)['result']
     require(offline['copied'] is False and receipt == {**offline, 'copied': True, 'trustRequired': True},
             'watch-offline-inputs-changed')
     return {'snapshot': offline['snapshot'], 'lock': lock, 'recipe': offline['recipeIdentity'],
             'objects': offline['capture']['objectsIdentity'], 'bytes': offline['capture']['objectBytes'],
-            'artifacts': offline['artifactCount']}
+            'artifacts': offline['artifactCount'], 'refusals': refusals}
 
 
 def failed_diagnostics(root: Path, scenarios: dict, deadline: float) -> list[dict]:

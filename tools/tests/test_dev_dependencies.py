@@ -186,15 +186,22 @@ class DependencyWorkflow(unittest.TestCase):
         self.library.rename(self.root / "unavailable")
         (self.source / "unselected").write_bytes(b"not a build input")
         controller = self.root / "absent-state"
-        def command(label, argv):
+        def command(label, argv, *, expected=0):
             args = cli.parser().parse_args([str(arg) for arg in argv[1:]])
-            result = cli.dispatch(args)
+            try:
+                result = cli.dispatch(args)
+            except common.DevError as error:
+                self.assertEqual(expected, 2)
+                return subprocess.CompletedProcess(argv, 2, stdout=common.encode(
+                    {"code": error.code, "uncertain": error.uncertain}))
+            self.assertEqual(expected, 0)
             return subprocess.CompletedProcess(argv, 0, stdout=common.encode({"result": result}))
         before = project.trust_identity(self.selected())
         receipt = transfer_for_watch(command, "latent-dev", controller, self.source)
         self.assertEqual(receipt["recipe"], before)
         self.assertEqual(project.trust_identity(self.selected()), before)
         self.assertEqual(receipt["artifacts"], 1)
+        self.assertEqual(receipt["refusals"], ["dependency-lock-identity-mismatch", "dependency-artifact-integrity"])
         self.assertGreater(receipt["bytes"], 0)
         self.assertFalse((self.source / "unselected").exists())
         self.assertTrue((self.root / "retained-application/unselected").is_file())

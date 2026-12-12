@@ -85,6 +85,10 @@ def project(language, report, checkout):
     result.update(status='offline-builds', transfer={
         **{name: digest(transfer[name]) for name in ('lock', 'objects', 'snapshot', 'recipe')},
         'bytes': number(transfer['bytes'], 1), 'artifacts': number(transfer['artifacts'], 1)})
+    if 'refusals' in transfer:
+        require(transfer['refusals'] == ['dependency-lock-identity-mismatch', 'dependency-artifact-integrity'],
+                'offline transfer refusal mismatch')
+        result['transfer']['refusals'] = transfer['refusals']
     frontend = report.get('packagedFrontend')
     if not frontend:
         return result

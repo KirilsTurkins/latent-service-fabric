@@ -61,7 +61,12 @@ The six language watch workflows use the same command after removing the
 original outside libraries. They keep the authored project aside and use
 the transferred files for the first signed build, dependency update and
 removal. Each public report records the lock, snapshot, recipe, captured
-object identity and byte count under `offlineTransfer`. The Linux jobs run
+object identity and byte count under `offlineTransfer`. Before the first
+build, the controller must reject both an incorrect review digest and a
+one-byte change to a captured library file. The probe restores the original
+object and compares the entire transfer result before proceeding. New
+reports include both rejection codes in `offlineTransfer.refusals`.
+The Linux jobs run
 the packaged `latent-dev` executable for transfer, trust, builds, watch,
 testing and shutdown. An observer copies the watch event stream to a
 private file so the test can wait for deployment before editing sources.

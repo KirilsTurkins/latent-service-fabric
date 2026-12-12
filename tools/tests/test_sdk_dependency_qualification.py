@@ -57,6 +57,15 @@ class DependencyCampaignTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checkout'):
             self.project()
 
+    def test_offline_transfer_requires_both_rejections_when_reported(self):
+        reasons = ['dependency-lock-identity-mismatch', 'dependency-artifact-integrity']
+        self.report['offlineTransfer'] = {'lock': self.sha, 'objects': self.sha, 'snapshot': self.sha,
+                                          'recipe': self.sha, 'bytes': 4096, 'artifacts': 2, 'refusals': reasons}
+        self.assertEqual(self.project()['transfer']['refusals'], reasons)
+        reasons.pop()
+        with self.assertRaisesRegex(ValueError, 'refusal'):
+            self.project()
+
     def test_unreaped_work_cannot_pass(self):
         self.report['shutdowns'][1]['reaped'] = False
         with self.assertRaisesRegex(ValueError, 'shutdown'):
