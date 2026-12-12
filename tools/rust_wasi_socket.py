@@ -9,7 +9,7 @@ import tomllib
 
 from tools.build_observation import file_identity
 from tools.dotnet_guest import composer
-from tools.rust_standard_logging_inputs import WASI_SOCKETS, WASI_TCP as PROFILE, WASI_WALL_ENTROPY
+from tools.rust_standard_logging_inputs import WASI_SOCKETS, WASI_TCP as PROFILE, WASI_WALL_ENTROPY, WASI_TIMERS
 from tools.rust_capsule_project import ROOT, checked_path, digest, fresh, inventory, read_file, write_json
 
 TARGET = 'wasm32-wasip2'
@@ -47,6 +47,8 @@ def recipe_files(profile=PROFILE):
         raise ValueError('rust-wasi-socket-profile')
     if profile == WASI_WALL_ENTROPY:
         return (*RECIPE, SDK + '/granted_time_random.rs', SDK + '/blocking_write.rs.in')
+    if profile == WASI_TIMERS:
+        return (*RECIPE, SDK + '/timer_wait.rs', 'wit/platform/activation-runtime/package.wit')
     return RECIPE
 
 
@@ -114,6 +116,19 @@ def stage(directory: Path, *, profile=PROFILE):
         '    import latent:random/random@0.1.0;\n    export wasi:random/insecure-seed@0.2.9;\n')
     if profile == WASI_WALL_ENTROPY:
         world = insert_once(world, '    export wasi:io/poll', '    import latent:clock/wall@0.1.0;\n')
+    if profile == WASI_TIMERS:
+        shutil.copyfile(ROOT / 'wit/platform/activation-runtime/package.wit', deps / 'latent-runtime.wit')
+        world = insert_once(world, '    export wasi:io/poll', '    import latent:runtime/activation@0.1.0;\n')
+        shutil.copyfile(ROOT / SDK / 'timer_wait.rs', src / 'timer_wait.rs')
+        lib = src / 'lib.rs'
+        lib.write_text(insert_once(lib.read_text(encoding='utf-8'), 'mod poll;', 'mod timer_wait;\n'), encoding='utf-8')
+        poll = src / 'poll.rs'
+        body = insert_once(poll.read_text(encoding='utf-8'), '            if targets.is_empty() {',
+            '            if targets.is_empty() && ready.is_empty() {\n'
+            '                crate::timer_wait::until(deadline.expect("missing timer"), now);\n'
+            '                continue;\n'
+            '            }\n')
+        poll.write_text(body, encoding='utf-8')
     (directory / 'wit/world.wit').write_text(world, encoding='utf-8')
 
 
