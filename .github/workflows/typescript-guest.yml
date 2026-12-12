@@ -66,14 +66,10 @@ jobs:
           insert('crates/latent-wasmtime/src/host/runtime.rs','pub(super) fn convert(value: PlatformError) -> wit::Error {','runtime','value.code')
           insert('crates/latent-wasmtime/src/host/runtime.rs','let transition = HostTaskTransition::TimerStart;','delay','delay')
           p = Path("tools/stream_reachability_memory.py")
-          p.write_text(p.read_text().replace('refused.append(capacity_refusal(result, revision, node_usage(client, target)))', '''try:
-                    refused.append(capacity_refusal(result, revision, node_usage(client, target)))
-                except Exception:
-                    held = finish_call(client, process)
-                    print("Original",held["exitCode"], held["decoded"], held["response"].get("category"),held["response"].get("failure"),held["response"]["data"].get("consumption"),flush=True)
-                    raise'''))
+          p.write_text(p.read_text().replace('refused.append(capacity_refusal(result, revision, node_usage(client, target)))', '''try:\n                    refused.append(capacity_refusal(result, revision, node_usage(client, target)))\n                except Exception:\n                    held = finish_call(client, process)\n                    print("Original",held["exitCode"], held["decoded"], held["response"].get("category"),held["response"].get("failure"),held["response"]["data"].get("consumption"),flush=True)\n                    raise'''))
           insert('crates/latent-wasmtime/src/host/runtime.rs','if now >= self.requested {','elapsed','self.timer_wait.is_some()')
           PY
+          python3 -m py_compile tools/stream_reachability_memory.py
           cargo build --locked -p latentd --features development-outbound-streams --bin latentd
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
