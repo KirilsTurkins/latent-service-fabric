@@ -1170,6 +1170,9 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
             boolean noProgram = !runtime && method.getProgram() == null;
             if (!runtime && (noProgram ? delegate == null
                     : !finiteCountedLoops(method.getProgram()))) {
+                if (!noProgram && (cls.getName().startsWith("java.") || cls.getName().startsWith("org.teavm."))) {
+                    System.err.println("fixed-library-progress " + cls.getName() + "." + reference.getName());
+                }
                 throw noProgram ? progressNativeRefusal(cls, method) : progressRefusal(3, cls);
             }
             if (delegate != null) {
