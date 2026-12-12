@@ -397,6 +397,11 @@ both `bytes` for message identifiers and `u64-value` for the library's
 EHLO name explicitly and disable file and URL access. The example uses
 plaintext SMTP with no credentials. Keep it on the test network.
 
+For a disposable development test that needs both forms of entropy, select
+`{"random":{"maximumOperations":16,"maximumOutputBytes":4096,"allowU64Value":true}}`
+in the fixture file. A scenario still has to request the random grant. This
+setting alone provides no networking or clock access.
+
 The signed mail project requests 10 billion units of fuel and the test node
 accepts components up to 32 MiB. The smaller TLS client keeps its 4 billion
 unit ceiling. The two components have independent digests. The TLS tests

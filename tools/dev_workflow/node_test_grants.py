@@ -21,7 +21,7 @@ def selection(root, descriptor, publication, execution, installed, client, journ
         fixtures = state.load(root, "test-profile.json").get("fixtures") or {}
         if "random" in fixtures:
             selected_random = random_fixture.validate(fixtures["random"])
-            profiles["random"] = random_fixture.PROVIDER
+            profiles["random"] = random_fixture.provider(selected_random)
     grants = []
     for capability in sorted(execution["grants"]):
         name, entry = by_capability[capability]
