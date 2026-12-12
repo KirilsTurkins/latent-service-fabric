@@ -209,12 +209,21 @@ impl Project for proto::CapabilityResourceUsage {
                 return Err(invalid_response());
             }
         }
-        if self.scope == "tenant"
-            && (self.counters.len() != 10
+        if self.scope == "tenant" {
+            let expected = match (
+                self.counters.get("session_limit"),
+                self.counters.get("occupied_session_slots"),
+            ) {
+                (None, None) => 10,
+                (Some(limit), Some(held)) if (1..=128).contains(limit) && held <= limit => 12,
+                _ => return Err(invalid_response()),
+            };
+            if self.counters.len() != expected
                 || !self.unavailable.is_empty()
-                || self.stream_quarantined_connections.is_some())
-        {
-            return Err(invalid_response());
+                || self.stream_quarantined_connections.is_some()
+            {
+                return Err(invalid_response());
+            }
         }
         Ok(())
     }
@@ -460,5 +469,48 @@ impl Project for proto::ExplainCapabilityGrantResponse {
             "requiresAudit":self.requires_audit,"ceiling":self.ceiling.map(|value| json!({
                 "operations":value.operations,"inputBytes":value.input_bytes.to_string(),
                 "outputBytes":value.output_bytes.to_string(),"wallTimeMillis":value.wall_time_millis.to_string()}))})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{proto, Project, Tree};
+
+    #[test]
+    fn tenant_session_counters_are_optional_but_paired_and_bounded() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "tenant".into(),
+            ..Default::default()
+        };
+        for key in [
+            "sessions",
+            "retired_sessions_with_resources",
+            "handles",
+            "calls",
+            "waiting",
+            "results",
+            "reserved_buffer_bytes",
+            "live_children",
+            "delegated_memory_bytes",
+            "ledgers_without_delegation",
+        ] {
+            usage.counters.insert(key.into(), 0);
+        }
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        assert!(valid(&usage));
+        usage.counters.insert("session_limit".into(), 1);
+        assert!(!valid(&usage));
+        usage.counters.insert("occupied_session_slots".into(), 1);
+        assert!(valid(&usage));
+        usage.counters.insert("occupied_session_slots".into(), 2);
+        assert!(!valid(&usage));
+        usage.counters.insert("session_limit".into(), 129);
+        assert!(!valid(&usage));
     }
 }
