@@ -21,6 +21,23 @@ keep their separate existing charges. The signed component fixture uses these
 same minimum requirements, so a policy grant without the required host-call
 charge fails before runtime execution.
 
+## Concurrent admission
+
+The eleven runtime operations use the same bounded admission path as local
+clocks when the node supplies its currentness timer. A second invocation can
+then register tasks while another invocation is waiting on a socket. Only
+temporary contention on the original session table or the exact
+`admission-authority-busy` response can suspend admission. The broker retains
+one pending call and rechecks the original grant and cancellation state.
+Binding and dispatch share a five-second window capped by the activation
+deadline and any earlier call deadline. A denial, exhausted budget or
+withdrawn grant ends the attempt.
+
+The runtime changes the task or timer only after admission. The wait never
+repeats an accepted callback, network operation or guest invocation.
+Relative timers keep their original start time across contention. Concurrent
+timer imports release the Store view while waiting for authority or time.
+
 ## Ownership and closing
 
 Every Store has a host-derived generation and every logical owner has an
