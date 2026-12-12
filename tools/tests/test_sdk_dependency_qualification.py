@@ -1,0 +1,63 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from tools import sdk_dependency_qualification as qualification
+
+
+class DependencyCampaignTests(unittest.TestCase):
+    def setUp(self):
+        self.commit = '1' * 40
+        self.sha = 'sha256:' + 'b' * 64
+        self.report = {
+            'schemaVersion': 'latent.go.dependency-watch-qualification.v1', 'phase': 'complete', 'passed': True,
+            'admission': 'explicit-signed-fixture-per-reviewed-build', 'sourceCandidate': True,
+            'publisherAuthenticated': False, 'cleanHost': False, 'originalInputsRemovedBeforeCompile': True,
+            'durationSeconds': 88.25, 'helper': self.sha, 'sourceProbe': self.sha, 'qualifier': self.sha,
+            'deploymentCount': 3, 'stages': [{'id': stage, 'passed': True} for stage in qualification.STAGES],
+            'shutdowns': [{'id': stage, 'state': 'stopped', 'watchExitCode': 0, 'cleanShutdown': True, 'reaped': True}
+                          for stage in qualification.STAGES], 'private': '/tmp/not-for-export'}
+
+    def project(self):
+        return qualification.project('go', self.report, self.commit)
+
+    def test_progress_requires_all_three_verified_hits_from_the_same_frontend_source(self):
+        self.assertEqual(self.project()['status'], 'signed-builds')
+        self.report['offlineTransfer'] = {'lock': self.sha, 'objects': self.sha, 'snapshot': self.sha,
+                                          'recipe': self.sha, 'artifacts': 2, 'bytes': 128}
+        self.assertEqual(self.project()['status'], 'offline-builds')
+        self.report['packagedFrontend'] = {'sourceCommit': self.commit, 'build': self.sha,
+                                            'executable': self.sha, 'files': 150, 'bytes': 1000000}
+        self.assertEqual(self.project()['status'], 'packaged-builds')
+        costs = {'elapsedMicros': 50, 'compileMicros': 5, 'componentBytes': 12, 'snapshotBytes': 50}
+        self.report['buildCosts'] = {
+            stage: {'source': self.sha, 'recipe': self.sha, 'component': self.sha, 'buildKey': 'sha256:' + str(i) * 64,
+                    'fresh': costs, 'reused': {**costs, 'compileMicros': 0}} for i, stage in enumerate(qualification.STAGES)}
+        value = self.project()
+        self.assertEqual(value['status'], 'passed')
+        self.assertNotIn('/tmp/', json.dumps(value))
+        self.report['buildCosts']['removed']['reused']['componentBytes'] += 1
+        with self.assertRaisesRegex(ValueError, 'cache hit'):
+            self.project()
+        self.report['packagedFrontend']['sourceCommit'] = '2' * 40
+        with self.assertRaisesRegex(ValueError, 'checkout'):
+            self.project()
+
+    def test_unreaped_work_cannot_pass(self):
+        self.report['shutdowns'][1]['reaped'] = False
+        with self.assertRaisesRegex(ValueError, 'shutdown'):
+            self.project()
+
+    def test_failed_or_missing_language_cannot_complete(self):
+        run = {'id': 42, 'repository': {'full_name': qualification.actions.REPOSITORY},
+               'path': '.github/workflows/developer-tools.yml', 'event': 'pull_request',
+               'head_sha': self.commit, 'conclusion': 'failure'}
+        job = {'id': 7, 'run_id': 42, 'run_attempt': 2, 'name': 'Guest tool bundle and maintained application builds (go)',
+               'status': 'completed', 'conclusion': 'failure'}
+        with patch.object(qualification.actions, 'api', side_effect=[
+                json.dumps(run), json.dumps({'total_count': 1, 'jobs': [job]}),
+                json.dumps({'total_count': 0, 'artifacts': []})]):
+            result = qualification.collect(42, self.commit)
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['languages']['go']['status'], 'failure')
+        self.assertEqual(result['languages']['rust']['status'], 'not-run')

@@ -62,6 +62,21 @@ For each initial, updated and removed dependency selection, `buildCosts`
 pairs the first build and the subsequent watch cache hit using the build
 key, source, recipe and component digests.
 
+Collect the six language jobs from one Developer tools run with GitHub CLI
+access to its Actions artifacts. For a pull request, select the merge
+checkout tested by Actions. Its SHA appears in the C and TypeScript watch
+artifact names.
+
+```sh
+python tools/sdk_dependency_qualification.py --run "$RUN_ID" --checkout "$CHECKOUT_SHA" --output workflows.json
+```
+
+Exit code 2 leaves a partial report. Each language shows its last completed
+level or its job status. A complete report requires all 18 signed deployments,
+matching shutdowns, offline transfers, packaged frontends and measured
+builds. It covers this developer workflow only. It does not confer trust on
+a release or cover the separate networking and runtime tests.
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran
