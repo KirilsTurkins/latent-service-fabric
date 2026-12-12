@@ -38,7 +38,14 @@ def author(api, tools, *arguments):
 
 def prepare(api, project, selected):
     require(selected['publisherAuthenticated'] is True, 'installed-rust-publisher-required')
-    return author_and_transfer(api, project, Path(selected['directory']))
+    copied, record = author_and_transfer(api, project, Path(selected['directory']))
+    stale = record['lock'][:-1] + ('1' if record['lock'][-1] == '0' else '0')
+    destination = api.root / 'unreviewed-copy'
+    refused = api.call('dependencies', '--project', copied, '--expect-lock', stale, '--copy-to', destination,
+                       rejection={'dependency-lock-identity-mismatch'}, timeout=300)
+    require(not destination.exists() and not destination.is_symlink(), 'stale-review-created-output')
+    return {**record, 'wrongLock': refused['code'], 'publisherAuthenticated': True,
+            'build': 'not-run-in-disconnected-container'}
 
 
 def author_and_transfer(api, project, tools):

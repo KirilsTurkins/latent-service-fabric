@@ -218,13 +218,19 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
     identity = 'sha256:' + hashlib.sha256((json.dumps(manifest, sort_keys=True,
         separators=(',', ':'), ensure_ascii=True, allow_nan=False) + '\n').encode()).hexdigest()
     project = (project_parent or api.root) / ('Author spaces-\u00fc ' + language + suffix)
-    api.call('init', project, '--bundle', cached['bundle'], '--template', relative, '--template-sha256', identity)
+    template_args = ('--bundle', cached['bundle'], '--template', relative, '--template-sha256', identity)
+    api.call('init', project, *template_args)
     if offline_rust:
         if __package__:
             from .dev_packaged_dependencies import prepare as capture
         else:
             from dev_packaged_dependencies import prepare as capture
-        project, transfer = capture(api, project, selected)
+        # The disconnected Docker schedule has no nested compiler mount
+        # namespace. Keep its transfer separate from the application under
+        # test. The developer-tools Linux job builds the relocated graph.
+        offline = api.root / 'Offline author'
+        api.call('init', offline, *template_args)
+        transfer = capture(api, offline, selected)
     sentinel = project / 'app/.env'
     sentinel.write_text('QUALIFICATION_EXCLUDED_CREDENTIAL=never-synchronize-this-marker\n', encoding='utf-8')
     if case_set is not None:
@@ -288,9 +294,7 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
     if watch_project:
         result['watchWarmB'] = warm_b
     if offline_rust:
-        result['offlineTransfer'] = transfer
-        for name in ('latent.dependencies.json', 'latent.dependencies.lock.json'):
-            authored[name] = digest(project / name)
+        result['separateOfflineAuthoring'] = transfer
     if retention is not None:
         result['receiptRetention'] = retention
     return result

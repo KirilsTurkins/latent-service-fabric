@@ -41,8 +41,16 @@ Inspect the candidate, then run `rust_capsule review-lock ./greeting
 --candidate ./candidate.json --expect "$REVIEWED_CANDIDATE"` with its
 reviewed SHA-256 digest. The disconnected Ubuntu schedule exercises this
 path with two local crates and an embedded text resource. It moves the
-originals aside and builds the transferred copy on the direct Linux node.
-The SSH workspace keeps the unmodified greeting.
+originals aside, verifies the copied graph, and refuses a second copy
+using an incorrect review digest. Its `separateOfflineAuthoring` entry
+reports transfer only. Both container workspaces build the original
+greeting because nested compiler mounts are outside the container profile.
+
+The [Linux compiler run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49037287883)
+built and signed the transferred two-crate example with the compiler
+namespace enabled. The installed-CLI transfer covered 135 artifacts and
+100,774,143 bytes. The local node and its clients exited cleanly.
+This run used tools assembled from source in CI and had no publisher approval.
 
 Use the reviewed `sha256:` digest of `latent.dependencies.lock.json` for
 `REVIEWED_LOCK`. Compare `snapshot` on both machines to check the application
