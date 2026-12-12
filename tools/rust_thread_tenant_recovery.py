@@ -94,19 +94,22 @@ def _pressure(client, process, other, foreign, revision, stack):
     for _ in range(32):
         require(not process.owner.exited() and time.monotonic() < deadline, 'rust-worker-pressure-window')
         cell, = client.call('node', 'get', NODE_ID)['data']['inventory']['cellCapacity']
-        if cell['queueDepth'] == cell['queueCapacity'] == 2 and int(cell['rejected']) > 0:
+        # Admission can refuse at the node reservation limit before reaching
+        # the scheduler. Observe a completed caller while the cell is held,
+        # then check the caller's own typed result rather than a global count.
+        completed = {i for i, peer in enumerate(peers) if peer.owner.exited()}
+        if cell['queueDepth'] == cell['queueCapacity'] == 2 and completed:
             break
         time.sleep(0.01)
-    require(cell['active'] == 1 and cell['available'] == 0 and cell['queueDepth'] == 2
-            and int(cell['rejected']) > 0,
-            f"rust-worker-full-cell-active-{cell['active']}-queued-{cell['queueDepth']}-rejected-{cell['rejected']}")
+    held = not process.owner.exited()
     outcomes = []
-    for peer in peers:
+    for index, peer in enumerate(peers):
         row = finish_call(other, peer)
         response = row['response']
-        require(row['processReaped'] and response['outcomeKnown'], 'rust-worker-pressure-outcome')
+        require(row['processReaped'] and response['outcomeKnown'] and response['requestDispatched'],
+                'rust-worker-pressure-outcome')
         if row['exitCode'] == 0:
-            require(response['data']['resolvedRevision'] == revision
+            require(index not in completed and response['data']['resolvedRevision'] == revision
                     and row['decoded'] == [{'ok': 'root=71, worker=93, initial=0'}],
                     'rust-worker-queued-tenant-local')
             outcome = 'fresh-worker'
@@ -115,7 +118,10 @@ def _pressure(client, process, other, foreign, revision, stack):
                     and row['decoded'] is None, 'rust-worker-full-cell-outcome')
             outcome = 'resource-exhausted'
         outcomes.append({'activation': row['activation'], 'outcome': outcome,
+                         'finishedWhileOccupied': index in completed,
                          'elapsedNanos': row['elapsedNanos']})
+    require(held and completed and cell['active'] == 1 and cell['available'] == 0
+            and cell['queueDepth'] == cell['queueCapacity'] == 2, 'rust-worker-occupied-queue')
     require({item['outcome'] for item in outcomes} == {'fresh-worker', 'resource-exhausted'},
             'rust-worker-pressure-coverage')
     return {'occupiedCell': cell, 'foreignCalls': outcomes}
