@@ -69,7 +69,16 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     let a = first.1.register(OwnerKind::Task, None).unwrap();
     let b = second.1.register(OwnerKind::Task, None).unwrap();
     let c = second.1.register(OwnerKind::Task, None).unwrap();
+    assert!(first
+        .1
+        .preflight_registration(OwnerKind::Timer, None)
+        .is_err());
+    for _ in 0..2 {
+        assert!(second.1.register(OwnerKind::Task, None).is_err());
+    }
     let held = sample("a");
+    assert_eq!(held.runtime_refused_roots, [1, 0, 0, 0, 1, 0, 0]);
+    assert_eq!(sample("b").runtime_refused_roots, [0; 7]);
     assert_eq!(held.runtime_roots, 2);
     assert_eq!(held.runtime_reservations[0], 3);
     assert_eq!(held.runtime_max_root_peaks[0], 2);
@@ -81,8 +90,10 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     assert_eq!(sample("a").runtime_reservations, [0; 7]);
     assert_eq!(sample("a").runtime_max_root_peaks[0], 2);
     drop(second);
+    assert_eq!(sample("a").runtime_refused_roots, [0, 0, 0, 0, 1, 0, 0]);
     assert_eq!(sample("a").runtime_max_root_peaks[0], 1);
     drop(first);
+    assert_eq!(sample("a").runtime_refused_roots, [0; 7]);
     assert_eq!(sample("a").runtime_roots, 0);
 }
 

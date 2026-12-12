@@ -34,6 +34,7 @@ pub const OPERATIONS: [&str; 11] = [
 ];
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 pub(crate) const MAX_OWNER_SLOTS: u16 = 8192;
+const _: () = assert!(MAX_OWNER_SLOTS < (1 << 15));
 
 /// Finite operator-selected ceilings. There is deliberately no product default:
 /// language qualification determines the selected limits and native costs.
@@ -496,10 +497,12 @@ impl ActivationRuntime {
         let index = kind.index();
         let local = self.inner.limits.values()[index];
         if u32::from(state.owners[index]) >= local {
+            self.inner.budget.record_runtime_refusal(index);
             return Err(kind.exhausted(local, u32::from(state.owners[index])));
         }
         let (bound, occupied) = self.inner.budget.runtime_occupancy(index);
         if occupied >= bound {
+            self.inner.budget.record_runtime_refusal(index);
             return Err(kind.exhausted(bound, occupied));
         }
         state.next_id.checked_add(1).ok_or_else(|| {

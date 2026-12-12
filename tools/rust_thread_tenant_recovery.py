@@ -153,7 +153,9 @@ def while_parked(client, target, probe, argument, secondary, revision):
         require(tenant['runtime_roots'] == '1' and int(tenant['runtime_native_owners']) > 0
                 and all(int(tenant[key]) <= peak <= 8192 for key, peak in peaks.items()),
                 'rust-worker-tenant-reservations')
-        measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks}
+        refused = {key: int(tenant[key + '_refused_roots']) for key in peaks}
+        require(all(count in (0, 1) for count in refused.values()), 'rust-worker-tenant-refusal-count')
+        measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
         return finish_call(client, process), measurement

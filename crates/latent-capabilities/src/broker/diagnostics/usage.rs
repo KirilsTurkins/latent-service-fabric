@@ -16,6 +16,7 @@ pub struct TenantUsage {
     pub runtime_reservations: [u64; 7],
     /// Largest per-root high-water mark, never a sum of unrelated peaks.
     pub runtime_max_root_peaks: [u32; 7],
+    pub runtime_refused_roots: [u64; 7],
     pub retired_sessions_with_resources: usize,
     pub handles: usize,
     pub calls: usize,
@@ -78,8 +79,9 @@ impl ActivationCapabilityBroker {
                 if total.session_limit.is_some() {
                     if let Some(samples) = core.budget.root_runtime_samples() {
                         total.runtime_roots += 1;
-                        for (i, (current, peak)) in samples.into_iter().enumerate() {
+                        for (i, (current, peak, refused)) in samples.into_iter().enumerate() {
                             total.runtime_reservations[i] += u64::from(current);
+                            total.runtime_refused_roots[i] += u64::from(refused);
                             total.runtime_max_root_peaks[i] =
                                 total.runtime_max_root_peaks[i].max(peak);
                         }

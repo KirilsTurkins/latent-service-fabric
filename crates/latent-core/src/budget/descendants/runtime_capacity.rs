@@ -15,10 +15,17 @@ struct SlotCounter(AtomicU32);
 
 impl SlotCounter {
     const CURRENT: u32 = u16::MAX as u32;
+    // Bits 16..30 hold the high water mark. Refusal is sticky for this
+    // activation tree only, including after the last owner settles.
+    const REFUSED: u32 = 1 << 31;
 
-    fn sample(&self) -> (u32, u32) {
+    fn sample(&self) -> (u32, u32, bool) {
         let value = self.0.load(Ordering::Acquire);
-        (value & Self::CURRENT, value >> 16)
+        (
+            value & Self::CURRENT,
+            (value & !Self::REFUSED) >> 16,
+            value & Self::REFUSED != 0,
+        )
     }
 
     fn reserve(&self, limit: u32) -> Result<(), (u32, u32)> {
@@ -26,8 +33,9 @@ impl SlotCounter {
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 let used = value & Self::CURRENT;
                 let next = used + 1;
-                let peak = (value >> 16).max(next);
-                (next <= limit && next <= Self::CURRENT).then_some((peak << 16) | next)
+                let peak = ((value & !Self::REFUSED) >> 16).max(next);
+                (next <= limit && next < (Self::REFUSED >> 16))
+                    .then_some((value & Self::REFUSED) | (peak << 16) | next)
             })
             .map(|_| ())
             .map_err(|value| (limit, value & Self::CURRENT))
@@ -66,13 +74,14 @@ impl ActivationBudget {
     #[must_use]
     pub fn root_runtime_reservations(&self) -> Option<[u32; 7]> {
         self.root_runtime_samples()
-            .map(|samples| samples.map(|(current, _)| current))
+            .map(|samples| samples.map(|(current, _, _)| current))
     }
 
-    /// Return (current, peak) from one atomic read per root bucket. The peak
-    /// includes provisional reservations and lasts only as long as this tree.
+    /// Return (current, peak, capacity refused) from one atomic read per
+    /// root bucket. A failed preflight also counts, even at a zero limit.
+    /// The peak includes provisional reservations and lasts only for this tree.
     #[must_use]
-    pub fn root_runtime_samples(&self) -> Option<[(u32, u32); 7]> {
+    pub fn root_runtime_samples(&self) -> Option<[(u32, u32, bool); 7]> {
         let lineage = self.inner.lineage.get()?;
         if lineage.parent.is_some() {
             return None;
@@ -113,15 +122,23 @@ impl ActivationBudget {
     pub(crate) fn runtime_slot_counts(&self, index: usize) -> (u32, u32, u32) {
         let capacity = self.runtime_capacity();
         let limit = capacity.limits.get().expect("installed runtime limits")[index];
-        let (reserved, peak) = capacity.slots[index].sample();
+        let (reserved, peak, _) = capacity.slots[index].sample();
         (limit, reserved, peak)
+    }
+
+    pub(crate) fn record_runtime_refusal(&self, index: usize) {
+        self.runtime_capacity().slots[index]
+            .0
+            .fetch_or(SlotCounter::REFUSED, Ordering::AcqRel);
     }
 
     pub(crate) fn reserve_runtime_slot(&self, index: usize) -> Result<PendingSlot<'_>, (u32, u32)> {
         let capacity = self.runtime_capacity();
         let limit = capacity.limits.get().expect("installed runtime limits")[index];
         let counter = &capacity.slots[index];
-        counter.reserve(limit)?;
+        counter
+            .reserve(limit)
+            .inspect_err(|_| self.record_runtime_refusal(index))?;
         Ok(PendingSlot {
             counter: Some(counter),
         })

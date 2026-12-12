@@ -156,7 +156,11 @@ fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
     let held = nested.register(OwnerKind::Task, None).unwrap();
     assert_eq!(child.accounting().root_runtime_reservations(), None);
     assert_eq!(child.accounting().root_runtime_samples(), None);
-    assert_eq!(budget.root_runtime_samples().unwrap()[0], (1, 1));
+    assert_eq!(budget.root_runtime_samples().unwrap()[0], (1, 1, false));
+    assert_eq!(
+        budget.root_runtime_samples().unwrap()[OwnerKind::Native.index()],
+        (0, 0, true)
+    );
     assert_eq!(
         budget.root_runtime_reservations(),
         Some([1, 0, 0, 0, 0, 0, 0])
@@ -205,8 +209,15 @@ fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
     assert!(root.inner.state.lock().unwrap().slab.is_none());
     held.settle();
     assert_eq!(root.inner.budget.root_runtime_reservations(), Some([0; 7]));
-    assert_eq!(root.inner.budget.root_runtime_samples().unwrap()[0], (0, 1));
+    assert_eq!(
+        root.inner.budget.root_runtime_samples().unwrap()[0],
+        (0, 1, true)
+    );
     root.register(OwnerKind::Task, None).unwrap().settle();
+    assert_eq!(
+        root.inner.budget.root_runtime_samples().unwrap()[0],
+        (0, 1, true)
+    );
     assert_eq!(root.effective_limits(), limits);
 }
 
@@ -306,6 +317,10 @@ fn simultaneous_descendant_admissions_cannot_both_claim_the_last_slot() {
     assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 2));
     drop((first, second));
     assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 0));
+    assert_eq!(
+        budget.root_runtime_samples().unwrap()[OwnerKind::Timer.index()],
+        (0, 2, true)
+    );
     assert_eq!(child.slot_usage(OwnerKind::Timer).peak_tree_reservations, 2);
     assert_eq!(root.slot_usage(OwnerKind::Timer).available_for_new_work, 2);
 }

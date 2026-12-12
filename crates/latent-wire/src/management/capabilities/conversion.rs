@@ -128,6 +128,10 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
                 format!("{name}_max_root_peak"),
                 u64::from(value.runtime_max_root_peaks[i]),
             );
+            result.counters.insert(
+                format!("{name}_refused_roots"),
+                value.runtime_refused_roots[i],
+            );
         }
     }
     result

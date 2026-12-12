@@ -140,6 +140,10 @@ reservation counts also has a `_max_root_peak` field. For example, if one
 root has held two timers and another has held three, `runtime_timers_max_root_peak`
 is three. The live total can be higher if the roots overlap. Each peak includes
 provisional reservations and disappears when its root session retires.
+The corresponding `_refused_roots` counter counts live roots that have hit
+that slot limit during preflight or admission. A nested service shares its
+root's flag. Repeated refusals count once and the flag survives slot release.
+A zero timer limit can produce a refusal while the timer peak remains zero.
 These observations make no promises about future admission or physical memory.
 
 Closing a session with outstanding handles, calls, results, waiters or
