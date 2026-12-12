@@ -3,6 +3,90 @@ use crate::broker::diagnostics::{BindingState, TenantUsage};
 use latent_core::TenantId;
 
 #[test]
+fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak() {
+    use latent_core::activation_runtime::{ActivationRuntime, OwnerKind, RuntimeLimits};
+    use latent_core::{
+        ActivationBudget, BudgetProfile, ClockSample, DelegationLimits, EffectiveActivationBudget,
+    };
+
+    struct Active;
+    impl latent_core::BudgetCancellationProbe for Active {
+        fn is_cancelled(&self) -> bool {
+            false
+        }
+        fn cancelled(&self) -> latent_core::BoxFuture<'_, ()> {
+            Box::pin(std::future::pending())
+        }
+        fn mark_terminal(&self) {}
+    }
+
+    let f = Fixture::new(CapabilityBrokerLimits {
+        maximum_sessions: 3,
+        maximum_sessions_per_tenant: Some(2),
+        ..Default::default()
+    });
+    let open = |id| {
+        let (mut request, mut control) = f.request(id);
+        let limits = &request.budget;
+        let grant = EffectiveActivationBudget::admit_profile_at(
+            BudgetProfile::Phase3,
+            limits,
+            limits,
+            limits,
+            None,
+            ClockSample::system_now(),
+        )
+        .unwrap();
+        let budget = ActivationBudget::with_profile(grant, BudgetProfile::Phase3).unwrap();
+        budget
+            .enable_descendants(DelegationLimits::default(), std::sync::Arc::new(Active))
+            .unwrap();
+        control.budget = budget.clone();
+        request.activation.deadline_unix_millis = budget.deadline().unix_millis();
+        let session = f.session(&request, &control);
+        let runtime = ActivationRuntime::new(
+            budget,
+            RuntimeLimits {
+                tasks: 2,
+                executors: 0,
+                queued_work: 0,
+                waits: 0,
+                timers: 0,
+                results: 0,
+                native_owners: 0,
+            },
+        )
+        .unwrap();
+        (session, runtime)
+    };
+    let first = open("runtime-first");
+    let second = open("runtime-second");
+    let sample = |tenant: &str| {
+        f.broker
+            .inspect_tenant_usage(&TenantId(tenant.into()))
+            .unwrap()
+    };
+    let a = first.1.register(OwnerKind::Task, None).unwrap();
+    let b = second.1.register(OwnerKind::Task, None).unwrap();
+    let c = second.1.register(OwnerKind::Task, None).unwrap();
+    let held = sample("a");
+    assert_eq!(held.runtime_roots, 2);
+    assert_eq!(held.runtime_reservations[0], 3);
+    assert_eq!(held.runtime_max_root_peaks[0], 2);
+    assert_eq!(sample("b").runtime_roots, 0);
+    assert_eq!(sample("b").runtime_max_root_peaks, [0; 7]);
+    a.settle();
+    b.settle();
+    c.settle();
+    assert_eq!(sample("a").runtime_reservations, [0; 7]);
+    assert_eq!(sample("a").runtime_max_root_peaks[0], 2);
+    drop(second);
+    assert_eq!(sample("a").runtime_max_root_peaks[0], 1);
+    drop(first);
+    assert_eq!(sample("a").runtime_roots, 0);
+}
+
+#[test]
 fn explanations_use_current_compiled_policy_and_cannot_admit_a_call() {
     let f = Fixture::new(CapabilityBrokerLimits::default());
     let (request, control) = f.request("inspection");

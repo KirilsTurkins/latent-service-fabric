@@ -155,6 +155,8 @@ fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
     assert!(nested.inner.state.lock().unwrap().slab.is_none());
     let held = nested.register(OwnerKind::Task, None).unwrap();
     assert_eq!(child.accounting().root_runtime_reservations(), None);
+    assert_eq!(child.accounting().root_runtime_samples(), None);
+    assert_eq!(budget.root_runtime_samples().unwrap()[0], (1, 1));
     assert_eq!(
         budget.root_runtime_reservations(),
         Some([1, 0, 0, 0, 0, 0, 0])
@@ -203,6 +205,7 @@ fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
     assert!(root.inner.state.lock().unwrap().slab.is_none());
     held.settle();
     assert_eq!(root.inner.budget.root_runtime_reservations(), Some([0; 7]));
+    assert_eq!(root.inner.budget.root_runtime_samples().unwrap()[0], (0, 1));
     root.register(OwnerKind::Task, None).unwrap().settle();
     assert_eq!(root.effective_limits(), limits);
 }
