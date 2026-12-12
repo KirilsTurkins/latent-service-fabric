@@ -95,7 +95,9 @@ caller must exchange a value with that worker and observe channel closure.
 The .NET test declares an async export and the activation, wall clock and
 random imports alongside the template's monotonic clock. The outside NuGet
 package starts a task behind a gate and reads the embedded resource after a
-delay. Both tests remove the package for the final signed deployment.
+delay. The Java watch test selects `teavm-activation-fibers-v1` and uses
+a transitive JAR whose worker sleeps and joins while checking thread-local
+isolation. These tests remove the dependency for the final signed deployment.
 
 To select these providers on a disposable test node, pass an explicit file
 to `dev prepare-test --consent-test-fixtures --admission signed-fixture --fixtures`.
@@ -117,6 +119,23 @@ Select `clockMonotonic`, `clockWall` or both under `runtimeClocks`. A fixed
 separate file per provider group using `kind: real-provider` and the file's
 digest. It must list each required capability in `execution.grants`.
 Installing the providers leaves grants unchanged.
+
+The native worker cases also select `nativeThreadProfile` alongside
+`activationRuntime`. Use `c-context144-sync-cooperative-v1` for C11 or
+`rust-context40-sync-cooperative-v1` for Rust. Assign a positive
+`nativeOwners` limit and grant `latent:runtime-native/threads@0.1.0`
+separately. Both runtime interfaces share the original activation budget.
+
+The C case declares `greet: async func` in the public WIT while retaining
+the synchronous C ABI. Its transitive header starts and joins a C11 worker.
+The Rust case selects `rust-standard-owned-thread-v1` and requests a live
+monotonic clock for `std::thread::sleep`. Build the Rust developer tools with
+`--rust-thread-source` pointing to the pinned rust-src archive. This builds
+the polling and worker version of the standard library, its direct async
+alternative and the matching verifier for 64-bit worker generations.
+The separate futures-timer library profile requires a different sysroot.
+Both watch tests request 32 MiB and five seconds per invocation, including
+the build after the dependency is removed.
 
 ### Package the TypeScript Promise runtime
 

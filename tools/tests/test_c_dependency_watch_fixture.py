@@ -53,6 +53,8 @@ class WatchInputs(unittest.TestCase):
         headers = [path / 'child.h' for path in choice.includes if (path / 'child.h').exists()]
         self.assertEqual(len(headers), 1)
         self.assertIn(b'value + 40', headers[0].read_bytes())
+        self.assertIn(b'thrd_create(', headers[0].read_bytes())
+        self.assertIn(b'thrd_join(', headers[0].read_bytes())
         self.assertNotIn(b'latent_', choice.sources[0].read_bytes())
         closure.check_unchanged()
 

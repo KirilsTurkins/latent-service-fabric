@@ -18,8 +18,12 @@ def selection(root, descriptor, publication, execution, installed, client, journ
                 "localService": local_service_fixture.PROVIDER, "events": event_fixture.PROVIDER}
     if "activationRuntime" in installed:
         from . import activation_fixture
-        activation_fixture.validate(state.load(root, "test-profile.json")["fixtures"]["activationRuntime"])
+        activation = state.load(root, "test-profile.json")["fixtures"]
+        activation_fixture.validate(activation["activationRuntime"])
         profiles["activationRuntime"] = activation_fixture.provider()
+        if "nativeThreads" in installed:
+            activation_fixture.thread_profile(activation, descriptor["language"])
+            profiles["nativeThreads"] = activation_fixture.NATIVE
     selected_random = None
     if any(by_capability[capability][0] == "random" for capability in execution["grants"]):
         fixtures = state.load(root, "test-profile.json").get("fixtures") or {}

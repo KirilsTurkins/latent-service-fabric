@@ -7,6 +7,23 @@ PROFILE = "activation-owned-v1"
 OPERATIONS = ("register", "park", "wake", "settle", "close", "observe", "wait-for",
               "wait-until", "timer-start", "timer-next", "timer-stop")
 LIMITS = {"tasks", "executors", "queuedWork", "waits", "timers", "results", "nativeOwners"}
+NATIVE = ("latent:runtime-native/threads@0.1.0", "conservative-native-total-starts-v1", "start", "context")
+THREAD_PROFILES = {"c": "c-context144-sync-cooperative-v1", "rust": "rust-context40-sync-cooperative-v1"}
+
+
+def thread_profile(fixtures, language):
+    profile = fixtures.get("nativeThreadProfile")
+    require(language in THREAD_PROFILES and profile == THREAD_PROFILES[language]
+            and validate(fixtures.get("activationRuntime"))["nativeOwners"] > 0,
+            "native-thread-fixture-language-and-owners")
+    return profile
+
+
+def native_initialized(providers):
+    actual = (providers or {}).get("nativeThreads", {})
+    return (actual.get("id") == "activationRuntime" and actual.get("tenant") == "examples"
+            and actual.get("service") == SERVICE and actual.get("capability") == NATIVE[0]
+            and actual.get("profile") == NATIVE[1] and actual.get("configurationEpoch") == "1")
 
 
 def clocks(names):

@@ -919,6 +919,13 @@ class RustWatchCommandDeadline(unittest.TestCase):
         def scaffold(template_root, application, metadata, identity):
             (application / 'app/src').mkdir(parents=True)
             (application / 'app/sdk-lock.json').write_text('{}')
+            (application / 'app/capsule-project.json').write_text('{"limits":{}}')
+            # The first simulated command is now the delivered runtime selection.
+            generated = application.parent / 'threaded-greeting'
+            (generated / 'src').mkdir(parents=True)
+            (generated / 'sdk-lock.json').write_text('{}')
+            (generated / 'capsule-project.json').write_text(json.dumps({
+                'limits': {}, 'runtimeProfile': fixture.PROFILE, 'target': 'wasm32-unknown-unknown'}))
             (application / 'tests').mkdir()
         times = itertools.chain([0], itertools.repeat(now))
         for selected in (patch.object(sys, 'argv', argv), patch.object(sys, 'path', list(sys.path)),
@@ -1046,9 +1053,9 @@ class RustWatchProgressTiming(unittest.TestCase):
             self.assertEqual(result['elapsedMillis'], 2399000)
             self.assertEqual((result['completedCommands'], result['completedDeployments']), (1, 0))
             self.assertEqual(result['commandTimings'], [{
-                'labelSha256': hashlib.sha256(b'add-closed-graph').hexdigest(),
+                'labelSha256': hashlib.sha256(b'select-worker-runtime').hexdigest(),
                 'startedMillis': 2399000, 'durationMillis': 0}])
-            self.assertEqual(result['labelSha256'], hashlib.sha256(b'initial-native-lock').hexdigest())
+            self.assertEqual(result['labelSha256'], hashlib.sha256(b'add-closed-graph').hexdigest())
             self.assertNotIn('stop-after', json.dumps(result))
             self.assertFalse((actual.output / 'public-progress.tmp').exists())
             self.assertEqual(qualifier.public_checkpoint(result), result)
