@@ -47,6 +47,13 @@ cover the original single-part reply. The test consumer supplies the scope and
 loopback device state. It exercises the native wire path without installing a
 production factory or authenticating a node image.
 
+The [18-case x86 run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48967126173)
+passed both split exchanges with no skips. The TCP case recorded eight final frees.
+The DNS case recorded twelve, including both socket files. The UDP and TCP
+objects occupied 24,576 bytes together at handoff. One reservation stayed
+in force until the retained UDP reference and the TCP transport had both retired.
+[Kernel, source and logs](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48967126173/artifacts/16613672924)
+
 ## Run the prebuilt x86 kernel
 
 Extract the `stream-lifetime-x86` artifact on Linux and install `qemu-system-x86`.
