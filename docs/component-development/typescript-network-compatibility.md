@@ -386,10 +386,28 @@ and [direct and upgraded TLS](../testing/evidence/typescript-verified-tls-2026-1
 The [six-language socket report](../testing/sdk-network-qualification.md)
 records the installed TypeScript client separately.
 
-The full Nodemailer SMTP factory still needs additional standard modules
-and a signed end-to-end run. Public DNS lookups remain unavailable. A grant
-for an internal connect resolver does not authorize them. Production host
-installation and operator conformance remain tracked in #738, #739 and #740.
+## Sending a message with the published SMTP client
+
+The [Nodemailer example](../../tools/fixtures/typescript-standard-tls/mail.ts)
+uses `createTransport` and `sendMail` from Nodemailer 10.6.3. It delivers a
+single text message to a controlled loopback peer. Give the capsule one
+outbound request and grant the exact numeric TCP destination. Set the public
+EHLO name explicitly and disable file and URL access. The example uses
+plaintext SMTP with no credentials. Keep it on the test network.
+
+The signed mail project requests 10 billion units of fuel and the test node
+accepts components up to 32 MiB. The smaller TLS client keeps its 4 billion
+unit ceiling. The two components have independent digests. The TLS tests
+exercise direct TLS, STARTTLS and rejection of a wrong server name. The
+SMTP test checks the envelope, subject, body and final server reply.
+
+In the TLS client profile, captured ESM dependencies can import certain
+optional backends without using them. Accessing an unavailable HTTP, HTTPS,
+DNS, OS or filesystem backend, or calling the unavailable child process
+`spawn`, raises `ERR_LSF_UNSUPPORTED_OPERATION`. This does not grant application
+code direct access to those modules. Provider-side resolution also grants
+no public DNS lookup API. Production host installation and operator
+conformance remain tracked in #738, #739 and #740.
 
 ## Author a verified TLS client
 
@@ -442,7 +460,7 @@ on the bytes and callback order. The suite also exercised nested event delivery,
 PassThrough, three capacity refusals and a fresh invocation. The signed node
 installed only clocks and the activation scheduler and recorded zero outbound
 requests for every call. The full SMTP factory passed four stock STARTTLS cases.
-Its signed build still needs additional standard modules used by the full factory.
+The signed mail example above covers a separate plaintext transport.
 [Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 In the activation profile, import `finished` and `pipeline` from

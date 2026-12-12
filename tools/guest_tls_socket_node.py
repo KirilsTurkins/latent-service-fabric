@@ -76,7 +76,10 @@ class GuestControlClient(AuditPageRecordingClient):
 
     def _record_control_result(self, arguments, value):
         super()._record_control_result(arguments, value)
-        if value['category'] != 'success' and not self.failure_path.exists():
+        # Creating a deployment starts with a successful absence check.
+        creating = (value['category'] == 'not-found' and value['command'] == 'deployment get'
+                    and '--operation-snapshot' in arguments)
+        if value['category'] != 'success' and not creating and not self.failure_path.exists():
             failure = value.get('error') or {}
             write_json(self.failure_path, {
                 'category': value['category'], 'command': value['command'],
