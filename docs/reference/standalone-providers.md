@@ -149,6 +149,26 @@ the exact `latent:runtime/activation@0.1.0` interface and fixed
 zero disables that category. Native validation requires their total to be in
 1..8192. There is no default selection or environment override.
 
+On a disposable development node, use `prepare-test --consent-test-fixtures
+--admission signed-fixture --fixtures fixtures.json` with the following
+fixture to install the logical runtime without enabling native threads.
+
+```json
+{
+  "activationRuntime": {
+    "tasks": 32, "executors": 2, "queuedWork": 32, "waits": 8,
+    "timers": 8, "results": 8, "nativeOwners": 128
+  }
+}
+```
+
+Declare the fixture as a `real-provider` and request
+`latent:runtime/activation@0.1.0` in the scenario grants. The policy binds
+that service and publication to the installed runtime. Clock, entropy,
+HTTP and other providers require their own selections and grants.
+
+For a standalone installation use the full node configuration form below.
+
 ```json
 {
   "providers": {

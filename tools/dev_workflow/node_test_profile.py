@@ -5,8 +5,16 @@ import copy
 from pathlib import Path
 
 from tools.guest_runtime_profiles import profiles
-from . import blob_fixture, event_fixture, local_service_fixture, metric_fixture, paths, secret_fixture, state
+from . import activation_fixture, blob_fixture, event_fixture, local_service_fixture, metric_fixture, paths, secret_fixture, state
 from .common import TRANSACTION_HOST_ABI, decode, digest, encode, require
+
+
+def provider_service_name(name, fixtures):
+    if name == "localService":
+        return fixtures[name]["service"]
+    return {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
+            "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE,
+            "activationRuntime": activation_fixture.SERVICE}.get(name, "runtime-host")
 
 
 def scope(descriptor: dict) -> dict:
@@ -47,6 +55,8 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         if "random" in fixtures:
             from . import random_fixture
             selected["random"] = random_fixture.provider(fixtures["random"])
+        if "activationRuntime" in fixtures:
+            selected["activationRuntime"] = activation_fixture.provider()
         if "http" in fixtures:
             from . import http_fixture
             require(root is not None, "http-fixture-workspace-required")
@@ -85,12 +95,11 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
     if selected:
         value["providers"] = {"formatVersion": 1, "bindings": []}
         for name, (capability, _profile, _operation, _kind) in selected.items():
-            provider_service = {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
-                                "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE}.get(name, "runtime-host")
-            if name == "localService":
-                provider_service = fixtures["localService"]["service"]
+            provider_service = provider_service_name(name, fixtures)
             value["providers"][name] = {"identity": {"id": name, "tenant": descriptor["tenant"],
                 "service": provider_service, "epoch": 1}}
+            if name == "activationRuntime":
+                value["providers"][name]["limits"] = dict(fixtures[name])
             if name == "http":
                 value["providers"][name].update(http_fixture.installation(root, fixtures["http"]))
             if name == "events":
@@ -200,10 +209,7 @@ def installed(root: Path, descriptor: dict, status: dict) -> dict:
         rows = [entry for entry in actual if entry.get("id") == name]
         require(len(rows) == 1, "test-provider-installation-identity")
         entry = rows[0]
-        provider_service = {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
-                            "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE}.get(name, "runtime-host")
-        if name == "localService":
-            provider_service = profile["fixtures"][name]["service"]
+        provider_service = provider_service_name(name, profile.get("fixtures"))
         require(entry.get("tenant") == descriptor["tenant"] and entry.get("service") == provider_service
                 and entry.get("capability") == capability and entry.get("profile") == provider_profile
                 and entry.get("configurationEpoch") == "1", "test-provider-installation-scope")

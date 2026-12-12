@@ -10,7 +10,8 @@ from .common import decode, digest, encode, members, require
 
 
 def validate(value: dict) -> dict:
-    members(value, set(), {"clock", "http", "blob", "secrets", "metrics", "localService", "events", "random"})
+    members(value, set(), {"clock", "http", "blob", "secrets", "metrics", "localService", "events",
+                           "random", "activationRuntime"})
     require(value and len(encode(value)) <= 256 * 1024, "node-fixture-byte-limit")
     if "clock" in value:
         clock = members(value["clock"], {"monotonicNanos", "wallUnixMillis"})
@@ -38,6 +39,9 @@ def validate(value: dict) -> dict:
     if "random" in value:
         from . import random_fixture
         random_fixture.validate(value["random"])
+    if "activationRuntime" in value:
+        from . import activation_fixture
+        activation_fixture.validate(value["activationRuntime"])
     return value
 
 
@@ -82,7 +86,8 @@ def initialized(source: Path, cases: list[dict], selected: dict | None, runtime:
             requested = decode(raw, 256 * 1024)
             # Other adapter fixtures remain explicitly unsupported by the
             # common runner until a node implementation has initialized them.
-            if not isinstance(requested, dict) or set(requested) not in ({"clock"}, {"http"}, {"blob"}, {"secrets"}, {"metrics"}, {"localService"}, {"events"}, {"random"}):
+            if not isinstance(requested, dict) or set(requested) not in ({"clock"}, {"http"}, {"blob"}, {"secrets"},
+                    {"metrics"}, {"localService"}, {"events"}, {"random"}, {"activationRuntime"}):
                 continue
             validate(requested)
             if selected is None or any(selected.get(key) != value for key, value in requested.items()):
@@ -96,6 +101,10 @@ def initialized(source: Path, cases: list[dict], selected: dict | None, runtime:
             if "random" in requested and fixture["kind"] == "real-provider":
                 from . import random_fixture
                 if random_fixture.initialized(requested["random"], providers):
+                    result.add(fixture["id"])
+            if "activationRuntime" in requested and fixture["kind"] == "real-provider":
+                from . import activation_fixture
+                if activation_fixture.initialized(requested["activationRuntime"], providers):
                     result.add(fixture["id"])
             if "secrets" in requested and fixture["kind"] == "real-provider":
                 from . import secret_fixture
