@@ -10,6 +10,9 @@ mod maximum_tls;
 #[path = "../../../../crates/latent-streams/src/tls/driver.rs"]
 mod driver;
 
+#[path = "../../../../crates/latent-streams/src/tls/trust.rs"]
+mod trust;
+
 // Only the remote host is simulated. Every client byte crosses the protected
 // file and a real loopback socket. Split records across readiness boundaries.
 struct Link<'a> {
@@ -194,12 +197,43 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
         &rustls::version::TLS13
     };
     let (mut server, certificates) = heap::peer(|| setup(protocol, mode));
+    let files = heap::peer(|| {
+        use std::os::unix::fs::OpenOptionsExt;
+        certificates
+            .into_iter()
+            .enumerate()
+            .map(|(index, cert)| {
+                let path = std::path::PathBuf::from(format!("/lsf-roots/{mode}-{index}.der"));
+                let mut file = std::fs::OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .mode(0o600)
+                    .open(&path)
+                    .unwrap();
+                file.write_all(cert.as_ref()).unwrap();
+                (path, trust::fingerprint(cert.as_ref()))
+            })
+            .collect::<Vec<_>>()
+    });
     let config = heap::trust(|| {
-        let mut roots = rustls::RootCertStore::empty();
-        for cert in certificates {
-            roots.add(cert.as_ref().to_vec().into()).unwrap();
-        }
+        // A wrong pin must be refused before constructing the verifier.
+        assert!(matches!(
+            trust::load([(files[0].0.as_path(), "sha256:wrong")]),
+            Err(trust::Failure::Integrity)
+        ));
+        let roots = trust::load(
+            files
+                .iter()
+                .map(|(path, pin)| (path.as_path(), pin.as_str())),
+        )
+        .unwrap();
         client_profile::configure(roots).unwrap()
+    });
+    // The verifier retains its own anchors after every original file goes away.
+    heap::peer(|| {
+        for (path, _) in files {
+            std::fs::remove_file(path).unwrap();
+        }
     });
     let name = if mode == 4 {
         "other.test"

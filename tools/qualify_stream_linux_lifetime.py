@@ -65,9 +65,12 @@ def provider_libraries(target):
     libraries = {}
     for line in build.stdout.splitlines():
         event = json.loads(line)
-        if event['reason'] != 'compiler-artifact' or event['target']['name'] not in ('rustls', 'rcgen', 'tokio', 'latent_network'):
+        if event['reason'] != 'compiler-artifact' or event['target']['name'] not in (
+                'rustls', 'rcgen', 'tokio', 'latent_network', 'latent_protected_files', 'latent_core', 'sha2'):
             continue
         name = event['target']['name']
+        if name == 'sha2' and not event['package_id'].endswith('sha2@0.11.3'):
+            continue
         if name == 'rustls' and 'latent-rustls-outbound' not in event['package_id']:
             continue
         library, = [Path(path) for path in event['filenames'] if path.endswith('.rlib')]
@@ -76,7 +79,10 @@ def provider_libraries(target):
         libraries[name] = library
     return ['-L', f'dependency={target / "debug/deps"}', '--extern', f'rustls={libraries["rustls"]}',
             '--extern', f'rcgen={libraries["rcgen"]}', '--extern', f'tokio={libraries["tokio"]}',
-            '--extern', f'latent_network={libraries["latent_network"]}']
+            '--extern', f'latent_network={libraries["latent_network"]}',
+            '--extern', f'latent_core={libraries["latent_core"]}',
+            '--extern', f'latent_protected_files={libraries["latent_protected_files"]}',
+            '--extern', f'sha2={libraries["sha2"]}']
 
 
 def userspace_initramfs(directory):
@@ -161,6 +167,8 @@ def package(source, build, log, archive, *, machine='uml'):
                 (ROOT / 'crates/latent-network/src', 'crates/latent-network/src'),
                 (SUITE / 'provider-dns.rs', (SUITE / 'provider-dns.rs').relative_to(ROOT).as_posix()),
                 (TLS_PROFILE, TLS_PROFILE.relative_to(ROOT).as_posix()),
+                (TLS_PROFILE.with_name('trust.rs'), TLS_PROFILE.with_name('trust.rs').relative_to(ROOT).as_posix()),
+                (ROOT / 'crates/latent-protected-files/src', 'crates/latent-protected-files/src'),
                 (TLS_PROFILE.with_name('driver.rs'), TLS_PROFILE.with_name('driver.rs').relative_to(ROOT).as_posix()),
                 (TLS_IDENTITY, TLS_IDENTITY.relative_to(ROOT).as_posix()),
                 (ROOT / 'Cargo.lock', 'Cargo.lock'),

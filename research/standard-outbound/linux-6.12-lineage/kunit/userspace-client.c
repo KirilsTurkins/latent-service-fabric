@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <ucontext.h>
 #include "userspace-observation.h"
 #include <unistd.h>
@@ -160,6 +161,14 @@ int main(int argc, char **argv)
     int listener, peer, copy, active;
 
     alarm(10);
+    /* Only the fresh initramfs gets this private test directory. Never
+     * change the owner of an existing entry or create files as root. */
+    if (!mkdir("/lsf-roots", 0700)) {
+        if (chown("/lsf-roots", 65534, 65534))
+            return 113;
+    } else if (errno != EEXIST) {
+        return 114;
+    }
     if (setgroups(0, NULL) || setresgid(65534, 65534, 65534) ||
         setresuid(65534, 65534, 65534) || getuid() != 65534 ||
         geteuid() != 65534 || getgid() != 65534 || getgroups(0, NULL) != 0)

@@ -1,11 +1,10 @@
 //! Protected explicit roots for direct TLS; no system roots or client secrets.
 use crate::{error, StreamError, StreamErrorCode, StreamTlsConfig};
-use latent_protected_files::{read, ProtectedFilePolicy};
-use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 mod client_profile;
 pub(crate) mod driver;
+mod trust;
 
 pub(crate) use client_profile::{connect, plaintext, CONNECTION_ALLOWANCE, ROOT_ALLOWANCE};
 // The finite encrypted-wire cap is not a certificate-object allocation cap.
@@ -19,32 +18,18 @@ pub(crate) struct InstalledTls {
 pub(crate) type InstalledTlsOwner = crate::strong_owner::StrongOwner<InstalledTls>;
 
 pub(crate) fn configure(input: &StreamTlsConfig) -> Result<Arc<rustls::ClientConfig>, StreamError> {
-    let mut roots = rustls::RootCertStore::empty();
-    let mut total = 0usize;
-    for root in &input.roots {
-        let bytes = read(
-            &root.file,
-            8192,
-            ProtectedFilePolicy::Integrity,
-            "outboundStreams.tls.trustProtection",
-        )
-        .map_err(|_| error(StreamErrorCode::TlsFailed))?;
-        total = total
-            .checked_add(bytes.len())
-            .ok_or_else(|| error(StreamErrorCode::Exhausted))?;
-        if bytes.is_empty() || total > 32 * 1024 {
-            return Err(error(StreamErrorCode::InvalidInput));
-        }
-        let actual = format!(
-            "sha256:{:x}",
-            latent_core::digest::HexDigest(Sha256::digest(&bytes))
-        );
-        if actual != root.sha256 {
-            return Err(error(StreamErrorCode::TlsFailed));
-        }
-        roots
-            .add(rustls::pki_types::CertificateDer::from(bytes))
-            .map_err(|_| error(StreamErrorCode::TlsFailed))?;
-    }
+    let roots = trust::load(
+        input
+            .roots
+            .iter()
+            .map(|root| (root.file.as_path(), root.sha256.as_str())),
+    )
+    .map_err(|failure| {
+        error(match failure {
+            trust::Failure::Integrity => StreamErrorCode::TlsFailed,
+            trust::Failure::Length => StreamErrorCode::InvalidInput,
+            trust::Failure::Capacity => StreamErrorCode::Exhausted,
+        })
+    })?;
     client_profile::configure(roots).map_err(|_| error(StreamErrorCode::TlsFailed))
 }
