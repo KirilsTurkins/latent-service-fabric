@@ -89,11 +89,14 @@ a sample after return, not an isolated measurement of client frames. The
 write-only test report has no role in retiring the original socket.
 
 The TLS client uses the provider's pinned Rustls implementation and the same
-client configuration, fragment size and output queue limit. The test process generates a fresh identity and
-an in-memory trust store. The build obtains both libraries from the locked
-`latent-streams` test graph. Running these cases requires that graph to be
-available to Cargo. The tests cover the lifetime of the kernel objects.
-Protected file loading and native heap usage have separate provider tests.
+client configuration, fragment size and output queue limit. The unprivileged
+test process writes fresh DER roots in a private directory on the booted
+filesystem. The provider's protected file reader must reject a mismatched pin
+before loading the correct roots. The process unlinks the files before the
+handshake. The root arena includes loading and parsing the trust store.
+The build obtains the libraries from the locked `latent-streams` test graph.
+The boot test covers kernel object lifetime and the local trust files. It
+does not establish the provenance of a deployed node's trust configuration.
 
 The [first TCP run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239)
 observed eight final frees. Its [boot log and source](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239/artifacts/16612824158)
