@@ -66,6 +66,8 @@ const cryptoBackend = cryptoBuiltin(resolve(dirname(esbuildPath), '../..'),
   JSON.parse(await readFile(new URL('./crypto-sources.json', import.meta.url), 'utf8')),
   configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1', standardEntropy);
 const utilNamespace = 'lsf-owned-node-util';
+const timerNamespace = 'lsf-owned-timer-promises';
+let timerDigest;
 const utilDigest = 'sha256:b915aeee67b6879099861a3587da63336f281c70a12f6e229a1fce0a5caaf0eb';
 const fsNamespace = 'lsf-owned-node-fs';
 const fsTable = 'lsf-internal:packaged-files';
@@ -176,6 +178,9 @@ const options = {
       if (standardTls && (args.path === 'tls' || args.path === 'node:tls'))
         return {path: 'node:tls', namespace: 'lsf-owned-node-tls', sideEffects: false};
       if (configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1' &&
+          (args.path === 'node:timers/promises' || args.path === 'timers/promises'))
+        return {path: 'node:timers/promises', namespace: timerNamespace, sideEffects: false};
+      if (configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1' &&
           (args.path === 'zlib' || args.path === 'node:zlib'))
         return {path: 'node:zlib', namespace: zlibNamespace, sideEffects: false};
       if (configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1' &&
@@ -217,6 +222,11 @@ const options = {
         return { errors: [{ text: 'only captured relative modules and declared WIT imports are supported' }] };
       }
       return undefined;
+    });
+    builder.onLoad({filter: /^node:timers\/promises$/, namespace: timerNamespace}, async () => {
+      const source = await readFile(new URL('./node_timer_promises.mjs', import.meta.url));
+      timerDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
+      return {contents: source, loader: 'js'};
     });
     builder.onLoad({filter: /^node:util$/, namespace: utilNamespace}, async () => {
       const source = await readFile(new URL('./node-inspect-3.3.6.mjs', import.meta.url));
@@ -299,6 +309,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
     continue;
   }
   if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
+  if (timerDigest && name === timerNamespace + ':node:timers/promises') continue;
   if (name === 'lsf-owned-node-path:node:path' || name === utilNamespace + ':node:util') continue;
   if (packagedFiles && (name === fsNamespace + ':node:fs' || name === fsNamespace + ':' + fsTable)) continue;
   if (name === zlibNamespace + ':node:zlib' || name === zlibNamespace + ':' + zlibEngine) continue;
@@ -394,6 +405,7 @@ await writeFile(output + '.inputs.json', JSON.stringify({
   ...urlBackend.observation(),
   ...cryptoBackend.observation(result.metafile),
   ...(Object.hasOwn(result.metafile.inputs, utilNamespace + ':node:util') ? {standardUtilDigest: utilDigest} : {}),
+  ...(Object.hasOwn(result.metafile.inputs, timerNamespace + ':node:timers/promises') ? {standardPromiseTimersDigest: timerDigest} : {}),
   ...(Object.hasOwn(result.metafile.inputs, fsNamespace + ':node:fs') ? {standardFsDigest: packagedFiles.moduleDigest} : {}),
   ...(Object.hasOwn(result.metafile.inputs, zlibNamespace + ':node:zlib') ? {standardZlibSource: zlibOriginal} : {}),
   ...(Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-path:node:path') ? {

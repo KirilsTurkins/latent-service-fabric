@@ -14,6 +14,8 @@ import zlib from 'node:zlib';
 import fs from 'node:fs';
 import util, {formatWithOptions, inspect} from 'node:util';
 import {normalizeDomain} from 'nodemailer/lib/shared';
+import {setImmediate as nextTurn, setInterval as repeat, setTimeout as delay} from 'node:timers/promises';
+import {scheduler} from 'timers/promises';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -342,6 +344,21 @@ function entropyAvailability() {
   catch (error) { return {empty, status: (error as {code: string}).code}; }
 }
 
+async function promiseTimers() {
+  const controller = new AbortController();
+  const cancelled = delay(5000, 'late', {signal: controller.signal}).catch(error =>
+    [error.name, error.code, error.cause]);
+  controller.abort('discard');
+  const labels = [];
+  for await (const label of repeat(1, 'smtp')) {
+    labels.push(label);
+    if (labels.length === 2) break;
+  }
+  await scheduler.yield();
+  await scheduler.wait(1);
+  return {cancelled: await cancelled, labels, value: normalizeDomain(await nextTurn('bücher.example'), false)};
+}
+
 function immediateTurns(): Promise<string[]> {
   return new Promise(resolve => {
     const order: string[] = [];
@@ -362,6 +379,7 @@ function immediateTurns(): Promise<string[]> {
 
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 30) return JSON.stringify(await promiseTimers());
     if (mode === 29) return JSON.stringify(await immediateTurns());
     if (mode === 27) {
       const data: {recipients: string[]; self?: unknown} = {recipients: ['Ada', 'Jo']};

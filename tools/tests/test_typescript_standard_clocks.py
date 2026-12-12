@@ -11,6 +11,51 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ApplicationClockTests(unittest.TestCase):
+    def test_promise_timers_release_on_abort_loop_exit_and_bounded_backlog(self):
+        source = (ROOT / 'tools/typescript_guest/node_timer_promises.mjs').as_uri()
+        script = """
+import assert from 'node:assert/strict';
+let tick, active = 0;
+globalThis.__lsfSnapshotActive = true;
+globalThis.setInterval = fn => { tick = fn; ++active; return 0; };
+globalThis.clearInterval = id => { assert.equal(id, 0); --active; };
+const {setTimeout: delay, setInterval: repeat, setImmediate: later, scheduler} = await import(SOURCE);
+await assert.rejects(delay(1), /snapshot/);
+globalThis.__lsfSnapshotActive = false;
+await assert.rejects(later(3, {ref:false}), /ref-required/);
+await assert.rejects(delay(1, null, {signal:{}}), /AbortSignal/);
+const controller = new AbortController();
+const reason = {why:'cancel'};
+const options = {signal: controller.signal};
+const call = delay(50000, null, options);
+const interval = repeat(10, 4, options);
+assert.equal(active, 0);
+const read = interval.next();
+await assert.rejects(interval.next(), /read-pending/);
+controller.abort(reason);
+for (const promise of [call, read, later(3, options), scheduler.wait(1, options)])
+  await assert.rejects(promise, error => error.name === 'AbortError' && error.code === 'ABORT_ERR' && error.cause === reason);
+assert.equal(active, 0);
+assert.equal((await interval.next()).done, true);
+const sequence = repeat(1, 42);
+const first = sequence.next();
+tick();
+assert.deepEqual(await first, {done:false, value:42});
+for (let n=0; n<64; n++) tick();
+assert.equal(active, 1);
+tick();
+assert.equal(active, 0);
+await assert.rejects(sequence.next(), /backlog-limit/);
+const last = repeat(1, 3);
+const pending = last.next();
+await last.return();
+assert.equal((await pending).done, true);
+assert.equal(active, 0);
+await scheduler.yield();
+assert.equal(await delay(1, 42), 42);
+""".replace('SOURCE', json.dumps(source))
+        subprocess.run(['node', '--input-type=module'], input=script, text=True, check=True, timeout=15)
+
     def test_immediates_keep_fifo_across_reordered_turns_and_timer_refusals(self):
         source = (ROOT / 'tools/typescript_guest/node_immediate.mjs').as_uri()
         script = 'import {installImmediates} from ' + json.dumps(source) + ';\n' + """
