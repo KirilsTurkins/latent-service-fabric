@@ -21,6 +21,15 @@ used separate grants in the same broker and verified that the other tenant
 could use the spare slot. Standalone bindings remain scoped to the installed
 provider's tenant.
 
+The Java TLS job reuses the resource component built for the mail client.
+After the signed JSSE client rejects the peer name, a separately authorized
+tenant reads two resource streams, traps on purpose and reads a binary
+resource in a fresh activation. All three invocations use the same single
+cell. The collector checks idle owners and queues as well as accepted TCP
+connections. The three stock calls and three signed calls account for six
+connections, including two rejected handshakes. The resource service needs
+only clock grants. Older TLS reports omit `foreignRecovery`.
+
 The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
 commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
 Five hosted jobs ran nine installed client variants. All nine recorded dependency

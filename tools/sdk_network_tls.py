@@ -7,11 +7,33 @@ def client(name, component, exchanges, refusals):
             'verifiedRefusals': refusals}
 
 
+def java_recovery(value, primary):
+    rows = by_case(value['cases'])
+    order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
+    component = digest(value['component'])
+    require(component != primary and value['cellCapacity'] == 1 and value['cleanShutdown'] is True
+            and value['peerConnections'] == 6 and list(rows) == order,
+            'incomplete Java TLS tenant recovery')
+    for phase in order:
+        row = rows[phase]
+        trapped = phase == 'trap-after-tls'
+        require(all(zero(row[key]) for key in ('contacts', 'activeCells', 'queuedCalls', 'streamOwners',
+                                               'quarantinedConnections'))
+                and (row['exitCode'] == 4 and row['terminalState'] == 'guest_trap' if trapped else
+                     row['exitCode'] == 0 and row['category'] == 'success'),
+                'Java TLS tenant recovery failed')
+    return {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
+            'foreignContacts': 0, 'cleanShutdown': True}
+
+
 def standard(reports, path, stock, name, accepted):
     record = reports.read(path)
     expected = [*accepted, 'TLS peer rejected']
     require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
     result = client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
+    if 'foreignRecovery' in record:
+        require(name == 'SSLSocket', 'unexpected TLS recovery profile')
+        result['foreignRecovery'] = java_recovery(record['foreignRecovery'], result['componentDigest'])
     if 'nodeStorage' in record:
         storage = record['nodeStorage']
         require(name == 'node:tls' and storage == {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
