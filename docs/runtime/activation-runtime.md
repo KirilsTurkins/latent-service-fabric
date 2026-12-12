@@ -63,8 +63,14 @@ timer-state backing and selected timer/poll
 futures are preadmitted before allocation; callbacks keep their original
 reservation while physically active. See [host-I/O backing](async-host-io.md#future-and-callback-backing).
 
-Parking records readiness without running guest code. A wake is valid only for
-the original generation and a still-live owner. A weak wake does not keep the
+Parking records readiness without running guest code. The returned weak wake
+identifies the Store, owner and current wait. Multiple registrations while
+already parked share one wait. Repeated notifications for that wait are
+idempotent. Once the same owner parks again, delayed notifications from the
+previous wait increment the stale-wake count and leave the new wait intact.
+An exhausted wait counter refuses a new park before changing readiness.
+The synchronous guest `wake` operation still targets the current owner by its
+original token. A weak wake does not keep the
 Store or budget alive. The maintained language scheduler must choose a runnable
 sibling and supply compiler/runtime checkpoints; this bridge alone does not
 establish standard-language sibling progress.

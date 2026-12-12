@@ -1250,6 +1250,8 @@ fn continuations_require_live_original_generation_before_any_admission() {
 
 #[test]
 fn close_allows_bounded_live_continuations_and_rejects_independent_work() {
+    use crate::diagnostic::ActivationDiagnostic;
+
     let runtime = runtime();
     let task = runtime.register(OwnerKind::Task, None).unwrap();
     let token = task.token();
@@ -1262,7 +1264,6 @@ fn close_allows_bounded_live_continuations_and_rejects_independent_work() {
     assert_eq!(failure.code, PlatformErrorCode::Internal);
     assert_eq!(failure.message, "runtime-lifecycle-unproven");
     assert!(!failure.retryable);
-    use crate::diagnostic::ActivationDiagnostic;
     assert_eq!(
         failure.details[0],
         ActivationDiagnostic::runtime_owners_outstanding(2).detail()
@@ -1322,6 +1323,8 @@ fn task_support_admission_checks_original_kind_and_liveness_under_the_same_lock(
 
 #[test]
 fn waking_a_parked_thread_leaves_runnable_sibling_and_fences_reused_slots() {
+    delayed_readiness_cannot_resume_a_later_wait();
+    exhausted_wait_generation_cannot_alias_an_old_registration();
     let runtime = runtime();
     let first = runtime.register(OwnerKind::Task, None).unwrap();
     let second = runtime.register(OwnerKind::Task, None).unwrap();
@@ -1340,6 +1343,72 @@ fn waking_a_parked_thread_leaves_runnable_sibling_and_fences_reused_slots() {
     drop(second);
     drop(replacement);
     runtime.retire().unwrap();
+}
+
+fn exhausted_wait_generation_cannot_alias_an_old_registration() {
+    let runtime = runtime();
+    let owner = runtime.register(OwnerKind::Task, None).unwrap();
+    {
+        let mut state = runtime.inner.state.lock().unwrap();
+        state.slab.as_mut().unwrap().records[0].wait_generation = u32::MAX - 1;
+    }
+    let last = runtime.park(owner.token()).unwrap();
+    let duplicate = runtime.park(owner.token()).unwrap();
+    assert!(last.wake());
+    assert!(duplicate.wake());
+    let before = runtime.snapshot();
+    assert_eq!(
+        runtime.park(owner.token()).unwrap_err().code,
+        PlatformErrorCode::ResourceExhausted
+    );
+    assert_eq!(runtime.snapshot(), before);
+    drop(owner);
+    runtime.retire().unwrap();
+}
+
+fn delayed_readiness_cannot_resume_a_later_wait() {
+    for kind in [
+        OwnerKind::Task,
+        OwnerKind::ManagedIdleWorker,
+        OwnerKind::Wait,
+    ] {
+        for phase in [
+            RuntimePhase::Running,
+            RuntimePhase::Closing,
+            RuntimePhase::Draining,
+        ] {
+            let runtime = runtime();
+            let first = runtime.register(OwnerKind::Task, None).unwrap();
+            let owner = runtime.register(kind, None).unwrap();
+            let delayed = runtime.park(owner.token()).unwrap();
+            let ready = runtime.park(owner.token()).unwrap();
+            let mut next = None;
+            let mut expected = runtime.snapshot();
+            let accepted = delayed.wake_with_after_live_check(|| {
+                assert!(ready.wake());
+                assert!(ready.wake());
+                drop(first);
+                match phase {
+                    RuntimePhase::Running => {}
+                    RuntimePhase::Closing => runtime.close(),
+                    RuntimePhase::Draining => runtime.begin_drain(),
+                    _ => unreachable!(),
+                }
+                next = Some(runtime.park(owner.token()).unwrap());
+                expected = runtime.snapshot();
+            });
+            assert!(!accepted);
+            expected.stale_wakes += 1;
+            assert_eq!(runtime.snapshot(), expected);
+            assert!(!ready.wake());
+            expected.stale_wakes += 1;
+            assert_eq!(runtime.snapshot(), expected);
+            assert!(next.unwrap().wake());
+            assert_eq!(runtime.snapshot().parked_tasks, 0);
+            drop(owner);
+            runtime.retire().unwrap();
+        }
+    }
 }
 
 #[test]
@@ -2250,7 +2319,7 @@ fn immediate_ready_wake_refuses_ancestor_stop_after_its_live_check() {
         let (parent, child, runtime) = child_runtime();
         let current = runtime.register(OwnerKind::Task, None).unwrap();
         let sibling = runtime.register(OwnerKind::Task, None).unwrap();
-        let _sibling_wake = runtime.park(sibling.token()).unwrap();
+        let sibling_wake = runtime.park(sibling.token()).unwrap();
         let wait = runtime
             .register(OwnerKind::Wait, Some(current.token()))
             .unwrap();
@@ -2258,6 +2327,7 @@ fn immediate_ready_wake_refuses_ancestor_stop_after_its_live_check() {
         let wake = RuntimeWake {
             inner: runtime.inner.downgrade(),
             token: current.token(),
+            wait_generation: None,
         };
         assert!(!wake.wake_with_after_live_check(|| {
             if finalize {
@@ -2275,7 +2345,7 @@ fn immediate_ready_wake_refuses_ancestor_stop_after_its_live_check() {
         drop((wait, sibling, current));
         runtime.retire().unwrap();
         // Weak wake handles retain the actual runtime backing until dropped.
-        drop((_sibling_wake, wake));
+        drop((sibling_wake, wake));
         drop(runtime);
         let _ = child.finish(None, Instant::now());
         assert_eq!(parent.descendant_snapshot().unwrap().live_descendants, 0);
@@ -2297,6 +2367,7 @@ fn immediate_ready_wake_refuses_cancellation_at_tentative_publication() {
     let wake = RuntimeWake {
         inner: runtime.inner.downgrade(),
         token: current.token(),
+        wait_generation: None,
     };
     let budget = runtime.inner.budget.clone();
     let (held_tx, held_rx) = mpsc::sync_channel(0);
@@ -2385,6 +2456,7 @@ fn immediate_ready_wake_refuses_deadline_after_initial_live_check() {
     let wake = RuntimeWake {
         inner: runtime.inner.downgrade(),
         token: current.token(),
+        wait_generation: None,
     };
     let checked = std::cell::Cell::new(false);
     assert!(!wake.wake_with_after_live_check(|| {

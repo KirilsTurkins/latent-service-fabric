@@ -40,7 +40,7 @@ pub trait BudgetCancellationProbe: Send + Sync {
     ///
     /// Existing implementations retain their borrowed API. An implementation
     /// without an owned factory fails closed before child admission. A trusted
-    /// implementation must reserve with OwnedCancellationFuture::new before
+    /// implementation must reserve with `OwnedCancellationFuture::new` before
     /// constructing its future or doing any allocation or work.
     fn cancelled_owned(
         self: Arc<Self>,
