@@ -221,8 +221,8 @@
 +	  Observe selected TCP socket and SKB allocator frees on the test kernel.
 +
 +config LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
-+	bool "LSF userspace TCP descriptor lifetime test"
-+	depends on LSF_STREAM_LIFETIME_KUNIT_TEST && UML && BINFMT_ELF && MULTIUSER && BLK_DEV_INITRD
++	bool "LSF userspace socket descriptor lifetime test"
++	depends on LSF_STREAM_LIFETIME_KUNIT_TEST && (UML || X86_64) && BINFMT_ELF && MULTIUSER && BLK_DEV_INITRD
 +	help
 +	  Run the unprivileged loopback client from the built-in initramfs.
 +

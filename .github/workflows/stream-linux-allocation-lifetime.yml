@@ -16,7 +16,7 @@ on:
         description: Kernel test environment
         type: choice
         default: both
-        options: [both, uml, q35]
+        options: [both, x86, uml, q35]
 permissions:
   contents: read
 concurrency:
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(inputs.machine == 'uml' && '["uml"]' || inputs.machine == 'q35' && '["q35"]' || '["uml","q35"]') }}
+        machine: ${{ fromJSON(inputs.machine == 'uml' && '["uml"]' || inputs.machine == 'x86' && '["x86"]' || inputs.machine == 'q35' && '["q35"]' || '["x86","q35"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,8 +38,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes build-essential flex bison bc libelf-dev libssl-dev patch
-      - name: Install QEMU for the Q35 machine
-        if: matrix.machine == 'q35'
+      - name: Install QEMU for the emulated kernel
+        if: matrix.machine != 'uml'
         run: sudo apt-get install --yes --no-install-recommends qemu-system-x86
       - name: Fetch the pinned Linux source
         run: |

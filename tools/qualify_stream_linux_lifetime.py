@@ -50,17 +50,19 @@ def userspace_initramfs(directory):
 
 
 def kernel(build, machine):
-    return build / ('arch/x86/boot/bzImage' if machine == 'q35' else 'linux')
+    return build / ('linux' if machine == 'uml' else 'arch/x86/boot/bzImage')
 
 
 def run(source, build, log, jobs, *, machine='uml'):
-    arch = 'x86_64' if machine == 'q35' else 'um'
+    arch = 'um' if machine == 'uml' else 'x86_64'
     command = [sys.executable, 'tools/testing/kunit/kunit.py', 'run', '--arch=' + arch,
                '--jobs=' + str(jobs), '--timeout=210', '--build_dir=' + str(build),
                '--kunitconfig=' + str(SUITE / 'kunitconfig')]
     if machine == 'q35':
         command.extend(['--kunitconfig=' + str(SUITE / 'q35.kunitconfig'), '--qemu_args=' + Q35_DEVICE])
     else:
+        if machine == 'x86':
+            command.append('--qemu_args=-machine pc,accel=tcg -cpu qemu64 -nic none')
         root = userspace_initramfs(build.parent / 'userspace-initramfs')
         command.extend(['--kunitconfig=' + str(SUITE / 'userspace.kunitconfig'),
                         f'--kconfig_add=CONFIG_INITRAMFS_SOURCE="{root}"'])
@@ -78,7 +80,7 @@ def run(source, build, log, jobs, *, machine='uml'):
     cases += ('packet_list_releases_full_and_partial_bulk', 'napi_cache_retains_header_until_slab_bulk_free')
     cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
     cases += ('dns_reply_outlives_resolver_socket',)
-    if machine == 'uml':
+    if machine != 'q35':
         cases += ('userspace_tcp_fd_outlives_close', 'userspace_tcp_active_close_waits_for_timewait')
         cases += ('userspace_tcp_inode_outlives_file', 'userspace_tcp_refuses_partial_file_budget')
         cases += ('userspace_dns_reply_outlives_file',)
@@ -104,7 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--linux-archive', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--machine', choices=('uml', 'q35'), default='uml')
+    parser.add_argument('--machine', choices=('uml', 'x86', 'q35'), default='uml')
     parser.add_argument('--jobs', type=int, default=4)
     args = parser.parse_args()
     if not 1 <= args.jobs <= 64:
