@@ -243,3 +243,8 @@ static void userspace_provider_tls_name_denied(struct kunit *test)
 {
     provider_lifetime(test, "provider-wrong-name", 24);
 }
+
+static void userspace_provider_tls_issuer_denied(struct kunit *test)
+{
+    provider_lifetime(test, "provider-untrusted", 25);
+}
