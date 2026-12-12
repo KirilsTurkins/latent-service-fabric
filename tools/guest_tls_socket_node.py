@@ -93,9 +93,9 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
     with ExitStack() as owners:
         directory = work / 'node'
         mail = language == 'typescript' and any(case[0] == 'smtp' for _, case in indexed_cases)
-        # Six SMTP request/response phases share a connection. Keep the
-        # per-operation and idle deadlines, and budget the whole conversation
-        # separately from a single encrypted ping/pong.
+        # The original connect call's grant bounds the entire socket lifetime.
+        # Match it to the SMTP provider window while retaining the two-second
+        # idle limit and the same byte and operation caps as a single TLS ping.
         config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
                                             service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST,
                                             language=language, smtp_delivery=mail)
@@ -132,7 +132,7 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
                             service='activation-host')
         host = connect_host
         grant_args = sockets.operator_arguments(client, work, node, {**endpoint, 'host': host}, publication,
-                                                service, hostname=hostname)
+                                                service, hostname=hostname, smtp_delivery=mail)
         grant = sockets.operator('grant', grant_args)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         journal_records = read_json(config)['audit']['records']
@@ -143,7 +143,7 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             write_json(output / ('case-' + str(i) + '.json'), row)
             if mail:
                 limits = read_json(config)['providers']['outboundStreams']['configuration']['limits']
-                write_json(output / 'case-smtp-budget.json', {'connection': limits, 'grant': sockets.BUDGET,
+                write_json(output / 'case-smtp-budget.json', {'connection': limits, 'grant': sockets.SMTP_BUDGET,
                     'component': capsule['execution']['limits']})
             if not passed:
                 journal = original_stream_operations(TenantJournalReader(client, work / 'journal', journal_records),
@@ -183,6 +183,9 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         work = Path(name)
         port, exchanges = owners.enter_context(peer_factory(pki))
         stock = reference(work, port)
+        mail = language == 'typescript' and 'smtp-delivered' in expected_exchanges
+        if mail:
+            require(exchanges == list(expected_exchanges), 'stock-smtp-single-delivery')
         signed = work / 'signed'
         subprocess.run([signer, 'demo-sign-neutral-resources', signed, artifact], check=True,
                        capture_output=True, timeout=90)
@@ -215,8 +218,10 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
                 manifest, capsule, component, service, port, language, hostname, connect_host, group, invoke))
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
-    if language == 'typescript' and expected_exchanges == ('smtp-delivered',):
+    if mail:
         result['budget'] = read_json(output / 'case-smtp-budget.json')
+        result['peer'] = {'stock': exchanges[:len(expected_exchanges)], 'signed': exchanges[len(expected_exchanges):]}
+        result['usage'] = read_json(output / 'case-0-usage.json')
     if volatile_installations:
         result['nodeStorage'] = {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
     write_json(output / 'result.json', result)
