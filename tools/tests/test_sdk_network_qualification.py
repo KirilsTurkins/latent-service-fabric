@@ -90,7 +90,7 @@ class NetworkQualificationTests(unittest.TestCase):
                 qualification.inspect_run(run, commit)
         self.assertEqual(read.call_count, 3)
 
-    def test_mail_receipt_requires_same_component_and_separates_cleartext(self):
+    def test_mail_receipt_requires_separate_component_and_marks_cleartext(self):
         from tools import sdk_network_tls
         path = 'tls/node/smtp/result.json'
         accepted = ['250 2.0.0 accepted']
@@ -100,9 +100,9 @@ class NetworkQualificationTests(unittest.TestCase):
                                                    'signedComponent': accepted}))
             with zipfile.ZipFile(data) as archive:
                 reports = qualification.Reports(archive)
-                tls = [{'client': 'node:tls', 'componentDigest': 'sha256:' + 'a' * 64}]
+                tls = [{'client': 'node:tls', 'componentDigest': 'sha256:' + 'b' * 64}]
                 self.assertIs(sdk_network_tls.mail_delivery(reports, tls)['smtpDelivery']['encrypted'], False)
-                tls[0]['componentDigest'] = 'sha256:' + 'b' * 64
+                tls[0]['componentDigest'] = 'sha256:' + 'a' * 64
                 with self.assertRaisesRegex(ValueError, 'mail delivery mismatch'):
                     sdk_network_tls.mail_delivery(reports, tls)
 

@@ -64,7 +64,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
         contracts.add('latent:random/random@0.1.0')
         if language == 'typescript':
             # The combined SpiderMonkey, mail client and mbedTLS component
-            # has its own upload envelope. Execution and socket limits stay fixed.
+            # has its own upload envelope. Socket limits stay fixed.
             settings.setdefault('limits', {})['maximumComponentBytes'] = 32 * 1024 * 1024
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')

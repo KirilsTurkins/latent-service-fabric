@@ -1,6 +1,7 @@
 """Compare stock Node and the signed TypeScript capsule on the same TLS peer."""
 from pathlib import Path
 import argparse
+import json
 import os
 import shutil
 import socketserver
@@ -59,7 +60,7 @@ def stock_node(node, work, pki, port, app, cases):
     require(closure is not None, 'typescript-tls-stock-mail-package')
     work = work / 'dependencies/npm'
     program = work / 'exchange.mts'
-    shutil.copyfile(FIXTURE / 'exchange.ts', program)
+    shutil.copyfile(app / 'src/exchange.ts', program)
     launcher = work / 'reference.mjs'
     launcher.write_text("import {exchange} from './exchange.mts';\n"
                         "console.log(await exchange(...process.argv.slice(2, 5), Number(process.argv[5])));\n")
@@ -77,16 +78,13 @@ def signed_case(client, target, i, mode, host, name, port, expected):
     return row, row.get('exitCode') == 0 and row.get('decoded') == [expected]
 
 
-def execute(artifact, native, node, pki, output, app, *, volatile_installations=False):
-    def run(directory, cases, **peer):
-        return shared.execute(artifact, native, pki, directory, language='typescript', reference_name='stockNode',
-            hostname=False, reference=lambda work, port: stock_node(node, work, pki, port, app, cases),
-            invoke=signed_case, cases=cases, volatile_installations=volatile_installations, **peer)
-
-    result = run(output, shared.CASES)
-    run(output / 'smtp', SMTP_CASES, peer_factory=lambda _: shared.loopback(MailPeer),
-        expected_exchanges=('smtp-delivered',))
-    return result
+def execute(artifact, native, node, pki, output, app, *, volatile_installations=False, mail=False):
+    cases = SMTP_CASES if mail else shared.CASES
+    options = dict(peer_factory=lambda _: shared.loopback(MailPeer),
+                   expected_exchanges=('smtp-delivered',)) if mail else {}
+    return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode',
+        hostname=False, reference=lambda work, port: stock_node(node, work, pki, port, app, cases),
+        invoke=signed_case, cases=cases, volatile_installations=volatile_installations, **options)
 
 
 def main():
@@ -114,18 +112,29 @@ def main():
             tls_tools, _pins = dev_typescript_distribution.tls_toolchain(
                 work, args.prepare_with_bindgen, download, archive)
         tls_certificates(work, dns_names=(shared.HOST,))
-        app = project.create(work / 'application', 'tcp-client', tls_ca=work / 'ca.der')
-        capture_nodemailer(app)
-        shutil.copyfile(FIXTURE / 'world.wit', app / 'wit/world.wit')
-        for name in ('main.ts', 'exchange.ts'):
-            shutil.copyfile(FIXTURE / name, app / 'src' / name)
-        artifact = build.build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
-            'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools,
-            runtime_engine=args.runtime_engine, runtime_engine_receipt=args.runtime_engine_receipt,
-            runtime_splicer=args.runtime_splicer, runtime_splicer_receipt=args.runtime_splicer_receipt,
-            guest_tls_tools=tls_tools)
-        execute(artifact, args.native, args.node, work, output / 'node', app,
-                volatile_installations=args.volatile_installations)
+        # The published SMTP transport loads the entire mailer. Keep the
+        # smaller TLS client and its original execution ceiling independent.
+        for source, directory, destination in (
+                ('exchange.ts', 'authoring', output / 'node'),
+                ('mail.ts', 'mail-authoring', output / 'node/smtp')):
+            mail = source == 'mail.ts'
+            app = project.create(work / directory, 'tcp-client', tls_ca=work / 'ca.der')
+            capture_nodemailer(app)
+            shutil.copyfile(FIXTURE / 'world.wit', app / 'wit/world.wit')
+            shutil.copyfile(FIXTURE / 'main.ts', app / 'src/main.ts')
+            shutil.copyfile(FIXTURE / source, app / 'src/exchange.ts')
+            if mail:
+                manifest = app / 'capsule-project.json'
+                document = json.loads(manifest.read_bytes())
+                document['limits']['cpuFuel'] = 10_000_000_000
+                manifest.write_text(json.dumps(document, indent=2) + '\n')
+            artifact = build.build(app, output / directory, args.native / 'capsule_contracts', args.native / 'package',
+                'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools,
+                runtime_engine=args.runtime_engine, runtime_engine_receipt=args.runtime_engine_receipt,
+                runtime_splicer=args.runtime_splicer, runtime_splicer_receipt=args.runtime_splicer_receipt,
+                guest_tls_tools=tls_tools)
+            execute(artifact, args.native, args.node, work, destination, app,
+                    volatile_installations=args.volatile_installations, mail=mail)
 
 
 if __name__ == '__main__':

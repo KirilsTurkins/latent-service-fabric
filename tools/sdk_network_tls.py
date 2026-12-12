@@ -91,7 +91,7 @@ def mail_delivery(reports, encrypted):
         return {}
     record = reports.read(path)
     require(len(encrypted) == 1 and encrypted[0]['client'] == 'node:tls'
-            and encrypted[0]['componentDigest'] == digest(record['component'])
+            and encrypted[0]['componentDigest'] != digest(record['component'])
             and encrypted[0].get('nodeStorage') == record.get('nodeStorage')
             and record['stockNode'] == record['signedComponent'] == ['250 2.0.0 accepted'],
             'TypeScript mail delivery mismatch')
