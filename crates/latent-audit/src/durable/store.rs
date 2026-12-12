@@ -52,11 +52,20 @@ pub(super) struct Entry {
     sequence: u64,
     bytes: usize,
     digest: String,
-    scope: AuditScope,
-    actor: String,
+    tenant_digest: Option<String>,
+    actor_digest: String,
     kind: Option<crate::Phase2AuditEventKind>,
     time: u64,
 }
+// A negative filter only. The original, verified record supplies the
+// authoritative tenant and actor before a query returns any data.
+fn tenant_digest(scope: &AuditScope) -> Option<String> {
+    match scope {
+        AuditScope::Node => None,
+        AuditScope::Tenant(tenant) => Some(codec::digest(tenant.0.as_bytes())),
+    }
+}
+
 pub(super) struct Store {
     root: io::Root,
     head: Head,
@@ -342,8 +351,8 @@ impl Store {
             sequence: r.sequence,
             bytes,
             digest,
-            scope: r.scope.clone(),
-            actor: r.actor.subject.clone(),
+            tenant_digest: tenant_digest(&r.scope),
+            actor_digest: codec::digest(r.actor.subject.as_bytes()),
             kind,
             time: r.accepted_at_unix_millis,
         });
@@ -563,9 +572,9 @@ const _: () =
 pub(super) fn native_memory_bytes(limits: AuditLimits) -> Result<usize> {
     let row = std::mem::size_of::<Entry>()
         .checked_add(2 * std::mem::size_of::<String>())
-        // scope/actor maximum512-byte tokens; digest/name maximum64 bytes.
-        // Each real string allocation has its own64-byte bookkeeping allowance.
-        .and_then(|bytes| bytes.checked_add(2 * (512 + 64) + 2 * (64 + 64)))
+        // Tenant, actor and record SHA-256 hex strings, plus filename.
+        // Include the 64-byte allocation allowance for each string.
+        .and_then(|bytes| bytes.checked_add(4 * (64 + 64)))
         .ok_or_else(capacity)?;
     row.checked_mul(limits.maximum_records)
         // Serial Store startup/append scratch: three decoded bounded record

@@ -85,7 +85,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity
     # The signed JS STARTTLS exchange filled a 4096-record journal before
     # deployment deletion. Keep a complete audit through operator cleanup.
-    records = 16384 if language == 'typescript' and tls_peer is not None else 4096
+    records = 8192 if language == 'typescript' and tls_peer is not None else 4096
     settings['audit'].update(records=records, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)

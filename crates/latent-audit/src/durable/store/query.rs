@@ -57,6 +57,12 @@ impl Store {
         } else {
             (self.first_sequence - 1, self.head.next_sequence - 1)
         };
+        let tenant = super::tenant_digest(&q.scope);
+        let actor = q
+            .filter
+            .actor
+            .as_ref()
+            .map(|name| codec::digest(name.as_bytes()));
         let mut events = Vec::new();
         let mut scanned = 0;
         let mut used = 1024usize;
@@ -78,9 +84,9 @@ impl Store {
                 stop = AuditPageStop::RecordLimit;
                 break;
             }
-            let matches = e.scope == q.scope
+            let matches = e.tenant_digest == tenant
                 && q.filter.kind.is_none_or(|k| e.kind == Some(k))
-                && q.filter.actor.as_ref().is_none_or(|a| a == &e.actor)
+                && actor.as_ref().is_none_or(|a| a == &e.actor_digest)
                 && q.filter.from_unix_millis.is_none_or(|t| e.time >= t)
                 && q.filter.to_unix_millis.is_none_or(|t| e.time <= t);
             if matches {
@@ -112,6 +118,14 @@ impl Store {
                 prepare_record(&bytes)?;
                 let record = codec::decode(&bytes, self.limits.maximum_record_bytes)?;
                 codec::record(&record)?;
+                if record.scope != q.scope
+                    || q.filter
+                        .actor
+                        .as_ref()
+                        .is_some_and(|name| name != &record.actor.subject)
+                {
+                    return Err(corrupt());
+                }
                 #[cfg(test)]
                 EXPIRE_AFTER_READ.with(|flag| {
                     if flag.get() {
