@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "module": "latent.dev/sdk/go",
-  "goVersion": "1.27.4",
-  "manifestSha256": "c0546abd4c06c791480c6272019bf606850cf5015d8790f8f260298c5b2a0042",
+  "goVersion": "1.27.5",
+  "manifestSha256": "a0659673d6da1d07cb4f80496b7b8e36c0036cea3f39d53c161fb291fdf3fa5d",
   "sumSha256": "1f2f73a8538b16f694bb68f2e305a0e974434d3cbb8c5a795a864cc6b15357bc",
   "modules": [
     {

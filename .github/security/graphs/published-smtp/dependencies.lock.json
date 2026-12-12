@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "module": "wit_component",
-  "goVersion": "1.27.4",
-  "manifestSha256": "de1b80cb453e0037941105b54648df0d82e5ae3fb22fd0d61002fb0b5e90f392",
-  "sumSha256": "8383e8bd81958454e96c9b65d9c0c716757392a83a4e67a648f5eca264371925",
+  "goVersion": "1.27.5",
+  "manifestSha256": "f3fbccb07842ed75c53a4f708d04a35d9e177dec15f6a05db90968bf7b53d0f1",
+  "sumSha256": "adc631a0612f39c267ee162309edaa677345bf0aa53c430a9cc47b19b12b71ba",
   "modules": [
     {
       "path": "github.com/cenkalti/backoff/v4",
@@ -133,9 +133,9 @@
     },
     {
       "path": "golang.org/x/crypto",
-      "version": "v0.59.0",
-      "sum": "h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=",
-      "goModSum": "h1:veDyUwATGs3c+vN3VfTbzViMGXeTBk3WyhBOkn+F/4U="
+      "version": "v0.60.0",
+      "sum": "h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=",
+      "goModSum": "h1:NhOHI5RBk/SM9yMD4GtHS6kNo+dnvAWYDXffMinM6+U="
     },
     {
       "path": "golang.org/x/lint",
@@ -151,9 +151,9 @@
     },
     {
       "path": "golang.org/x/net",
-      "version": "v0.63.0",
-      "sum": "h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=",
-      "goModSum": "h1:15JLg3IX1bLjHK264EZQEbIpTiR/KVLuo9CTRWd0pig="
+      "version": "v0.64.0",
+      "sum": "h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=",
+      "goModSum": "h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc="
     },
     {
       "path": "golang.org/x/sync",

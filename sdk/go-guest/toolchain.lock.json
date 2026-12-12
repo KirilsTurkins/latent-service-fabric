@@ -9,12 +9,12 @@
     "bindingsRevision": "4a6406d2523716cf0a8b37da1ac2ce68b14d21ee"
   },
   "go": {
-    "version": "go1.27.4",
+    "version": "go1.27.5",
     "asyncPatch": "wasiOnIdle",
-    "release": "go1.27.4",
+    "release": "go1.27.5",
     "linuxAmd64": {
-      "url": "https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz",
-      "sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
+      "url": "https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz",
+      "sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
     }
   },
   "hostAbi": "lsf-host-abi-phase3-v4",

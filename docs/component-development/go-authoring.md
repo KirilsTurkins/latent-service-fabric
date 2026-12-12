@@ -23,7 +23,7 @@ invocation's `limits.memoryBytes`. Omitting it uses the invocation memory
 limit. The Wasm Store continues to enforce the total memory budget, including
 the stacks, runtime data and all managed allocations.
 
-The compiler verifies the pinned Go 1.27.4 allocator before deriving a guard
+The compiler verifies the pinned Go 1.27.5 allocator before deriving a guard
 in `mheap.allocSpan`. The guard checks Go's existing `heapInUse` accounting
 before the allocator admits another heap span. The allocation that would cross
 the limit terminates the invocation. All goroutines, package initializers and
@@ -85,9 +85,9 @@ they do not start a guest or grant capabilities. Run from the LSF checkout:
 ```sh
 GO_TOOLS=$(mktemp -d "${TMPDIR:-/tmp}/lsf-go-tools.XXXXXXXX")
 curl --fail --location --max-time 180 \
-  https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz \
+  https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz \
   --output "$GO_TOOLS/go.tar.gz"
-printf '%s  %s\n' 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 "$GO_TOOLS/go.tar.gz" | sha256sum --check --strict
+printf '%s  %s\n' 174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 "$GO_TOOLS/go.tar.gz" | sha256sum --check --strict
 tar -xzf "$GO_TOOLS/go.tar.gz" -C "$GO_TOOLS"
 python3 tools/go_guest/runtime.py --prepare-compiler "$GO_TOOLS/go" --output "$GO_TOOLS/go-async"
 export PATH="$GO_TOOLS/go-async/bin:$PATH"
