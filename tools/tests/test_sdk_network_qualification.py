@@ -57,6 +57,20 @@ class NetworkQualificationTests(unittest.TestCase):
         self.assertEqual(result['job'], 15)
         read.assert_called_once()
 
+    def test_repeated_upload_names_select_only_the_successful_job_window(self):
+        commit = 'a' * 40
+        name = 'dotnet-standard-socket-' + commit
+        job = {'run_id': 42, 'started_at': '2026-12-12T11:00:00Z', 'completed_at': '2026-12-12T11:12:00Z'}
+        current = {'id': 12, 'name': name, 'workflow_run': {'id': 42, 'head_sha': commit},
+                   'created_at': '2026-12-12T11:11:59Z', 'expired': False}
+        prior = dict(current, id=11, created_at='2026-12-12T10:56:25Z')
+        for rows in ([prior, current], [current, prior]):
+            self.assertIs(qualification.signed_artifact(rows, name, job, commit), current)
+        for rows in ([prior], [current, dict(current, id=13)], [prior, dict(current, expired=True)],
+                     [prior, dict(current, workflow_run={'id': 43, 'head_sha': commit})]):
+            with self.assertRaises(ValueError):
+                qualification.signed_artifact(rows, name, job, commit)
+
     def test_oversized_signed_archive_is_refused_before_download(self):
         commit = 'a' * 40
         owner = 'go-smtp-tls-runtime'

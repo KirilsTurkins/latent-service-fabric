@@ -117,6 +117,18 @@ def completed_job(run, job_name):
     return job
 
 
+def signed_artifact(artifacts, name, job, commit):
+    start = datetime.fromisoformat(job['started_at'])
+    end = datetime.fromisoformat(job['completed_at'])
+    artifact = only([row for row in artifacts if row['name'] == name
+                     and start <= datetime.fromisoformat(row['created_at']) <= end],
+                    'expected one signed artifact from this job attempt')
+    cases.require(not artifact['expired'] and artifact['workflow_run']['id'] == job['run_id']
+                  and artifact['workflow_run']['head_sha'] == commit,
+                  'artifact differs from the original job attempt')
+    return artifact
+
+
 def inspect_run(run, commit):
     job_name, artifact_prefix, readers = OWNERS[Path(run['path']).stem]
     cases.require(run['repository']['full_name'] == REPOSITORY and run['head_sha'] == commit,
@@ -135,13 +147,7 @@ def inspect_run(run, commit):
     log = api('jobs/' + str(job['id']) + '/logs', 32 * 1024 * 1024)
     source_checkout(log, commit)
     artifacts = collection(json.loads(api(f'runs/{run_id}/artifacts?per_page=100')), 'artifacts')
-    artifact = only([row for row in artifacts if row['name'] == artifact_prefix + '-' + commit],
-                    'source-specific signed artifact not found')
-    produced = datetime.fromisoformat(artifact['created_at'])
-    cases.require(not artifact['expired'] and artifact['workflow_run']['id'] == run_id
-                  and artifact['workflow_run']['head_sha'] == commit
-                  and datetime.fromisoformat(job['started_at']) <= produced <= datetime.fromisoformat(job['completed_at']),
-                  'artifact differs from the original job attempt')
+    artifact = signed_artifact(artifacts, artifact_prefix + '-' + commit, job, commit)
     cases.require(0 < artifact['size_in_bytes'] <= MAX_ARCHIVE, 'signed archive exceeds the download limit')
     data = api('artifacts/' + str(artifact['id']) + '/zip', MAX_ARCHIVE)
     cases.require(len(data) == artifact['size_in_bytes'] and sha(data) == cases.digest(artifact['digest']),

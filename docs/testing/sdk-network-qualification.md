@@ -10,6 +10,11 @@ the qualification provider. Production host accounting is tracked in [#738](http
 
 Run the report against one source commit using existing GitHub Actions run IDs. It reads the original job checkout, the digest of the artifact uploaded during that job attempt, the component build and the signed peer observations. It uses the GitHub CLI with read access to this repository. No compiler or node build runs during collection.
 
+When GitHub retains several uploads with the same name after a rerun, the
+collector selects the upload created during the successful job attempt. It
+rejects missing, expired or ambiguous results and checks the source commit,
+workflow run, size and digest before reading the report.
+
 | Guest | Installed client | Workflow | Observations selected from the original signed programme |
 | --- | --- | --- | --- |
 | C | hiredis | `c-stream-authority.yml` | Two outside library coordinates, a Redis ECHO reply, denied alternate port, fresh call and zero remaining stream owners |
