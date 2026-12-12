@@ -25,10 +25,32 @@ Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x
 
 The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free hook captures the generation before the allocator releases storage. The completion hook uses that copied token. Unregistered sockets and buffers never enter the table. The test owns its loopback network and uses conservative per-kind charge sizes.
 
+## Provider exchanges in the test kernel
+
+The two provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
+as a static library for the unprivileged client. It uses the same vectored file I/O and
+reply decoder as the provider. The kernel builds `factory-stream-operations.c` with
+a loopback test consumer. The child receives only the factory descriptor for the
+client side. It opens its own loopback peer.
+
+* `userspace_provider_retires_after_final_free` checks a foreign scope refusal,
+  a nonblocking connection, a pending read, split replies, EOF and send shutdown.
+  An independent reference keeps retirement pending after close. The registry can
+  recycle the original generation only after its allocation table drains.
+* `userspace_provider_dns_fallback_shares_owner` returns a truncated UDP reply,
+  then sends a length-prefixed answer over TCP. Both sockets overlap in one
+  65,536-byte resolver context. A different TCP port must be refused.
+
+The [first TCP run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239)
+observed eight final frees. Its [boot log and source](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239/artifacts/16612824158)
+cover the original single-part reply. The test consumer supplies the scope and
+loopback device state. It exercises the native wire path without installing a
+production factory or authenticating a node image.
+
 ## Run the prebuilt x86 kernel
 
 Extract the `stream-lifetime-x86` artifact on Linux and install `qemu-system-x86`.
-The guest runs the five userspace cases with UID and GID 65534 over loopback.
+The guest runs the userspace cases with UID and GID 65534 over loopback.
 No hypervisor, external network interface or host kernel changes are needed.
 
 ```sh
@@ -72,11 +94,11 @@ qemu-system-x86_64 -machine q35,accel=tcg -nodefaults -m 1024 \
   -device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58
 ```
 
-The serial console reports twelve cases. One Q35 case sends a frame to the second NIC. Another opens and unbinds the third NIC while observing an outstanding receive-page reference.
+The serial console reports thirteen cases. One Q35 case sends a frame to the second NIC. Another opens and unbinds the third NIC while observing an outstanding receive-page reference.
 
 ## Rebuild from source
 
-On Ubuntu install `build-essential flex bison bc libelf-dev libssl-dev patch python3`. Use Python 3.12 or later. Run the following from the LSF checkout with a new output directory on an executable filesystem.
+On Ubuntu install `build-essential flex bison bc libelf-dev libssl-dev patch python3`. Use Python 3.12 or later. The x86 and UML builds use the Rust 1.97.1 toolchain selected by the repository. Run the following from the LSF checkout with a new output directory on an executable filesystem.
 
 ```sh
 curl --fail --location --output linux-6.12.113.tar.xz \

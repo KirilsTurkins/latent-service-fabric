@@ -47,6 +47,14 @@ allocator, thread-ID generator and internal channel backoff. All four cases
 matched stock Rust and all 23 signed calls retired.
 [Signed spin and channel results](evidence/rust-spin-and-channel-progress-2026-12-08.json)
 
+The same scheduling counter covers unsuccessful `JoinHandle::is_finished`
+and `ScopedJoinHandle::is_finished` probes. The public wrapper first reads the
+original completion state. Only an unfinished handle contributes to the turn.
+The worker receives a value after 128 unsuccessful checks. The caller then
+polls without a spin hint until it can join. One worker returns a boxed value
+and the other modifies a borrowed local. The join still establishes completion
+and transfers the original result.
+
 A worker kept a 2,097,152-byte vector across a channel rendezvous and read it
 after its sibling released it. The stock and signed programs returned the same
 capacity and checksum. The original activation recorded a 5,689,238-byte peak for the
