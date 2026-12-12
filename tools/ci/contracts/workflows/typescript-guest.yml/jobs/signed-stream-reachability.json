@@ -92,7 +92,7 @@
       },
       {
         "name": "Compare stock Node and signed TLS clients on a controlled STARTTLS peer",
-        "run": "set -euo pipefail\nwork=\"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$work/tls-bindgen\"\npython3 -B tools/qualify_typescript_guest_tls.py --output \"$work/tls\" \\\n  --native \"$work/stream-native\" --node \"$(command -v node)\" --tools \"$work/frontend\" \\\n  --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" \\\n  --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\" \\\n  --prepare-with-bindgen \"$work/tls-bindgen/wit-bindgen\"\n",
+        "run": "set -euo pipefail\nwork=\"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$work/tls-bindgen\"\npython3 -B tools/qualify_typescript_guest_tls.py --output \"$work/tls\" --volatile-installations \\\n  --native \"$work/stream-native\" --node \"$(command -v node)\" --tools \"$work/frontend\" \\\n  --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" \\\n  --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\" \\\n  --prepare-with-bindgen \"$work/tls-bindgen/wit-bindgen\"\n",
         "shell": "bash"
       },
       {
@@ -116,7 +116,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Exercise the frozen Linux operator against the signed standalone socket client and installed provider",
+  "reviewReason": "Separate signed TypeScript protocol timing from persistent lifecycle checks",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

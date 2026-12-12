@@ -119,7 +119,7 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
 
 
 def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST,
-            cases=CASES, peer_factory=peer):
+            cases=CASES, peer_factory=peer, volatile_installations=False):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
@@ -140,17 +140,26 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         write_json(manifest, deployment)
         service = deployment['spec']['service']
         cases = tuple(enumerate(cases))
-        # JS polls the authorized clock during a TLS handshake. Each independent
-        # certificate case gets a full, bounded journal on its own clean node.
+        # A JS handshake produces thousands of audited runtime operations.
+        # Isolate the protocol test from runner filesystem latency without
+        # disabling a journal operation or extending the provider deadline.
+        # The separate stream lifecycle run uses normal persistent storage.
+        installations = work
+        if volatile_installations:
+            require(language == 'typescript', 'guest-tls-volatile-installation-profile')
+            installations = Path(owners.enter_context(
+                tempfile.TemporaryDirectory(prefix='lsf-tls-node-', dir='/dev/shm')))
         groups = [(case,) for case in cases] if language == 'typescript' else [cases]
         rows = []
         capsule = read_json(artifact / 'capsule.json')
         for index, group in enumerate(groups):
-            installation = fresh(work / ('installation-' + str(index)))
+            installation = fresh(installations / ('installation-' + str(index)))
             preparation = fresh(output / ('installation-' + str(index))) if len(groups) > 1 else output
             rows.extend(_signed_installation(installation, preparation, output, cancel, cli, binary, signed, package,
                 manifest, capsule, component, service, port, language, hostname, connect_host, group, invoke))
         require(exchanges == ['TLSv1.3', 'TLSv1.2'] * 2, 'guest-tls-authenticated-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
+    if volatile_installations:
+        result['nodeStorage'] = {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
     write_json(output / 'result.json', result)
     return result

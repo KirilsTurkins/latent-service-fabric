@@ -46,13 +46,16 @@ def signed_case(client, target, i, mode, host, name, port, expected):
     return row, row.get('exitCode') == 0 and row.get('decoded') == [expected]
 
 
-def execute(artifact, native, node, pki, output, app):
+def execute(artifact, native, node, pki, output, app, *, volatile_installations=False):
     return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode', hostname=False,
-        reference=lambda work, port: stock_node(node, work, pki, port, app), invoke=signed_case)
+        reference=lambda work, port: stock_node(node, work, pki, port, app), invoke=signed_case,
+        volatile_installations=volatile_installations)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--volatile-installations', action='store_true',
+                        help='Use private /dev/shm node directories for protocol checks only. No durability claim.')
     for name in ('output', 'native', 'node', 'tools', 'runtime-engine', 'runtime-engine-receipt',
                  'runtime-splicer', 'runtime-splicer-receipt'):
         parser.add_argument('--' + name, type=Path, required=True)
@@ -84,7 +87,8 @@ def main():
             runtime_engine=args.runtime_engine, runtime_engine_receipt=args.runtime_engine_receipt,
             runtime_splicer=args.runtime_splicer, runtime_splicer_receipt=args.runtime_splicer_receipt,
             guest_tls_tools=tls_tools)
-        execute(artifact, args.native, args.node, work, output / 'node', app)
+        execute(artifact, args.native, args.node, work, output / 'node', app,
+                volatile_installations=args.volatile_installations)
 
 
 if __name__ == '__main__':

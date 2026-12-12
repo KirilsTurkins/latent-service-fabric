@@ -228,7 +228,7 @@ class DependencyWorkflow(unittest.TestCase):
                 return {"diagnostics": []}
 
         workspace = self.root / "controller"
-        workspace.mkdir()
+        workspace.mkdir(mode=0o700)
         recipe, signed = build_client.selection(self.source)
         state.atomic(workspace, "trust.json", {"project": str(self.source), "recipe": recipe})
         build_client.run(workspace, Backend(), self.source, "/tools", selected=(recipe, signed))
