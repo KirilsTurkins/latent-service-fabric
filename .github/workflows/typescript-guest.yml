@@ -57,7 +57,12 @@ jobs:
               assert key in source
               p.write_text(source.replace(key, key+content, 1))
           insert('crates/latent-wasmtime/src/host/networking.rs','fn convert_error(value: StreamError) -> wit::StreamError {',r'''
-              let _ = std::fs::write(concat!(env!("RUNNER_TEMP"), "/observe-error"),format!("{:?}", value.code));''')
+              use std::io::Write;
+              let _ = writeln!(std::fs::OpenOptions::new().append(true).create(true).open(concat!(env!("RUNNER_TEMP"), "/observe-error")).unwrap(), "network {:?}", value.code);''')
+          insert('crates/latent-wasmtime/src/host/runtime.rs','pub(super) fn convert(value: PlatformError) -> wit::Error {',r'''
+              use std::io::Write;
+              let _ = writeln!(std::fs::OpenOptions::new().append(true).create(true).open(concat!(env!("RUNNER_TEMP"), "/observe-error")).unwrap(), "runtime {:?} {:?}", value.code, value.details.iter().map(|d| d.kind.as_str()).collect::<Vec<_>>());''')
+          insert('crates/latent-wasmtime/src/config/engine.rs','engine_config.wasm_backtrace_max_frames(backtrace_limit);','\n        engine_config.wasm_backtrace_max_frames(std::num::NonZeroUsize::new(16));')
           insert('crates/latent-wasmtime/src/containment.rs','pub(crate) fn classify_runtime_error(\n    error: &wasmtime::Error,\n    stop: &StopControl,\n    memory_exhausted: bool,\n    consumption: BudgetConsumption,\n) -> Result<GuestOutcome, PlatformError> {',r'''
               if let Some(bt) = error.downcast_ref::<wasmtime::WasmBacktrace>() {
                   let frames = bt.frames().iter().take(24).map(|f| (f.func_index(), f.module_offset(), f.func_name())).collect::<Vec<_>>();
@@ -82,6 +87,15 @@ jobs:
           checks.subprocess.run = observe
           from pathlib import Path
           from tools.qualify_stream_reachability import installed_programme
+          import tools.stream_reachability_memory as m
+          check = m.capacity_refusal
+          def measured(*args):
+              try:
+                  return check(*args)
+              except Exception:
+                  print("Concurrent refusal failed", flush=True)
+                  return None
+          m.capacity_refusal = measured
           native = Path(os.environ["RUNNER_TEMP"]) / "native"
           work = Path(os.environ["RUNNER_TEMP"])
           outcome = installed_programme(work / "built/artifact", native / "latent", native / "latentd",
