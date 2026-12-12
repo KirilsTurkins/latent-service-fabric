@@ -75,13 +75,15 @@ class InstalledRustHttp(unittest.TestCase):
         distribution.recipe(payload,'rust',rust_http_runtime=True)
         recipe=payload/'recipe'
         self.assertFalse((recipe/'tools/dev_workflow/tool_inventory.py').exists())
+        self.assertEqual((recipe/'tools/dev_workflow/tool_manifest.py').read_bytes(),
+                         (inputs.ROOT/'tools/dev_workflow/tool_manifest.py').read_bytes())
         for name in ('build_process.py','build_process_linux.py','build_process_signals.py'):
             self.assertEqual((recipe/'tools'/name).read_bytes(),(inputs.ROOT/'tools'/name).read_bytes())
         script=('import sys,importlib,json;sys.path.insert(0,sys.argv[1]);'
             'mods=("tools.dev_guest_recipe","tools.rust_capsule_build","tools.dev_rust_http_runtime",'
             '"tools.rust_wasi_http_compose","tools.application_dependency_approval",'
             '"tools.rust_application_dependencies","tools.captured_compiler_isolation",'
-            '"tools.build_process_linux");'
+            '"tools.dev_workflow.tool_manifest","tools.build_process_linux");'
             '[importlib.import_module(name) for name in mods];print(json.dumps(mods))')
         result=subprocess.run([sys.executable,'-I','-B','-c',script,str(recipe)],
             cwd=self.root,env={**os.environ,'PYTHONPATH':''},capture_output=True,timeout=30)

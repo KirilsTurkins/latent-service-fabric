@@ -525,16 +525,16 @@ def resolver_path(cargo: Path | None, working_directory: Path, channel: str) -> 
 
 def stage_sdk_registry(home: Path, cargo: Path) -> None:
     """Copy only inventoried index and crate bytes into the private Cargo home."""
-    from tools.dev_workflow import paths, tool_inventory
+    from tools.dev_workflow import paths, tool_manifest
     from tools.dev_workflow.common import decode
     payload = ROOT.parent
     if ROOT.name != 'recipe' or cargo != payload / 'sdk/rust/bin/cargo':
         raise DependencyError('cargo-offline-installed-sdk-required')
-    raw = paths.read(payload, 'guest-tools.json', tool_inventory.MAX_DOCUMENT)
-    value = decode(raw, tool_inventory.MAX_DOCUMENT)
+    raw = paths.read(payload, 'guest-tools.json', tool_manifest.MAX_DOCUMENT)
+    value = decode(raw, tool_manifest.MAX_DOCUMENT)
     if not isinstance(value, dict):
         raise DependencyError('cargo-offline-invalid-tool-inventory')
-    inventory = tool_inventory.validate(value, 'rust', 544, 'linux-x86_64', host_abi=value.get('hostAbi'))
+    inventory = tool_manifest.validate(value, 'rust', 544, 'linux-x86_64', host_abi=value.get('hostAbi'))
     index = crates = 0
     for entry in inventory['files']:
         name = entry['path']

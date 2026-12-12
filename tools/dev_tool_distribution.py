@@ -133,7 +133,7 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
              "tools/dev_workflow/transaction_binding.py",
              "examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"}
     if language == "rust":
-        names.add("tools/dev_workflow/tool_inventory.py")
+        names.add("tools/dev_workflow/tool_manifest.py")
     # The guest compiler selects a frozen manifest from the WIT imports. Its
     # compatibility report must work for each supported surface after install.
     names.update(guest_compatibility_build.HOST_MANIFESTS.values())

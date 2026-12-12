@@ -35,6 +35,7 @@ MATERIALS = ('tools/rust_wasi_http_installed_inputs.py', 'tools/dev_tool_distrib
     'tools/rust_wasi_http_installed_build.py',
     'tools/dev_rust_http_runtime.py', 'tools/dev_guest_recipe.py', 'tools/dev_guest_tools.py',
     'tools/dev_distribution.py', 'tools/dev_workflow/tool_inventory.py',
+    'tools/dev_workflow/tool_manifest.py',
     'tools/dev_workflow/paths.py', 'tools/dev_workflow/common.py')
 
 
