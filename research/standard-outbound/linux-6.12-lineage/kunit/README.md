@@ -48,8 +48,8 @@ client side. It opens its own loopback peer.
   address policy and serves a cache hit
   without another network exchange. Only one documentation address is
   explicitly permitted. A different address in the same range must fail
-  without populating the cache. The test allocator tracks resolver heap
-  requests against the 64 KiB allowance, separately from the kernel owner,
+  without populating the cache. The test allocator serves resolver heap
+  requests from a fixed 64 KiB arena, separately from the kernel owner,
   peer buffers and Tokio runtime. Both owners must drain. The static guest
   selects the locked getrandom library's Linux syscall backend because its
   initramfs contains no dynamic loader or device nodes.
@@ -67,6 +67,16 @@ client side. It opens its own loopback peer.
   through the provider file in chunks of at most 13 bytes. No partial plaintext
   can escape. On physical EOF the provider's plaintext reader must return
   `UnexpectedEof` and the connection must still retire through the final free.
+
+The test client uses separate static arenas for trust roots (64 KiB), TLS
+connections (256 KiB) and DNS (64 KiB). Each total includes alignment, the
+allocation bitmap and its lock and counters. The allocator refuses requests
+that cannot fit a contiguous extent. During growth it keeps both extents in
+the original arena until the copy completes, including across scope changes.
+Each case checks every bitmap word after the actual operation and then tests
+a cross-scope resize and a refused growth with the old contents intact.
+This bounds the tagged Rust allocations in the test client. The loopback peer,
+kernel, process stack and untagged runtime allocations have separate lifetimes.
 
 The TLS client uses the provider's pinned Rustls implementation and the same
 client configuration, fragment size and output queue limit. The test process generates a fresh identity and
