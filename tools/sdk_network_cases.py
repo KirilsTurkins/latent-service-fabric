@@ -277,8 +277,16 @@ def operator_recovery(signed, checkout):
             and all(zero(drain[key]) for key in ('occupiedConnectionSlots', 'retiredConnectionSlots',
                                                  'availableConnectionSlots', 'quarantinedConnections')),
             'missing connection exhaustion and recovery on the same node')
-    require(len(refusals) == drain['connectionCapacityRefusals'] == 2
-            and len({held['activation'], capacity['freshActivation'], *(row['activation'] for row in refusals)}) == 4
+    rounds = capacity['rounds']
+    require(len(rounds) == len(refusals) == drain['connectionCapacityRefusals'] == 2
+            and rounds[-1]['held'] == held and rounds[-1]['parked'] == points[2] and rounds[-1]['retired'] == points[3]
+            and len({capacity['freshActivation'], *(row['activation'] for row in refusals),
+                     *(row['held']['activation'] for row in rounds)}) == 5
+            and all(row['held']['activation'] == refusal['heldActivation']
+                    and row['held']['reachable'] is True and row['held']['peerContacts'] == 1
+                    and row['parked']['node'] == row['retired']['node'] == points[2]['node']
+                    and row['parked']['availableConnectionSlots'] == 0 and row['retired']['availableConnectionSlots'] == 1
+                    for row, refusal in zip(rounds, refusals))
             and all(row['reachable'] is False and zero(row['peerContacts']) and zero(row['availableConnectionSlots'])
                     and zero(row['consumption']['outboundRequests']) and int(row['consumption']['cpuFuel']) > 0
                     for row in refusals), 'provider refusals differ from guest calls')

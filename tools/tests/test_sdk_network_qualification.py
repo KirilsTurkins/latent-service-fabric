@@ -258,10 +258,15 @@ class NetworkQualificationTests(unittest.TestCase):
         capacity = {'operatorCommands': ['prepare', 'grant', 'inspect', 'revoke'], 'maximumConnections': 1,
                     'afterRecovery': dict(points[-1]), 'executionCells': 2, 'heldActivation': 'first',
                     'freshActivation': 'fourth', 'freshPeerContacts': 1, 'refusals': refusals, 'drain': drain}
+        capacity['rounds'] = []
+        for refusal, activation in zip(refusals, ('earlier', 'first')):
+            refusal['heldActivation'] = activation
+            capacity['rounds'].append({'held': {'activation': activation, 'reachable': True, 'peerContacts': 1},
+                                       'parked': dict(points[2]), 'retired': dict(points[3])})
         signed = {'operatorCommands': ['prepare', 'grant', 'inspect', 'adopt-client', 'inspect', 'revoke'],
                   'packagedOperator': {'source': source, 'target': 'linux-x86_64', 'fileCount': 154,
                                        'build': sha, 'executable': sha}, 'providerCapacity': capacity,
-                  'resourceMeasurements': {'checkpoints': points, 'parkedInvocation': {'activation': 'first'}}}
+                  'resourceMeasurements': {'checkpoints': points, 'parkedInvocation': capacity['rounds'][-1]['held']}}
         tenant = dict(refusals[0], availableConnectionSlots=1)
         registry = dict(drain, maximumConnections=2, maximumConnectionsPerTenant=1, tenantConnectionRefusals=1,
                         connectionCapacityRefusals=0)
@@ -274,6 +279,8 @@ class NetworkQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'checkout'):
             cases.operator_recovery(signed, 'c' * 40)
         for row, key, wrong in ((refusals[0], 'peerContacts', 1), (drain, 'connectionCapacityRefusals', 1),
+                                (refusals[1], 'heldActivation', 'earlier'),
+                                (capacity['rounds'][0]['retired'], 'availableConnectionSlots', 0),
                                 (registry, 'tenantConnectionRefusals', 0), (registry, 'connectionCapacityRefusals', 1),
                                 (tenant, 'availableConnectionSlots', 0), (tenant, 'activation', 'first'),
                                 (capacity, 'freshActivation', 'first'), (capacity['afterRecovery'], 'node', 'other')):

@@ -25,8 +25,9 @@ def stream_state(usage, expected):
             and all(int(counters[key]) > 0 if expected else int(counters[key]) == 0 for key in IO_CAPACITY))
 
 
-def observe(probe, client, target, phase, expected):
-    before = node_usage(client, target)
+def observe(probe, client, target, phase, expected, *, before=None):
+    if before is None:
+        before = node_usage(client, target)
     require(stream_state(before, expected), "stream-memory-before-" + phase)
     sample = probe.sample(root_residency=True)
     after = node_usage(client, target)
@@ -77,25 +78,24 @@ def wait_for_read(client, target, process, until):
             lost += 1
             require(lost <= 2, "stream-memory-usage-transport")
         elif stream_state(usage, 1):
-            return lost
+            return lost, usage
         time.sleep(0.005)
     require(False, "stream-memory-pending-read")
 
 
-def parked_call(probe, client, target, template, listener, idle_seconds, revision):
+def parked_call(probe, client, target, template, listener, idle_seconds, revision, attempt):
     port = listener.getsockname()[1]
-    process = start_call(client, target, template, "reachable", [port], "stream-memory-parked")
+    process = start_call(client, target, template, "reachable", [port], f"stream-memory-parked-{attempt}")
     try:
         listener.settimeout(min(60, client.deadline - time.monotonic()))
         with listener.accept()[0] as peer:
             peer.settimeout(idle_seconds)
             require(peer.recv(1) == b"", "stream-memory-local-half-close")
             until = min(client.deadline, time.monotonic() + idle_seconds)
-            lost = wait_for_read(client, target, process, until)
-            parked = observe(probe, client, target, "parked", 1)
+            lost, usage = wait_for_read(client, target, process, until)
+            parked = observe(probe, client, target, "parked", 1, before=usage)
             parked["unavailableUsageSamples"] = lost
-            refused = [refused_call(client, target, template, listener, revision, f"stream-capacity-refused-{attempt}")
-                       for attempt in range(2)]
+            refused = refused_call(client, target, template, listener, revision, f"stream-capacity-refused-{attempt}")
             require(not process.owner.exited() and time.monotonic() < until, "stream-memory-original-read")
             peer.shutdown(socket.SHUT_WR)
         result = finish_call(client, process)
@@ -109,4 +109,4 @@ def parked_call(probe, client, target, template, listener, idle_seconds, revisio
             and int(consumption["cpuFuel"]) > 0, "stream-memory-original-signed-result")
     retired = observe(probe, client, target, "retired", 0)
     return parked, retired, {"activation": result["activation"], "resolvedRevision": revision,
-                             "peerContacts": 1, "reachable": True, "consumption": consumption, "refusals": refused}
+                             "peerContacts": 1, "reachable": True, "consumption": consumption}, refused

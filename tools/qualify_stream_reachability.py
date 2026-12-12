@@ -305,13 +305,20 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
             warm = observe(probe, client, target, "after-first-calls", 0)
             original = read_json(output / "granted.json")
             idle_seconds = read_json(settings)["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
-            parked, retired, invocation = parked_call(probe, client, target, TEMPLATE, allowed, idle_seconds,
-                                                      original["resolvedRevision"])
             capacity = cold["availableConnectionSlots"]
-            require(capacity > 0 and warm["availableConnectionSlots"] == retired["availableConnectionSlots"] == capacity
-                    and parked["availableConnectionSlots"] == capacity - 1, "stream-example-connection-capacity")
-            no_contact(allowed)
-            no_contact(alternate)
+            # Each refusal competes with a fresh pending read under the original
+            # idle deadline. The second round also proves reuse after the first.
+            rounds = []
+            refusals = []
+            for attempt in range(2):
+                parked, retired, invocation, refused = parked_call(
+                    probe, client, target, TEMPLATE, allowed, idle_seconds, original["resolvedRevision"], attempt)
+                require(capacity == warm["availableConnectionSlots"] == retired["availableConnectionSlots"] == 1
+                        and parked["availableConnectionSlots"] == 0, "stream-example-connection-capacity")
+                no_contact(allowed)
+                no_contact(alternate)
+                rounds.append({"parked": parked, "retired": retired, "held": invocation})
+                refusals.append({**refused, "heldActivation": invocation["activation"]})
             recovery_peer = peer_worker.submit(serve_one_eof, allowed)
             recovered = call(client, target, TEMPLATE, "reachable", [port], "stream-capacity-recovered")
             write_invocation(output / "capacity-recovered.json", recovered)
@@ -323,7 +330,7 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
             no_contact(allowed)
             no_contact(alternate)
             report["providerCapacity"] = {"maximumConnections": 1, "executionCells": 2,
-                "heldActivation": invocation["activation"], "refusals": invocation.pop("refusals"),
+                "heldActivation": invocation["activation"], "refusals": refusals, "rounds": rounds,
                 "freshActivation": recovered["activation"], "freshPeerContacts": 1,
                 "afterRecovery": observe(probe, client, target, "after-recovery", 0)}
             report["resourceMeasurements"] = {"checkpoints": [cold, warm, parked, retired],

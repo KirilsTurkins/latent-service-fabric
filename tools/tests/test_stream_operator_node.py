@@ -342,7 +342,7 @@ class StreamOperatorNode(unittest.TestCase):
         client, process = Mock(), Mock()
         process.owner.exited.return_value = False
         client.call.side_effect = [lost, ready]
-        self.assertEqual(wait_for_read(client, {"name": "target"}, process, float("inf")), 1)
+        self.assertEqual(wait_for_read(client, {"name": "target"}, process, float("inf")), (1, active))
         self.assertTrue(all(call.args[:2] == ("capability", "list") for call in client.call.call_args_list))
         client.call.side_effect = [lost, lost, lost, ready]
         with self.assertRaisesRegex(WorkflowError, "usage-transport"):

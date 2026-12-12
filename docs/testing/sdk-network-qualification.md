@@ -3,8 +3,9 @@
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
 the checkout and checks the commands used during credential replacement. A
-second installation holds one connection open while two more activations run.
-Both calls must return false without outbound dispatch. After EOF a fresh call
+second installation runs two rounds. Each holds one connection open while a
+second activation must return false without outbound dispatch. The first
+connection retires before the second round begins. After EOF a fresh call
 must reach the peer on the same node. The final drain must report exactly two
 capacity refusals, one peak slot and zero remaining owners. Its
 `retirement-unconfirmed` outcome leaves kernel retirement unproved. Earlier
