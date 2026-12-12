@@ -48,7 +48,9 @@ def identity(path):
 
 
 def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None,
-              language='java', worker_capacity=None):
+              language='java', worker_capacity=None, smtp_delivery=False):
+    require(not smtp_delivery or (language == 'typescript' and tls_peer is not None and not hostname),
+            'typescript-smtp-installation')
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language=language)
     imports = capsule['imports']
@@ -101,7 +103,8 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                 'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
                 for host in ('127.0.0.1', tls_peer or 'peer.sdk.test', 'alias.sdk.test')],
-                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000,
+                           'absoluteTimeoutMillis': 10000 if smtp_delivery else 5000}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
