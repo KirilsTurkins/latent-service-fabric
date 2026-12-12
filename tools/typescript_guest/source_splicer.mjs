@@ -100,8 +100,21 @@ export function inlineExportTaskMeta(source, parse) {
       entries.filter(({node}) => id(node, '_withGlobalCurrentTaskMetaAsync')).length !== allCalls.length + 1) fail();
   const edits = [];
   for (const {node: call, parents} of calls) {
-    const outer = enclosing(parents), awaited = parents.at(-1), assignment = parents.at(-2), statement = parents.at(-3);
-    const block = parents.at(-4), guarded = parents.at(-5), object = call.arguments[0];
+    const outer = enclosing(parents), awaited = parents.at(-1), object = call.arguments[0];
+    // ComponentizeJS wraps a WIT result's awaited value in an ok variant.
+    // The corresponding catch lowers the declared error. Keep that whole
+    // binding on the original wrapper, including its task cleanup.
+    const result = parents.at(-2)?.type === 'Property' ? parents.at(-3) : null;
+    if (result) {
+      const [tag, val] = result.properties ?? [];
+      if (result.type !== 'ObjectExpression' || result.properties.length !== 2 ||
+          result.properties.some(p => p.type !== 'Property' || p.kind !== 'init' || p.computed || p.method || p.shorthand) ||
+          !id(tag.key, 'tag') || tag.value.type !== 'Literal' || tag.value.value !== 'ok' ||
+          !id(val.key, 'val') || val.value !== awaited) fail();
+    }
+    const offset = result ? 2 : 0;
+    const assignment = parents.at(-2-offset), statement = parents.at(-3-offset);
+    const block = parents.at(-4-offset), guarded = parents.at(-5-offset);
     if (!outer.async || outer.generator || calls.filter(row => enclosing(row.parents) === outer).length !== 1 ||
         call.optional || call.arguments.length !== 1 || object?.type !== 'ObjectExpression' ||
         object.properties.length !== 3 || object.properties.some(p => p.type !== 'Property' || p.computed ||
@@ -110,7 +123,7 @@ export function inlineExportTaskMeta(source, parse) {
         !taskCall(object.properties[0].value, 'componentIdx', 0) || !taskCall(object.properties[1].value, 'id', 0) ||
         awaited?.type !== 'AwaitExpression' || awaited.argument !== call ||
         assignment?.type !== 'AssignmentExpression' || assignment.operator !== '=' || !id(assignment.left, 'ret') ||
-        assignment.right !== awaited || statement?.type !== 'ExpressionStatement' || statement.expression !== assignment ||
+        assignment.right !== (result ?? awaited) || statement?.type !== 'ExpressionStatement' || statement.expression !== assignment ||
         block?.type !== 'BlockStatement' || block.body.length !== 1 || block.body[0] !== statement ||
         guarded?.type !== 'TryStatement' || guarded.block !== block || guarded.finalizer ||
         !outer.body.body.includes(guarded)) fail();
@@ -118,11 +131,11 @@ export function inlineExportTaskMeta(source, parse) {
     if (fn.type !== 'ArrowFunctionExpression' || fn.async || fn.generator || fn.params.length ||
         fn.body.type !== 'CallExpression' || fn.body.optional || fn.body.callee.type !== 'Identifier') fail();
     const catchClause = guarded.handler, catchBody = catchClause?.body.body;
-    if (!id(catchClause?.param, 'err') || catchBody?.length !== 4 ||
+    if (!result && (!id(catchClause?.param, 'err') || catchBody?.length !== 4 ||
         !taskCall(catchBody[0].expression, 'setErrored', 1) || !id(catchBody[0].expression.arguments[0], 'err') ||
         !taskCall(catchBody[1].expression, 'reject', 1) || !id(catchBody[1].expression.arguments[0], 'err') ||
         !taskCall(catchBody[2].expression, 'exit', 0) || catchBody[3].type !== 'ReturnStatement' ||
-        !taskCall(catchBody[3].argument, 'completionPromise', 0)) fail();
+        !taskCall(catchBody[3].argument, 'completionPromise', 0))) fail();
     const inside = entries.filter(({node}) => node.start >= outer.start && node.end <= outer.end);
     const declarations = inside.filter(({node, parents: scope}) => node.type === 'VariableDeclarator' &&
       enclosing(scope) === outer && id(node.id, 'ret'));
@@ -132,6 +145,12 @@ export function inlineExportTaskMeta(source, parse) {
         declarations[0].node.init || declarations[0].node.end >= guarded.start || enters.length !== 1 ||
         enters[0].node.end >= guarded.start || enters[0].parents.at(-1)?.type !== 'AwaitExpression' ||
         creation.length !== 1 || creation[0].node.end >= enters[0].node.start) fail();
+    if (result) {
+      const policy = creation[0].node.arguments[0]?.properties?.filter(p => id(p.key, 'errHandling'));
+      if (!catchBody?.length || policy?.length !== 1 || policy[0].computed ||
+          policy[0].value?.value !== 'result-catch-handler') fail();
+      continue;
+    }
     // Capture the original callback outside the helper's lexical scope. This
     // preserves references named args/current/fn/etc. in generated arguments.
     edits.push({start: statement.start, end: statement.end,

@@ -121,6 +121,14 @@ for(const [before,after] of [
  assert(next.includes('const started = await task.enter({ isHost: hostProvided });'));
  assert(next.includes('task.reject(err);'));assert(next.includes('task.resolve([ret]);'));
  assert.equal(inlineExportTaskMeta('export const value=42;',parse),'export const value=42;');
+ const result=original.replace("errHandling: 'none'", "errHandling: 'result-catch-handler'")
+   .replace('ret = await  _withGlobalCurrentTaskMetaAsync', "ret = { tag: 'ok', val: await  _withGlobalCurrentTaskMetaAsync")
+   .replace(/(fn: \(\) => api100Run[^\n]*\n\s*}\))/, '$1 }');
+ assert.equal(inlineExportTaskMeta(result,parse),result);
+ for (const bad of [result.replace("tag: 'ok'", "tag: 'err'"),
+                    result.replace("result-catch-handler", "none"), result.replace('val: await', '[val]: await')]) {
+   assert.throws(()=>inlineExportTaskMeta(bad,parse),/export-task-meta-shape-drift/);
+ }
  parse(next,{ecmaVersion:'latest',sourceType:'module'});
 ''')
 
