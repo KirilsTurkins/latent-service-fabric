@@ -40,6 +40,15 @@ timer imports release the Store view while waiting for authority or time.
 
 ## Ownership and closing
 
+After Store destruction, the backend checks whether the capability session
+has closed and released all calls, handles, results and buffers. If the
+registry mutex alone prevents verification, the invocation can yield up to
+eight times to let a concurrent inspection or admission finish. Each poll
+checks the same session again. Cancellation and expiry stop further yields.
+Missing proof, a poisoned registry or a retained owner still quarantines the
+cell. No operation is dispatched again and the original guest outcome stays
+unchanged.
+
 Every Store has a host-derived generation and every logical owner has an
 unreused ID within that generation. Tokens describe owners and convey no external
 authority. Registration checks the original cancellation/deadline, reserves

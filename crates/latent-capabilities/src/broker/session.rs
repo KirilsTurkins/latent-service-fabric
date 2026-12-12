@@ -261,6 +261,13 @@ pub struct CapabilitySessionObserver {
     stats: StatsOwner,
     owner: Weak<Inner>,
 }
+
+enum Retirement {
+    Retired,
+    Contended,
+    Unproven,
+}
+
 impl CapabilitySessionObserver {
     #[must_use]
     pub fn reserved_buffer_bytes(&self) -> usize {
@@ -305,15 +312,20 @@ impl CapabilitySessionObserver {
     /// custody. Prove retirement of the resource table and registry as usual.
     #[must_use]
     pub fn retire_after_completion(&self) -> bool {
-        self.is_quiescent() && self.retire_registry()
+        matches!(self.retire_registry(), Retirement::Retired)
     }
 
-    fn retire_registry(&self) -> bool {
+    fn retire_registry(&self) -> Retirement {
+        if !self.is_quiescent() {
+            return Retirement::Unproven;
+        }
         let Some(owner) = self.owner.upgrade() else {
-            return false;
+            return Retirement::Unproven;
         };
-        let Ok(mut entries) = owner.sessions.try_lock() else {
-            return false;
+        let mut entries = match owner.sessions.try_lock() {
+            Ok(entries) => entries,
+            Err(std::sync::TryLockError::WouldBlock) => return Retirement::Contended,
+            Err(std::sync::TryLockError::Poisoned(_)) => return Retirement::Unproven,
         };
         // Stats is private to this published core/entry and held strongly here:
         // its pointer cannot be reused while this observer still exists.
@@ -322,17 +334,47 @@ impl CapabilitySessionObserver {
             .find(|entry| entry.stats.ptr_eq_shared(&self.stats))
         else {
             // Another session already replaced the original reusable entry.
-            return true;
+            return Retirement::Retired;
         };
         if entry.core.strong_count() != 0 || !self.is_quiescent() {
-            return false;
+            return Retirement::Unproven;
         }
         let retired = std::mem::take(entry);
         drop(entries);
         // Destroy both actual Weak headers before their original billing drops.
         // No ledger/destructor work is performed under the registry mutex.
         drop(retired);
-        true
+        Retirement::Retired
+    }
+
+    pub async fn after_store_dropped_async(
+        &self,
+        outcome: Result<latent_executor::GuestOutcome, PlatformError>,
+        cancellation: &dyn ExecutionCancellation,
+    ) -> latent_executor::ExecutionReport {
+        let mut remaining = 8_u8;
+        let retired = std::future::poll_fn(|context| {
+            use std::task::Poll;
+            match self.retire_registry() {
+                Retirement::Retired => Poll::Ready(true),
+                Retirement::Contended
+                    if remaining > 0
+                        && !cancellation.is_cancelled()
+                        && self.owner.upgrade().is_some_and(|owner| {
+                            cancellation.effective_deadline().is_some_and(|deadline| {
+                                !deadline.is_expired_at(owner.clock.monotonic_now())
+                            })
+                        }) =>
+                {
+                    remaining -= 1;
+                    context.waker().wake_by_ref();
+                    Poll::Pending
+                }
+                _ => Poll::Ready(false),
+            }
+        })
+        .await;
+        Self::report(outcome, retired)
     }
     /// The embedder calls this after destroying the guest future and Store.
     /// Queue owners, blocking jobs, streams and lowering/consumer leases all
@@ -342,7 +384,14 @@ impl CapabilitySessionObserver {
         &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
     ) -> latent_executor::ExecutionReport {
-        if self.retire_after_completion() {
+        Self::report(outcome, self.retire_after_completion())
+    }
+
+    fn report(
+        outcome: Result<latent_executor::GuestOutcome, PlatformError>,
+        retired: bool,
+    ) -> latent_executor::ExecutionReport {
+        if retired {
             latent_executor::ExecutionReport::reusable(outcome)
         } else {
             latent_executor::ExecutionReport::quarantine(

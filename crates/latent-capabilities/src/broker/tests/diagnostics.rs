@@ -69,6 +69,58 @@ fn bounded_binding_projection_reserves_no_call_and_rejects_before_copying() {
 }
 
 #[test]
+fn registry_contention_yields_only_for_an_already_quiescent_store() {
+    use latent_executor::ExecutionCleanup;
+
+    let f = Fixture::new(CapabilityBrokerLimits::default());
+    let (request, control) = f.request("retire-contention");
+    let session = f.session(&request, &control);
+    let observer = session.observer();
+    let original = Err(denied());
+    let retire = || observer.after_store_dropped_async(original.clone(), &control);
+    let registry = f.broker.inner.sessions.lock().unwrap();
+    assert!(matches!(
+        ready(retire()).cleanup,
+        ExecutionCleanup::Quarantine { .. }
+    ));
+    drop(session);
+    let mut bounded = std::pin::pin!(retire());
+    for _ in 0..8 {
+        pending(bounded.as_mut());
+    }
+    let expired = ready(bounded.as_mut());
+    assert!(matches!(
+        expired.cleanup,
+        ExecutionCleanup::Quarantine { .. }
+    ));
+    assert_eq!(expired.outcome, original);
+    let mut transient = std::pin::pin!(retire());
+    pending(transient.as_mut());
+    drop(registry);
+    let report = ready(transient.as_mut());
+    assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
+    assert_eq!(report.outcome, original);
+}
+
+#[test]
+fn cancelled_store_does_not_wait_on_a_contended_registry() {
+    let f = Fixture::new(CapabilityBrokerLimits::default());
+    let (request, control) = f.request("retire-cancel");
+    let session = f.session(&request, &control);
+    let observer = session.observer();
+    drop(session);
+    let _registry = f.broker.inner.sessions.lock().unwrap();
+    let mut retirement =
+        std::pin::pin!(observer.after_store_dropped_async(Err(denied()), &control));
+    pending(retirement.as_mut());
+    control.probe.0.store(true, Ordering::Release);
+    assert!(matches!(
+        ready(retirement.as_mut()).cleanup,
+        latent_executor::ExecutionCleanup::Quarantine { .. }
+    ));
+}
+
+#[test]
 fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
     let f = Fixture::new(CapabilityBrokerLimits {
         maximum_sessions: 2,
