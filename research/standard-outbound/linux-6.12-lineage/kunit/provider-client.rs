@@ -163,6 +163,7 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return 32;
     }
     client.scope.0[7] -= 1;
+    let mut buf = [0; 128];
     let mut peer = if mode >= 10 {
         dns::exercise(&mut client, &listener, mode)
     } else {
@@ -177,7 +178,6 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             return 33;
         }
         let (mut peer, _) = listener.accept().unwrap();
-        let mut buf = [0; 128];
         if client.control(Operation::Ready) != Status::Pending
             || client.call(Operation::Read, &[], &mut buf).status != Status::Pending
         {
