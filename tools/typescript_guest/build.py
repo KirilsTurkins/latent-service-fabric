@@ -256,7 +256,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             runtime_assets += buffer_assets
             runtime_materials.extend(buffer_materials)
             net_assets, net_materials = net_profile.retain_selection(
-                temporary/'compiled', output, net_profile.identities(ROOT))
+                temporary/'compiled', output, net_profile.identities(ROOT, files.get('vendor/lsf/' + net_profile.DECLARATION)))
             runtime_assets += net_assets
             runtime_materials.extend(net_materials)
             stream_assets, stream_materials = stream_profile.retain(temporary/'compiled', output, ROOT)
@@ -268,7 +268,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             url_assets, url_materials = url_profile.retain(temporary/'compiled', output, ROOT)
             runtime_assets += url_assets
             runtime_materials.extend(url_materials)
-            crypto_assets, crypto_materials = crypto_profile.retain(temporary/'compiled', output, ROOT)
+            crypto_assets, crypto_materials = crypto_profile.retain(
+                temporary/'compiled', output, ROOT, files.get('vendor/lsf/' + crypto_profile.DECLARATION))
             runtime_assets += crypto_assets
             runtime_materials.extend(crypto_materials)
             zlib_assets, zlib_materials = zlib_profile.retain(temporary/'compiled', output, ROOT)

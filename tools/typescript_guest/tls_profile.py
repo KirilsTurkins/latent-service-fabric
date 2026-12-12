@@ -56,7 +56,7 @@ def composer_identity(wac):
     return identity
 
 
-def compose(compiler, tools, issuer, raw, final):
+def compose(compiler, tools, issuer, raw, final, *, declaration):
     wac = tools / 'bin/wac'
     owner = composer_identity(wac)
     engine = component.build(final.parent / 'guest-tls-engine', tools / (library.RELEASE + '.tar.bz2'),
@@ -68,5 +68,5 @@ def compose(compiler, tools, issuer, raw, final):
     selection = json.loads(read_file(engine.parent / 'selection.json'))
     write_json(final.parent / 'typescript-tls-selection.json', {**selection, 'profile': PROFILE,
         'composer': owner, 'backendDigest': digest(read_file(ROOT / BACKEND)),
-        'declarationDigest': digest(read_file(ROOT / DECLARATION))})
+        'declarationDigest': digest(declaration)})
     shutil.copyfile(engine.parent / 'mbedtls-LICENSE.txt', final.parent / 'mbedtls-LICENSE.txt')

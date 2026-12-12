@@ -418,13 +418,18 @@ class Compiler:
         buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
-        net_declaration = read_file(ROOT/net_profile.DECLARATION)
+        from tools.typescript_guest.rollup_tool import declaration as library_type
+        def captured_type(path):
+            source = work / 'vendor/lsf' / path
+            return library_type(ROOT, path, read_file(source) if source.is_file() else None)
+
+        net_declaration = captured_type(net_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'net-runtime.d.ts').write_bytes(net_declaration)
         paths = {}
         if self.runtime_profile == runtime.IMPORT_PROFILE:
             stream_profile.declarations((generated, second), paths, ROOT, work / "vendor/lsf")
-            crypto_profile.declarations((generated, second), paths, ROOT)
+            crypto_profile.declarations((generated, second), paths, ROOT, captured_type(crypto_profile.DECLARATION))
             zlib_profile.declarations((generated, second), paths, ROOT)
             util_profile.declarations((generated, second), paths, ROOT)
             timer_promises_profile.declarations((generated, second), paths, ROOT)
@@ -437,12 +442,12 @@ class Compiler:
             captured_types = work / 'vendor/lsf' / DECLARATIONS
             if captured_types.is_file():
                 types = read_file(captured_types)
-                if types != read_file(ROOT / DECLARATIONS):
+                if types != library_type(ROOT, DECLARATIONS, types):
                     raise ValueError('typescript-captured-library-types')
                 for directory in (generated, second):
                     (directory / 'node-library-types.d.ts').write_bytes(types)
         if guest_tls:
-            tls_decl = read_file(ROOT / tls_profile.DECLARATION)
+            tls_decl = captured_type(tls_profile.DECLARATION)
             if read_file(work / 'vendor/lsf' / tls_profile.DECLARATION) != tls_decl:
                 raise ValueError('captured TypeScript TLS declaration changed')
             for directory in (generated, second):
@@ -501,7 +506,7 @@ class Compiler:
         entropy_configuration = net_profile.configuration(entropy_configuration, application_graph, application_world,
             standard_net, runtime_profile=self.runtime_profile)
         if 'standardNetProfile' in entropy_configuration:
-            entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT)
+            entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT, net_declaration)
         if 'standardTlsProfile' in entropy_configuration:
             raise ValueError('application-cannot-override-standard-tls-backend')
         if guest_tls:
@@ -546,7 +551,7 @@ class Compiler:
         util_profile.save(bundled, ROOT, work, output)
         timer_promises_profile.save(bundled, ROOT, work, output)
         fs_profile.save(bundled, fs_selection, ROOT, work, output)
-        net_selection = net_profile.selected(bundled, net_profile.identities(ROOT))
+        net_selection = net_profile.selected(bundled, net_profile.identities(ROOT, net_declaration))
         if net_selection is not None:
             if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != net_declaration:
                 raise ValueError('captured TypeScript net declarations or private probe profile differ')
@@ -585,7 +590,7 @@ class Compiler:
                     "--world", embedding_world, "-o", embedded)
         command.run("compose", wasm, "component", "new", embedded, "-o", application_component)
         if guest_tls:
-            tls_profile.compose(self, *guest_tls, application_component, component)
+            tls_profile.compose(self, *guest_tls, application_component, component, declaration=tls_decl)
         command.run("validate", wasm, "validate", "--features", "all", component)
         surface = command.run("surface", wasm, "component", "wit", component).decode()
         if "import wasi:" in surface:

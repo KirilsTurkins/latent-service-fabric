@@ -13,6 +13,25 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class NodeByteTransforms(unittest.TestCase):
+    def test_published_transport_type_aliases_preserve_prior_captures(self):
+        from tools.typescript_guest import crypto_profile, net_profile, rollup_tool, tls_profile
+
+        for path, begin, end in (
+            (net_profile.DECLARATION, b'declare namespace net {', b'export default net;'),
+            (tls_profile.DECLARATION, b'declare namespace tls {', b'export default tls;'),
+            (crypto_profile.DECLARATION, b'    // Published types', b'    type Hash ='),
+            (rollup_tool.DECLARATIONS, b'  interface Timeout {', b'  interface Dict<'),
+        ):
+            current = (ROOT / path).read_bytes()
+            prior = current[:current.index(begin)] + current[current.index(end):]
+            self.assertEqual(rollup_tool.declaration(ROOT, path, prior), prior)
+            self.assertEqual(rollup_tool.declaration(ROOT, path, prior + b' '), current)
+            if path == net_profile.DECLARATION:
+                self.assertEqual(net_profile.identities(ROOT, prior)['declaration'], profile.digest(prior))
+            if path == crypto_profile.DECLARATION:
+                receipt = crypto_profile.receipt(ROOT, True, prior)
+                self.assertEqual(receipt['capturedDeclaration'], profile.digest(prior))
+
     def test_exact_frontend_sources_follow_the_selected_standard_modules(self):
         pins = json.loads((ROOT / profile.PINS).read_text())
         self.assertEqual(len(pins), 27)
