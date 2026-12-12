@@ -53,11 +53,26 @@ def peer(pki):
         yield listener
 
 
+class Exchanges(list):
+    """Keep accepted connections distinct from completed application exchanges."""
+    def __init__(self, listener):
+        super().__init__()
+        self.listener = listener
+        self.accepted = 0
+
+
+class LoopbackServer(socketserver.ThreadingTCPServer):
+    def get_request(self):
+        request = super().get_request()
+        self.exchanges.accepted += 1
+        return request
+
+
 @contextmanager
 def loopback(handler):
-    with socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler) as server:
+    with LoopbackServer(('127.0.0.1', 0), handler) as server:
         server.daemon_threads = True
-        server.exchanges = []
+        server.exchanges = Exchanges(server.socket)
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
@@ -89,7 +104,8 @@ class GuestControlClient(AuditPageRecordingClient):
 
 
 def _signed_installation(work, preparation, output, cancel, cli, binary, signed, package, manifest, capsule,
-                         component, service, port, language, hostname, connect_host, indexed_cases, invoke):
+                         component, service, port, language, hostname, connect_host, indexed_cases, invoke,
+                         recovery_artifact, exchanges):
     with ExitStack() as owners:
         directory = work / 'node'
         mail = language == 'typescript' and any(case[0] == 'smtp' for _, case in indexed_cases)
@@ -116,6 +132,10 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
         publication = release['data']['operation']['publication']['id']
         prepare(client, publication, 'examples', component, preparation)
         target = deploy(client, manifest, publication)
+        foreign = None
+        if recovery_artifact is not None:
+            foreign = sockets.recovery.JavaResourceService(client, node, work, preparation, signed, recovery_artifact,
+                {'component': component, 'publication': publication})
         for clock in CLOCKS:
             name, profile, kind, operations = tenants.PROFILES[clock]
             target = _grant(client, node, manifest, publication, target, 'examples', capability=clock,
@@ -154,6 +174,8 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             # Each independent exchange starts with the previous activation and
             # its durable stream outcomes retired, including a failed handshake.
             idle = tenants.provider_idle(client, target)
+            if foreign is not None and expected == 'TLS peer rejected':
+                foreign.after_tls_rejection(exchanges)
             if language == 'typescript':
                 sockets.audit_cleanup_ready(client)
                 counters = idle['counters']
@@ -164,14 +186,16 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
                     'streamOwners': int(counters['stream_owners']),
                 })
             rows.append(expected)
+        recovery = foreign.finish() if foreign is not None else None
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'guest-tls-node-shutdown')
-        return rows
+        return rows, recovery
 
 
 def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST,
-            cases=CASES, peer_factory=peer, volatile_installations=False, expected_exchanges=('TLSv1.3', 'TLSv1.2')):
+            cases=CASES, peer_factory=peer, volatile_installations=False, expected_exchanges=('TLSv1.3', 'TLSv1.2'),
+            recovery_artifact=None):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
     if language == 'typescript':
@@ -187,14 +211,22 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         if mail:
             require(exchanges == list(expected_exchanges), 'stock-smtp-single-delivery')
         signed = work / 'signed'
-        subprocess.run([signer, 'demo-sign-neutral-resources', signed, artifact], check=True,
-                       capture_output=True, timeout=90)
+        if recovery_artifact is None:
+            signing = ['demo-sign-neutral-resources', signed, artifact]
+        else:
+            require(language == 'java' and cases == CASES and peer_factory is peer, 'java-tls-recovery-profile')
+            signing = ['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact]
+        subprocess.run([signer, *signing], check=True, capture_output=True, timeout=90)
         name = read_json(artifact / 'deployment.json')['metadata']['name']
         package = signed / name
         deployment = read_json(package / 'deployment.json')
-        require(deployment['metadata'].get('tenant') is None and deployment['spec']['service'] == name
-                and deployment['spec']['grants'] == [], 'guest-tls-neutral-deployment')
-        deployment['metadata'].update(tenant='examples', name='resource-examples')
+        if recovery_artifact is None:
+            require(deployment['metadata'].get('tenant') is None and deployment['spec']['service'] == name
+                    and deployment['spec']['grants'] == [], 'guest-tls-neutral-deployment')
+            deployment['metadata'].update(tenant='examples', name='resource-examples')
+        else:
+            require(deployment == read_json(artifact / 'deployment.json') and deployment['spec']['grants'] == []
+                    and deployment['spec']['service'] == 'examples/' + name, 'java-tls-original-deployment')
         manifest = work / 'deployment.json'
         write_json(manifest, deployment)
         service = deployment['spec']['service']
@@ -214,10 +246,15 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         for index, group in enumerate(groups):
             installation = fresh(installations / ('installation-' + str(index)))
             preparation = fresh(output / ('installation-' + str(index))) if len(groups) > 1 else output
-            rows.extend(_signed_installation(installation, preparation, output, cancel, cli, binary, signed, package,
-                manifest, capsule, component, service, port, language, hostname, connect_host, group, invoke))
+            observed, recovery = _signed_installation(installation, preparation, output, cancel, cli, binary, signed,
+                package, manifest, capsule, component, service, port, language, hostname, connect_host, group,
+                invoke, recovery_artifact, exchanges)
+            rows.extend(observed)
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
+    if recovery_artifact is not None:
+        require(exchanges.accepted == 2 * len(CASES) and len(recovery['cases']) == 3, 'java-tls-no-replay')
+        result['foreignRecovery'] = {**recovery, 'peerConnections': exchanges.accepted, 'cleanShutdown': True}
     if mail:
         result['budget'] = read_json(output / 'case-smtp-budget.json')
         result['peer'] = {'stock': exchanges[:len(expected_exchanges)], 'signed': exchanges[len(expected_exchanges):]}

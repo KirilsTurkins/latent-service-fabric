@@ -86,5 +86,12 @@ class JavaResourceService(ResourceService):
         require(all(peer.events == old and peer.failure is None for peer, old in zip(peers, before, strict=True)),
                 'java-socket-foreign-no-concurrent-peer-contacts')
 
+    def after_tls_rejection(self, exchanges):
+        before = exchanges.accepted, list(exchanges)
+        for phase, mode in (('after-tls-rejection', 'independent'), ('trap-after-tls', 'trap'),
+                            ('fresh-after-trap', 'binary')):
+            self.observe([exchanges.listener], phase, mode, java_resource_fixture.EXPECTED.get(mode))
+            require((exchanges.accepted, list(exchanges)) == before, 'java-tls-foreign-peer-contact')
+
     def finish(self):
         return {**super().finish(), 'withoutClockGrants': self.denied}

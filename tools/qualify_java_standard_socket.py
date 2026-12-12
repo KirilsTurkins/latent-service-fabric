@@ -81,7 +81,9 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
             recovery.scope_primary_bindings(settings, service)
         else:
             # The signed neutral manifest uses this capsule's local service name.
-            name = capsule['metadata']['name'].removeprefix('examples/')
+            name = capsule['metadata']['name']
+            if not service.startswith('examples/'):
+                name = name.removeprefix('examples/')
             recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True, activation=activation)
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
