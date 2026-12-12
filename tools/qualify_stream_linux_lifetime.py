@@ -16,6 +16,8 @@ from tools.rust_capsule_project import ROOT, fresh
 
 MATERIALS = ROOT / 'research/standard-outbound/linux-6.12-lineage'
 SUITE = MATERIALS / 'kunit'
+PROTOCOL = ROOT / 'crates/latent-streams/src/kernel/native/stream_protocol.rs'
+FACTORY = ('prepaid.h', 'stream-operation-private.h', 'factory-stream-operations.c')
 
 
 def overlay(source):
@@ -25,6 +27,8 @@ def overlay(source):
             (MATERIALS / 'admission.h', 'include/net/lsf_stream_lineage_admission.h'),
             (SUITE / 'observer.h', 'include/net/lsf_stream_lifetime_kunit.h'),
             (SUITE / 'userspace-test.inc', 'net/core/lsf_stream_lifetime_userspace.inc'),
+            (SUITE / 'provider-test.inc', 'net/core/lsf_stream_provider_test.inc'),
+            *((MATERIALS / name, 'net/core/' + name) for name in FACTORY),
             (SUITE / 'userspace-observation.h', 'net/core/userspace-observation.h'),
             (SUITE / 'lifetime.c', 'net/core/lsf_stream_lifetime_kunit.c')):
         destination = source / relative
@@ -43,8 +47,12 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
 def userspace_initramfs(directory):
     root = fresh(directory)
     executable = root / 'lsf-stream-client'
+    library = root.parent / 'liblsf_provider.a'
+    subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort', '-O',
+                    str(SUITE / 'provider-client.rs'), '-o', str(library)], cwd=ROOT, check=True, timeout=300)
     subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-s',
-                    str(SUITE / 'userspace-client.c'), '-o', str(executable)], check=True, timeout=60)
+                    str(SUITE / 'userspace-client.c'), str(library), '-lpthread', '-ldl', '-lm',
+                    '-o', str(executable)], check=True, timeout=60)
     executable.chmod(0o755)
     return root
 
@@ -84,6 +92,7 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_tcp_fd_outlives_close', 'userspace_tcp_active_close_waits_for_timewait')
         cases += ('userspace_tcp_inode_outlives_file', 'userspace_tcp_refuses_partial_file_budget')
         cases += ('userspace_dns_reply_outlives_file',)
+        cases += ('userspace_provider_retires_after_final_free',)
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
@@ -97,6 +106,10 @@ def package(source, build, log, archive, *, machine='uml'):
                 (source / 'COPYING', 'COPYING'), (source / 'LICENSES', 'LICENSES'),
                 (MATERIALS / 'admission.h', 'overlay/admission.h'),
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
+                *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
+                (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
+                (SUITE / 'provider-client.rs', (SUITE / 'provider-client.rs').relative_to(ROOT).as_posix()),
+                (ROOT / 'rust-toolchain.toml', 'rust-toolchain.toml'),
                 (MATERIALS / 'maintained-source-6.12.113.json', 'overlay/maintained-source-6.12.113.json')):
             tar.add(path, arcname=name)
     return archive

@@ -4,7 +4,9 @@
 #include <grp.h>
 #include <errno.h>
 #include <poll.h>
+#include <stdint.h>
 #include <string.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include "userspace-observation.h"
@@ -92,6 +94,8 @@ static int observe_stale(void)
            poll(&interest, 1, 0) == 1 && interest.revents == POLLERR ? 0 : 13;
 }
 
+extern int lsf_provider_roundtrip(uint64_t expiry);
+
 int main(int argc, char **argv)
 {
     struct sockaddr_in local = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -108,6 +112,12 @@ int main(int argc, char **argv)
         return 1;
     if (argc != 2)
         return 8;
+    if (!strcmp(argv[1], "provider")) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now))
+            return 30;
+        return lsf_provider_roundtrip((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec);
+    }
     if (!strcmp(argv[1], "wait"))
         return observe_retirement(8192, 1);
     if (!strcmp(argv[1], "wait-inode"))

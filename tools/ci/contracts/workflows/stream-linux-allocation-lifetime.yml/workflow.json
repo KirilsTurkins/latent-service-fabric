@@ -16,6 +16,10 @@
           "research/standard-outbound/linux-6.12-lineage/kunit/**",
           "research/standard-outbound/linux-6.12-lineage/lineage.h",
           "research/standard-outbound/linux-6.12-lineage/admission.h",
+          "research/standard-outbound/linux-6.12-lineage/prepaid.h",
+          "research/standard-outbound/linux-6.12-lineage/stream-operation-private.h",
+          "research/standard-outbound/linux-6.12-lineage/factory-stream-operations.c",
+          "crates/latent-streams/src/kernel/native/stream_protocol.rs",
           "research/standard-outbound/linux-6.12-lineage/maintained-source-6.12.113.json",
           "tools/qualify_stream_linux_lifetime.py",
           "tools/host_stream_kernel_maintained.py"

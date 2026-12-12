@@ -183,7 +183,7 @@ struct client_files {
 static int pass_client_files(struct subprocess_info *info, struct cred *new)
 {
     struct client_files *files = info->data;
-    int error = replace_fd(4, files->observer, 0);
+    int error = files->observer ? replace_fd(4, files->observer, 0) : 0;
 
     if (error || !files->socket)
         return error;

@@ -1096,6 +1096,7 @@ static struct socket *udp_loopback_socket(struct kunit *test, struct sockaddr_in
 
 #ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
 #include "lsf_stream_lifetime_userspace.inc"
+#include "lsf_stream_provider_test.inc"
 #endif
 
 static void dns_reply_lifetime(struct kunit *test, bool userspace)
@@ -1278,6 +1279,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(userspace_tcp_inode_outlives_file),
     KUNIT_CASE(userspace_tcp_refuses_partial_file_budget),
     KUNIT_CASE(userspace_dns_reply_outlives_file),
+    KUNIT_CASE(userspace_provider_retires_after_final_free),
 #endif
     {}
 };

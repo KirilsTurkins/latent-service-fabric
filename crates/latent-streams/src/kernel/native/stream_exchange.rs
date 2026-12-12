@@ -5,7 +5,7 @@ use super::{stream_protocol as protocol, NativeOwner};
 use crate::{error, StreamError, StreamErrorCode};
 use latent_capabilities::broker::pools::{ProviderMetadata, StreamKernelCloseJob};
 use std::{
-    io::{self, IoSlice, IoSliceMut, Read, Write},
+    io,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, TryLockError,
@@ -175,7 +175,7 @@ impl Bank {
         payload: Payload<'_>,
     ) -> Result<protocol::Response, Failure> {
         let wire = request.encode().map_err(Failure::Framing)?;
-        let (input, mut output) = match payload {
+        let (input, output) = match payload {
             Payload::None if request.payload_bytes == 0 => (&[][..], None),
             Payload::Read(bytes)
                 if request.operation == protocol::Operation::Read
@@ -197,38 +197,7 @@ impl Bank {
         let Some(file) = connection.resource().descriptor.as_mut() else {
             return Err(Failure::Stopped);
         };
-        let result = (|| {
-            let offered = protocol::REQUEST_BYTES + input.len();
-            let sent = file.write_vectored(&[IoSlice::new(&wire), IoSlice::new(input)])?;
-            if sent != offered {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            let mut response = [0; protocol::RESPONSE_BYTES];
-            let received = match output.as_deref_mut() {
-                Some(bytes) => file
-                    .read_vectored(&mut [IoSliceMut::new(&mut response), IoSliceMut::new(bytes)])?,
-                // read(2) deliberately remains the original constructor-v2
-                // protocol. Even a header-only stream exchange uses readv(2)
-                // so it reaches only the separate stream read_iter entry.
-                None => file.read_vectored(&mut [IoSliceMut::new(&mut response)])?,
-            };
-            if received < protocol::RESPONSE_BYTES {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            let observed = request
-                .response(&response)
-                .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
-            let copied =
-                if output.is_some() && matches!(observed.status, protocol::Status::Complete) {
-                    observed.count as usize
-                } else {
-                    0
-                };
-            if received != protocol::RESPONSE_BYTES + copied {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            Ok(observed)
-        })();
+        let result = request.exchange(file, &wire, input, output);
         match result {
             Ok(response) => Ok(response),
             Err(fault) => {
