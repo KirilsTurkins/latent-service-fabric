@@ -300,7 +300,7 @@ def dispatch(request: dict) -> dict:
             selection(saved['descriptor'], approval)
             with build_control.session(root, arguments["buildId"]) as control:
                 return build.execute(root, Path(saved["source"]), saved["descriptor"], Path(arguments["toolRoot"]),
-                                     trusted=saved["trust"], cli=installation(root)[1] / "bin/latent", control=control,
+                                     trusted=saved["trust"], cli=installation(root)[1] / "bin/latent", control=control, measure=True,
                                      **({'executable_approval': approval} if approval is not None else {}))
         if operation == 'executable-approval-request':
             members(arguments, set())

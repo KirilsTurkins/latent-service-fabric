@@ -72,6 +72,37 @@ with open({str(events)!r}, 'ab', buffering=0) as observed:
     destination.chmod(0o700)
 
 
+def observe_build(report, label, build):
+    from tools.dev_workflow.common import sha
+
+    receipt = decode(build.stdout, 1024 * 1024)['result']
+    observation = receipt['buildObservation']
+    require(observation['cacheHit'] is False, 'watch-fresh-workspace-cache-hit')
+    report.setdefault('buildCosts', {})[label] = {
+        'buildKey': sha(receipt['buildKey']), 'component': sha(receipt['artifacts']['component']),
+        'recipe': sha(receipt['recipe']), 'source': sha(receipt['source']),
+        'fresh': build_costs(observation)}
+
+
+def build_costs(value):
+    selected = {key: value[key] for key in ('snapshotBytes', 'componentBytes', 'elapsedMicros', 'compileMicros')}
+    require(all(type(number) is int and number >= 0 for number in selected.values())
+            and 0 < selected['componentBytes'] <= 64 * 1024 * 1024
+            and selected['compileMicros'] <= selected['elapsedMicros'], 'watch-build-costs')
+    return selected
+
+
+def observe_reuse(report, label, receipt):
+    result = report['buildCosts'][label]
+    observation = receipt['buildObservation']
+    require(observation['cacheHit'] is True and observation['compileMicros'] == 0
+            and receipt['buildKey'] == result['buildKey'] and receipt['source'] == result['source']
+            and receipt['artifacts']['component'] == result['component'] and receipt['recipe'] == result['recipe']
+            and observation['componentBytes'] == result['fresh']['componentBytes']
+            and observation['snapshotBytes'] == result['fresh']['snapshotBytes'], 'watch-warm-build-mismatch')
+    result['reused'] = build_costs(observation)
+
+
 def transfer_for_watch(command, frontend, controller, application):
     from tools.application_dependencies import LOCK, MAX_LOCK
 

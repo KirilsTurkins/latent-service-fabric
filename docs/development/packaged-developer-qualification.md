@@ -50,6 +50,18 @@ starting the compiler. Start a fresh test workspace for that revision.
 Manual builds remain available. Deployment still verifies the original
 build attempt, component, signing inventory and expiration.
 
+The `dev build` result and each watch deployment include a
+`buildObservation`. Its `elapsedMicros` measures helper work from project
+validation through final artifact checks, excluding source transfer and
+deployment. `compileMicros` measures the compiler recipe and is zero on a
+verified cache hit. `componentBytes` is the output component size and
+`snapshotBytes` is the source snapshot size. These measurements stay
+outside the signed inputs and build cache key.
+
+For each initial, updated and removed dependency selection, `buildCosts`
+pairs the first build and the subsequent watch cache hit using the build
+key, source, recipe and component digests.
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran

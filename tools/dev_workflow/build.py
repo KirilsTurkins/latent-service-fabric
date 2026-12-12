@@ -78,8 +78,9 @@ def compile_recipe(root: Path, source: Path, descriptor: dict, record: dict, too
 
 
 def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trusted: str, cli: Path, control=None,
-            executable_approval=None) -> dict:
+            executable_approval=None, measure=False) -> dict:
     from .executable_approval import selection
+    started = time.monotonic_ns()
     project.validate(descriptor)
     selection(descriptor, executable_approval)
     require(trusted == project.trust_identity(descriptor), "workspace-recipe-trust-required")
@@ -106,6 +107,8 @@ def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trus
         packager = paths.digest_file(cli.parent, cli.name, 256 * 1024 * 1024, check=active)[0]
         selected = {'executable_approval': executable_approval} if executable_approval is not None else {}
         attempt, working, receipt = build_cache.allocate(root, source, record, descriptor, trusted, host, packager, **selected)
+        reused = receipt is not None
+        compile_micros = 0
         if control is not None:
             control.attach(attempt)
         observe_usage = build_cache.monitor(attempt)
@@ -122,7 +125,9 @@ def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trus
                     require(digest(raw) == recipe['inventory']['sha256'], 'guest-tool-inventory-digest')
                     paths.write_new(attempt / 'tool-inventory.json', raw)
                 build_cache.transition(attempt, "running")
+                compile_start = time.monotonic_ns()
                 observed = compile_recipe(root, working, descriptor, record, tools, deadline, check, **selected)
+                compile_micros = (time.monotonic_ns() - compile_start) // 1000
                 unchanged(working, descriptor, record)
                 packaged = build_artifacts.package(cli, working, descriptor["artifacts"], deadline, check, cached=False)
                 from .build_provenance import complete
@@ -147,9 +152,14 @@ def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trus
                     "guest-tool-inventory-changed-during-build")
             build_cache.usage(attempt)
             check()
+            if measure:
+                with paths.opened(working, descriptor["artifacts"]["component"]) as component:
+                    size = os.fstat(component).st_size
+                observation = {"cacheHit": reused, "componentBytes": size, "snapshotBytes": record["bytes"],
+                               "compileMicros": compile_micros, "elapsedMicros": (time.monotonic_ns() - started) // 1000}
             build_cache.transition(attempt, "complete")
             state.atomic(root, "last-build.json", {"sourceDirectory": str(working), "receipt": receipt})
-            return receipt
+            return {**receipt, "buildObservation": observation} if measure else receipt
         except BaseException as error:
             # Process.run confirms child reaping before propagating ordinary failure/cancellation.
             uncertain = isinstance(error, DevError) and error.uncertain

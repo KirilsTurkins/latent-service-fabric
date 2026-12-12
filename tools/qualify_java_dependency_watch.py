@@ -94,6 +94,7 @@ def public_projection(report, *, qualifier, helper, source_probe):
         originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
         offlineTransfer=report.get('offlineTransfer'),
         packagedFrontend=report.get('packagedFrontend'),
+        buildCosts=report.get('buildCosts'),
         deploymentCount=len(report['stages']), cleanup=report.get('cleanup', 'not-performed'),
         shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                     'state': row['result']['state'], 'reaped': row['result']['reaped'],
@@ -229,6 +230,7 @@ def main() -> int:
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
+        source_probe.observe_reuse(report, label, deployed['build'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)
@@ -245,7 +247,8 @@ def main() -> int:
                 'explicit-source-node-workspace-mismatch')
         source_probe.stage_runtime(node_root, args.source_node)
         front(label + '-trust', 'trust', '--project', application)
-        front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
               '--admission', 'signed-fixture', '--tool-root', installed)
         offset = len(observed())
