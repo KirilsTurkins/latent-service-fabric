@@ -1,3 +1,6 @@
+    if matches!(name.as_str(), "handoff" | "trap-with-worker") {
+        return application_dependency::worker_handoff(name == "trap-with-worker");
+    }
     if matches!(name.as_str(), "child-mutex" | "child-write" | "child-read") {
         application_dependency::worker_owned_probe(&name);
         return Ok(format!("{name}: child-owned guard released"));
