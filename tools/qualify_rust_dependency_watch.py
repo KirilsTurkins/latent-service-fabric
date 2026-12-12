@@ -508,10 +508,10 @@ def main() -> int:
             write(path, config)
             fixtures.append({'id': name, 'kind': 'real-provider', 'identity': digest(path),
                              'configuration': 'tests/' + path.name})
-        (location / 'library-input.json').write_bytes(b'["SDK"]')
-        (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
-        write(location / 'pools-input.json', ['pools'])
-        write(location / 'pools-expected.json', [{'ok': 'ordinary-default-pools:42'}])
+        # Scenario results compare the exact WIT payload, without a document newline.
+        for case, argument, reply in (('library', 'SDK', expected), ('pools', 'pools', 'ordinary-default-pools:42')):
+            (location / f'{case}-input.json').write_bytes(json.dumps([argument]).encode())
+            (location / f'{case}-expected.json').write_bytes(json.dumps([{'ok': reply}], separators=(',', ':')).encode())
         library = {
             'id': 'dependency-output', 'service': 'examples/my-greeting',
             'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
