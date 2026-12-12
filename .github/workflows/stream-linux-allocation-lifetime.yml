@@ -10,7 +10,13 @@ on:
       - 'research/standard-outbound/linux-6.12-lineage/maintained-source-6.12.113.json'
       - 'tools/qualify_stream_linux_lifetime.py'
       - 'tools/host_stream_kernel_maintained.py'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: Kernel test environment
+        type: choice
+        default: both
+        options: [both, uml, q35]
 permissions:
   contents: read
 concurrency:
@@ -23,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [uml, q35]
+        machine: ${{ fromJSON(inputs.machine == 'uml' && '["uml"]' || inputs.machine == 'q35' && '["q35"]' || '["uml","q35"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

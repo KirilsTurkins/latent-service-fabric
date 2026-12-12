@@ -1209,6 +1209,8 @@ static struct kunit_case lifetime_cases[] = {
 #ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
     KUNIT_CASE(userspace_tcp_fd_outlives_close),
     KUNIT_CASE(userspace_tcp_active_close_waits_for_timewait),
+    KUNIT_CASE(userspace_tcp_inode_outlives_file),
+    KUNIT_CASE(userspace_tcp_refuses_partial_file_budget),
 #endif
     {}
 };

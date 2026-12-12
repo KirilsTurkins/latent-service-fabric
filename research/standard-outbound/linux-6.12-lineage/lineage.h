@@ -15,7 +15,12 @@ typedef uint64_t lsf_u64;
 #define LSF_TCP_BYTES 98304u
 #define LSF_DNS_BYTES 65536u
 
-enum lsf_kind { LSF_SOCKET = 1, LSF_TIMEWAIT, LSF_SKB_HEADER, LSF_SKB_CLONE, LSF_SKB_HEAD };
+enum lsf_kind {
+    LSF_SOCKET = 1, LSF_TIMEWAIT, LSF_SKB_HEADER, LSF_SKB_CLONE, LSF_SKB_HEAD,
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    LSF_SOCKET_INODE, LSF_SOCKET_DENTRY, LSF_SOCKET_FILE,
+#endif
+};
 enum lsf_phase { LSF_UNUSED, LSF_OPEN, LSF_DRAINING };
 enum lsf_allocation_phase { LSF_EMPTY, LSF_RESERVED, LSF_LIVE, LSF_FREE_CAPTURED };
 
@@ -51,6 +56,10 @@ static inline struct lsf_token lsf_empty_token(void)
 
 static inline int lsf_kind_valid(unsigned int kind)
 {
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    if (kind >= LSF_SOCKET_INODE && kind <= LSF_SOCKET_FILE)
+        return 1;
+#endif
     return kind >= LSF_SOCKET && kind <= LSF_SKB_HEAD;
 }
 

@@ -13,13 +13,13 @@
 /* The boot image supplies the already-owned TCP descriptor before exec. */
 enum { issued_socket = 3, observer_fd = 4 };
 
-static int observe_retirement(void)
+static int observe_retirement(unsigned long expected_bytes)
 {
     struct lsf_socket_observation held, retired;
     struct pollfd interest = { .fd = observer_fd, .events = POLLIN };
 
     if (ioctl(observer_fd, LSF_SOCKET_OBSERVE, &held) || held.drained || held.live_allocations != 1 ||
-        held.charged_bytes != 8192 || !held.owner_generation || !held.socket_generation || held.reserved)
+        held.charged_bytes != expected_bytes || !held.owner_generation || !held.socket_generation || held.reserved)
         return 10;
     if (poll(&interest, 1, 4000) != 1 || interest.revents != POLLIN)
         return 11;
@@ -76,7 +76,9 @@ int main(int argc, char **argv)
     if (argc != 2)
         return 8;
     if (!strcmp(argv[1], "wait"))
-        return observe_retirement();
+        return observe_retirement(8192);
+    if (!strcmp(argv[1], "wait-inode"))
+        return observe_retirement(2048);
     if (!strcmp(argv[1], "stale"))
         return observe_stale();
     if (!strcmp(argv[1], "wait-timewait")) {

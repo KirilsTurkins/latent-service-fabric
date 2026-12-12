@@ -10,6 +10,12 @@
 /* Linux 6.12 releases up to half of its 64-entry NAPI header cache at once. */
 #define LSF_KUNIT_SKB_BULK_MAX 32
 struct kmem_cache;
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+unsigned int lsf_kunit_inode_size(void);
+unsigned int lsf_kunit_dentry_size(void);
+unsigned int lsf_kunit_file_size(void);
+void lsf_kunit_vfs_free(struct kmem_cache *slab, void *object, unsigned int kind);
+#endif
 void lsf_kunit_free_skb_bulk(struct kmem_cache *slab, unsigned int count, void **objects);
 unsigned int lsf_kunit_napi_header_count(void);
 struct page;
