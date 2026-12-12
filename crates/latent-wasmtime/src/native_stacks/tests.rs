@@ -7,6 +7,9 @@ use wasmtime::{Engine, Linker, Module, StackCreator, Store};
 #[cfg(feature = "development-rust-http-combined")]
 mod combined;
 
+#[cfg(feature = "development-stack-custody-witness")]
+pub(super) mod residency;
+
 #[cfg(all(
     feature = "development-stack-custody-witness",
     not(feature = "development-go-timer-overlap")
@@ -185,6 +188,8 @@ async fn cancelling_actual_pending_call_keeps_original_lease_until_native_drop()
 }
 
 async fn pending_stack(cancel: bool) {
+    #[cfg(feature = "development-stack-custody-witness")]
+    let sampling = residency::Capture::start();
     let (budget, runtime) = owners(1, 4 * 1024 * 1024);
     let context = StackContext::new(budget.clone(), runtime.clone(), 64 * 1024).unwrap();
     let mut config = wasmtime::Config::new();
@@ -237,6 +242,8 @@ async fn pending_stack(cancel: bool) {
     drop(store);
     assert!(context.physically_retired());
     assert_eq!(runtime.snapshot().owners[6], 0);
+    #[cfg(feature = "development-stack-custody-witness")]
+    sampling.finish(if cancel { "cancel" } else { "resume" }, 1);
     drop(context);
     drop(runtime);
     assert_eq!(budget.host_memory_bytes(), 0);
@@ -458,6 +465,8 @@ fn async_worker_memory_refusal_rolls_back_native_admission_before_mapping() {
 #[tokio::test]
 async fn actual_nested_async_import_needs_an_engine_worker_without_a_c_thread_start() {
     for workers in [false, true] {
+        #[cfg(feature = "development-stack-custody-witness")]
+        let sampling = residency::Capture::start();
         let (budget, runtime) = owners(3, 4 * 1024 * 1024);
         let context = if workers {
             StackContext::with_async_workers(budget.clone(), runtime.clone(), 64 * 1024, 3)
@@ -513,6 +522,12 @@ async fn actual_nested_async_import_needs_an_engine_worker_without_a_c_thread_st
         drop(store);
         context.after_store_dropped().unwrap();
         assert!(context.physically_retired());
+        #[cfg(feature = "development-stack-custody-witness")]
+        if workers {
+            sampling.finish("nested", 2);
+        } else {
+            sampling.finish("refused", 1);
+        }
         assert_eq!(runtime.snapshot().owners[6], 0);
         // This test's host closure retains a runtime handle to observe real
         // admission. End that separate lifetime before checking all metadata.

@@ -30,7 +30,7 @@ for profile in ordinary combined; do
     fi
     # Compilation is already complete; bound the actual blocking observation.
     timeout --kill-after=10s 180s "${command[@]}" -- \
-        native_stacks::tests:: --test-threads=1 --format pretty --color never 2>&1 \
+        native_stacks::tests:: --test-threads=1 --show-output --format pretty --color never 2>&1 \
         | tee "${OUTPUT}/${profile}.log"
     grep -Fx "test ${WITNESS} ... ok" "${OUTPUT}/${profile}.log"
     if [[ "${profile}" == combined ]]; then
