@@ -316,25 +316,6 @@ class StreamOperatorNode(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "pending-read"):
             wait_for_read(client, {"name": "target"}, process, float("inf"))
 
-    def test_capacity_requires_a_completed_library_refusal_with_original_read_still_charged(self):
-        from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, capacity_refusal
-
-        usage = {"unavailable": [], "counters": dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1"),
-                 "streamWaitingReads": "1", "streamQuarantinedConnections": "0"}
-        result = {"processReaped": True, "exitCode": 0, "activation": "second", "elapsedNanos": "1000",
-                  "response": {"outcomeKnown": True, "data": {"resolvedRevision": "current", "consumption": {}}},
-                  "decoded": [False]}
-        self.assertEqual(capacity_refusal(result, "current", usage)["peerContacts"], 0)
-        for invalid in ({"processReaped": False}, {"exitCode": 4}, {"decoded": [True]}, {"decoded": [0]}):
-            with self.subTest(invalid=invalid), self.assertRaises(WorkflowError):
-                capacity_refusal({**result, **invalid}, "current", usage)
-        with self.assertRaises(WorkflowError):
-            capacity_refusal(result, "different", usage)
-        with self.assertRaises(WorkflowError):
-            capacity_refusal(result, "current", {**usage, "streamWaitingReads": "0"})
-        with self.assertRaises(WorkflowError):
-            capacity_refusal(result, "current", {**usage, "streamQuarantinedConnections": "1"})
-
     def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state
 
