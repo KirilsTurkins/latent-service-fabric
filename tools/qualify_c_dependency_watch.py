@@ -258,6 +258,12 @@ def main() -> int:
         original = json.loads((application / 'app/capsule-project.json').read_bytes())
         settings = json.loads(config.read_bytes())
         require(settings == {**original, 'threadingProfile': fixture.PROFILE}, 'c-watch-threading-selection')
+        # A C11 worker may park. Keep the synchronous C entry point while
+        # declaring suspension on the public component export.
+        world = generated / 'wit/world.wit'
+        raw = world.read_bytes()
+        require(raw.count(b'greet: func(') == 1, 'c-watch-greeting-world')
+        world.write_bytes(raw.replace(b'greet: func(', b'greet: async func('))
         # Use the established C worker envelope, including the native stack
         # mappings. All three builds run with this same explicit budget.
         settings['limits'].update(memoryBytes=32 * 1024 * 1024, cpuFuel=1_000_000_000, wallTimeLimitMillis=5000)
