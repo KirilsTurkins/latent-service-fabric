@@ -177,6 +177,7 @@ PARTIAL_INPUTS=(
     'tools/typescript_guest/clock_app.mjs',
     'tools/typescript_guest/node_immediate.mjs',
     'tools/typescript_guest/node_timer_promises.mjs',
+    'tools/typescript_guest/node_timers.mjs',
     'tools/typescript_guest/entropy.mjs',
     'tools/typescript_guest/fetch.mjs',
     'tools/typescript_guest/console.mjs',

@@ -173,6 +173,7 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                      "vendor/lsf/sdk/typescript-guest/runtime/stream.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/text.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/timers-promises.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/timers.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/tls.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/url.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/util.d.ts",

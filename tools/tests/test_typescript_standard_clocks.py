@@ -11,6 +11,57 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ApplicationClockTests(unittest.TestCase):
+    def test_callback_timers_refresh_discards_old_turns_and_preserves_receiver(self):
+        source = (ROOT / 'tools/typescript_guest/node_timers.mjs').as_uri()
+        script = """
+import assert from 'node:assert/strict';
+let id = 0, refuse = false;
+const pending = new Map(), values = [];
+globalThis.__lsfSnapshotActive = true;
+globalThis.setInterval = globalThis.setTimeout = (fn, ms) => {
+  if (refuse) throw new RangeError('timer-capacity');
+  assert.equal(ms, 1);
+  pending.set(++id, fn);
+  return id;
+};
+globalThis.clearTimeout = globalThis.clearInterval = key => assert.ok(pending.delete(key));
+const timers = await import(SOURCE);
+assert.throws(() => timers.setTimeout(() => {}), /snapshot/);
+globalThis.__lsfSnapshotActive = false;
+const handle = timers.setTimeout(function (value) {
+  assert.equal(this, handle);
+  values.push(value);
+  if (values.length === 1) this.refresh();
+}, 0, 42);
+const stale = pending.get(1);
+assert.equal(handle.refresh(), handle);
+stale();
+assert.equal(values.length, 0);
+for (const key of [2,3]) {
+  const fire = pending.get(key);
+  pending.delete(key);
+  fire();
+  fire();
+}
+assert.deepEqual(values, [42,42]);
+assert.equal(pending.size, 0);
+assert.throws(() => handle.unref(), {code:'ERR_LSF_UNSUPPORTED'});
+timers.clearInterval(handle);
+handle.refresh();
+assert.equal(pending.size, 0);
+const recurring = timers.setInterval(function () { timers.clearTimeout(this); });
+pending.get(4)();
+assert.equal(pending.size, 0);
+const retry = timers.setInterval(() => {}, 1);
+refuse = true;
+assert.throws(() => retry.refresh(), /capacity/);
+assert.equal(pending.size, 0);
+refuse = false;
+retry.refresh().close().close();
+assert.equal(pending.size, 0);
+""".replace('SOURCE', json.dumps(source))
+        subprocess.run(['node', '--input-type=module'], input=script, text=True, check=True, timeout=15)
+
     def test_promise_timers_release_on_abort_loop_exit_and_bounded_backlog(self):
         source = (ROOT / 'tools/typescript_guest/node_timer_promises.mjs').as_uri()
         script = """

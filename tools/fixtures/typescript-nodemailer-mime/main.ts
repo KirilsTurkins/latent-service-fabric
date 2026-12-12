@@ -16,6 +16,8 @@ import util, {formatWithOptions, inspect} from 'node:util';
 import {normalizeDomain} from 'nodemailer/lib/shared';
 import {setImmediate as nextTurn, setInterval as repeat, setTimeout as delay} from 'node:timers/promises';
 import {scheduler} from 'timers/promises';
+import timers from 'node:timers';
+import {clearInterval as stopRepeating, setTimeout as schedule} from 'timers';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -344,6 +346,33 @@ function entropyAvailability() {
   catch (error) { return {empty, status: (error as {code: string}).code}; }
 }
 
+async function callbackTimers() {
+  const cancelled = schedule(() => { throw new Error('timer-not-cancelled'); }, 5000);
+  stopRepeating(cancelled);
+  cancelled.refresh();
+  const values: string[] = [];
+  await new Promise<void>(resolve => {
+    const timer = schedule(function (domain: string) {
+      if (this !== timer || !this.hasRef()) throw new Error('timer-receiver');
+      values.push(normalizeDomain(domain, false));
+      if (values.length === 1) this.refresh();
+      else resolve();
+    }, 1, 'bücher.example');
+    if (timer.refresh() !== timer || timer.ref() !== timer) throw new Error('timer-reference');
+  });
+  await new Promise<void>(resolve => {
+    const interval = timers.setInterval(function (suffix: string) {
+      if (this !== interval) throw new Error('interval-receiver');
+      values.push(suffix);
+      if (values.length === 4) {
+        timers.clearTimeout(this);
+        resolve();
+      }
+    }, 1, 'tick');
+  });
+  return {values, aliases: timers.setTimeout === schedule && timers.promises.scheduler === scheduler};
+}
+
 async function promiseTimers() {
   const controller = new AbortController();
   const cancelled = delay(5000, 'late', {signal: controller.signal}).catch(error =>
@@ -379,6 +408,7 @@ function immediateTurns(): Promise<string[]> {
 
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 31) return JSON.stringify(await callbackTimers());
     if (mode === 30) return JSON.stringify(await promiseTimers());
     if (mode === 29) return JSON.stringify(await immediateTurns());
     if (mode === 27) {

@@ -3,13 +3,17 @@ from tools.rust_capsule_project import digest, read_file, read_json, write_json
 
 ENGINE = 'tools/typescript_guest/node_timer_promises.mjs'
 DECLARATION = 'sdk/typescript-guest/runtime/timers-promises.d.ts'
-RECIPE = (ENGINE, DECLARATION, 'tools/typescript_guest/timer_promises_profile.py')
+CALLBACK = 'tools/typescript_guest/node_timers.mjs'
+TYPES = 'sdk/typescript-guest/runtime/timers.d.ts'
+RECIPE = (ENGINE, DECLARATION, CALLBACK, TYPES, 'tools/typescript_guest/timer_promises_profile.py')
 RECEIPT = 'typescript-timer-promises-selection.json'
 
 
 def declarations(directories, paths, root):
     for directory in directories:
         (directory / 'timer-promises.d.ts').write_bytes(read_file(root / DECLARATION))
+        (directory / 'timers.d.ts').write_bytes(read_file(root / TYPES))
+    paths['timers'] = paths['node:timers'] = ['./generated/timers.d.ts']
     paths['timers/promises'] = paths['node:timers/promises'] = ['./generated/timer-promises.d.ts']
 
 
@@ -22,13 +26,19 @@ def receipt(root):
 
 def save(observed, root, work, output):
     selected = 'lsf-owned-timer-promises:node:timers/promises' in observed.get('inputs', {})
-    if not selected and 'standardPromiseTimersDigest' not in observed:
+    callbacks = 'lsf-owned-timer-promises:node:timers' in observed.get('inputs', {})
+    if not selected and not callbacks and not {'standardPromiseTimersDigest', 'standardCallbackTimersDigest'} & observed.keys():
         return
     original = receipt(root)
     if not selected or observed.get('standardPromiseTimersDigest') != original['sources'][ENGINE]:
         raise ValueError('typescript-timer-promises-source')
     if read_file(work / 'vendor/lsf' / DECLARATION) != read_file(root / DECLARATION):
         raise ValueError('typescript-timer-promises-declarations')
+    if callbacks != ('standardCallbackTimersDigest' in observed):
+        raise ValueError('typescript-callback-timers-selection')
+    if callbacks and (observed['standardCallbackTimersDigest'] != original['sources'][CALLBACK]
+                      or read_file(work / 'vendor/lsf' / TYPES) != read_file(root / TYPES)):
+        raise ValueError('typescript-callback-timers-identity')
     write_json(output / RECEIPT, original)
 
 
