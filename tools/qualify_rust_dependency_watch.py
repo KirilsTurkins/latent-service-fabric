@@ -510,14 +510,19 @@ def main() -> int:
                              'configuration': 'tests/' + path.name})
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
-        write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
+        write(location / 'pools-input.json', ['pools'])
+        write(location / 'pools-expected.json', [{'ok': 'ordinary-default-pools:42'}])
+        library = {
             'id': 'dependency-output', 'service': 'examples/my-greeting',
             'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
             'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
             'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
             'execution': {'grants': ['latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0',
                                      'latent:clock/monotonic@0.1.0']},
-            'requires': ['clock'], 'timeoutMillis': 5000, 'required': True, 'fixtures': fixtures}]})
+            'requires': ['clock'], 'timeoutMillis': 5000, 'required': True, 'fixtures': fixtures}
+        pools = {**library, 'id': 'pool-output', 'input': 'tests/pools-input.json',
+                 'expect': {'category': 'success', 'payload': 'tests/pools-expected.json'}}
+        write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [library, pools]})
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -532,8 +537,14 @@ def main() -> int:
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
         if tested.get('passed') is not True:
             report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
+            results = (tested.get('report') or {}).get('results', [])
+            report['testFailure']['cases'] = {row['id']: row.get('status') == 'passed' for row in results
+                                              if row.get('id') in ('dependency-output', 'pool-output')}
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
+        require(tested['report']['selection'] == ['dependency-output', 'pool-output']
+                and len({row['activationId'] for row in tested['report']['results']}) == 2,
+                'rust-watch-distinct-worker-and-pool-activations')
         source_probe.observe_reuse(report, label, deployed['build'])
         source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
@@ -560,6 +571,7 @@ def main() -> int:
         offset = len(observed())
         watch_command = [python, '-I', '-B', rust_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
+            '--select', 'pool-output',
             '--frontend', frontend, '--frontend-sha256', digest(frontend), '--frontend-timeout', '1800']
         with (root / (label + '-watch.stdout')).open('xb') as stdout, (root / (label + '-watch.stderr')).open('xb') as stderr:
             watcher = subprocess.Popen([str(item) for item in watch_command], cwd=root, env=env,

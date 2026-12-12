@@ -54,7 +54,8 @@ class RustDependencyWatchFixture(unittest.TestCase):
             self.assertIn('path:"wit",world:"service"', source)
             self.assertIn('CALLS.fetch_add', source)
             self.assertEqual(source.count('futures_executor::ThreadPool::new()'), 2)
-            self.assertLess(source.index('drop(input)'), source.index('super::greet(clean)'))
+            self.assertLess(source.index('super::greet(name)'), source.index('ThreadPool::new()'))
+            self.assertIn('ordinary-default-pools:{answer}', source)
             self.assertNotIn('unsafe', source)
 
     def test_uncertain_shutdown_is_never_replayed_and_original_failure_is_preserved(self):

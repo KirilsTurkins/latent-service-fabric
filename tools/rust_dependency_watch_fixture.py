@@ -105,22 +105,24 @@ mod component {
   struct Capsule;
   impl exports::examples::greeting::api::Guest for Capsule {
     fn greet(name:String)->Result<String,String>{
+      if name != "pools" {
+        return super::greet(name);
+      }
       let workers = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
       let input = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
-      let (send, receive) = std::sync::mpsc::channel::<String>();
-      let (reply, result) = std::sync::mpsc::channel();
+      let (send, receive) = std::sync::mpsc::channel::<u32>();
+      let (reply, result) = std::sync::mpsc::channel::<u32>();
       workers.spawn_ok(async move {
-        let value = receive.recv().map(|name| name.trim().to_owned()).map_err(|e| e.to_string());
-        reply.send(value).unwrap();
+        let value = receive.recv().unwrap();
+        reply.send(value + 1).unwrap();
       });
       input.spawn_ok(async move {
-        send.send(name).unwrap();
+        send.send(41).unwrap();
       });
-      let clean = result.recv().map_err(|e| e.to_string())??;
+      let answer = result.recv().map_err(|e| e.to_string())?;
       drop(workers);
       drop(input);
-      std::thread::sleep(std::time::Duration::from_millis(1));
-      super::greet(clean)
+      Ok(format!("ordinary-default-pools:{answer}"))
     }
   }
   export!(Capsule);
