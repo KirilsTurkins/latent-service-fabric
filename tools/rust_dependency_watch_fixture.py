@@ -29,7 +29,25 @@ pub fn add(value: u32) -> u32 {
     });
     let result = task.join().unwrap();
     LOCAL.with(|cell| assert_eq!(cell.get(), 17));
-    result
+    deliver(result)
+}
+
+#[cfg(not(target_arch="wasm32"))]
+fn deliver(value: u32) -> u32 { value }
+
+#[cfg(target_arch="wasm32")]
+fn deliver(value: u32) -> u32 {
+    use futures_timer::Delay;
+    let pool = futures_executor::ThreadPool::new().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    pool.spawn_ok(async move {
+        drop(Delay::new(Duration::from_secs(8)));
+        let mut pending = Delay::new(Duration::from_secs(7));
+        pending.reset(Duration::from_millis(4));
+        pending.await;
+        send.send(value).unwrap();
+    });
+    receive.recv().unwrap()
 }
 ''').encode()
 
@@ -45,7 +63,9 @@ def revision(number: int) -> dict:
     return {'primary': {'Cargo.toml': ('[package]\nname="' + PRIMARY + '"\nversion="' + version + '"\nedition="2021"\n'
         '[dependencies]\n' + CHILD + '={path="../child",version="=' + version + '"}\n').encode(),
         'src/lib.rs': PRIMARY_SOURCE, 'src/badge.txt': RESOURCE},
-        'child': {'Cargo.toml': ('[package]\nname="' + CHILD + '"\nversion="' + version + '"\nedition="2021"\n').encode(),
+        'child': {'Cargo.toml': ('[package]\nname="' + CHILD + '"\nversion="' + version + '"\nedition="2021"\n'
+            '[target.\'cfg(target_arch = "wasm32")\'.dependencies]\n'
+            'futures-executor={version="=0.3.31",features=["thread-pool"]}\nfutures-timer="=3.0.4"\n').encode(),
             'src/lib.rs': worker(increment)}}
 
 
