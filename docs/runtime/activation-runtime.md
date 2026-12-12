@@ -111,7 +111,11 @@ success at the same boundary.
 
 Timers are invocation-local single-shot or fixed-rate recurring registrations.
 Zero periods fail. At most one `timer-next` waiter is admitted per timer; that
-wait owns a separate bounded wait registration. A recurring timer coalesces
+wait owns a separate bounded wait registration. A pending host wait keeps
+one replaceable wake handle in the charged timer record. Stopping the timer
+wakes that waiter after releasing the schedule lock. The waiter checks
+cancellation and authority again before returning. A stop cannot produce
+an elapsed tick or refund an outstanding wait. A recurring timer coalesces
 missed periods into one readiness result in constant time and returns the number
 coalesced. It creates no catch-up queue, host callback, sleeping worker or detached
 task. Language ports serialize or otherwise bound callback execution using their

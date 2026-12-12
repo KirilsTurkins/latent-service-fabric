@@ -4,6 +4,7 @@ use super::shared::Shared;
 use super::{error, ActivationRuntime, OwnerKind, RuntimeOwner, RuntimePhase, RuntimeToken};
 use crate::{PlatformError, PlatformErrorCode};
 use std::sync::Mutex;
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 use std::time::Instant;
 
@@ -22,6 +23,7 @@ struct Schedule {
     next: Option<Instant>,
     period_nanos: Option<u64>,
     waiting: bool,
+    close_waker: Option<Waker>,
     closed: bool,
 }
 
@@ -58,6 +60,7 @@ impl RuntimeTimer {
                 next: Some(first),
                 period_nanos,
                 waiting: false,
+                close_waker: None,
                 closed: false,
             }),
             owner,
@@ -104,9 +107,31 @@ impl RuntimeTimer {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         schedule.closed = true;
         schedule.next = None;
+        let notify = schedule.close_waker.take();
+        drop(schedule);
+        if let Some(waker) = notify {
+            waker.wake();
+        }
     }
 }
 impl TimerWait {
+    /// Register the current host task for a stop signal. Closing never publishes a tick.
+    pub fn poll_closed(&self, context: &Context<'_>) -> Poll<()> {
+        let candidate = context.waker().clone();
+        let mut schedule = self
+            .inner
+            .schedule
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if schedule.closed || schedule.next != Some(self.requested) {
+            return Poll::Ready(());
+        }
+        let replaced = schedule.close_waker.replace(candidate);
+        drop(schedule);
+        drop(replaced);
+        Poll::Pending
+    }
+
     #[must_use]
     pub const fn requested(&self) -> Instant {
         self.requested
@@ -230,16 +255,23 @@ impl TimerWait {
         after_commit();
         drop(publication);
         drop(state);
+        let notify = schedule.close_waker.take();
+        drop(schedule);
+        drop(notify);
         Ok(skipped)
     }
 }
 impl Drop for TimerWait {
     fn drop(&mut self) {
-        self.inner
+        let mut schedule = self
+            .inner
             .schedule
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .waiting = false;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        schedule.waiting = false;
+        let notify = schedule.close_waker.take();
+        drop(schedule);
+        drop(notify);
     }
 }
 

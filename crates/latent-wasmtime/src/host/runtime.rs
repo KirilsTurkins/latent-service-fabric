@@ -1180,6 +1180,13 @@ impl WaitingTimer {
                 .wait
                 .wait_until_owned(next, self.call.budget_accounting())?;
             std::future::poll_fn(|context| {
+                if self
+                    .timer_wait
+                    .as_ref()
+                    .is_some_and(|timer| timer.poll_closed(context).is_ready())
+                {
+                    return std::task::Poll::Ready(());
+                }
                 positive_timer_observer::poll_pending(
                     std::pin::Pin::new(&mut wait),
                     context,
