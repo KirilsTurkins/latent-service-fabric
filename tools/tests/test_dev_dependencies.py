@@ -92,6 +92,37 @@ class DependencyWorkflow(unittest.TestCase):
             transfer(self.source, destination=destination)
         self.assertFalse(destination.exists())
 
+    def test_watch_uses_the_matching_installed_frontend_and_its_private_libraries(self):
+        from tools.dev_node_application_probe import packaged_frontend
+
+        frontend = self.root / "frontend"
+        binary = frontend / "dist/latent-dev/latent-dev"
+        library = binary.parent / "_internal/libpython.so"
+        library.parent.mkdir(parents=True)
+        binary.write_bytes(b"packaged")
+        binary.chmod(0o700)
+        library.write_bytes(b"library")
+        helper = common.digest(b"helper")
+        node = {"sourceCommit": "a" * 40, "sourceDirty": False, "helperSha256": helper}
+        (self.root / "source-node.json").write_bytes(common.encode(node))
+        files = {path.relative_to(frontend).as_posix(): {
+            "sha256": common.digest(path.read_bytes()), "size": path.stat().st_size} for path in (binary, library)}
+        manifest = {**node, "schemaVersion": "latent.dev.frontend-build.v1", "target": "linux-x86_64",
+                    "hostAbi": common.HOST_ABI, "frontendSha256": common.digest(binary.read_bytes()), "files": files}
+        (frontend / "build.json").write_bytes(common.encode(manifest))
+        selected, receipt = packaged_frontend(self.root, helper)
+        self.assertEqual(selected, binary)
+        self.assertEqual(receipt["files"], 2)
+        self.assertEqual(receipt["bytes"], 15)
+        with self.assertRaisesRegex(common.DevError, "watch-frontend-source-mismatch"):
+            packaged_frontend(self.root, common.digest(b"other"))
+        library.write_bytes(b"changed")
+        with self.assertRaisesRegex(common.DevError, "watch-frontend-file-mismatch"):
+            packaged_frontend(self.root, helper)
+        library.rename(library.with_name("unlisted"))
+        with self.assertRaisesRegex(common.DevError, "watch-frontend-unlisted-file"):
+            packaged_frontend(self.root, helper)
+
     def test_watch_build_uses_only_the_relocated_reviewed_project(self):
         from tools.dev_node_application_probe import transfer_for_watch
         from tools.dev_workflow import cli

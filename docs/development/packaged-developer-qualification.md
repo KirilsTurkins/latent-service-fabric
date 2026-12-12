@@ -31,9 +31,17 @@ The six language watch workflows use the same command after removing the
 original outside libraries. They keep the authored project aside and use
 the transferred files for the first signed build, dependency update and
 removal. Each public report records the lock, snapshot, recipe, captured
-object identity and byte count under `offlineTransfer`. These workflows
-run the source-built helper and compiler bundles. The separate packaged
-frontend check covers the executable on Linux.
+object identity and byte count under `offlineTransfer`. The Linux jobs run
+the packaged `latent-dev` executable for transfer, trust, builds, watch,
+testing and shutdown. An observer copies the watch event stream to a
+private file so the test can wait for deployment before editing sources.
+It forwards arguments and the executable's output and exit status unchanged.
+
+The `packagedFrontend` receipt identifies the build manifest, executable,
+source commit and installed file count and size. Each job checks the
+frontend inventory and requires the same clean source revision and helper
+digest as its test node. These are source-built candidates. Publisher
+authentication and clean-host installation are evaluated separately.
 
 ## Adding an outside library to the packaged greeting
 

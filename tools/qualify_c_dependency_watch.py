@@ -40,25 +40,6 @@ def shutdown_once(attempts: set[str], workspace: str, dispatch):
     return dispatch()
 
 
-def write_frontend(frontend: Path, python: Path, helper: Path, helper_sha256: str, events: Path):
-    frontend.write_text('#!' + str(python) + ' -IB' + '''
-import hashlib,io,pathlib,sys
-p=pathlib.Path(''' + repr(str(helper)) + ''')
-assert 'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()==''' + repr(helper_sha256) + '''
-class Tee(io.RawIOBase):
-    def writable(self): return True
-    def write(self,raw):
-        with open(''' + repr(str(events)) + ''','ab',buffering=0) as out: out.write(raw)
-        sys.__stdout__.buffer.write(raw); sys.__stdout__.buffer.flush()
-        return len(raw)
-sys.stdout=io.TextIOWrapper(Tee(),encoding='utf-8',write_through=True)
-sys.path.insert(0,str(p))
-from tools.dev_workflow.cli import main
-raise SystemExit(main())
-''', encoding='utf-8')
-    frontend.chmod(0o700)
-
-
 def public_watch_events(values):
     allowed = {
         'event': {'edit-failed', 'deployed', 'post-deploy-tests',
@@ -167,7 +148,7 @@ def main() -> int:
 
     def front(label, operation, *arguments):
         def dispatch():
-            return command(label, [frontend, '--state-root', controller, 'dev', operation,
+            return command(label, [packaged, '--state-root', controller, 'dev', operation,
                                    '--workspace', workspace_name, *arguments])
         if operation == 'down':
             report['cleanup'] = 'unconfirmed'
@@ -255,10 +236,6 @@ def main() -> int:
         report['cleanup'] = 'confirmed-normal-down'
 
     try:
-        # No controller or recipe is imported from a checkout. The explicit
-        # wrapper verifies the helper and delegates to its unchanged CLI.
-        write_frontend(frontend, python, args.helper, args.helper_sha256, events)
-        report['frontend'] = digest(frontend)
         template_entry = decode((installed / 'templates.json').read_bytes())['templates']['greeting']
         template_root = installed / template_entry['path']
         project.scaffold(template_root, application, decode((template_root / 'template.json').read_bytes()),
@@ -277,7 +254,10 @@ def main() -> int:
         fixture.remove_original(inputs, 'child-v1')
         fixture.remove_original(inputs, 'primary')
         report['originalInputsRemovedBeforeCompile'] = True
-        report['offlineTransfer'] = source_probe.transfer_for_watch(command, frontend, controller, application)
+        packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
+        source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
+        report['observer'] = digest(frontend)
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, packaged, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),
@@ -359,6 +339,7 @@ def main() -> int:
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
             offlineTransfer=report.get('offlineTransfer'),
+            packagedFrontend=report.get('packagedFrontend'),
             normalDownAttempts=len(shutdown_attempts), cleanup=report.get('cleanup', 'not-performed'),
             deploymentCount=len(report['stages']),
             shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],

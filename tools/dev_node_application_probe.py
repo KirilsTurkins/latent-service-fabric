@@ -20,6 +20,58 @@ if os.name == "posix":
     from tools.native_runtime.layout import Layout
 
 
+def packaged_frontend(supplied: Path, helper_digest: str) -> tuple[Path, dict]:
+    node = decode(paths.read(supplied, 'source-node.json'))
+    root = supplied / 'frontend'
+    raw = paths.read(root, 'build.json', 2 * 1024 * 1024)
+    build = decode(raw, 2 * 1024 * 1024)
+    require(build.get('schemaVersion') == 'latent.dev.frontend-build.v1'
+            and build.get('target') == 'linux-x86_64' and build.get('hostAbi') == HOST_ABI
+            and build.get('sourceDirty') is False and node.get('sourceDirty') is False
+            and build.get('sourceCommit') == node['sourceCommit']
+            and build.get('helperSha256') == helper_digest == node['helperSha256'],
+            'watch-frontend-source-mismatch')
+    expected = {name: entry for name, entry in build['files'].items() if name.startswith('dist/')}
+    executable = 'dist/latent-dev/latent-dev'
+    require(1 < len(expected) <= 4096 and executable in expected
+            and expected[executable]['sha256'] == build['frontendSha256'], 'watch-frontend-inventory')
+    observed = {}
+    total = 0
+    for parent, directories, files in os.walk(root / 'dist', followlinks=False):
+        require(not Path(parent).is_symlink() and all(not (Path(parent) / name).is_symlink()
+                for name in directories), 'watch-frontend-directory')
+        for name in files:
+            relative = (Path(parent) / name).relative_to(root).as_posix()
+            require(relative in expected, 'watch-frontend-unlisted-file')
+            checksum, size = paths.digest_file(root, relative, 256 * 1024 * 1024 - total)
+            observed[relative] = {'sha256': checksum, 'size': size}
+            total += size
+    require(observed == expected and os.access(root / executable, os.X_OK), 'watch-frontend-file-mismatch')
+    return root / executable, {'build': digest(raw), 'executable': build['frontendSha256'],
+            'sourceCommit': build['sourceCommit'], 'files': len(observed), 'bytes': total}
+
+
+def watch_observer(destination, python, command, executable_digest, events):
+    destination.write_text(f"""#!{python} -IB
+import hashlib
+import subprocess
+import sys
+
+command = {list(map(str, command))!r}
+with open(command[0], 'rb') as binary:
+    if 'sha256:' + hashlib.file_digest(binary, 'sha256').hexdigest() != {executable_digest!r}:
+        raise SystemExit('watch-frontend-changed')
+with open({str(events)!r}, 'ab', buffering=0) as observed:
+    with subprocess.Popen(command + sys.argv[1:], stdout=subprocess.PIPE) as child:
+        while raw := child.stdout.read1(65536):
+            observed.write(raw)
+            sys.stdout.buffer.write(raw)
+            sys.stdout.buffer.flush()
+        raise SystemExit(child.wait())
+""", encoding='utf-8')
+    destination.chmod(0o700)
+
+
 def transfer_for_watch(command, frontend, controller, application):
     from tools.application_dependencies import LOCK, MAX_LOCK
 

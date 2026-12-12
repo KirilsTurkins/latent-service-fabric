@@ -199,6 +199,7 @@ class FrontendRuntime(unittest.TestCase):
             root = Path(temporary)
             helper = root / 'helper.pyz'
             with zipfile.ZipFile(helper, 'w') as archive:
+                archive.writestr('__main__.py', 'from tools.dev_workflow.cli import main\nraise SystemExit(main())\n')
                 archive.writestr('tools/__init__.py', '')
                 archive.writestr('tools/dev_workflow/__init__.py', '')
                 archive.writestr('tools/dev_workflow/cli.py',
@@ -209,10 +210,10 @@ class FrontendRuntime(unittest.TestCase):
                     '"noBytecode":sys.dont_write_bytecode,"cachePrefix":sys.pycache_prefix}))\n'
                     ' return 0\n')
             frontend, events = root / 'frontend.py', root / 'events.jsonl'
+            from tools.dev_node_application_probe import watch_observer
             python = Path(sys.executable)
-            args = SimpleNamespace(helper=helper,
-                helper_sha256='sha256:' + hashlib.sha256(helper.read_bytes()).hexdigest())
-            qualifier.write_frontend(frontend, python, args, events)
+            watch_observer(frontend, python, [python, '-IB', helper],
+                           'sha256:' + hashlib.sha256(python.read_bytes()).hexdigest(), events)
             header = frontend.read_text().splitlines()[0]
             self.assertTrue(header.startswith('#!' + str(python)))
             argument = header[len('#!' + str(python)):].strip()

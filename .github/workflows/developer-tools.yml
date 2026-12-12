@@ -332,6 +332,16 @@ jobs:
           key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
       - name: Compile actual projects with isolated tools and separate operator packaging
         run: python tools/run_dev_guest_tools_tests.py --language "$LSF_DEV_LANGUAGE" --payload target/dev-tools/payload --packager target/dev-tools/latent-test --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-projects"
+      - name: Package the Linux controller for installed dependency workflows
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/watch-packager"
+          "$RUNNER_TEMP/watch-packager/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
+          "$RUNNER_TEMP/watch-packager/bin/python" tools/build_dev_frontend.py --output target/watch-frontend
+          mkdir target/dev-tools/source-node/frontend
+          cp -R target/watch-frontend/{dist,build.json} target/dev-tools/source-node/frontend/
       - name: Prepare the captured watch compiler namespace
         timeout-minutes: 5
         shell: bash
