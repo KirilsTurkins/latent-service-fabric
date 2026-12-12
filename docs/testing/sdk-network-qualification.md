@@ -1,5 +1,13 @@
 # Signed socket programmes across six SDKs
 
+The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
+commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
+Five hosted jobs ran nine installed client variants. All nine recorded dependency
+resolution, authoring time, component size and node residency. Six also recorded
+release preparation. The report lists each encrypted exchange and certificate
+refusal under the client that exercised it. The runs used controlled peers and
+the qualification provider. Production host accounting is tracked in [#738](https://github.com/KirilsTurkins/latent-service-fabric/issues/738).
+
 Run the report against one source commit using existing GitHub Actions run IDs. It reads the original job checkout, the digest of the artifact uploaded during that job attempt, the component build and the signed peer observations. It uses the GitHub CLI with read access to this repository. No compiler or node build runs during collection.
 
 | Guest | Installed client | Workflow | Observations selected from the original signed programme |
