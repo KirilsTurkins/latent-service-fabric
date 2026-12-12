@@ -92,6 +92,29 @@ class DependencyWorkflow(unittest.TestCase):
             transfer(self.source, destination=destination)
         self.assertFalse(destination.exists())
 
+    def test_watch_build_uses_only_the_relocated_reviewed_project(self):
+        from tools.dev_node_application_probe import transfer_for_watch
+        from tools.dev_workflow import cli
+
+        self.library.rename(self.root / "unavailable")
+        (self.source / "unselected").write_bytes(b"not a build input")
+        controller = self.root / "absent-state"
+        def command(label, argv):
+            args = cli.parser().parse_args([str(arg) for arg in argv[1:]])
+            result = cli.dispatch(args)
+            return subprocess.CompletedProcess(argv, 0, stdout=common.encode({"result": result}))
+        before = project.trust_identity(self.selected())
+        receipt = transfer_for_watch(command, "latent-dev", controller, self.source)
+        self.assertEqual(receipt["recipe"], before)
+        self.assertEqual(project.trust_identity(self.selected()), before)
+        self.assertEqual(receipt["artifacts"], 1)
+        self.assertGreater(receipt["bytes"], 0)
+        self.assertFalse((self.source / "unselected").exists())
+        self.assertTrue((self.root / "retained-application/unselected").is_file())
+        self.assertFalse(controller.exists())
+        with self.assertRaisesRegex(common.DevError, "watch-transfer-needs-new-paths"):
+            transfer_for_watch(command, "latent-dev", controller, self.source)
+
     def test_controller_transfer_uses_each_language_binding(self):
         from tools.dev_workflow.dependency_transfer import transfer
         for language, owner in project.LANGUAGES.items():

@@ -92,6 +92,7 @@ def public_projection(report, *, qualifier, helper, source_probe):
     public.update(qualifier=qualifier, helper=helper, sourceProbe=source_probe,
         outsideJars=report.get('outsideJars', {}),
         originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
+        offlineTransfer=report.get('offlineTransfer'),
         deploymentCount=len(report['stages']), cleanup=report.get('cleanup', 'not-performed'),
         shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                     'state': row['result']['state'], 'reaped': row['result']['reaped'],
@@ -357,6 +358,7 @@ public final class Capsule implements Bindings.Exports {
         shutil.rmtree(library / 'source')
         shutil.rmtree(library / 'classes')
         report['originalInputsRemovedBeforeCompile'] = True
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, frontend, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),
