@@ -1,12 +1,15 @@
-# Socket allocation lifetimes on UML and Q35
+# Socket allocation lifetimes on QEMU and UML
 
-Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x86-64 Linux. UML exercises TCP, SKBs, slab allocation, RCU and the normal TIME_WAIT timer. A second build runs those cases under QEMU's Q35 machine and adds three virtio-net PCI interfaces connected to a private Ethernet hub. It registers individual allocations in the LSF lineage table and reads their charges between reference drops.
+Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x86-64 Linux. The x86 build uses a fixed QEMU CPU for the userspace cases. UML runs the same suite on hosts that support tracing the guest processes and restoring their registers. A separate Q35 build uses three virtio-net PCI interfaces on a private Ethernet hub. The tests register individual allocations in the LSF lineage table and read their charges between reference drops.
 
 | Kernel case | What keeps the owner charged |
 | --- | --- |
-| `userspace_tcp_fd_outlives_close` (UML) | An unprivileged process uses a prepaid socket for a loopback TCP exchange. It duplicates the descriptor, closes the original, sends a request and receives the reply and EOF. A kernel reference retains the socket charge across the final descriptor close. |
-| `userspace_tcp_fd_outlives_close` observer (UML) | A second unprivileged process reads the original owner and socket generations through an inherited read-only descriptor. Its `poll` wakes on final release. After the next owner starts, the old descriptor returns `ESTALE` and `POLLERR`. [Userspace results](../../../../docs/testing/evidence/linux-userspace-socket-observation-2026-12-08.json) |
-| `userspace_tcp_active_close_waits_for_timewait` (UML) | A client shuts down its write side, reads the reply, and closes all descriptors. Its observer still sees the 2,048-byte TIME_WAIT successor until the original kernel timer releases the allocation. [Userspace results](../../../../docs/testing/evidence/linux-tcp-timewait-admission-2026-12-08.json) |
+| `userspace_tcp_fd_outlives_close` (x86 and UML) | An unprivileged process uses a prepaid socket for a loopback TCP exchange. It duplicates the descriptor, closes the original, sends a request and receives the reply and EOF. A kernel reference retains the socket charge across the final descriptor close. |
+| `userspace_tcp_fd_outlives_close` observer (x86 and UML) | A second unprivileged process reads the original owner and socket generations through an inherited read-only descriptor. Its `poll` wakes on final release. After the next owner starts, the old descriptor returns `ESTALE` and `POLLERR`. [Userspace results](../../../../docs/testing/evidence/linux-userspace-socket-observation-2026-12-08.json) |
+| `userspace_tcp_active_close_waits_for_timewait` (x86 and UML) | A client shuts down its write side, reads the reply, and closes all descriptors. Its observer still sees the 2,048-byte TIME_WAIT successor until the original kernel timer releases the allocation. [Userspace results](../../../../docs/testing/evidence/linux-tcp-timewait-admission-2026-12-08.json) |
+| `userspace_tcp_inode_outlives_file` | The socket file and dentry retire while an independent inode reference still holds the charge. The final inode free wakes the observer. |
+| `userspace_tcp_refuses_partial_file_budget` | A reservation that could cover all but the file is refused before entering any of the four allocators. |
+| `userspace_dns_reply_outlives_file` | An unprivileged client receives a 1,232-byte EDNS reply. Its packet header and data remain charged after the UDP socket and file objects retire. The observer sees zero after both final frees. |
 | `tcp_timewait_capacity_precedes_allocation` | A tracked socket with exhausted credit cannot enter the TIME_WAIT slab allocator. Its original charge retires normally. |
 | `socket_and_packet_final_frees` | References to the socket, packet and data head survive socket close. Dropping the last references discharges their individual generations. |
 | `last_clone_releases_shared_head_and_pair` | An SKB clone holds the shared data head and fast-clone slab pair until the last clone releases them. |
@@ -22,6 +25,24 @@ Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x
 
 The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free hook captures the generation before the allocator releases storage. The completion hook uses that copied token. Unregistered sockets and buffers never enter the table. The test owns its loopback network and uses conservative per-kind charge sizes.
 
+## Run the prebuilt x86 kernel
+
+Extract the `stream-lifetime-x86` artifact on Linux and install `qemu-system-x86`.
+The guest runs the five userspace cases with UID and GID 65534 over loopback.
+No hypervisor, external network interface or host kernel changes are needed.
+
+```sh
+tar -xzf linux-6.12.113-stream-lifetime-x86.tar.gz
+qemu-system-x86_64 -machine pc,accel=tcg -cpu qemu64 -nic none -m 1024 \
+  -kernel bzImage -no-reboot -nographic \
+  -append 'console=ttyS0 kunit.enable=1 kunit.filter_glob=lsf-stream-lifetime kunit_shutdown=reboot'
+```
+
+The [16-case run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48964508621)
+passed with zero skips. Inspect `boot.log` in the archive for the KTAP results.
+The [artifact](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48964508621/artifacts/16612189821)
+also includes the kernel config, source overlay and the unmodified Linux archive.
+
 ## Run the prebuilt UML kernel
 
 Download the `stream-lifetime-uml` artifact from the **Linux socket allocation lifetimes** workflow or use the archive from a local build. Extract it on x86-64 Linux. UML needs permission to trace its own child process and a writable filesystem that allows executable mappings. The two TCP timer cases each take about a minute.
@@ -33,7 +54,7 @@ TMPDIR="$PWD/uml-tmp" ./linux kunit.filter_glob=lsf-stream-lifetime \
   kunit.enable=1 mem=1G console=tty kunit_shutdown=halt
 ```
 
-All thirteen cases and their enclosing suite report `ok` in the kernel's KTAP output. The kernel embeds the userspace client. It runs under UID and GID 65534 during the exchange. This run observed two prepaid transmit allocations and an 8,192-byte socket charge after all file references closed. The final kernel reference released the charge. The archive includes the kernel configuration, boot log, license and source overlay. [Userspace results](../../../../docs/testing/evidence/linux-userspace-socket-lifetime-2026-12-08.json)
+In the original UML run, all thirteen cases and their enclosing suite reported `ok` in the kernel's KTAP output. The kernel embeds the userspace client. It runs under UID and GID 65534 during the exchange. This run observed two prepaid transmit allocations and an 8,192-byte socket charge after all file references closed. The final kernel reference released the charge. The archive includes the kernel configuration, boot log, license and source overlay. [Userspace results](../../../../docs/testing/evidence/linux-userspace-socket-lifetime-2026-12-08.json)
 
 ## Run the prebuilt Q35 kernel
 
@@ -64,7 +85,7 @@ python3 tools/qualify_stream_linux_lifetime.py \
   --linux-archive linux-6.12.113.tar.xz --output "$PWD/uml-lifetime" --jobs 4
 ```
 
-Use `--machine q35` and a fresh output directory to build the Q35 image.
+Use `--machine x86` or `--machine q35` and a fresh output directory to build either QEMU image.
 
 The builder checks the archive length and SHA-256 against the existing release manifest before extraction. It writes the bootable archive and keeps the full build and source under the output directory. Hosted runs also retain the exact upstream archive alongside the bootable artifact.
 

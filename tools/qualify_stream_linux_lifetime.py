@@ -1,4 +1,4 @@
-"""Boot the pinned Linux kernel under UML or a Q35 virtual machine and run the socket lifetime suite."""
+"""Boot the pinned Linux kernel under QEMU or UML and run the socket lifetime suite."""
 import argparse
 import hashlib
 import os

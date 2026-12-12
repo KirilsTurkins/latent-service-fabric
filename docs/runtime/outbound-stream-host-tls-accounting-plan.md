@@ -128,6 +128,13 @@ contribute to both groups. Allocations without either marker remain in the
 whole-process totals, which include the peer and the test harness. These
 observations cannot establish a worst-case bound or authorize installation.
 
+The [Linux provider run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48962921376)
+on 12 December 2026 exercised maximum chains, a normal transfer, hostname
+refusal and abort with a pending read and held write. Transport allocations
+peaked at 100,804 bytes and trust configuration at 16,768 bytes across the four
+samples. Each group returned to zero in every sample. The largest whole-process
+peak was 409,548 bytes. These peaks were sampled independently.
+
 ## Functional and coupled proof
 
 First compile the actual bounded provider and retain exact Cargo/source identity.
