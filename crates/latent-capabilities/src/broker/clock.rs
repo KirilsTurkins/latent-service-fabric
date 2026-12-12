@@ -66,7 +66,7 @@ impl HostClock {
     }
 }
 
-/// Synchronous WIT operations on the activation's local runtime.
+/// WIT operations on the activation's local runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostTaskTransition {
     Register,
@@ -76,7 +76,10 @@ pub enum HostTaskTransition {
     Close,
     Observe,
     TimerStart,
+    TimerNext,
     TimerStop,
+    WaitFor,
+    WaitUntil,
 }
 
 impl HostTaskTransition {
@@ -90,7 +93,10 @@ impl HostTaskTransition {
             Self::Close => "close",
             Self::Observe => "observe",
             Self::TimerStart => "timer-start",
+            Self::TimerNext => "timer-next",
             Self::TimerStop => "timer-stop",
+            Self::WaitFor => "wait-for",
+            Self::WaitUntil => "wait-until",
         }
     }
 }

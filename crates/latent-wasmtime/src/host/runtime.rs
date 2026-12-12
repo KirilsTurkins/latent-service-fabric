@@ -2,7 +2,9 @@
 //! each maintained language runtime. Store access is bounded and never spans
 //! the executor-neutral timer await; no thread sleeps for a guest timer.
 use super::HostState;
-use latent_capabilities::broker::{AuditProviderOutcome, CapabilityCallCost, ProviderCall};
+use latent_capabilities::broker::{
+    AuditProviderOutcome, CapabilityCallCost, HostTaskTransition, ProviderCall,
+};
 use latent_component_bindings::host::activation::latent::runtime::activation as wit;
 use latent_core::{
     activation_runtime::{
@@ -447,22 +449,44 @@ fn check_runtime_stop(state: &HostState) -> Result<(), PlatformError> {
     Ok(())
 }
 
-async fn admit_transition(
-    store: &mut wasmtime::StoreContextMut<'_, HostState>,
-    transition: latent_capabilities::broker::HostTaskTransition,
-) -> Result<ProviderCall, PlatformError> {
-    let state = store.data();
-    check_runtime_stop(state)?;
-    let Some((session, wait)) = state
-        .capabilities
-        .session
-        .as_ref()
-        .zip(state.currentness_read_wait.as_ref())
-    else {
-        return authorize(state, transition.operation());
-    };
-    let pending = session.prepare_host_task_transition(transition, Arc::clone(wait));
-    pending.await
+fn admit_transition(
+    state: &HostState,
+    transition: HostTaskTransition,
+) -> impl std::future::Future<Output = Result<ProviderCall, PlatformError>> + Send + 'static {
+    use std::ops::ControlFlow::{Break, Continue};
+    let pending = check_runtime_stop(state).map(|()| {
+        match state
+            .capabilities
+            .session
+            .as_ref()
+            .zip(state.currentness_read_wait.as_ref())
+        {
+            Some((session, wait)) => {
+                Continue(session.prepare_host_task_transition(transition, Arc::clone(wait)))
+            }
+            None => Break(authorize(state, transition.operation())),
+        }
+    });
+    async move {
+        match pending? {
+            Continue(admission) => admission.await,
+            Break(result) => result,
+        }
+    }
+}
+
+async fn admit_wait(
+    access: &Accessor<HostState>,
+    operation: HostTaskTransition,
+) -> wasmtime::Result<Result<ProviderCall, PlatformError>> {
+    let pending = access.with(|mut access| {
+        let mut store = access.as_context_mut();
+        super::service::checkpoint(&mut store)?;
+        let pending = admit_transition(store.data(), operation);
+        super::service::synchronize(&mut store)?;
+        Ok::<_, wasmtime::Error>(pending)
+    })?;
+    Ok(pending.await)
 }
 
 fn finish_synchronous<T>(
@@ -569,7 +593,6 @@ fn observe_borrow_registration_refusal(
     reason = "register the eleven authoritative operations together, with explicit sync and async ABI shapes"
 )]
 pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
-    use latent_capabilities::broker::HostTaskTransition;
     macro_rules! sync {
         ($name:ident, $args:pat, $ty:ty, $execute:expr $(, $register_kind:expr)?) => {
             linker.instance(CAPABILITY)?.func_wrap_async(
@@ -584,7 +607,7 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                         }
                         let transition = HostTaskTransition::$name;
                         let started = Instant::now();
-                        let admission = admit_transition(&mut store, transition).await;
+                        let admission = admit_transition(store.data(), transition).await;
                         let result = finish_synchronous(store.data_mut(), transition.operation(), started, admission, $execute);
                         super::service::synchronize(&mut store)?;
                         Ok((result,))
@@ -678,7 +701,7 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                     .checked_add(Duration::from_nanos(delay));
                 let started = Instant::now();
                 let transition = HostTaskTransition::TimerStart;
-                let admission = admit_transition(&mut store, transition).await;
+                let admission = admit_transition(store.data(), transition).await;
                 let result = finish_synchronous(
                     store.data_mut(),
                     transition.operation(),
@@ -728,10 +751,10 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
     linker
         .instance(CAPABILITY)?
         .func_wrap_concurrent_inline("timer-next", TimerNext)?;
-    for operation in ["wait-for", "wait-until"] {
+    for operation in [HostTaskTransition::WaitFor, HostTaskTransition::WaitUntil] {
         linker
             .instance(CAPABILITY)?
-            .func_wrap_concurrent_inline(operation, RuntimeWait { operation })?;
+            .func_wrap_concurrent_inline(operation.operation(), RuntimeWait { operation })?;
     }
     Ok(())
 }
@@ -746,13 +769,14 @@ impl InlineConcurrentHost<HostState, (wit::Token,), (Completion<Result<u64, wit:
         (timer,): (wit::Token,),
     ) -> wasmtime::Result<(Completion<Result<u64, wit::Error>>,)> {
         let started = Instant::now();
+        let admission = admit_wait(access, HostTaskTransition::TimerNext).await?;
         let PreparedWait {
             result: prepared,
             failed_call,
         } = access.with(|mut access| {
             let mut store = access.as_context_mut();
             super::service::checkpoint(&mut store)?;
-            let prepared = prepare_timer_next(store.data_mut(), token(timer));
+            let prepared = prepare_timer_next(store.data_mut(), token(timer), admission);
             super::service::synchronize(&mut store)?;
             Ok::<_, wasmtime::Error>(prepared)
         })?;
@@ -781,7 +805,7 @@ impl InlineConcurrentHost<HostState, (wit::Token,), (Completion<Result<u64, wit:
 }
 
 struct RuntimeWait {
-    operation: &'static str,
+    operation: HostTaskTransition,
 }
 impl
     InlineConcurrentHost<
@@ -796,6 +820,8 @@ impl
         (value, continuation): (u64, Option<wit::Token>),
     ) -> wasmtime::Result<(Completion<Result<(), wit::Error>>,)> {
         let started = Instant::now();
+        let sample = access.with(|mut access| access.as_context_mut().data().clock.sample());
+        let admission = admit_wait(access, self.operation).await?;
         let PreparedWait {
             result: prepared,
             failed_call,
@@ -804,9 +830,11 @@ impl
             super::service::checkpoint(&mut store)?;
             let prepared = prepare_wait(
                 store.data_mut(),
-                self.operation,
+                self.operation.operation(),
                 value,
                 continuation.map(token),
+                sample,
+                admission,
             );
             super::service::synchronize(&mut store)?;
             Ok::<_, wasmtime::Error>(prepared)
@@ -883,8 +911,10 @@ fn prepare_wait(
     operation: &str,
     value: u64,
     continuation: Option<RuntimeToken>,
+    sample: latent_core::ClockSample,
+    admission: Result<ProviderCall, PlatformError>,
 ) -> PreparedWait {
-    let mut call = match authorize(state, operation) {
+    let mut call = match admission {
         Ok(call) => Some(call),
         Err(error) => {
             return PreparedWait {
@@ -907,7 +937,6 @@ fn prepare_wait(
             )
         })?;
         let clock = Arc::clone(&state.clock);
-        let sample = clock.sample();
         let elapsed = if operation == "wait-for" {
             Duration::from_nanos(value)
         } else {
@@ -948,8 +977,12 @@ fn prepare_wait(
         failed_call: call,
     }
 }
-fn prepare_timer_next(state: &mut HostState, token: RuntimeToken) -> PreparedWait {
-    let mut call = match authorize(state, "timer-next") {
+fn prepare_timer_next(
+    state: &mut HostState,
+    token: RuntimeToken,
+    admission: Result<ProviderCall, PlatformError>,
+) -> PreparedWait {
+    let mut call = match admission {
         Ok(call) => Some(call),
         Err(error) => {
             return PreparedWait {

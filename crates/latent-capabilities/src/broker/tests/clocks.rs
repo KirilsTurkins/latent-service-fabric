@@ -563,7 +563,10 @@ fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
         HostTaskTransition::Close,
         HostTaskTransition::Observe,
         HostTaskTransition::TimerStart,
+        HostTaskTransition::TimerNext,
         HostTaskTransition::TimerStop,
+        HostTaskTransition::WaitFor,
+        HostTaskTransition::WaitUntil,
     ] {
         let operation = LocalCall::Task(transition);
         for hold_at in [1, 2] {
