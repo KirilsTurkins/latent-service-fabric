@@ -195,9 +195,19 @@ Package assembly alone makes no claim about execution or API coverage.
 
 ### Compare independent worker runs
 
+The [six runtime samples](../testing/evidence/sdk-dependencies-runtime-samples-2026-12-12.json)
+cover 18 signed deployments from six separate checkouts. Each run installed,
+updated and removed a dependency. The [Rust run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49034368937)
+exercised child sleep, thread-local storage and join in one invocation and two
+worker pools communicating over a channel in another. The C library created
+and joined a C11 thread. The Go library used a ticker and an unbuffered
+channel. The .NET library awaited a delayed task before reading its resource.
+These jobs used compiler bundles assembled in CI. The clean-host installation
+and publisher checks below require separate release inputs.
+
 The [Java worker](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49029852864)
 and [TypeScript Promise](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49030237752)
-runs completed the initial install, reviewed update and removal. The Java
+runs also recorded fuel and memory for first and warm calls. The Java
 dependency started and joined a sleeping child with its own thread-local
 state. The TypeScript package used the interval and microtask path above.
 Both returned the expected values and stopped cleanly on each deployment.
