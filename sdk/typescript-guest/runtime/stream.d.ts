@@ -55,3 +55,7 @@ export function finished(stream: Transform, options: FinishedOptions, callback: 
 export function pipeline(streams: readonly Transform[], callback: CompletionCallback): Transform;
 export function pipeline<T extends Transform>(first: Transform, ...rest: [...Transform[], T, CompletionCallback]): T;
 export const promises: Pick<typeof import('node:stream/promises'), 'finished' | 'pipeline'>;
+
+export class Stream extends EventEmitter {
+  pipe<T extends Duplex>(destination: T, options?: {end?: boolean}): T;
+}

@@ -1179,8 +1179,8 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     get readyState() { return this.#connecting ? 'opening' : this.readable ?
       (this.writable ? 'open' : 'readOnly') : (this.writable ? 'writeOnly' : 'closed'); }
     address() { throw unsupported('address'); }
-    setNoDelay() { throw unsupported('setNoDelay'); }
-    setKeepAlive() { throw unsupported('setKeepAlive'); }
+    // The stream contract has no TCP tuning operations. Leave these methods
+    // absent so clients testing for optional socket features can detect that.
     ref() { throw unsupported('ref'); }
     unref() { throw unsupported('unref'); }
     #resumePipe() {

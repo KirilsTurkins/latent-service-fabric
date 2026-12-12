@@ -43,7 +43,13 @@ class NodeByteTransforms(unittest.TestCase):
                 (vendor / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, vendor / name)
             source = vendor / profile.DECLARATIONS['stream']
-            current = source.read_bytes()
+            current = source.read_bytes().split(b'\nexport class Stream ')[0]
+            self.assertEqual(profile.digest(current), profile.PRE_LEGACY_DECLARATION)
+            source.write_bytes(current)
+            profile.save(observed, ROOT, work, generated)
+            self.assertEqual(json.loads((generated / profile.RECEIPT).read_bytes())['capturedStreamDeclaration'],
+                             profile.PRE_LEGACY_DECLARATION)
+            (generated / profile.RECEIPT).unlink()
             previous = current[:current.index(b'export class Readable ')] + current[current.index(b'export class Duplex '):]
             self.assertEqual(profile.digest(previous), profile.PRE_READABLE_DECLARATION)
             source.write_bytes(previous)

@@ -18,6 +18,8 @@ RECEIPT = 'typescript-streams-selection.json'
 MODULES = tuple('node:' + name for name in DECLARATIONS)
 # Projects captured before the standalone Readable class retain their public types.
 PRE_READABLE_DECLARATION = 'sha256:56df3375682d5490b1dab719fc7f6016f3d57d3c8a36821a91bcad3c63ff3939'
+PRE_LEGACY_DECLARATION = 'sha256:cebba5fbff227491b0e424559c72d5ca55c2956a4e3a44e4b841ec389cf0d7a1'
+PRIOR_DECLARATIONS = (PRE_READABLE_DECLARATION, PRE_LEGACY_DECLARATION)
 
 
 def declarations(generated_dirs, paths, root, vendor):
@@ -25,7 +27,7 @@ def declarations(generated_dirs, paths, root, vendor):
         raw = read_file(root / file)
         if name == 'stream' and (vendor / file).is_file():
             captured = read_file(vendor / file)
-            if digest(captured) == PRE_READABLE_DECLARATION:
+            if digest(captured) in PRIOR_DECLARATIONS:
                 raw = captured
         filename = name.replace('/', '-') + '-runtime.d.ts'
         for directory in generated_dirs:
@@ -50,7 +52,7 @@ def selection(observed, root, *, captured_stream=None):
         raise ValueError('typescript-streams-selected-source-drift')
     captured = {}
     if captured_stream is not None:
-        if captured_stream != PRE_READABLE_DECLARATION or modules == ['node:events']:
+        if captured_stream not in PRIOR_DECLARATIONS or modules == ['node:events']:
             raise ValueError('typescript-streams-captured-declaration-identity')
         captured['capturedStreamDeclaration'] = captured_stream
     return {'schemaVersion': 'latent.typescript.streams-selection.v1', 'profile': PROFILE, 'modules': modules, **captured,
@@ -70,9 +72,9 @@ def save(observed, root, work, output):
         file = DECLARATIONS[name]
         captured = read_file(work / 'vendor/lsf' / file)
         if captured != read_file(root / file):
-            if name != 'stream' or digest(captured) != PRE_READABLE_DECLARATION:
+            if name != 'stream' or digest(captured) not in PRIOR_DECLARATIONS:
                 raise ValueError('typescript-captured-streams-declaration-drift')
-            receipt['capturedStreamDeclaration'] = PRE_READABLE_DECLARATION
+            receipt['capturedStreamDeclaration'] = digest(captured)
     write_json(output / RECEIPT, receipt)
 
 

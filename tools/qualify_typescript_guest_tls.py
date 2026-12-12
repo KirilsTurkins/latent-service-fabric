@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,37 @@ from tools.typescript_guest import build, project
 FIXTURE = ROOT / 'tools/fixtures/typescript-standard-tls'
 
 
-def stock_node(node, work, pki, port, app):
+SMTP_REPLY = '250 2.0.0 accepted'
+SMTP_CASES = (('smtp', 'mx.test', SMTP_REPLY),)
+
+
+class MailPeer(socketserver.StreamRequestHandler):
+    """A fixed loopback envelope with no authentication, relay or external delivery."""
+
+    timeout = 8
+
+    def handle(self):
+        self.wfile.write(b'220 mx.test ESMTP\r\n')
+        for line in (b'EHLO sender.test', b'MAIL FROM:<a@sender.test>', b'RCPT TO:<b@mx.test>', b'DATA'):
+            if self.rfile.readline(128) != line + b'\r\n':
+                return
+            self.wfile.write(b'354 body\r\n' if line == b'DATA' else b'250 mx.test\r\n')
+        message = bytearray()
+        while len(message) < 8192:
+            line = self.rfile.readline(1001)
+            if len(line) > 1000 or not line.endswith(b'\r\n'):
+                return
+            if line == b'.\r\n':
+                headers, _, body = message.partition(b'\r\n\r\n')
+                if b'Subject: SDK' not in headers.split(b'\r\n') or body != b'runtime-message\r\n':
+                    return
+                self.server.exchanges.append('smtp-delivered')
+                self.wfile.write(SMTP_REPLY.encode('ascii') + b'\r\n')
+                return
+            message.extend(line)
+
+
+def stock_node(node, work, pki, port, app, cases):
     # Execute the same captured library and application source in stock Node.
     closure = prepare(app, work, work, 'typescript')
     require(closure is not None, 'typescript-tls-stock-mail-package')
@@ -33,7 +64,7 @@ def stock_node(node, work, pki, port, app):
     launcher.write_text("import {exchange} from './exchange.mts';\n"
                         "console.log(await exchange(...process.argv.slice(2, 5), Number(process.argv[5])));\n")
     result = []
-    for mode, name, expected in shared.CASES:
+    for mode, name, expected in cases:
         reply = subprocess.run([node, launcher, mode, '127.0.0.1', name, str(port)], capture_output=True,
             text=True, timeout=25, check=True, env={**os.environ, 'NODE_EXTRA_CA_CERTS': str(pki / 'ca.pem')})
         require(reply.stdout.strip() == expected, 'typescript-stock-tls-' + mode)
@@ -47,9 +78,15 @@ def signed_case(client, target, i, mode, host, name, port, expected):
 
 
 def execute(artifact, native, node, pki, output, app, *, volatile_installations=False):
-    return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode', hostname=False,
-        reference=lambda work, port: stock_node(node, work, pki, port, app), invoke=signed_case,
-        volatile_installations=volatile_installations)
+    def run(directory, cases, **peer):
+        return shared.execute(artifact, native, pki, directory, language='typescript', reference_name='stockNode',
+            hostname=False, reference=lambda work, port: stock_node(node, work, pki, port, app, cases),
+            invoke=signed_case, cases=cases, volatile_installations=volatile_installations, **peer)
+
+    result = run(output, shared.CASES)
+    run(output / 'smtp', SMTP_CASES, peer_factory=lambda _: shared.loopback(MailPeer),
+        expected_exchanges=('smtp-delivered',))
+    return result
 
 
 def main():

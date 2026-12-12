@@ -6,8 +6,28 @@ import {normalizeDomain} from 'nodemailer/lib/shared';
 import nodeUrl, {URL, URLSearchParams} from 'node:url';
 import querystring from 'querystring';
 import {randomBytes, randomUUID} from 'node:crypto';
+import {createTransport} from 'nodemailer';
+
+async function deliver(host: string, port: number): Promise<string> {
+  const mail = createTransport({
+    host, port, name: 'sender.test', secure: false, ignoreTLS: true,
+    connectionTimeout: 2000, greetingTimeout: 2000, socketTimeout: 2000,
+    disableFileAccess: true, disableUrlAccess: true,
+  });
+  try {
+    const result = await mail.sendMail({
+      from: 'a@sender.test', to: 'b@mx.test', subject: 'SDK', text: 'runtime-message',
+    });
+    if (result.accepted.length !== 1 || result.accepted[0] !== 'b@mx.test' || result.rejected.length)
+      throw new Error('Unexpected SMTP envelope outcome');
+    return result.response;
+  } finally {
+    mail.close();
+  }
+}
 
 export function exchange(mode: string, host: string, peer: string, port: number): Promise<string> {
+  if (mode === 'smtp') return deliver(host, port);
   // Use the published mail client's address parser to select the actual peer.
   if (randomBytes(8).length !== 8 || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(randomUUID()))
     throw new Error('Random provider did not return the required mail identity');

@@ -10,7 +10,7 @@ import { netBuiltin, NET_PROFILE, NET_PRIVATE } from './net_builtin.mjs';
 import { streamBuiltin } from './stream_builtin.mjs';
 import { urlBuiltin } from './url_builtin.mjs';
 import { cryptoBuiltin } from './crypto_builtin.mjs';
-import { optionalBuiltinImports } from './optional_builtin_imports.mjs';
+import { deniedNamespace, optionalBuiltinImports } from './optional_builtin_imports.mjs';
 import { borrowProbeConfiguration, borrowProbeBuiltin } from './borrow_probe.mjs';
 
 const [esbuildPath, projectPath, input, output, importsPath, configurationPath, parserPath, optimizerPath] = process.argv.slice(2);
@@ -227,6 +227,7 @@ const options = {
       }
       return undefined;
     });
+    builder.onLoad({filter: /.*/, namespace: deniedNamespace}, args => optionalBuiltins.load(args));
     builder.onLoad({filter: /^node:timers$/, namespace: timerNamespace}, async () => {
       const source = await readFile(new URL('./node_timers.mjs', import.meta.url));
       callbackTimerDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
@@ -318,6 +319,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
     continue;
   }
   if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
+  if (optionalBuiltins.owns(name)) continue;
   if (timerDigest && name === timerNamespace + ':node:timers/promises') continue;
   if (callbackTimerDigest && name === timerNamespace + ':node:timers') continue;
   if (name === 'lsf-owned-node-path:node:path' || name === utilNamespace + ':node:util') continue;

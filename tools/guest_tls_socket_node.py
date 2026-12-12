@@ -49,7 +49,13 @@ def peer(pki):
             except (ssl.SSLError, ConnectionError):
                 pass  # The wrong-name control terminates before application data.
 
-    with socketserver.ThreadingTCPServer(('127.0.0.1', 0), Handler) as server:
+    with loopback(Handler) as listener:
+        yield listener
+
+
+@contextmanager
+def loopback(handler):
+    with socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler) as server:
         server.daemon_threads = True
         server.exchanges = []
         worker = threading.Thread(target=server.serve_forever, daemon=True)
@@ -119,7 +125,7 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
 
 
 def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST,
-            cases=CASES, peer_factory=peer, volatile_installations=False):
+            cases=CASES, peer_factory=peer, volatile_installations=False, expected_exchanges=('TLSv1.3', 'TLSv1.2')):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
@@ -157,7 +163,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             preparation = fresh(output / ('installation-' + str(index))) if len(groups) > 1 else output
             rows.extend(_signed_installation(installation, preparation, output, cancel, cli, binary, signed, package,
                 manifest, capsule, component, service, port, language, hostname, connect_host, group, invoke))
-        require(exchanges == ['TLSv1.3', 'TLSv1.2'] * 2, 'guest-tls-authenticated-application-records')
+        require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
     if volatile_installations:
         result['nodeStorage'] = {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
