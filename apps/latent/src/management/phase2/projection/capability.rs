@@ -141,7 +141,11 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 80
+            || self.counters.len() > 82
+            || self.counters.contains_key("broker_store_reuse_reports")
+                != self
+                    .counters
+                    .contains_key("broker_store_quarantine_reports")
             || self.counters.capacity() > 112
         {
             return Err(invalid_response());
@@ -367,6 +371,8 @@ fn usage_key(scope: &str, key: &str) -> bool {
             "providers"
                 | "plans"
                 | "tenant_session_refusals"
+                | "store_reuse_reports"
+                | "store_quarantine_reports"
                 | "sessions"
                 | "handles"
                 | "calls"
@@ -575,6 +581,32 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 #[cfg(test)]
 mod tests {
     use super::{proto, Project, Tree};
+
+    #[test]
+    fn store_cleanup_reports_are_optional_paired_and_operator_only() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        assert!(valid(&usage));
+        usage
+            .counters
+            .insert("broker_store_reuse_reports".into(), u64::MAX);
+        assert!(!valid(&usage));
+        usage
+            .counters
+            .insert("broker_store_quarantine_reports".into(), 1);
+        assert!(valid(&usage));
+        usage.scope = "tenant".into();
+        assert!(!valid(&usage));
+    }
 
     #[test]
     fn tenant_session_counters_are_optional_but_paired_and_bounded() {

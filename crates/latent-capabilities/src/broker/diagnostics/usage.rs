@@ -31,6 +31,9 @@ pub struct TenantUsage {
 pub struct NodeUsage {
     pub broker: crate::broker::CapabilityBrokerSnapshot,
     pub tenant_session_refusals: Option<u64>,
+    /// Cumulative post-Store decisions (reusable, quarantine), independent
+    /// of the invocation result and any subsequent cell retirement.
+    pub store_cleanup_reports: Option<(u64, u64)>,
     /// Live, profiled session roots and their seven tree-wide owner counts.
     pub runtime_roots: Option<(usize, [u64; 7])>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
@@ -129,6 +132,12 @@ impl ActivationCapabilityBroker {
                 .limits
                 .maximum_sessions_per_tenant
                 .map(|_| self.inner.tenant_session_refusals.load(Ordering::Relaxed)),
+            store_cleanup_reports: self.inner.limits.maximum_sessions_per_tenant.map(|_| {
+                (
+                    self.inner.store_reuse_reports.load(Ordering::Relaxed),
+                    self.inner.store_quarantine_reports.load(Ordering::Relaxed),
+                )
+            }),
             pools,
             io,
             streams_configured: self.inner.stream_diagnostics.get().is_some(),

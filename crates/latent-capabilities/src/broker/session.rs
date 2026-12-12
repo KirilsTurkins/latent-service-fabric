@@ -374,7 +374,7 @@ impl CapabilitySessionObserver {
             }
         })
         .await;
-        Self::report(outcome, retired)
+        self.report(outcome, retired)
     }
     /// The embedder calls this after destroying the guest future and Store.
     /// Queue owners, blocking jobs, streams and lowering/consumer leases all
@@ -384,13 +384,28 @@ impl CapabilitySessionObserver {
         &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
     ) -> latent_executor::ExecutionReport {
-        Self::report(outcome, self.retire_after_completion())
+        self.report(outcome, self.retire_after_completion())
     }
 
     fn report(
+        &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
         retired: bool,
     ) -> latent_executor::ExecutionReport {
+        // Count only the decision handed to the embedder. Polls, retries
+        // and observation of an otherwise idle session are not decisions.
+        if let Some(owner) = self.owner.upgrade() {
+            if owner.limits.maximum_sessions_per_tenant.is_some() {
+                let counter = if retired {
+                    &owner.store_reuse_reports
+                } else {
+                    &owner.store_quarantine_reports
+                };
+                let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                    value.checked_add(1)
+                });
+            }
+        }
         if retired {
             latent_executor::ExecutionReport::reusable(outcome)
         } else {

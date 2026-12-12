@@ -126,6 +126,14 @@ retired sessions with outstanding resources. An authorized operator using
 cumulative number of refusals at this limit across the node. It resets when
 the broker restarts. It excludes stream connection limits and cell exhaustion.
 
+With the same limit configured, the node reports `broker_store_reuse_reports`
+and `broker_store_quarantine_reports`. Each counts a cleanup decision returned
+by the capability broker after the guest Store was dropped. A failed invocation
+can release all of its resources. A successful response can still leave an
+owner that prevents reuse. The counters exclude internal polling and retries,
+saturate at the maximum unsigned 64-bit value and reset on broker restart.
+Use current cell and provider counts to check whether resources remain held.
+
 The same operator view shows `runtime_roots` for live root sessions with a
 runtime profile. `runtime_tasks`, `runtime_executors`, `runtime_queued_work`,
 `runtime_waits`, `runtime_timers`, `runtime_results` and `runtime_native_owners`

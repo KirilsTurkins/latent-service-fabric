@@ -114,6 +114,7 @@ fn post_store_registry_retirement_releases_original_child_capacity_without_a_new
     }
     let fixture = Fixture::new(CapabilityBrokerLimits {
         maximum_sessions: 1,
+        maximum_sessions_per_tenant: Some(1),
         ..Default::default()
     });
 
@@ -126,6 +127,14 @@ fn post_store_registry_retirement_releases_original_child_capacity_without_a_new
     drop(session);
     assert!(observer.is_quiescent());
     report(&observer, false);
+    let reports = || {
+        fixture
+            .broker
+            .inspect_node_usage()
+            .unwrap()
+            .store_cleanup_reports
+    };
+    assert_eq!(reports(), Some((0, 1)));
     assert!(fixture.broker.inner.sessions.lock().unwrap()[0]
         .stats
         .ptr_eq_shared(&stats));
@@ -160,6 +169,7 @@ fn post_store_registry_retirement_releases_original_child_capacity_without_a_new
     report(&observer, true);
     drop(observer);
     drop(stats);
+    assert_eq!(reports(), Some((2, 2)));
     assert_eq!(parent.descendant_snapshot().unwrap().live_children, 0);
     assert_eq!(
         parent.descendant_snapshot().unwrap().reserved_memory_bytes,

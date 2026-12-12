@@ -161,6 +161,14 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
             .counters
             .insert("broker_tenant_session_refusals".into(), refusals);
     }
+    if let Some((reuse, quarantine)) = value.store_cleanup_reports {
+        result
+            .counters
+            .insert("broker_store_reuse_reports".into(), reuse);
+        result
+            .counters
+            .insert("broker_store_quarantine_reports".into(), quarantine);
+    }
     if let Some((roots, slots)) = value.runtime_roots {
         result.counters.insert("runtime_roots".into(), roots as u64);
         for (name, count) in RUNTIME_KEYS.into_iter().zip(slots) {
@@ -343,6 +351,7 @@ mod tests {
         let full = node_usage(&domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: Some(0),
+            store_cleanup_reports: Some((u64::MAX, 1)),
             runtime_roots: Some((0, [0; 7])),
             pools: Some(Default::default()),
             io: Some(Default::default()),
@@ -365,7 +374,9 @@ mod tests {
         });
         assert!(full.unavailable.is_empty());
         assert_eq!(full.counters["stream_peak_slots"], 2);
-        assert!(full.counters.len() <= 80 && full.counters.capacity() <= 112);
+        assert_eq!(full.counters["broker_store_reuse_reports"], u64::MAX);
+        assert_eq!(full.counters["broker_store_quarantine_reports"], 1);
+        assert!(full.counters.len() <= 82 && full.counters.capacity() <= 112);
     }
 
     #[test]
@@ -373,6 +384,7 @@ mod tests {
         let mut usage = domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: None,
+            store_cleanup_reports: None,
             runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),
             pools: None,
             io: None,

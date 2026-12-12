@@ -158,4 +158,14 @@ def while_parked(client, target, probe, argument, secondary, revision):
         measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
-        return finish_call(client, process), measurement
+        row = finish_call(client, process)
+        settled = resource_tenant_node.provider_idle(client, target)['counters']
+        cleanup = {key: int(settled['broker_store_' + key + '_reports'])
+                        - int(counters['broker_store_' + key + '_reports'])
+                   for key in ('reuse', 'quarantine')}
+        # Two queued calls enter the Store after the parked caller. The two
+        # capacity refusals never enter it and must not report cleanup.
+        require(cleanup == {'reuse': 3 if argument == 'park-held' else 1, 'quarantine': 0}
+                and settled['runtime_roots'] == '0', 'rust-worker-post-store-decisions')
+        measurement['storeCleanupReports'] = cleanup
+        return row, measurement
