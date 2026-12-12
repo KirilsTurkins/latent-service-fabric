@@ -19,6 +19,7 @@ MATERIALS = ROOT / 'research/standard-outbound/linux-6.12-lineage'
 SUITE = MATERIALS / 'kunit'
 PROTOCOL = ROOT / 'crates/latent-streams/src/kernel/native/stream_protocol.rs'
 TLS_PROFILE = ROOT / 'crates/latent-streams/src/tls/client_profile.rs'
+TLS_IDENTITY = ROOT / 'crates/latent-streams/src/tests/maximum_tls.rs'
 FACTORY = ('prepaid.h', 'stream-operation-private.h', 'factory-stream-operations.c')
 
 
@@ -120,7 +121,9 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_provider_retires_after_final_free',)
         cases += ('userspace_provider_dns_fallback_shares_owner',)
         cases += ('userspace_provider_tls12_retires', 'userspace_provider_tls13_retires',
-                  'userspace_provider_tls_name_denied')
+                  'userspace_provider_tls_name_denied', 'userspace_provider_tls_issuer_denied')
+        cases += ('userspace_provider_tls12_maximum_chain', 'userspace_provider_tls13_maximum_chain')
+        cases += ('userspace_provider_tls12_missing_notify', 'userspace_provider_tls13_partial_record')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
@@ -137,8 +140,10 @@ def package(source, build, log, archive, *, machine='uml'):
                 *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
                 (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
                 (TLS_PROFILE, TLS_PROFILE.relative_to(ROOT).as_posix()),
+                (TLS_IDENTITY, TLS_IDENTITY.relative_to(ROOT).as_posix()),
                 (ROOT / 'Cargo.lock', 'Cargo.lock'),
                 (SUITE / 'provider-tls.rs', (SUITE / 'provider-tls.rs').relative_to(ROOT).as_posix()),
+                (SUITE / 'provider-heap.rs', (SUITE / 'provider-heap.rs').relative_to(ROOT).as_posix()),
                 (SUITE / 'provider-client.rs', (SUITE / 'provider-client.rs').relative_to(ROOT).as_posix()),
                 (ROOT / 'rust-toolchain.toml', 'rust-toolchain.toml'),
                 (MATERIALS / 'maintained-source-6.12.113.json', 'overlay/maintained-source-6.12.113.json')):

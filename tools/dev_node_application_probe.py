@@ -11,10 +11,39 @@ import re
 import socket
 import time
 
-from tools.dev_workflow import helper, node_diagnostics, node_scenarios, node_test_profile, paths, service, state
+from tools.dev_workflow import paths
 from tools.dev_workflow.common import DevError, HOST_ABI, decode, digest, encode, require
-from tools.native_runtime import configuration
-from tools.native_runtime.layout import Layout
+
+if os.name == "posix":
+    from tools.dev_workflow import helper, node_diagnostics, node_scenarios, node_test_profile, service, state
+    from tools.native_runtime import configuration
+    from tools.native_runtime.layout import Layout
+
+
+def transfer_for_watch(command, frontend, controller, application):
+    from tools.application_dependencies import LOCK, MAX_LOCK
+
+    parent = application.parent.resolve(strict=True)
+    require(application.name == 'application' and application.resolve(strict=True) == parent / 'application'
+            and not application.is_symlink(), 'watch-application-directory')
+    saved = parent / 'retained-application'
+    staged = parent / 'offline-application'
+    require(not os.path.lexists(saved) and not os.path.lexists(staged), 'watch-transfer-needs-new-paths')
+    lock = digest(paths.read(application, LOCK, MAX_LOCK))
+    prefix = [frontend, '--state-root', controller, 'dev', 'dependencies', '--expect-lock', lock, '--project']
+    copied = command('transfer-reviewed-inputs', [*prefix, application, '--copy-to', staged])
+    receipt = decode(copied.stdout)['result']
+    require(receipt['copied'] is True and receipt['trustRequired'] is True
+            and receipt['capture']['lockDigest'] == lock and receipt['artifactCount'] > 0
+            and staged.resolve(strict=True) == staged and staged.is_dir(), 'watch-transfer-identity')
+    application.rename(saved)
+    staged.rename(application)
+    offline = decode(command('verify-offline-inputs', [*prefix, application]).stdout)['result']
+    require(offline['copied'] is False and receipt == {**offline, 'copied': True, 'trustRequired': True},
+            'watch-offline-inputs-changed')
+    return {'snapshot': offline['snapshot'], 'lock': lock, 'recipe': offline['recipeIdentity'],
+            'objects': offline['capture']['objectsIdentity'], 'bytes': offline['capture']['objectBytes'],
+            'artifacts': offline['artifactCount']}
 
 
 def failed_diagnostics(root: Path, scenarios: dict, deadline: float) -> list[dict]:

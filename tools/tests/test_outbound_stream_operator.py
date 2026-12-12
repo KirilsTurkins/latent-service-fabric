@@ -1396,10 +1396,11 @@ class StreamConfiguration(unittest.TestCase):
 
     def test_provider_and_activation_connection_caps_are_independent(self):
         limits = self.installation["configuration"]["limits"]
-        limits.update(maximumConnectionsPerActivation=1, maximumConnections=4)
+        limits.update(maximumConnectionsPerActivation=1, maximumConnectionsPerTenant=2, maximumConnections=4)
         configured = self.configure(development_profile=True)
         self.assertEqual(configured["providers"]["outboundStreams"]["configuration"]["limits"], limits)
         for name, value in (("maximumConnections", 0), ("maximumConnections", 33),
+                            ("maximumConnectionsPerTenant", 0), ("maximumConnectionsPerTenant", 33),
                             ("maximumConnectionsPerActivation", 3), ("maximumConnectionsPerActivation", True)):
             before = limits[name]
             limits[name] = value

@@ -27,6 +27,14 @@ approval stay behind. Provision the matching compiler and review the recipe
 in the destination workspace before building. This command neither resolves
 packages nor executes a build.
 
+The six language watch workflows use the same command after removing the
+original outside libraries. They keep the authored project aside and use
+the transferred files for the first signed build, dependency update and
+removal. Each public report records the lock, snapshot, recipe, captured
+object identity and byte count under `offlineTransfer`. These workflows
+run the source-built helper and compiler bundles. The separate packaged
+frontend check covers the executable on Linux.
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran

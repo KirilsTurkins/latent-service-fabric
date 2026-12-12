@@ -60,6 +60,7 @@ fn connection_limits_preserve_default_encoding_and_refuse_invalid_counts() {
     let mut configuration = config();
     for (name, maximum) in [
         ("maximumConnections", 32),
+        ("maximumConnectionsPerTenant", 32),
         ("maximumConnectionsPerActivation", 2),
     ] {
         for invalid in [

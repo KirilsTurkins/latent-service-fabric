@@ -1,5 +1,7 @@
 #[path = "../../../../crates/latent-streams/src/tls/client_profile.rs"]
 mod client_profile;
+#[path = "provider-heap.rs"]
+mod heap;
 #[path = "../../../../crates/latent-streams/src/kernel/native/stream_protocol.rs"]
 mod protocol;
 #[path = "provider-tls.rs"]
@@ -177,17 +179,19 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return 34;
     }
     if mode >= 2 {
-        if !tls::exchange(&mut client, &mut peer, mode) {
+        if !heap::qualify(|| tls::exchange(&mut client, &mut peer, mode)) {
             return 43;
         }
     } else if !plaintext(&mut client, &mut peer, resolver) {
         return 35;
     }
-    peer.shutdown(Shutdown::Write).unwrap();
-    if client.wait(Operation::Ready).ready & 1 == 0
-        || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
-    {
-        return 38;
+    if !tls::consumes_eof(mode) {
+        peer.shutdown(Shutdown::Write).unwrap();
+        if client.wait(Operation::Ready).ready & 1 == 0
+            || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
+        {
+            return 38;
+        }
     }
     if client.control(Operation::ShutdownSend) != Status::Complete
         || peer.read(&mut buf).unwrap() != 0

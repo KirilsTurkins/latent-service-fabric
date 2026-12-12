@@ -55,7 +55,7 @@ impl RuntimeLimits {
         }
         Ok(())
     }
-    const fn values(self) -> [u32; 7] {
+    pub(crate) const fn values(self) -> [u32; 7] {
         [
             self.tasks,
             self.executors,
@@ -107,6 +107,19 @@ impl OwnerKind {
             Self::Native => 6,
         }
     }
+
+    fn exhausted(self, bound: u32, occupied: u32) -> PlatformError {
+        let mut observed = crate::diagnostic::ActivationDiagnostic::new(
+            crate::diagnostic::DiagnosticStage::Execution,
+            self.limit_reason(),
+        );
+        observed.configured_bound = Some(u64::from(bound));
+        observed.calculated_requirement = Some(u64::from(occupied) + 1);
+        observed.attach(error(
+            PlatformErrorCode::ResourceExhausted,
+            "runtime-owner-limit",
+        ))
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimePhase {
@@ -124,6 +137,16 @@ pub enum RuntimePhase {
 pub struct RuntimeToken {
     pub generation: u64,
     pub id: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeSlotUsage {
+    pub local_limit: u32,
+    pub local_owners: u32,
+    pub tree_limit: u32,
+    pub tree_reservations: u32,
+    pub peak_tree_reservations: u32,
+    pub available_for_new_work: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,10 +291,20 @@ impl ActivationRuntime {
                     "runtime-generation-exhausted",
                 )
             })?;
+        let [tasks, executors, queued_work, waits, timers, results, native_owners] =
+            budget.runtime_limits(limits.values());
         let inner = allocation.allocate(Inner {
             budget,
             clock,
-            limits,
+            limits: RuntimeLimits {
+                tasks,
+                executors,
+                queued_work,
+                waits,
+                timers,
+                results,
+                native_owners,
+            },
             generation,
             state: Mutex::new(State {
                 phase: RuntimePhase::Running,
@@ -285,6 +318,11 @@ impl ActivationRuntime {
             }),
         });
         Ok(Self { inner })
+    }
+
+    #[must_use]
+    pub fn effective_limits(&self) -> RuntimeLimits {
+        self.inner.limits
     }
 
     /// Reserve native records before allocation/admission. Closing accepts only
@@ -456,17 +494,13 @@ impl ActivationRuntime {
             }
         }
         let index = kind.index();
-        if u32::from(state.owners[index]) >= self.inner.limits.values()[index] {
-            let mut observed = crate::diagnostic::ActivationDiagnostic::new(
-                crate::diagnostic::DiagnosticStage::Execution,
-                kind.limit_reason(),
-            );
-            observed.configured_bound = Some(u64::from(self.inner.limits.values()[index]));
-            observed.calculated_requirement = Some(u64::from(state.owners[index]) + 1);
-            return Err(observed.attach(error(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-owner-limit",
-            )));
+        let local = self.inner.limits.values()[index];
+        if u32::from(state.owners[index]) >= local {
+            return Err(kind.exhausted(local, u32::from(state.owners[index])));
+        }
+        let (bound, occupied) = self.inner.budget.runtime_occupancy(index);
+        if occupied >= bound {
+            return Err(kind.exhausted(bound, occupied));
         }
         state.next_id.checked_add(1).ok_or_else(|| {
             error(
@@ -494,23 +528,7 @@ impl ActivationRuntime {
             })
     }
 
-    fn register_locked_with_hook(
-        &self,
-        state: &mut State,
-        kind: OwnerKind,
-        continuation: Option<RuntimeToken>,
-        mut hook: impl FnMut(AdmissionStep),
-    ) -> Result<RuntimeOwner, PlatformError> {
-        let next_id = self.validate_registration_locked(state, kind, continuation)?;
-        let index = kind.index();
-        // Preserve the existing token, phase and capacity error precedence.
-        // Then recheck before doing any new accounting/allocation: the first
-        // liveness check preceded this lock and the original ledger may have
-        // closed or reached its deadline while this operation waited.
-        self.check_commit_ledger_locked(state)?;
-        hook(AdmissionStep::CheckedBeforeAccounting);
-        self.charge_admission_fuel_locked(state, 100 + self.inner.limits.total() as u64)?;
-        hook(AdmissionStep::ChargedFuel);
+    fn prepare_record_storage(&self, state: &mut State) -> Result<(), PlatformError> {
         if state.slab.is_none() {
             let count = self.inner.limits.total();
             let bytes = std::alloc::Layout::array::<Record>(count)
@@ -555,6 +573,32 @@ impl ActivationRuntime {
                 _allocation: allocation,
             });
         }
+        Ok(())
+    }
+
+    fn register_locked_with_hook(
+        &self,
+        state: &mut State,
+        kind: OwnerKind,
+        continuation: Option<RuntimeToken>,
+        mut hook: impl FnMut(AdmissionStep),
+    ) -> Result<RuntimeOwner, PlatformError> {
+        let next_id = self.validate_registration_locked(state, kind, continuation)?;
+        let index = kind.index();
+        // Preserve the existing token, phase and capacity error precedence.
+        // Then recheck before doing any new accounting/allocation: the first
+        // liveness check preceded this lock and the original ledger may have
+        // closed or reached its deadline while this operation waited.
+        self.check_commit_ledger_locked(state)?;
+        hook(AdmissionStep::CheckedBeforeAccounting);
+        self.charge_admission_fuel_locked(state, 100 + self.inner.limits.total() as u64)?;
+        hook(AdmissionStep::ChargedFuel);
+        let slot = self
+            .inner
+            .budget
+            .reserve_runtime_slot(index)
+            .map_err(|(bound, occupied)| kind.exhausted(bound, occupied))?;
+        self.prepare_record_storage(state)?;
         let token = RuntimeToken {
             generation: self.inner.generation,
             id: state.next_id,
@@ -611,6 +655,7 @@ impl ActivationRuntime {
         if kind == OwnerKind::ManagedIdleWorker {
             state.managed_idle_workers += 1;
         }
+        slot.commit();
         #[cfg(test)]
         hook(AdmissionStep::CommittedPublication);
         Ok(RuntimeOwner {
@@ -909,6 +954,38 @@ impl ActivationRuntime {
     }
 
     #[must_use]
+    pub fn slot_usage(&self, kind: OwnerKind) -> RuntimeSlotUsage {
+        let index = kind.index();
+        let budget = &self.inner.budget;
+        let cancelled = budget.descendant_is_cancelled();
+        let state = self
+            .inner
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (tree_limit, tree_reservations, peak_tree_reservations) =
+            budget.runtime_slot_counts(index);
+        let local_limit = self.inner.limits.values()[index];
+        let local_owners = u32::from(state.owners[index]);
+        let available_for_new_work = if !cancelled
+            && matches!(state.phase, RuntimePhase::Running | RuntimePhase::Waiting)
+            && self.check_commit_ledger().is_ok()
+        {
+            (local_limit - local_owners).min(tree_limit - tree_reservations)
+        } else {
+            0
+        };
+        RuntimeSlotUsage {
+            local_limit,
+            local_owners,
+            tree_limit,
+            tree_reservations,
+            peak_tree_reservations,
+            available_for_new_work,
+        }
+    }
+
+    #[must_use]
     pub fn snapshot(&self) -> RuntimeSnapshot {
         let state = self
             .inner
@@ -950,6 +1027,7 @@ impl Drop for RuntimeOwner {
             Some(slab.records.swap_remove(slot))
         }) {
             state.owners[record.kind.index()] -= 1;
+            self.inner.budget.release_runtime_slot(record.kind.index());
             if record.kind == OwnerKind::ManagedIdleWorker {
                 state.managed_idle_workers -= 1;
             }

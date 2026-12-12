@@ -71,6 +71,15 @@ fn child_runtime_with_probes(
     parent_probe: Arc<dyn crate::BudgetCancellationProbe>,
     child_probe: Arc<dyn crate::BudgetCancellationProbe>,
 ) -> (ActivationBudget, crate::ChildBudgetOwner, ActivationRuntime) {
+    let (parent, child) = delegated_ledgers(parent_probe, child_probe);
+    let runtime = runtime_with_budget(child.accounting().clone());
+    (parent, child, runtime)
+}
+
+fn delegated_ledgers(
+    parent_probe: Arc<dyn crate::BudgetCancellationProbe>,
+    child_probe: Arc<dyn crate::BudgetCancellationProbe>,
+) -> (ActivationBudget, crate::ChildBudgetOwner) {
     let parent_limit = ResourceBudget {
         cpu_fuel: 2_000_000,
         memory_bytes: 2_000_000,
@@ -109,8 +118,209 @@ fn child_runtime_with_probes(
     let child = pending
         .accept(&child_grant, child_probe, sample.monotonic())
         .unwrap();
-    let runtime = runtime_with_budget(child.accounting().clone());
-    (parent, child, runtime)
+    (parent, child)
+}
+
+#[test]
+fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
+    let (budget, child) = delegated_ledgers(Arc::new(Signal), Arc::new(Signal));
+    let limits = RuntimeLimits {
+        tasks: 1,
+        executors: 0,
+        queued_work: 4,
+        waits: 0,
+        timers: 1,
+        results: 0,
+        native_owners: 0,
+    };
+    let before = budget.host_memory_bytes();
+    budget.bind_runtime_profile(limits);
+    assert_eq!(budget.host_memory_bytes(), before);
+    let broader = RuntimeLimits {
+        tasks: 4096,
+        queued_work: 2,
+        native_owners: 2,
+        ..limits
+    };
+    child.accounting().bind_runtime_profile(broader);
+    let nested = ActivationRuntime::new(child.accounting().clone(), broader).unwrap();
+    assert_eq!(
+        nested.effective_limits(),
+        RuntimeLimits {
+            queued_work: 2,
+            ..limits
+        }
+    );
+    assert!(nested.register(OwnerKind::Native, None).is_err());
+    assert!(nested.inner.state.lock().unwrap().slab.is_none());
+    let held = nested.register(OwnerKind::Task, None).unwrap();
+    assert_eq!(
+        nested
+            .inner
+            .state
+            .lock()
+            .unwrap()
+            .slab
+            .as_ref()
+            .unwrap()
+            .records
+            .capacity(),
+        4
+    );
+    let root = ActivationRuntime::new(budget, limits).unwrap();
+    assert_eq!(
+        root.slot_usage(OwnerKind::ManagedIdleWorker),
+        RuntimeSlotUsage {
+            local_limit: 1,
+            local_owners: 0,
+            tree_limit: 1,
+            tree_reservations: 1,
+            peak_tree_reservations: 1,
+            available_for_new_work: 0,
+        }
+    );
+    assert_eq!(
+        nested
+            .slot_usage(OwnerKind::QueuedWork)
+            .available_for_new_work,
+        2
+    );
+    assert_eq!(
+        root.slot_usage(OwnerKind::QueuedWork)
+            .available_for_new_work,
+        4
+    );
+    assert_eq!(
+        nested.slot_usage(OwnerKind::Native).available_for_new_work,
+        0
+    );
+    assert!(root.register(OwnerKind::ManagedIdleWorker, None).is_err());
+    assert!(root.inner.state.lock().unwrap().slab.is_none());
+    held.settle();
+    root.register(OwnerKind::Task, None).unwrap().settle();
+    assert_eq!(root.effective_limits(), limits);
+}
+
+#[test]
+fn nested_owners_share_every_bucket_until_physical_settlement() {
+    use crate::diagnostic::ActivationDiagnostic;
+    for kind in [
+        OwnerKind::Task,
+        OwnerKind::ManagedIdleWorker,
+        OwnerKind::Executor,
+        OwnerKind::QueuedWork,
+        OwnerKind::Wait,
+        OwnerKind::Timer,
+        OwnerKind::Result,
+        OwnerKind::Native,
+    ] {
+        let (budget, _child_owner, child) = child_runtime();
+        let root = runtime_with_budget(budget.clone());
+        let root_kind = if kind == OwnerKind::ManagedIdleWorker {
+            OwnerKind::Task
+        } else {
+            kind
+        };
+        let first = root.register(root_kind, None).unwrap();
+        let second = child.register(kind, None).unwrap();
+        let before = budget.host_memory_bytes();
+        for result in [
+            root.preflight_registration(root_kind, None),
+            child.preflight_registration(kind, None),
+            root.register(root_kind, None).map(drop),
+            child.register(kind, None).map(drop),
+        ] {
+            let failure = result.unwrap_err();
+            let observed = ActivationDiagnostic::from_error(&failure).unwrap();
+            assert_eq!(observed.reason, kind.limit_reason());
+            assert_eq!(observed.configured_bound, Some(2));
+            assert_eq!(observed.calculated_requirement, Some(3));
+        }
+        assert_eq!(before, budget.host_memory_bytes());
+        assert_eq!(child.snapshot().owners[kind.index()], 1);
+        assert_eq!(root.snapshot().owners[kind.index()], 1);
+        let full = root.slot_usage(kind);
+        assert_eq!(
+            (
+                full.local_owners,
+                full.tree_reservations,
+                full.available_for_new_work
+            ),
+            (1, 2, 0)
+        );
+        child.cancel();
+        assert!(child.retire().is_err());
+        assert!(root.register(root_kind, None).is_err());
+        second.settle();
+        assert_eq!(child.slot_usage(kind).available_for_new_work, 0);
+        assert_eq!(root.slot_usage(kind).available_for_new_work, 1);
+        let replacement = root.register(root_kind, None).unwrap();
+        child.retire().unwrap();
+        assert!(root.register(root_kind, None).is_err());
+        drop((first, replacement));
+        root.retire().unwrap();
+        assert_eq!(budget.runtime_occupancy(kind.index()), (2, 0));
+        let retired = root.slot_usage(kind);
+        assert_eq!(
+            (
+                retired.tree_reservations,
+                retired.peak_tree_reservations,
+                retired.available_for_new_work
+            ),
+            (0, 2, 0)
+        );
+    }
+}
+
+#[test]
+fn simultaneous_descendant_admissions_cannot_both_claim_the_last_slot() {
+    let (budget, _child_owner, child) = child_runtime();
+    let root = runtime_with_budget(budget.clone());
+    let first = root.register(OwnerKind::Timer, None).unwrap();
+    let ready = std::sync::Barrier::new(2);
+    let race = |runtime: &ActivationRuntime| {
+        let mut state = runtime.inner.state.lock().unwrap();
+        runtime.register_locked_with_hook(&mut state, OwnerKind::Timer, None, |step| {
+            if step == AdmissionStep::ChargedFuel {
+                ready.wait();
+            }
+        })
+    };
+    let (a, b) = std::thread::scope(|scope| {
+        let nested = scope.spawn(|| race(&child));
+        (race(&root), nested.join().unwrap())
+    });
+    let ((Ok(second), Err(failure)) | (Err(failure), Ok(second))) = (a, b) else {
+        panic!("expected exactly one reservation")
+    };
+    assert_eq!(failure.code, PlatformErrorCode::ResourceExhausted);
+    assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 2));
+    drop((first, second));
+    assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 0));
+    assert_eq!(child.slot_usage(OwnerKind::Timer).peak_tree_reservations, 2);
+    assert_eq!(root.slot_usage(OwnerKind::Timer).available_for_new_work, 2);
+}
+
+#[test]
+fn cancelled_tentative_child_admission_rolls_back_only_its_own_slot() {
+    let (budget, _child_owner, child) = child_runtime();
+    let root = runtime_with_budget(budget.clone());
+    let first = root.register(OwnerKind::Task, None).unwrap();
+    let mut state = child.inner.state.lock().unwrap();
+    let cancelled = child.register_locked_with_hook(&mut state, OwnerKind::Task, None, |step| {
+        if step == AdmissionStep::TentativePublication {
+            assert_eq!(budget.runtime_occupancy(0), (2, 2));
+            child.inner.budget.cancel_descendants().unwrap();
+        }
+    });
+    assert_eq!(cancelled.unwrap_err().code, PlatformErrorCode::Cancelled);
+    drop(state);
+    assert_eq!(budget.runtime_occupancy(0), (2, 1));
+    assert_eq!(root.slot_usage(OwnerKind::Task).peak_tree_reservations, 2);
+    let second = root.register(OwnerKind::Task, None).unwrap();
+    assert!(root.register(OwnerKind::Task, None).is_err());
+    drop((first, second));
+    assert_eq!(budget.runtime_occupancy(0), (2, 0));
 }
 
 #[test]

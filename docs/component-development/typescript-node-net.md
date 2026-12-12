@@ -434,6 +434,18 @@ returns a WIT boolean for a loopback TCP endpoint. The project selects
 `latent:network/streams@0.1.0` and budgets one outgoing request. The operator
 chooses the allowed port after the program has been built.
 
+The template passes a five-second timeout to the published library. Its default
+one-second socket timer can destroy a half-closed socket before the provider's
+two-second idle limit in the capacity test. The provider still enforces its own
+idle and absolute deadlines. The client cannot extend either deadline.
+
+In the memory run the node has two execution cells and one connection slot.
+The peer waits for the first client's write shutdown, then holds its reply open
+while two more signed calls each return `false`. Each refusal must consume CPU
+and zero outbound requests, leave the original read pending, and make no new
+peer contact. The peer then sends EOF. A fresh call must reach it and return
+`true`, with the slot available again after retirement.
+
 Run the following from the SDK checkout on Linux with the repository's pinned
 Node and Rust toolchains. Choose a fresh directory outside the checkout.
 Review the candidate package origin, exact version, integrity and captured

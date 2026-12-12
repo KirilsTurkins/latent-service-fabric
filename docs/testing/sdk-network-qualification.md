@@ -1,5 +1,25 @@
 # Signed socket programmes across six SDKs
 
+When the signed TypeScript job supplies a packaged operator, the collector
+includes `operatorRecovery` on that client. It matches the frontend build to
+the checkout and checks the commands used during credential replacement. A
+second installation holds one connection open while two more activations run.
+Both calls must return false without outbound dispatch. After EOF a fresh call
+must reach the peer on the same node. The final drain must report exactly two
+capacity refusals, one peak slot and zero remaining owners. Its
+`retirement-unconfirmed` outcome leaves kernel retirement unproved. Earlier
+archives without a packaged frontend omit this observation.
+
+The credential handoff installation also exercises the tenant limit. It has
+two execution cells, two provider slots and a one-slot tenant cap. While the
+first read is pending, a second call by the same tenant must return false
+without another dial. One provider slot must remain available. The drain
+must report one tenant refusal and zero provider-wide refusals. The native
+[two-tenant trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48985928847)
+used separate grants in the same broker and verified that the other tenant
+could use the spare slot. Standalone bindings remain scoped to the installed
+provider's tenant.
+
 The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
 commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
 Five hosted jobs ran nine installed client variants. All nine recorded dependency

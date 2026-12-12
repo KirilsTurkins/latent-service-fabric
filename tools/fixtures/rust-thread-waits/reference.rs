@@ -4,6 +4,10 @@ use std::thread;
 
 fn main() {
     let argument = std::env::args().nth(1);
+    if argument.as_deref() == Some("handoff") {
+        println!("{}", application_dependency::worker_handoff(false).unwrap());
+        return;
+    }
     if let Some(kind @ ("try-lock" | "try-read" | "try-write")) = argument.as_deref() {
         println!("{}", application_dependency::contended_probe(kind));
         return;

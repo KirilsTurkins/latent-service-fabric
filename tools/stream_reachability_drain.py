@@ -143,27 +143,7 @@ def snapshot_pending_stream(client, reader, target, process, until):
     raise ValueError("stream-drain-pending-read-deadline")
 
 
-def drain_pending_read(client, reader, node, config, provider, target, template, listener, output):
-    port = listener.getsockname()[1]
-    settings = read_json(config)
-    record_limit = settings["audit"]["records"]
-    idle = settings["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
-    process = start_call(client, target, template, "reachable", [port], "stream-example-drain-held")
-    try:
-        listener.settimeout(min(60, client.deadline - time.monotonic()))
-        with listener.accept()[0] as connection:
-            connection.settimeout(idle)
-            require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
-            opened = time.monotonic()
-            first, before = snapshot_pending_stream(client, reader, target, process, min(client.deadline, opened + idle))
-            require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
-            os.kill(node.owner.process.pid, signal.SIGUSR2)
-            elapsed = time.monotonic() - opened
-            require(elapsed < idle, "stream-drain-signal-before-timeout")
-            event = node.line(min(client.deadline, time.monotonic() + 35))
-            held = finish_call(client, process)
-    finally:
-        process.close()
+def confirmed_control(event, provider):
     require(event["schemaVersion"] == "latent.standalone.status.v1" and event["event"] == "stream-control"
             and event["nodeId"] == NODE_ID and event["operationResult"] == "observed" and event["failureCode"] is None,
             "stream-drain-control-event")
@@ -176,6 +156,59 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
             and control["failureCode"] is None and stream["configurationEpoch"] == epoch
             and stream["configurationDigest"] == provider["configurationDigest"] and stream["stopped"]
             and stream["currentGenerationRetired"] and stream["usage"]["owners"] == 0, "stream-drain-status")
+    return stream
+
+
+def capacity_totals(stream, refusals):
+    expected = {"maximumConnections": 1, "maximumConnectionsPerActivation": 1,
+                "peakOccupiedConnectionSlots": 1, "connectionCapacityRefusals": len(refusals),
+                "occupiedConnectionSlots": 0, "availableConnectionSlots": 0,
+                "retiredConnectionSlots": 0, "quarantinedConnections": 0}
+    require(len(refusals) == 2 and len({row["activation"] for row in refusals}) == 2
+            and all(type(stream.get(k)) is int and stream[k] == v for k, v in expected.items()),
+            "stream-capacity-registry")
+    return {k: stream[k] for k in expected}
+
+
+def drain_after_recovery(client, node, provider, refusals):
+    require(not node.closed and not node.owner.exited(), "stream-capacity-original-node")
+    os.kill(node.owner.process.pid, signal.SIGUSR2)
+    event = node.line(min(client.deadline, time.monotonic() + 35))
+    stream = confirmed_control(event, provider)
+    return {"configurationEpoch": stream["configurationEpoch"], "outcome": event["control"]["outcome"],
+            **capacity_totals(stream, refusals)}
+
+
+def drain_pending_read(client, reader, node, config, provider, target, template, listener, output, revision):
+    from tools.stream_reachability_memory import refused_call
+    port = listener.getsockname()[1]
+    settings = read_json(config)
+    record_limit = settings["audit"]["records"]
+    idle = settings["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
+    process = start_call(client, target, template, "reachable", [port], "stream-example-drain-held")
+    try:
+        listener.settimeout(min(60, client.deadline - time.monotonic()))
+        with listener.accept()[0] as connection:
+            connection.settimeout(idle)
+            require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
+            opened = time.monotonic()
+            first, before = snapshot_pending_stream(client, reader, target, process, min(client.deadline, opened + idle))
+            require(before["streamAvailableConnectionSlots"] == "1", "stream-tenant-spare-slot")
+            refused = refused_call(client, target, template, listener, revision, "stream-tenant-refused", available=1)
+            require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
+            os.kill(node.owner.process.pid, signal.SIGUSR2)
+            elapsed = time.monotonic() - opened
+            require(elapsed < idle, "stream-drain-signal-before-timeout")
+            event = node.line(min(client.deadline, time.monotonic() + 35))
+            held = finish_call(client, process)
+    finally:
+        process.close()
+    registry = confirmed_control(event, provider)
+    epoch = registry["configurationEpoch"]
+    require(registry["maximumConnections"] == 2 and registry["maximumConnectionsPerTenant"] == 1
+            and registry["peakOccupiedConnectionSlots"] == registry["tenantConnectionRefusals"] == 1
+            and registry["connectionCapacityRefusals"] == 0 and refused["activation"] != held["activation"],
+            "stream-tenant-refusal-before-drain")
     pending, prior_outcomes = read_journal(reader, process, record_limit, client.deadline, first_page=first)
     require(len(pending) == 1 and not prior_outcomes, "stream-drain-original-read-not-pending")
     sequence, _ = pending[0]
@@ -200,6 +233,7 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
                     ("owners", "connections", "pending_operations", "retained_chunks", "maintenance_owners")),
             "stream-drain-physical-retirement")
     row = {"readAttempt": sequence, "readOutcome": read_result, "readReason": read_reason,
+           "tenantRefusal": refused,
            "held": {"activation": held["activation"], "error": "guest-trap", "consumption": charged},
            "stopped": {"activation": stopped["activation"], "error": "permission-denied", "consumption": denied},
            "usageBefore": before, "control": event, "usageAfter": after, "signalMillisAfterHalfClose": round(elapsed * 1000, 2)}

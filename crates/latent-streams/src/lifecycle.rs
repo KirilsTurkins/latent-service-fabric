@@ -113,11 +113,13 @@ pub struct StreamStatus {
     pub configuration_epoch: u64,
     pub retired_generations: usize,
     pub maximum_connections: usize,
+    pub maximum_connections_per_tenant: usize,
     pub maximum_connections_per_activation: usize,
     pub occupied_connection_slots: usize,
     pub available_connection_slots: usize,
     pub peak_occupied_connection_slots: usize,
     pub connection_capacity_refusals: u64,
+    pub tenant_connection_refusals: u64,
     pub retired_connection_slots: usize,
     /// Already included in `usage.owners` and `usage.connections`.
     pub quarantined_connections: usize,
@@ -476,6 +478,11 @@ impl StreamLifecycle {
             configuration_epoch: reference.configuration_epoch(),
             retired_generations,
             maximum_connections: current.inner.config.limits.maximum_connections,
+            maximum_connections_per_tenant: current
+                .inner
+                .config
+                .limits
+                .maximum_connections_per_tenant,
             maximum_connections_per_activation: current
                 .inner
                 .config
@@ -484,6 +491,7 @@ impl StreamLifecycle {
             occupied_connection_slots: slots.occupied,
             peak_occupied_connection_slots: slots.peak_occupied,
             connection_capacity_refusals: slots.capacity_refusals,
+            tenant_connection_refusals: slots.tenant_refusals,
             available_connection_slots: if stopped || current_generation_retired {
                 0
             } else {

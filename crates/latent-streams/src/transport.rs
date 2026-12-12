@@ -185,9 +185,8 @@ impl Transport {
         name: String,
     ) -> Result<Self, StreamError> {
         let name = rustls::pki_types::ServerName::try_from(name).map_err(|_| failure())?;
-        let mut connection = rustls::ClientConnection::new(Arc::clone(&config.config), name)
-            .map_err(|_| failure())?;
-        connection.set_buffer_limit(Some(crate::tls::WRITE_BUFFER_BYTES));
+        let connection =
+            crate::tls::connect(Arc::clone(&config.config), name).map_err(|_| failure())?;
         Ok(Self {
             wire: Wire::Tcp(Arc::new(tcp)),
             tls: Some(Mutex::new(TlsState {
@@ -209,10 +208,8 @@ impl Transport {
         let tls = match &config {
             Some(config) => {
                 let name = rustls::pki_types::ServerName::try_from(name).map_err(|_| failure())?;
-                let mut connection =
-                    rustls::ClientConnection::new(Arc::clone(&config.config), name)
-                        .map_err(|_| failure())?;
-                connection.set_buffer_limit(Some(crate::tls::WRITE_BUFFER_BYTES));
+                let connection =
+                    crate::tls::connect(Arc::clone(&config.config), name).map_err(|_| failure())?;
                 Some(Mutex::new(TlsState {
                     connection,
                     handshake_read: 0,
@@ -464,10 +461,8 @@ impl Transport {
         };
         let mut state = tls.lock().map_err(|_| failure())?;
         let connection = &mut state.connection;
-        match connection.reader().read(output) {
-            Ok(count) => return Ok(Some(count)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-            Err(_) => return Err(failure()),
+        if let Some(count) = crate::tls::plaintext(connection, output).map_err(|_| failure())? {
+            return Ok(Some(count));
         }
         let mut original = None;
         let read = connection.read_tls(&mut SocketIo {
@@ -483,11 +478,7 @@ impl Transport {
             Err(_) => return Err(original_failure(original, failure())),
         }
         Self::flush(connection, &self.wire)?;
-        match connection.reader().read(output) {
-            Ok(count) => Ok(Some(count)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            Err(_) => Err(failure()),
-        }
+        crate::tls::plaintext(connection, output).map_err(|_| failure())
     }
 
     pub fn try_write(&self, input: &[u8]) -> Result<Option<usize>, StreamError> {

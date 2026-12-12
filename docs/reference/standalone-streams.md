@@ -41,7 +41,7 @@ deployment. Empty capability policy state denies guest requests.
           "addresses": {"networks": ["127.0.0.1/32"], "specialAddresses": ["127.0.0.1"]},
           "resolution": {"kind": "static", "addresses": ["127.0.0.1"]}
         }],
-        "limits": {"maximumTransferBytes": 65536, "idleTimeoutMillis": 1000, "absoluteTimeoutMillis": 5000, "maximumConnections": 4, "maximumConnectionsPerActivation": 1}
+        "limits": {"maximumTransferBytes": 65536, "idleTimeoutMillis": 1000, "absoluteTimeoutMillis": 5000, "maximumConnections": 4, "maximumConnectionsPerTenant": 2, "maximumConnectionsPerActivation": 1}
       }
     },
     "bindings": [{"name": "stream-binding", "tenant": "examples", "consumerService": "guest-stream", "providerService": "stream-host", "contract": "latent:network/streams@0.1.0", "providerBinding": "streams-installed"}]
@@ -65,12 +65,14 @@ plaintext application credentials. Node
 administrator credentials remain protected by the existing configuration owner.
 
 The optional `maximumConnections` setting narrows the provider generation to
-1–32 occupied slots. The optional `maximumConnectionsPerActivation` setting
-limits a session to one or two stream owners. The defaults are 32 and 2.
-Omitting both keeps existing configuration digests stable. Both limits apply
-before dialing, alongside the node pool and tenant limits. An opening that has
+1–32 occupied slots. Within that generation `maximumConnectionsPerTenant`
+limits a tenant across all its sessions and destinations to 1–32 slots.
+`maximumConnectionsPerActivation` limits a session to one or two stream owners.
+The defaults are 32, 32 and 2. Omitting these settings keeps existing
+configuration digests stable. All three apply before dialing, alongside the
+shared node pool limits. An opening that has
 yet to run still occupies a slot. Closing a handle cannot release a slot held
-by physical cleanup. The operator's rotation command keeps either existing
+by physical cleanup. The operator's rotation command keeps each existing
 limit when the new record omits it. To restore a default, supply it explicitly.
 
 After deploying a capsule, an authenticated node operator can inspect the same

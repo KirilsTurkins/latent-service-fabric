@@ -355,6 +355,7 @@ def main() -> int:
         fixture.remove_original(inputs, 'child')
         fixture.remove_original(inputs, 'primary')
         report['originalInputsRemovedBeforeCompile'] = True
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, frontend, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),
@@ -445,6 +446,7 @@ def main() -> int:
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
+            offlineTransfer=report.get('offlineTransfer'),
             deploymentCount=len(report['stages']),
             shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                         'state': row['result']['state'], 'reaped': row['result']['reaped'],

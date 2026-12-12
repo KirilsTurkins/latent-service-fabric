@@ -79,26 +79,31 @@ def configure(settings, capsule, *, service='examples/' + SERVICE, runtime_limit
     return settings
 
 
-def install(client, node, target):
+def install(client, node, target, *, tenant='examples', subject='workflow-operator'):
     grants = []
     for capability, (identity, profile, operations, resource) in PROVIDERS.items():
-        rows = [row for row in node.startup_record['providers'] if row['capability'] == capability]
+        rows = [row for row in node.startup_record['providers'] if row['capability'] == capability
+                and row['tenant'] == tenant]
         expected_service = HOST if capability in IMPORTS[:2] else CLOCK_HOST
-        require(len(rows) == 1 and rows[0]['tenant'] == 'examples' and rows[0]['service'] == expected_service
+        if tenant == 'foreign':
+            identity += '-foreign'
+            expected_service = 'foreign-runtime'
+            require(len(rows) == 1 and rows[0]['id'] == identity, 'rust-thread-exact-independent-alias')
+        require(len(rows) == 1 and rows[0]['service'] == expected_service
                 and rows[0]['profile'] == profile and rows[0]['configurationEpoch'] == '1',
                 'rust-thread-exact-installed-provider-descriptor')
         descriptor = rows[0]
         binding = client.directory / (identity + '-binding.json')
-        write_json(binding, {'formatVersion': 1, 'tenant': 'examples', 'capability': capability,
+        write_json(binding, {'formatVersion': 1, 'tenant': tenant, 'capability': capability,
             'providerProfile': profile, 'configurationDigest': descriptor['configurationDigest'],
             'configurationEpoch': 1, 'restriction': {'operations': operations}})
         result = client.call('policy', '--kind', 'provider-binding', 'apply', '--id', identity + '-installed',
             '--file', binding, '--operation-id', 'install-' + identity, '--expected-generation', '0')
         require(result['outcomeKnown'] is True, 'rust-thread-known-installed-binding')
         policy = client.directory / (identity + '-policy.json')
-        write_json(policy, {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
+        write_json(policy, {'formatVersion': 1, 'tenant': tenant, 'rules': [{
             'id': 'ordinary-rust', 'effect': 'allow',
-            'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+            'principals': [{'kind': 'administrator', 'subject': subject}],
             'services': [target['service']], 'publications': [target['publication']],
             'capability': capability, 'operations': operations, 'resources': {'kind': resource},
             'ceiling': {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768, 'wallTimeMillis': 5000}}]})
@@ -188,7 +193,15 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
-    return _execute(artifact, native, output, component, projection, name, cases, runtime_limits=runtime_limits)
+    if scoped_result is not None:
+        cases += (('handoff', 'handoff-original', 0, 'root=71, worker=93, initial=0'),
+                  ('trap-with-worker', 'trap-parent', 4, 'unreachable-code'),
+                  ('handoff', 'foreign-after-trap', 0, 'root=71, worker=93, initial=0'),
+                  ('pools', 'foreign-default-pools', 0, pool_result),
+                  ('trap-with-worker', 'foreign-trap', 4, 'unreachable-code'),
+                  ('handoff', 'original-after-trap', 0, 'root=71, worker=93, initial=0'))
+    return _execute(artifact, native, output, component, projection, name, cases, runtime_limits=runtime_limits,
+                    tenant_recovery=scoped_result is not None)
 
 
 def matches_invocation(row, code, result):
@@ -210,7 +223,8 @@ def matches_invocation(row, code, result):
     return code in (0, 3) and row['decoded'] == [{'err' if code else 'ok': result}]
 
 
-def _execute(artifact, native, output, component, projection, service, cases, *, runtime_limits=None):
+def _execute(artifact, native, output, component, projection, service, cases, *, runtime_limits=None,
+             tenant_recovery=False):
     before = {name: file_identity(path) for name, path in native.items()}
     commands = Commands(ROOT, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=300, command_seconds=60)
@@ -220,7 +234,8 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
     stage, primary = 'normal-single-component-signing', False
     try:
         signed = output / 'signed'
-        commands.run(stage, native['capsule_authoring'], 'demo-sign', signed, artifact)
+        signing = 'demo-sign-neutral-resources' if tenant_recovery else 'demo-sign'
+        commands.run(stage, native['capsule_authoring'], signing, signed, artifact)
         releases = read_json(signed / 'release-set.json')['releases']
         require(len(releases) == 1 and releases[0]['componentDigest'] == component['sha256'],
                 'rust-thread-one-retained-component-signature')
@@ -234,10 +249,13 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
             peer, port = start_provider(client, work / 'peer', maximum_seconds=240)
             cleanup.callback(peer.close)
             config, settings = configure_base(work / 'node', signed, port, language='rust')
-            configure(settings, read_json(artifact / 'capsule.json'), service='examples/' + service,
+            configure(settings, read_json(artifact / 'capsule.json'), service=service if tenant_recovery else 'examples/' + service,
                       runtime_limits=runtime_limits)
+            if tenant_recovery:
+                from tools import rust_thread_tenant_recovery as recovery
+                recovery.configure(settings, service, PROVIDERS, IMPORTS)
             config.write_bytes((json.dumps(settings, sort_keys=True, separators=(',', ':')) + '\n').encode())
-            record['configuration'] = settings
+            record['configuration'] = {key: value for key, value in settings.items() if key != 'credentials'}
             stage = 'normal-selected-rust40-node'
             node = connect(client, native['latentd'], work / 'node', config, 'examples', 0)
             cleanup.callback(node.close)
@@ -250,15 +268,27 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
             require(published['outcomeKnown'] is True and published['data']['release']['digest'] == component['sha256'],
                     'rust-thread-original-signed-component-publication')
             publication = published['data']['operation']['publication']['id']
-            target = deploy(client, source / 'deployment.json', publication)
+            deployment = source / 'deployment.json'
+            if tenant_recovery:
+                deployment = recovery.scoped(client, source, service, 'examples')
+            target = deploy(client, deployment, publication)
             grants = install(client, node, target)
-            target = deploy(client, source / 'deployment.json', publication,
+            target = deploy(client, deployment, publication,
                             generation=str(target['generation']), grants=grants)
-            revision = selected_revision(client, target)
+            owners = {'examples': (client, target)}
+            if tenant_recovery:
+                stage = 'independent-worker-grants'
+                other, foreign, record['tenantRecovery'] = recovery.publish(
+                    client, node, work, output, source, component, target, install, IMPORTS[1])
+                owners['foreign'] = (other, foreign)
+            revisions = {tenant: selected_revision(*owner) for tenant, owner in owners.items()}
             record['programme'] = []
             for argument, activation, code, result in cases:
                 stage = 'ordinary-default-threadpool-' + activation
-                row = finish_call(client, start_call(client, target, 'greeting', 'greet', [argument], activation))
+                tenant = 'foreign' if tenant_recovery and activation.startswith('foreign-') else 'examples'
+                caller, selected = owners[tenant]
+                revision = revisions[tenant]
+                row = finish_call(caller, start_call(caller, selected, 'greeting', 'greet', [argument], activation))
                 write_json(output / ('invocation-' + activation + '.json'), row)
                 require(row['processReaped'] is True and row['response']['outcomeKnown'] is True
                         and row['response']['requestDispatched'] is True
@@ -268,7 +298,7 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 matched = matches_invocation(row, code, result)
                 if not matched:
                     from tools.capsule_invocation_diagnostics import capture
-                    capture(client, row)
+                    capture(caller, row)
                 require(matched, 'rust-thread-exact-original-default-pool-or-error-result')
                 consumption = row['response']['data']['consumption']
                 require(0 < integer(consumption['cpuFuel']) <= 100000000
@@ -276,10 +306,10 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                         and all(integer(consumption[name]) == 0 for name in ('outboundRequests',
                             'stateReadBytes', 'stateWriteBytes', 'blobReadBytes', 'blobWriteBytes',
                             'logBytes', 'effectCount', 'childCalls')), 'rust-thread-finite-owned-runtime-only')
-                retirement = {'physical': sample(client, probe, 'after-' + activation, 1),
-                              'providerUsage': idle(client, target)}
+                retirement = {'physical': sample(client, probe, 'after-' + activation, len(owners)),
+                              'providerUsage': idle(caller, selected)}
                 write_json(output / ('retirement-' + activation + '.json'), retirement)
-                record['programme'].append({'activation': activation, 'argument': argument,
+                record['programme'].append({'activation': activation, 'argument': argument, 'tenant': tenant,
                     'typedResult': row['decoded'], 'physicalRetirementObserved': True})
                 if argument in ('park-empty', 'park-held', 'park-fresh'):
                     record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
@@ -291,6 +321,11 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 require(len(starts) == 2 and starts[0] == starts[1], 'rust-fresh-store-restores-native-starts')
                 require(parked['park-held'] > max(parked['park-empty'], parked['park-fresh']),
                         'rust-parked-capture-charged-to-original-memory')
+            if tenant_recovery:
+                delete_all(other, [foreign['name']])
+                other.node = None
+                record['tenantRecovery']['cliCalls'] = other.calls
+                require(other.calls <= 64, 'rust-thread-foreign-control-budget')
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'rust-thread-after-deletes', 0)
             stop(client, node)

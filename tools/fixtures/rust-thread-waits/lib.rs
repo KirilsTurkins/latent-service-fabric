@@ -7,6 +7,34 @@ use std::time::{Duration, Instant};
 
 thread_local! { static LOCAL: Cell<u32> = const { Cell::new(0) }; }
 
+pub fn worker_handoff(trap: bool) -> Result<String, String> {
+    let (ready, entered) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    if LOCAL.with(|v| v.replace(71)) != 0 {
+        return Err("root local reused".into());
+    }
+    let worker = thread::Builder::new()
+        .spawn(move || {
+            let original = LOCAL.with(|v| v.replace(93));
+            ready.send(original).ok()?;
+            held.recv().ok()?;
+            Some(LOCAL.with(Cell::get))
+        })
+        .map_err(|e| e.to_string())?;
+    if entered.recv() != Ok(0) || LOCAL.with(Cell::get) != 71 {
+        return Err("worker local reused".into());
+    }
+    if trap {
+        panic!("root interrupted with accepted worker");
+    }
+    release.send(()).map_err(|e| e.to_string())?;
+    let value = worker.join().map_err(|_| "worker failed")?;
+    if value != Some(93) {
+        return Err("worker local changed".into());
+    }
+    Ok("root=71, worker=93, initial=0".into())
+}
+
 #[derive(Default)]
 pub struct Exchange {
     value: Mutex<u32>,

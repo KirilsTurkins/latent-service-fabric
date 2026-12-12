@@ -37,6 +37,9 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
     require(result == f'{expected}\n'.encode(), 'rust-thread-reference-result')
     record = {'source': captured['source'], 'result': expected, 'commands': commands.records}
     if project == 'waits':
+        handoff = commands.run('native-worker-handoff', binary, 'handoff').decode().strip()
+        require(handoff == 'root=71, worker=93, initial=0', 'rust-thread-local-handoff-reference')
+        record['workerHandoff'] = handoff
         scoped = commands.run('native-scoped-borrowed-workers', binary, 'scoped').decode().strip()
         require(scoped == 'joined=17, samples=[7, 10, 24], TLS drops=1', 'rust-scoped-worker-reference-result')
         record['scopedWorkerResult'] = scoped
@@ -123,9 +126,12 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                               guard_progress=native_reference.get('guardProgress') if native_reference else None,
                               contended_probes=native_reference.get('contendedProbes') if native_reference else None,
                               parked_capacity=native_reference.get('parkedCapacity') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (25 if scoped else 5),
+            require(node['status'] == 'passed' and len(node['programme']) == (31 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
             if scoped:
+                require([row['tenant'] for row in node['programme'][-6:]] ==
+                        ['examples', 'examples', 'foreign', 'foreign', 'foreign', 'examples'],
+                        'rust-thread-bidirectional-tenant-recovery')
                 joined = {row['argument'] for row in node['programme'] if row['physicalRetirementObserved']}
                 require({'join-poll', 'scoped-join-poll'} <= joined, 'rust-thread-join-poll-retirement')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
