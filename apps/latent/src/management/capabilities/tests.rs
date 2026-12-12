@@ -241,6 +241,33 @@ fn stream_usage_preserves_quarantine_and_unavailable_observations() {
         "3"
     );
     let mut stopped = streams.clone();
+    let mut admission = streams.clone();
+    admission.counters.extend([
+        ("stream_connection_limit".into(), 4),
+        ("stream_occupied_slots".into(), 1),
+        ("stream_peak_slots".into(), 3),
+        ("stream_retired_slots".into(), 2),
+        ("stream_capacity_refusals".into(), 0),
+        ("stream_tenant_refusals".into(), u64::MAX),
+    ]);
+    projection::checked(&admission, 8192).unwrap();
+    assert_eq!(
+        admission.clone().project()["counters"]["stream_tenant_refusals"],
+        u64::MAX.to_string()
+    );
+    for (field, invalid) in [
+        ("stream_connection_limit", 33),
+        ("stream_occupied_slots", 2),
+        ("stream_peak_slots", 0),
+        ("stream_retired_slots", 33),
+        ("stream_retired_generations", 0),
+    ] {
+        let mut bad = admission.clone();
+        bad.counters.insert(field.into(), invalid);
+        assert!(projection::checked(&bad, 8192).is_err());
+    }
+    admission.counters.remove("stream_capacity_refusals");
+    assert!(projection::checked(&admission, 8192).is_err());
     stopped.counters.insert("stream_stopped".into(), 1);
     assert!(projection::checked(&stopped, 4096).is_err());
     stopped.stream_available_connection_slots = Some(0);

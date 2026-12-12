@@ -950,6 +950,24 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     assert_eq!(report["maximumConnectionsPerActivation"], 1);
     assert_eq!(report["occupiedConnectionSlots"], 1);
     assert_eq!(report["availableConnectionSlots"], 2);
+    let admission = lifecycle
+        .inspect_node_usage()
+        .unwrap()
+        .unwrap()
+        .admission
+        .unwrap();
+    assert_eq!(
+        (admission.maximum, admission.occupied, admission.peak),
+        (3, 1, 1)
+    );
+    assert_eq!(
+        (
+            admission.retired,
+            admission.capacity_refusals,
+            admission.tenant_refusals
+        ),
+        (0, 0, 0)
+    );
     assert_eq!(report["peakOccupiedConnectionSlots"], 1);
     assert_eq!(report["connectionCapacityRefusals"], 0);
     assert_eq!(
@@ -1014,6 +1032,16 @@ async fn rotation_keeps_generation_until_original_future_allocation_retires() {
         rotated.maximum_connections
     );
     assert_eq!(rotated.retired_connection_slots, 1);
+    let admission = lifecycle
+        .inspect_node_usage()
+        .unwrap()
+        .unwrap()
+        .admission
+        .unwrap();
+    assert_eq!(
+        (admission.occupied, admission.peak, admission.retired),
+        (0, 0, 1)
+    );
     assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
 
     // Stop during original future destruction, before its Box and host-memory

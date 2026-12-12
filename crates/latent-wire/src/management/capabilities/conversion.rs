@@ -287,6 +287,27 @@ fn stream_usage(
         .available_connection_slots
         .filter(|&count| usage.configuration_epoch != 0 && (!usage.stopped || count == 0))
         .and_then(|count| u64::try_from(count).ok());
+    if let Some(slots) = usage.admission.filter(|s| {
+        (1..=32).contains(&s.maximum)
+            && s.occupied <= s.peak
+            && s.peak <= s.maximum
+            && usage.retired_generations <= 8
+            && s.retired <= usage.retired_generations * 32
+            && result
+                .stream_available_connection_slots
+                .is_some_and(|n| n <= (s.maximum - s.occupied) as u64)
+    }) {
+        for (name, count) in [
+            ("stream_connection_limit", slots.maximum as u64),
+            ("stream_occupied_slots", slots.occupied as u64),
+            ("stream_peak_slots", slots.peak as u64),
+            ("stream_retired_slots", slots.retired as u64),
+            ("stream_capacity_refusals", slots.capacity_refusals),
+            ("stream_tenant_refusals", slots.tenant_refusals),
+        ] {
+            result.counters.insert(name.into(), count);
+        }
+    }
     for (name, count) in [
         ("stream_configuration_epoch", usage.configuration_epoch),
         (
@@ -315,6 +336,37 @@ fn stream_usage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_stream_observation_fits_the_existing_management_counter_limit() {
+        use latent_capabilities::broker::network::{StreamAdmissionUsage, StreamNodeUsage};
+        let full = node_usage(&domain::NodeUsage {
+            broker: Default::default(),
+            tenant_session_refusals: Some(0),
+            runtime_roots: Some((0, [0; 7])),
+            pools: Some(Default::default()),
+            io: Some(Default::default()),
+            streams_configured: true,
+            streams: Some(StreamNodeUsage {
+                configuration_epoch: 1,
+                available_connection_slots: Some(2),
+                admission: Some(StreamAdmissionUsage {
+                    maximum: 2,
+                    occupied: 0,
+                    peak: 2,
+                    retired: 0,
+                    capacity_refusals: 1,
+                    tenant_refusals: 4,
+                }),
+                ..Default::default()
+            }),
+            audit_capture_dropped: 0,
+            audit: Some(Default::default()),
+        });
+        assert!(full.unavailable.is_empty());
+        assert_eq!(full.counters["stream_peak_slots"], 2);
+        assert!(full.counters.len() <= 80 && full.counters.capacity() <= 112);
+    }
 
     #[test]
     fn audit_byte_ownership_and_recovery_remain_visible_after_record_refund() {
@@ -438,6 +490,23 @@ mod tests {
         assert_eq!(observed.counters["stream_connections"], 3);
         assert_eq!(observed.stream_waiting_reads, Some(1));
         assert_eq!(observed.stream_available_connection_slots, Some(0));
+        assert!(!observed.counters.contains_key("stream_connection_limit"));
+        let slots = latent_capabilities::broker::network::StreamAdmissionUsage {
+            maximum: 3,
+            occupied: 2,
+            peak: 3,
+            retired: 0,
+            capacity_refusals: u64::MAX,
+            tenant_refusals: 1,
+        };
+        usage.streams.as_mut().unwrap().admission = Some(slots);
+        let full = node_usage(&usage);
+        assert_eq!(full.counters.len(), observed.counters.len() + 6);
+        assert_eq!(full.counters["stream_capacity_refusals"], u64::MAX);
+        assert_eq!(full.counters["stream_tenant_refusals"], 1);
+        usage.streams.as_mut().unwrap().admission =
+            Some(latent_capabilities::broker::network::StreamAdmissionUsage { peak: 1, ..slots });
+        assert_eq!(node_usage(&usage).counters, observed.counters);
         // A custom invoker's inconsistent observation is omitted rather than
         // projected as zero or allowed to change the original totals.
         for (owners, connections) in [(1, 3), (4, 1)] {

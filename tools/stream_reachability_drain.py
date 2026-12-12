@@ -243,6 +243,10 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
     observation = capability_usage(client, target)
     after = observation["nodeUsage"]
     counters = after["counters"]
+    require(all(int(counters["stream_" + key]) == value for key, value in {
+        "connection_limit": 2, "occupied_slots": 0, "retired_slots": 0,
+        "peak_slots": 1, "tenant_refusals": 1, "capacity_refusals": 0,
+    }.items()), "stream-drain-retained-admission-counters")
     require(not after["unavailable"] and after.get("streamWaitingReads") == "0"
             and after.get("streamAvailableConnectionSlots") == "0"
             and int(counters["stream_configuration_epoch"]) == epoch

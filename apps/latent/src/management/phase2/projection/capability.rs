@@ -169,6 +169,7 @@ impl Project for proto::CapabilityResourceUsage {
                 return Err(invalid_response());
             }
         }
+        validate_stream_admission(self)?;
         if let Some(slots) = self.stream_available_connection_slots {
             if self.scope != "node"
                 || self
@@ -243,6 +244,42 @@ impl Project for proto::CapabilityResourceUsage {
         }
         result
     }
+}
+
+const STREAM_ADMISSION: [&str; 6] = [
+    "stream_connection_limit",
+    "stream_occupied_slots",
+    "stream_peak_slots",
+    "stream_retired_slots",
+    "stream_capacity_refusals",
+    "stream_tenant_refusals",
+];
+
+fn validate_stream_admission(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    let fields = STREAM_ADMISSION.map(|key| usage.counters.get(key).copied());
+    if fields.iter().all(Option::is_none) {
+        return Ok(());
+    }
+    let [Some(max), Some(held), Some(peak), Some(retired), Some(_), Some(_)] = fields else {
+        return Err(invalid_response());
+    };
+    let generations = *usage
+        .counters
+        .get("stream_retired_generations")
+        .ok_or_else(invalid_response)?;
+    let available = usage
+        .stream_available_connection_slots
+        .ok_or_else(invalid_response)?;
+    if !(1..=32).contains(&max)
+        || held > peak
+        || peak > max
+        || available > max - held
+        || generations > 8
+        || retired > generations * 32
+    {
+        return Err(invalid_response());
+    }
+    Ok(())
 }
 
 const RUNTIME_KEYS: [&str; 7] = [
@@ -377,19 +414,20 @@ fn usage_key(scope: &str, key: &str) -> bool {
         return audit_usage_key(suffix);
     }
     if let Some(suffix) = key.strip_prefix("stream_") {
-        return matches!(
-            suffix,
-            "configuration_epoch"
-                | "retired_generations"
-                | "stopped"
-                | "owners"
-                | "connections"
-                | "pending_operations"
-                | "retained_chunks"
-                | "maintenance_owners"
-                | "live_accepted_write_bytes"
-                | "live_delivered_read_bytes"
-        );
+        return STREAM_ADMISSION.contains(&key)
+            || matches!(
+                suffix,
+                "configuration_epoch"
+                    | "retired_generations"
+                    | "stopped"
+                    | "owners"
+                    | "connections"
+                    | "pending_operations"
+                    | "retained_chunks"
+                    | "maintenance_owners"
+                    | "live_accepted_write_bytes"
+                    | "live_delivered_read_bytes"
+            );
     }
     false
 }

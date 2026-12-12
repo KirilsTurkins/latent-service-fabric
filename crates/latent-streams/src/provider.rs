@@ -890,6 +890,11 @@ impl OutboundStreamInvoker for StreamProvider {
         let (usage, quarantined_connections) = self
             .usage_with_quarantine()
             .map_err(crate::inspection_unavailable)?;
+        let slots = self
+            .inner
+            .connections
+            .slot_counts()
+            .map_err(crate::inspection_unavailable)?;
         Ok(Some(
             latent_capabilities::broker::network::StreamNodeUsage {
                 configuration_epoch: self.reference().configuration_epoch(),
@@ -899,14 +904,14 @@ impl OutboundStreamInvoker for StreamProvider {
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
                 waiting_reads: Some(usage.waiting_reads),
-                available_connection_slots: Some(if usage.retired {
-                    0
-                } else {
-                    self.inner
-                        .connections
-                        .slot_counts()
-                        .map_err(crate::inspection_unavailable)?
-                        .available
+                available_connection_slots: Some(if usage.retired { 0 } else { slots.available }),
+                admission: Some(latent_capabilities::broker::network::StreamAdmissionUsage {
+                    maximum: self.inner.config.limits.maximum_connections,
+                    occupied: slots.occupied,
+                    peak: slots.peak_occupied,
+                    retired: 0,
+                    capacity_refusals: slots.capacity_refusals,
+                    tenant_refusals: slots.tenant_refusals,
                 }),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,

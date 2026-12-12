@@ -281,6 +281,25 @@ rule does not increment it. The counter saturates at the largest unsigned
 64-bit value. Both measurements start over on rotation. Neither reports
 successful dials or application requests.
 
+On a node that exposes its admission table, authenticated inspection with
+node usage includes six counters alongside `streamAvailableConnectionSlots`.
+Tenant-only inspection omits the entire group. If an older provider supplies
+no table, leave these observations unknown.
+
+| Counter | Meaning |
+| --- | --- |
+| `stream_connection_limit` | Maximum slots in the current generation |
+| `stream_occupied_slots` | Slots held now, including pending opens and cleanup |
+| `stream_peak_slots` | Highest occupancy in this generation |
+| `stream_retired_slots` | Slots still held in earlier generations |
+| `stream_capacity_refusals` | Attempts refused because the current table was full |
+| `stream_tenant_refusals` | Attempts refused at a tenant limit while capacity remained |
+
+Availability can fall below the limit minus occupancy during shutdown or
+when opening sequence numbers run out. An idle table can still show earlier
+refusals. Read the counters with `stream_configuration_epoch` before comparing
+two samples.
+
 Each mutation records its original intent and operation identity in protected
 state before dispatch. The exact encoded policy travels as the existing private
 stdin payload immediately after the client-configuration pin; the retained

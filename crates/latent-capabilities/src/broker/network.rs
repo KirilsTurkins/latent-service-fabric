@@ -140,10 +140,24 @@ pub struct StreamNodeUsage {
     /// Blocking reads inside the original transport readiness wait, when observable.
     pub waiting_reads: Option<usize>,
     pub available_connection_slots: Option<usize>,
+    /// Optional whole observation from the same registry read as availability.
+    pub admission: Option<StreamAdmissionUsage>,
     pub retained_chunks: usize,
     pub maintenance_owners: usize,
     pub live_accepted_write_bytes: u64,
     pub live_delivered_read_bytes: u64,
+}
+
+/// Current generation occupancy, peak and saturating admission refusal counters.
+/// Retired slots describe older generations, never additional current capacity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamAdmissionUsage {
+    pub maximum: usize,
+    pub occupied: usize,
+    pub peak: usize,
+    pub retired: usize,
+    pub capacity_refusals: u64,
+    pub tenant_refusals: u64,
 }
 
 pub trait OutboundStreamInvoker: Send + Sync {
