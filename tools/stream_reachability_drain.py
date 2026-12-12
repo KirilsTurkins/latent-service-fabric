@@ -179,7 +179,8 @@ def drain_after_recovery(client, node, provider, refusals):
             **capacity_totals(stream, refusals)}
 
 
-def drain_pending_read(client, reader, node, config, provider, target, template, listener, output):
+def drain_pending_read(client, reader, node, config, provider, target, template, listener, output, revision):
+    from tools.stream_reachability_memory import refused_call
     port = listener.getsockname()[1]
     settings = read_json(config)
     record_limit = settings["audit"]["records"]
@@ -192,6 +193,8 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
             require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
             opened = time.monotonic()
             first, before = snapshot_pending_stream(client, reader, target, process, min(client.deadline, opened + idle))
+            require(before["streamAvailableConnectionSlots"] == "1", "stream-tenant-spare-slot")
+            refused = refused_call(client, target, template, listener, revision, "stream-tenant-refused", available=1)
             require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
             os.kill(node.owner.process.pid, signal.SIGUSR2)
             elapsed = time.monotonic() - opened
@@ -200,7 +203,12 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
             held = finish_call(client, process)
     finally:
         process.close()
-    epoch = confirmed_control(event, provider)["configurationEpoch"]
+    registry = confirmed_control(event, provider)
+    epoch = registry["configurationEpoch"]
+    require(registry["maximumConnections"] == 2 and registry["maximumConnectionsPerTenant"] == 1
+            and registry["peakOccupiedConnectionSlots"] == registry["tenantConnectionRefusals"] == 1
+            and registry["connectionCapacityRefusals"] == 0 and refused["activation"] != held["activation"],
+            "stream-tenant-refusal-before-drain")
     pending, prior_outcomes = read_journal(reader, process, record_limit, client.deadline, first_page=first)
     require(len(pending) == 1 and not prior_outcomes, "stream-drain-original-read-not-pending")
     sequence, _ = pending[0]
@@ -225,6 +233,7 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
                     ("owners", "connections", "pending_operations", "retained_chunks", "maintenance_owners")),
             "stream-drain-physical-retirement")
     row = {"readAttempt": sequence, "readOutcome": read_result, "readReason": read_reason,
+           "tenantRefusal": refused,
            "held": {"activation": held["activation"], "error": "guest-trap", "consumption": charged},
            "stopped": {"activation": stopped["activation"], "error": "permission-denied", "consumption": denied},
            "usageBefore": before, "control": event, "usageAfter": after, "signalMillisAfterHalfClose": round(elapsed * 1000, 2)}

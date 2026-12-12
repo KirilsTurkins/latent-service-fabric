@@ -282,7 +282,18 @@ def operator_recovery(signed, checkout):
             and all(row['reachable'] is False and zero(row['peerContacts']) and zero(row['availableConnectionSlots'])
                     and zero(row['consumption']['outboundRequests']) and int(row['consumption']['cpuFuel']) > 0
                     for row in refusals), 'provider refusals differ from guest calls')
+    pressure = signed['drain']
+    denied = pressure['tenantRefusal']
+    registry = pressure['control']['control']['stream']
+    require(registry['maximumConnections'] == 2 and registry['maximumConnectionsPerTenant'] == 1
+            and registry['tenantConnectionRefusals'] == registry['peakOccupiedConnectionSlots'] == 1
+            and zero(registry['connectionCapacityRefusals']) and denied['availableConnectionSlots'] == 1
+            and denied['activation'] != pressure['held']['activation'] and denied['reachable'] is False
+            and zero(denied['peerContacts']) and zero(denied['consumption']['outboundRequests'])
+            and int(denied['consumption']['cpuFuel']) > 0, 'tenant refusal differs from guest call')
     return {'operatorRecovery': {'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
+                                 'tenantRefusals': registry['tenantConnectionRefusals'],
+                                 'slotsAvailableAtTenantLimit': denied['availableConnectionSlots'],
                                  'source': checkout, 'commands': signed['operatorCommands'],
                                  'availableSlots': [point['availableConnectionSlots'] for point in points],
                                  'peakOccupied': drain['peakOccupiedConnectionSlots'], 'refusals': len(refusals),

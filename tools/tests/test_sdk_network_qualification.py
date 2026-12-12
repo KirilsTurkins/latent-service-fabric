@@ -262,10 +262,20 @@ class NetworkQualificationTests(unittest.TestCase):
                   'packagedOperator': {'source': source, 'target': 'linux-x86_64', 'fileCount': 154,
                                        'build': sha, 'executable': sha}, 'providerCapacity': capacity,
                   'resourceMeasurements': {'checkpoints': points, 'parkedInvocation': {'activation': 'first'}}}
-        self.assertEqual(cases.operator_recovery(signed, source)['operatorRecovery']['refusals'], 2)
+        tenant = dict(refusals[0], availableConnectionSlots=1)
+        registry = dict(drain, maximumConnections=2, maximumConnectionsPerTenant=1, tenantConnectionRefusals=1,
+                        connectionCapacityRefusals=0)
+        signed['drain'] = {'tenantRefusal': tenant, 'held': {'activation': 'first'},
+                           'control': {'control': {'stream': registry}}}
+        recovery = cases.operator_recovery(signed, source)['operatorRecovery']
+        self.assertEqual(recovery['refusals'], 2)
+        self.assertEqual(recovery['tenantRefusals'], 1)
+        self.assertEqual(recovery['slotsAvailableAtTenantLimit'], 1)
         with self.assertRaisesRegex(ValueError, 'checkout'):
             cases.operator_recovery(signed, 'c' * 40)
         for row, key, wrong in ((refusals[0], 'peerContacts', 1), (drain, 'connectionCapacityRefusals', 1),
+                                (registry, 'tenantConnectionRefusals', 0), (registry, 'connectionCapacityRefusals', 1),
+                                (tenant, 'availableConnectionSlots', 0), (tenant, 'activation', 'first'),
                                 (capacity, 'freshActivation', 'first'), (capacity['afterRecovery'], 'node', 'other')):
             with self.subTest(key=key):
                 original, row[key] = row[key], wrong

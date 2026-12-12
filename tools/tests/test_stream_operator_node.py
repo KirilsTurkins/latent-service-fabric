@@ -376,6 +376,10 @@ class StreamOperatorNode(unittest.TestCase):
                                "consumption": {"outboundRequests": 0, "cpuFuel": "1"}}},
                   "decoded": [False]}
         self.assertEqual(capacity_refusal(result, "current", usage)["peerContacts"], 0)
+        spare = {**usage, "streamAvailableConnectionSlots": "1"}
+        self.assertEqual(capacity_refusal(result, "current", spare, available=1)["availableConnectionSlots"], 1)
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", usage, available=1)
         for invalid in ({"processReaped": False}, {"exitCode": 4}, {"decoded": [True]}, {"decoded": [0]}):
             with self.subTest(invalid=invalid), self.assertRaises(WorkflowError):
                 capacity_refusal({**result, **invalid}, "current", usage)

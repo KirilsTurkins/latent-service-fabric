@@ -45,12 +45,12 @@ def observe(probe, client, target, phase, expected):
             "counters": {key: int(after["counters"][key]) for key in COUNTERS}}
 
 
-def capacity_refusal(result, revision, usage):
+def capacity_refusal(result, revision, usage, *, available=0):
     response = result["response"]
     require(result["processReaped"] and result["exitCode"] == 0 and response["outcomeKnown"]
             and result["decoded"] == [False] and result["decoded"][0] is False
             and response["data"]["resolvedRevision"] == revision, "stream-capacity-library-refusal")
-    require(stream_state(usage, 1) and usage.get("streamAvailableConnectionSlots") == "0",
+    require(stream_state(usage, 1) and usage.get("streamAvailableConnectionSlots") == str(available),
             "stream-capacity-original-owners")
     consumption = response["data"]["consumption"]
     require(int(consumption["outboundRequests"]) == 0 and int(consumption["cpuFuel"]) > 0,
@@ -59,6 +59,12 @@ def capacity_refusal(result, revision, usage):
             "elapsedNanos": result["elapsedNanos"], "consumption": consumption,
             "availableConnectionSlots": int(usage["streamAvailableConnectionSlots"]),
             "counters": {key: int(usage["counters"][key]) for key in (*STREAM_OWNERS, *IO_CAPACITY)}}
+
+
+def refused_call(client, target, template, listener, revision, label, *, available=0):
+    result = call(client, target, template, "reachable", [listener.getsockname()[1]], label)
+    require(not select.select([listener], [], [], 0)[0], "stream-capacity-unexpected-dial")
+    return capacity_refusal(result, revision, node_usage(client, target), available=available)
 
 
 def wait_for_read(client, target, process, until):
@@ -88,11 +94,8 @@ def parked_call(probe, client, target, template, listener, idle_seconds, revisio
             lost = wait_for_read(client, target, process, until)
             parked = observe(probe, client, target, "parked", 1)
             parked["unavailableUsageSamples"] = lost
-            refused = []
-            for attempt in range(2):
-                result = call(client, target, template, "reachable", [port], f"stream-capacity-refused-{attempt}")
-                require(not select.select([listener], [], [], 0)[0], "stream-capacity-unexpected-dial")
-                refused.append(capacity_refusal(result, revision, node_usage(client, target)))
+            refused = [refused_call(client, target, template, listener, revision, f"stream-capacity-refused-{attempt}")
+                       for attempt in range(2)]
             require(not process.owner.exited() and time.monotonic() < until, "stream-memory-original-read")
             peer.shutdown(socket.SHUT_WR)
         result = finish_call(client, process)

@@ -122,12 +122,15 @@ def runtime_node_configuration(work, signed, service, *, port=1, management_port
     return node_dir, base
 
 
-def node_configuration(work, signed, node_binary, service, port, *, operator, management_port=0, saturation=False):
+def node_configuration(work, signed, node_binary, service, port, *, operator, management_port=0, saturation=False,
+                       tenant_pressure=False):
     node_dir, base = runtime_node_configuration(work, signed, service, port=port,
-                                                management_port=management_port, saturation=saturation)
+                                                management_port=management_port, saturation=saturation or tenant_pressure)
     limits = {"maximumTransferBytes": 16384, "idleTimeoutMillis": 1000, "absoluteTimeoutMillis": 5000}
     if saturation:
         limits.update(maximumConnections=1, maximumConnectionsPerActivation=1, idleTimeoutMillis=2000)
+    elif tenant_pressure:
+        limits.update(maximumConnections=2, maximumConnectionsPerTenant=1, idleTimeoutMillis=2000)
     endpoint = {"host": "127.0.0.1", "port": port, "transport": "tcp"}
     record = node_dir / "installation.json"
     write_json(record, {
@@ -234,7 +237,8 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
                 management.bind(("127.0.0.1", 0))
                 management_port = management.getsockname()[1]
             node_dir, settings, endpoint = node_configuration(work, signed, node_binary, service, port, operator=operator,
-                                                               management_port=management_port, saturation=measure_memory)
+                                                               management_port=management_port, saturation=measure_memory,
+                                                               tenant_pressure=drain_provider)
         handoff = ManagementHandoff(settings) if drain_provider else None
         if handoff:
             settings = handoff.initial_settings
@@ -329,7 +333,8 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
         if drain_provider:
             no_contact(allowed)
             no_contact(alternate)
-            report["drain"] = drain_pending_read(client, reader, node, settings, provider, target, TEMPLATE, allowed, output)
+            report["drain"] = drain_pending_read(client, reader, node, settings, provider, target, TEMPLATE, allowed,
+                                                 output, granted["response"]["data"]["resolvedRevision"])
             report["auditObservation"] = {"pages": reader.control_attempts, "maximumPages": reader.maximum_calls,
                                           "retainedBytes": reader.retained, "controlAttempts": client.control_attempts}
             no_contact(allowed)
