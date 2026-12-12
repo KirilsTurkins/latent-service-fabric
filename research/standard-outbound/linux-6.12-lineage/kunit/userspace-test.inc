@@ -26,7 +26,7 @@ void lsf_kunit_vfs_free(struct kmem_cache *slab, void *object, unsigned int kind
     lsf_kunit_after_free(token);
 }
 
-static struct file *create_socket_file(struct lsf_token *root)
+static struct file *create_socket_file(struct lsf_token *root, bool resolver)
 {
     const struct lsf_allocation_cost costs[] = {
         { LSF_SOCKET, socket_allowance },
@@ -35,6 +35,7 @@ static struct file *create_socket_file(struct lsf_token *root)
         { LSF_SOCKET_FILE, file_allowance },
     };
     struct lsf_bundle bundle;
+    struct kmem_cache *slab = resolver ? udp_prot.slab : tcp_prot.slab;
     struct socket_alloc *allocation;
     struct socket *socket;
     struct file *file;
@@ -42,7 +43,7 @@ static struct file *create_socket_file(struct lsf_token *root)
     u64 cookie;
     int err;
 
-    if (!tcp_prot.slab || kmem_cache_size(tcp_prot.slab) > socket_allowance ||
+    if (!slab || kmem_cache_size(slab) > socket_allowance ||
         lsf_kunit_inode_size() > inode_allowance || lsf_kunit_dentry_size() > dentry_allowance ||
         lsf_kunit_file_size() > file_allowance)
         return ERR_PTR(-EOVERFLOW);
@@ -57,7 +58,8 @@ static struct file *create_socket_file(struct lsf_token *root)
     socket_entries++;
     spin_unlock_irqrestore(&observer_lock, flags);
 
-    err = sock_create(AF_INET, SOCK_STREAM, IPPROTO_TCP, &socket);
+    err = resolver ? sock_create(AF_INET, SOCK_DGRAM, IPPROTO_UDP, &socket) :
+                     sock_create(AF_INET, SOCK_STREAM, IPPROTO_TCP, &socket);
     file = err ? ERR_PTR(err) : sock_alloc_file(socket, 0, NULL);
     if (IS_ERR(file)) {
         spin_lock_irqsave(&observer_lock, flags);
@@ -68,7 +70,7 @@ static struct file *create_socket_file(struct lsf_token *root)
     allocation = container_of(file_inode(file), struct socket_alloc, vfs_inode);
     cookie = sock_gen_cookie(socket->sk);
     spin_lock_irqsave(&observer_lock, flags);
-    if (socket->sk->sk_prot->slab != tcp_prot.slab ||
+    if (socket->sk->sk_prot->slab != slab ||
         file->f_path.dentry->d_name.name != file->f_path.dentry->d_iname ||
         !lsf_bundle_commit(&lineage, &bundle, 0, (unsigned long)socket->sk, cookie) ||
         !lsf_bundle_commit(&lineage, &bundle, 1, (unsigned long)allocation, 0) ||
@@ -204,6 +206,7 @@ struct pending_retirement {
     struct work_struct work;
     struct sock *sk;
     struct inode *inode;
+    struct sk_buff *reply;
     struct observer_file *observer;
     bool registered;
 };
@@ -213,7 +216,9 @@ static void release_after_poll(struct work_struct *work)
     struct pending_retirement *retirement = container_of(work, struct pending_retirement, work);
 
     retirement->registered = !!wait_for_completion_timeout(&retirement->observer->poll_registered, 5 * HZ);
-    if (retirement->inode)
+    if (retirement->reply)
+        consume_skb(retirement->reply);
+    else if (retirement->inode)
         iput(retirement->inode);
     else
         sock_put(retirement->sk);
@@ -240,7 +245,7 @@ static void userspace_tcp_close(struct kunit *test, bool active)
     err = dev_change_flags(lo, lo->flags | IFF_UP, NULL);
     rtnl_unlock();
     KUNIT_ASSERT_EQ(test, err, 0);
-    file = create_socket_file(&root);
+    file = create_socket_file(&root, false);
     KUNIT_ASSERT_NOT_ERR_OR_NULL(test, file);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
     sk = sock_from_file(file)->sk;
@@ -332,7 +337,7 @@ static void userspace_tcp_inode_outlives_file(struct kunit *test)
     int err;
 
     KUNIT_ASSERT_TRUE(test, begin_owner(17));
-    file = create_socket_file(&root);
+    file = create_socket_file(&root, false);
     KUNIT_ASSERT_NOT_ERR_OR_NULL(test, file);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
     counts = snapshot();
@@ -391,7 +396,7 @@ static void userspace_tcp_refuses_partial_file_budget(struct kunit *test)
     socket = tcp_socket(test);
     KUNIT_ASSERT_NOT_NULL(test, socket);
     KUNIT_ASSERT_TRUE(test, track(&pressure, socket->sk, sock_gen_cookie(socket->sk)));
-    file = create_socket_file(&root);
+    file = create_socket_file(&root, false);
     if (!IS_ERR(file))
         __fput_sync(file);
     KUNIT_ASSERT_TRUE(test, IS_ERR(file));

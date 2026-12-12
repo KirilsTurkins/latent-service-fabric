@@ -233,7 +233,7 @@ static void release_socket(void *socket) { sock_release(socket); }
 static void release_sock_ref(void *sk) { sock_put(sk); }
 static void release_skb_ref(void *skb) { consume_skb(skb); }
 
-static bool begin_owner(unsigned int test_id)
+static bool begin_owner_with_limit(unsigned int test_id, u64 maximum)
 {
     struct lsf_scope scope = { .identity = { 1, 2, 3, 4, 5, 6, 7, test_id } };
     unsigned long flags;
@@ -247,7 +247,7 @@ static bool begin_owner(unsigned int test_id)
     prepay_sends = false;
     WRITE_ONCE(watched_fragment_page, NULL);
     frees = allocator_entries = refused_sends = 0;
-    ok = lsf_owner_admit(&lineage, scope, LSF_TCP_BYTES, &owner) &&
+    ok = lsf_owner_admit(&lineage, scope, maximum, &owner) &&
          lsf_admission_capture(&lineage, owner, scope, &admission);
     spin_unlock_irqrestore(&observer_lock, flags);
 #ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
@@ -255,6 +255,11 @@ static bool begin_owner(unsigned int test_id)
         wake_up_interruptible_poll(&observer_events, EPOLLERR);
 #endif
     return ok;
+}
+
+static bool begin_owner(unsigned int test_id)
+{
+    return begin_owner_with_limit(test_id, LSF_TCP_BYTES);
 }
 
 static bool begin_drain(void)
@@ -1089,7 +1094,11 @@ static struct socket *udp_loopback_socket(struct kunit *test, struct sockaddr_in
     return socket;
 }
 
-static void dns_reply_outlives_resolver_socket(struct kunit *test)
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+#include "lsf_stream_lifetime_userspace.inc"
+#endif
+
+static void dns_reply_lifetime(struct kunit *test, bool userspace)
 {
     /* A lookup for lookup.sdk.test with EDNS(0) and a 1232-byte UDP limit. */
     static const u8 query[] = {
@@ -1113,19 +1122,39 @@ static void dns_reply_outlives_resolver_socket(struct kunit *test)
     struct kvec data;
     u8 *reply, *received;
     int err;
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    struct file *file = NULL, *observer = NULL;
+#endif
 
-    KUNIT_ASSERT_TRUE(test, begin_owner(12));
+    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(userspace ? 19 : 12, LSF_DNS_BYTES));
     rtnl_lock();
     err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
     rtnl_unlock();
     KUNIT_ASSERT_EQ(test, err, 0);
     server = udp_loopback_socket(test, &server_addr);
     KUNIT_ASSERT_NOT_NULL(test, server);
-    KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SOCKET, 8192, &root));
-    client = udp_loopback_socket(test, &client_addr);
-    KUNIT_ASSERT_NOT_NULL(test, client);
-    KUNIT_ASSERT_LE(test, kmem_cache_size(client->sk->sk_prot->slab), root.bytes);
-    KUNIT_ASSERT_TRUE(test, track(&root, client->sk, sock_gen_cookie(client->sk)));
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    if (userspace) {
+        file = create_socket_file(&root, true);
+        KUNIT_ASSERT_NOT_ERR_OR_NULL(test, file);
+        KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
+        observer = open_observer(root);
+        KUNIT_ASSERT_NOT_ERR_OR_NULL(test, observer);
+        KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, observer), 0);
+        client = sock_from_file(file);
+        client->sk->sk_rcvtimeo = 2 * HZ;
+        client_addr = (struct sockaddr_in){ .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+        KUNIT_ASSERT_EQ(test, kernel_bind(client, (struct sockaddr *)&client_addr, sizeof(client_addr)), 0);
+        KUNIT_ASSERT_EQ(test, kernel_getsockname(client, (struct sockaddr *)&client_addr), (int)sizeof(client_addr));
+    } else
+#endif
+    {
+        KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SOCKET, 8192, &root));
+        client = udp_loopback_socket(test, &client_addr);
+        KUNIT_ASSERT_NOT_NULL(test, client);
+        KUNIT_ASSERT_LE(test, kmem_cache_size(client->sk->sk_prot->slab), root.bytes);
+        KUNIT_ASSERT_TRUE(test, track(&root, client->sk, sock_gen_cookie(client->sk)));
+    }
     KUNIT_ASSERT_EQ(test, kernel_connect(client, (struct sockaddr *)&server_addr, sizeof(server_addr), 0), 0);
     KUNIT_ASSERT_EQ(test, kernel_connect(server, (struct sockaddr *)&client_addr, sizeof(client_addr), 0), 0);
 
@@ -1133,8 +1162,15 @@ static void dns_reply_outlives_resolver_socket(struct kunit *test)
     received = kunit_kmalloc(test, reply_bytes, GFP_KERNEL);
     KUNIT_ASSERT_NOT_NULL(test, reply);
     KUNIT_ASSERT_NOT_NULL(test, received);
-    data = (struct kvec){ (void *)query, sizeof(query) };
-    KUNIT_ASSERT_EQ(test, kernel_sendmsg(client, &message, &data, 1, sizeof(query)), (int)sizeof(query));
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    if (userspace) {
+        KUNIT_ASSERT_EQ(test, run_client("dns-query", file, observer), 0);
+    } else
+#endif
+    {
+        data = (struct kvec){ (void *)query, sizeof(query) };
+        KUNIT_ASSERT_EQ(test, kernel_sendmsg(client, &message, &data, 1, sizeof(query)), (int)sizeof(query));
+    }
     data = (struct kvec){ received, reply_bytes };
     KUNIT_ASSERT_EQ(test, kernel_recvmsg(server, &message, &data, 1, reply_bytes, 0), (int)sizeof(query));
     KUNIT_ASSERT_MEMEQ(test, received, query, sizeof(query));
@@ -1166,28 +1202,58 @@ static void dns_reply_outlives_resolver_socket(struct kunit *test)
     KUNIT_ASSERT_TRUE(test, track(&header, skb, 0));
     KUNIT_ASSERT_TRUE(test, track(&head, skb->head, 0));
 
-    data = (struct kvec){ received, reply_bytes };
-    KUNIT_ASSERT_EQ(test, kernel_recvmsg(client, &message, &data, 1, reply_bytes, 0), reply_bytes);
-    KUNIT_ASSERT_MEMEQ(test, received, reply, reply_bytes);
-    KUNIT_ASSERT_TRUE(test, begin_drain());
-    kunit_release_action(test, release_socket, client);
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    if (userspace) {
+        KUNIT_ASSERT_EQ(test, run_client("dns-reply", file, observer), 0);
+        KUNIT_ASSERT_TRUE(test, begin_drain());
+        kunit_release_action(test, release_client_file, file);
+    } else
+#endif
+    {
+        data = (struct kvec){ received, reply_bytes };
+        KUNIT_ASSERT_EQ(test, kernel_recvmsg(client, &message, &data, 1, reply_bytes, 0), reply_bytes);
+        KUNIT_ASSERT_MEMEQ(test, received, reply, reply_bytes);
+        KUNIT_ASSERT_TRUE(test, begin_drain());
+        kunit_release_action(test, release_socket, client);
+    }
     rcu_barrier();
     held = snapshot();
-    KUNIT_EXPECT_EQ(test, held.frees, 1U);
+    KUNIT_EXPECT_EQ(test, held.frees, userspace ? 4U : 1U);
     KUNIT_EXPECT_EQ(test, held.live, 2U);
     KUNIT_EXPECT_EQ(test, held.bytes, header.bytes + head.bytes);
     KUNIT_EXPECT_FALSE(test, held.drained);
 
-    kunit_release_action(test, release_skb_ref, skb);
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    if (userspace) {
+        struct pending_retirement retirement = { .reply = skb, .observer = observer->private_data };
+
+        INIT_WORK(&retirement.work, release_after_poll);
+        kunit_remove_action(test, release_skb_ref, skb);
+        schedule_work(&retirement.work);
+        err = run_client("wait-dns", NULL, observer);
+        flush_work(&retirement.work);
+        KUNIT_EXPECT_TRUE(test, retirement.registered);
+        KUNIT_ASSERT_EQ(test, err, 0);
+    } else
+#endif
+        kunit_release_action(test, release_skb_ref, skb);
     KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&drained, 2 * HZ), 0UL);
     held = snapshot();
-    KUNIT_EXPECT_EQ(test, held.frees, 3U);
+    KUNIT_EXPECT_EQ(test, held.frees, userspace ? 6U : 3U);
     KUNIT_EXPECT_EQ(test, held.bytes, 0ULL);
     KUNIT_EXPECT_TRUE(test, held.drained);
 }
 
+static void dns_reply_outlives_resolver_socket(struct kunit *test)
+{
+    dns_reply_lifetime(test, false);
+}
+
 #ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
-#include "lsf_stream_lifetime_userspace.inc"
+static void userspace_dns_reply_outlives_file(struct kunit *test)
+{
+    dns_reply_lifetime(test, true);
+}
 #endif
 
 static struct kunit_case lifetime_cases[] = {
@@ -1211,6 +1277,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(userspace_tcp_active_close_waits_for_timewait),
     KUNIT_CASE(userspace_tcp_inode_outlives_file),
     KUNIT_CASE(userspace_tcp_refuses_partial_file_budget),
+    KUNIT_CASE(userspace_dns_reply_outlives_file),
 #endif
     {}
 };
