@@ -500,6 +500,16 @@ It allows one pending read and holds at most 64 elapsed ticks. Falling
 further behind closes it with a range error. Leaving a `for await` loop
 stops its timer. Use finite numeric delays and keep the default `ref`.
 
+Import `timers` or `node:timers` for callback-style `Timeout` handles.
+The installed globals keep their numeric handles. Use the matching module
+functions with the returned object to clear a timeout or interval. The
+callback receives that object as `this` and up to 16 arguments. Calling
+`refresh()` restarts the delay, even after a timeout fires, until the
+handle is explicitly cleared or closed. A rejected restart leaves the
+timer stopped. The module shares its immediate callbacks and promise API
+with the profiles above. It supports referenced work only. Numeric coercion
+of these handles and unreferenced background timers are outside this subset.
+
 Some mail libraries export both local text processing and optional network or file operations from the same ES module. The compiler tracks bound imports in the captured dependency tree. If esbuild retains references attached to an unused function, the host compiler invokes Rollup 4.70.0 on the already resolved module graph. The SDK keeps the original module initializers and composes the TypeScript source map. An exported function that still uses an unavailable service fails to build.
 
 The signed offline workload executes Nodemailer's original Unicode and ASCII domain conversion with an outbound budget of zero. A second capsule uses the same published function in direct TLS and STARTTLS exchanges. [Signed domain and socket results](../testing/evidence/typescript-nodemailer-domains-2026-12-08.json)
