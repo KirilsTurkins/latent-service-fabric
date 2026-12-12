@@ -38,7 +38,9 @@ static struct {
     struct lsf_prepaid_key key;
     struct lsf_prepaid_ticket ticket;
     struct file *file;
+    struct file *previous;
     struct sock *retained;
+    u64 overlap_bytes;
     bool pending, returned;
 } loan;
 
@@ -50,34 +52,58 @@ static int loopback_create(struct net *net, int family, int type, int protocol,
     lsf_u64 offset;
     unsigned long flags;
     int ok;
+    bool udp = type == SOCK_DGRAM && protocol == IPPROTO_UDP;
+    bool tcp = type == SOCK_STREAM && protocol == IPPROTO_TCP;
+    bool fallback = tcp && context->stream.purpose == LSF_STREAM_DNS_UDP;
 
-    if (net != &init_net || family != AF_INET || type != SOCK_STREAM ||
-        protocol != IPPROTO_TCP || loan.ticket.slot || context->key.slot >= 2 ||
+    if (net != &init_net || family != AF_INET || (!udp && !tcp) ||
+        (context->key.slot >= 2) != (udp || fallback) ||
         !lsf_scope_equal(factory.pool.contexts[context->key.slot].scope, admission.scope))
         return -EPERM;
-    loan.key = context->key;
-    spin_lock_irqsave(&pool_lock, flags);
-    ok = lsf_prepaid_allocate(&factory.pool, loan.key, LSF_TCP_BYTES, 0,
-                              (struct lsf_prepaid_ticket){0}, &loan.ticket, &offset);
-    spin_unlock_irqrestore(&pool_lock, flags);
-    if (!ok)
-        return -ENOBUFS;
-    file = create_socket_file(&root, false);
+    if (fallback) {
+        if (!loan.file || loan.previous || sock_from_file(loan.file) != context->socket ||
+            context->key.slot != loan.key.slot || context->key.generation != loan.key.generation)
+            return -EPERM;
+    } else {
+        if (loan.ticket.slot)
+            return -ENOBUFS;
+        loan.key = context->key;
+        spin_lock_irqsave(&pool_lock, flags);
+        ok = lsf_prepaid_allocate(&factory.pool, loan.key, udp ? LSF_DNS_BYTES : LSF_TCP_BYTES, 0,
+                                  (struct lsf_prepaid_ticket){0}, &loan.ticket, &offset);
+        spin_unlock_irqrestore(&pool_lock, flags);
+        if (!ok)
+            return -ENOBUFS;
+    }
+    file = create_socket_file(&root, udp);
     if (IS_ERR(file))
         return PTR_ERR(file);
+    loan.previous = loan.file;
     loan.file = file;
     *result = sock_from_file(file);
-    loan.retained = (*result)->sk;
-    sock_hold(loan.retained);
-    enable_send_accounting();
+    if (fallback) {
+        loan.overlap_bytes = snapshot().bytes;
+    } else {
+        loan.retained = (*result)->sk;
+        sock_hold(loan.retained);
+    }
+    if (tcp)
+        enable_send_accounting();
     return 0;
 }
 
 static void loopback_close(struct socket *socket, struct lsf_factory_context *context)
 {
-    if (!loan.file || sock_from_file(loan.file) != socket ||
-        context->key.slot != loan.key.slot || context->key.generation != loan.key.generation ||
-        !begin_drain()) {
+    if (context->key.slot != loan.key.slot || context->key.generation != loan.key.generation) {
+        factory.uncertain = 1;
+        return;
+    }
+    if (loan.previous && sock_from_file(loan.previous) == socket) {
+        fput(loan.previous);
+        loan.previous = NULL;
+        return;
+    }
+    if (!loan.file || sock_from_file(loan.file) != socket || !begin_drain()) {
         factory.uncertain = 1;
         return;
     }
@@ -144,19 +170,21 @@ static const struct file_operations loopback_operations = {
 
 static void release_loan(void *unused)
 {
+    if (loan.previous)
+        fput(loan.previous);
     if (loan.file)
         fput(loan.file);
     if (loan.retained)
         sock_put(loan.retained);
 }
 
-static void userspace_provider_retires_after_final_free(struct kunit *test)
+static void provider_lifetime(struct kunit *test, bool resolver)
 {
     struct file *file;
     struct counts counts;
     int err;
 
-    KUNIT_ASSERT_TRUE(test, begin_owner(19));
+    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(resolver ? 21 : 20, resolver ? LSF_DNS_BYTES : LSF_TCP_BYTES));
     rtnl_lock();
     err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
     rtnl_unlock();
@@ -172,7 +200,7 @@ static void userspace_provider_retires_after_final_free(struct kunit *test)
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_loan, &loan), 0);
     factory.actor = file;
-    err = run_client("provider", file, NULL);
+    err = run_client(resolver ? "provider-dns" : "provider", file, NULL);
     factory.actor = NULL;
     KUNIT_ASSERT_EQ(test, err, 0);
     counts = snapshot();
@@ -182,8 +210,20 @@ static void userspace_provider_retires_after_final_free(struct kunit *test)
     KUNIT_EXPECT_GT(test, counts.allocator_entries, 0U);
     KUNIT_EXPECT_EQ(test, counts.refused_sends, 0U);
     KUNIT_EXPECT_TRUE(test, loan.pending && loan.returned);
+    KUNIT_EXPECT_EQ(test, loan.overlap_bytes, resolver ? 24576ULL : 0ULL);
+    KUNIT_EXPECT_EQ(test, factory.pool.next_generation, 3ULL);
     KUNIT_EXPECT_TRUE(test, factory.contexts[loan.key.slot].stream.retired);
     KUNIT_EXPECT_EQ(test, factory.pool.contexts[loan.key.slot].generation, 0ULL);
     KUNIT_EXPECT_EQ(test, factory.uncertain | factory.inflight | factory.reply_pending, 0U);
     kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
+}
+
+static void userspace_provider_retires_after_final_free(struct kunit *test)
+{
+    provider_lifetime(test, false);
+}
+
+static void userspace_provider_dns_fallback_shares_owner(struct kunit *test)
+{
+    provider_lifetime(test, true);
 }

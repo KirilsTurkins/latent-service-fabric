@@ -1280,6 +1280,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(userspace_tcp_refuses_partial_file_budget),
     KUNIT_CASE(userspace_dns_reply_outlives_file),
     KUNIT_CASE(userspace_provider_retires_after_final_free),
+    KUNIT_CASE(userspace_provider_dns_fallback_shares_owner),
 #endif
     {}
 };

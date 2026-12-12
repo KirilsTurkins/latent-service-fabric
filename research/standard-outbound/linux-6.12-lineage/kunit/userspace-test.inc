@@ -11,16 +11,19 @@ enum {
     file_allowance = 1024,
 };
 
-static void *watched_vfs[LSF_SOCKET_FILE + 1];
+static void *watched_vfs[2][LSF_SOCKET_FILE + 1];
 static unsigned int socket_entries;
 
 void lsf_kunit_vfs_free(struct kmem_cache *slab, void *object, unsigned int kind)
 {
     struct lsf_token token = lsf_empty_token();
 
-    if (READ_ONCE(watched_vfs[kind]) == object) {
-        token = lsf_kunit_before_free(kind, object, 0);
-        WRITE_ONCE(watched_vfs[kind], NULL);
+    for (unsigned int i = 0; i < ARRAY_SIZE(watched_vfs); ++i) {
+        if (READ_ONCE(watched_vfs[i][kind]) == object) {
+            token = lsf_kunit_before_free(kind, object, 0);
+            WRITE_ONCE(watched_vfs[i][kind], NULL);
+            break;
+        }
     }
     kmem_cache_free(slab, object);
     lsf_kunit_after_free(token);
@@ -48,8 +51,8 @@ static struct file *create_socket_file(struct lsf_token *root, bool resolver)
         lsf_kunit_file_size() > file_allowance)
         return ERR_PTR(-EOVERFLOW);
     spin_lock_irqsave(&observer_lock, flags);
-    if (READ_ONCE(watched_vfs[LSF_SOCKET_INODE]) || READ_ONCE(watched_vfs[LSF_SOCKET_DENTRY]) ||
-        READ_ONCE(watched_vfs[LSF_SOCKET_FILE]) ||
+    if (READ_ONCE(watched_vfs[resolver][LSF_SOCKET_INODE]) || READ_ONCE(watched_vfs[resolver][LSF_SOCKET_DENTRY]) ||
+        READ_ONCE(watched_vfs[resolver][LSF_SOCKET_FILE]) ||
         !lsf_bundle_prepare(&lineage, admission, lsf_empty_token(), LSF_CONSTRUCT_SOCKET_FILE,
                             costs, ARRAY_SIZE(costs), &bundle)) {
         spin_unlock_irqrestore(&observer_lock, flags);
@@ -82,9 +85,9 @@ static struct file *create_socket_file(struct lsf_token *root, bool resolver)
         return ERR_PTR(-EIO);
     }
     watched_socket = *root = bundle.tokens[0];
-    WRITE_ONCE(watched_vfs[LSF_SOCKET_INODE], allocation);
-    WRITE_ONCE(watched_vfs[LSF_SOCKET_DENTRY], file->f_path.dentry);
-    WRITE_ONCE(watched_vfs[LSF_SOCKET_FILE], file);
+    WRITE_ONCE(watched_vfs[resolver][LSF_SOCKET_INODE], allocation);
+    WRITE_ONCE(watched_vfs[resolver][LSF_SOCKET_DENTRY], file->f_path.dentry);
+    WRITE_ONCE(watched_vfs[resolver][LSF_SOCKET_FILE], file);
     spin_unlock_irqrestore(&observer_lock, flags);
     return file;
 }
