@@ -49,6 +49,14 @@ or unattributed physical costs remain a failing accounting obligation.
 
 ## Controlled physical barriers
 
+The maximum-chain case records stack residency for TLS 1.2 and TLS 1.3 before
+setup, with the established connection, and after retirement. The test locates
+the mapping containing a local variable in Linux `/proc/self/smaps`. Only its
+size and resident bytes appear in the report. The current-thread Tokio runtime
+shares that stack with the peer and test harness. The samples include earlier
+stack use and measurement overhead. They do not measure a high-water mark
+or isolate the provider's frames. Heaptrack runs separately.
+
 Use current TLS 1.2 and 1.3 maximum-valid chains/roots/extensions as well as
 hostile/truncated/oversized inputs. Retain the original amplification RED and
 all eight bounded parser observations. At connect, handshake, read, write,

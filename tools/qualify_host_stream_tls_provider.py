@@ -127,6 +127,31 @@ def outcomes(raw: bytes, expected: set[str]) -> list[str]:
     return sorted(names)
 
 
+def worker_stack_residency(raw: bytes) -> dict:
+    if len(raw) > 65536:
+        raise ValueError("tls-worker-stack-log-size")
+    values = {}
+    for line in raw.splitlines():
+        if not line.startswith(b"TLS_STACK"):
+            continue
+        row = re.fullmatch(rb"TLS_STACK tls12=(true|false) phase=(before|established|retired) mapping=(\d{1,10}) rss=(\d{1,10})", line)
+        if not row:
+            raise ValueError("tls-worker-stack-record")
+        version = "TLS 1.2" if row[1] == b"true" else "TLS 1.3"
+        phase = row[2].decode("ascii")
+        size, resident = int(row[3]), int(row[4])
+        selected = values.setdefault(version, {"mappingBytes": size, "residentBytes": {}})
+        if not 0 < resident <= size or size % 4096 or resident % 4096 or size != selected["mappingBytes"]:
+            raise ValueError("tls-worker-stack-size")
+        if phase in selected["residentBytes"]:
+            raise ValueError("tls-worker-stack-duplicate")
+        selected["residentBytes"][phase] = resident
+    if len(values) != 2 or any(list(item["residentBytes"]) != ["before", "established", "retired"]
+                              for item in values.values()):
+        raise ValueError("tls-worker-stack-phases")
+    return values
+
+
 def established_socket_buffers(raw: bytes) -> dict:
     case = b"tests::tls::current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners"
     lines = raw.splitlines()
@@ -208,7 +233,10 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
 
     def command(args: list[str], name: str, timeout: int, maximum: int):
         try:
-            result = run_owned(args, cwd=root, env=environment, timeout=timeout,
+            selected = environment
+            if name == "established-socket-buffers":
+                selected = {**environment, "LSF_TEST_TLS_STACK_RESIDENCY": "1"}
+            result = run_owned(args, cwd=root, env=selected, timeout=timeout,
                                maximum=maximum, separate_stderr=True)
         except ProcessFailure as error:
             result = error.result
@@ -249,6 +277,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
     buffer_run = command([str(executable.executable), "--exact", buffer_case, "--show-output", "--test-threads=1"],
                          "established-socket-buffers", suite["timeoutSeconds"], 65536)
     established = established_socket_buffers(buffer_run)
+    stacks = worker_stack_residency(buffer_run)
     profiles = physical_profiles(command, output, executable.executable, buffer_case)
     clean()
     after = snapshot(root)
@@ -258,7 +287,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
                "compiler": compiler, "compiledTls": libraries, "sourceBefore": before,
                "sourceAfter": after, "testExecutableSha256": digest_file(executable.executable, 1024 * 1024 * 1024),
                "cases": cases, "ignored": [], "testExitCode": 0, "establishedSocketBuffers": established,
-               "allocationProfiles": profiles,
+               "allocationProfiles": profiles, "testThreadStackResidency": stacks,
                "accountingQualified": False, "productionInstallation": False,
                "nativeStackQualified": False, "kernelAccountingQualified": False,
                "signedComponentQualified": False}

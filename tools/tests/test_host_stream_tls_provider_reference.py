@@ -123,6 +123,20 @@ class BoundedTlsProviderReference(unittest.TestCase):
             with self.subTest(length=len(invalid)), self.assertRaises(ValueError):
                 reference.established_socket_buffers(invalid)
 
+    def test_stack_residency_needs_all_original_observations_in_order(self):
+        samples = [f"TLS_STACK tls12={tls} phase={phase} mapping=2097152 rss={rss}\n".encode()
+                   for tls in ("false", "true")
+                   for phase, rss in (("before", 8192), ("established", 32768), ("retired", 28672))]
+        run = b"".join(samples)
+        observed = reference.worker_stack_residency(run)
+        self.assertEqual(observed["TLS 1.2"]["residentBytes"]["established"], 32768)
+        self.assertEqual(observed["TLS 1.3"]["residentBytes"]["retired"], 28672)
+        for invalid in (run + samples[0], b"".join(samples[1:]), b"".join(reversed(samples)),
+                        run.replace(b"8192", b"8193"), run.replace(b"8192", b"0"),
+                        run.replace(b"32768", b"4194304"), run.replace(b"2097152", b"1048576", 1)):
+            with self.assertRaises(ValueError):
+                reference.worker_stack_residency(invalid)
+
     def test_exact_bounded_provider_and_separate_upstream_peer_are_both_compiled(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

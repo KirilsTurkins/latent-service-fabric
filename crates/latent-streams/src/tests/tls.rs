@@ -20,6 +20,39 @@ use tokio_rustls::TlsAcceptor;
 
 mod abort;
 
+#[cfg(target_os = "linux")]
+fn stack_sample(tls12: bool, phase: &str) {
+    use std::io::{BufRead, BufReader};
+    if std::env::var_os("LSF_TEST_TLS_STACK_RESIDENCY").is_none() {
+        return;
+    }
+    let marker = 0_u8;
+    let address = std::ptr::from_ref(&marker).addr();
+    let input = BufReader::new(std::fs::File::open("/proc/self/smaps").unwrap());
+    let mut mapping = None;
+    for line in input.lines().take(65_536) {
+        let line = line.unwrap();
+        let mut fields = line.split_ascii_whitespace();
+        let key = fields.next().unwrap();
+        if let Some((start, end)) = key.split_once('-') {
+            let start = usize::from_str_radix(start, 16).unwrap();
+            let end = usize::from_str_radix(end, 16).unwrap();
+            assert!(mapping.is_none());
+            if (start..end).contains(&address) {
+                assert_eq!(fields.next(), Some("rw-p"));
+                mapping = Some(end - start);
+            }
+        } else if let (Some(size), "Rss:") = (mapping, key) {
+            let resident = fields.next().unwrap().parse::<usize>().unwrap() * 1024;
+            assert_eq!(fields.next(), Some("kB"));
+            assert!((1..=size).contains(&resident));
+            println!("TLS_STACK tls12={tls12} phase={phase} mapping={size} rss={resident}");
+            return;
+        }
+    }
+    panic!("TLS worker stack mapping unavailable");
+}
+
 struct Peer {
     listener: TcpListener,
     acceptor: TlsAcceptor,
@@ -484,6 +517,8 @@ fn authority_params(name: &str) -> rcgen::CertificateParams {
 async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners() {
     use std::os::unix::fs::PermissionsExt;
     for tls12 in [false, true] {
+        #[cfg(target_os = "linux")]
+        stack_sample(tls12, "before");
         let directory = tempfile::tempdir().unwrap();
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let mut roots = Vec::new();
@@ -589,6 +624,8 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
             .unwrap()
             .await
             .unwrap();
+        #[cfg(target_os = "linux")]
+        stack_sample(tls12, "established");
         let socket_buffers = || {
             let mut active = (0..crate::connection_registry::CAPACITY)
                 .filter_map(|index| fixture.provider.inner.connections.snapshot(index).unwrap());
@@ -628,6 +665,8 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
         fixture.clean().await;
         drop(fixture);
         control.assert_native_settled();
+        #[cfg(target_os = "linux")]
+        stack_sample(tls12, "retired");
     }
 }
 
