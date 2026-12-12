@@ -218,7 +218,8 @@ impl Project for proto::CapabilityResourceUsage {
                 (Some(limit), Some(held)) if (1..=128).contains(limit) && held <= limit => 12,
                 _ => return Err(invalid_response()),
             };
-            if self.counters.len() != expected
+            let runtime = tenant_runtime_fields(&self.counters)?;
+            if self.counters.len() != expected + runtime
                 || !self.unavailable.is_empty()
                 || self.stream_quarantined_connections.is_some()
             {
@@ -244,7 +245,60 @@ impl Project for proto::CapabilityResourceUsage {
     }
 }
 
+const RUNTIME_KEYS: [&str; 7] = [
+    "runtime_tasks",
+    "runtime_executors",
+    "runtime_queued_work",
+    "runtime_waits",
+    "runtime_timers",
+    "runtime_results",
+    "runtime_native_owners",
+];
+
+fn tenant_runtime_fields(
+    counters: &std::collections::HashMap<String, u64>,
+) -> Result<usize, Failure> {
+    let Some(&roots) = counters.get("runtime_roots") else {
+        return if counters.keys().any(|key| key.starts_with("runtime_")) {
+            Err(invalid_response())
+        } else {
+            Ok(0)
+        };
+    };
+    if roots > 128
+        || roots > *counters.get("sessions").ok_or_else(invalid_response)?
+        || !counters.contains_key("session_limit")
+    {
+        return Err(invalid_response());
+    }
+    let mut sum = 0;
+    for key in RUNTIME_KEYS {
+        let current = *counters.get(key).ok_or_else(invalid_response)?;
+        let peak = *counters
+            .get(&format!("{key}_max_root_peak"))
+            .ok_or_else(invalid_response)?;
+        // A bucket's current count and peak come from one atomic read.
+        // Separate buckets can change between reads.
+        if peak > 8192 || (roots == 0 && peak != 0) || current > peak * roots {
+            return Err(invalid_response());
+        }
+        sum += peak;
+    }
+    if sum > 8192 * roots {
+        return Err(invalid_response());
+    }
+    Ok(1 + 2 * RUNTIME_KEYS.len())
+}
+
 fn usage_key(scope: &str, key: &str) -> bool {
+    if key.starts_with("runtime_") {
+        return key == "runtime_roots"
+            || RUNTIME_KEYS.contains(&key)
+            || (scope == "tenant"
+                && key
+                    .strip_suffix("_max_root_peak")
+                    .is_some_and(|base| RUNTIME_KEYS.contains(&base)));
+    }
     if scope == "tenant" {
         return matches!(
             key,
@@ -260,19 +314,6 @@ fn usage_key(scope: &str, key: &str) -> bool {
                 | "live_children"
                 | "delegated_memory_bytes"
                 | "ledgers_without_delegation"
-        );
-    }
-    if let Some(suffix) = key.strip_prefix("runtime_") {
-        return matches!(
-            suffix,
-            "roots"
-                | "tasks"
-                | "executors"
-                | "queued_work"
-                | "waits"
-                | "timers"
-                | "results"
-                | "native_owners"
         );
     }
     if let Some(suffix) = key.strip_prefix("broker_") {
@@ -520,6 +561,27 @@ mod tests {
         usage.counters.insert("session_limit".into(), 1);
         assert!(!valid(&usage));
         usage.counters.insert("occupied_session_slots".into(), 1);
+        assert!(valid(&usage));
+        usage.counters.insert("sessions".into(), 1);
+        usage.counters.insert("runtime_roots".into(), 1);
+        assert!(!valid(&usage));
+        for name in super::RUNTIME_KEYS {
+            usage.counters.insert(name.into(), 0);
+            usage.counters.insert(format!("{name}_max_root_peak"), 0);
+        }
+        usage.counters.insert("runtime_tasks".into(), 1);
+        assert!(!valid(&usage));
+        usage
+            .counters
+            .insert("runtime_tasks_max_root_peak".into(), 2);
+        assert!(valid(&usage));
+        usage
+            .counters
+            .insert("runtime_timers_max_root_peak".into(), 8192);
+        assert!(!valid(&usage));
+        usage
+            .counters
+            .insert("runtime_timers_max_root_peak".into(), 0);
         assert!(valid(&usage));
         usage.counters.insert("occupied_session_slots".into(), 2);
         assert!(!valid(&usage));

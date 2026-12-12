@@ -69,6 +69,16 @@ pub(super) fn explanation(
     }
     result
 }
+const RUNTIME_KEYS: [&str; 7] = [
+    "runtime_tasks",
+    "runtime_executors",
+    "runtime_queued_work",
+    "runtime_waits",
+    "runtime_timers",
+    "runtime_results",
+    "runtime_native_owners",
+];
+
 pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResourceUsage {
     let mut result = proto::CapabilityResourceUsage {
         scope: "tenant".into(),
@@ -107,6 +117,18 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
             "occupied_session_slots".into(),
             value.occupied_session_slots as u64,
         );
+        result
+            .counters
+            .insert("runtime_roots".into(), value.runtime_roots as u64);
+        for (i, name) in RUNTIME_KEYS.into_iter().enumerate() {
+            result
+                .counters
+                .insert(name.into(), value.runtime_reservations[i]);
+            result.counters.insert(
+                format!("{name}_max_root_peak"),
+                u64::from(value.runtime_max_root_peaks[i]),
+            );
+        }
     }
     result
 }
@@ -137,18 +159,7 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
     }
     if let Some((roots, slots)) = value.runtime_roots {
         result.counters.insert("runtime_roots".into(), roots as u64);
-        for (name, count) in [
-            "runtime_tasks",
-            "runtime_executors",
-            "runtime_queued_work",
-            "runtime_waits",
-            "runtime_timers",
-            "runtime_results",
-            "runtime_native_owners",
-        ]
-        .into_iter()
-        .zip(slots)
-        {
+        for (name, count) in RUNTIME_KEYS.into_iter().zip(slots) {
             result.counters.insert(name.into(), count);
         }
     }

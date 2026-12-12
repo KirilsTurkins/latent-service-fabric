@@ -134,6 +134,14 @@ its root's counters and contributes no second sample. Each count can change
 independently. Use the broker, stream and cell observations to check physical
 retirement after a root session disappears. These node totals span tenants.
 
+With a tenant session limit, `tenantUsage.counters` reports the same eight
+runtime counts for roots belonging to the caller's tenant. Each of the seven
+reservation counts also has a `_max_root_peak` field. For example, if one
+root has held two timers and another has held three, `runtime_timers_max_root_peak`
+is three. The live total can be higher if the roots overlap. Each peak includes
+provisional reservations and disappears when its root session retires.
+These observations make no promises about future admission or physical memory.
+
 Closing a session with outstanding handles, calls, results, waiters or
 buffers keeps its slot occupied until those resources retire. The broker's
 `available_session_slots` reports the smaller of the remaining tenant

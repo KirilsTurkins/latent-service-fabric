@@ -148,7 +148,12 @@ def while_parked(client, target, probe, argument, secondary, revision):
                 and runtime['runtime_native_owners'] > 0
                 and usage['tenantUsage']['counters']['occupied_session_slots'] == '1',
                 'rust-worker-occupied-runtime')
-        measurement = {'active': active, 'runtime': runtime}
+        tenant = usage['tenantUsage']['counters']
+        peaks = {key: int(tenant[key + '_max_root_peak']) for key in runtime if key != 'runtime_roots'}
+        require(tenant['runtime_roots'] == '1' and int(tenant['runtime_native_owners']) > 0
+                and all(int(tenant[key]) <= peak <= 8192 for key, peak in peaks.items()),
+                'rust-worker-tenant-reservations')
+        measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
         return finish_call(client, process), measurement

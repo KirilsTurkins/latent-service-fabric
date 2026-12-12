@@ -11,6 +11,11 @@ pub struct TenantUsage {
     /// Occupancy includes retained owners, even after the session core retired.
     pub occupied_session_slots: usize,
     pub session_limit: Option<usize>,
+    /// Counts only roots owned by this tenant. Descendants share their root.
+    pub runtime_roots: usize,
+    pub runtime_reservations: [u64; 7],
+    /// Largest per-root high-water mark, never a sum of unrelated peaks.
+    pub runtime_max_root_peaks: [u32; 7],
     pub retired_sessions_with_resources: usize,
     pub handles: usize,
     pub calls: usize,
@@ -70,6 +75,16 @@ impl ActivationCapabilityBroker {
             }
             if let Some(core) = entry.core.upgrade() {
                 total.sessions += 1;
+                if total.session_limit.is_some() {
+                    if let Some(samples) = core.budget.root_runtime_samples() {
+                        total.runtime_roots += 1;
+                        for (i, (current, peak)) in samples.into_iter().enumerate() {
+                            total.runtime_reservations[i] += u64::from(current);
+                            total.runtime_max_root_peaks[i] =
+                                total.runtime_max_root_peaks[i].max(peak);
+                        }
+                    }
+                }
                 if let Ok(snapshot) = core.budget.descendant_snapshot() {
                     total.live_children += snapshot.live_children;
                     total.delegated_memory_bytes = total

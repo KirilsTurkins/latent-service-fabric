@@ -65,13 +65,21 @@ impl ActivationBudget {
     /// native owners. Each count is atomic, the group is not a transaction.
     #[must_use]
     pub fn root_runtime_reservations(&self) -> Option<[u32; 7]> {
+        self.root_runtime_samples()
+            .map(|samples| samples.map(|(current, _)| current))
+    }
+
+    /// Return (current, peak) from one atomic read per root bucket. The peak
+    /// includes provisional reservations and lasts only as long as this tree.
+    #[must_use]
+    pub fn root_runtime_samples(&self) -> Option<[(u32, u32); 7]> {
         let lineage = self.inner.lineage.get()?;
         if lineage.parent.is_some() {
             return None;
         }
         let capacity = &lineage.tree.runtime;
         capacity.limits.get()?;
-        Some(std::array::from_fn(|i| capacity.slots[i].sample().0))
+        Some(std::array::from_fn(|i| capacity.slots[i].sample()))
     }
 
     fn runtime_capacity(&self) -> &Capacity {
