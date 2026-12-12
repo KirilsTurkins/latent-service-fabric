@@ -135,6 +135,20 @@ fn frames(resolver: bool) -> (Vec<u8>, Vec<u8>) {
 
 #[no_mangle]
 pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
+    // The boot helper has no stderr. Return the assertion location without
+    // copying packet data into the kernel log. Values 31..43 are reserved.
+    std::panic::set_hook(Box::new(|panic| {
+        let line = panic.location().map_or(255, |site| {
+            if site.file().ends_with("provider-dns.rs") {
+                44 + site.line() % 190
+            } else if site.file().ends_with("provider-heap.rs") {
+                234 + site.line() % 20
+            } else {
+                254
+            }
+        });
+        std::process::exit(line as i32);
+    }));
     let resolver = matches!(mode, 1 | 10..=12);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mut client = Client {

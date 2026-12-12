@@ -202,6 +202,8 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_loan, &loan), 0);
     factory.actor = file;
     err = run_client(mode, file, NULL);
+    if (err > 0)
+        kunit_err(test, "provider %s exit %d signal %d", mode, err >> 8, err & 127);
     factory.actor = NULL;
     KUNIT_ASSERT_EQ(test, err, 0);
     counts = snapshot();
