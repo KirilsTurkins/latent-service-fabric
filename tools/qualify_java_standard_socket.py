@@ -39,6 +39,7 @@ from tools.rust_capsule_project import ROOT, fresh
 STREAM_OPERATIONS = ['connect', 'read', 'write', 'shutdown', 'close', 'chunk-bytes', 'ready']
 COMPANIONS = {'latent:network-nonblocking/streams@0.2.0', 'latent:network-named-ipv4/addresses@0.1.0'}
 BUDGET = {'operations': 64, 'inputBytes': 65536, 'outputBytes': 262144, 'wallTimeMillis': 5000}
+SMTP_BUDGET = {**BUDGET, 'wallTimeMillis': 10000}
 EXCHANGE = fixture.EXCHANGE
 
 
@@ -48,7 +49,9 @@ def identity(path):
 
 
 def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None,
-              language='java', worker_capacity=None):
+              language='java', worker_capacity=None, smtp_delivery=False):
+    require(not smtp_delivery or (language == 'typescript' and tls_peer is not None and not hostname),
+            'typescript-smtp-installation')
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language=language)
     imports = capsule['imports']
@@ -101,7 +104,8 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                 'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
                 for host in ('127.0.0.1', tls_peer or 'peer.sdk.test', 'alias.sdk.test')],
-                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000,
+                           'absoluteTimeoutMillis': (SMTP_BUDGET if smtp_delivery else BUDGET)['wallTimeMillis']}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
@@ -118,7 +122,7 @@ def operator(command, arguments, *extra):
     return response['result']
 
 
-def operator_arguments(client, work, node, endpoint, publication, service, *, hostname):
+def operator_arguments(client, work, node, endpoint, publication, service, *, hostname, smtp_delivery=False):
     policy_id = 'java-socket-hostname' if hostname else 'java-socket-allow'
     provider = next(row for row in node.startup_record['providers'] if row['capability'] == stream.CAPABILITY)
     keys = ('id', 'tenant', 'service', 'capability', 'profile', 'configurationDigest', 'configurationEpoch')
@@ -128,7 +132,7 @@ def operator_arguments(client, work, node, endpoint, publication, service, *, ho
         'principal': {'kind': 'administrator', 'subject': 'workflow-operator'}, 'destination': endpoint,
         'operations': [*STREAM_OPERATIONS, 'resolve-ipv4', 'inspect'] if hostname else STREAM_OPERATIONS,
         'bindingId': 'stream-installed', 'policyId': policy_id,
-        'ceiling': BUDGET})
+        'ceiling': SMTP_BUDGET if smtp_delivery else BUDGET})
     state = fresh(work / (policy_id + '-state'))
     return ('--cli', client.executable, '--client-config', client.config, '--state-dir', state, '--specification', spec)
 

@@ -485,6 +485,17 @@ jobs:
           path: ${{ runner.temp }}/typescript-source-splicer-input
       - name: Link the explicit source-owned asynchronous import engine
         run: python3 tools/build_typescript_native_engine.py --library "$RUNNER_TEMP/typescript-promise-library" --source-splicer-build "$RUNNER_TEMP/typescript-source-splicer-input" --output "$RUNNER_TEMP/typescript-native-import-engine" --wit-bindgen "$RUNNER_TEMP/typescript-promise-tools/wit-bindgen"
+      - name: Capture the verified Promise engine and splicer for offline developer tools
+        run: |
+          python3 tools/build_typescript_runtime_bundle.py --engine "$RUNNER_TEMP/typescript-native-import-engine" \
+            --splicer "$RUNNER_TEMP/typescript-source-splicer-input" --output "$RUNNER_TEMP/typescript-runtime"
+      - name: Retain the source-bound TypeScript developer runtime
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typescript-runtime-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/typescript-runtime
+          if-no-files-found: error
+          retention-days: 7
       - name: Link SpiderMonkey heap measurement bindings
         id: link-heap-engine
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability) || needs.source-splicer.outputs.qualify-socket == 'true' }}

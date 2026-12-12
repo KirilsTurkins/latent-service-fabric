@@ -92,8 +92,13 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
                          component, service, port, language, hostname, connect_host, indexed_cases, invoke):
     with ExitStack() as owners:
         directory = work / 'node'
+        mail = language == 'typescript' and any(case[0] == 'smtp' for _, case in indexed_cases)
+        # The original connect call's grant bounds the entire socket lifetime.
+        # Match it to the SMTP provider window while retaining the two-second
+        # idle limit and the same byte and operation caps as a single TLS ping.
         config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
-                                            service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST, language=language)
+                                            service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST,
+                                            language=language, smtp_delivery=mail)
         client = GuestControlClient(cli, work, cancel, time.monotonic() + 400,
             failure_path=output / ('case-' + str(indexed_cases[0][0]) + '-control.json'),
             evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
@@ -118,7 +123,6 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
         # NativeAOT seeds the CLR through bytes and fills its cryptographic buffers through u64-value.
         # Nodemailer draws Math.random() to select even a single numeric
         # address. Its MIME boundaries and connection ID use randomBytes.
-        mail = language == 'typescript' and any(case[0] == 'smtp' for _, case in indexed_cases)
         random_operations = ('bytes', 'u64-value') if language == 'dotnet' or mail else ('bytes',)
         target = _grant(client, node, manifest, publication, target, 'examples', capability=RANDOM, name='random',
                         profile='system-random-v1', kind='random', operations=random_operations, service='runtime-host')
@@ -128,7 +132,7 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
                             service='activation-host')
         host = connect_host
         grant_args = sockets.operator_arguments(client, work, node, {**endpoint, 'host': host}, publication,
-                                                service, hostname=hostname)
+                                                service, hostname=hostname, smtp_delivery=mail)
         grant = sockets.operator('grant', grant_args)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         journal_records = read_json(config)['audit']['records']
@@ -137,6 +141,10 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             start = time.time_ns() // 1_000_000
             row, passed = invoke(client, target, i, mode, host, name, port, expected)
             write_json(output / ('case-' + str(i) + '.json'), row)
+            if mail:
+                limits = read_json(config)['providers']['outboundStreams']['configuration']['limits']
+                write_json(output / 'case-smtp-budget.json', {'connection': limits, 'grant': sockets.SMTP_BUDGET,
+                    'component': capsule['execution']['limits']})
             if not passed:
                 journal = original_stream_operations(TenantJournalReader(client, work / 'journal', journal_records),
                     row['activation'], start, time.time_ns() // 1_000_000 + 1,
@@ -175,6 +183,9 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         work = Path(name)
         port, exchanges = owners.enter_context(peer_factory(pki))
         stock = reference(work, port)
+        mail = language == 'typescript' and 'smtp-delivered' in expected_exchanges
+        if mail:
+            require(exchanges == list(expected_exchanges), 'stock-smtp-single-delivery')
         signed = work / 'signed'
         subprocess.run([signer, 'demo-sign-neutral-resources', signed, artifact], check=True,
                        capture_output=True, timeout=90)
@@ -190,7 +201,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         cases = tuple(enumerate(cases))
         # A JS handshake produces thousands of audited runtime operations.
         # Isolate the protocol test from runner filesystem latency without
-        # disabling a journal operation or extending the provider deadline.
+        # disabling a journal operation.
         # The separate stream lifecycle run uses normal persistent storage.
         installations = work
         if volatile_installations:
@@ -207,6 +218,10 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
                 manifest, capsule, component, service, port, language, hostname, connect_host, group, invoke))
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
+    if mail:
+        result['budget'] = read_json(output / 'case-smtp-budget.json')
+        result['peer'] = {'stock': exchanges[:len(expected_exchanges)], 'signed': exchanges[len(expected_exchanges):]}
+        result['usage'] = read_json(output / 'case-0-usage.json')
     if volatile_installations:
         result['nodeStorage'] = {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
     write_json(output / 'result.json', result)

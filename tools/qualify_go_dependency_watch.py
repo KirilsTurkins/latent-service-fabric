@@ -450,16 +450,7 @@ def main() -> int:
         resolver_go = managed / 'go/bin/go'
         require(resolver_go.is_file(), 'delivered-pinned-go-compiler-required')
         fixed_inputs[str(resolver_go)] = digest(resolver_go)
-        # Select the installed SDK's async WIT and runtime before capture.
-        # The workspace descriptor, template identity and pinned tools stay intact.
-        generated = root / 'activation-greeting'
-        author('select-worker-runtime', 'new', generated, '--template', 'greeting',
-               '--name', 'my-greeting', '--runtime-profile', fixture.PROFILE)
-        original = json.loads((application / 'app/capsule-project.json').read_bytes())
-        require(json.loads((generated / 'capsule-project.json').read_bytes())
-                == {**original, 'runtimeProfile': fixture.PROFILE}, 'go-watch-runtime-selection')
-        (application / 'app').rename(root / 'default-greeting')
-        generated.rename(application / 'app')
+        source_probe.select_runtime(author, application, fixture.PROFILE)
         inputs = fixture.create(application)
         report['outsideInputs'] = inputs['inputDigests']
         sdk_lock = application / 'app/sdk-lock.json'

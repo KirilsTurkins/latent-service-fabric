@@ -18,7 +18,7 @@ def digest(raw: bytes) -> str:
     return 'sha256:' + hashlib.sha256(raw).hexdigest()
 
 
-def revision(number: int) -> dict:
+def revision(number: int, *, promises=False) -> dict:
     if number not in (1, 2):
         raise ValueError('unknown owned watch fixture revision')
     version, increment = ('1.0.0', 39) if number == 1 else ('1.0.1', 40)
@@ -27,13 +27,36 @@ def revision(number: int) -> dict:
         'scripts': {'prepare': 'node forbidden.cjs'}}
     primary = {**common, 'name': PRIMARY, 'dependencies': {CHILD: 'file:../child-v' + str(number)}}
     child = {**common, 'name': CHILD}
+    result_type = b'Promise<number>' if promises else b'number'
+    calculation = 'value + ' + str(increment)
+    if promises:
+        # A microtask must finish before the first timer callback. Complete only
+        # after a second tick and cancel both the recurring and one-shot timers.
+        source = '''export function add(value) {
+  return new Promise((resolve, reject) => {
+    let turns = 0;
+    const timeout = setTimeout(() => reject(new Error('timer-stalled')), 1000);
+    const timer = setInterval(() => {
+      if (turns === 0) reject(new Error('microtask-out-of-order'));
+      if (++turns === 3) {
+        clearInterval(timer);
+        clearTimeout(timeout);
+        resolve(''' + calculation + ''');
+      }
+    }, 2);
+    Promise.resolve().then(() => { turns = 1; });
+  });
+}
+'''
+    else:
+        source = 'export function add(value) { return ' + calculation + '; }\n'
     return {'primary': {'package.json': (json.dumps(primary, sort_keys=True) + '\n').encode(),
         'index.mjs': PRIMARY_SOURCE, 'badge.txt': RESOURCE,
-        'index.d.ts': b'export function answer(): number;\nexport function resource(): string;\n',
+        'index.d.ts': b'export function answer(): ' + result_type + b';\nexport function resource(): string;\n',
         'forbidden.cjs': b'throw new Error("implicit package hooks must not execute");\n'},
         'child': {'package.json': (json.dumps(child, sort_keys=True) + '\n').encode(),
-            'index.mjs': ('export function add(value) { return value + ' + str(increment) + '; }\n').encode(),
-            'index.d.ts': b'export function add(value: number): number;\n',
+            'index.mjs': source.encode(),
+            'index.d.ts': b'export function add(value: number): ' + result_type + b';\n',
             'forbidden.cjs': b'throw new Error("implicit transitive package hooks must not execute");\n'}}
 
 
@@ -41,7 +64,7 @@ def restore_revision(inputs: dict, number: int) -> None:
     root = Path(inputs['root'])
     if root.is_symlink() or root.resolve(strict=True) != Path(inputs['ownedRoot']):
         raise ValueError('owned TypeScript watch input root changed')
-    files_by_package = revision(number)
+    files_by_package = revision(number, promises=inputs['promises'])
     if any(Path(inputs[name]).exists() or Path(inputs[name]).is_symlink() for name in ('primary', 'child')):
         raise ValueError('choose fresh owned TypeScript watch package roots')
     for name, files in files_by_package.items():
@@ -56,16 +79,16 @@ def restore_revision(inputs: dict, number: int) -> None:
             path.write_bytes(raw)
 
 
-def create(application: Path) -> dict:
+def create(application: Path, *, promises=False) -> dict:
     root = application.parent / 'outside-watch-inputs'
     root.mkdir(mode=0o700)
     records = {}
     for number in (1, 2):
-        for name, files in revision(number).items():
+        for name, files in revision(number, promises=promises).items():
             encoded = json.dumps({relative: digest(raw) for relative, raw in sorted(files.items())},
                 sort_keys=True, separators=(',', ':')).encode()
             records[name + '-v' + str(number)] = digest(encoded)
-    result = {'root': str(root), 'ownedRoot': str(root.resolve(strict=True)),
+    result = {'root': str(root), 'ownedRoot': str(root.resolve(strict=True)), 'promises': promises,
         'primary': str(root / 'primary'), 'child': str(root / 'child'), 'inputDigests': records}
     restore_revision(result, 1)
     return result
@@ -83,14 +106,16 @@ def remove_original(inputs: dict, name: str) -> None:
     shutil.rmtree(directory)
 
 
-def application_source(*, removed=False) -> str:
+def application_source(*, removed=False, promises=False) -> str:
     dependency = '' if removed else "import { answer, resource } from 'outside-watch-primary';\n"
     result = '`removed/${clean}`' if removed else '`${answer()}/${clean}/${resource()}`'
+    if promises:
+        result = result.replace('answer()', 'await answer()')
     return dependency + '''import type * as Contract from '../generated/interfaces/examples-greeting-api.js';
 import { trim, utf8Length } from '../vendor/lsf/sdk/typescript-guest/runtime/text.js';
 let calls = 0;
 export const api: typeof Contract = {
-  greet(name) {
+  ''' + ('async ' if promises else '') + '''greet(name) {
     if (calls++ !== 0) throw 'activation-state-reused';
     const clean = trim(name);
     if (!clean || utf8Length(clean) > 100) throw 'invalid-watch-input';

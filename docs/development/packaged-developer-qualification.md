@@ -118,6 +118,31 @@ separate file per provider group using `kind: real-provider` and the file's
 digest. It must list each required capability in `execution.grants`.
 Installing the providers leaves grants unchanged.
 
+### Package the TypeScript Promise runtime
+
+The TypeScript guest workflow builds the import engine and source splicer.
+Its `typescript-runtime-inputs-<commit>` artifact contains the paired receipts,
+engine, splicer and original license notices. Use the same source revision
+to build the developer tools. To assemble the same input directory locally
+from the two original build directories, run
+
+```sh
+python tools/build_typescript_runtime_bundle.py \
+  --engine "$IMPORT_ENGINE" --splicer "$SOURCE_SPLICER" --output "$RUNTIME"
+python tools/build_dev_guest_tools.py --language typescript --node-tests \
+  --python-prefix "$PYTHON_PREFIX" --typescript-runtime-inputs "$RUNTIME" --output "$TOOLS"
+```
+
+The installer checks the payload against the SDK sources, the runtime WIT
+and the splicer digest bound into the engine receipt. A synchronous project
+keeps its existing compiler selection. For the asynchronous dependency
+workload, pass `--promises` to `tools/run_typescript_dependency_watch_ci.py`.
+It selects `spidermonkey-activation-promises-clocks-imports-v1`, changes
+the public greeting to an async function, and requests both live clocks
+and the activation runtime. A transitive package queues a microtask,
+waits for two interval callbacks, and cancels its interval and timeout.
+Package assembly alone makes no claim about execution or API coverage.
+
 ### Six-language run on 12 December 2026
 
 The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)

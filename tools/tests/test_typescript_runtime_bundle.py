@@ -13,6 +13,29 @@ from tools.typescript_guest import runtime_profile as runtime
 
 
 class TypeScriptRuntimeBundleTests(unittest.TestCase):
+    def test_assembly_requires_matching_notices_and_validation_before_publication(self):
+        from tools import build_typescript_runtime_bundle as builder
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            engine, splicer, output = (root / name for name in ('engine', 'splicer', 'bundle'))
+            for directory in (engine, splicer):
+                (directory / 'licenses').mkdir(parents=True)
+            for name in builder.NOTICES:
+                (engine / 'licenses' / name).write_bytes(name.encode())
+            for path in (engine / 'engine.wasm', engine / 'engine-input.json', splicer / 'splicer-input.json'):
+                path.write_bytes(b'{}')
+            license_file = splicer / 'licenses/ComponentizeJS-LICENSE'
+            license_file.write_bytes(b'another revision')
+            with self.assertRaisesRegex(ValueError, 'notice-mismatch'):
+                builder.assemble(engine, splicer, output)
+            license_file.write_bytes(license_file.name.encode())
+            with patch.object(builder, 'splicer_files', return_value={'tool.wasm': b'wasm'}), \
+                    patch.object(bundle, 'validate', side_effect=ValueError('invalid-engine')):
+                with self.assertRaisesRegex(ValueError, 'invalid-engine'):
+                    builder.assemble(engine, splicer, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(set(root.iterdir()), {engine, splicer})
+
     def test_installed_recipe_contains_the_original_runtime_contracts(self):
         from tools.dev_tool_distribution import ROOT, recipe
 

@@ -34,6 +34,7 @@ class MailPeer(socketserver.StreamRequestHandler):
     timeout = 8
 
     def handle(self):
+        self.server.exchanges.append('smtp-connected')
         self.wfile.write(b'220 mx.test ESMTP\r\n')
         for line in (b'EHLO sender.test', b'MAIL FROM:<a@sender.test>', b'RCPT TO:<b@mx.test>', b'DATA'):
             if self.rfile.readline(128) != line + b'\r\n':
@@ -83,7 +84,7 @@ def execute(artifact, native, node, pki, output, app, *, volatile_installations=
     # Use the same numeric socket target as stock Node. The SMTP library
     # otherwise performs a separate public DNS lookup before opening TCP.
     options = dict(connect_host='127.0.0.1', peer_factory=lambda _: shared.loopback(MailPeer),
-                   expected_exchanges=('smtp-delivered',)) if mail else {}
+                   expected_exchanges=('smtp-connected', 'smtp-delivered')) if mail else {}
     return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode',
         hostname=False, reference=lambda work, port: stock_node(node, work, pki, port, app, cases),
         invoke=signed_case, cases=cases, volatile_installations=volatile_installations, **options)

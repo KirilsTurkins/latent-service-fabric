@@ -35,7 +35,10 @@ def write(path: Path, value) -> None:
     path.write_text(json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
-def write_dependency_tests(application: Path, expected: str) -> None:
+PROMISE_PROFILE = 'spidermonkey-activation-promises-clocks-imports-v1'
+
+
+def write_dependency_tests(application: Path, expected: str, *, promises=False) -> None:
     from tools.dev_workflow import paths, scenarios
     from tools.dev_workflow.common import MAX_DOCUMENT, decode
     original = scenarios.validate(decode(paths.read(application, 'tests/scenarios.json', MAX_DOCUMENT)), 'node')
@@ -49,6 +52,19 @@ def write_dependency_tests(application: Path, expected: str) -> None:
     require(len(timeouts) == 1, 'maintained-node-timeout-ambiguous')
     node_timeout = timeouts.pop()
     location = application / 'tests'
+    fixtures, execution = [], {}
+    if promises:
+        providers = {'runtimeClocks': ['clockMonotonic', 'clockWall'],
+                     'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                           'timers': 8, 'results': 8, 'nativeOwners': 8}}
+        write(location / 'promise-runtime.json', providers)
+        for key, name in (('runtimeClocks', 'promise-clocks'), ('activationRuntime', 'promise-workers')):
+            path = location / (name + '.json')
+            write(path, {key: providers[key]})
+            fixtures.append({'id': name, 'kind': 'real-provider', 'identity': digest(path),
+                             'configuration': 'tests/' + path.name})
+        execution = {'execution': {'grants': ['latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0',
+                                               'latent:runtime/activation@0.1.0']}}
     (location / 'library-input.json').write_bytes(b'["SDK"]')
     (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
     write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
@@ -56,8 +72,8 @@ def write_dependency_tests(application: Path, expected: str) -> None:
         'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
         'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
         'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
-        'requires': [], 'timeoutMillis': 5000, 'nodeTimeoutMillis': node_timeout,
-        'required': True, 'fixtures': []}]})
+        'requires': ['clock'] if promises else [], 'timeoutMillis': 5000, 'nodeTimeoutMillis': node_timeout,
+        'required': True, 'fixtures': fixtures, **execution}]})
 
 
 def public_failed_test_report(value):
@@ -169,6 +185,7 @@ def main() -> int:
     parser.add_argument('--source-node', required=True, type=Path)
     parser.add_argument('--fixture-source', required=True, type=Path)
     parser.add_argument('--fixture-sha256', required=True)
+    parser.add_argument('--promises', action='store_true')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     require(sys.platform == 'linux' and os.geteuid() != 0, 'unprivileged-linux-required')
@@ -258,7 +275,7 @@ def main() -> int:
         raise ValueError('watch-event-deadline-' + label)
 
     def tests(expected):
-        write_dependency_tests(application, expected)
+        write_dependency_tests(application, expected, promises=args.promises)
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -293,7 +310,8 @@ def main() -> int:
         built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
         source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              *(['--fixtures', application / 'tests/promise-runtime.json'] if args.promises else []))
         offset = len(observed())
         watch_command = [python, '-I', '-B', typescript_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
@@ -323,13 +341,19 @@ def main() -> int:
         for selected in (resolver_node, resolver_npm):
             fixed_inputs[str(selected)] = digest(selected)
         project.scaffold(template_root, application, descriptor, template_entry['identity'])
-        inputs = fixture.create(application)
+        if args.promises:
+            source_probe.select_runtime(author, application, PROMISE_PROFILE)
+            world = application / 'app/wit/world.wit'
+            raw = world.read_bytes()
+            require(raw.count(b'greet: func(') == 1, 'maintained-synchronous-greeting-required')
+            world.write_bytes(raw.replace(b'greet: func(', b'greet: async func('))
+        inputs = fixture.create(application, promises=args.promises)
         report['outsideInputs'] = inputs['inputDigests']
         sdk_lock = application / 'app/sdk-lock.json'
         sdk_identity = digest(sdk_lock)
         author('add-closed-graph', 'add', application, fixture.PRIMARY, '--path', inputs['primary'])
         capsule = application / 'app/src/main.ts'
-        capsule.write_text(fixture.application_source(), encoding='utf-8')
+        capsule.write_text(fixture.application_source(promises=args.promises), encoding='utf-8')
         tests('42/SDK/captured watch data')
         review('initial')
         fixture.remove_original(inputs, 'child')
@@ -367,7 +391,7 @@ def main() -> int:
         offset, denied = await_event(offset, lambda value: value.get('event') == 'edit-failed', 'unreviewed-remove', 30)
         require(denied['uncertain'] is False, 'unreviewed-remove-must-be-certain')
         report['removeBeforeReview'] = denied
-        capsule.write_text(fixture.application_source(removed=True), encoding='utf-8')
+        capsule.write_text(fixture.application_source(removed=True, promises=args.promises), encoding='utf-8')
         tests('removed/SDK')
         review('removed')
         offset, denied = await_event(offset, lambda value: value.get('code') == 'workspace-recipe-trust-required',
@@ -426,6 +450,7 @@ def main() -> int:
             'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
+            runtimeProfile=PROMISE_PROFILE if args.promises else 'spidermonkey-public-sync-v1',
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),

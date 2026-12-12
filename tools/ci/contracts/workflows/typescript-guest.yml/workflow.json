@@ -408,7 +408,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Qualify source-built heap measurements and standard TLS clients.",
+  "reviewReason": "Package the validated source-built Promise engine and matching splicer for offline installations",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }
