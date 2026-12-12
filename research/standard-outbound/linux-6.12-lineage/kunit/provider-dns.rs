@@ -130,7 +130,7 @@ impl packets::DnsIo for Loopback<'_> {
             self.client.control(Operation::DnsTcpFallback),
             Status::Complete
         );
-        assert_eq!(owner, self.client.key);
+        assert!(owner == self.client.key);
         Ok(true)
     }
 }
