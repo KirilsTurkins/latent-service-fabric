@@ -377,20 +377,19 @@ and a narrowly owned signed-run origin. It must retain the original provider,
 authority and resource gates and record new identities rather than rewriting the
 historical receipts. No replacement producer or new signed run is claimed here.
 
-## What still prevents #745 from closing
+## Scope of the signed TypeScript profile
 
-The finite standard-library networking workload still needs qualified provider
-and operator lifecycles under #738/#739, required conformance under #740, the
-remaining standard modules used by the selected published SMTP factory, and
-fresh signed execution of that factory with original authority, deadlines and
-physical owner accounting. Public DNS methods need a defined authorized API
-before they can be mapped; the approved internal connect resolver is not one.
-The accepted matrix's unchanged Nodemailer workload remains unqualified.
+[The runtime port](https://github.com/KirilsTurkins/latent-service-fabric/issues/745)
+closed with [signed engine accounting](../testing/evidence/typescript-engine-heap-2026-12-08.json),
+[queue and timer drain](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
+and [direct and upgraded TLS](../testing/evidence/typescript-verified-tls-2026-12-07.json).
+The [six-language socket report](../testing/sdk-network-qualification.md)
+records the installed TypeScript client separately.
 
-The aggregate activation/engine accounting and AbortSignal work owned by the
-other #745 agents remains independent. No claim here closes those requirements.
-This boundary must stay fail-closed until the missing implementations and their
-exact-source evidence exist.
+The full Nodemailer SMTP factory still needs additional standard modules
+and a signed end-to-end run. Public DNS lookups remain unavailable. A grant
+for an internal connect resolver does not authorize them. Production host
+installation and operator conformance remain tracked in #738, #739 and #740.
 
 ## Author a verified TLS client
 
