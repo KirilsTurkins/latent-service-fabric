@@ -37,6 +37,7 @@ impl Budget {
 
 static ROOTS: Budget = Budget::new(ROOT_ALLOWANCE);
 static STREAM: Budget = Budget::new(CONNECTION_ALLOWANCE);
+static DNS: Budget = Budget::new(latent_network::dns::RESOLUTION_BYTES);
 type Owner = Option<&'static Budget>;
 thread_local! {
     static OWNER: std::cell::Cell<Owner> = const { std::cell::Cell::new(None) };
@@ -58,7 +59,15 @@ pub(super) fn trust<T>(f: impl FnOnce() -> T) -> T {
 }
 
 pub(super) fn qualify(f: impl FnOnce() -> bool) -> bool {
-    for budget in [&ROOTS, &STREAM] {
+    measured(&[&ROOTS, &STREAM], &STREAM, f)
+}
+
+pub(super) fn resolver<T>(f: impl FnOnce() -> T) -> T {
+    measured(&[&DNS], &DNS, f)
+}
+
+fn measured<T>(budgets: &[&'static Budget], owner: &'static Budget, f: impl FnOnce() -> T) -> T {
+    for &budget in budgets {
         let rejected = scoped(Some(budget), || {
             Vec::<u8>::new()
                 .try_reserve_exact(budget.limit + 1)
@@ -67,8 +76,8 @@ pub(super) fn qualify(f: impl FnOnce() -> bool) -> bool {
         assert!(rejected && budget.refused.load(SeqCst) == 1);
         assert_eq!(budget.live.load(SeqCst), 0);
     }
-    let passed = scoped(Some(&STREAM), f);
-    for budget in [&ROOTS, &STREAM] {
+    let passed = scoped(Some(owner), f);
+    for &budget in budgets {
         assert!((1..=budget.limit).contains(&budget.peak.load(SeqCst)));
         assert_eq!(budget.refused.load(SeqCst), 1);
         assert_eq!(budget.live.load(SeqCst), 0);

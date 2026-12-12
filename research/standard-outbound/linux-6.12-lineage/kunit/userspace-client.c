@@ -115,7 +115,8 @@ int main(int argc, char **argv)
     const char *profiles[] = {"provider", "provider-dns", "provider-tls12", "provider-tls13",
                               "provider-wrong-name", "provider-untrusted",
                               "provider-max-tls12", "provider-max-tls13",
-                              "provider-no-notify", "provider-partial"};
+                              "provider-no-notify", "provider-partial",
+                              "provider-cache", "provider-address-denied", "provider-alias"};
     for (unsigned int mode = 0; mode < sizeof(profiles) / sizeof(*profiles); ++mode) {
         struct timespec now;
         if (strcmp(argv[1], profiles[mode]))

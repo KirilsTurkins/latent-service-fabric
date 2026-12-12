@@ -40,6 +40,14 @@ client side. It opens its own loopback peer.
 * `userspace_provider_dns_fallback_shares_owner` returns a truncated UDP reply,
   then sends a length-prefixed answer over TCP. Both sockets overlap in one
   65,536-byte resolver context. A different TCP port must be refused.
+* Three more exchanges run the platform resolver and its pinned Hickory
+  parser against that loopback peer. The resolver constructs A and AAAA
+  questions, follows a CNAME, checks address policy and serves a cache hit
+  without another network exchange. Only one documentation address is
+  explicitly permitted. A different address in the same range must fail
+  without populating the cache. The test allocator tracks resolver heap
+  requests against the 64 KiB allowance, separately from the kernel owner,
+  peer buffers and Tokio runtime. Both owners must drain.
 * `userspace_provider_tls12_retires` and `userspace_provider_tls13_retires`
   negotiate the specified version over the provider connection, transfer 5,000
   application bytes across the client's 4,096-byte fragment boundary, read the

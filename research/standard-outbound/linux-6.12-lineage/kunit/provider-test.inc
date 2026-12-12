@@ -180,7 +180,7 @@ static void release_loan(void *unused)
 
 static void provider_lifetime(struct kunit *test, char *mode, unsigned int generation)
 {
-    bool resolver = generation == 21;
+    bool resolver = generation == 21 || (generation >= 30 && generation <= 32);
     struct file *file;
     struct counts counts;
     int err;
@@ -227,6 +227,21 @@ static void userspace_provider_retires_after_final_free(struct kunit *test)
 static void userspace_provider_dns_fallback_shares_owner(struct kunit *test)
 {
     provider_lifetime(test, "provider-dns", 21);
+}
+
+static void userspace_provider_dns_cache(struct kunit *test)
+{
+    provider_lifetime(test, "provider-cache", 30);
+}
+
+static void userspace_provider_dns_address_denied(struct kunit *test)
+{
+    provider_lifetime(test, "provider-address-denied", 31);
+}
+
+static void userspace_provider_dns_alias(struct kunit *test)
+{
+    provider_lifetime(test, "provider-alias", 32);
 }
 
 static void userspace_provider_tls12_retires(struct kunit *test)

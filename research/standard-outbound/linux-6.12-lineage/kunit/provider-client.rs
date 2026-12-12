@@ -1,5 +1,7 @@
 #[path = "../../../../crates/latent-streams/src/tls/client_profile.rs"]
 mod client_profile;
+#[path = "provider-dns.rs"]
+mod dns;
 #[path = "provider-heap.rs"]
 mod heap;
 #[path = "../../../../crates/latent-streams/src/kernel/native/stream_protocol.rs"]
@@ -75,21 +77,21 @@ impl Client {
 
 const QUERY: &[u8] = b"\x4c\x53\x01\0\0\x01\0\0\0\0\0\0\x06lookup\x03sdk\x04test\0\0\x01\0\x01";
 
-fn truncated_udp(client: &mut Client) -> bool {
+fn truncated_udp(client: &mut Client, packet: &[u8]) -> bool {
     let server = UdpSocket::bind((Ipv4Addr::LOCALHOST, client.port)).unwrap();
     if client.control(Operation::Connect) != Status::Complete {
         return false;
     }
-    let sent = client.call(Operation::Write, QUERY, &mut []);
-    if sent.status != Status::Complete || sent.count as usize != QUERY.len() {
+    let sent = client.call(Operation::Write, packet, &mut []);
+    if sent.status != Status::Complete || sent.count as usize != packet.len() {
         return false;
     }
     let mut buffer = [0; 512];
     let (length, sender) = server.recv_from(&mut buffer).unwrap();
-    if &buffer[..length] != QUERY {
+    if &buffer[..length] != packet {
         return false;
     }
-    let mut reply = QUERY.to_vec();
+    let mut reply = packet.to_vec();
     reply[2] = 0x83;
     reply[3] = 0x80;
     server.send_to(&reply, sender).unwrap();
@@ -133,7 +135,7 @@ fn frames(resolver: bool) -> (Vec<u8>, Vec<u8>) {
 
 #[no_mangle]
 pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
-    let resolver = mode == 1;
+    let resolver = matches!(mode, 1 | 10..=12);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mut client = Client {
         file: unsafe { File::from_raw_fd(3) },
@@ -161,30 +163,35 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return 32;
     }
     client.scope.0[7] -= 1;
-    if resolver && !truncated_udp(&mut client) {
-        return 42;
-    }
-    let connected = client.control(Operation::Connect);
-    if connected != Status::Complete
-        && (connected != Status::Pending
-            || client.wait(Operation::FinishConnect).status != Status::Complete)
-    {
-        return 33;
-    }
-    let (mut peer, _) = listener.accept().unwrap();
-    let mut buf = [0; 128];
-    if client.control(Operation::Ready) != Status::Pending
-        || client.call(Operation::Read, &[], &mut buf).status != Status::Pending
-    {
-        return 34;
-    }
-    if mode >= 2 {
-        if !heap::qualify(|| tls::exchange(&mut client, &mut peer, mode)) {
-            return 43;
+    let mut peer = if mode >= 10 {
+        dns::exercise(&mut client, &listener, mode)
+    } else {
+        if resolver && !truncated_udp(&mut client, QUERY) {
+            return 42;
         }
-    } else if !plaintext(&mut client, &mut peer, resolver) {
-        return 35;
-    }
+        let connected = client.control(Operation::Connect);
+        if connected != Status::Complete
+            && (connected != Status::Pending
+                || client.wait(Operation::FinishConnect).status != Status::Complete)
+        {
+            return 33;
+        }
+        let (mut peer, _) = listener.accept().unwrap();
+        let mut buf = [0; 128];
+        if client.control(Operation::Ready) != Status::Pending
+            || client.call(Operation::Read, &[], &mut buf).status != Status::Pending
+        {
+            return 34;
+        }
+        if mode >= 2 {
+            if !heap::qualify(|| tls::exchange(&mut client, &mut peer, mode)) {
+                return 43;
+            }
+        } else if !plaintext(&mut client, &mut peer, resolver) {
+            return 35;
+        }
+        peer
+    };
     if !tls::consumes_eof(mode) {
         peer.shutdown(Shutdown::Write).unwrap();
         if client.wait(Operation::Ready).ready & 1 == 0
