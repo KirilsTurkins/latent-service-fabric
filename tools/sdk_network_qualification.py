@@ -163,9 +163,10 @@ def inspect_run(run, commit):
                               'outside library coordinates did not vary')
             observations[reader.__name__] = variants
             encrypted[reader.__name__] = sdk_network_tls.observations(reader.__name__, reports)
+        mail = sdk_network_tls.mail_delivery(reports, encrypted['typescript']) if 'typescript' in encrypted else {}
     return {**programme, 'status': 'passed', 'checkout': commit, 'jobLogDigest': sha(log),
             'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
-            'members': reports.read_digests, 'languages': observations, 'guestTls': encrypted}
+            'members': reports.read_digests, 'languages': observations, 'guestTls': encrypted, **mail}
 
 
 def collect(commit, run_ids):

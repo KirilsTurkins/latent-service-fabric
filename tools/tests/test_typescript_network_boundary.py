@@ -898,6 +898,32 @@ def compiler_controls(frontend: Path) -> dict:
         (packages/'inner/dns.cjs').write_text("module.exports = 42;", encoding='utf-8')
         _, observation = bundle('relative-lookalike', "import value from 'outer'; export const answer=value;", captured)
         self.assertNotIn('standardNetModules', observation)
+
+        # A TLS-enabled dependency can bind alternate transports without
+        # granting access to them. Direct imports and module effects stay errors.
+        imports.write_text(json.dumps([net_profile.INTERFACE, 'latent:random/random@0.1.0']), encoding='utf-8')
+        tls = {**captured, 'standardTlsProfile': 'lsf-node-tls-client-v1',
+               'standardEntropyProfile': 'lsf-math-random-approved-v1'}
+        library.write_text("import dns from 'node:dns'; import {spawn} from 'node:child_process'; "
+                           "export const lookup=()=>dns.lookup('invalid'); export const child=()=>spawn();")
+        _, observed = bundle('tls-dependency-refusals', "export * from 'optional-transports';", tls)
+        self.assertEqual(observed['deniedNodeBuiltinImports'], ['node:child_process', 'node:dns'])
+        probe = """
+import {registerHooks} from 'node:module';
+import assert from 'node:assert/strict';
+registerHooks({resolve(specifier, context, next) {
+  if (specifier === 'latent:random/random@0.1.0')
+    return {url:'data:text/javascript,export function u64Value(){throw Error()}', shortCircuit:true};
+  return next(specifier, context);
+}});
+const app = await import('./application.mjs');
+for (const invoke of [app.lookup, app.child])
+  assert.throws(invoke, {code:'ERR_LSF_UNSUPPORTED_OPERATION'});
+"""
+        subprocess.run([node, '--input-type=module', '-e', probe], cwd=work, check=True, timeout=10)
+        bundle('tls-direct-unavailable', "import dns from 'node:dns'; export {dns};", tls, passed=False)
+        library.write_text("import 'node:child_process'; export const local=1;")
+        bundle('tls-side-effect-unavailable', "export * from 'optional-transports';", tls, passed=False)
     return {'versions': versions, 'cases': attempts}
 
 

@@ -870,6 +870,7 @@ jobs:
             ${{ runner.temp }}/tls/authoring/typescript-tls-selection.json
             ${{ runner.temp }}/tls/node/result.json
             ${{ runner.temp }}/tls/node/case-*.json
+            ${{ runner.temp }}/tls/node/smtp/*.json
             ${{ runner.temp }}/heap/node/result.json
             ${{ runner.temp }}/heap/profiling/profiling-source.json
             ${{ runner.temp }}/artifact/BUILD-COMPLETE.json

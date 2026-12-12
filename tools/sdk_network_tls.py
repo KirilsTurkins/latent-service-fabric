@@ -84,6 +84,23 @@ def go(reports):
     return clients
 
 
+def mail_delivery(reports, encrypted):
+    """Keep the cleartext envelope independent from TLS coverage."""
+    path = 'tls/node/smtp/result.json'
+    if path not in reports.members:
+        return {}
+    record = reports.read(path)
+    require(len(encrypted) == 1 and encrypted[0]['client'] == 'node:tls'
+            and encrypted[0]['componentDigest'] == digest(record['component'])
+            and encrypted[0].get('nodeStorage') == record.get('nodeStorage')
+            and record['stockNode'] == record['signedComponent'] == ['250 2.0.0 accepted'],
+            'TypeScript mail delivery mismatch')
+    return {'smtpDelivery': {'client': 'nodemailer', 'componentDigest': record['component'],
+                             'transport': 'tcp', 'encrypted': False,
+                             'response': record['signedComponent'][0],
+                             **({'nodeStorage': record['nodeStorage']} if 'nodeStorage' in record else {})}}
+
+
 def observations(language, reports):
     published = {'c': ('c-libcurl-guest-https/qualification.json', c),
                  'rust': ('rust-wasi-starttls/first/result.json', rust),

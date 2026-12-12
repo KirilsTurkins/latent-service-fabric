@@ -67,13 +67,32 @@ def loopback(handler):
             worker.join(5)
 
 
+class GuestControlClient(AuditPageRecordingClient):
+    """Keep the original management failure even when its installation is temporary."""
+
+    def __init__(self, *args, failure_path, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.failure_path = failure_path
+
+    def _record_control_result(self, arguments, value):
+        super()._record_control_result(arguments, value)
+        if value['category'] != 'success' and not self.failure_path.exists():
+            failure = value.get('error') or {}
+            write_json(self.failure_path, {
+                'category': value['category'], 'command': value['command'],
+                'code': failure.get('code'), 'outcomeKnown': value['outcomeKnown'],
+                'requestDispatched': value['requestDispatched'], 'attempt': self.calls,
+            })
+
+
 def _signed_installation(work, preparation, output, cancel, cli, binary, signed, package, manifest, capsule,
                          component, service, port, language, hostname, connect_host, indexed_cases, invoke):
     with ExitStack() as owners:
         directory = work / 'node'
         config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
                                             service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST, language=language)
-        client = AuditPageRecordingClient(cli, work, cancel, time.monotonic() + 400,
+        client = GuestControlClient(cli, work, cancel, time.monotonic() + 400,
+            failure_path=output / ('case-' + str(indexed_cases[0][0]) + '-control.json'),
             evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
         owners.callback(node.close)
@@ -114,9 +133,9 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             require(passed, 'guest-tls-' + mode + '-' + str(i))
             # Each independent exchange starts with the previous activation and
             # its durable stream outcomes retired, including a failed handshake.
+            tenants.provider_idle(client, target)
             if language == 'typescript':
                 sockets.audit_cleanup_ready(client)
-            tenants.provider_idle(client, target)
             rows.append(expected)
         delete_all(client, [target['name']])
         stop(client, node)
