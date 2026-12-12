@@ -49,10 +49,18 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
 
 def provider_libraries(target):
     target = target.resolve()
+    # This statically linked initramfs has neither dynamically resolved libc
+    # symbols nor /dev/urandom. Use the actual Linux RNG for DNS query IDs.
+    env = dict(os.environ, CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0')
+    if 'CARGO_ENCODED_RUSTFLAGS' in env:
+        env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(filter(None, (
+            env['CARGO_ENCODED_RUSTFLAGS'], '--cfg=getrandom_backend="linux_raw"')))
+    else:
+        env['RUSTFLAGS'] = (env.get('RUSTFLAGS', '') + ' --cfg=getrandom_backend="linux_raw"').strip()
     build = subprocess.run(['cargo', 'build', '--locked', '--tests', '--message-format=json-render-diagnostics',
                             '--target-dir', str(target), '-p', 'latent-streams'],
                            cwd=ROOT, check=True, stdout=subprocess.PIPE, timeout=600,
-                           env={**os.environ, 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_TEST_DEBUG': '0'})
+                           env=env)
     libraries = {}
     for line in build.stdout.splitlines():
         event = json.loads(line)

@@ -149,6 +149,21 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
                 }
             };
             let first = lookup();
+            if let Err(cause) = &first {
+                if mode != 11 || *cause != NetworkError::PermissionDenied {
+                    // This helper has no stderr. Report just the failure class
+                    // and completed exchange count to its KUnit parent.
+                    let code = match cause {
+                        NetworkError::InvalidConfiguration => 50,
+                        NetworkError::PermissionDenied => 60,
+                        NetworkError::DnsFailed => 70,
+                        NetworkError::DeadlineExceeded => 80,
+                        NetworkError::ResourceExhausted => 90,
+                        NetworkError::Closed => 100,
+                    };
+                    std::process::exit(code + exchange.questions.min(9) as i32);
+                }
+            }
             if mode == 11 {
                 assert_eq!(first.unwrap_err(), NetworkError::PermissionDenied);
                 assert_eq!(resolver.usage().cached_answers, 0);

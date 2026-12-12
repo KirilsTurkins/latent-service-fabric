@@ -42,12 +42,15 @@ client side. It opens its own loopback peer.
   65,536-byte resolver context. A different TCP port must be refused.
 * Three more exchanges run the platform resolver and its pinned Hickory
   parser against that loopback peer. The resolver constructs A and AAAA
-  questions, follows a CNAME, checks address policy and serves a cache hit
+  questions with kernel-generated identifiers, follows a CNAME, checks
+  address policy and serves a cache hit
   without another network exchange. Only one documentation address is
   explicitly permitted. A different address in the same range must fail
   without populating the cache. The test allocator tracks resolver heap
   requests against the 64 KiB allowance, separately from the kernel owner,
-  peer buffers and Tokio runtime. Both owners must drain.
+  peer buffers and Tokio runtime. Both owners must drain. The static guest
+  selects the locked getrandom library's Linux syscall backend because its
+  initramfs contains no dynamic loader or device nodes.
 * `userspace_provider_tls12_retires` and `userspace_provider_tls13_retires`
   negotiate the specified version over the provider connection, transfer 5,000
   application bytes across the client's 4,096-byte fragment boundary, read the
