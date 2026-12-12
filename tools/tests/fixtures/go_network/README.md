@@ -1,6 +1,6 @@
 # Pinned Go network derivation inputs
 
-`net/dial.go`, `net/lookup.go` and `net/tcpsock.go` are exact Go 1.27.2
+`net/dial.go`, `net/lookup.go` and `net/tcpsock.go` are exact Go 1.27.5
 upstream source fixtures. Their full SHA-256 values are authenticated by
 `tools/go_guest/network.py`. The source retains its original copyright and
 BSD license notice; `LICENSE.golang` contains that upstream license.
