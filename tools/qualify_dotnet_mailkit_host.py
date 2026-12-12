@@ -87,7 +87,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
                 managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
                 managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
                 managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs', managed_fixture / 'SpinExchange.cs',
-                managed_fixture / 'ApmExchange.cs'] if managed else
+                managed_fixture / 'ApmExchange.cs', managed_fixture / 'FlushExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -287,7 +287,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
         owners.callback(node.close)
-        probe = Probe(node, file_identity(native / 'latentd')) if not managed else None
+        probe = Probe(node, file_identity(native / 'latentd'))
         package = signed / manifest['metadata']['name']
         result = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
                              '--operation-id', 'mailkit-publish', '--expected-generation', '0')
@@ -331,7 +331,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                           ('alternate', 'message:' + str(endpoints[1]['port']), None),
                                           ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']))
         for label, argument, expected in scenarios:
-            gate = ReplyGate() if label == 'message-accepted' and probe is not None else None
+            measure = label in managed_socket.FLUSHES if managed else label == 'message-accepted'
+            gate = ReplyGate() if measure else None
             measurement = None
             started_millis = time.time_ns() // 1_000_000
             with ThreadPoolExecutor(1) as worker:
@@ -340,7 +341,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 if managed and label == 'apm':
                     future = worker.submit(managed_socket.apm_peer, peers[0])
                 elif managed and label in managed_socket.MODES:
-                    future = worker.submit(managed_socket.observe_peer, peers[0], label)
+                    future = worker.submit(managed_socket.observe_peer, peers[0], label, gate)
                 elif label in MESSAGES:
                     future = worker.submit(message_exchange, peers[0], label, NAME, gate=gate)
                 elif label == 'write-deadline':
@@ -403,7 +404,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                                      time.time_ns() // 1_000_000, operations=('write',), page_size=64)
                 uncertain_writes = verify_write_deadline_audit(journal)
                 rows[-1]['writeAudit'] = journal
-            if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
+            if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.FLUSHES, *managed_socket.ASYNC_CANCELLATION,
                                                     *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS,
                                                     *managed_socket.SEMAPHORE_WAITS, *managed_socket.SPIN_WAITS):
                 secondary.run(peers, 'after-original-' + label, 'fresh')

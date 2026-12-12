@@ -2,6 +2,11 @@ using System;
 using OrdinaryMail;
 
 int port = int.Parse(args[0]);
+if (args[2] is "flush-queued" or "flush-delayed") {
+    FlushExchange.Queue(args[2], port).GetAwaiter().GetResult();
+    Console.WriteLine(FlushExchange.Result);
+    return;
+}
 string value = args[2] switch {
     "smtp" => Delivery.ConnectStream(port, args[1]),
     "smtp-host" => Delivery.Connect(port, args[1]),

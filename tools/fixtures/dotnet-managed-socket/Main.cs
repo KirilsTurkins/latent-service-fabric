@@ -18,6 +18,7 @@ public class ApiExportsImpl : IApiExports
                 "host-message" => MessageDelivery.Send(port, hostAndPort: true),
                 "apm" => ApmExchange.Connect(port),
                 "context" => ContextExchange.Run(port),
+                "flush-queued" or "flush-delayed" => FlushExchange.Submit(parts[0], port),
                 "periodic-cancel" or "periodic-coalesce" => PeriodicExchange.Run(parts[0], port),
                 "wait-timeout" or "wait-cancel" => WaitExchange.Run(parts[0], port),
                 "event-timeout" or "event-cancel" or "event-nested" => EventWaitExchange.Run(parts[0], port),
