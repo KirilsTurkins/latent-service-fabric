@@ -57,6 +57,65 @@ class DependencyWorkflow(unittest.TestCase):
     def selected(self):
         return project.load(self.source)[0]
 
+    def test_controller_copies_only_selected_bytes_without_source_or_state(self):
+        from tools.dev_workflow import cli
+        self.library.rename(self.root / "unavailable")
+        (self.source / "src/.env").write_bytes(b"excluded")
+        (self.source / "scratch").write_bytes(b"unselected")
+        state_root = self.root / "absent-state"
+        def run(root, *extra):
+            return cli.dispatch(cli.parser().parse_args(["--state-root", str(state_root), "dev", "dependencies",
+                                                         "--project", str(root), *extra]))
+        destination = self.root / "offline"
+        observed = run(self.source)
+        transferred = run(self.source, "--copy-to", str(destination), "--expect-lock", observed["capture"]["lockDigest"])
+        self.assertEqual(transferred, {**observed, "copied": True, "trustRequired": True})
+        self.assertEqual(run(destination), observed)
+        self.assertEqual((observed["artifactCount"], observed["nativeLockCount"]), (1, 1))
+        self.assertNotIn("private", str(observed))
+        self.assertFalse(state_root.exists())
+        self.assertFalse((destination / "src/.env").exists())
+        self.assertFalse((destination / "scratch").exists())
+        self.assertFalse((destination / "snapshot.json").exists())
+        dependencies.verify(destination, project.load(destination)[0])
+
+    def test_offline_copy_rejects_drift_and_existing_or_nested_destinations(self):
+        from tools.dev_workflow.dependency_transfer import transfer
+        destination = self.root / "absent"
+        for invalid in (self.library, self.source, self.source / "child"):
+            with self.assertRaisesRegex(common.DevError, "new-outside-directory"):
+                transfer(self.source, destination=invalid)
+        with self.assertRaisesRegex(common.DevError, "dependency-lock-identity-mismatch"):
+            transfer(self.source, expected="sha256:" + "a" * 64, destination=destination)
+        (self.source / "native.lock").write_bytes(b"changed")
+        with self.assertRaises(common.DevError):
+            transfer(self.source, destination=destination)
+        self.assertFalse(destination.exists())
+
+    def test_controller_transfer_uses_each_language_binding(self):
+        from tools.dev_workflow.dependency_transfer import transfer
+        for language, owner in project.LANGUAGES.items():
+            with self.subTest(language=language):
+                self.descriptor["language"] = self.manifest["language"] = language
+                self.descriptor["template"]["ownerIssue"] = owner
+                self.save_descriptor()
+                self.capture()
+                copied = self.root / ("copy-" + language)
+                result = transfer(self.source, destination=copied)
+                self.assertEqual(result["language"], language)
+                self.assertEqual(result["snapshot"], transfer(copied)["snapshot"])
+
+    def test_failed_validation_never_publishes_the_staged_copy(self):
+        from tools.dev_workflow.dependency_transfer import transfer
+        destination = self.root / "invalid"
+        materialize = snapshot.materialize
+        def changed(staged, *args):
+            materialize(staged, *args)
+            (staged / "src/main.c").write_bytes(b"modified")
+        with patch.object(snapshot, "materialize", changed), self.assertRaisesRegex(common.DevError, "identity-mismatch"):
+            transfer(self.source, destination=destination)
+        self.assertFalse(destination.exists())
+
     def test_selection_and_closed_inputs_are_derived_without_descriptor_rewrite(self):
         before = (self.source / "latent.project.json").read_bytes()
         selected = self.selected()
