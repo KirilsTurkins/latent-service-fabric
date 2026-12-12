@@ -143,6 +143,13 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             if native_reference is not None:
                 record['outsideCrate'] = capture['outsideCrate']
                 record['nativeTimedWaitReference' if project_kind == 'waits' else 'nativeAllocatorReference'] = native_reference
+            if scoped:
+                record['parkedWorkers'] = {
+                    name: {'nodeRssBytes': value['active']['os']['metrics']['rssBytes'],
+                           'guestPeakBytes': next(item['peakMemoryBytes'] for item in node['programme']
+                                                  if item['argument'] == name)}
+                    for name, value in node['parkedWorkers'].items()}
+                record['cellPressure'] = node['parkedWorkers']['park-held']['pressure']
             write_json(output / 'qualified.json', record)
             return record
     except BaseException:

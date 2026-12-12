@@ -218,6 +218,10 @@ pub fn parked_capacity(bytes: usize) -> String {
             payload.into_iter().map(u64::from).sum::<u64>()
         });
         let capacity = observe.recv().unwrap();
+        // Keep the worker's capture owned long enough for an independent
+        // process to measure the live cell. Both reference and guest execute
+        // the same blocking wait, including the empty and fresh baselines.
+        thread::sleep(Duration::from_millis(1500));
         release.send(()).unwrap();
         let checksum = worker.join().unwrap();
         format!("length={bytes}, capacity={capacity}, checksum={checksum}")

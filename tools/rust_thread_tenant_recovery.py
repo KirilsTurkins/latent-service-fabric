@@ -1,8 +1,11 @@
 """Two independently authorized tenants on one Rust worker cell."""
+import time
+from contextlib import ExitStack
+
 from tools import resource_tenant_node
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.qualify_resource_tenants import client_for_foreign
-from tools.rust_capsule_node import call, deploy
+from tools.rust_capsule_node import NODE_ID, call, deploy, finish_call, sample, start_call
 from tools.socket_client_tenant_recovery import credential
 
 
@@ -59,3 +62,71 @@ def publish(client, node, work, output, source, component, primary, install, nat
     return other, target, {'examples': primary['publication'], 'foreign': publication,
         'withoutNativeStart': {'code': denied['response']['error']['code'],
                                'consumption': denied['response']['data']['consumption']}}
+
+
+def _occupied(client, process, probe, argument):
+    deadline = min(client.deadline, time.monotonic() + 2)
+    for _ in range(32):
+        require(not process.owner.exited() and time.monotonic() < deadline, 'rust-worker-active-window')
+        inventory = client.call('node', 'get', NODE_ID)['data']['inventory']
+        cell, = inventory['cellCapacity']
+        if cell['active'] == 1 and cell['available'] == 0:
+            # Use a second observation during the timed rendezvous. Sampling
+            # the first allocated cell alone could measure instantiation.
+            time.sleep(0.15)
+            active = sample(client, probe, 'during-' + argument, 2, active=True)
+            require(not process.owner.exited() and active['os']['metrics']['rssBytes'] > 0,
+                    'rust-worker-active-residency')
+            return active
+        time.sleep(0.01)
+    raise ValueError('rust-worker-active-observation-bound')
+
+
+def _pressure(client, process, other, foreign, revision, stack):
+    # One busy cell and two queue positions. Allow for a dispatch already
+    # waiting on the cell. Never resubmit a refused or uncertain mutation.
+    peers = []
+    for index in range(4):
+        peer = start_call(other, foreign, 'greeting', 'greet', ['handoff'], f'foreign-pressure-{index}')
+        stack.callback(peer.close)
+        peers.append(peer)
+    deadline = min(client.deadline, time.monotonic() + 1)
+    for _ in range(32):
+        require(not process.owner.exited() and time.monotonic() < deadline, 'rust-worker-pressure-window')
+        cell, = client.call('node', 'get', NODE_ID)['data']['inventory']['cellCapacity']
+        if cell['queueDepth'] == cell['queueCapacity'] == 2 and int(cell['rejected']) > 0:
+            break
+        time.sleep(0.01)
+    require(cell['active'] == 1 and cell['available'] == 0 and cell['queueDepth'] == 2
+            and int(cell['rejected']) > 0,
+            f"rust-worker-full-cell-active-{cell['active']}-queued-{cell['queueDepth']}-rejected-{cell['rejected']}")
+    outcomes = []
+    for peer in peers:
+        row = finish_call(other, peer)
+        response = row['response']
+        require(row['processReaped'] and response['outcomeKnown'], 'rust-worker-pressure-outcome')
+        if row['exitCode'] == 0:
+            require(response['data']['resolvedRevision'] == revision
+                    and row['decoded'] == [{'ok': 'root=71, worker=93, initial=0'}],
+                    'rust-worker-queued-tenant-local')
+            outcome = 'fresh-worker'
+        else:
+            require(row['exitCode'] == 4 and response['error']['code'] == 'resource-exhausted'
+                    and row['decoded'] is None, 'rust-worker-full-cell-outcome')
+            outcome = 'resource-exhausted'
+        outcomes.append({'activation': row['activation'], 'outcome': outcome,
+                         'elapsedNanos': row['elapsedNanos']})
+    require({item['outcome'] for item in outcomes} == {'fresh-worker', 'resource-exhausted'},
+            'rust-worker-pressure-coverage')
+    return {'occupiedCell': cell, 'foreignCalls': outcomes}
+
+
+def while_parked(client, target, probe, argument, secondary, revision):
+    with ExitStack() as stack:
+        process = start_call(client, target, 'greeting', 'greet', [argument], argument)
+        stack.callback(process.close)
+        active = _occupied(client, process, probe, argument)
+        measurement = {'active': active}
+        if argument == 'park-held':
+            measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
+        return finish_call(client, process), measurement

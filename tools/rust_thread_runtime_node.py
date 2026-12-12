@@ -193,7 +193,6 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
-    if scoped_result is not None:
         cases += (('handoff', 'handoff-original', 0, 'root=71, worker=93, initial=0'),
                   ('trap-with-worker', 'trap-parent', 4, 'unreachable-code'),
                   ('handoff', 'foreign-after-trap', 0, 'root=71, worker=93, initial=0'),
@@ -288,7 +287,12 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 tenant = 'foreign' if tenant_recovery and activation.startswith('foreign-') else 'examples'
                 caller, selected = owners[tenant]
                 revision = revisions[tenant]
-                row = finish_call(caller, start_call(caller, selected, 'greeting', 'greet', [argument], activation))
+                if tenant_recovery and argument in ('park-empty', 'park-held', 'park-fresh'):
+                    row, measurement = recovery.while_parked(
+                        client, selected, probe, argument, owners['foreign'], revisions['foreign'])
+                    record.setdefault('parkedWorkers', {})[argument] = measurement
+                else:
+                    row = finish_call(caller, start_call(caller, selected, 'greeting', 'greet', [argument], activation))
                 write_json(output / ('invocation-' + activation + '.json'), row)
                 require(row['processReaped'] is True and row['response']['outcomeKnown'] is True
                         and row['response']['requestDispatched'] is True
