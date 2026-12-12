@@ -67,6 +67,22 @@ jobs:
           checks.subprocess.run = observe
           from pathlib import Path
           from tools.qualify_stream_reachability import installed_programme
+          import tools.stream_reachability_memory as m
+          import time
+          began = None
+          read = m.wait_for_read
+          def measure(*args):
+              global began
+              result = read(*args)
+              began = time.monotonic()
+              return result
+          m.wait_for_read = measure
+          reject = m.capacity_refusal
+          def inspect(result, revision, usage):
+              print("Observation", result["activation"], round(time.monotonic()-began, 3), result["elapsedNanos"], result["exitCode"], result["decoded"], flush=True)
+              print("Usage", usage.get("streamWaitingReads"), usage.get("streamAvailableConnectionSlots"), {k:usage["counters"].get(k) for k in (*m.STREAM_OWNERS, *m.IO_CAPACITY)}, flush=True)
+              return reject(result, revision, usage)
+          m.capacity_refusal = inspect
           native = Path(os.environ["RUNNER_TEMP"]) / "native"
           work = Path(os.environ["RUNNER_TEMP"])
           outcome = installed_programme(work / "built/artifact", native / "latent", native / "latentd",
