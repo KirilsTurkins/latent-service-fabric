@@ -107,10 +107,32 @@
       },
       {
         "env": {
-          "LSF_DEV_COMPILER_CACHE": "${{ runner.temp }}/compiler-archives"
+          "GH_TOKEN": "${{ github.token }}",
+          "PRODUCER": "${{ inputs.typescript_runtime_run }}"
+        },
+        "if": "matrix.language == 'typescript' && inputs.typescript_runtime_run != ''",
+        "name": "Verify the selected TypeScript runtime producer and checkout",
+        "run": "set -euo pipefail\n[[ \"$PRODUCER\" =~ ^[1-9][0-9]{0,17}$ ]]\ngh api \"repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCER\" |\n  jq -e --arg sha \"$GITHUB_SHA\" --arg repo \"$GITHUB_REPOSITORY\" '\n    .path == \".github/workflows/typescript-guest.yml\" and\n    .head_repository.full_name == $repo and .head_sha == $sha and\n    (.event == \"workflow_dispatch\" or .event == \"push\") and\n    .status == \"completed\" and .conclusion == \"success\"'\n",
+        "shell": "bash"
+      },
+      {
+        "if": "matrix.language == 'typescript' && inputs.typescript_runtime_run != ''",
+        "name": "Fetch the paired SpiderMonkey engine and source splicer",
+        "uses": "actions/download-artifact",
+        "with": {
+          "github-token": "${{ github.token }}",
+          "name": "typescript-runtime-inputs-${{ github.sha }}",
+          "path": "${{ runner.temp }}/typescript-runtime",
+          "run-id": "${{ inputs.typescript_runtime_run }}"
+        }
+      },
+      {
+        "env": {
+          "LSF_DEV_COMPILER_CACHE": "${{ runner.temp }}/compiler-archives",
+          "TYPESCRIPT_RUNTIME_RUN": "${{ inputs.typescript_runtime_run }}"
         },
         "name": "Assemble pinned compiler tools and maintained templates",
-        "run": "set -euo pipefail\noptions=()\nif [[ \"$LSF_DEV_LANGUAGE\" == rust ]]\nthen\n  export RUST_SOURCE=\"$RUNNER_TEMP/rust-thread-source.tar.xz\"\n  python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ[\"RUST_SOURCE\"]))'\n  options+=(--rust-thread-source \"$RUST_SOURCE\")\nfi\npython tools/build_dev_guest_tools.py --language \"$LSF_DEV_LANGUAGE\" --output target/dev-tools --python-prefix \"$LSF_DEV_PYTHON_PREFIX\" --node-tests \"${options[@]}\"\n",
+        "run": "set -euo pipefail\noptions=()\nif [[ \"$LSF_DEV_LANGUAGE\" == rust ]]\nthen\n  export RUST_SOURCE=\"$RUNNER_TEMP/rust-thread-source.tar.xz\"\n  python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ[\"RUST_SOURCE\"]))'\n  options+=(--rust-thread-source \"$RUST_SOURCE\")\nelif [[ \"$LSF_DEV_LANGUAGE\" == typescript && -n \"$TYPESCRIPT_RUNTIME_RUN\" ]]\nthen\n  options+=(--typescript-runtime-inputs \"$RUNNER_TEMP/typescript-runtime\")\nfi\npython tools/build_dev_guest_tools.py --language \"$LSF_DEV_LANGUAGE\" --output target/dev-tools --python-prefix \"$LSF_DEV_PYTHON_PREFIX\" --node-tests \"${options[@]}\"\n",
         "shell": "bash"
       },
       {
@@ -139,9 +161,13 @@
         "timeout-minutes": 5
       },
       {
+        "env": {
+          "TYPESCRIPT_RUNTIME_RUN": "${{ inputs.typescript_runtime_run }}"
+        },
         "if": "matrix.language == 'typescript'",
         "name": "Exercise delivered TypeScript dependency review and signed watch",
-        "run": "python -m unittest tools.tests.test_typescript_dependency_watch\nsudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS \"$(command -v python)\" -B tools/run_typescript_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output \"$RUNNER_TEMP/typescript-dependency-watch\" --qualifier tools/qualify_typescript_dependency_watch.py --fixture tools/typescript_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py\n"
+        "run": "set -euo pipefail\npython -m unittest tools.tests.test_typescript_dependency_watch\noptions=()\nif [[ -n \"$TYPESCRIPT_RUNTIME_RUN\" ]]\nthen\n  options+=(--promises)\nfi\nsudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS \"$(command -v python)\" -B tools/run_typescript_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output \"$RUNNER_TEMP/typescript-dependency-watch\" --qualifier tools/qualify_typescript_dependency_watch.py --fixture tools/typescript_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py \"${options[@]}\"\n",
+        "shell": "bash"
       },
       {
         "if": "always() && matrix.language == 'typescript'",
@@ -453,7 +479,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Build offline thread and direct async sysroots with the delivered Rust compiler",
+  "reviewReason": "Package the selected existing SpiderMonkey engine with signed dependency watch",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

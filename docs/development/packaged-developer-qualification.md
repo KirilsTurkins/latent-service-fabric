@@ -142,7 +142,11 @@ the original activation budget.
 The TypeScript guest workflow builds the import engine and source splicer.
 Its `typescript-runtime-inputs-<commit>` artifact contains the paired receipts,
 engine, splicer and original license notices. Use the same source revision
-to build the developer tools. To assemble the same input directory locally
+to build the developer tools. In the developer tools workflow, supply
+`typescript_runtime_run` with the successful TypeScript guest run ID to
+package that runtime and exercise the Promise workload. The producer
+must be a push or manual run in this repository at the same commit.
+To assemble the same input directory locally
 from the two original build directories, run
 
 ```sh

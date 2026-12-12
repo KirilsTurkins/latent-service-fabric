@@ -139,6 +139,10 @@ on:
       - wit/**
   workflow_dispatch:
     inputs:
+      typescript_runtime_run:
+        description: Optional successful TypeScript guest workflow run for this exact commit with the Promise runtime
+        type: string
+        required: false
       java_compiler_product:
         description: Verify only the sealed Java compiler product using existing pack and installer
         type: boolean
@@ -323,9 +327,33 @@ jobs:
         with:
           path: ${{ runner.temp }}/compiler-archives/java-prepared
           key: ${{ steps.java-compiler-cache.outputs.cache-primary-key }}
+      - name: Verify the selected TypeScript runtime producer and checkout
+        if: matrix.language == 'typescript' && inputs.typescript_runtime_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER: ${{ inputs.typescript_runtime_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCER" =~ ^[1-9][0-9]{0,17}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCER" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/typescript-guest.yml" and
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              (.event == "workflow_dispatch" or .event == "push") and
+              .status == "completed" and .conclusion == "success"'
+      - name: Fetch the paired SpiderMonkey engine and source splicer
+        if: matrix.language == 'typescript' && inputs.typescript_runtime_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.typescript_runtime_run }}
+          name: typescript-runtime-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/typescript-runtime
       - name: Assemble pinned compiler tools and maintained templates
         env:
           LSF_DEV_COMPILER_CACHE: ${{ runner.temp }}/compiler-archives
+          TYPESCRIPT_RUNTIME_RUN: ${{ inputs.typescript_runtime_run }}
         shell: bash
         run: |
           set -euo pipefail
@@ -335,6 +363,9 @@ jobs:
             export RUST_SOURCE="$RUNNER_TEMP/rust-thread-source.tar.xz"
             python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ["RUST_SOURCE"]))'
             options+=(--rust-thread-source "$RUST_SOURCE")
+          elif [[ "$LSF_DEV_LANGUAGE" == typescript && -n "$TYPESCRIPT_RUNTIME_RUN" ]]
+          then
+            options+=(--typescript-runtime-inputs "$RUNNER_TEMP/typescript-runtime")
           fi
           python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests "${options[@]}"
       - name: Save independently verified compiler archive bytes
@@ -365,9 +396,18 @@ jobs:
           /usr/bin/bwrap --unshare-all --ro-bind / / -- /usr/bin/true
       - name: Exercise delivered TypeScript dependency review and signed watch
         if: matrix.language == 'typescript'
+        env:
+          TYPESCRIPT_RUNTIME_RUN: ${{ inputs.typescript_runtime_run }}
+        shell: bash
         run: |
+          set -euo pipefail
           python -m unittest tools.tests.test_typescript_dependency_watch
-          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_typescript_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/typescript-dependency-watch" --qualifier tools/qualify_typescript_dependency_watch.py --fixture tools/typescript_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py
+          options=()
+          if [[ -n "$TYPESCRIPT_RUNTIME_RUN" ]]
+          then
+            options+=(--promises)
+          fi
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v python)" -B tools/run_typescript_dependency_watch_ci.py --payload target/dev-tools/payload --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/typescript-dependency-watch" --qualifier tools/qualify_typescript_dependency_watch.py --fixture tools/typescript_dependency_watch_fixture.py --node-probe tools/dev_node_application_probe.py "${options[@]}"
       - name: Retain public TypeScript dependency watch receipts
         if: always() && matrix.language == 'typescript'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
