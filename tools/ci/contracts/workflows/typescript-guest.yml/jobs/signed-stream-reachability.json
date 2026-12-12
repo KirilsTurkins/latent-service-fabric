@@ -83,8 +83,12 @@
         "run": "work=\"$RUNNER_TEMP\"\napp=\"$work/port-check\"\npython3 tools/typescript_capsule.py new \"$app\" --template stream-reachability\npython3 tools/typescript_capsule.py lock \"$app\"\npython3 tools/sdk_resolution_cost.py --project \"$app\" --candidate \"$work/candidate.json\" --output \"$work/npm-resolution.json\"\npython3 -c 'import json,sys; p=json.load(open(sys.argv[1]))[\"packages\"][\"node_modules/is-port-reachable\"]; assert p[\"version\"]==\"4.0.0\" and p[\"integrity\"]==\"sha512-9UoipoxYmSk6Xy7QFgRv2HDyaysmgSG75TFQs6S+3pDM7ZhKTF/bskZV+0UlABHzKjNVhPjYCLfeZUEg1wXxig==\"' \"$app/package-lock.json\"\ndigest=\"$(sha256sum \"$work/candidate.json\" | cut -d' ' -f1)\"\npython3 tools/typescript_capsule.py review-lock \"$app\" --candidate \"$work/candidate.json\" --expect \"sha256:$digest\"\npython3 tools/typescript_capsule.py dependencies \"$app\"\npython3 tools/typescript_capsule.py build \"$app\" --tools \"$work/frontend\" --output \"$work/artifact\" --repository \"https://github.com/$GITHUB_REPOSITORY\" --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\"\n"
       },
       {
+        "name": "Package the Linux stream operator for the signed node",
+        "run": "python3 -m venv \"$RUNNER_TEMP/operator-build\"\n\"$RUNNER_TEMP/operator-build/bin/python\" -m pip install --require-hashes -r tools/dev-frontend-linux.lock\n\"$RUNNER_TEMP/operator-build/bin/python\" tools/build_dev_frontend.py --output \"$RUNNER_TEMP/operator-frontend\"\n"
+      },
+      {
         "name": "Exercise the grant, live drain, normal restart and revocation on two controlled peers",
-        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli \"$RUNNER_TEMP/stream-native/latent\" --node \"$RUNNER_TEMP/stream-native/latentd\" --signer \"$RUNNER_TEMP/stream-native/capsule_authoring\" --output \"$RUNNER_TEMP/result\" --drain-provider --resolution \"$RUNNER_TEMP/npm-resolution.json\""
+        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli \"$RUNNER_TEMP/stream-native/latent\" --node \"$RUNNER_TEMP/stream-native/latentd\" --signer \"$RUNNER_TEMP/stream-native/capsule_authoring\" --output \"$RUNNER_TEMP/result\" --drain-provider --resolution \"$RUNNER_TEMP/npm-resolution.json\" --frontend \"$RUNNER_TEMP/operator-frontend\""
       },
       {
         "name": "Compare stock Node and signed TLS clients on a controlled STARTTLS peer",
@@ -112,7 +116,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Exercise standard guest sockets, TLS and captured Promise memory on the source-built engine.",
+  "reviewReason": "Exercise the frozen Linux operator against the signed standalone socket client and installed provider",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

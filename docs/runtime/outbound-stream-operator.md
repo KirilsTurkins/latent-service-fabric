@@ -536,6 +536,17 @@ the complete program to 100.3 seconds without raising its 240-second budget.
 This observation starts no node or provider, invokes no socket, and establishes
 neither installation nor readiness.
 
+The signed TypeScript client workflow builds a Linux x86-64 developer frontend
+from its checkout. Passing `--frontend <build-directory>` to
+`tools/qualify_stream_reachability.py` selects this build for every operator
+command in both installations. The runner compares the source commit and
+redistributed file inventory, runs the binary outside the checkout with an
+empty search directory, then checks the inventory again. A missing command
+or failed invocation stops the run. The report retains the build and binary
+digests and the ordered command names, without the management credentials.
+This tests local packaging against a development node. Distribution signing
+and production enablement have separate requirements.
+
 Host TLS credential rotation, actual signed standard-library workflows, and the
 complete operator acceptance matrix remain separate required observations for
 [#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739).

@@ -57,13 +57,44 @@ def identity(path):
         return "sha256:" + hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def operator(command, *args):
-    result = subprocess.run([sys.executable, "-B", "-m", "tools.outbound_stream_operator", command,
-                             *map(str, args)], cwd=ROOT, capture_output=True, timeout=100)
-    response = json.loads(result.stdout if result.returncode == 0 else result.stderr)
-    require(result.returncode == 0 and response["status"] == "completed",
-            "stream-example-operator-" + command + "-" + str(response.get("code", "failed")))
-    return response["result"]
+def frontend_identity(frontend):
+    from tools.dev_distribution import frontend_files
+    receipt = frontend / "build.json"
+    build = read_json(receipt, 2 * 1024 * 1024)
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10).strip()
+    require(build.get("schemaVersion") == "latent.dev.frontend-build.v1"
+            and build.get("target") == "linux-x86_64" and build.get("sourceCommit") == source
+            and build.get("sourceDirty") is False, "stream-example-frontend-source")
+    files = frontend_files(frontend)
+    executable = "dist/latent-dev/latent-dev"
+    require(files == build.get("files") and executable in files
+            and files[executable]["sha256"] == build.get("frontendSha256"), "stream-example-frontend-inventory")
+    return {"build": identity(receipt), "executable": files[executable]["sha256"], "source": source,
+            "target": build["target"], "fileCount": len(files)}
+
+
+class Operator:
+    def __init__(self, frontend, work):
+        self.commands = []
+        self.options = {"cwd": ROOT}
+        self.prefix = [sys.executable, "-B", "-m", "tools.outbound_stream_operator"]
+        if frontend is not None:
+            directory = work / "operator"
+            directory.mkdir(mode=0o700)
+            self.options = {"cwd": directory, "env": {"PATH": str(directory), "HOME": str(directory),
+                                                      "LANG": "C.UTF-8"}}
+            self.prefix = [str(frontend / "dist/latent-dev/latent-dev"), "stream-operator"]
+
+    def __call__(self, command, *args):
+        result = subprocess.run([*self.prefix, command, *map(str, args)], capture_output=True, timeout=100,
+                                **self.options)
+        response = json.loads(result.stdout if result.returncode == 0 else result.stderr)
+        require(result.returncode == 0 and response["status"] == "completed"
+                and response["schemaVersion"] == "latent.outbound-stream.operator.result.v1"
+                and response["command"] == command,
+                "stream-example-operator-" + command + "-" + str(response.get("code", "failed")))
+        self.commands.append(command)
+        return response["result"]
 
 
 def runtime_node_configuration(work, signed, service, *, port=1, management_port=0, saturation=False):
@@ -91,7 +122,7 @@ def runtime_node_configuration(work, signed, service, *, port=1, management_port
     return node_dir, base
 
 
-def node_configuration(work, signed, node_binary, service, port, *, management_port=0, saturation=False):
+def node_configuration(work, signed, node_binary, service, port, *, operator, management_port=0, saturation=False):
     node_dir, base = runtime_node_configuration(work, signed, service, port=port,
                                                 management_port=management_port, saturation=saturation)
     limits = {"maximumTransferBytes": 16384, "idleTimeoutMillis": 1000, "absoluteTimeoutMillis": 5000}
@@ -171,7 +202,8 @@ def write_invocation(path, result):
     })
 
 
-def installed_programme(artifact, cli, node_binary, signer, output, *, drain_provider=False, measure_memory=False):
+def installed_programme(artifact, cli, node_binary, signer, output, *, drain_provider=False, measure_memory=False,
+                        frontend=None):
     output = fresh(output)
     manifest = read_json(artifact / "deployment.json")
     service = manifest["spec"]["service"]
@@ -186,6 +218,7 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
                                                                ("capsule_authoring", signer))}}
     with tempfile.TemporaryDirectory(prefix="stream-reachability-") as tmp, owned_cancellation() as cancellation, ExitStack() as owners:
         work = Path(tmp)
+        operator = Operator(frontend, work)
         signed = work / "signed"
         subprocess.run([signer, "demo-sign", signed, artifact], check=True, capture_output=True, timeout=90)
         release = read_json(signed / "release-set.json")["releases"]
@@ -200,7 +233,7 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
                 management = preparing.enter_context(socket.socket())
                 management.bind(("127.0.0.1", 0))
                 management_port = management.getsockname()[1]
-            node_dir, settings, endpoint = node_configuration(work, signed, node_binary, service, port,
+            node_dir, settings, endpoint = node_configuration(work, signed, node_binary, service, port, operator=operator,
                                                                management_port=management_port, saturation=measure_memory)
         handoff = ManagementHandoff(settings) if drain_provider else None
         if handoff:
@@ -338,21 +371,29 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
         require(stopped_record(node)["record"]["clean"] is True, "stream-example-clean-node-shutdown")
         report.update(status="passed", publication=publication, cases=observed, revoked="permission-denied",
                       streamOwners=0, quarantinedConnections=0, deploymentDeleted=True, cleanShutdown=True)
+        report["operatorCommands"] = operator.commands
     return report
 
 
-def run(artifact, cli, node_binary, signer, output, *, drain_provider=False, resolution=None):
-    report = installed_programme(artifact, cli, node_binary, signer, output, drain_provider=drain_provider)
+def run(artifact, cli, node_binary, signer, output, *, drain_provider=False, resolution=None, frontend=None):
+    packaged = frontend_identity(frontend) if frontend is not None else None
+    report = installed_programme(artifact, cli, node_binary, signer, output, drain_provider=drain_provider,
+                                 frontend=frontend)
     if drain_provider:
         # Keep the original handoff, drain and restart on their own bounded journal.
         # The additional parked-memory call has its own installation of the same binary and guest.
-        measured = installed_programme(artifact, cli, node_binary, signer, output / "memory", measure_memory=True)
+        measured = installed_programme(artifact, cli, node_binary, signer, output / "memory", measure_memory=True,
+                                       frontend=frontend)
         require(all(report[key] == measured[key] for key in ("componentDigest", "nativeBinaries", "sourcePackage"))
                 and measured["cleanShutdown"] and measured["deploymentDeleted"], "stream-memory-qualified-installation")
         report["resourceMeasurements"] = {**measured["resourceMeasurements"], "publication": measured["publication"],
                                           "cleanShutdown": measured["cleanShutdown"]}
         report["providerCapacity"] = measured["providerCapacity"]
+        report["providerCapacity"]["operatorCommands"] = measured["operatorCommands"]
         write_json(output / "resource-measurements.json", report["resourceMeasurements"])
+    if packaged is not None:
+        require(frontend_identity(frontend) == packaged, "stream-example-frontend-changed")
+        report["packagedOperator"] = packaged
     if resolution is not None:
         report["sourceResolution"] = installed_cost(artifact, read_json(resolution))
     write_json(output / "result.json", report)
@@ -365,6 +406,8 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--drain-provider", action="store_true", help="Drain the installed provider during a signed read and restart the node")
     parser.add_argument("--resolution", type=Path, help="Original timed dependency candidate for this component")
+    parser.add_argument("--frontend", type=Path, help="Fresh Linux developer frontend build directory")
     args = parser.parse_args()
     paths = (args.artifact, args.cli, args.node, args.signer, args.output)
-    print(json.dumps(run(*(p.absolute() for p in paths), drain_provider=args.drain_provider, resolution=args.resolution)))
+    print(json.dumps(run(*(p.absolute() for p in paths), drain_provider=args.drain_provider, resolution=args.resolution,
+                         frontend=args.frontend.absolute() if args.frontend else None)))

@@ -297,6 +297,41 @@ class ArchiveMetadata:
 
 
 class StreamOperatorNode(unittest.TestCase):
+    def test_signed_run_uses_the_selected_frozen_operator_outside_the_checkout(self):
+        from tools.qualify_stream_reachability import Operator
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            installed = root / "frontend"
+            command = Operator(installed, root)
+            response = {"schemaVersion": "latent.outbound-stream.operator.result.v1", "command": "grant",
+                        "status": "completed", "result": {"binding": "approved"}}
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(response))) as run:
+                self.assertEqual(command("grant", "--cli", root / "latent"), response["result"])
+                self.assertEqual(run.call_args.args[0], [str(installed / "dist/latent-dev/latent-dev"),
+                    "stream-operator", "grant", "--cli", str(root / "latent")])
+                self.assertEqual(run.call_args.kwargs["cwd"], root / "operator")
+                self.assertEqual(run.call_args.kwargs["env"]["PATH"], str(root / "operator"))
+                with self.assertRaises(WorkflowError):
+                    command("revoke")
+                self.assertEqual(command.commands, ["grant"])
+                self.assertEqual(run.call_count, 2)
+
+    def test_packaged_operator_requires_the_complete_build_inventory(self):
+        from tools.qualify_stream_reachability import frontend_identity
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = {"dist/latent-dev/latent-dev": {"sha256": "sha256:" + "1" * 64, "size": 20}}
+            build = {"schemaVersion": "latent.dev.frontend-build.v1", "sourceCommit": "a" * 40,
+                     "sourceDirty": False, "target": "linux-x86_64", "files": files,
+                     "frontendSha256": files["dist/latent-dev/latent-dev"]["sha256"]}
+            (root / "build.json").write_bytes(encode(build))
+            with patch("subprocess.check_output", return_value=build["sourceCommit"]), \
+                    patch("tools.dev_distribution.frontend_files", return_value=files):
+                self.assertEqual(frontend_identity(root)["fileCount"], 1)
+                files["dist/latent-dev/extra"] = files["dist/latent-dev/latent-dev"]
+                with self.assertRaises(WorkflowError):
+                    frontend_identity(root)
+
     def test_only_readiness_sampling_can_reobserve_unavailable_management_transport(self):
         from unittest.mock import Mock
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, wait_for_read
