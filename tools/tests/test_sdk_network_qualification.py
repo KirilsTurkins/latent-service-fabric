@@ -137,6 +137,13 @@ class NetworkQualificationTests(unittest.TestCase):
                                dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
                                dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
         self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        js = dict(recovery, withoutGrants='permission-denied', grants=[{'capability': name} for name in (
+            'latent:runtime/activation@0.1.0', 'latent:clock/wall@0.1.0', 'latent:clock/monotonic@0.1.0')])
+        self.assertEqual(tls_recovery(js, primary, 'node:tls')['foreignContacts'], 0)
+        for invalid in (dict(js, withoutGrants='guest-trap'),
+                        dict(js, grants=[*js['grants'][:2], {'capability': 'latent:network/streams@0.1.0'}])):
+            with self.assertRaisesRegex(ValueError, 'grants'):
+                tls_recovery(invalid, primary, 'node:tls')
         secure = dict(idle, case='secure-random-before-grant', exitCode=0, category='success')
         managed = {**recovery, 'cases': [secure, *recovery['cases']]}
         self.assertEqual(tls_recovery(managed, primary, 'SslStream')['foreignContacts'], 0)

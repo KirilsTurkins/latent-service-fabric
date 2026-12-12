@@ -34,6 +34,8 @@
           "tools/qualify_typescript_nodemailer_streams.py",
           "tools/qualify_typescript_socket_pipes.py",
           "tools/qualify_typescript_guest_tls.py",
+          "tools/typescript_socket_tenant_recovery.py",
+          "tools/socket_client_tenant_recovery.py",
           "tools/qualify_typescript_heap.py",
           "tools/guest_tls*.py",
           "tools/fixtures/typescript-standard-tls/**",
@@ -193,6 +195,8 @@
           "tools/qualify_typescript_nodemailer_streams.py",
           "tools/qualify_typescript_socket_pipes.py",
           "tools/qualify_typescript_guest_tls.py",
+          "tools/typescript_socket_tenant_recovery.py",
+          "tools/socket_client_tenant_recovery.py",
           "tools/qualify_typescript_heap.py",
           "tools/guest_tls*.py",
           "tools/fixtures/typescript-standard-tls/**",
@@ -408,7 +412,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Package the validated source-built Promise engine and matching splicer for offline installations",
+  "reviewReason": "Run a separately signed TypeScript timer after a hostname rejection on one cell",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

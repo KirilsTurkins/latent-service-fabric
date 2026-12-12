@@ -18,8 +18,15 @@ def credential():
 
 class ResourceService:
     def __init__(self, client, node, work: Path, output: Path, signed: Path, artifact: Path, primary: dict,
-                 *, argument_prefix: str, activation_prefix: str):
+                 *, argument_prefix: str, activation_prefix: str, component_limit=None):
         self.client = client_for_foreign(client, node, work / 'foreign-client', output / 'foreign-controls')
+        if component_limit is not None:
+            limits = read_json(client.config)['profiles'][0]['limits']
+            require(limits == {'maximumComponentBytes': component_limit}, 'recovery-component-envelope')
+            document = read_json(self.client.config)
+            document['profiles'][0]['limits'] = limits
+            self.client.config = self.client.directory / 'component-client.json'
+            write_json(self.client.config, document)
         self.cases = []
         self.argument_prefix = argument_prefix
         self.activation_prefix = activation_prefix

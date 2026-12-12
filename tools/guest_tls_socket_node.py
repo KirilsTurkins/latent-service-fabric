@@ -140,6 +140,9 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             if language == 'dotnet':
                 from tools.dotnet_socket_tenant_recovery import ManagedResource
                 foreign = ManagedResource(*args, [exchanges.listener])
+            elif language == 'typescript':
+                from tools.typescript_socket_tenant_recovery import TimerService
+                foreign = TimerService(*args)
             else:
                 foreign = sockets.recovery.JavaResourceService(*args)
         for clock in CLOCKS:
@@ -220,7 +223,8 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         if recovery_artifact is None:
             signing = ['demo-sign-neutral-resources', signed, artifact]
         else:
-            require(language in ('java', 'dotnet') and cases == CASES and peer_factory is peer, 'tls-recovery-profile')
+            require(language in ('java', 'dotnet', 'typescript') and cases == CASES and peer_factory is peer,
+                    'tls-recovery-profile')
             signing = ['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact]
         subprocess.run([signer, *signing], check=True, capture_output=True, timeout=90)
         name = read_json(artifact / 'deployment.json')['metadata']['name']
@@ -249,18 +253,26 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         groups = [(case,) for case in cases] if language == 'typescript' else [cases]
         rows = []
         capsule = read_json(artifact / 'capsule.json')
+        recovery = None
         for index, group in enumerate(groups):
             installation = fresh(installations / ('installation-' + str(index)))
             preparation = fresh(output / ('installation-' + str(index))) if len(groups) > 1 else output
-            observed, recovery = _signed_installation(installation, preparation, output, cancel, cli, binary, signed,
+            # The JS cases have separate journals. Recover on the same node
+            # as the failed handshake, before this installation is closed.
+            second = recovery_artifact if any(case[2] == 'TLS peer rejected' for _, case in group) else None
+            observed, recovered = _signed_installation(installation, preparation, output, cancel, cli, binary, signed,
                 package, manifest, capsule, component, service, port, language, hostname, connect_host, group,
-                invoke, recovery_artifact, exchanges)
+                invoke, second, exchanges)
+            if recovered is not None:
+                require(recovery is None, 'duplicate-tls-recovery')
+                recovery = recovered
             rows.extend(observed)
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
     if recovery_artifact is not None:
         count = 4 if language == 'dotnet' else 3
-        require(exchanges.accepted == 2 * len(CASES) and len(recovery['cases']) == count, 'tls-no-replay')
+        require(exchanges.accepted == 2 * len(CASES) and recovery is not None
+                and len(recovery['cases']) == count, 'tls-no-replay')
         result['foreignRecovery'] = {**recovery, 'peerConnections': exchanges.accepted, 'cleanShutdown': True}
     if mail:
         result['budget'] = read_json(output / 'case-smtp-budget.json')

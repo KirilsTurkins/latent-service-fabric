@@ -79,7 +79,8 @@ def signed_case(client, target, i, mode, host, name, port, expected):
     return row, row.get('exitCode') == 0 and row.get('decoded') == [expected]
 
 
-def execute(artifact, native, node, pki, output, app, *, volatile_installations=False, mail=False):
+def execute(artifact, native, node, pki, output, app, *, volatile_installations=False, mail=False,
+            recovery_artifact=None):
     cases = SMTP_CASES if mail else shared.CASES
     # Use the same numeric socket target as stock Node. The SMTP library
     # otherwise performs a separate public DNS lookup before opening TCP.
@@ -87,7 +88,8 @@ def execute(artifact, native, node, pki, output, app, *, volatile_installations=
                    expected_exchanges=('smtp-connected', 'smtp-delivered')) if mail else {}
     return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode',
         hostname=False, reference=lambda work, port: stock_node(node, work, pki, port, app, cases),
-        invoke=signed_case, cases=cases, volatile_installations=volatile_installations, **options)
+        invoke=signed_case, cases=cases, volatile_installations=volatile_installations,
+        recovery_artifact=recovery_artifact, **options)
 
 
 def main():
@@ -115,6 +117,8 @@ def main():
             tls_tools, _pins = dev_typescript_distribution.tls_toolchain(
                 work, args.prepare_with_bindgen, download, archive)
         tls_certificates(work, dns_names=(shared.HOST,))
+        from tools.typescript_socket_tenant_recovery import build_resource
+        recovery = build_resource(output / 'foreign-authoring', work, FIXTURE, args)
         # The published SMTP transport loads the entire mailer. Keep the
         # smaller TLS client and its original execution ceiling independent.
         for source, directory, destination in (
@@ -137,7 +141,8 @@ def main():
                 runtime_splicer=args.runtime_splicer, runtime_splicer_receipt=args.runtime_splicer_receipt,
                 guest_tls_tools=tls_tools)
             execute(artifact, args.native, args.node, work, destination, app,
-                    volatile_installations=args.volatile_installations, mail=mail)
+                    volatile_installations=args.volatile_installations, mail=mail,
+                    recovery_artifact=None if mail else recovery)
 
 
 if __name__ == '__main__':

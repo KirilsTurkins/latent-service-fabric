@@ -10,7 +10,12 @@ def client(name, component, exchanges, refusals):
 def tls_recovery(value, primary, name):
     rows = by_case(value['cases'])
     order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
-    require(name in ('SSLSocket', 'SslStream'), 'unexpected TLS recovery profile')
+    require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS recovery profile')
+    if name == 'node:tls':
+        require(value['withoutGrants'] == 'permission-denied' and len(value['grants']) == 3
+                and {grant['capability'] for grant in value['grants']} ==
+                {'latent:runtime/activation@0.1.0', 'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0'},
+                'unexpected TypeScript recovery grants')
     if name == 'SslStream':
         order.insert(0, 'secure-random-before-grant')
     component = digest(value['component'])
