@@ -20,13 +20,20 @@ use std::time::Duration;
 thread_local! { static LOCAL: Cell<u32> = const { Cell::new(0) }; }
 
 pub fn add(value: u32) -> u32 {
+    use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+    let started = Arc::new(AtomicBool::new(false));
+    let signal = Arc::clone(&started);
     LOCAL.with(|cell| cell.set(17));
     let task = thread::spawn(move || {
         LOCAL.with(|cell| assert_eq!(cell.replace(23), 0));
+        signal.store(true, Ordering::Release);
         thread::sleep(Duration::from_millis(2));
         LOCAL.with(|cell| assert_eq!(cell.get(), 23));
         value+''' + str(increment) + '''
     });
+    while !started.load(Ordering::Acquire) {
+        std::hint::spin_loop();
+    }
     let result = task.join().unwrap();
     LOCAL.with(|cell| assert_eq!(cell.get(), 17));
     deliver(result)
