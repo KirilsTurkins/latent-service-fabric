@@ -44,6 +44,7 @@ def observe(probe, client, target, phase, expected):
 
 def capacity_refusal(result, revision, usage):
     response = result["response"]
+    print(result["exitCode"], response["category"], response["error"], response["data"].get("consumption"), result["decoded"], usage["streamWaitingReads"], flush=True)
     require(result["processReaped"] and result["exitCode"] == 0 and response["outcomeKnown"]
             and result["decoded"] == [False] and result["decoded"][0] is False
             and response["data"]["resolvedRevision"] == revision, "stream-capacity-library-refusal")
