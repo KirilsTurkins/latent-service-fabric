@@ -186,7 +186,7 @@ def public_build_failure(value):
             row = {'exitCode': command['exitCode']}
             if command['stage'] in {'rust-sysroot', 'zig-version', 'bindgen-version',
                     'sdk-bindings', 'compile', 'component', 'validate', 'contracts', 'package',
-                    'inspect', 'compatibility-final-wit'}:
+                    'inspect', 'compatibility-final-wit', 'rust-thread-original', 'rust-thread-routing'}:
                 row['stage'] = command['stage']
             else:
                 row['stageSha256'] = 'sha256:' + hashlib.sha256(command['stage'].encode('utf-8')).hexdigest()

@@ -254,13 +254,21 @@ def main() -> int:
         from tools.rust_wasi_http_inputs import Prepared
         Prepared(args.rust_http_runtime, tools['rustc'], tools['wasm-tools']).check()
     node_features = ["latentd/development-test-node"] if args.node_tests else []
-    node_arguments = ["-p", "latentd", "--bin", "latentd", "-p", "latent-wasmtime", "--bin", "latent-aot-compiler",
-                      "--features", ",".join(node_features)] if args.node_tests else []
+    node_arguments = (["-p", "latentd", "--bin", "latentd", "-p", "latent-wasmtime",
+                       "--bin", "latent-aot-compiler"] if args.node_tests else [])
     # Reuse the language owner's reviewed compiler-hot-path profile. A plain
     # unoptimized Cranelift build cannot prepare SpiderMonkey within the actual
     # activation deadline; the debug assertions and guest budgets remain intact.
     node_profile = ROOT / ".cargo/managed-guest.toml"
     configuration = ["--config", node_profile] if args.node_tests else []
+    if args.rust_thread_source is not None:
+        # Match build_worker_host. The verifier and the runtime must both
+        # recognize the 64-bit generations used by this owned-thread std.
+        node_features.append("latent-component-threading/rust-thread-worker-u64-catalogue")
+        node_arguments.extend(["-p", "latent-component-threading"])
+        configuration.extend(["--config", "profile.dev.package.latent-component-threading.opt-level=3"])
+    if node_features:
+        node_arguments.extend(["--features", ",".join(node_features)])
     run("host-tools", tools["cargo"], *configuration, "build", "--locked", "-p", "latent-packaging", "--example", "capsule_contracts",
         "-p", "latent-policy", "--example", "capsule_authoring",
         "-p", "latent", "--bin", "latent", *node_arguments)
