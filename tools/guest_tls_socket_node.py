@@ -96,6 +96,12 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
         owners.callback(node.close)
+        if language == 'typescript':
+            document = read_json(client.config)
+            limit = read_json(config)['limits']['maximumComponentBytes']
+            document['profiles'][0]['limits'] = {'maximumComponentBytes': limit}
+            client.config = work / 'component-client.json'
+            write_json(client.config, document)
         release = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
                               '--operation-id', 'guest-tls-publish', '--expected-generation', '0')
         require(release['data']['release']['digest'] == component, 'guest-tls-signed-package')
@@ -147,6 +153,10 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             cases=CASES, peer_factory=peer, volatile_installations=False, expected_exchanges=('TLSv1.3', 'TLSv1.2')):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
+    if language == 'typescript':
+        size = (artifact / 'component.wasm').stat().st_size
+        write_json(output / 'case-component.json', {'componentDigest': component, 'componentBytes': size})
+        require(size <= 32 * 1024 * 1024, 'typescript-mail-component-envelope')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
     with tempfile.TemporaryDirectory(prefix='lsf-signed-tls-') as name, owned_cancellation() as cancel, ExitStack() as owners:
         work = Path(name)
