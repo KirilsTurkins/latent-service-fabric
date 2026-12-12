@@ -11,6 +11,7 @@ const DNS_ALLOWANCE: usize = latent_network::dns::RESOLUTION_BYTES;
 struct Usage {
     live: usize,
     peak: usize,
+    exchange_peak: usize,
     refused: usize,
 }
 
@@ -126,6 +127,9 @@ impl<const B: usize, const W: usize> Storage for Arena<B, W> {
 
     fn check(&self, used: bool, refused: usize) {
         let valid = self.with_map(|map| {
+            if used && refused == 1 {
+                map.usage.exchange_peak = map.usage.peak;
+            }
             map.bits.iter().all(|word| *word == 0)
                 && map.usage.live == 0
                 && map.usage.refused == refused
@@ -146,6 +150,7 @@ macro_rules! arena {
                     usage: Usage {
                         live: 0,
                         peak: 0,
+                        exchange_peak: 0,
                         refused: 0,
                     },
                 }),
@@ -158,6 +163,17 @@ macro_rules! arena {
 arena!(ROOTS, ROOT_ALLOWANCE);
 arena!(STREAM, CONNECTION_ALLOWANCE);
 arena!(DNS, DNS_ALLOWANCE);
+
+/// Read before the synthetic resize control, in rounded payload bytes.
+#[no_mangle]
+pub extern "C" fn lsf_provider_peak(index: u32) -> u64 {
+    match index {
+        0 => ROOTS.with_map(|m| m.usage.exchange_peak as u64),
+        1 => STREAM.with_map(|m| m.usage.exchange_peak as u64),
+        2 => DNS.with_map(|m| m.usage.exchange_peak as u64),
+        _ => u64::MAX,
+    }
+}
 
 type Owner = Option<&'static dyn Storage>;
 thread_local! {

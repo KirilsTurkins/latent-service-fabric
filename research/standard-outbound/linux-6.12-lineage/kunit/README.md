@@ -78,6 +78,16 @@ a cross-scope resize and a refused growth with the old contents intact.
 This bounds the tagged Rust allocations in the test client. The loopback peer,
 kernel, process stack and untagged runtime allocations have separate lifetimes.
 
+The x86 and UML helpers run each exchange on a fresh 2 MiB stack mapping with
+inaccessible guard pages at both ends. The same thread returns to its original
+stack before sampling resident pages and unmapping the exchange stack. The
+test checks an empty mapping before use and verifies unmapping afterwards.
+The kernel log records one `LSFMEM` row per exchange. The four byte counts
+cover resident stack pages and peak live payload in the root, TLS and DNS
+arenas. Stack residency includes the loopback peer and context setup. It is
+a sample after return, not an isolated measurement of client frames. The
+write-only test report has no role in retiring the original socket.
+
 The TLS client uses the provider's pinned Rustls implementation and the same
 client configuration, fragment size and output queue limit. The test process generates a fresh identity and
 an in-memory trust store. The build obtains both libraries from the locked

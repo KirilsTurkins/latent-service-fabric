@@ -9,6 +9,8 @@
 #include <time.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <ucontext.h>
 #include "userspace-observation.h"
 #include <unistd.h>
 
@@ -95,6 +97,58 @@ static int observe_stale(void)
 }
 
 extern int lsf_provider_roundtrip(uint64_t expiry, int mode);
+extern uint64_t lsf_provider_peak(uint32_t index);
+
+/* Each process runs one exchange. A separate mapping excludes startup,
+ * credential setup and the reporting code from the stack sample. */
+static ucontext_t caller, exchange;
+static int selected_mode, outcome = 44;
+static uint64_t expiry;
+
+static void run_exchange(void)
+{
+    outcome = lsf_provider_roundtrip(expiry, selected_mode);
+}
+
+static int measured_exchange(uint64_t deadline, int mode)
+{
+    enum { page = 4096, bytes = LSF_KUNIT_STACK_BYTES, total = bytes + 2 * page };
+    unsigned char resident[bytes / page];
+    struct lsf_provider_memory sample = {0};
+    unsigned char *mapping = mmap(NULL, total, PROT_NONE,
+                                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+
+    if (mapping == MAP_FAILED || sysconf(_SC_PAGESIZE) != page)
+        return 45;
+    if (mprotect(mapping + page, bytes, PROT_READ | PROT_WRITE) ||
+        mincore(mapping + page, bytes, resident))
+        return 46;
+    for (unsigned int i = 0; i < sizeof(resident); i++)
+        if (resident[i] & 1)
+            return 47;
+    expiry = deadline;
+    selected_mode = mode;
+    if (getcontext(&exchange))
+        return 48;
+    exchange.uc_stack.ss_sp = mapping + page;
+    exchange.uc_stack.ss_size = bytes;
+    exchange.uc_stack.ss_flags = 0;
+    exchange.uc_link = &caller;
+    makecontext(&exchange, run_exchange, 0);
+    if (swapcontext(&caller, &exchange) || mincore(mapping + page, bytes, resident))
+        return 49;
+    for (unsigned int i = 0; i < sizeof(resident); i++)
+        if (resident[i] & 1)
+            sample.stack_resident += page;
+    if (munmap(mapping, total) || mincore(mapping + page, bytes, resident) != -1 || errno != ENOMEM)
+        return 111;
+    if (outcome)
+        return outcome;
+    sample.roots_peak = lsf_provider_peak(0);
+    sample.tls_peak = lsf_provider_peak(1);
+    sample.dns_peak = lsf_provider_peak(2);
+    return write(observer_fd, &sample, sizeof(sample)) == (ssize_t)sizeof(sample) ? 0 : 112;
+}
 
 int main(int argc, char **argv)
 {
@@ -123,7 +177,7 @@ int main(int argc, char **argv)
             continue;
         if (clock_gettime(CLOCK_MONOTONIC, &now))
             return 30;
-        return lsf_provider_roundtrip((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec, mode);
+        return measured_exchange((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec, mode);
     }
     if (!strcmp(argv[1], "wait"))
         return observe_retirement(8192, 1);

@@ -178,10 +178,27 @@ static void release_loan(void *unused)
         sock_put(loan.retained);
 }
 
+/* Separate, write-only KUnit telemetry. This cannot return a loan or affect
+ * the final-free observations on the original factory descriptor. */
+static struct lsf_provider_memory measured;
+
+static ssize_t memory_write(struct file *file, const char __user *data, size_t count, loff_t *offset)
+{
+    if (count != sizeof(measured) || *offset)
+        return -EINVAL;
+    return simple_write_to_buffer(&measured, sizeof(measured), offset, data, count);
+}
+
+static const struct file_operations memory_operations = {
+    .owner = THIS_MODULE,
+    .write = memory_write,
+};
+
 static void provider_lifetime(struct kunit *test, char *mode, unsigned int generation)
 {
     bool resolver = generation == 21 || (generation >= 30 && generation <= 32);
-    struct file *file;
+    bool tls = generation >= 22 && generation <= 29;
+    struct file *file, *report;
     struct counts counts;
     int err;
 
@@ -200,8 +217,12 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_ASSERT_NOT_ERR_OR_NULL(test, file);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_loan, &loan), 0);
+    memset(&measured, 0, sizeof(measured));
+    report = anon_inode_getfile("[lsf-test-memory]", &memory_operations, NULL, O_WRONLY);
+    KUNIT_ASSERT_NOT_ERR_OR_NULL(test, report);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, report), 0);
     factory.actor = file;
-    err = run_client(mode, file, NULL);
+    err = run_client(mode, file, report);
     factory.actor = NULL;
     KUNIT_ASSERT_EQ(test, err, 0);
     counts = snapshot();
@@ -216,6 +237,16 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_TRUE(test, factory.contexts[loan.key.slot].stream.retired);
     KUNIT_EXPECT_EQ(test, factory.pool.contexts[loan.key.slot].generation, 0ULL);
     KUNIT_EXPECT_EQ(test, factory.uncertain | factory.inflight | factory.reply_pending, 0U);
+    KUNIT_EXPECT_GT(test, measured.stack_resident, 0ULL);
+    KUNIT_EXPECT_LE(test, measured.stack_resident, (u64)LSF_KUNIT_STACK_BYTES);
+    KUNIT_EXPECT_EQ(test, measured.roots_peak != 0, tls);
+    KUNIT_EXPECT_EQ(test, measured.tls_peak != 0, tls);
+    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, generation >= 30);
+    KUNIT_EXPECT_LE(test, measured.roots_peak, 65536ULL);
+    KUNIT_EXPECT_LE(test, measured.tls_peak, 262144ULL);
+    KUNIT_EXPECT_LE(test, measured.dns_peak, 65536ULL);
+    kunit_info(test, "LSFMEM %s %llu %llu %llu %llu", mode, measured.stack_resident,
+               measured.roots_peak, measured.tls_peak, measured.dns_peak);
     kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
 }
 
