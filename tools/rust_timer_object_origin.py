@@ -102,8 +102,11 @@ def record(output: Path, module: Path, prepared, capture, raw: bytes, work: Path
         receipt.update(matchedFunctions=observed['matchedFunctionDefinitions'],
                        matchedData=observed['matchedDataDefinitions'], incomingPrivateUses=len(incoming),
                        incomingMatched=sum(row['callerBodyMatched'] for row in incoming))
-        _, manifest = host.catalogue(core, tuple(libraries), observed, roots, tuple(private),
+        image, manifest = host.catalogue(core, tuple(libraries), observed, roots, tuple(private),
                                     {'prepared': prepared.value['identity'], 'capture': receipt['sourceCapture']})
+        (output / 'reconstructed-body.bin').write_bytes(image)
+        write_json(output / 'reconstructed-graph.json', manifest)
+        write_json(output / 'prepared.json', {key:prepared.value[key] for key in ('identity','recipeDigest','rust','rustCommit','compilerDistributionDigest','archiveDigest')})
         receipt.update(status='original-objects-matched', roots=len(manifest['roots']), nodes=len(manifest['nodes']),
                        relocatedReferences=sum(len(row['references']) for row in manifest['nodes']),
                        originalBodyBytes=manifest['originalBodyImageBytes'],

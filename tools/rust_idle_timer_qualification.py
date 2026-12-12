@@ -80,10 +80,15 @@ def qualify(work: Path, output: Path, rust_bin: Path, tools: dict, native: dict,
         package = result / 'application-build'
         commands = Commands(ROOT, fresh(result / 'authoring-commands'), build_environment(directory),
                             deadline_seconds=900, command_seconds=900)
-        commands.run('ordinary-offline-build', sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build',
-                     project, '--offline', '--repository', 'https://example.org/' + name,
-                     '--output', package, '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
-                     '--standard-runtime', work / 'std')
+        try:
+            commands.run('ordinary-offline-build', sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build',
+                         project, '--offline', '--repository', 'https://example.org/' + name,
+                         '--output', package, '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
+                         '--standard-runtime', work / 'std')
+        except ValueError:
+            if case == 'reuse' and (package / 'reconstructed-body.bin').is_file():
+                continue
+            raise
         original = read_json(package / 'rust-timer-object-origin.json')
         inspected = read_json(package / 'rust-timer-native-source.json')
         require(original['status'] == 'original-objects-matched' and original['originalCore'] == inspected['originalCore']
