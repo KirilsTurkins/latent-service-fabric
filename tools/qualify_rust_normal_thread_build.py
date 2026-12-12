@@ -123,8 +123,11 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                               guard_progress=native_reference.get('guardProgress') if native_reference else None,
                               contended_probes=native_reference.get('contendedProbes') if native_reference else None,
                               parked_capacity=native_reference.get('parkedCapacity') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (23 if scoped else 5),
+            require(node['status'] == 'passed' and len(node['programme']) == (25 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
+            if scoped:
+                joined = {row['argument'] for row in node['programme'] if row['physicalRetirementObserved']}
+                require({'join-poll', 'scoped-join-poll'} <= joined, 'rust-thread-join-poll-retirement')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,
                 'capturedRuntimeArtifact': capture['runtimeArtifact'], 'projectLimits': project['limits'],
