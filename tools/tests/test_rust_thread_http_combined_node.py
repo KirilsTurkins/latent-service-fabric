@@ -18,6 +18,15 @@ def descriptors():
 
 
 class CombinedGrantControls(unittest.TestCase):
+    def test_worker_drain_needs_a_complete_separate_exchange(self):
+        joined = ['partial-body', 'pending-headers', 'domain-json', 'domain-json']
+        drained = ['pending-headers', 'partial-body', 'domain-json', 'domain-json']
+        node.check_exchanges(joined + drained, 2)
+        for observed in (joined, joined + drained[:-1], joined + drained + drained,
+                         joined + ['domain-json', *drained[1:]], joined[:-1] + drained + ['domain-json']):
+            with self.assertRaises(WorkflowError):
+                node.check_exchanges(observed, 2)
+
     def test_diagnostic_host_optimization_preserves_guest_features_and_verifier(self):
         from unittest.mock import Mock
         from tools import qualify_rust_thread_http_combined as qualification

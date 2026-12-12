@@ -41,7 +41,8 @@ pub fn thread_http_sibling(endpoint: &str) -> Result<String, String> {
 }
 '''
 
-ENTRY = r'''    if let Some(endpoint) = name.strip_prefix("thread-http|") {
+ENTRY = r'''    if let Some(endpoint) = name.strip_prefix("thread-http|").or_else(|| name.strip_prefix("thread-drain|")) {
+        let drain = name.starts_with("thread-drain|");
         let endpoint = endpoint.to_owned();
         let held_url = format!("{endpoint}/conformance/hold/headers");
         let first = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
@@ -52,13 +53,18 @@ ENTRY = r'''    if let Some(endpoint) = name.strip_prefix("thread-http|") {
         first.spawn_ok(async move {
             let _ = started_send.send(());
             let value = __ALPHA__::request("waki", "json", &held_url);
+            if drain { assert!(value.is_ok()); }
             let _ = held_send.send(value);
         });
         started_receive.recv().map_err(|e| e.to_string())?;
+        let (_release_on_return, returned) = std::sync::mpsc::channel::<()>();
         second.spawn_ok(async move {
+            if drain { assert!(returned.recv().is_err()); }
             let value = __DELTA__::thread_http_sibling(&endpoint);
+            if drain { assert!(value.is_ok()); }
             let _ = sibling_send.send(value);
         });
+        if drain { return Ok(String::from("queued")); }
         let sibling = sibling_receive.recv().map_err(|e| e.to_string())??;
         let held = held_receive.recv().map_err(|e| e.to_string())??;
         drop(first);
