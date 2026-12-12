@@ -289,6 +289,36 @@ pub fn polling_workers(kind: &str) -> String {
 
     let observed = AtomicUsize::new(0);
     match kind {
+        "join-poll" | "scoped-join-poll" => {
+            let (send, receive) = mpsc::channel::<usize>();
+            let poll = |finished: &dyn Fn() -> bool| {
+                for _ in 0..SAMPLES {
+                    assert!(!finished());
+                }
+                send.send(37).unwrap();
+                for _ in 0..10_000_000 {
+                    if finished() {
+                        assert!(finished());
+                        return;
+                    }
+                }
+                panic!("worker did not finish during join polling");
+            };
+            if kind == "join-poll" {
+                let worker = thread::spawn(move || Box::new(receive.recv().unwrap() + 5));
+                poll(&|| worker.is_finished());
+                assert_eq!(*worker.join().unwrap(), 42);
+            } else {
+                let mut value = 5;
+                thread::scope(|scope| {
+                    let borrowed = &mut value;
+                    let worker = scope.spawn(move || *borrowed += receive.recv().unwrap());
+                    poll(&|| worker.is_finished());
+                    worker.join().unwrap();
+                });
+                assert_eq!(value, 42);
+            }
+        }
         "spin-hint" => {
             thread::scope(|scope| {
                 let child = scope.spawn(|| {

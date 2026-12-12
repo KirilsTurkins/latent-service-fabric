@@ -13,7 +13,7 @@ fn main() {
         println!("{}", application_dependency::parked_capacity(bytes));
         return;
     }
-    if let Some(kind @ ("spin-hint" | "try-recv-empty" | "try-iter-empty" | "try-send-full")) = argument.as_deref() {
+    if let Some(kind @ ("spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty" | "try-send-full")) = argument.as_deref() {
         println!("{}", application_dependency::polling_workers(kind));
         return;
     }

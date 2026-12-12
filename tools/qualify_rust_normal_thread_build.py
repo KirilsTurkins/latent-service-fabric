@@ -48,7 +48,7 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
             probes[kind] = value
-        for kind in ('spin-hint', 'try-recv-empty', 'try-iter-empty', 'try-send-full'):
+        for kind in ('spin-hint', 'join-poll', 'scoped-join-poll', 'try-recv-empty', 'try-iter-empty', 'try-send-full'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             probes[kind] = value

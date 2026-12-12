@@ -2,7 +2,7 @@
         application_dependency::worker_owned_probe(&name);
         return Ok(format!("{name}: child-owned guard released"));
     }
-    if matches!(name.as_str(), "spin-hint" | "try-recv-empty" | "try-iter-empty" | "try-send-full") {
+    if matches!(name.as_str(), "spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty" | "try-send-full") {
         return Ok(application_dependency::polling_workers(&name));
     }
     if name == "sequential-starts" {
