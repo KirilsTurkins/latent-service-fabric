@@ -1,8 +1,11 @@
 use super::{client_profile, heap, Client, Operation, Status};
-use rustls::{CertificateError, ClientConnection, Connection, Error, ServerConnection};
+use rustls::{self, CertificateError, ClientConnection, Connection, Error, ServerConnection};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
+
+#[path = "../../../../crates/latent-streams/src/tests/maximum_tls.rs"]
+mod maximum_tls;
 
 fn deliver(target: &mut Connection, mut wire: &[u8]) -> Result<(), Error> {
     while !wire.is_empty() {
@@ -26,7 +29,12 @@ fn flight(
             from.write_tls(&mut wire).unwrap()
         };
         assert_ne!(count, 0);
-        assert!(wire.len() <= 16_384);
+        let bound = if matches!(from, Connection::Server(_)) && from.is_handshaking() {
+            32_768
+        } else {
+            16_384
+        };
+        assert!(wire.len() <= bound);
     }
     let mut received = vec![0; wire.len()];
     if matches!(from, Connection::Client(_)) {
@@ -64,7 +72,24 @@ fn flight(
 fn setup(
     protocol: &'static rustls::SupportedProtocolVersion,
     mode: i32,
-) -> (Connection, rustls::pki_types::CertificateDer<'static>) {
+) -> (Connection, Vec<rustls::pki_types::CertificateDer<'static>>) {
+    if matches!(mode, 6 | 7) {
+        let maximum_tls::Identity { roots, chain, key } = maximum_tls::generate();
+        assert_eq!(roots.iter().map(|cert| cert.len()).sum::<usize>(), 32_768);
+        let mut policy = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[protocol])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert_with_ocsp(chain, key, vec![0; 4088])
+        .unwrap();
+        policy.send_tls13_tickets = 0;
+        return (
+            Connection::Server(ServerConnection::new(Arc::new(policy)).unwrap()),
+            roots,
+        );
+    }
     let identity = rcgen::generate_simple_self_signed(vec!["stream.test".into()]).unwrap();
     let cert = identity.cert.der().clone();
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(identity.signing_key.serialize_der());
@@ -87,23 +112,25 @@ fn setup(
         let other = params
             .self_signed(&rcgen::KeyPair::generate().unwrap())
             .unwrap();
-        (server, other.der().clone())
+        (server, vec![other.der().clone()])
     } else {
-        (server, cert)
+        (server, vec![cert])
     }
 }
 
 pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> bool {
     peer.set_nodelay(true).unwrap();
-    let protocol = if mode == 2 {
+    let protocol = if matches!(mode, 2 | 6) {
         &rustls::version::TLS12
     } else {
         &rustls::version::TLS13
     };
-    let (mut server, cert) = heap::peer(|| setup(protocol, mode));
+    let (mut server, certificates) = heap::peer(|| setup(protocol, mode));
     let config = heap::trust(|| {
         let mut roots = rustls::RootCertStore::empty();
-        roots.add(cert.as_ref().to_vec().into()).unwrap();
+        for cert in certificates {
+            roots.add(cert.as_ref().to_vec().into()).unwrap();
+        }
         client_profile::configure(roots).unwrap()
     });
     let name = if mode == 4 {
@@ -135,7 +162,7 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
             break;
         }
     }
-    if mode >= 4
+    if matches!(mode, 4 | 5)
         || server.is_handshaking()
         || client.is_handshaking()
         || client.protocol_version() != Some(protocol.version)
