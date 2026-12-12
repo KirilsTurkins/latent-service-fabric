@@ -121,6 +121,21 @@ separate file per provider group using `kind: real-provider` and the file's
 digest. It must list each required capability in `execution.grants`.
 Installing the providers leaves grants unchanged.
 
+For cooperative C or Rust threads, put `nativeThreadProfile` alongside
+`activationRuntime` in the same fixture file. Use
+`c-context144-sync-cooperative-v1` for C or
+`rust-context40-sync-cooperative-v1` for Rust. Set a positive
+`nativeOwners` limit. Each native start requires the separate
+`latent:runtime-native/threads@0.1.0` grant. The activation and native
+providers share one owner budget and have distinct policy bindings.
+
+The C dependency test selects the cooperative profile when generating
+the application. Its child header starts and joins a C11 worker and checks
+thread-local isolation. It uses the C worker test budget of 32 MiB,
+one billion fuel units and five seconds per invocation, including the
+removal build. These samples include a different memory and execution
+budget from the original single-threaded greeting.
+
 ### Six-language run on 12 December 2026
 
 The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)

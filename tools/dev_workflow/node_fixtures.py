@@ -11,7 +11,7 @@ from .common import decode, digest, encode, members, require
 
 def validate(value: dict) -> dict:
     members(value, set(), {"clock", "http", "blob", "secrets", "metrics", "localService", "events",
-                           "random", "activationRuntime", "runtimeClocks"})
+                           "random", "activationRuntime", "runtimeClocks", "nativeThreadProfile"})
     require(value and len(encode(value)) <= 256 * 1024, "node-fixture-byte-limit")
     if "runtimeClocks" in value:
         from . import activation_fixture
@@ -46,6 +46,11 @@ def validate(value: dict) -> dict:
     if "activationRuntime" in value:
         from . import activation_fixture
         activation_fixture.validate(value["activationRuntime"])
+    if "nativeThreadProfile" in value:
+        from . import activation_fixture
+        require(value["nativeThreadProfile"] in activation_fixture.THREAD_PROFILES.values()
+                and "activationRuntime" in value and value["activationRuntime"]["nativeOwners"] > 0,
+                "native-thread-fixture-requires-explicit-profile-and-owners")
     return value
 
 
@@ -91,7 +96,8 @@ def initialized(source: Path, cases: list[dict], selected: dict | None, runtime:
             # Other adapter fixtures remain explicitly unsupported by the
             # common runner until a node implementation has initialized them.
             if not isinstance(requested, dict) or set(requested) not in ({"clock"}, {"http"}, {"blob"}, {"secrets"},
-                    {"metrics"}, {"localService"}, {"events"}, {"random"}, {"activationRuntime"}, {"runtimeClocks"}):
+                    {"metrics"}, {"localService"}, {"events"}, {"random"}, {"activationRuntime"}, {"runtimeClocks"},
+                    {"activationRuntime", "nativeThreadProfile"}):
                 continue
             validate(requested)
             if selected is None or any(selected.get(key) != value for key, value in requested.items()):
@@ -112,7 +118,8 @@ def initialized(source: Path, cases: list[dict], selected: dict | None, runtime:
                     result.add(fixture["id"])
             if "activationRuntime" in requested and fixture["kind"] == "real-provider":
                 from . import activation_fixture
-                if activation_fixture.initialized(requested["activationRuntime"], providers):
+                if (activation_fixture.initialized(requested["activationRuntime"], providers)
+                        and ("nativeThreadProfile" not in requested or activation_fixture.native_initialized(providers))):
                     result.add(fixture["id"])
             if "secrets" in requested and fixture["kind"] == "real-provider":
                 from . import secret_fixture

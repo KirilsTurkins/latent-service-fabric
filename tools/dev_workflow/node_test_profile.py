@@ -14,7 +14,8 @@ def provider_service_name(name, fixtures):
         return fixtures[name]["service"]
     return {"blob": blob_fixture.SERVICE, "secrets": secret_fixture.SERVICE,
             "metrics": metric_fixture.SERVICE, "events": event_fixture.SERVICE,
-            "activationRuntime": activation_fixture.SERVICE}.get(name, "runtime-host")
+            "activationRuntime": activation_fixture.SERVICE,
+            "nativeThreads": activation_fixture.SERVICE}.get(name, "runtime-host")
 
 
 def scope(descriptor: dict) -> dict:
@@ -59,6 +60,12 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
             selected["random"] = random_fixture.provider(fixtures["random"])
         if "activationRuntime" in fixtures:
             selected["activationRuntime"] = activation_fixture.provider()
+        if "nativeThreadProfile" in fixtures:
+            profile = activation_fixture.thread_profile(fixtures, descriptor["language"])
+            engine = value.setdefault("engine", {})
+            require(engine.get("threadingProfile", profile) == profile, "test-threading-profile-conflict")
+            engine["threadingProfile"] = profile
+            selected["nativeThreads"] = activation_fixture.NATIVE
         if "http" in fixtures:
             from . import http_fixture
             require(root is not None, "http-fixture-workspace-required")
@@ -98,10 +105,13 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         value["providers"] = {"formatVersion": 1, "bindings": []}
         for name, (capability, _profile, _operation, _kind) in selected.items():
             provider_service = provider_service_name(name, fixtures)
-            value["providers"][name] = {"identity": {"id": name, "tenant": descriptor["tenant"],
-                "service": provider_service, "epoch": 1}}
+            if name != "nativeThreads":
+                value["providers"][name] = {"identity": {"id": name, "tenant": descriptor["tenant"],
+                    "service": provider_service, "epoch": 1}}
             if name == "activationRuntime":
                 value["providers"][name]["limits"] = dict(fixtures[name])
+                if "nativeThreads" in selected:
+                    value["providers"][name]["nativeThreads"] = True
             if name == "http":
                 value["providers"][name].update(http_fixture.installation(root, fixtures["http"]))
             if name == "events":
@@ -208,7 +218,10 @@ def installed(root: Path, descriptor: dict, status: dict) -> dict:
     require(len(actual) == len(profile["providers"]), "test-provider-installation-count")
     result = {}
     for name, (capability, provider_profile, _operation, _kind) in profile["providers"].items():
-        rows = [entry for entry in actual if entry.get("id") == name]
+        # Native starts and logical work share a provider identity. Their
+        # capabilities, configuration digests and policy bindings are distinct.
+        identity = "activationRuntime" if name == "nativeThreads" else name
+        rows = [entry for entry in actual if entry.get("id") == identity and entry.get("capability") == capability]
         require(len(rows) == 1, "test-provider-installation-identity")
         entry = rows[0]
         provider_service = provider_service_name(name, profile.get("fixtures"))
