@@ -447,17 +447,22 @@ fn check_runtime_stop(state: &HostState) -> Result<(), PlatformError> {
     Ok(())
 }
 
-fn synchronous<T>(
-    state: &mut HostState,
-    operation: &str,
-    execute: impl FnOnce(&mut Table) -> Result<T, PlatformError>,
-) -> Completion<Result<T, wit::Error>>
-where
-    Result<T, wit::Error>: FixedValue,
-{
-    let started = Instant::now();
-    let admission = authorize(state, operation);
-    finish_synchronous(state, operation, started, admission, execute)
+async fn admit_transition(
+    store: &mut wasmtime::StoreContextMut<'_, HostState>,
+    transition: latent_capabilities::broker::HostTaskTransition,
+) -> Result<ProviderCall, PlatformError> {
+    let state = store.data();
+    check_runtime_stop(state)?;
+    let Some((session, wait)) = state
+        .capabilities
+        .session
+        .as_ref()
+        .zip(state.currentness_read_wait.as_ref())
+    else {
+        return authorize(state, transition.operation());
+    };
+    let pending = session.prepare_host_task_transition(transition, Arc::clone(wait));
+    pending.await
 }
 
 fn finish_synchronous<T>(
@@ -566,25 +571,29 @@ fn observe_borrow_registration_refusal(
 pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
     use latent_capabilities::broker::HostTaskTransition;
     macro_rules! sync {
-        ($name:literal, $args:pat, $ty:ty, $execute:expr $(, $register_kind:expr)?) => {
-            linker
-                .instance(CAPABILITY)?
-                .func_wrap_ready($name, |mut store, $args: $ty| {
-                    super::service::checkpoint(&mut store)?;
-                    #[cfg(feature = "development-test-host")]
-                    {
-                        $(if let Some(observer) = &mut store.data_mut().development_borrow_admission {
-                            observer.prepare_register(owner_kind($register_kind));
-                        })?
-                    }
-                    let result = synchronous(store.data_mut(), $name, $execute);
-                    super::service::synchronize(&mut store)?;
-                    Ok((result,))
+        ($name:ident, $args:pat, $ty:ty, $execute:expr $(, $register_kind:expr)?) => {
+            linker.instance(CAPABILITY)?.func_wrap_async(
+                HostTaskTransition::$name.operation(), |mut store, $args: $ty| {
+                    Box::new(async move {
+                        super::service::checkpoint(&mut store)?;
+                        #[cfg(feature = "development-test-host")]
+                        {
+                            $(if let Some(observer) = &mut store.data_mut().development_borrow_admission {
+                                observer.prepare_register(owner_kind($register_kind));
+                            })?
+                        }
+                        let transition = HostTaskTransition::$name;
+                        let started = Instant::now();
+                        let admission = admit_transition(&mut store, transition).await;
+                        let result = finish_synchronous(store.data_mut(), transition.operation(), started, admission, $execute);
+                        super::service::synchronize(&mut store)?;
+                        Ok((result,))
+                    })
                 })?;
         };
     }
     sync!(
-        "register",
+        Register,
         (kind, continuation),
         (wit::OwnerKind, Option<wit::Token>),
         |table| {
@@ -605,82 +614,37 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
         },
         kind
     );
-    for transition in [
-        HostTaskTransition::Park,
-        HostTaskTransition::Wake,
-        HostTaskTransition::Settle,
-    ] {
-        linker.instance(CAPABILITY)?.func_wrap_async(
-            transition.operation(),
-            move |mut store, (owner,): (wit::Token,)| {
-                Box::new(async move {
-                    super::service::checkpoint(&mut store)?;
-                    let started = Instant::now();
-                    let pending = {
-                        let state = store.data();
-                        state
-                            .capabilities
-                            .session
-                            .as_ref()
-                            .zip(state.currentness_read_wait.as_ref())
-                            .map(|(session, wait)| {
-                                check_runtime_stop(state).map(|()| {
-                                    session
-                                        .prepare_host_task_transition(transition, Arc::clone(wait))
-                                })
-                            })
-                    };
-                    let admission = match pending {
-                        Some(Ok(pending)) => pending.await,
-                        Some(Err(error)) => Err(error),
-                        None => authorize(store.data(), transition.operation()),
-                    };
-                    let result = finish_synchronous(
-                        store.data_mut(),
-                        transition.operation(),
-                        started,
-                        admission,
-                        |table| {
-                            let owner = token(owner);
-                            match transition {
-                                HostTaskTransition::Park => {
-                                    table.runtime.park(owner)?;
-                                    #[cfg(feature = "development-go-timer-overlap")]
-                                    if let Some(observer) = &table.overlap {
-                                        observer.park(owner, table.runtime.snapshot().owners[3]);
-                                    }
-                                }
-                                HostTaskTransition::Wake => {
-                                    if !table.runtime.wake(owner) {
-                                        return Err(failure(
-                                            PlatformErrorCode::InvalidArgument,
-                                            "runtime-token",
-                                        ));
-                                    }
-                                    #[cfg(feature = "development-go-timer-overlap")]
-                                    if let Some(observer) = &table.overlap {
-                                        observer.wake(owner);
-                                    }
-                                }
-                                HostTaskTransition::Settle => table.settle_owner(owner)?,
-                            }
-                            Ok(())
-                        },
-                    );
-                    super::service::synchronize(&mut store)?;
-                    Ok((result,))
-                })
-            },
-        )?;
-    }
-    sync!("close", (), (), |table| {
+    sync!(Park, (owner,), (wit::Token,), |table| {
+        let owner = token(owner);
+        table.runtime.park(owner)?;
+        #[cfg(feature = "development-go-timer-overlap")]
+        if let Some(observer) = &table.overlap {
+            observer.park(owner, table.runtime.snapshot().owners[3]);
+        }
+        Ok(())
+    });
+    sync!(Wake, (owner,), (wit::Token,), |table| {
+        let owner = token(owner);
+        if !table.runtime.wake(owner) {
+            return Err(failure(PlatformErrorCode::InvalidArgument, "runtime-token"));
+        }
+        #[cfg(feature = "development-go-timer-overlap")]
+        if let Some(observer) = &table.overlap {
+            observer.wake(owner);
+        }
+        Ok(())
+    });
+    sync!(Settle, (owner,), (wit::Token,), |table| {
+        table.settle_owner(token(owner))
+    });
+    sync!(Close, (), (), |table| {
         table.runtime.close();
         if let Some(observer) = &table.timer_observer {
             observer.record(TimerEvent::RootClose, table.runtime.snapshot().owners);
         }
         Ok(())
     });
-    sync!("observe", (), (), |table| {
+    sync!(Observe, (), (), |table| {
         let snapshot = table.runtime.snapshot();
         #[cfg(feature = "development-go-timer-overlap")]
         if let Some(observer) = &table.overlap {
@@ -702,38 +666,50 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
             stale_wakes: snapshot.stale_wakes,
         })
     });
-    linker.instance(CAPABILITY)?.func_wrap_ready(
-        "timer-start",
+    linker.instance(CAPABILITY)?.func_wrap_async(
+        HostTaskTransition::TimerStart.operation(),
         |mut store, (delay, period, continuation): (u64, Option<u64>, Option<wit::Token>)| {
-            super::service::checkpoint(&mut store)?;
-            let first = store
-                .data()
-                .clock
-                .monotonic_now()
-                .checked_add(Duration::from_nanos(delay));
-            let result = synchronous(store.data_mut(), "timer-start", |table| {
-                let first = first.ok_or_else(|| {
-                    failure(PlatformErrorCode::InvalidArgument, "runtime-timer-range")
-                })?;
-                let parent = continuation.map(token);
-                let value = table.start_timer(first, period, parent)?;
-                #[cfg(feature = "development-go-timer-overlap")]
-                if let Some(observer) = &table.overlap {
-                    observer.timer_start(value, parent, period);
-                }
-                if let Some(observer) = &table.timer_observer {
-                    observer.record(TimerEvent::StartAccepted, table.runtime.snapshot().owners);
-                }
-                Ok(wit::Token {
-                    generation: value.generation,
-                    id: value.id,
-                })
-            });
-            super::service::synchronize(&mut store)?;
-            Ok((result,))
+            Box::new(async move {
+                super::service::checkpoint(&mut store)?;
+                let first = store
+                    .data()
+                    .clock
+                    .monotonic_now()
+                    .checked_add(Duration::from_nanos(delay));
+                let started = Instant::now();
+                let transition = HostTaskTransition::TimerStart;
+                let admission = admit_transition(&mut store, transition).await;
+                let result = finish_synchronous(
+                    store.data_mut(),
+                    transition.operation(),
+                    started,
+                    admission,
+                    |table| {
+                        let first = first.ok_or_else(|| {
+                            failure(PlatformErrorCode::InvalidArgument, "runtime-timer-range")
+                        })?;
+                        let parent = continuation.map(token);
+                        let value = table.start_timer(first, period, parent)?;
+                        #[cfg(feature = "development-go-timer-overlap")]
+                        if let Some(observer) = &table.overlap {
+                            observer.timer_start(value, parent, period);
+                        }
+                        if let Some(observer) = &table.timer_observer {
+                            observer
+                                .record(TimerEvent::StartAccepted, table.runtime.snapshot().owners);
+                        }
+                        Ok(wit::Token {
+                            generation: value.generation,
+                            id: value.id,
+                        })
+                    },
+                );
+                super::service::synchronize(&mut store)?;
+                Ok((result,))
+            })
         },
     )?;
-    sync!("timer-stop", (timer,), (wit::Token,), |table| {
+    sync!(TimerStop, (timer,), (wit::Token,), |table| {
         let token = token(timer);
         let index = table
             .timers

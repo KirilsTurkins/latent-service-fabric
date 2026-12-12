@@ -66,21 +66,31 @@ impl HostClock {
     }
 }
 
-/// Synchronous WIT transitions on a token already owned by this runtime.
+/// Synchronous WIT operations on the activation's local runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostTaskTransition {
+    Register,
     Park,
     Wake,
     Settle,
+    Close,
+    Observe,
+    TimerStart,
+    TimerStop,
 }
 
 impl HostTaskTransition {
     #[must_use]
     pub const fn operation(self) -> &'static str {
         match self {
+            Self::Register => "register",
             Self::Park => "park",
             Self::Wake => "wake",
             Self::Settle => "settle",
+            Self::Close => "close",
+            Self::Observe => "observe",
+            Self::TimerStart => "timer-start",
+            Self::TimerStop => "timer-stop",
         }
     }
 }
