@@ -116,7 +116,10 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             target = _grant(client, node, manifest, publication, target, 'examples', capability=clock,
                             name=name, profile=profile, kind=kind, operations=operations, service='runtime-host')
         # NativeAOT seeds the CLR through bytes and fills its cryptographic buffers through u64-value.
-        random_operations = ('bytes', 'u64-value') if language == 'dotnet' else ('bytes',)
+        # Nodemailer draws Math.random() to select even a single numeric
+        # address. Its MIME boundaries and connection ID use randomBytes.
+        mail = language == 'typescript' and any(case[0] == 'smtp' for _, case in indexed_cases)
+        random_operations = ('bytes', 'u64-value') if language == 'dotnet' or mail else ('bytes',)
         target = _grant(client, node, manifest, publication, target, 'examples', capability=RANDOM, name='random',
                         profile='system-random-v1', kind='random', operations=random_operations, service='runtime-host')
         if any(row['contract'] == ACTIVATION for row in capsule['imports']):

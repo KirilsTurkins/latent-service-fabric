@@ -391,7 +391,9 @@ records the installed TypeScript client separately.
 The [Nodemailer example](../../tools/fixtures/typescript-standard-tls/mail.ts)
 uses `createTransport` and `sendMail` from Nodemailer 10.6.3. It delivers a
 single text message to a controlled loopback peer. Give the capsule one
-outbound request and grant the exact numeric TCP destination. Set the public
+outbound request and grant the exact numeric TCP destination. Authorize
+both `bytes` for message identifiers and `u64-value` for the library's
+`Math.random()` address selection on the random provider. Set the public
 EHLO name explicitly and disable file and URL access. The example uses
 plaintext SMTP with no credentials. Keep it on the test network.
 
