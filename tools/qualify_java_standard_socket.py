@@ -49,7 +49,7 @@ def identity(path):
 
 
 def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None,
-              language='java', worker_capacity=None, smtp_delivery=False):
+              language='java', worker_capacity=None, smtp_delivery=False, managed_recovery=False):
     require(not smtp_delivery or (language == 'typescript' and tls_peer is not None and not hostname),
             'typescript-smtp-installation')
     directory.mkdir(mode=0o700)
@@ -85,6 +85,10 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
             if not service.startswith('examples/'):
                 name = name.removeprefix('examples/')
             recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True, activation=activation)
+    if managed_recovery:
+        require(language == 'dotnet' and tls_peer is not None and not activation, 'sslstream-recovery-client')
+        from tools.dotnet_socket_tenant_recovery import configure_tls
+        configure_tls(settings)
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity

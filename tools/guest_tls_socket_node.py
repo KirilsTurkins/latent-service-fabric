@@ -114,7 +114,8 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
         # idle limit and the same byte and operation caps as a single TLS ping.
         config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
                                             service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST,
-                                            language=language, smtp_delivery=mail)
+                                            language=language, smtp_delivery=mail,
+                                            managed_recovery=language == 'dotnet' and recovery_artifact is not None)
         client = GuestControlClient(cli, work, cancel, time.monotonic() + 400,
             failure_path=output / ('case-' + str(indexed_cases[0][0]) + '-control.json'),
             evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
@@ -134,8 +135,13 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
         target = deploy(client, manifest, publication)
         foreign = None
         if recovery_artifact is not None:
-            foreign = sockets.recovery.JavaResourceService(client, node, work, preparation, signed, recovery_artifact,
-                {'component': component, 'publication': publication})
+            args = (client, node, work, preparation, signed, recovery_artifact,
+                    {'component': component, 'publication': publication})
+            if language == 'dotnet':
+                from tools.dotnet_socket_tenant_recovery import ManagedResource
+                foreign = ManagedResource(*args, [exchanges.listener])
+            else:
+                foreign = sockets.recovery.JavaResourceService(*args)
         for clock in CLOCKS:
             name, profile, kind, operations = tenants.PROFILES[clock]
             target = _grant(client, node, manifest, publication, target, 'examples', capability=clock,
@@ -214,7 +220,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         if recovery_artifact is None:
             signing = ['demo-sign-neutral-resources', signed, artifact]
         else:
-            require(language == 'java' and cases == CASES and peer_factory is peer, 'java-tls-recovery-profile')
+            require(language in ('java', 'dotnet') and cases == CASES and peer_factory is peer, 'tls-recovery-profile')
             signing = ['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact]
         subprocess.run([signer, *signing], check=True, capture_output=True, timeout=90)
         name = read_json(artifact / 'deployment.json')['metadata']['name']
@@ -226,7 +232,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             deployment['metadata'].update(tenant='examples', name='resource-examples')
         else:
             require(deployment == read_json(artifact / 'deployment.json') and deployment['spec']['grants'] == []
-                    and deployment['spec']['service'] == 'examples/' + name, 'java-tls-original-deployment')
+                    and deployment['spec']['service'] == 'examples/' + name, 'tls-original-deployment')
         manifest = work / 'deployment.json'
         write_json(manifest, deployment)
         service = deployment['spec']['service']
@@ -253,7 +259,8 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
     if recovery_artifact is not None:
-        require(exchanges.accepted == 2 * len(CASES) and len(recovery['cases']) == 3, 'java-tls-no-replay')
+        count = 4 if language == 'dotnet' else 3
+        require(exchanges.accepted == 2 * len(CASES) and len(recovery['cases']) == count, 'tls-no-replay')
         result['foreignRecovery'] = {**recovery, 'peerConnections': exchanges.accepted, 'cleanShutdown': True}
     if mail:
         result['budget'] = read_json(output / 'case-smtp-budget.json')

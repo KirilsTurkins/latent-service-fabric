@@ -197,6 +197,7 @@ jobs:
           curl --fail --location --retry 2 --max-time 120 \
             https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o "$archive"
           python3 -B tools/qualify_dotnet_guest_tls.py --output "$RUNNER_TEMP/dotnet-guest-tls" \
+            --recovery-artifact "$RUNNER_TEMP/dotnet-managed-socket/foreign-resource/authoring" \
             --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools" \
             --dotnet "$(command -v dotnet)" --guest-tls-source "$archive"
           python3 -B tools/qualify_dotnet_mailkit_tls.py --packages "$RUNNER_TEMP/mailkit-packages" --output "$RUNNER_TEMP/dotnet-mailkit-tls" \

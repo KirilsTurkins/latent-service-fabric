@@ -80,6 +80,13 @@ TLS sockets. Certificate refusals appear only when that programme checked them.
 An older upload without the TLS result has an empty list. The report retains the original
 artifact paths for both the single-product and combined Java uploads.
 
+The SSLSocket and SslStream jobs can reuse the separately compiled resource
+service from the same language. After the wrong-name refusal a second tenant
+runs on the same cell, traps and performs a fresh read. Its .NET service also
+checks secure entropy before the grant and uses parallel workers after the
+refusal. The collector checks all six original peer connections, no extra
+contacts, zero live stream owners and an empty queue after each resource call.
+
 The TypeScript protocol job runs each signed TLS case in a private installation on
 Linux shared memory. The report records `nodeStorage.kind` as `volatile-linux-shm`
 and `durabilityQualified` as false. This exercises the journal and the original

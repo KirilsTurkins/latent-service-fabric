@@ -7,13 +7,16 @@ def client(name, component, exchanges, refusals):
             'verifiedRefusals': refusals}
 
 
-def java_recovery(value, primary):
+def tls_recovery(value, primary, name):
     rows = by_case(value['cases'])
     order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
+    require(name in ('SSLSocket', 'SslStream'), 'unexpected TLS recovery profile')
+    if name == 'SslStream':
+        order.insert(0, 'secure-random-before-grant')
     component = digest(value['component'])
     require(component != primary and value['cellCapacity'] == 1 and value['cleanShutdown'] is True
             and value['peerConnections'] == 6 and list(rows) == order,
-            'incomplete Java TLS tenant recovery')
+            'incomplete TLS tenant recovery')
     for phase in order:
         row = rows[phase]
         trapped = phase == 'trap-after-tls'
@@ -21,7 +24,7 @@ def java_recovery(value, primary):
                                                'quarantinedConnections'))
                 and (row['exitCode'] == 4 and row['terminalState'] == 'guest_trap' if trapped else
                      row['exitCode'] == 0 and row['category'] == 'success'),
-                'Java TLS tenant recovery failed')
+                'TLS tenant recovery failed')
     return {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
             'foreignContacts': 0, 'cleanShutdown': True}
 
@@ -32,8 +35,7 @@ def standard(reports, path, stock, name, accepted):
     require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
     result = client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
     if 'foreignRecovery' in record:
-        require(name == 'SSLSocket', 'unexpected TLS recovery profile')
-        result['foreignRecovery'] = java_recovery(record['foreignRecovery'], result['componentDigest'])
+        result['foreignRecovery'] = tls_recovery(record['foreignRecovery'], result['componentDigest'], name)
     if 'nodeStorage' in record:
         storage = record['nodeStorage']
         require(name == 'node:tls' and storage == {'kind': 'volatile-linux-shm', 'durabilityQualified': False}

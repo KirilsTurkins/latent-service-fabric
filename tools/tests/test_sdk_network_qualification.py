@@ -129,21 +129,27 @@ class NetworkQualificationTests(unittest.TestCase):
                             sdk_network_tls.observations('typescript', reports)
 
     def test_java_reports_keep_the_original_paths_in_both_upload_layouts(self):
-        from tools.sdk_network_tls import java_recovery
+        from tools.sdk_network_tls import tls_recovery
         primary = 'sha256:' + 'a' * 64
         idle = dict(contacts=0, activeCells=0, queuedCalls=0, streamOwners=0, quarantinedConnections=0)
         recovery = dict(component='sha256:' + 'b' * 64, cellCapacity=1, cleanShutdown=True, peerConnections=6,
                         cases=[dict(idle, case='after-tls-rejection', exitCode=0, category='success'),
                                dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
                                dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
-        self.assertEqual(java_recovery(recovery, primary)['foreignContacts'], 0)
+        self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        secure = dict(idle, case='secure-random-before-grant', exitCode=0, category='success')
+        managed = {**recovery, 'cases': [secure, *recovery['cases']]}
+        self.assertEqual(tls_recovery(managed, primary, 'SslStream')['foreignContacts'], 0)
+        for invalid, name in ((managed, 'SSLSocket'), (recovery, 'SslStream'), (managed, 'MailKit')):
+            with self.assertRaises(ValueError):
+                tls_recovery(invalid, primary, name)
         for change in (dict(component=primary), dict(peerConnections=7), dict(cleanShutdown=False),
                        dict(cases=recovery['cases'][1:]), dict(cases=list(reversed(recovery['cases'])))):
             with self.assertRaises(ValueError):
-                java_recovery({**recovery, **change}, primary)
+                tls_recovery({**recovery, **change}, primary, 'SSLSocket')
         for key in idle:
             with patch.dict(recovery['cases'][2], {key: 1}), self.assertRaises(ValueError):
-                java_recovery(recovery, primary)
+                tls_recovery(recovery, primary, 'SSLSocket')
         for prefixes in ([''], ['java-standard-socket/'], ['', 'java-standard-socket/']):
             with self.subTest(prefixes=prefixes), io.BytesIO() as data:
                 with zipfile.ZipFile(data, 'w') as archive:
