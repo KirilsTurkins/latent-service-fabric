@@ -513,6 +513,23 @@ fn protected_runtime_installation_preserves_finite_backend_limits_without_side_e
         Some(installed.runtime_limits())
     );
     assert_eq!(installed.runtime_limits().total(), 58);
+    for cap in [1, 128] {
+        let mut candidate = original.clone();
+        candidate["providers"]["maximumSessionsPerTenant"] = json!(cap);
+        assert_eq!(
+            derive(&candidate)
+                .unwrap()
+                .providers
+                .unwrap()
+                .maximum_sessions_per_tenant,
+            Some(cap)
+        );
+    }
+    for cap in [0, 129] {
+        let mut candidate = original.clone();
+        candidate["providers"]["maximumSessionsPerTenant"] = json!(cap);
+        assert!(derive(&candidate).is_err());
+    }
     assert!(!uncreated.exists());
     for (pointer, changed) in [
         ("/providers/activationRuntime/limits/tasks", json!(8193)),

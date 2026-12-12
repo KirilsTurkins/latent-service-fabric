@@ -111,6 +111,21 @@ This example is the provider section of a protected node file:
 
 ## Activation ownership and waits
 
+Set `providers.maximumSessionsPerTenant` to an integer from 1 through 128
+to limit concurrent capability sessions for each tenant. Omission leaves
+the shared 128-session ceiling in effect. The broker counts sessions by
+the target tenant in the compiled plan, across all installed providers
+and service publications. Each nested service that opens a session uses
+a slot. A tenant that reaches the cap receives `resource-exhausted` before
+the broker allocates session storage. Other tenants can still use free slots.
+
+Closing a session with outstanding handles, calls, results, waiters or
+buffers keeps its slot occupied until those resources retire. The broker's
+`available_session_slots` reports the smaller of the remaining tenant
+allowance and reusable node slots. It does not reserve a slot or guarantee
+execution cell availability. Change this setting at startup. Stream
+credential rotation leaves it unchanged.
+
 The `activationRuntime` installation is available only with the experimental
 `local-experimental` isolation profile, Linux x86_64, protected node
 configuration, phase3 budgets, capability policies and durable audit. It selects

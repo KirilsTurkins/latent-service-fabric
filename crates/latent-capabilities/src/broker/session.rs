@@ -54,21 +54,34 @@ pub(super) struct Stats {
     // Tenant String drops before its own native backing guard.
     _native_owned: Option<latent_core::HostMemoryReservation>,
 }
+impl Stats {
+    fn retains_resources(&self) -> bool {
+        self.handles.load(Ordering::Acquire) != 0
+            || self.calls.load(Ordering::Acquire) != 0
+            || self.results.load(Ordering::Acquire) != 0
+            || self.waiting.load(Ordering::Acquire) != 0
+            || self.buffer_bytes.load(Ordering::Acquire) != 0
+    }
+}
+
 #[derive(Default, Clone)]
 pub(super) struct RegistryEntry {
     pub core: shared::SharedWeak<SessionCore>,
     pub stats: shared::SharedWeak<Stats>,
 }
 impl RegistryEntry {
+    fn held_by(&self, tenant: &latent_core::TenantId) -> bool {
+        self.stats.upgrade().is_some_and(|stats| {
+            stats.tenant == *tenant && (self.core.strong_count() != 0 || stats.retains_resources())
+        })
+    }
+
     fn reusable(&self) -> bool {
         self.core.strong_count() == 0
-            && self.stats.upgrade().is_none_or(|stats| {
-                stats.handles.load(Ordering::Acquire) == 0
-                    && stats.calls.load(Ordering::Acquire) == 0
-                    && stats.results.load(Ordering::Acquire) == 0
-                    && stats.waiting.load(Ordering::Acquire) == 0
-                    && stats.buffer_bytes.load(Ordering::Acquire) == 0
-            })
+            && self
+                .stats
+                .upgrade()
+                .is_none_or(|stats| !stats.retains_resources())
     }
 }
 struct HandleLifetime {
@@ -415,6 +428,38 @@ pub(super) fn imports_match(
 }
 
 impl ActivationCapabilityBroker {
+    fn tenant_headroom(&self, sessions: &[RegistryEntry], tenant: &latent_core::TenantId) -> usize {
+        let Some(limit) = self.inner.limits.maximum_sessions_per_tenant else {
+            return self.inner.limits.maximum_sessions;
+        };
+        limit.saturating_sub(
+            sessions
+                .iter()
+                .filter(|entry| entry.held_by(tenant))
+                .count(),
+        )
+    }
+
+    pub fn available_session_slots(
+        &self,
+        tenant: &latent_core::TenantId,
+    ) -> Result<usize, PlatformError> {
+        let live = self.inner.live.try_read().map_err(|_| busy())?;
+        if !*live {
+            return Ok(0);
+        }
+        let sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
+        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
+        let remaining = self
+            .inner
+            .limits
+            .maximum_sessions
+            .saturating_sub(self.snapshot().sessions);
+        Ok(reusable
+            .min(remaining)
+            .min(self.tenant_headroom(&sessions, tenant)))
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "original admission, prepaid backing and registry publication form one closed boundary"
@@ -449,6 +494,9 @@ impl ActivationCapabilityBroker {
             .any(|s| s.budget.is_same_instance(budget))
         {
             return Err(denied());
+        }
+        if self.tenant_headroom(&sessions, &plan.target.tenant) == 0 {
+            return Err(capacity());
         }
         let index = sessions
             .iter()

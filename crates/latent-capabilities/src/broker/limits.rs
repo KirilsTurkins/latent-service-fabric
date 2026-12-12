@@ -7,6 +7,7 @@ pub struct CapabilityBrokerLimits {
     pub maximum_providers: usize,
     pub maximum_plans: usize,
     pub maximum_sessions: usize,
+    pub maximum_sessions_per_tenant: Option<usize>,
     pub maximum_handles: usize,
     pub maximum_handles_per_session: usize,
     pub maximum_calls: usize,
@@ -26,6 +27,7 @@ impl Default for CapabilityBrokerLimits {
             maximum_providers: 32,
             maximum_plans: 256,
             maximum_sessions: 128,
+            maximum_sessions_per_tenant: None,
             maximum_handles: 2048,
             maximum_handles_per_session: 16,
             maximum_calls: 256,
@@ -60,7 +62,10 @@ impl CapabilityBrokerLimits {
                 return Err(invalid());
             }
         }
-        if self.maximum_stream_input_bytes > 63 * 1024 * 1024
+        if self
+            .maximum_sessions_per_tenant
+            .is_some_and(|limit| limit == 0 || limit > self.maximum_sessions)
+            || self.maximum_stream_input_bytes > 63 * 1024 * 1024
             || self.maximum_stream_output_bytes > 63 * 1024 * 1024
             || self.maximum_handles_per_session > self.maximum_handles
             || self.maximum_calls_per_session > self.maximum_calls

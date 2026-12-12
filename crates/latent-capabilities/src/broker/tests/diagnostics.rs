@@ -69,6 +69,63 @@ fn bounded_binding_projection_reserves_no_call_and_rejects_before_copying() {
 }
 
 #[test]
+fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
+    let f = Fixture::new(CapabilityBrokerLimits {
+        maximum_sessions: 2,
+        maximum_sessions_per_tenant: Some(1),
+        ..Default::default()
+    });
+    let tenant = TenantId("a".into());
+    let peer = TenantId("b".into());
+    let (request, control) = f.request("retained-first");
+    let (second, other) = f.request("retained-second");
+    let open = || {
+        f.broker
+            .open_session(f.plan.clone(), &second, &other, &f.publication)
+    };
+    let check = || {
+        assert_eq!(f.broker.available_session_slots(&tenant).unwrap(), 0);
+        assert_eq!(f.broker.available_session_slots(&peer).unwrap(), 1);
+        let before = f.broker.snapshot();
+        assert_eq!(
+            open().err().unwrap().code,
+            PlatformErrorCode::ResourceExhausted
+        );
+        assert_eq!(f.broker.snapshot().sessions, before.sessions);
+    };
+    let session = f.session(&request, &control);
+    check();
+    let observer = session.observer();
+    let handle = session.bind(CAP, "read", resource()).unwrap();
+    let work = session
+        .dispatch(handle, "read", resource(), b"input", output(), |call| call)
+        .unwrap();
+    let result = work.complete(b"retained").unwrap();
+    drop(session);
+    assert!(!observer.is_quiescent());
+    check();
+    drop(result);
+    assert!(observer.is_quiescent());
+    assert_eq!(f.broker.available_session_slots(&tenant).unwrap(), 1);
+    drop(open().unwrap());
+    f.broker.retire();
+    assert_eq!(f.broker.available_session_slots(&peer).unwrap(), 0);
+}
+
+#[test]
+fn tenant_limits_cannot_expand_node_capacity() {
+    for limit in [0, 3] {
+        assert!(CapabilityBrokerLimits {
+            maximum_sessions: 2,
+            maximum_sessions_per_tenant: Some(limit),
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
+    }
+}
+
+#[test]
 fn scoped_usage_tracks_cancelled_calls_and_retained_output_until_actual_drop() {
     let f = Fixture::new(CapabilityBrokerLimits::default());
     let tenant = TenantId("a".into());

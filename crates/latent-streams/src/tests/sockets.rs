@@ -29,6 +29,53 @@ fn request(fixture: &Fixture) -> StreamConnectRequest {
 }
 
 #[tokio::test]
+async fn full_session_tenant_cannot_displace_a_second_tenants_stream() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut configuration = config();
+    configuration.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    let fixture = Fixture::with_tenant_session_limit(configuration, 1);
+    let (first, original) = fixture.session(10000);
+    let (candidate, fresh) = fixture.request("new-same-tenant", 10000);
+    let open = || {
+        fixture.broker.open_session(
+            fixture.plan.clone(),
+            &candidate,
+            &fresh,
+            &fixture.publication,
+        )
+    };
+    let baseline = fresh.budget.host_memory_bytes();
+    assert_eq!(
+        open().err().unwrap().code,
+        latent_core::PlatformErrorCode::ResourceExhausted
+    );
+    assert_eq!(fresh.budget.host_memory_bytes(), baseline);
+    let (other, foreign) = fixture.second_tenant();
+    let stream = fixture
+        .provider
+        .start(&other, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    peer.write_all(b"B").await.unwrap();
+    let chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+    assert_eq!(chunk.bytes(), b"B");
+    drop(chunk);
+    drop(first);
+    let recovered = open().unwrap();
+    assert_eq!(fixture.broker.snapshot().sessions, 2);
+    stream.close().await.unwrap();
+    assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+    drop((other, recovered, candidate));
+    fixture.clean().await;
+    drop(fixture);
+    original.assert_native_settled();
+    fresh.assert_native_settled();
+    foreign.assert_native_settled();
+}
+
+#[tokio::test]
 async fn tenant_cap_preserves_a_slot_for_an_independently_granted_peer() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut configuration = config();

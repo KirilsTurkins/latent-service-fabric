@@ -12,6 +12,7 @@ def configure(settings, service, providers, imports):
             and table['activationRuntime']['nativeThreads'] and 'scalarAliases' not in table
             and len(settings['credentials']) == 1, 'rust-thread-original-tenant-cell')
     settings['credentials'].append(credential())
+    table['maximumSessionsPerTenant'] = 1
     table['scalarAliases'] = []
     for capability, (name, _, _, _) in providers.items():
         alias = name + '-foreign'

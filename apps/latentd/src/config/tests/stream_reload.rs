@@ -236,6 +236,10 @@ fn stream_reload_keeps_runtime_identity_epoch_and_all_seven_limits_immutable() {
         json!(32768);
     write(&path, &compatible);
     assert_eq!(guard.replacement().unwrap().identity.epoch, 2);
+    let mut changed_cap = compatible.clone();
+    changed_cap["providers"]["maximumSessionsPerTenant"] = json!(1);
+    write(&path, &changed_cap);
+    assert!(guard.replacement().is_err());
     for (field, changed) in [
         ("id", json!("other-runtime")),
         ("tenant", json!("other")),

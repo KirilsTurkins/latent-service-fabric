@@ -29,6 +29,10 @@ class NodeProvidersSchema(unittest.TestCase):
                 "providerService": "foreign-runtime", "contract": "latent:context/context@0.1.0",
                 "providerBinding": "foreign-installed"}]}
         VALIDATOR.validate(value)
+        for limit in (1, 128):
+            VALIDATOR.validate(dict(value, maximumSessionsPerTenant=limit))
+        for limit in (0, 129, None, False, 1.5, "1"):
+            self.assertFalse(VALIDATOR.is_valid(dict(value, maximumSessionsPerTenant=limit)))
         VALIDATOR.validate(dict(value, scalarAliases=value["scalarAliases"] * 13))
         for aliases in (None, [None], [{}], value["scalarAliases"] * 14,
                         [dict(value["scalarAliases"][0], grant="implicit")]):

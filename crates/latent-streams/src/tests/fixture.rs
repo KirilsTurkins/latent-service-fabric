@@ -158,6 +158,22 @@ impl Fixture {
         config: StreamProviderConfig,
         install: crate::provider::ProviderInstaller,
     ) -> Self {
+        Self::with_session_policy(config, install, None)
+    }
+
+    pub fn with_tenant_session_limit(config: StreamProviderConfig, limit: usize) -> Self {
+        Self::with_session_policy(
+            config,
+            StreamProvider::install_for_qualification,
+            Some(limit),
+        )
+    }
+
+    fn with_session_policy(
+        config: StreamProviderConfig,
+        install: crate::provider::ProviderInstaller,
+        maximum_sessions_per_tenant: Option<usize>,
+    ) -> Self {
         let dir = TempDir::new().unwrap();
         let catalog = DirectoryArtifactRepository::open(
             dir.path().join("artifacts"),
@@ -186,6 +202,7 @@ impl Fixture {
                 policies.clone(),
                 Arc::new(SystemActivationClock),
                 CapabilityBrokerLimits {
+                    maximum_sessions_per_tenant,
                     maximum_input_bytes: 1024 * 1024,
                     maximum_output_bytes: 1024 * 1024,
                     ..CapabilityBrokerLimits::default()
