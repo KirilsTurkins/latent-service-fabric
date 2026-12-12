@@ -20,6 +20,7 @@
           "research/standard-outbound/linux-6.12-lineage/stream-operation-private.h",
           "research/standard-outbound/linux-6.12-lineage/factory-stream-operations.c",
           "crates/latent-streams/src/kernel/native/stream_protocol.rs",
+          "crates/latent-streams/src/kernel/native/dns_packets.rs",
           "crates/latent-streams/src/tls/client_profile.rs",
           "crates/latent-network/src/**",
           "crates/vendor/rustls-outbound/**",
@@ -51,7 +52,7 @@
   "requiredJobs": [
     "lifetime"
   ],
-  "reviewReason": "Exercise provider DNS policy in the booted Linux guest",
+  "reviewReason": "Recheck the shared provider DNS driver in booted Linux",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/stream-linux-allocation-lifetime.yml"
 }

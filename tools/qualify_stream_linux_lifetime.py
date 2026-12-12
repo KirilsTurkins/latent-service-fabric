@@ -150,6 +150,7 @@ def package(source, build, log, archive, *, machine='uml'):
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
                 *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
                 (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
+                (PROTOCOL.with_name('dns_packets.rs'), PROTOCOL.with_name('dns_packets.rs').relative_to(ROOT).as_posix()),
                 (ROOT / 'crates/latent-network/src', 'crates/latent-network/src'),
                 (SUITE / 'provider-dns.rs', (SUITE / 'provider-dns.rs').relative_to(ROOT).as_posix()),
                 (TLS_PROFILE, TLS_PROFILE.relative_to(ROOT).as_posix()),

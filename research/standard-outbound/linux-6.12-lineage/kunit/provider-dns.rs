@@ -1,14 +1,19 @@
-use super::{heap, truncated_udp, Client, Operation, Status};
-use latent_network::{
-    dns::{decode, PacketExchange, Resolver},
-    AddressPolicy, NetworkError,
-};
+use super::{heap, Client, Operation, Purpose, Status};
+use latent_network::{dns::Resolver, AddressPolicy, NetworkError};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::time::Duration;
 use tokio::time::Instant;
 
-struct Exchange<'a> {
+#[path = "../../../../crates/latent-streams/src/kernel/native/dns_packets.rs"]
+mod packets;
+
+// The peer observes actual accepted suffixes. The resolver uses the same
+// framing and fallback state machine as a protected provider session.
+struct Loopback<'a> {
+    udp: Option<UdpSocket>,
+    frame: [u8; 514],
+    filled: usize,
     client: &'a mut Client,
     listener: &'a TcpListener,
     peer: Option<TcpStream>,
@@ -43,62 +48,90 @@ fn answer(packet: &[u8], mode: i32, index: usize) -> Vec<u8> {
     reply
 }
 
-impl PacketExchange for Exchange<'_> {
-    async fn exchange<'a>(
-        &'a mut self,
-        server: SocketAddr,
-        packet: &'a [u8],
-        _allocated: &'a mut (dyn FnMut() + Send),
-    ) -> Result<Vec<u8>, NetworkError> {
+impl packets::DnsIo for Loopback<'_> {
+    async fn connect(&mut self, server: SocketAddr) -> Result<(), NetworkError> {
         assert_eq!(server, self.listener.local_addr().unwrap());
-        if self.questions == 0 {
-            assert_eq!(&packet[12..], &super::QUERY[12..]);
-            assert!(truncated_udp(self.client, packet));
-            let status = self.client.control(Operation::Connect);
-            if status == Status::Pending {
-                assert_eq!(
-                    self.client.wait(Operation::FinishConnect).status,
-                    Status::Complete
-                );
-            } else {
-                assert_eq!(status, Status::Complete);
-            }
+        if self.peer.is_some() {
+            return Ok(());
+        }
+        let status = self.client.control(Operation::Connect);
+        if status == Status::Pending {
+            assert_eq!(
+                self.client.wait(Operation::FinishConnect).status,
+                Status::Complete
+            );
+        } else {
+            assert_eq!(status, Status::Complete);
+        }
+        if self.udp.is_none() {
             self.peer = Some(self.listener.accept().unwrap().0);
         }
-        let peer = self.peer.as_mut().unwrap();
-        let mut frame = (packet.len() as u16).to_be_bytes().to_vec();
-        frame.extend_from_slice(packet);
-        let sent = self.client.call(Operation::Write, &frame, &mut []);
-        assert_eq!(sent.status, Status::Complete);
-        assert_eq!(sent.count as usize, frame.len());
-        let reply = heap::peer(|| {
-            let mut observed = vec![0; frame.len()];
-            peer.read_exact(&mut observed).unwrap();
-            assert_eq!(frame, observed);
-            answer(&observed[2..], self.mode, self.questions)
-        });
-        self.questions += 1;
-        peer.write_all(&(reply.len() as u16).to_be_bytes()).unwrap();
-        let mut prefix = [0; 2];
-        read_exact(self.client, &mut prefix);
-        let length = usize::from(u16::from_be_bytes(prefix));
-        assert!((12..=4096).contains(&length));
-        peer.write_all(&reply).unwrap();
-        let mut received = vec![0; length];
-        read_exact(self.client, &mut received);
-        decode::preflight(&received)?;
-        Ok(received)
+        Ok(())
     }
-}
 
-fn read_exact(client: &mut Client, mut output: &mut [u8]) {
-    while !output.is_empty() {
-        assert_ne!(client.wait(Operation::Ready).ready & 1, 0);
-        let limit = output.len().min(13);
-        let read = client.call(Operation::Read, &[], &mut output[..limit]);
+    fn try_write(&mut self, input: &[u8]) -> Result<Option<usize>, NetworkError> {
+        let limit = if self.udp.is_some() {
+            input.len()
+        } else {
+            input.len().min(11)
+        };
+        let sent = self.client.call(Operation::Write, &input[..limit], &mut []);
+        assert_eq!(sent.status, Status::Complete);
+        let count = sent.count as usize;
+        assert!((1..=limit).contains(&count));
+        if let Some(server) = self.udp.as_ref() {
+            let mut query = [0; 512];
+            let (size, sender) = server.recv_from(&mut query).unwrap();
+            assert_eq!(&query[..size], input);
+            assert_eq!(&query[12..size], &super::QUERY[12..]);
+            query[2..4].copy_from_slice(&[0x83, 0x80]);
+            server.send_to(&query[..size], sender).unwrap();
+        } else {
+            let peer = self.peer.as_mut().unwrap();
+            let part = &mut self.frame[self.filled..self.filled + count];
+            peer.read_exact(part).unwrap();
+            assert_eq!(part, &input[..count]);
+            self.filled += count;
+            if self.filled >= 2 {
+                let size = usize::from(u16::from_be_bytes([self.frame[0], self.frame[1]]));
+                assert!(self.filled <= size + 2);
+                if self.filled == size + 2 {
+                    heap::peer(|| {
+                        let reply = answer(&self.frame[2..self.filled], self.mode, self.questions);
+                        peer.write_all(&(reply.len() as u16).to_be_bytes()).unwrap();
+                        peer.write_all(&reply).unwrap();
+                    });
+                    self.filled = 0;
+                    self.questions += 1;
+                }
+            }
+        }
+        Ok(Some(count))
+    }
+
+    fn try_read(&mut self, output: &mut [u8]) -> Result<Option<usize>, NetworkError> {
+        assert_ne!(self.client.wait(Operation::Ready).ready & 1, 0);
+        let limit = if self.udp.is_some() {
+            output.len()
+        } else {
+            output.len().min(13)
+        };
+        let read = self.client.call(Operation::Read, &[], &mut output[..limit]);
         assert_eq!(read.status, Status::Complete);
         assert!((1..=limit).contains(&(read.count as usize)));
-        output = &mut output[read.count as usize..];
+        Ok(Some(read.count as usize))
+    }
+
+    fn fallback(&mut self) -> Result<bool, NetworkError> {
+        drop(self.udp.take().unwrap());
+        let owner = self.client.key;
+        self.client.purpose = Purpose::DnsTcp;
+        assert_eq!(
+            self.client.control(Operation::DnsTcpFallback),
+            Status::Complete
+        );
+        assert_eq!(owner, self.client.key);
+        Ok(true)
     }
 }
 
@@ -110,13 +143,19 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
     runtime.block_on(async {
         let server = listener.local_addr().unwrap();
         let expected = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
-        let mut exchange = Exchange {
-            client,
-            listener,
-            mode,
-            questions: 0,
-            peer: None,
-        };
+        let mut exchange = packets::Framed::bind(
+            Loopback {
+                udp: Some(UdpSocket::bind(server).unwrap()),
+                frame: [0; 514],
+                filled: 0,
+                client,
+                listener,
+                mode,
+                questions: 0,
+                peer: None,
+            },
+            server,
+        );
         heap::resolver(|| {
             let resolver = Resolver::new(
                 "lookup.sdk.test.".into(),
@@ -161,7 +200,7 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
                         NetworkError::ResourceExhausted => 90,
                         NetworkError::Closed => 100,
                     };
-                    std::process::exit(code + exchange.questions.min(9) as i32);
+                    std::process::exit(code + exchange.io.questions.min(9) as i32);
                 }
             }
             if mode == 11 {
@@ -177,7 +216,7 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
             }
             assert_eq!(owners, 1);
             assert_eq!(
-                exchange.questions,
+                exchange.io.questions,
                 match mode {
                     11 => 1,
                     12 => 3,
@@ -192,6 +231,6 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
                 (0, 0, 0)
             );
         });
-        exchange.peer.unwrap()
+        exchange.io.peer.unwrap()
     })
 }

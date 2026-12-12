@@ -41,7 +41,9 @@ client side. It opens its own loopback peer.
   then sends a length-prefixed answer over TCP. Both sockets overlap in one
   65,536-byte resolver context. A different TCP port must be refused.
 * Three more exchanges run the platform resolver and its pinned Hickory
-  parser against that loopback peer. The resolver constructs A and AAAA
+  parser against that loopback peer. A truncated UDP reply exercises the
+  provider's shared TCP framing code with writes capped at 11 bytes and
+  reads capped at 13 bytes. The resolver constructs A and AAAA
   questions with kernel-generated identifiers, follows a CNAME, checks
   address policy and serves a cache hit
   without another network exchange. Only one documentation address is
