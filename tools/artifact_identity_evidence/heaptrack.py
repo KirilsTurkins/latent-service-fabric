@@ -52,6 +52,9 @@ def add(left, right):
 
 
 class Replay:
+    version_number = 0x10400
+    version_text = "1.4.0"
+
     def __init__(self):
         self.version = False
         self.command = None
@@ -118,7 +121,7 @@ class Replay:
         require(not self.body_started and self.footer == 0, "late-header")
         if kind == b"v":
             require(not self.version and self.command is None and not self.system, "duplicate-version")
-            require(numbers(body, 2) == [0x10400, 3], "unsupported-version")
+            require(numbers(body, 2) == [self.version_number, 3], "unsupported-version")
             self.version = True
         elif kind == b"X":
             require(self.version and self.command is None, "duplicate-or-missing-command")
@@ -180,7 +183,7 @@ class Replay:
     def result(self):
         require(self.footer == 2, "missing-completion-footer")
         return {
-            "heaptrack_version": "1.4.0", "format_version": "3", "command": self.command,
+            "heaptrack_version": self.version_text, "format_version": "3", "command": self.command,
             "allocation_count": str(self.allocations), "deallocation_count": str(self.frees),
             "allocated_bytes": str(self.allocated_bytes), "peak_live_bytes": str(self.peak_bytes),
             "remaining_live_bytes": str(self.live_bytes), "remaining_allocations": str(self.live_count),
@@ -196,11 +199,15 @@ def record_limit(maximum_records):
 
 def replay(path, *, maximum_records=MAX_RECORDS):
     """Replay a retained regular interpreted text file, without subprocesses."""
+    return replay_into(path, Replay(), maximum_records=maximum_records)
+
+
+def replay_into(path, state, *, maximum_records=MAX_RECORDS):
     maximum_records = record_limit(maximum_records)
     path = Path(path)
     require(not path.is_symlink() and stat.S_ISREG(path.stat().st_mode), "not-regular-file")
     require(path.stat().st_size <= MAX_BYTES, "byte-bound")
-    state, total, records = Replay(), 0, 0
+    total, records = 0, 0
     with path.open("rb") as source:
         require(stat.S_ISREG(os.fstat(source.fileno()).st_mode), "not-regular-file")
         while encoded := source.readline(MAX_LINE_BYTES + 1):

@@ -107,6 +107,27 @@ their actual outcomes. Neither ledger observations nor a maximum-valid exchange
 prove complete allocator, native-stack or kernel bounds; production refusal and
 `ACCOUNTING_QUALIFIED=false` remain unchanged.
 
+## Native provider allocation profiles
+
+The Linux provider job uses Heaptrack 1.5.0 and zstd on the same test
+executable that completed the full ownership suite. It records four separate
+processes for ordinary exchange, the maximum TLS 1.2 and 1.3 chains, hostname
+denial and cancellation while the transport retains a write. The maximum case
+must still report the original socket bounds for both protocol versions.
+
+Each format-3 recording must identify the exact test command, end with complete
+tables and contain both transport and trust configuration allocations. Replay
+checks the peak live bytes for each group against the original reservations
+and requires every tagged allocation to retire. The receipt includes the
+compressed trace digest, the two groups and whole-process totals. Download the
+matching compressed traces from the provider artifact to investigate a peak.
+The historical 1.4.0 reader continues to reject other versions.
+
+The groups follow function names on allocation stacks. A shared stack can
+contribute to both groups. Allocations without either marker remain in the
+whole-process totals, which include the peer and the test harness. These
+observations cannot establish a worst-case bound or authorize installation.
+
 ## Functional and coupled proof
 
 First compile the actual bounded provider and retain exact Cargo/source identity.

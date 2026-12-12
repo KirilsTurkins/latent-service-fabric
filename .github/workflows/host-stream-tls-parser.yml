@@ -9,6 +9,8 @@ on:
       - 'sdk/host-stream-tls/rustls-0.23.46-bounds/**'
       - 'tools/host_stream_tls_patch.py'
       - 'tools/host_stream_tls_provider.py'
+      - 'tools/host_stream_tls_allocation.py'
+      - 'tools/artifact_identity_evidence/heaptrack.py'
       - 'tools/native_runtime_build.py'
       - 'tools/ci_suite_inventory.py'
       - 'crates/vendor/rustls-outbound/**'
@@ -26,6 +28,8 @@ on:
       - 'sdk/host-stream-tls/rustls-0.23.46-bounds/**'
       - 'tools/host_stream_tls_patch.py'
       - 'tools/host_stream_tls_provider.py'
+      - 'tools/host_stream_tls_allocation.py'
+      - 'tools/artifact_identity_evidence/heaptrack.py'
       - 'tools/native_runtime_build.py'
       - 'tools/ci_suite_inventory.py'
       - 'crates/vendor/rustls-outbound/**'
@@ -119,8 +123,12 @@ jobs:
           cache-targets: true
           cache-bin: false
           cache-workspace-crates: false
+      - name: Install the native allocation profiler
+        run: |
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes heaptrack zstd
       - name: Check provider receipt refusal controls
-        run: python3 -m unittest tools.tests.test_host_stream_tls_provider_reference -v
+        run: python3 -m unittest tools.tests.test_host_stream_tls_provider_reference tools.tests.test_host_stream_tls_allocation -v
       - name: Build selected provider and execute all original ownership controls
         run: python3 tools/qualify_host_stream_tls_provider.py --output "$RUNNER_TEMP/host-tls-provider-reference" --source-commit "${{ github.sha }}"
       - name: Retain bounded source-bound provider evidence
@@ -136,5 +144,9 @@ jobs:
             ${{ runner.temp }}/host-tls-provider-reference/tests.stderr.log
             ${{ runner.temp }}/host-tls-provider-reference/list.stdout.log
             ${{ runner.temp }}/host-tls-provider-reference/ignored.stdout.log
+            ${{ runner.temp }}/host-tls-provider-reference/heap-*.zst
+            ${{ runner.temp }}/host-tls-provider-reference/heap-*.stderr.log
+            ${{ runner.temp }}/host-tls-provider-reference/heap-*.stdout.log
+            !${{ runner.temp }}/host-tls-provider-reference/heap-*-records.stdout.log
           if-no-files-found: warn
           retention-days: 7

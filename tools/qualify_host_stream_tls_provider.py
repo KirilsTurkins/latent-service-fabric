@@ -13,6 +13,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import host_stream_tls_provider as provider
+from tools.host_stream_tls_allocation import provider_allocations
 from tools import ci_rust_artifacts as artifacts
 from tools import ci_suite_discovery as discovery
 from tools import ci_suite_inventory as registry
@@ -89,7 +90,8 @@ def snapshot(root: Path) -> dict:
     selected = provider.verify(root)
     names = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", provider.RECORD,
              "crates/latent-streams/Cargo.toml", "tools/ci/suites.d/outbound-streams.json",
-             "tools/qualify_host_stream_tls_provider.py"}
+             "tools/qualify_host_stream_tls_provider.py", "tools/host_stream_tls_allocation.py",
+             "tools/artifact_identity_evidence/heaptrack.py"}
     names.update(path.relative_to(root).as_posix()
                  for path in (root / "crates/latent-streams/src").rglob("*.rs"))
     if not 10 <= len(names) <= 128:
@@ -167,6 +169,30 @@ def compiled_tls(root: Path, inventory: Path, target: Path) -> dict:
     return selected
 
 
+def physical_profiles(command, output: Path, executable: Path, buffer_case: str) -> dict:
+    profiles = {}
+    for label, case in (
+        ("maximum", buffer_case),
+        ("exchange", "tests::tls::direct_host_tls_validates_peer_transfers_and_retires_original_charges"),
+        ("denied", "tests::tls::wrong_tls_hostname_fails_closed_without_cleartext_fallback"),
+        ("abort", "tests::tls::abort::abort_both_wakes_tls_waiters_and_retains_held_write"),
+    ):
+        prefix = "heap-" + label
+        argv = [str(executable), "--exact", case, "--show-output", "--test-threads=1"]
+        log = command(["heaptrack", "--output", str(output / prefix), *argv], prefix, 120, 65536)
+        if (log.splitlines().count(f"test {case} ... ok".encode()) != 1
+                or log.count(b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured;") != 1):
+            raise ValueError("tls-profile-case-" + label)
+        if case == buffer_case:
+            established_socket_buffers(log)
+        trace = output / (prefix + ".zst")
+        trace_hash = digest_file(trace, 16 * 1024 * 1024)
+        command(["zstd", "--decompress", "--stdout", str(trace)], prefix + "-records", 60, 16 * 1024 * 1024)
+        data = provider_allocations(output / (prefix + "-records.stdout.log"), argv)
+        profiles[label] = {"case": case, "traceSha256": trace_hash, **data}
+    return profiles
+
+
 def qualify(root: Path, output: Path, revision: str) -> dict:
     target = root / "target"
     environment = {**os.environ, "CARGO_BUILD_JOBS": "2", "CARGO_INCREMENTAL": "0",
@@ -219,6 +245,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
     buffer_run = command([str(executable.executable), "--exact", buffer_case, "--show-output", "--test-threads=1"],
                          "established-socket-buffers", suite["timeoutSeconds"], 65536)
     established = established_socket_buffers(buffer_run)
+    profiles = physical_profiles(command, output, executable.executable, buffer_case)
     clean()
     after = snapshot(root)
     if before != after:
@@ -227,6 +254,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
                "compiler": compiler, "compiledTls": libraries, "sourceBefore": before,
                "sourceAfter": after, "testExecutableSha256": digest_file(executable.executable, 1024 * 1024 * 1024),
                "cases": cases, "ignored": [], "testExitCode": 0, "establishedSocketBuffers": established,
+               "allocationProfiles": profiles,
                "accountingQualified": False, "productionInstallation": False,
                "nativeStackQualified": False, "kernelAccountingQualified": False,
                "signedComponentQualified": False}

@@ -1,7 +1,9 @@
 """Native attribution cannot erase unowned allocations or invent retirement."""
+from pathlib import Path
+import tempfile
 import unittest
 
-from tools.host_stream_tls_allocation import TlsAllocationReplay
+from tools.host_stream_tls_allocation import TlsAllocationReplay, provider_allocations
 
 
 class NativeTlsAllocationReplay(unittest.TestCase):
@@ -39,3 +41,36 @@ class NativeTlsAllocationReplay(unittest.TestCase):
             self.replay([b"+ 0"], finish=False).observation()
         with self.assertRaisesRegex(ValueError, "unsupported-version"):
             TlsAllocationReplay().record(b"v 10500 3")
+
+
+class HostedProviderProfile(unittest.TestCase):
+    def profile(self, events, *, size=4096, case="transfer", version=0x10500):
+        names = [b"latent_streams::transport::Transport::try_read", b"latent_streams3tls9configure"]
+        rows = [f"v {version:x} 3".encode(), b"X provider --exact transfer", b"I 1000 2000"]
+        rows.extend(f"s {len(value):x} ".encode() + value for value in names)
+        rows += [b"i 1 0 1", b"i 2 0 2", b"t 1 0", b"t 2 0", f"a {size:x} 1".encode(), b"a 80 2",
+                 b"a 40 0", *events, b"c 1", b"# strings: 2", b"# ips: 2"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "trace"
+            path.write_bytes(b"\n".join(rows) + b"\n")
+            return provider_allocations(path, ["provider", "--exact", case])
+
+    def test_exact_case_preserves_process_allocations_outside_the_two_groups(self):
+        data = self.profile([b"+ 0", b"+ 1", b"+ 2", b"- 1", b"- 0"])
+        self.assertEqual(data["allAllocations"]["heaptrack_version"], "1.5.0")
+        self.assertEqual(data["allAllocations"]["remaining_live_bytes"], "64")
+        self.assertEqual(data["transport"]["peakBytes"], 4096)
+        self.assertEqual(data["trustConfiguration"]["peakBytes"], 128)
+        self.assertFalse(data["fullAccountingQualified"])
+
+    def test_wrong_version_command_missing_unretired_or_oversize_group_fails(self):
+        valid = [b"+ 0", b"+ 1", b"- 1", b"- 0"]
+        for events, options, reason in (
+            (valid, {"version": 0x10400}, "unsupported-version"),
+            (valid, {"case": "different"}, "command"),
+            ([b"+ 0", b"- 0"], {}, "trustConfiguration"),
+            (valid[:-1], {}, "transport"),
+            (valid, {"size": 256 * 1024 + 1}, "transport"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.profile(events, **options)
