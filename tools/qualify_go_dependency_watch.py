@@ -393,6 +393,8 @@ def main() -> int:
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
+        if tested.get('passed') is not True:
+            report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
         require(tested['passed'] is True and stage_tests_passed(
                     tested['report'], fixture.SCENARIO_IDS, fixture.RUNTIME_GRANTS),
                 label + '-actual-node-test-failed')
@@ -575,6 +577,8 @@ def main() -> int:
                      'freshActivations': len(row['tests']['results'])} for row in report['stages']])
         if 'failure' in report:
             public['failure'] = report['failure']
+        if 'testFailure' in report:
+            public['testFailure'] = report['testFailure']
         add_public_diagnostics(public, observed, node_root,
             lambda: project.load(application)[0]['build']['outputRoot'])
         write(root / 'public-qualification.json', public)

@@ -66,8 +66,8 @@ and repeated signed greeting through the invocation client. Each call
 includes client start, RPC and reap. The repeat uses a new activation on
 the same revision with identical input and output. For projects with
 multiple checks the first memory sample follows the whole initial suite.
-The signed test report also records `invocationConsumption` for reaped
-calls. The dependency collector retains the first and warm calls' CPU fuel,
+The signed test report also records `consumption` on each scenario result
+when the node supplies it. The dependency collector retains the first and warm calls' CPU fuel,
 peak charged memory and execution time in microseconds. Both greetings must
 complete without a child call or outbound request. These are activation
 ledger values. Compare them separately from the whole process measurements.

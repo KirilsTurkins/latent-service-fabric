@@ -117,16 +117,21 @@ def observe_reuse(report, label, receipt):
 
 
 def failed_invocation(report):
-    """Keep only closed failure codes and numeric counters from the first test."""
-    from tools.dev_workflow.node_diagnostics import TRAP_CODES, U64_FIELDS, U32_FIELDS
+    """Keep only closed failure codes and numeric counters from the first failed test."""
+    from tools.dev_workflow.node_diagnostics import TRAP_CODES, U64_FIELDS, U32_FIELDS, valid_trap_kind
     results = report.get('results') if isinstance(report, dict) else None
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
         return {}
-    first = results[0]
+    first = next((row for row in results[:128] if isinstance(row, dict) and row.get('status') == 'failed'), {})
     code = first.get('platformCode')
     allowed = TRAP_CODES | {'resource-exhausted', 'permission-denied', 'deadline-exceeded',
                             'unsupported', 'cancelled', 'unavailable', 'invalid-argument'}
     record = {'code': code if isinstance(code, str) and code in allowed else 'unclassified'}
+    trap, kind, phase = (first.get(field) for field in ('guestTrapCode', 'guestTrapKind', 'guestRuntimePhase'))
+    if code == 'guest-trap' and valid_trap_kind(kind, trap, phase):
+        record.update(guestTrapKind=kind, guestTrapCode=trap)
+        if phase is not None:
+            record['guestRuntimePhase'] = phase
     usage = first.get('consumption')
     if isinstance(usage, dict):
         record['consumption'] = {key: usage[key] for key in (*U64_FIELDS, *U32_FIELDS)
@@ -175,7 +180,7 @@ def runtime_costs(build, deployed, initial, repeated, before, after):
         values[name + 'Threads'] = usage['threads']
     require(all(type(value) is int and value > 0 for value in values.values()), 'node-usage-unavailable')
     for name, run in (('first', initial), ('warm', repeated)):
-        sample = run.get('invocationConsumption', {}).get(case, {})
+        sample = run['results'][0].get('consumption', {})
         measured = {}
         for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests'):
             value = sample.get(field)

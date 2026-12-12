@@ -291,6 +291,8 @@ def main() -> int:
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
+        if tested.get('passed') is not True:
+            report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
         check_post_deploy_test(tested, report, label)
         source_probe.observe_reuse(report, label, deployed['build'])
         source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
@@ -470,6 +472,8 @@ def main() -> int:
             public['failure'] = report['failure']
         if 'postDeployTestFailure' in report:
             public['postDeployTestFailure'] = report['postDeployTestFailure']
+        if 'testFailure' in report:
+            public['testFailure'] = report['testFailure']
         write(root / 'public-qualification.json', public)
 
 

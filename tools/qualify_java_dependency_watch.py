@@ -140,6 +140,8 @@ def public_projection(report, *, qualifier, helper, source_probe):
         watchEvents=public_watch_events(report.get('watchEvents', [])))
     if 'failure' in report:
         public['failure'] = report['failure']
+    if 'testFailure' in report:
+        public['testFailure'] = report['testFailure']
     return public
 
 
@@ -270,6 +272,8 @@ def main() -> int:
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
+        if tested.get('passed') is not True:
+            report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
         source_probe.observe_reuse(report, label, deployed['build'])
