@@ -20,6 +20,7 @@ pub mod nonblocking;
 pub const STREAM_CAPABILITY: &str = "latent:network/streams@0.1.0";
 pub const STREAM_PROFILE: &str = "lsf-outbound-streams-v1";
 pub const MAXIMUM_CHUNK_BYTES: usize = 16 * 1024;
+pub const MAXIMUM_STREAMS_PER_ACTIVATION: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamErrorCode {
@@ -370,7 +371,14 @@ impl CapabilitySession {
             .map_err(|error| error.to_platform_error())
     }
     pub fn reserve_stream(&self) -> Result<StreamScope, PlatformError> {
+        self.reserve_stream_with_limit(MAXIMUM_STREAMS_PER_ACTIVATION)
+    }
+
+    pub fn reserve_stream_with_limit(&self, maximum: usize) -> Result<StreamScope, PlatformError> {
         self.check_liveness()?;
+        if !(1..=MAXIMUM_STREAMS_PER_ACTIVATION).contains(&maximum) {
+            return Err(super::capacity());
+        }
         let mut table = self.reserve_resource_table(17 * 1024)?;
         // Never recycle an identity within the same SessionCore. Exhaustion
         // fails closed rather than making a stale scope equal a later scope.
@@ -387,7 +395,7 @@ impl CapabilitySession {
             .network
             .connections
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
-                value.checked_add(1).filter(|next| *next <= 2)
+                value.checked_add(1).filter(|next| *next <= maximum)
             })
             .map_err(|_| super::capacity())?;
         Ok(StreamScope { table })

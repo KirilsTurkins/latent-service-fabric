@@ -1394,6 +1394,19 @@ class StreamConfiguration(unittest.TestCase):
         self.assertEqual(value["audit"], before["audit"])
         self.assertEqual(value["providers"]["outboundStreams"], self.installation)
 
+    def test_provider_and_activation_connection_caps_are_independent(self):
+        limits = self.installation["configuration"]["limits"]
+        limits.update(maximumConnectionsPerActivation=1, maximumConnections=4)
+        configured = self.configure(development_profile=True)
+        self.assertEqual(configured["providers"]["outboundStreams"]["configuration"]["limits"], limits)
+        for name, value in (("maximumConnections", 0), ("maximumConnections", 33),
+                            ("maximumConnectionsPerActivation", 3), ("maximumConnectionsPerActivation", True)):
+            before = limits[name]
+            limits[name] = value
+            with self.subTest(name=name, value=value), self.assertRaises(DevError):
+                self.configure(development_profile=True)
+            limits[name] = before
+
     def test_cross_scope_and_http_bindings_are_rejected_without_mutating_node(self):
         original = copy.deepcopy(self.settings)
         for field, replacement in (("tenant", "foreign"), ("providerService", "other"),

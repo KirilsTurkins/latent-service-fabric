@@ -87,13 +87,42 @@ pub struct StreamLimits {
     pub maximum_transfer_bytes: u64,
     pub idle_timeout_millis: u32,
     pub absolute_timeout_millis: u32,
+    #[serde(
+        default = "provider_capacity",
+        skip_serializing_if = "default_provider_capacity"
+    )]
+    pub maximum_connections: usize,
+    #[serde(
+        default = "activation_capacity",
+        skip_serializing_if = "default_activation_capacity"
+    )]
+    pub maximum_connections_per_activation: usize,
 }
+
+const fn provider_capacity() -> usize {
+    crate::connection_registry::CAPACITY
+}
+
+const fn activation_capacity() -> usize {
+    latent_capabilities::broker::network::MAXIMUM_STREAMS_PER_ACTIVATION
+}
+
+fn default_provider_capacity(value: &usize) -> bool {
+    *value == provider_capacity()
+}
+
+fn default_activation_capacity(value: &usize) -> bool {
+    *value == activation_capacity()
+}
+
 impl Default for StreamLimits {
     fn default() -> Self {
         Self {
             maximum_transfer_bytes: 1024 * 1024,
             idle_timeout_millis: 2000,
             absolute_timeout_millis: 10_000,
+            maximum_connections: provider_capacity(),
+            maximum_connections_per_activation: activation_capacity(),
         }
     }
 }
@@ -118,6 +147,9 @@ impl StreamProviderConfig {
             || self.destinations.capacity() > 8
             || self.limits.maximum_transfer_bytes == 0
             || self.limits.maximum_transfer_bytes > 1024 * 1024
+            || !(1..=provider_capacity()).contains(&self.limits.maximum_connections)
+            || !(1..=activation_capacity())
+                .contains(&self.limits.maximum_connections_per_activation)
             || self.limits.idle_timeout_millis == 0
             || self.limits.idle_timeout_millis > 2000
             || self.limits.absolute_timeout_millis == 0

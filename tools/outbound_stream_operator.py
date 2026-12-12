@@ -188,6 +188,10 @@ def rotate_configuration(settings, rotation, *, development_profile=False):
     selected = result["providers"]["outboundStreams"]
     selected["identity"]["epoch"] = rotation["newEpoch"]
     selected["configuration"]["limits"] = copy.deepcopy(rotation["limits"])
+    previous_limits = installed["configuration"]["limits"]
+    for key in ("maximumConnections", "maximumConnectionsPerActivation"):
+        if key in previous_limits:
+            selected["configuration"]["limits"].setdefault(key, previous_limits[key])
     if "trustUpdates" in rotation:
         _rotate_trust_pins(selected["configuration"]["destinations"], rotation["trustUpdates"])
     require(len(encode(result)) <= 65536, "stream-operator-node-configuration-byte-bound")

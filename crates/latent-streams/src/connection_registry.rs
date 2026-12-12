@@ -267,6 +267,7 @@ impl Slot {
 
 pub(crate) struct Registry {
     state: Mutex<RegistryState>,
+    maximum_connections: usize,
     #[cfg(all(test, unix))]
     registration_pause: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     #[cfg(all(test, unix))]
@@ -421,7 +422,13 @@ pub(crate) struct RegistryWeak {
     _billing: Arc<ProviderMetadata>,
 }
 impl Registry {
-    pub fn new(pools: &ProviderPools) -> Result<Arc<Self>, StreamError> {
+    pub fn new(
+        pools: &ProviderPools,
+        maximum_connections: usize,
+    ) -> Result<Arc<Self>, StreamError> {
+        if !(1..=CAPACITY).contains(&maximum_connections) {
+            return Err(error(StreamErrorCode::InvalidInput));
+        }
         // Actual larger enum table + both Arc allocations are charged BEFORE
         // allocation. No arbitrary caller token or assumed Weak-sized layout.
         let bytes = arc_bytes::<Self>()
@@ -429,6 +436,7 @@ impl Registry {
             + CAPACITY * arc_bytes::<OpeningMarker>();
         let billing = Arc::new(pools.reserve_protocol_metadata(bytes)?);
         Ok(Arc::new_cyclic(|registry| Self {
+            maximum_connections,
             state: Mutex::new(RegistryState {
                 closed: false,
                 next_opening: 0,
@@ -475,6 +483,7 @@ impl Registry {
             let index = state
                 .slots
                 .iter()
+                .take(self.maximum_connections)
                 .position(Slot::reusable)
                 .ok_or_else(|| error(StreamErrorCode::Exhausted))?;
             let sequence = state

@@ -70,7 +70,11 @@ NODE_CASES = frozenset('kernel::native::node_bootstrap::controls::' + name for n
     'node_epoch_retired_during_prepare_refuses_prefix_and_keeps_original_escrow',
     'node_uncertain_attach_after_retirement_keeps_original_error_and_escrow',
 ))
-REQUIRED_CASES = (TLS_CASES | ACCOUNTING_CASES | ABORT_CASES | KERNEL_RETIREMENT_CASES | NATIVE_CLOSE_CASES |
+CONNECTION_LIMIT_CASES = frozenset((
+    "tests::connection_limits_preserve_default_encoding_and_refuse_invalid_counts",
+    "tests::sockets::configured_connection_caps_cover_unpolled_and_connected_owners",
+))
+REQUIRED_CASES = (CONNECTION_LIMIT_CASES | TLS_CASES | ACCOUNTING_CASES | ABORT_CASES | KERNEL_RETIREMENT_CASES | NATIVE_CLOSE_CASES |
                   NODE_CASES | {DENIAL, KERNEL_CASE,
                   'tests::tls::protected_root_replacement_digest_and_link_denials_precede_contact',
                   'tests::unimplemented_host_tls_is_never_silently_replaced_with_tcp',

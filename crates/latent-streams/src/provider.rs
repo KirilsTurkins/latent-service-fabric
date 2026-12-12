@@ -682,7 +682,8 @@ impl StreamProvider {
         }
         // Finish fallible local admission before publishing a replacement epoch.
         // A registry refusal must leave the original installed provider live.
-        let connections = crate::connection_registry::Registry::new(&pools)?;
+        let connections =
+            crate::connection_registry::Registry::new(&pools, config.limits.maximum_connections)?;
         let setup = ProviderSetup {
             logical_id,
             credentials: &[],
@@ -990,7 +991,9 @@ impl StreamProvider {
                 )
             },
         )?;
-        let scope = session.reserve_stream()?;
+        let scope = session.reserve_stream_with_limit(
+            self.inner.config.limits.maximum_connections_per_activation,
+        )?;
         let client: Arc<ProviderClient<Socket>> = self.inner.pools.client(
             &self.inner.installed,
             u16::try_from(index).map_err(|_| error(StreamErrorCode::InvalidInput))?,

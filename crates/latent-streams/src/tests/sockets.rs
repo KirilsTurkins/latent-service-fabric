@@ -28,6 +28,95 @@ fn request(fixture: &Fixture) -> StreamConnectRequest {
     }
 }
 
+#[tokio::test]
+async fn configured_connection_caps_cover_unpolled_and_connected_owners() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut configuration = config();
+    configuration.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    configuration.limits.maximum_connections = 2;
+    configuration.limits.maximum_connections_per_activation = 1;
+    let fixture = Fixture::new(configuration);
+    let (first, original) = fixture.session(5000);
+    let (second_request, independent) = fixture.request("second", 5000);
+    let second = fixture
+        .broker
+        .open_session(
+            fixture.plan.clone(),
+            &second_request,
+            &independent,
+            &fixture.publication,
+        )
+        .unwrap();
+    let start = |session| fixture.provider.start(session, request(&fixture));
+    let baseline = original.native_session_bytes();
+    let pending = start(&first).unwrap();
+    let held = original.budget.host_memory_bytes();
+    assert!(held > baseline);
+    assert_eq!(
+        start(&first).err().unwrap().code,
+        StreamErrorCode::Exhausted
+    );
+    assert_eq!(original.budget.host_memory_bytes(), held);
+    let other = start(&second).unwrap();
+    assert_eq!(fixture.pools.snapshot().unwrap().connections, 0);
+    drop(pending);
+    assert_eq!(original.budget.host_memory_bytes(), baseline);
+    let stream = start(&first).unwrap().await.unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    assert_eq!(
+        start(&first).err().unwrap().code,
+        StreamErrorCode::Exhausted
+    );
+    let other = other.await.unwrap();
+    let (mut other_peer, _) = listener.accept().await.unwrap();
+    assert_eq!(fixture.pools.snapshot().unwrap().connections, 2);
+    let (third_request, fresh) = fixture.request("third", 5000);
+    let third = fixture
+        .broker
+        .open_session(
+            fixture.plan.clone(),
+            &third_request,
+            &fresh,
+            &fixture.publication,
+        )
+        .unwrap();
+    let before = fresh.native_session_bytes();
+    assert_eq!(
+        start(&third).err().unwrap().code,
+        StreamErrorCode::Exhausted
+    );
+    assert_eq!(fresh.budget.host_memory_bytes(), before);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), listener.accept())
+            .await
+            .is_err()
+    );
+    peer.write_all(b"A").await.unwrap();
+    let chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+    assert_eq!(chunk.bytes(), b"A");
+    drop(chunk);
+    stream.close().await.unwrap();
+    assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+    let next = start(&third).unwrap().await.unwrap();
+    let (mut next_peer, _) = listener.accept().await.unwrap();
+    for (connection, socket, value) in
+        [(other, &mut other_peer, b'B'), (next, &mut next_peer, b'C')]
+    {
+        socket.write_all(&[value]).await.unwrap();
+        let chunk = connection.read(1, None).unwrap().await.unwrap().unwrap();
+        assert_eq!(chunk.bytes(), &[value]);
+        drop(chunk);
+        connection.close().await.unwrap();
+        assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
+    }
+    drop((first, second, third, second_request, third_request));
+    fixture.clean().await;
+    drop(fixture);
+    original.assert_native_settled();
+    independent.assert_native_settled();
+    fresh.assert_native_settled();
+}
+
 struct ConnectBusyFence {
     busy: std::sync::atomic::AtomicBool,
     observations: std::sync::atomic::AtomicUsize,
