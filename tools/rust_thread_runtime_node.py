@@ -120,6 +120,7 @@ def idle(client, target):
     require(value['nextPageToken'] is None and type(usage) is dict and usage['scope'] == 'node'
             and usage['unavailable'] == [] and type(usage['counters']) is dict
             and set(ACTIVE_COUNTERS) <= usage['counters'].keys()
+            and all(integer(count) == 0 for key, count in usage['counters'].items() if key.startswith('runtime_'))
             and all(integer(usage['counters'][name]) == 0 for name in ACTIVE_COUNTERS),
             'rust-thread-all-eighteen-original-provider-owners-retired')
     return usage

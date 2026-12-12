@@ -59,6 +59,21 @@ impl Drop for PendingSlot<'_> {
 }
 
 impl ActivationBudget {
+    /// Sample live reservations across a root and its descendants. A delegated
+    /// budget shares this tree and must not contribute a second sample.
+    /// The order is tasks, executors, queued work, waits, timers, results and
+    /// native owners. Each count is atomic, the group is not a transaction.
+    #[must_use]
+    pub fn root_runtime_reservations(&self) -> Option<[u32; 7]> {
+        let lineage = self.inner.lineage.get()?;
+        if lineage.parent.is_some() {
+            return None;
+        }
+        let capacity = &lineage.tree.runtime;
+        capacity.limits.get()?;
+        Some(std::array::from_fn(|i| capacity.slots[i].sample().0))
+    }
+
     fn runtime_capacity(&self) -> &Capacity {
         &self
             .inner

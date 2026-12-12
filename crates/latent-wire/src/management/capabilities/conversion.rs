@@ -135,6 +135,23 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
             .counters
             .insert("broker_tenant_session_refusals".into(), refusals);
     }
+    if let Some((roots, slots)) = value.runtime_roots {
+        result.counters.insert("runtime_roots".into(), roots as u64);
+        for (name, count) in [
+            "runtime_tasks",
+            "runtime_executors",
+            "runtime_queued_work",
+            "runtime_waits",
+            "runtime_timers",
+            "runtime_results",
+            "runtime_native_owners",
+        ]
+        .into_iter()
+        .zip(slots)
+        {
+            result.counters.insert(name.into(), count);
+        }
+    }
     if let Some(pools) = value.pools {
         result
             .counters
@@ -289,6 +306,7 @@ mod tests {
         let mut usage = domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: None,
+            runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),
             pools: None,
             io: None,
             streams_configured: false,
@@ -311,6 +329,9 @@ mod tests {
             }),
         };
         let encoded = node_usage(&usage);
+        assert_eq!(encoded.counters["runtime_roots"], 1);
+        assert_eq!(encoded.counters["runtime_timers"], 5);
+        assert_eq!(encoded.counters["runtime_native_owners"], 7);
         assert!(!encoded
             .unavailable
             .contains(&"outbound-streams-no-retained-observation".into()));

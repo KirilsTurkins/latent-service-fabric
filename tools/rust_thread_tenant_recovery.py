@@ -132,7 +132,14 @@ def while_parked(client, target, probe, argument, secondary, revision):
         process = start_call(client, target, 'greeting', 'greet', [argument], argument)
         stack.callback(process.close)
         active = _occupied(client, process, probe, argument)
-        measurement = {'active': active}
+        usage = client.call('capability', 'list', '--deployment', target['name'], '--include-node-usage')['data']
+        counters = usage['nodeUsage']['counters']
+        runtime = {name: int(count) for name, count in counters.items() if name.startswith('runtime_')}
+        require(not process.owner.exited() and runtime['runtime_roots'] == 1
+                and runtime['runtime_native_owners'] > 0
+                and usage['tenantUsage']['counters']['occupied_session_slots'] == '1',
+                'rust-worker-occupied-runtime')
+        measurement = {'active': active, 'runtime': runtime}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
         return finish_call(client, process), measurement

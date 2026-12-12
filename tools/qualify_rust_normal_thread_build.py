@@ -146,6 +146,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             if scoped:
                 record['parkedWorkers'] = {
                     name: {'nodeRssBytes': value['active']['os']['metrics']['rssBytes'],
+                           'runtime': value['runtime'],
                            'guestPeakBytes': next(item['peakMemoryBytes'] for item in node['programme']
                                                   if item['argument'] == name)}
                     for name, value in node['parkedWorkers'].items()}

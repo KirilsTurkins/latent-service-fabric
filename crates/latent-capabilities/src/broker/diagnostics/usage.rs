@@ -25,6 +25,8 @@ pub struct TenantUsage {
 pub struct NodeUsage {
     pub broker: crate::broker::CapabilityBrokerSnapshot,
     pub tenant_session_refusals: Option<u64>,
+    /// Live, profiled session roots and their seven tree-wide owner counts.
+    pub runtime_roots: Option<(usize, [u64; 7])>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
     pub io: Option<crate::broker::io::IoSnapshot>,
     /// Installation is distinct from retaining a live physical observer. An
@@ -82,6 +84,12 @@ impl ActivationCapabilityBroker {
     }
     /// Expose only to a trusted node operator; shared owners span tenants.
     pub fn inspect_node_usage(&self) -> Result<NodeUsage, PlatformError> {
+        let runtime_roots = self
+            .inner
+            .limits
+            .maximum_sessions_per_tenant
+            .map(|_| self.inspect_runtime_roots())
+            .transpose()?;
         let owner = self
             .inner
             .pool_diagnostics
@@ -98,6 +106,7 @@ impl ActivationCapabilityBroker {
             .map_or(Ok(None), |owner| owner.inspect_node_usage())?;
         Ok(NodeUsage {
             broker: self.snapshot(),
+            runtime_roots,
             tenant_session_refusals: self
                 .inner
                 .limits
@@ -118,5 +127,30 @@ impl ActivationCapabilityBroker {
                 .as_ref()
                 .map(|audit| audit.handle.snapshot()),
         })
+    }
+
+    fn inspect_runtime_roots(&self) -> Result<(usize, [u64; 7]), PlatformError> {
+        // Release the registry lock before upgrading any weak reference. A
+        // final temporary reference can be the one that retires the session.
+        let _metadata = self.inner.counters.acquire(
+            Kind::Metadata,
+            self.inner.limits.maximum_sessions
+                * std::mem::size_of::<crate::broker::session::RegistryEntry>(),
+        )?;
+        let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
+        let mut roots = 0;
+        let mut totals = [0; 7];
+        for entry in entries {
+            let Some(core) = entry.core.upgrade() else {
+                continue;
+            };
+            if let Some(owners) = core.budget.root_runtime_reservations() {
+                roots += 1;
+                for (total, count) in totals.iter_mut().zip(owners) {
+                    *total += u64::from(count);
+                }
+            }
+        }
+        Ok((roots, totals))
     }
 }

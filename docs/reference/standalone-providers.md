@@ -126,6 +126,14 @@ retired sessions with outstanding resources. An authorized operator using
 cumulative number of refusals at this limit across the node. It resets when
 the broker restarts. It excludes stream connection limits and cell exhaustion.
 
+The same operator view shows `runtime_roots` for live root sessions with a
+runtime profile. `runtime_tasks`, `runtime_executors`, `runtime_queued_work`,
+`runtime_waits`, `runtime_timers`, `runtime_results` and `runtime_native_owners`
+count reservations across those roots and their descendants. A child shares
+its root's counters and contributes no second sample. Each count can change
+independently. Use the broker, stream and cell observations to check physical
+retirement after a root session disappears. These node totals span tenants.
+
 Closing a session with outstanding handles, calls, results, waiters or
 buffers keeps its slot occupied until those resources retire. The broker's
 `available_session_slots` reports the smaller of the remaining tenant

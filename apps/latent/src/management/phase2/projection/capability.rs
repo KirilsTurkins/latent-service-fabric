@@ -262,6 +262,19 @@ fn usage_key(scope: &str, key: &str) -> bool {
                 | "ledgers_without_delegation"
         );
     }
+    if let Some(suffix) = key.strip_prefix("runtime_") {
+        return matches!(
+            suffix,
+            "roots"
+                | "tasks"
+                | "executors"
+                | "queued_work"
+                | "waits"
+                | "timers"
+                | "results"
+                | "native_owners"
+        );
+    }
     if let Some(suffix) = key.strip_prefix("broker_") {
         return matches!(
             suffix,
