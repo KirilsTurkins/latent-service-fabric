@@ -69,6 +69,115 @@ fn bounded_binding_projection_reserves_no_call_and_rejects_before_copying() {
 }
 
 #[test]
+fn registry_contention_yields_only_for_an_already_quiescent_store() {
+    use latent_executor::ExecutionCleanup;
+
+    let f = Fixture::new(CapabilityBrokerLimits::default());
+    let (request, control) = f.request("retire-contention");
+    let session = f.session(&request, &control);
+    let observer = session.observer();
+    let original = Err(denied());
+    let retire = || observer.after_store_dropped_async(original.clone(), &control);
+    let registry = f.broker.inner.sessions.lock().unwrap();
+    assert!(matches!(
+        ready(retire()).cleanup,
+        ExecutionCleanup::Quarantine { .. }
+    ));
+    drop(session);
+    let mut bounded = std::pin::pin!(retire());
+    for _ in 0..8 {
+        pending(bounded.as_mut());
+    }
+    let expired = ready(bounded.as_mut());
+    assert!(matches!(
+        expired.cleanup,
+        ExecutionCleanup::Quarantine { .. }
+    ));
+    assert_eq!(expired.outcome, original);
+    let mut transient = std::pin::pin!(retire());
+    pending(transient.as_mut());
+    drop(registry);
+    let report = ready(transient.as_mut());
+    assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
+    assert_eq!(report.outcome, original);
+}
+
+#[test]
+fn cancelled_store_does_not_wait_on_a_contended_registry() {
+    let f = Fixture::new(CapabilityBrokerLimits::default());
+    let (request, control) = f.request("retire-cancel");
+    let session = f.session(&request, &control);
+    let observer = session.observer();
+    drop(session);
+    let _registry = f.broker.inner.sessions.lock().unwrap();
+    let mut retirement =
+        std::pin::pin!(observer.after_store_dropped_async(Err(denied()), &control));
+    pending(retirement.as_mut());
+    control.probe.0.store(true, Ordering::Release);
+    assert!(matches!(
+        ready(retirement.as_mut()).cleanup,
+        latent_executor::ExecutionCleanup::Quarantine { .. }
+    ));
+}
+
+#[test]
+fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
+    let f = Fixture::new(CapabilityBrokerLimits {
+        maximum_sessions: 2,
+        maximum_sessions_per_tenant: Some(1),
+        ..Default::default()
+    });
+    let tenant = TenantId("a".into());
+    let peer = TenantId("b".into());
+    let (request, control) = f.request("retained-first");
+    let (second, other) = f.request("retained-second");
+    let open = || {
+        f.broker
+            .open_session(f.plan.clone(), &second, &other, &f.publication)
+    };
+    let check = || {
+        assert_eq!(f.broker.available_session_slots(&tenant).unwrap(), 0);
+        assert_eq!(f.broker.available_session_slots(&peer).unwrap(), 1);
+        let before = f.broker.snapshot();
+        assert_eq!(
+            open().err().unwrap().code,
+            PlatformErrorCode::ResourceExhausted
+        );
+        assert_eq!(f.broker.snapshot().sessions, before.sessions);
+    };
+    let session = f.session(&request, &control);
+    check();
+    let observer = session.observer();
+    let handle = session.bind(CAP, "read", resource()).unwrap();
+    let work = session
+        .dispatch(handle, "read", resource(), b"input", output(), |call| call)
+        .unwrap();
+    let result = work.complete(b"retained").unwrap();
+    drop(session);
+    assert!(!observer.is_quiescent());
+    check();
+    drop(result);
+    assert!(observer.is_quiescent());
+    assert_eq!(f.broker.available_session_slots(&tenant).unwrap(), 1);
+    drop(open().unwrap());
+    f.broker.retire();
+    assert_eq!(f.broker.available_session_slots(&peer).unwrap(), 0);
+}
+
+#[test]
+fn tenant_limits_cannot_expand_node_capacity() {
+    for limit in [0, 3] {
+        assert!(CapabilityBrokerLimits {
+            maximum_sessions: 2,
+            maximum_sessions_per_tenant: Some(limit),
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
+    }
+}
+
+#[test]
 fn scoped_usage_tracks_cancelled_calls_and_retained_output_until_actual_drop() {
     let f = Fixture::new(CapabilityBrokerLimits::default());
     let tenant = TenantId("a".into());

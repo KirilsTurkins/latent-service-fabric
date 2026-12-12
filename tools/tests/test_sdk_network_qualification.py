@@ -246,6 +246,50 @@ class NetworkQualificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'build duration'):
                 cases.build_costs(65536, seconds)
 
+    def test_packaged_operator_matches_the_provider_and_original_signed_calls(self):
+        source = 'b' * 40
+        sha = 'sha256:' + 'd' * 64
+        points = [{'node': 'original', 'availableConnectionSlots': n} for n in (1, 1, 0, 1)]
+        refusals = [{'activation': activation, 'reachable': False, 'peerContacts': 0, 'availableConnectionSlots': 0,
+                     'consumption': {'cpuFuel': '10', 'outboundRequests': '0'}} for activation in ('second', 'third')]
+        drain = {'maximumConnections': 1, 'peakOccupiedConnectionSlots': 1, 'connectionCapacityRefusals': 2,
+                 'outcome': 'retirement-unconfirmed', 'availableConnectionSlots': 0, 'occupiedConnectionSlots': 0,
+                 'retiredConnectionSlots': 0, 'quarantinedConnections': 0}
+        capacity = {'operatorCommands': ['prepare', 'grant', 'inspect', 'revoke'], 'maximumConnections': 1,
+                    'afterRecovery': dict(points[-1]), 'executionCells': 2, 'heldActivation': 'first',
+                    'freshActivation': 'fourth', 'freshPeerContacts': 1, 'refusals': refusals, 'drain': drain}
+        capacity['rounds'] = []
+        for refusal, activation in zip(refusals, ('earlier', 'first')):
+            refusal['heldActivation'] = activation
+            capacity['rounds'].append({'held': {'activation': activation, 'reachable': True, 'peerContacts': 1},
+                                       'parked': dict(points[2]), 'retired': dict(points[3])})
+        signed = {'operatorCommands': ['prepare', 'grant', 'inspect', 'adopt-client', 'inspect', 'revoke'],
+                  'packagedOperator': {'source': source, 'target': 'linux-x86_64', 'fileCount': 154,
+                                       'build': sha, 'executable': sha}, 'providerCapacity': capacity,
+                  'resourceMeasurements': {'checkpoints': points, 'parkedInvocation': capacity['rounds'][-1]['held']}}
+        tenant = dict(refusals[0], availableConnectionSlots=1)
+        registry = dict(drain, maximumConnections=2, maximumConnectionsPerTenant=1, tenantConnectionRefusals=1,
+                        connectionCapacityRefusals=0)
+        signed['drain'] = {'tenantRefusal': tenant, 'held': {'activation': 'first'},
+                           'control': {'control': {'stream': registry}}}
+        recovery = cases.operator_recovery(signed, source)['operatorRecovery']
+        self.assertEqual(recovery['refusals'], 2)
+        self.assertEqual(recovery['tenantRefusals'], 1)
+        self.assertEqual(recovery['slotsAvailableAtTenantLimit'], 1)
+        with self.assertRaisesRegex(ValueError, 'checkout'):
+            cases.operator_recovery(signed, 'c' * 40)
+        for row, key, wrong in ((refusals[0], 'peerContacts', 1), (drain, 'connectionCapacityRefusals', 1),
+                                (refusals[1], 'heldActivation', 'earlier'),
+                                (capacity['rounds'][0]['retired'], 'availableConnectionSlots', 0),
+                                (registry, 'tenantConnectionRefusals', 0), (registry, 'connectionCapacityRefusals', 1),
+                                (tenant, 'availableConnectionSlots', 0), (tenant, 'activation', 'first'),
+                                (capacity, 'freshActivation', 'first'), (capacity['afterRecovery'], 'node', 'other')):
+            with self.subTest(key=key):
+                original, row[key] = row[key], wrong
+                with self.assertRaises(ValueError):
+                    cases.operator_recovery(signed, source)
+                row[key] = original
+
     def test_package_identity_and_original_peer_observations_are_required(self):
         component = 'sha256:' + '1' * 64
         result = {'status': 'passed', 'sourcePackage': 'is-port-reachable@4.0.0', 'componentDigest': component,

@@ -105,6 +105,7 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
     companion = (paths.read(source, descriptor["artifacts"]["transactionBinding"], transaction_binding.MAX_BINDING)
                  if phase4 else None)
     deployment_recoveries = []
+    invocation_micros = {}
     node_selectors = []
     def controls(case):
         execution = case["execution"]
@@ -156,6 +157,7 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
                 cancellation = node_cancellation.Cancellation(root, cli, activation, deadline)
             # The input file is a review copy. The private stdin is the same
             # opaque payload whose digest was recorded in the original intent.
+            began = time.monotonic_ns()
             result = cli.call("invoke", "--service", case["service"], "--contract", case["contract"],
                 "--function", case["function"], "--input", "-", "--media-type", case["mediaType"], "--activation-id", activation,
                 "--budget-json", budget_json, "--budget-profile", budget_profile,
@@ -164,6 +166,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
             # Client.call returns only after its owned process is positively
             # reaped. The observer receives no environment or raw process logs.
             original_client_reaped = True
+            if signing is not None:
+                invocation_micros[case["id"]] = (time.monotonic_ns() - began) // 1000
             return result
         result = node_invocation.execute(cli, journal,
             {"case": case["id"], "inputSha256": digest(raw), "budgetSha256": budget_digest,
@@ -255,6 +259,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
     report["pendingOperation"] = {key: pending[key] for key in ("id", "kind", "requestDigest")} if pending else None
     if deployment_recoveries:
         report["deploymentRecoveries"] = deployment_recoveries
+    if invocation_micros:
+        report["invocationClientMicros"] = invocation_micros
     report["identity"]["deployment"] = deployed
     report["identity"]["expectedRevision"] = revision
     state.atomic(root, "test-report.json", report)

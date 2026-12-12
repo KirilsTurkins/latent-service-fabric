@@ -682,8 +682,11 @@ impl StreamProvider {
         }
         // Finish fallible local admission before publishing a replacement epoch.
         // A registry refusal must leave the original installed provider live.
-        let connections =
-            crate::connection_registry::Registry::new(&pools, config.limits.maximum_connections)?;
+        let connections = crate::connection_registry::Registry::new(
+            &pools,
+            config.limits.maximum_connections,
+            config.limits.maximum_connections_per_tenant,
+        )?;
         let setup = ProviderSetup {
             logical_id,
             credentials: &[],
@@ -965,7 +968,10 @@ impl StreamProvider {
         }
         // Claim the existing fixed registry row before creating any admission,
         // future or physical owner. Retirement closes this same gate.
-        let opening = self.inner.connections.reserve_opening()?;
+        let opening = self
+            .inner
+            .connections
+            .reserve_for_tenant(session.stream_tenant_key())?;
         let custody = opening.try_clone_custody()?;
         let outer_custody = opening.try_clone_custody()?.into_stream_guard();
         let inner = Arc::clone(&self.inner);

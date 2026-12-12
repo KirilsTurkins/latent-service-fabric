@@ -149,7 +149,7 @@ class Compiler:
             self.tools = staged
             self.recipe = isolated_workspace / "compiler-recipe"
             self.recipe.mkdir()
-            for name in ("node_path.mjs", "url_builtin.mjs", "node_url.mjs", "node_querystring.mjs", "url_codec.mjs",
+            for name in ("node_immediate.mjs", "node_timer_promises.mjs", "node_timers.mjs", "node_path.mjs", "url_builtin.mjs", "node_url.mjs", "node_querystring.mjs", "url_codec.mjs",
                          "url_punycode.mjs", "node_fs.mjs", "node-inspect-3.3.6.mjs", "node_zlib.mjs", "pako-3.0.3.mjs", "node_crypto.mjs", "crypto_builtin.mjs", "crypto-sources.json",
                          "stream_builtin.mjs", "optional_builtin_imports.mjs", "optimize_optional_builtins.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
                 (self.recipe / name).write_bytes(read_file(ROOT / "tools/typescript_guest" / name))
@@ -414,7 +414,7 @@ class Compiler:
             console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
             for directory in (generated, second):
                 (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
-        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, url_profile, util_profile, zlib_profile
+        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, timer_promises_profile, url_profile, util_profile, zlib_profile
         buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
@@ -427,6 +427,7 @@ class Compiler:
             crypto_profile.declarations((generated, second), paths, ROOT)
             zlib_profile.declarations((generated, second), paths, ROOT)
             util_profile.declarations((generated, second), paths, ROOT)
+            timer_promises_profile.declarations((generated, second), paths, ROOT)
             if packaged_files is not None and (work / "vendor/lsf" / fs_profile.DECLARATION).is_file():
                 fs_profile.declarations((generated, second), paths, ROOT)
         path_profile.declarations((generated, second), paths, ROOT)
@@ -543,6 +544,7 @@ class Compiler:
         crypto_profile.save(bundled, ROOT, work, output, entropy_configuration)
         zlib_profile.save(bundled, ROOT, work, output)
         util_profile.save(bundled, ROOT, work, output)
+        timer_promises_profile.save(bundled, ROOT, work, output)
         fs_profile.save(bundled, fs_selection, ROOT, work, output)
         net_selection = net_profile.selected(bundled, net_profile.identities(ROOT))
         if net_selection is not None:

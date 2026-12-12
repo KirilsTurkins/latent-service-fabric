@@ -377,20 +377,19 @@ and a narrowly owned signed-run origin. It must retain the original provider,
 authority and resource gates and record new identities rather than rewriting the
 historical receipts. No replacement producer or new signed run is claimed here.
 
-## What still prevents #745 from closing
+## Scope of the signed TypeScript profile
 
-The finite standard-library networking workload still needs qualified provider
-and operator lifecycles under #738/#739, required conformance under #740, the
-remaining standard modules used by the selected published SMTP factory, and
-fresh signed execution of that factory with original authority, deadlines and
-physical owner accounting. Public DNS methods need a defined authorized API
-before they can be mapped; the approved internal connect resolver is not one.
-The accepted matrix's unchanged Nodemailer workload remains unqualified.
+[The runtime port](https://github.com/KirilsTurkins/latent-service-fabric/issues/745)
+closed with [signed engine accounting](../testing/evidence/typescript-engine-heap-2026-12-08.json),
+[queue and timer drain](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
+and [direct and upgraded TLS](../testing/evidence/typescript-verified-tls-2026-12-07.json).
+The [six-language socket report](../testing/sdk-network-qualification.md)
+records the installed TypeScript client separately.
 
-The aggregate activation/engine accounting and AbortSignal work owned by the
-other #745 agents remains independent. No claim here closes those requirements.
-This boundary must stay fail-closed until the missing implementations and their
-exact-source evidence exist.
+The full Nodemailer SMTP factory still needs additional standard modules
+and a signed end-to-end run. Public DNS lookups remain unavailable. A grant
+for an internal connect resolver does not authorize them. Production host
+installation and operator conformance remain tracked in #738, #739 and #740.
 
 ## Author a verified TLS client
 
@@ -476,6 +475,39 @@ The [signed formatting results](../testing/evidence/typescript-node-inspection-2
 compare the values with stock Node and include a fresh MIME transfer.
 
 ## Optional Node modules in installed dependencies
+
+The activation profiles support the global `setImmediate(callback, ...args)`
+and `clearImmediate(handle)` functions used by SMTP clients. Each accepted
+callback holds one ordinary invocation timer. A ready timer dispatches the
+oldest remaining immediate, then the engine drains microtasks. The callback
+receives the original handle as `this`. Cancelling a handle twice is harmless.
+The profile accepts up to 16 arguments and 64 outstanding immediates, subject
+to the smaller remaining activation limits. The synchronous profile and
+snapshot initialization cannot schedule callbacks.
+
+The handle supports `hasRef()` and `ref()`. Background execution through
+`unref()` is unavailable. The guest makes no ordering promise against network
+polls or ordinary timeouts. The mail workload uses these turns to normalize a
+domain, cancel an earlier callback and schedule a nested callback.
+
+The activation profile with clocks and imports also recognizes
+`node:timers/promises` and `timers/promises`. Its `setTimeout`,
+`setImmediate`, `setInterval`, `scheduler.wait` and `scheduler.yield` use the
+same activation. An aborted wait rejects with `AbortError`, code `ABORT_ERR`
+and the original reason in `cause`. An interval starts on the first read.
+It allows one pending read and holds at most 64 elapsed ticks. Falling
+further behind closes it with a range error. Leaving a `for await` loop
+stops its timer. Use finite numeric delays and keep the default `ref`.
+
+Import `timers` or `node:timers` for callback-style `Timeout` handles.
+The installed globals keep their numeric handles. Use the matching module
+functions with the returned object to clear a timeout or interval. The
+callback receives that object as `this` and up to 16 arguments. Calling
+`refresh()` restarts the delay, even after a timeout fires, until the
+handle is explicitly cleared or closed. A rejected restart leaves the
+timer stopped. The module shares its immediate callbacks and promise API
+with the profiles above. It supports referenced work only. Numeric coercion
+of these handles and unreferenced background timers are outside this subset.
 
 Some mail libraries export both local text processing and optional network or file operations from the same ES module. The compiler tracks bound imports in the captured dependency tree. If esbuild retains references attached to an unused function, the host compiler invokes Rollup 4.70.0 on the already resolved module graph. The SDK keeps the original module initializers and composes the TypeScript source map. An exported function that still uses an unavailable service fails to build.
 

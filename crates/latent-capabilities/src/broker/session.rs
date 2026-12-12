@@ -54,21 +54,34 @@ pub(super) struct Stats {
     // Tenant String drops before its own native backing guard.
     _native_owned: Option<latent_core::HostMemoryReservation>,
 }
+impl Stats {
+    fn retains_resources(&self) -> bool {
+        self.handles.load(Ordering::Acquire) != 0
+            || self.calls.load(Ordering::Acquire) != 0
+            || self.results.load(Ordering::Acquire) != 0
+            || self.waiting.load(Ordering::Acquire) != 0
+            || self.buffer_bytes.load(Ordering::Acquire) != 0
+    }
+}
+
 #[derive(Default, Clone)]
 pub(super) struct RegistryEntry {
     pub core: shared::SharedWeak<SessionCore>,
     pub stats: shared::SharedWeak<Stats>,
 }
 impl RegistryEntry {
+    fn held_by(&self, tenant: &latent_core::TenantId) -> bool {
+        self.stats.upgrade().is_some_and(|stats| {
+            stats.tenant == *tenant && (self.core.strong_count() != 0 || stats.retains_resources())
+        })
+    }
+
     fn reusable(&self) -> bool {
         self.core.strong_count() == 0
-            && self.stats.upgrade().is_none_or(|stats| {
-                stats.handles.load(Ordering::Acquire) == 0
-                    && stats.calls.load(Ordering::Acquire) == 0
-                    && stats.results.load(Ordering::Acquire) == 0
-                    && stats.waiting.load(Ordering::Acquire) == 0
-                    && stats.buffer_bytes.load(Ordering::Acquire) == 0
-            })
+            && self
+                .stats
+                .upgrade()
+                .is_none_or(|stats| !stats.retains_resources())
     }
 }
 struct HandleLifetime {
@@ -248,6 +261,13 @@ pub struct CapabilitySessionObserver {
     stats: StatsOwner,
     owner: Weak<Inner>,
 }
+
+enum Retirement {
+    Retired,
+    Contended,
+    Unproven,
+}
+
 impl CapabilitySessionObserver {
     #[must_use]
     pub fn reserved_buffer_bytes(&self) -> usize {
@@ -292,15 +312,20 @@ impl CapabilitySessionObserver {
     /// custody. Prove retirement of the resource table and registry as usual.
     #[must_use]
     pub fn retire_after_completion(&self) -> bool {
-        self.is_quiescent() && self.retire_registry()
+        matches!(self.retire_registry(), Retirement::Retired)
     }
 
-    fn retire_registry(&self) -> bool {
+    fn retire_registry(&self) -> Retirement {
+        if !self.is_quiescent() {
+            return Retirement::Unproven;
+        }
         let Some(owner) = self.owner.upgrade() else {
-            return false;
+            return Retirement::Unproven;
         };
-        let Ok(mut entries) = owner.sessions.try_lock() else {
-            return false;
+        let mut entries = match owner.sessions.try_lock() {
+            Ok(entries) => entries,
+            Err(std::sync::TryLockError::WouldBlock) => return Retirement::Contended,
+            Err(std::sync::TryLockError::Poisoned(_)) => return Retirement::Unproven,
         };
         // Stats is private to this published core/entry and held strongly here:
         // its pointer cannot be reused while this observer still exists.
@@ -309,17 +334,47 @@ impl CapabilitySessionObserver {
             .find(|entry| entry.stats.ptr_eq_shared(&self.stats))
         else {
             // Another session already replaced the original reusable entry.
-            return true;
+            return Retirement::Retired;
         };
         if entry.core.strong_count() != 0 || !self.is_quiescent() {
-            return false;
+            return Retirement::Unproven;
         }
         let retired = std::mem::take(entry);
         drop(entries);
         // Destroy both actual Weak headers before their original billing drops.
         // No ledger/destructor work is performed under the registry mutex.
         drop(retired);
-        true
+        Retirement::Retired
+    }
+
+    pub async fn after_store_dropped_async(
+        &self,
+        outcome: Result<latent_executor::GuestOutcome, PlatformError>,
+        cancellation: &dyn ExecutionCancellation,
+    ) -> latent_executor::ExecutionReport {
+        let mut remaining = 8_u8;
+        let retired = std::future::poll_fn(|context| {
+            use std::task::Poll;
+            match self.retire_registry() {
+                Retirement::Retired => Poll::Ready(true),
+                Retirement::Contended
+                    if remaining > 0
+                        && !cancellation.is_cancelled()
+                        && self.owner.upgrade().is_some_and(|owner| {
+                            cancellation.effective_deadline().is_some_and(|deadline| {
+                                !deadline.is_expired_at(owner.clock.monotonic_now())
+                            })
+                        }) =>
+                {
+                    remaining -= 1;
+                    context.waker().wake_by_ref();
+                    Poll::Pending
+                }
+                _ => Poll::Ready(false),
+            }
+        })
+        .await;
+        Self::report(outcome, retired)
     }
     /// The embedder calls this after destroying the guest future and Store.
     /// Queue owners, blocking jobs, streams and lowering/consumer leases all
@@ -329,7 +384,14 @@ impl CapabilitySessionObserver {
         &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
     ) -> latent_executor::ExecutionReport {
-        if self.retire_after_completion() {
+        Self::report(outcome, self.retire_after_completion())
+    }
+
+    fn report(
+        outcome: Result<latent_executor::GuestOutcome, PlatformError>,
+        retired: bool,
+    ) -> latent_executor::ExecutionReport {
+        if retired {
             latent_executor::ExecutionReport::reusable(outcome)
         } else {
             latent_executor::ExecutionReport::quarantine(
@@ -415,6 +477,38 @@ pub(super) fn imports_match(
 }
 
 impl ActivationCapabilityBroker {
+    fn tenant_headroom(&self, sessions: &[RegistryEntry], tenant: &latent_core::TenantId) -> usize {
+        let Some(limit) = self.inner.limits.maximum_sessions_per_tenant else {
+            return self.inner.limits.maximum_sessions;
+        };
+        limit.saturating_sub(
+            sessions
+                .iter()
+                .filter(|entry| entry.held_by(tenant))
+                .count(),
+        )
+    }
+
+    pub fn available_session_slots(
+        &self,
+        tenant: &latent_core::TenantId,
+    ) -> Result<usize, PlatformError> {
+        let live = self.inner.live.try_read().map_err(|_| busy())?;
+        if !*live {
+            return Ok(0);
+        }
+        let sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
+        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
+        let remaining = self
+            .inner
+            .limits
+            .maximum_sessions
+            .saturating_sub(self.snapshot().sessions);
+        Ok(reusable
+            .min(remaining)
+            .min(self.tenant_headroom(&sessions, tenant)))
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "original admission, prepaid backing and registry publication form one closed boundary"
@@ -449,6 +543,9 @@ impl ActivationCapabilityBroker {
             .any(|s| s.budget.is_same_instance(budget))
         {
             return Err(denied());
+        }
+        if self.tenant_headroom(&sessions, &plan.target.tenant) == 0 {
+            return Err(capacity());
         }
         let index = sessions
             .iter()

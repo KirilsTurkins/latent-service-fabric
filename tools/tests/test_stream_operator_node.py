@@ -297,6 +297,41 @@ class ArchiveMetadata:
 
 
 class StreamOperatorNode(unittest.TestCase):
+    def test_signed_run_uses_the_selected_frozen_operator_outside_the_checkout(self):
+        from tools.qualify_stream_reachability import Operator
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            installed = root / "frontend"
+            command = Operator(installed, root)
+            response = {"schemaVersion": "latent.outbound-stream.operator.result.v1", "command": "grant",
+                        "status": "completed", "result": {"binding": "approved"}}
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, json.dumps(response))) as run:
+                self.assertEqual(command("grant", "--cli", root / "latent"), response["result"])
+                self.assertEqual(run.call_args.args[0], [str(installed / "dist/latent-dev/latent-dev"),
+                    "stream-operator", "grant", "--cli", str(root / "latent")])
+                self.assertEqual(run.call_args.kwargs["cwd"], root / "operator")
+                self.assertEqual(run.call_args.kwargs["env"]["PATH"], str(root / "operator"))
+                with self.assertRaises(WorkflowError):
+                    command("revoke")
+                self.assertEqual(command.commands, ["grant"])
+                self.assertEqual(run.call_count, 2)
+
+    def test_packaged_operator_requires_the_complete_build_inventory(self):
+        from tools.qualify_stream_reachability import frontend_identity
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = {"dist/latent-dev/latent-dev": {"sha256": "sha256:" + "1" * 64, "size": 20}}
+            build = {"schemaVersion": "latent.dev.frontend-build.v1", "sourceCommit": "a" * 40,
+                     "sourceDirty": False, "target": "linux-x86_64", "files": files,
+                     "frontendSha256": files["dist/latent-dev/latent-dev"]["sha256"]}
+            (root / "build.json").write_bytes(encode(build))
+            with patch("subprocess.check_output", return_value=build["sourceCommit"]), \
+                    patch("tools.dev_distribution.frontend_files", return_value=files):
+                self.assertEqual(frontend_identity(root)["fileCount"], 1)
+                files["dist/latent-dev/extra"] = files["dist/latent-dev/latent-dev"]
+                with self.assertRaises(WorkflowError):
+                    frontend_identity(root)
+
     def test_only_readiness_sampling_can_reobserve_unavailable_management_transport(self):
         from unittest.mock import Mock
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, wait_for_read
@@ -307,7 +342,7 @@ class StreamOperatorNode(unittest.TestCase):
         client, process = Mock(), Mock()
         process.owner.exited.return_value = False
         client.call.side_effect = [lost, ready]
-        self.assertEqual(wait_for_read(client, {"name": "target"}, process, float("inf")), 1)
+        self.assertEqual(wait_for_read(client, {"name": "target"}, process, float("inf")), (1, active))
         self.assertTrue(all(call.args[:2] == ("capability", "list") for call in client.call.call_args_list))
         client.call.side_effect = [lost, lost, lost, ready]
         with self.assertRaisesRegex(WorkflowError, "usage-transport"):
@@ -315,6 +350,50 @@ class StreamOperatorNode(unittest.TestCase):
         process.owner.exited.return_value = True
         with self.assertRaisesRegex(WorkflowError, "pending-read"):
             wait_for_read(client, {"name": "target"}, process, float("inf"))
+
+    def test_refused_calls_match_the_registry_of_the_original_drained_epoch(self):
+        from tools.stream_reachability_drain import capacity_totals
+
+        refusals = [{"activation": "second"}, {"activation": "third"}]
+        totals = {"maximumConnections": 1, "maximumConnectionsPerActivation": 1,
+                  "peakOccupiedConnectionSlots": 1, "connectionCapacityRefusals": 2,
+                  "occupiedConnectionSlots": 0, "availableConnectionSlots": 0,
+                  "retiredConnectionSlots": 0, "quarantinedConnections": 0}
+        self.assertEqual(capacity_totals(totals, refusals), totals)
+        for key in totals:
+            with self.subTest(key=key), self.assertRaisesRegex(WorkflowError, "capacity-registry"):
+                capacity_totals({**totals, key: totals[key] + 1}, refusals)
+        with self.assertRaisesRegex(WorkflowError, "capacity-registry"):
+            capacity_totals(totals, refusals[:1] * 2)
+
+    def test_capacity_requires_a_completed_library_refusal_with_original_read_still_charged(self):
+        from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, capacity_refusal
+
+        usage = {"unavailable": [], "counters": dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1"),
+                 "streamWaitingReads": "1", "streamQuarantinedConnections": "0", "streamAvailableConnectionSlots": "0"}
+        result = {"processReaped": True, "exitCode": 0, "activation": "second", "elapsedNanos": "1000",
+                  "response": {"outcomeKnown": True, "data": {"resolvedRevision": "current",
+                               "consumption": {"outboundRequests": 0, "cpuFuel": "1"}}},
+                  "decoded": [False]}
+        self.assertEqual(capacity_refusal(result, "current", usage)["peerContacts"], 0)
+        spare = {**usage, "streamAvailableConnectionSlots": "1"}
+        self.assertEqual(capacity_refusal(result, "current", spare, available=1)["availableConnectionSlots"], 1)
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", usage, available=1)
+        for invalid in ({"processReaped": False}, {"exitCode": 4}, {"decoded": [True]}, {"decoded": [0]}):
+            with self.subTest(invalid=invalid), self.assertRaises(WorkflowError):
+                capacity_refusal({**result, **invalid}, "current", usage)
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "different", usage)
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", {**usage, "streamWaitingReads": "0"})
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", {**usage, "streamQuarantinedConnections": "1"})
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", {**usage, "streamAvailableConnectionSlots": "1"})
+        result["response"]["data"]["consumption"]["outboundRequests"] = 1
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", usage)
 
     def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state

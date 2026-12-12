@@ -12,6 +12,7 @@ on:
       - 'research/standard-outbound/linux-6.12-lineage/factory-stream-operations.c'
       - 'crates/latent-streams/src/kernel/native/stream_protocol.rs'
       - 'crates/latent-streams/src/tls/client_profile.rs'
+      - 'crates/latent-network/src/**'
       - 'crates/vendor/rustls-outbound/**'
       - 'research/standard-outbound/linux-6.12-lineage/maintained-source-6.12.113.json'
       - 'tools/qualify_stream_linux_lifetime.py'

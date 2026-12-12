@@ -29,6 +29,10 @@ class NodeProvidersSchema(unittest.TestCase):
                 "providerService": "foreign-runtime", "contract": "latent:context/context@0.1.0",
                 "providerBinding": "foreign-installed"}]}
         VALIDATOR.validate(value)
+        for limit in (1, 128):
+            VALIDATOR.validate(dict(value, maximumSessionsPerTenant=limit))
+        for limit in (0, 129, None, False, 1.5, "1"):
+            self.assertFalse(VALIDATOR.is_valid(dict(value, maximumSessionsPerTenant=limit)))
         VALIDATOR.validate(dict(value, scalarAliases=value["scalarAliases"] * 13))
         for aliases in (None, [None], [{}], value["scalarAliases"] * 14,
                         [dict(value["scalarAliases"][0], grant="implicit")]):
@@ -156,6 +160,7 @@ class NodeProvidersSchema(unittest.TestCase):
             changed["outboundStreams"]["configuration"][field] = invalid
             self.assertFalse(VALIDATOR.is_valid(changed), field)
         for field, invalid in (("maximumConnections", 33), ("maximumConnections", 0),
+                               ("maximumConnectionsPerTenant", 33), ("maximumConnectionsPerTenant", 0),
                                ("maximumConnectionsPerActivation", 3), ("maximumConnectionsPerActivation", None),
                                ("maximumTransferBytes", 1048577), ("idleTimeoutMillis", 2001),
                                ("absoluteTimeoutMillis", 10001), ("maximumTransferBytes", True)):

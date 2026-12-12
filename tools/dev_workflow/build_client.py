@@ -97,7 +97,10 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
             completed = assets.transfer(connection, sources, domain=captured_inputs.DOMAIN)
             arguments['captureAsset'] = completed['identity']
         require(selection(source) == expected, 'captured-inputs-changed-before-association')
-    connection.call("snapshot", arguments, timeout=120)
+    synchronized = connection.call("snapshot", arguments, timeout=120)
+    if selected is not None and "signedTestSource" in synchronized:
+        require(synchronized["signedTestSource"] == selected[1],
+                "signed-test-build-changed-use-new-workspace")
     build_id = secrets.token_hex(16)
     observer = Observer(source, expected, connection, build_id) if selected is not None else None
     try:

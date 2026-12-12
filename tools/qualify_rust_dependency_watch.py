@@ -134,10 +134,10 @@ def public_gate_observations(report):
     gates = {
         'updateBeforeReview': ('source', 'dependency-native-lock-drift'),
         'updateBeforeTrust': ('build', 'workspace-recipe-trust-required'),
-        'updateBeforeNewSignedWorkspace': ('deploy', 'signed-test-build-changed-use-new-workspace'),
+        'updateBeforeNewSignedWorkspace': ('build', 'signed-test-build-changed-use-new-workspace'),
         'removeBeforeReview': ('source', 'dependency-native-lock-drift'),
         'removeBeforeTrust': ('build', 'workspace-recipe-trust-required'),
-        'removeBeforeNewSignedWorkspace': ('deploy', 'signed-test-build-changed-use-new-workspace'),
+        'removeBeforeNewSignedWorkspace': ('build', 'signed-test-build-changed-use-new-workspace'),
     }
     result = {}
     for name, (phase, code) in gates.items():
@@ -376,24 +376,6 @@ def remove_owned_revision(inputs, application, fixture, author):
     fixture.remove_original(inputs, 'child')
 
 
-def write_frontend(frontend, python, args, events):
-    frontend.write_text('#!' + str(python) + ' -IB' + '''
-import hashlib,io,pathlib,sys
-p=pathlib.Path(''' + repr(str(args.helper)) + ''')
-assert 'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()==''' + repr(args.helper_sha256) + '''
-class Tee(io.RawIOBase):
-    def writable(self): return True
-    def write(self,raw):
-        with open(''' + repr(str(events)) + ''','ab',buffering=0) as out: out.write(raw)
-        sys.__stdout__.buffer.write(raw); sys.__stdout__.buffer.flush()
-        return len(raw)
-sys.stdout=io.TextIOWrapper(Tee(),encoding='utf-8',write_through=True)
-sys.path.insert(0,str(p))
-from tools.dev_workflow.cli import main
-raise SystemExit(main())
-''', encoding='utf-8')
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--installed', required=True, type=Path)
@@ -486,7 +468,7 @@ def main() -> int:
         return command(label, [python, '-I', '-B', rust_cli, *arguments, *native])
 
     def front(label, operation, *arguments):
-        return command(label, [frontend, '--state-root', controller, 'dev', operation,
+        return command(label, [packaged, '--state-root', controller, 'dev', operation,
                                '--workspace', workspace_name, *arguments])
 
     def observed():
@@ -536,6 +518,8 @@ def main() -> int:
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
+        source_probe.observe_reuse(report, label, deployed['build'])
+        source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)
@@ -552,7 +536,8 @@ def main() -> int:
                 'explicit-source-node-workspace-mismatch')
         source_probe.stage_runtime(node_root, args.source_node)
         front(label + '-trust', 'trust', '--project', application)
-        front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
               '--admission', 'signed-fixture', '--tool-root', installed)
         offset = len(observed())
@@ -573,11 +558,6 @@ def main() -> int:
         report.setdefault('shutdowns', []).append({'id': label, 'result': stopped, 'watchExitCode': watcher.returncode})
 
     try:
-        # No controller or recipe is imported from a checkout. The explicit
-        # wrapper verifies the helper and delegates to its unchanged CLI.
-        write_frontend(frontend, python, args, events)
-        frontend.chmod(0o700)
-        report['frontend'] = digest(frontend)
         template_entry = decode((installed / 'templates.json').read_bytes())['templates']['greeting']
         template_root = installed / template_entry['path']
         project.scaffold(template_root, application, decode((template_root / 'template.json').read_bytes()),
@@ -594,6 +574,10 @@ def main() -> int:
         fixture.remove_original(inputs, 'child')
         fixture.remove_original(inputs, 'primary')
         report['originalInputsRemovedBeforeCompile'] = True
+        packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
+        source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
+        report['observer'] = digest(frontend)
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, packaged, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),
@@ -688,6 +672,9 @@ def main() -> int:
             commandTimings=public_command_timings(report['commands'], 1024),
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
+            offlineTransfer=report.get('offlineTransfer'),
+            packagedFrontend=report.get('packagedFrontend'),
+            buildCosts=report.get('buildCosts'),
             deploymentCount=len(report['stages']),
             shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                         'state': row['result']['state'], 'reaped': row['result']['reaped'],

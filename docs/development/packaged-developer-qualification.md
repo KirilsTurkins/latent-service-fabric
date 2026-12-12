@@ -27,6 +27,65 @@ approval stay behind. Provision the matching compiler and review the recipe
 in the destination workspace before building. This command neither resolves
 packages nor executes a build.
 
+The six language watch workflows use the same command after removing the
+original outside libraries. They keep the authored project aside and use
+the transferred files for the first signed build, dependency update and
+removal. Each public report records the lock, snapshot, recipe, captured
+object identity and byte count under `offlineTransfer`. The Linux jobs run
+the packaged `latent-dev` executable for transfer, trust, builds, watch,
+testing and shutdown. An observer copies the watch event stream to a
+private file so the test can wait for deployment before editing sources.
+It forwards arguments and the executable's output and exit status unchanged.
+
+The `packagedFrontend` receipt identifies the build manifest, executable,
+source commit and installed file count and size. Each job checks the
+frontend inventory and requires the same clean source revision and helper
+digest as its test node. These are source-built candidates. Publisher
+authentication and clean-host installation are evaluated separately.
+
+After review and trust, watch compares the synchronized snapshot with
+the source pinned by a disposable signed test workspace. A different
+source reports `signed-test-build-changed-use-new-workspace` before
+starting the compiler. Start a fresh test workspace for that revision.
+Manual builds remain available. Deployment still verifies the original
+build attempt, component, signing inventory and expiration.
+
+The `dev build` result and each watch deployment include a
+`buildObservation`. Its `elapsedMicros` measures helper work from project
+validation through final artifact checks, excluding source transfer and
+deployment. `compileMicros` measures the compiler recipe and is zero on a
+verified cache hit. `componentBytes` is the output component size and
+`snapshotBytes` is the source snapshot size. These measurements stay
+outside the signed inputs and build cache key.
+
+For each initial, updated and removed dependency selection, `buildCosts`
+pairs the first build and the subsequent watch cache hit using the build
+key, source, recipe and component digests.
+The nested `runtime` sample times the first deploy request and the first
+and repeated signed greeting through the invocation client. Each call
+includes client start, RPC and reap. The repeat uses a new activation on
+the same revision with identical input and output. For projects with
+multiple checks the first memory sample follows the whole initial suite.
+The Linux supervisor reports current and peak RSS and thread count for its
+node process at both boundaries. This includes shared pages and runtime
+infrastructure. It cannot isolate guest allocations, measure compiler RSS
+or establish a process-wide cold start from a single deployment.
+
+Collect the six language jobs from one Developer tools run with GitHub CLI
+access to its Actions artifacts. For a pull request, select the merge
+checkout tested by Actions. Its SHA appears in the C and TypeScript watch
+artifact names.
+
+```sh
+python tools/sdk_dependency_qualification.py --run "$RUN_ID" --checkout "$CHECKOUT_SHA" --output workflows.json
+```
+
+Exit code 2 leaves a partial report. Each language shows its last completed
+level or its job status. A complete report requires all 18 signed deployments,
+matching shutdowns, offline transfers, packaged frontends and measured
+builds. It covers this developer workflow only. It does not confer trust on
+a release or cover the separate networking and runtime tests.
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran

@@ -86,6 +86,15 @@ request and released its owners before both successful calls. The original
 sixteen socket cases retain their one-billion limit.
 [Stock and signed pipe results](../testing/evidence/typescript-socket-pipes-2026-12-06.json)
 
+The module factories `net.connect(options)` and `net.createConnection(options)`
+accept the constructor's `allowHalfOpen` and `highWaterMark` options alongside
+`host` and `port`. A positive `timeout` starts the socket's idle notification
+timer during connection. The event leaves teardown to the caller. It cannot
+extend a provider or activation deadline. A disabled
+`allowInternalNetworkInterfaces: false` flag is accepted without inspecting
+the host. Enabling interface discovery, supplying a lookup function or
+binding a local address fails before the connection starts.
+
 The source implementation supports `Socket`, `connect`/`createConnection`,
 connection and data events, copied Buffer chunks, pause/resume, serialized
 writes, backpressure, writable readiness after zero progress, timeout events,
@@ -433,6 +442,18 @@ returns a WIT boolean for a loopback TCP endpoint. The project selects
 `spidermonkey-activation-promises-clocks-imports-v1`, declares
 `latent:network/streams@0.1.0` and budgets one outgoing request. The operator
 chooses the allowed port after the program has been built.
+
+The template passes a five-second timeout to the published library. Its default
+one-second socket timer can destroy a half-closed socket before the provider's
+two-second idle limit in the capacity test. The provider still enforces its own
+idle and absolute deadlines. The client cannot extend either deadline.
+
+In the memory run the node has two execution cells and one connection slot.
+The peer waits for the first client's write shutdown, then holds its reply open
+while two more signed calls each return `false`. Each refusal must consume CPU
+and zero outbound requests, leave the original read pending, and make no new
+peer contact. The peer then sends EOF. A fresh call must reach it and return
+`true`, with the slot available again after retirement.
 
 Run the following from the SDK checkout on Linux with the repository's pinned
 Node and Rust toolchains. Choose a fresh directory outside the checkout.

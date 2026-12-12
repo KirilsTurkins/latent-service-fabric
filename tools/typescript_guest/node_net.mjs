@@ -188,6 +188,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
   if (Symbol.asyncDispose === undefined)
     Object.defineProperty(Symbol, 'asyncDispose', {value: Symbol('Symbol.asyncDispose')});
 
+  let createConnection;
   class Socket {
     #token; #listeners = new Map(); #writes = []; #dataAdmission;
     #endCallbacks; #nextEndCallback = 0; #endFailureQueued = false; #endWriteGate;
@@ -202,6 +203,26 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #needDrain = false; #error; #bytesRead = 0; #bytesWritten = 0; #queued = 0; #corkDepth = 0;
     #halfOpen = false; #highWaterMark = windowBytes; #localEnd; #localWriteFailed = false;
     #timeout; #timer; #remotePort; #writeAttempted = false;
+    static {
+      createConnection = function createConnection(...args) {
+        if (args[0] === null || typeof args[0] !== 'object') return new Socket().connect(...args);
+        const options = object(args[0], ['host', 'port', 'timeout', 'allowHalfOpen', 'highWaterMark',
+          'allowInternalNetworkInterfaces']);
+        // A disabled interface-discovery flag needs no lookup. Never accept
+        // requests to enumerate local addresses, bind interfaces or dial a list.
+        const internal = options.allowInternalNetworkInterfaces;
+        if (internal !== undefined && internal !== false) throw error('ERR_INVALID_ARG_VALUE', 'options');
+        const socket = new Socket({allowHalfOpen: options.allowHalfOpen, highWaterMark: options.highWaterMark});
+        const timeout = options.timeout;
+        if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 0 || timeout > 2147483647))
+          throw error('ERR_INVALID_ARG_VALUE', 'setTimeout');
+        // Arm once inside the existing transport reservation. A rejected
+        // target or refused reservation must leave no orphan idle timer.
+        if (timeout) socket.#timeout = timeout;
+        args[0] = {port: options.port, host: options.host};
+        return socket.connect(...args);
+      };
+    }
     constructor(options = {}) {
       object(options, ['allowHalfOpen', 'highWaterMark']);
       if (options.allowHalfOpen !== undefined && typeof options.allowHalfOpen !== 'boolean' ||
@@ -1265,7 +1286,6 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     }
   }
   const originalSocketWrite = Socket.prototype.write;
-  function createConnection(...args) { return new Socket().connect(...args); }
   return Object.freeze({Socket, createConnection, connect: createConnection, isIP, isIPv4, isIPv6,
     createServer() { throw unsupported('createServer'); }});
 }

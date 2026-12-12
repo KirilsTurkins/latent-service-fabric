@@ -21,6 +21,43 @@ from tools.tests.test_dev_contracts import descriptor
 
 
 class DependencyWorkflow(unittest.TestCase):
+    def test_warm_sample_requires_another_invocation_of_same_signed_component(self):
+        from tools.dev_node_application_probe import runtime_costs
+        build = {'source': 'source', 'component': 'component'}
+        first = {'selection': ['hello'], 'passed': True, 'environment': 'node',
+                 'cleanup': 'invocation-results-received-node-retained', 'pendingOperation': None,
+                 'identity': {'source': 'source', 'artifacts': {'component': 'component'}, 'testSigning': {'id': 1}},
+                 'results': [{'id': 'hello', 'status': 'passed', 'activationId': 'one', 'targetMatches': True,
+                              'outcomeKnown': True, 'category': 'success', 'inputSha256': 'i', 'payloadSha256': 'o',
+                              'resolvedRevision': {'id': 1}}], 'invocationClientMicros': {'hello': 42}}
+        repeated = copy.deepcopy(first)
+        usage = {'rssBytes': 1024, 'peakRssBytes': 2048, 'threads': 7}
+        def measure():
+            return runtime_costs(build, {'deployMicros': 10}, first, repeated, usage, usage)
+        with self.assertRaisesRegex(common.DevError, 'warm-invocation-mismatch'):
+            measure()
+        repeated['results'][0]['activationId'] = 'two'
+        self.assertEqual(measure()['warmRssBytes'], 1024)
+        repeated['identity']['artifacts']['component'] = 'unreviewed'
+        with self.assertRaisesRegex(common.DevError, 'runtime-target-mismatch'):
+            measure()
+
+    def test_usage_observes_only_a_live_owned_process(self):
+        from tools.dev_workflow.service import node_usage
+        from unittest.mock import Mock, mock_open
+        owner = Mock()
+        owner.process.pid = os.getpid()
+        owner.exited.return_value = False
+        data = b'Name:\tprivate\nVmRSS:\t100 kB\nVmHWM:\t144 kB\nThreads:\t6\n'
+        with patch.object(Path, 'open', mock_open(read_data=data)):
+            self.assertEqual(node_usage(owner), {'rssBytes': 102400, 'peakRssBytes': 147456, 'threads': 6})
+            owner.exited.side_effect = [False, True]
+            self.assertEqual(node_usage(owner), {})
+        owner.exited.side_effect = None
+        for invalid in (b'', data.replace(b'kB', b'MB'), data + b'x' * 16384):
+            with patch.object(Path, 'open', mock_open(read_data=invalid)):
+                self.assertEqual(node_usage(owner), {})
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -92,6 +129,60 @@ class DependencyWorkflow(unittest.TestCase):
             transfer(self.source, destination=destination)
         self.assertFalse(destination.exists())
 
+    def test_watch_uses_the_matching_installed_frontend_and_its_private_libraries(self):
+        from tools.dev_node_application_probe import packaged_frontend
+
+        frontend = self.root / "frontend"
+        binary = frontend / "dist/latent-dev/latent-dev"
+        library = binary.parent / "_internal/libpython.so"
+        library.parent.mkdir(parents=True)
+        binary.write_bytes(b"packaged")
+        binary.chmod(0o700)
+        library.write_bytes(b"library")
+        helper = common.digest(b"helper")
+        node = {"sourceCommit": "a" * 40, "sourceDirty": False, "helperSha256": helper}
+        (self.root / "source-node.json").write_bytes(common.encode(node))
+        files = {path.relative_to(frontend).as_posix(): {
+            "sha256": common.digest(path.read_bytes()), "size": path.stat().st_size} for path in (binary, library)}
+        manifest = {**node, "schemaVersion": "latent.dev.frontend-build.v1", "target": "linux-x86_64",
+                    "hostAbi": common.HOST_ABI, "frontendSha256": common.digest(binary.read_bytes()), "files": files}
+        (frontend / "build.json").write_bytes(common.encode(manifest))
+        selected, receipt = packaged_frontend(self.root, helper)
+        self.assertEqual(selected, binary)
+        self.assertEqual(receipt["files"], 2)
+        self.assertEqual(receipt["bytes"], 15)
+        with self.assertRaisesRegex(common.DevError, "watch-frontend-source-mismatch"):
+            packaged_frontend(self.root, common.digest(b"other"))
+        library.write_bytes(b"changed")
+        with self.assertRaisesRegex(common.DevError, "watch-frontend-file-mismatch"):
+            packaged_frontend(self.root, helper)
+        library.rename(library.with_name("unlisted"))
+        with self.assertRaisesRegex(common.DevError, "watch-frontend-unlisted-file"):
+            packaged_frontend(self.root, helper)
+
+    def test_watch_build_uses_only_the_relocated_reviewed_project(self):
+        from tools.dev_node_application_probe import transfer_for_watch
+        from tools.dev_workflow import cli
+
+        self.library.rename(self.root / "unavailable")
+        (self.source / "unselected").write_bytes(b"not a build input")
+        controller = self.root / "absent-state"
+        def command(label, argv):
+            args = cli.parser().parse_args([str(arg) for arg in argv[1:]])
+            result = cli.dispatch(args)
+            return subprocess.CompletedProcess(argv, 0, stdout=common.encode({"result": result}))
+        before = project.trust_identity(self.selected())
+        receipt = transfer_for_watch(command, "latent-dev", controller, self.source)
+        self.assertEqual(receipt["recipe"], before)
+        self.assertEqual(project.trust_identity(self.selected()), before)
+        self.assertEqual(receipt["artifacts"], 1)
+        self.assertGreater(receipt["bytes"], 0)
+        self.assertFalse((self.source / "unselected").exists())
+        self.assertTrue((self.root / "retained-application/unselected").is_file())
+        self.assertFalse(controller.exists())
+        with self.assertRaisesRegex(common.DevError, "watch-transfer-needs-new-paths"):
+            transfer_for_watch(command, "latent-dev", controller, self.source)
+
     def test_controller_transfer_uses_each_language_binding(self):
         from tools.dev_workflow.dependency_transfer import transfer
         for language, owner in project.LANGUAGES.items():
@@ -124,6 +215,32 @@ class DependencyWorkflow(unittest.TestCase):
         self.assertEqual(selected["inputRoots"], ["src", "latent.project.json", MANIFEST, LOCK, "native.lock", dependencies.OBJECTS])
         self.assertEqual((self.source / "latent.project.json").read_bytes(), before)
         dependencies.verify(self.source, selected)
+
+    def test_signed_watch_refuses_changed_sources_before_compiling_but_direct_build_remains_available(self):
+        from tools.dev_workflow import build_client
+
+        calls = []
+        class Backend:
+            def call(self, operation, payload, **options):
+                calls.append(operation)
+                if operation == "snapshot":
+                    return {"signedTestSource": signed}
+                return {"diagnostics": []}
+
+        workspace = self.root / "controller"
+        workspace.mkdir()
+        recipe, signed = build_client.selection(self.source)
+        state.atomic(workspace, "trust.json", {"project": str(self.source), "recipe": recipe})
+        build_client.run(workspace, Backend(), self.source, "/tools", selected=(recipe, signed))
+        self.assertEqual(calls, ["snapshot", "build"])
+        calls.clear()
+        (self.source / "src/main.c").write_bytes(b"int main(void) { return 1; }")
+        with self.assertRaisesRegex(common.DevError, "signed-test-build-changed-use-new-workspace"):
+            build_client.run(workspace, Backend(), self.source, "/tools", selected=build_client.selection(self.source))
+        self.assertEqual(calls, ["snapshot"])
+        calls.clear()
+        build_client.run(workspace, Backend(), self.source, "/tools")
+        self.assertEqual(calls, ["snapshot", "build"])
 
     def test_source_edit_reuses_trust_but_changes_watch_snapshot(self):
         selected = self.selected()
@@ -244,10 +361,13 @@ class DependencyWorkflow(unittest.TestCase):
         backend = self.root / "backend"
         paths.new_directory(backend)
         (self.library / "outside.c").unlink()
+        signed = common.digest(b"previous")
+        state.atomic(backend, "test-signing-receipt.json", {"source": signed})
         with patch("tools.application_dependencies.fetch", side_effect=AssertionError("network called")):
             result = helper.sync(backend, {"project": selected, "trustedRecipe": project.trust_identity(selected),
                 "snapshot": record, "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()}})
         self.assertEqual(result["snapshot"], record["identity"])
+        self.assertEqual(result["signedTestSource"], signed)
         self.assertEqual(state.load(backend, "project.json")["descriptor"]["dependencyInputs"], selected["dependencyInputs"])
 
     @unittest.skipUnless(sys.platform == "linux", "symlink creation requires platform privilege")

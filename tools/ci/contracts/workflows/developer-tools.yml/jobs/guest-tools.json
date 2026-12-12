@@ -126,6 +126,12 @@
         "run": "python tools/run_dev_guest_tools_tests.py --language \"$LSF_DEV_LANGUAGE\" --payload target/dev-tools/payload --packager target/dev-tools/latent-test --source-node target/dev-tools/source-node --output \"$RUNNER_TEMP/dev-projects\""
       },
       {
+        "name": "Package the Linux controller for installed dependency workflows",
+        "run": "set -euo pipefail\npython -m venv \"$RUNNER_TEMP/watch-packager\"\n\"$RUNNER_TEMP/watch-packager/bin/python\" -m pip install --require-hashes -r tools/dev-frontend-linux.lock\n\"$RUNNER_TEMP/watch-packager/bin/python\" tools/build_dev_frontend.py --output target/watch-frontend\nmkdir target/dev-tools/source-node/frontend\ncp -R target/watch-frontend/{dist,build.json} target/dev-tools/source-node/frontend/\n",
+        "shell": "bash",
+        "timeout-minutes": 5
+      },
+      {
         "name": "Prepare the captured watch compiler namespace",
         "run": "set -euo pipefail\nsudo sh packaging/dev/install-watch-bubblewrap.sh\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n/usr/bin/bwrap --unshare-all --ro-bind / / -- /usr/bin/true\n",
         "shell": "bash",
@@ -446,7 +452,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Use one bounded, package-locked bubblewrap installation for all six captured compiler and signed watch qualifications. Retain every existing compilation, signed watch, artifact and candidate check.",
+  "reviewReason": "Exercise the pinned native Linux frontend on offline inputs and signed dependency builds in each language shard",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

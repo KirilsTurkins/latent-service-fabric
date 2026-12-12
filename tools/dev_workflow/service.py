@@ -59,8 +59,28 @@ def disconnected(root: Path) -> dict:
     raise DevError("supervisor-disconnected-cleanup-unknown", uncertain=True)
 
 
+def node_usage(owner) -> dict:
+    """Sample our unreaped child. Never publish process IDs or raw procfs data."""
+    if owner.exited():
+        return {}
+    try:
+        with Path(f"/proc/{owner.process.pid}/status").open("rb") as stream:
+            data = stream.read(16385)
+        if len(data) > 16384 or owner.exited():
+            return {}
+        fields = {line.split(b":", 1)[0]: line.split()[1:] for line in data.splitlines()
+                  if line.startswith((b"VmRSS:", b"VmHWM:", b"Threads:"))}
+        if any(fields[key][1:] != [b"kB"] for key in (b"VmRSS", b"VmHWM")):
+            return {}
+        return {"rssBytes": int(fields[b"VmRSS"][0]) * 1024,
+                "peakRssBytes": int(fields[b"VmHWM"][0]) * 1024,
+                "threads": int(fields[b"Threads"][0])}
+    except (OSError, KeyError, ValueError, IndexError):
+        return {}
+
+
 def request(root: Path, operation: str, *, timeout: float = 30) -> dict:
-    require(operation in {"status", "logs", "down"}, "supervisor-command")
+    require(operation in {"status", "logs", "usage", "down"}, "supervisor-command")
     paths.private_root(root)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         deadline = time.monotonic() + timeout
@@ -260,7 +280,7 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                             document = decode(bytes(raw), 4096)
                             require(set(document) == {"operation"}, "supervisor-request-fields")
                             operation = document["operation"]
-                            require(operation in {"status", "logs", "down"}, "supervisor-command")
+                            require(operation in {"status", "logs", "usage", "down"}, "supervisor-command")
                         except (DevError, OSError):
                             # A partial/malformed controller connection owns no
                             # node process. In particular startup probes may
@@ -272,7 +292,9 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                         if event_peer_owner is not None:
                             event_peer_owner.check()
                             current["fixtures"]["events"] = event_peer_owner.observation()
-                        if operation == "logs":
+                        if operation == "usage":
+                            result = node_usage(owner)
+                        elif operation == "logs":
                             # Only the node's structured bounded diagnostics are returned.
                             result = {**current, "logs": output.logs()}
                         elif operation == "down":
