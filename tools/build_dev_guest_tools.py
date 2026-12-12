@@ -171,6 +171,8 @@ def main() -> int:
     parser.add_argument('--rust-http-runtime', type=Path,
                         help='Assembly-only capture of prepared standard WASI HTTP inputs; '
                              'no installed-build qualification or node authority')
+    parser.add_argument('--rust-thread-source', type=Path,
+                        help='Build the owned-thread and direct async standard libraries from the pinned rust-src archive')
     parser.add_argument('--rust-socket-runtime', type=Path, action='append', default=[],
                         help='Include a prepared Rust WASIp2 socket provider. Repeat for both profiles.')
     parser.add_argument('--rust-socket-wasi-sdk', type=Path,
@@ -192,6 +194,8 @@ def main() -> int:
             'typescript-runtime-inputs-require-typescript-builder')
     require(args.rust_http_runtime is None or args.language == 'rust',
             'rust-http-runtime-requires-rust-builder')
+    require(args.rust_thread_source is None or args.language == 'rust',
+            'rust-thread-runtime-requires-rust-builder')
     require(not args.rust_socket_runtime or args.language == 'rust',
             'rust-socket-runtime-requires-rust-builder')
     require(args.rust_socket_wasi_sdk is None or args.rust_socket_runtime,
@@ -352,9 +356,13 @@ def main() -> int:
         upstream['mbedtls'] = {'url': guest_tls_library.URL, 'version': guest_tls_library.RELEASE,
                                'sha256': guest_tls_library.ARCHIVE, 'maximum': len(raw)}
     distribution.recipe(payload, args.language, rust_http_runtime=args.rust_http_runtime is not None,
+                        rust_thread_runtime=args.rust_thread_source is not None,
                         rust_socket_profiles=tuple(socket_providers), rust_socket_target_c=args.rust_socket_wasi_sdk is not None)
     for name in executables:
         (payload / name).chmod(0o700)
+    if args.rust_thread_source is not None:
+        from tools import dev_rust_thread_runtime
+        dev_rust_thread_runtime.prepare(payload, args.rust_thread_source)
     run("python-version", payload / "sdk/bin/python", "-I", "-B", "-c", "import sys; assert sys.version_info[:3] == (3, 13, 17)")
     inventory = distribution.compiler_inventory(payload, commit, args.language, host_abi=args.host_abi)
     distribution.templates(payload, commit, args.language, host_abi=args.host_abi)

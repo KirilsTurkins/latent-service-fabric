@@ -496,6 +496,17 @@ def main() -> int:
 
     def tests(expected):
         location = application / 'tests'
+        worker = {'nativeThreadProfile': fixture.ENGINE,
+                  'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                        'timers': 8, 'results': 8, 'nativeOwners': 8}}
+        clocks = {'runtimeClocks': ['clockMonotonic']}
+        write(location / 'thread-providers.json', {**worker, **clocks})
+        fixtures = []
+        for name, config in (('native-runtime', worker), ('worker-clock', clocks)):
+            path = location / (name + '.json')
+            write(path, config)
+            fixtures.append({'id': name, 'kind': 'real-provider', 'identity': digest(path),
+                             'configuration': 'tests/' + path.name})
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
@@ -503,7 +514,9 @@ def main() -> int:
             'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
             'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
             'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
-            'requires': [], 'timeoutMillis': 5000, 'required': True, 'fixtures': []}]})
+            'execution': {'grants': ['latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0',
+                                     'latent:clock/monotonic@0.1.0']},
+            'requires': ['clock'], 'timeoutMillis': 5000, 'required': True, 'fixtures': fixtures}]})
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -539,7 +552,8 @@ def main() -> int:
         built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
         source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              '--fixtures', application / 'tests/thread-providers.json')
         offset = len(observed())
         watch_command = [python, '-I', '-B', rust_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
@@ -562,6 +576,19 @@ def main() -> int:
         template_root = installed / template_entry['path']
         project.scaffold(template_root, application, decode((template_root / 'template.json').read_bytes()),
                          template_entry['identity'])
+        generated = root / 'threaded-greeting'
+        author('select-worker-runtime', 'new', generated, '--template', 'greeting',
+               '--name', 'my-greeting', '--runtime-profile', fixture.PROFILE)
+        config = generated / 'capsule-project.json'
+        original = json.loads((application / 'app/capsule-project.json').read_bytes())
+        settings = json.loads(config.read_bytes())
+        require(settings == {**original, 'runtimeProfile': fixture.PROFILE, 'target': 'wasm32-unknown-unknown'},
+                'rust-watch-threading-selection')
+        settings['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
+        write(config, settings)
+        (application / 'app').rename(root / 'default-greeting')
+        generated.rename(application / 'app')
+        report['workerProfile'] = {'profile': fixture.PROFILE, 'limits': settings['limits']}
         inputs = fixture.create(application)
         report['outsideInputs'] = inputs['inputDigests']
         sdk_lock = application / 'app/sdk-lock.json'
@@ -668,6 +695,7 @@ def main() -> int:
             'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
+            workerProfile=report.get('workerProfile'),
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             commandTimings=public_command_timings(report['commands'], 1024),
             outsideInputs=report.get('outsideInputs', {}),

@@ -84,6 +84,9 @@ def compile_rust(payload: Path, project: Path, output: Path, check, *, executabl
     if os.path.lexists(sdk / 'rust-socket-runtimes'):
         from tools.dev_rust_socket_runtime import compiler_options
         selected = compiler_options(payload, project, cache, check)
+    if not selected and os.path.lexists(sdk / 'rust-thread-runtime'):
+        from tools.dev_rust_thread_runtime import compiler_options
+        selected = compiler_options(payload, project)
     if not selected and os.path.lexists(sdk / 'rust-http-runtime'):
         from tools.dev_rust_http_runtime import compiler_options
         selected = compiler_options(payload, project, check)
