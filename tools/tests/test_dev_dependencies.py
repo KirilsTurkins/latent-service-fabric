@@ -42,19 +42,21 @@ class DependencyWorkflow(unittest.TestCase):
         with self.assertRaisesRegex(common.DevError, 'runtime-target-mismatch'):
             measure()
 
-    @unittest.skipUnless(sys.platform == 'linux', 'Linux node supervisor')
     def test_usage_observes_only_a_live_owned_process(self):
         from tools.dev_workflow.service import node_usage
-        from unittest.mock import Mock
+        from unittest.mock import Mock, mock_open
         owner = Mock()
         owner.process.pid = os.getpid()
         owner.exited.return_value = False
-        sample = node_usage(owner)
-        self.assertEqual(set(sample), {'rssBytes', 'peakRssBytes', 'threads'})
-        self.assertGreaterEqual(sample['peakRssBytes'], sample['rssBytes'])
-        self.assertGreater(sample['threads'], 0)
-        owner.exited.side_effect = [False, True]
-        self.assertEqual(node_usage(owner), {})
+        data = b'Name:\tprivate\nVmRSS:\t100 kB\nVmHWM:\t144 kB\nThreads:\t6\n'
+        with patch.object(Path, 'open', mock_open(read_data=data)):
+            self.assertEqual(node_usage(owner), {'rssBytes': 102400, 'peakRssBytes': 147456, 'threads': 6})
+            owner.exited.side_effect = [False, True]
+            self.assertEqual(node_usage(owner), {})
+        owner.exited.side_effect = None
+        for invalid in (b'', data.replace(b'kB', b'MB'), data + b'x' * 16384):
+            with patch.object(Path, 'open', mock_open(read_data=invalid)):
+                self.assertEqual(node_usage(owner), {})
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

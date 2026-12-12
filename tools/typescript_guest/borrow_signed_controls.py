@@ -331,7 +331,7 @@ def verify_node_net_project(source, *, pipe_transforms=False):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':51,'skipped':0,'failures':0,'errors':0}
+    require(type(controls) is dict and controls=={'testsRun':52,'skipped':0,'failures':0,'errors':0}
             and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
