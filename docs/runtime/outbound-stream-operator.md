@@ -264,6 +264,15 @@ counts occupied slots in previous generations separately. Both observations
 use the admission table. They can change between samples. A free slot alone
 cannot guarantee admission under session, tenant or node limits.
 
+`availableConnectionSlots` drops to zero when admission stops. Check
+`peakOccupiedConnectionSlots` to see short bursts between inspections.
+The peak includes provisional slots while the remaining checks run.
+`connectionCapacityRefusals` counts opening attempts that found the registry
+full. A refusal by an activation limit, a closed provider or a destination
+rule does not increment it. The counter saturates at the largest unsigned
+64-bit value. Both measurements start over on rotation. Neither reports
+successful dials or application requests.
+
 Each mutation records its original intent and operation identity in protected
 state before dispatch. The exact encoded policy travels as the existing private
 stdin payload immediately after the client-configuration pin; the retained

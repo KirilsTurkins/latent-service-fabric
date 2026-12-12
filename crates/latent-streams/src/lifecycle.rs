@@ -116,6 +116,8 @@ pub struct StreamStatus {
     pub maximum_connections_per_activation: usize,
     pub occupied_connection_slots: usize,
     pub available_connection_slots: usize,
+    pub peak_occupied_connection_slots: usize,
+    pub connection_capacity_refusals: u64,
     pub retired_connection_slots: usize,
     /// Already included in `usage.owners` and `usage.connections`.
     pub quarantined_connections: usize,
@@ -414,10 +416,10 @@ impl StreamLifecycle {
         };
         let reference = current.reference();
         let (mut usage, mut quarantined_connections) = current.usage_with_quarantine()?;
-        let (occupied_connection_slots, available) = current.inner.connections.slot_counts()?;
+        let slots = current.inner.connections.slot_counts()?;
         let mut retired_connection_slots = 0;
         for provider in retired.iter().flatten() {
-            retired_connection_slots += provider.inner.connections.slot_counts()?.0;
+            retired_connection_slots += provider.inner.connections.slot_counts()?.occupied;
             let (u, quarantined) = provider.usage_with_quarantine()?;
             quarantined_connections = sum_quarantined(quarantined_connections, quarantined)?;
             usage.owners += u.owners;
@@ -479,11 +481,13 @@ impl StreamLifecycle {
                 .config
                 .limits
                 .maximum_connections_per_activation,
-            occupied_connection_slots,
+            occupied_connection_slots: slots.occupied,
+            peak_occupied_connection_slots: slots.peak_occupied,
+            connection_capacity_refusals: slots.capacity_refusals,
             available_connection_slots: if stopped || current_generation_retired {
                 0
             } else {
-                available
+                slots.available
             },
             retired_connection_slots,
             quarantined_connections,

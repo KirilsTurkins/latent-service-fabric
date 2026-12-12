@@ -903,7 +903,7 @@ impl OutboundStreamInvoker for StreamProvider {
                         .connections
                         .slot_counts()
                         .map_err(crate::inspection_unavailable)?
-                        .1
+                        .available
                 }),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,

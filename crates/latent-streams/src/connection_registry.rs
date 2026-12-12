@@ -289,7 +289,24 @@ pub(crate) struct Registry {
 struct RegistryState {
     closed: bool,
     next_opening: u64,
+    capacity_refusals: u64,
+    peak_occupied: usize,
     slots: [Slot; CAPACITY],
+}
+pub(crate) struct SlotCounts {
+    pub occupied: usize,
+    pub available: usize,
+    pub capacity_refusals: u64,
+    pub peak_occupied: usize,
+}
+
+impl RegistryState {
+    fn occupied(&self, maximum: usize) -> usize {
+        self.slots[..maximum]
+            .iter()
+            .filter(|slot| !slot.reusable())
+            .count()
+    }
 }
 pub(crate) struct OpeningMarker {
     // The original charge pays both the weak registry allocation and this
@@ -440,6 +457,8 @@ impl Registry {
             state: Mutex::new(RegistryState {
                 closed: false,
                 next_opening: 0,
+                capacity_refusals: 0,
+                peak_occupied: 0,
                 slots: std::array::from_fn(|_| Slot::Empty),
             }),
             #[cfg(all(test, unix))]
@@ -468,19 +487,21 @@ impl Registry {
             _billing: Arc::clone(&self.billing),
         }
     }
-    pub fn slot_counts(&self) -> Result<(usize, usize), StreamError> {
+    pub fn slot_counts(&self) -> Result<SlotCounts, StreamError> {
         let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
-        let occupied = state.slots[..self.maximum_connections]
-            .iter()
-            .filter(|slot| !slot.reusable())
-            .count();
+        let occupied = state.occupied(self.maximum_connections);
         let available = if state.closed {
             0
         } else {
             let remaining = usize::try_from(u64::MAX - state.next_opening).unwrap_or(usize::MAX);
             (self.maximum_connections - occupied).min(remaining)
         };
-        Ok((occupied, available))
+        Ok(SlotCounts {
+            occupied,
+            available,
+            capacity_refusals: state.capacity_refusals,
+            peak_occupied: state.peak_occupied,
+        })
     }
 
     pub fn reserve_opening(self: &Arc<Self>) -> Result<OpeningTicket, StreamError> {
@@ -495,12 +516,15 @@ impl Registry {
             if state.closed {
                 return Err(error(StreamErrorCode::Revoked));
             }
-            let index = state
+            let Some(index) = state
                 .slots
                 .iter()
                 .take(self.maximum_connections)
                 .position(Slot::reusable)
-                .ok_or_else(|| error(StreamErrorCode::Exhausted))?;
+            else {
+                state.capacity_refusals = state.capacity_refusals.saturating_add(1);
+                return Err(error(StreamErrorCode::Exhausted));
+            };
             let sequence = state
                 .next_opening
                 .checked_add(1)
@@ -514,6 +538,9 @@ impl Registry {
                     holders: 0,
                 }),
             );
+            state.peak_occupied = state
+                .peak_occupied
+                .max(state.occupied(self.maximum_connections));
             (marker, sequence, displaced)
         };
         drop(displaced);

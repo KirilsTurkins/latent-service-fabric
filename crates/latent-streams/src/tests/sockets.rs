@@ -57,6 +57,8 @@ async fn configured_connection_caps_cover_unpolled_and_connected_owners() {
         StreamErrorCode::Exhausted
     );
     assert_eq!(original.budget.host_memory_bytes(), held);
+    let slots = || fixture.provider.inner.connections.slot_counts().unwrap();
+    assert_eq!(slots().capacity_refusals, 0);
     let other = start(&second).unwrap();
     assert_eq!(fixture.pools.snapshot().unwrap().connections, 0);
     drop(pending);
@@ -81,10 +83,17 @@ async fn configured_connection_caps_cover_unpolled_and_connected_owners() {
         )
         .unwrap();
     let before = fresh.native_session_bytes();
+    let full = slots();
+    assert_eq!(
+        (full.available, full.occupied, full.peak_occupied),
+        (0, 2, 2)
+    );
+    assert_eq!(full.capacity_refusals, 1);
     assert_eq!(
         start(&third).err().unwrap().code,
         StreamErrorCode::Exhausted
     );
+    assert_eq!(slots().capacity_refusals, 2);
     assert_eq!(fresh.budget.host_memory_bytes(), before);
     assert!(
         tokio::time::timeout(Duration::from_millis(20), listener.accept())
@@ -98,6 +107,7 @@ async fn configured_connection_caps_cover_unpolled_and_connected_owners() {
     stream.close().await.unwrap();
     assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
     let next = start(&third).unwrap().await.unwrap();
+    assert_eq!(slots().capacity_refusals, 2);
     let (mut next_peer, _) = listener.accept().await.unwrap();
     for (connection, socket, value) in
         [(other, &mut other_peer, b'B'), (next, &mut next_peer, b'C')]

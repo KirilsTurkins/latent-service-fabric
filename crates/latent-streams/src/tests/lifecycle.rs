@@ -947,6 +947,8 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     assert_eq!(report["maximumConnectionsPerActivation"], 1);
     assert_eq!(report["occupiedConnectionSlots"], 1);
     assert_eq!(report["availableConnectionSlots"], 2);
+    assert_eq!(report["peakOccupiedConnectionSlots"], 1);
+    assert_eq!(report["connectionCapacityRefusals"], 0);
     assert_eq!(
         lifecycle
             .inspect_node_usage()
@@ -1002,6 +1004,8 @@ async fn rotation_keeps_generation_until_original_future_allocation_retires() {
     let rotated = lifecycle.status().unwrap();
     assert_eq!(rotated.retired_generations, 1);
     assert_eq!(rotated.occupied_connection_slots, 0);
+    assert_eq!(rotated.peak_occupied_connection_slots, 0);
+    assert_eq!(rotated.connection_capacity_refusals, 0);
     assert_eq!(
         rotated.available_connection_slots,
         rotated.maximum_connections
