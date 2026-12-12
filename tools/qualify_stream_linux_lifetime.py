@@ -48,16 +48,18 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
 
 def tls_libraries(target):
     target = target.resolve()
-    build = subprocess.run(['cargo', 'build', '--locked', '--message-format=json-render-diagnostics',
-                            '--target-dir', str(target), '-p', 'latent-rustls-outbound', '-p', 'rcgen'],
+    build = subprocess.run(['cargo', 'build', '--locked', '--tests', '--message-format=json-render-diagnostics',
+                            '--target-dir', str(target), '-p', 'latent-streams'],
                            cwd=ROOT, check=True, stdout=subprocess.PIPE, timeout=600,
-                           env={**os.environ, 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_DEV_OPT_LEVEL': '1'})
+                           env={**os.environ, 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_TEST_DEBUG': '0'})
     libraries = {}
     for line in build.stdout.splitlines():
         event = json.loads(line)
         if event['reason'] != 'compiler-artifact' or event['target']['name'] not in ('rustls', 'rcgen'):
             continue
         name = event['target']['name']
+        if name == 'rustls' and 'latent-rustls-outbound' not in event['package_id']:
+            continue
         library, = [Path(path) for path in event['filenames'] if path.endswith('.rlib')]
         if name in libraries or library.parent != target / 'debug/deps':
             raise ValueError('unexpected TLS dependency output')
