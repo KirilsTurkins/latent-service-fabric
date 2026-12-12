@@ -47,9 +47,10 @@ internal static partial class Program
             && !absent.HasStreamAvailableConnectionSlots, "legacy constructor manufactured zero");
         Check(((Profile.CapabilityResourceUsage)ProfileCodec.FromWire(absent, typeof(Profile.CapabilityResourceUsage)))
             .StreamQuarantinedConnections is null, "older payload lost absence");
-        var zero = legacy with { StreamQuarantinedConnections = 0 };
+        var zero = legacy with { StreamQuarantinedConnections = 0, StreamAvailableConnectionSlots = 0 };
         var zeroWire = (Latent.Control.V1.CapabilityResourceUsage)ProfileCodec.ToWire(zero, new Latent.Control.V1.CapabilityResourceUsage());
-        Check(zeroWire.HasStreamQuarantinedConnections, "observed zero lost presence");
+        Check(zeroWire.HasStreamQuarantinedConnections && zeroWire.HasStreamAvailableConnectionSlots,
+            "observed zero lost presence");
         Check(((Profile.CapabilityResourceUsage)ProfileCodec.FromWire(zeroWire, typeof(Profile.CapabilityResourceUsage)))
             .StreamQuarantinedConnections == 0, "observed zero changed during decoding");
         var retained = legacy with { StreamQuarantinedConnections = 1 };
@@ -62,7 +63,7 @@ internal static partial class Program
             "three-field deconstruction changed");
         var (_, _, _, quarantine) = retained;
         Check(quarantine == 1, "four-field deconstruction lost the observation");
-        Check(count == 66, "not all shared protobuf fixtures executed");
+        Check(count == 68, "not all shared protobuf fixtures executed");
         Console.WriteLine($"PASS SharedVectors: {count} authoritative protobuf cases");
     }
 

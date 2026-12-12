@@ -98,7 +98,7 @@ final class FixtureCodecTest {
         if (!zeroWire.hasStreamQuarantinedConnections() || zeroWire.hasStreamWaitingReads()
                 || !Wire.fromWire(zeroWire).streamQuarantinedConnections().equals(Optional.of(0L)))
             throw new AssertionError("observed zero must retain presence");
-        if (count != 65 || rejected != 1) throw new AssertionError("incomplete shared protobuf cases " + count + "/" + rejected);
+        if (count != 67 || rejected != 1) throw new AssertionError("incomplete shared protobuf cases " + count + "/" + rejected);
         System.out.println("Java shared protobuf cases: " + count + "; contradictory oneof rejected: " + rejected);
     }
 }
