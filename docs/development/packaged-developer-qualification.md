@@ -118,6 +118,20 @@ separate file per provider group using `kind: real-provider` and the file's
 digest. It must list each required capability in `execution.grants`.
 Installing the providers leaves grants unchanged.
 
+The [C11 signed watch run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49024886873)
+used an outside library whose transitive header starts and joins a C11 worker
+and checks thread-local isolation. It declares an asynchronous public greeting
+in WIT and retains the synchronous C entry point. The initial, updated and
+removed builds all used 32 MiB, one billion fuel units and five seconds per
+invocation. All three nodes shut down cleanly.
+
+For native worker tests, select `nativeThreadProfile` alongside
+`activationRuntime` in the same fixture file. Use
+`c-context144-sync-cooperative-v1` for C or `rust-context40-sync-cooperative-v1`
+for Rust. Assign a positive `nativeOwners` limit and grant
+`latent:runtime-native/threads@0.1.0` separately. The interfaces share
+the original activation budget.
+
 ### Package the TypeScript Promise runtime
 
 The TypeScript guest workflow builds the import engine and source splicer.

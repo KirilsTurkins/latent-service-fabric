@@ -13,8 +13,7 @@ class TypescriptDependencyWatchFixture(unittest.TestCase):
         import subprocess
 
         node = shutil.which('node')
-        if not node:
-            self.skipTest('Node unavailable')
+        self.assertIsNotNone(node, 'The Promise reference test requires Node.js')
         with tempfile.TemporaryDirectory() as temporary:
             application = Path(temporary) / 'application'
             application.mkdir()
