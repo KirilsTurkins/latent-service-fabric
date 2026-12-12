@@ -102,6 +102,7 @@ export function inlineExportTaskMeta(source, parse) {
   for (const {node: call, parents} of calls) {
     const outer = enclosing(parents), awaited = parents.at(-1), assignment = parents.at(-2), statement = parents.at(-3);
     const block = parents.at(-4), guarded = parents.at(-5), object = call.arguments[0];
+    console.error("fixed-bindings-review",source.slice(outer.start,guarded.end).slice(-2000));
     if (!outer.async || outer.generator || calls.filter(row => enclosing(row.parents) === outer).length !== 1 ||
         call.optional || call.arguments.length !== 1 || object?.type !== 'ObjectExpression' ||
         object.properties.length !== 3 || object.properties.some(p => p.type !== 'Property' || p.computed ||
