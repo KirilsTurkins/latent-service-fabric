@@ -1,11 +1,34 @@
 """Build the optional owned-thread std against the compiler in the delivered SDK."""
 from pathlib import Path
 import tempfile
+import tomllib
 
 from tools import rust_standard_logging_inputs as standard
 from tools.rust_capsule_project import checked_path, read_file, read_json
 
 DIRECTORY = 'sdk/rust-thread-runtime'
+
+
+def fetch_worker_registry(cargo, run):
+    """Fetch the optional executor graph once when building the compiler bundle."""
+    from tools import rust_standard_thread_profile as profile
+    lock = Path(__file__).with_name('rust_worker_registry.lock').read_bytes()
+    packages = tomllib.loads(lock.decode())['package']
+    executors = [(row['version'], row.get('checksum')) for row in packages if row['name'] == profile.EXECUTOR]
+    if executors != [(profile.EXECUTOR_VERSION, profile.EXECUTOR_ARCHIVE_SHA256)]:
+        raise ValueError('worker-registry-executor-identity')
+    with tempfile.TemporaryDirectory(prefix='lsf-worker-dependencies-') as name:
+        root = Path(name)
+        manifest = root / 'Cargo.toml'
+        manifest.write_text(
+            '[package]\nname = "lsf-rust-worker-inputs"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n'
+            '[lib]\npath = "lib.rs"\n[dependencies]\n'
+            f'{profile.EXECUTOR} = {{ version = "={profile.EXECUTOR_VERSION}", features = ["thread-pool"] }}\n',
+            encoding='utf-8')
+        (root / 'lib.rs').touch()
+        (root / 'Cargo.lock').write_bytes(lock)
+        run('worker-dependencies', cargo, 'fetch', '--locked', '--manifest-path', manifest)
+    return packages
 
 
 def recipe():

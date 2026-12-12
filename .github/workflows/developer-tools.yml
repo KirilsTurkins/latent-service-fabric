@@ -107,6 +107,7 @@ on:
       - tools/typescript_guest/**
       - tools/rust_capsule*.py
       - tools/rust_capsule.lock
+      - tools/rust_worker_registry.lock
       - tools/build_observation.py
       - tools/toolchain.toml
       - tools/install_guest_bindgen.py

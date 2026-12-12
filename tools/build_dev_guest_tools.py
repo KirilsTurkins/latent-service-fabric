@@ -322,7 +322,11 @@ def main() -> int:
     for name in executables:
         (payload / name).chmod(0o700)
     if args.language == "rust":
-        distribution.registry(payload, Path(environment["CARGO_HOME"]))
+        additional = ()
+        if args.rust_thread_source is not None:
+            from tools import dev_rust_thread_runtime
+            additional = dev_rust_thread_runtime.fetch_worker_registry(tools['cargo'], run)
+        distribution.registry(payload, Path(environment["CARGO_HOME"]), additional=additional)
     compiler_sbom = None
     if args.language in {"java", "dotnet"}:
         options = ({'prepared_java_compiler': args.java_compiler_input}

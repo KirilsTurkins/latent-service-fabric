@@ -29,6 +29,14 @@ rust_capsule lock ./greeting --offline-sdk
 rust_capsule resolve ./greeting --candidate ./candidate.json --offline-sdk
 ```
 
+Compiler bundles built with `--rust-thread-source` include the locked
+`futures-executor` 0.3.31 archive and its thread-pool dependencies.
+The builder checks the executor against the runtime port and verifies the
+checksum of every archive against the platform and worker locks. The Rust
+worker workflow uses `--offline-sdk` for all three reviewed revisions.
+This keeps authoring offline even when adding a registry dependency.
+The compiler still needs its separate Linux isolation namespace.
+
 Inspect the candidate, then run `rust_capsule review-lock ./greeting
 --candidate ./candidate.json --expect "$REVIEWED_CANDIDATE"` with its
 reviewed SHA-256 digest. The disconnected Ubuntu schedule exercises this

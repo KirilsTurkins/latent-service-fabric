@@ -94,21 +94,23 @@ def python(payload: Path, prefix: Path) -> set[str]:
     return {"sdk/bin/python", "sdk/python/bin/python3.13"}
 
 
-def registry(payload: Path, cargo_home: Path) -> None:
+def registry(payload: Path, cargo_home: Path, *, additional=()) -> None:
     packages = tomllib.loads((ROOT / "tools/rust_capsule.lock").read_text())["package"]
     indexes = list((cargo_home / "registry/index").glob("index.crates.io-*"))
     require(len(indexes) == 1, "one-explicit-cargo-registry-required")
     index = indexes[0]
     copy(index / "config.json", payload / "sdk/registry/index" / index.name / "config.json")
-    recorded = set()
-    for package in packages:
+    recorded, archives = set(), set()
+    for package in [*packages, *additional]:
         if "source" not in package:
             continue
         require(package["source"] == "registry+https://github.com/rust-lang/crates.io-index", "unreviewed-registry-source")
         name, version = package["name"], package["version"]
         source = cargo_home / "registry/cache" / index.name / (name + "-" + version + ".crate")
         require(file_digest(source)[0] == "sha256:" + package["checksum"], "compiler-dependency-lock-checksum")
-        copy(source, payload / "sdk/registry/cache" / index.name / source.name)
+        if source.name not in archives:
+            copy(source, payload / "sdk/registry/cache" / index.name / source.name)
+            archives.add(source.name)
         segment = name[:2] + "/" + name[2:4] if len(name) >= 4 else "3/" + name[0] if len(name) == 3 else str(len(name))
         relative = segment + "/" + name
         if name not in recorded:

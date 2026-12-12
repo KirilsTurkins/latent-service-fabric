@@ -17,6 +17,26 @@ from tools.tests import test_rust_dependency_authoring as fixture
 
 
 class CargoResolverSelection(unittest.TestCase):
+    def test_worker_cache_fetches_only_the_locked_runtime_executor(self):
+        from tools import dev_rust_thread_runtime as runtime, rust_standard_thread_profile as profile
+        commands = []
+
+        def capture(label, cargo, *args):
+            manifest = args[-1]
+            self.assertEqual(args[:-1], ('fetch', '--locked', '--manifest-path'))
+            self.assertEqual(tomllib.loads(manifest.read_text())['dependencies'], {
+                profile.EXECUTOR: {'version': '=' + profile.EXECUTOR_VERSION, 'features': ['thread-pool']}})
+            commands.append((label, cargo, manifest.with_name('Cargo.lock').read_bytes()))
+
+        packages = runtime.fetch_worker_registry('installed-cargo', capture)
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][:2], ('worker-dependencies', 'installed-cargo'))
+        self.assertEqual(packages, tomllib.loads(commands[0][2].decode())['package'])
+        with patch.object(profile, 'EXECUTOR_ARCHIVE_SHA256', '0' * 64):
+            with self.assertRaisesRegex(ValueError, 'worker-registry-executor-identity'):
+                runtime.fetch_worker_registry('installed-cargo', capture)
+        self.assertEqual(len(commands), 1)
+
     def test_offline_sdk_stages_only_inventoried_registry_files_without_tokens(self):
         from tools.dev_tool_distribution import compiler_inventory
         with tempfile.TemporaryDirectory() as temporary:

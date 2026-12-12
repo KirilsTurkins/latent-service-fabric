@@ -2,7 +2,7 @@
 """Exercise delivered Rust dependency authoring through the maintained watcher.
 
 Run with the delivered Python, as an unprivileged Linux user in a compiler-contained
-fixture with explicit native Cargo registry fetch. The supplied helper and native node are explicit source fixtures;
+fixture with the delivered offline Cargo registry. The supplied helper and native node are explicit source fixtures;
 this programme does not manufacture publisher authentication or installation.
 """
 from __future__ import annotations
@@ -414,7 +414,7 @@ def main() -> int:
     report = {'schemaVersion': 'latent.rust.dependency-watch-qualification.v1', 'passed': False,
         'publisherAuthenticated': False, 'cleanHost': False, 'sourceCandidate': True,
         'admission': 'explicit-signed-fixture-per-reviewed-build',
-        'resolverNetwork': 'explicit-native-registry-fetch',
+        'resolverNetwork': 'cargo-offline-installed-sdk',
         'compilerNetwork': 'required-captured-compiler-network-namespace-denied',
         'ambientPath': os.environ.get('PATH'), 'uid': os.geteuid(), 'inputs': fixed_inputs,
         'sourceNode': json.loads((args.source_node / 'source-node.json').read_bytes()),
@@ -464,7 +464,7 @@ def main() -> int:
         return result
 
     def author(label, *arguments):
-        native = ['--cargo', installed / 'sdk/rust/bin/cargo'] if arguments[0] in {'add','update','remove','lock','resolve'} else []
+        native = ['--offline-sdk'] if arguments[0] in {'add', 'update', 'remove', 'lock', 'resolve'} else []
         return command(label, [python, '-I', '-B', rust_cli, *arguments, *native])
 
     def front(label, operation, *arguments):
