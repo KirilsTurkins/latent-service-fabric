@@ -86,4 +86,8 @@ declare const net: {
   Socket: typeof Socket; createConnection: typeof createConnection; connect: typeof connect;
   isIP: typeof isIP; isIPv4: typeof isIPv4; isIPv6: typeof isIPv6;
 };
+declare namespace net {
+  type Socket = import('node:net').Socket;
+  type LookupFunction = never;
+}
 export default net;

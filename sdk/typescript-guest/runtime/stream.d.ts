@@ -59,3 +59,4 @@ export const promises: Pick<typeof import('node:stream/promises'), 'finished' | 
 export class Stream extends EventEmitter {
   pipe<T extends Duplex>(destination: T, options?: {end?: boolean}): T;
 }
+export type Writable = Pick<Duplex, 'write' | 'end' | 'destroy' | 'writableEnded' | 'destroyed'>;

@@ -32,6 +32,11 @@ declare const crypto: {Hash: typeof Hash; Hmac: typeof Hmac; createHash: typeof 
     getHashes: typeof getHashes; hash: typeof hash; hkdfSync: typeof hkdfSync; pbkdf2Sync: typeof pbkdf2Sync;
     randomBytes: typeof randomBytes; randomUUID: typeof randomUUID};
 declare namespace crypto {
+    // Published types can describe optional signing transports. No signing
+    // key is constructible through this profile.
+    type KeyLike = never;
+    type SignKeyObjectInput = never;
+    type SignPrivateKeyInput = never;
     type Hash = import('node:crypto').Hash;
     type Hmac = import('node:crypto').Hmac;
 }
