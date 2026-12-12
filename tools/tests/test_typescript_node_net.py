@@ -1877,6 +1877,46 @@ await closed.promise;
 assert.deepEqual(events.slice(16),['returned','empty','nonempty']);assert.equal(writes,1);f.transport.assertEmpty();
 """)
 
+    def test_factory_options_use_one_idle_timer_and_no_implicit_lookup(self):
+        self.javascript('''
+const t = target(), timers = new Map(), attempts = [];
+let next = 0, reject = false;
+t.setTimeout = (fn, delay) => {
+  if (reject) throw Error('timer-admission');
+  timers.set(++next, {fn, delay}); return next;
+};
+t.clearTimeout = id => timers.delete(id);
+const transport = createNodeNetTransport({
+  connect: request => { attempts.push(request); return settled({}); },
+  read: () => settled(undefined), close: () => settled({}), shutdown: () => settled({}),
+}, t, () => ({}));
+const net = createNodeNetModule(transport, Buffer, () => false, t);
+const base = {host:'127.0.0.1', port:12345, timeout:40, highWaterMark:3, allowHalfOpen:true};
+for (const options of [{port:0}, {timeout:-1}, {timeout:1.5}, {highWaterMark:65536},
+                       {lookup(){}}, {allowInternalNetworkInterfaces:true}, {localAddress:'127.0.0.1'}]) {
+  assert.throws(() => net.connect({...base, ...options}), e => e.code === 'ERR_INVALID_ARG_VALUE');
+}
+reject = true;
+assert.throws(() => net.connect(base), /timer-admission/);
+reject = false;
+assert.equal(timers.size, 0); assert.equal(attempts.length, 0); transport.assertEmpty();
+let events = 0;
+const socket = net.createConnection({...base, allowInternalNetworkInterfaces:false});
+socket.on('timeout', () => ++events);
+assert.equal(socket.timeout, 40);
+assert.equal(socket.writableHighWaterMark, 3);
+const old = [...timers.values()][0];
+await turn();
+assert.equal(attempts.length, 1);
+assert.equal(timers.size, 1); old.fn(); assert.equal(events, 0);
+const [id, current] = [...timers][0];
+assert.equal(current.delay, 40);
+timers.delete(id); current.fn(); assert.equal(events, 1);
+assert.equal(socket.destroyed, false);
+socket.destroy(); await turn(); await turn();
+assert.equal(timers.size, 0); transport.assertEmpty();
+''')
+
     def test_connect_refusal_preserves_the_idle_timer_and_discards_the_refused_listener(self):
         self.javascript('''
 const t = target(), timers = new Map();
@@ -2080,7 +2120,7 @@ assert.throws(privateTransport.assertEmpty,/unclosed/);
                                       'node:buffer': ['./buffer.d.ts']}}, 'include': ['*.ts']}
             (work/'tsconfig.json').write_text(json.dumps(config), encoding='utf-8')
             source = """import net, {Socket} from 'node:net';
-const socket: Socket = net.createConnection({host:'127.0.0.1',port:12345});
+const socket: Socket = net.createConnection({host:'127.0.0.1',port:12345,timeout:1000,allowHalfOpen:true});
 socket.on('connect',()=>socket.write('hello',error=>{if(error)socket.destroy(error);else socket.end()}));
 socket.on('data',chunk=>{const copy:string=chunk.toString('utf8');if(copy==='done')socket.destroy()});
 const finishWriting:()=>void=()=>socket.destroySoon();

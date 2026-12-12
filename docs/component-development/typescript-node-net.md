@@ -86,6 +86,15 @@ request and released its owners before both successful calls. The original
 sixteen socket cases retain their one-billion limit.
 [Stock and signed pipe results](../testing/evidence/typescript-socket-pipes-2026-12-06.json)
 
+The module factories `net.connect(options)` and `net.createConnection(options)`
+accept the constructor's `allowHalfOpen` and `highWaterMark` options alongside
+`host` and `port`. A positive `timeout` starts the socket's idle notification
+timer during connection. The event leaves teardown to the caller. It cannot
+extend a provider or activation deadline. A disabled
+`allowInternalNetworkInterfaces: false` flag is accepted without inspecting
+the host. Enabling interface discovery, supplying a lookup function or
+binding a local address fails before the connection starts.
+
 The source implementation supports `Socket`, `connect`/`createConnection`,
 connection and data events, copied Buffer chunks, pause/resume, serialized
 writes, backpressure, writable readiness after zero progress, timeout events,

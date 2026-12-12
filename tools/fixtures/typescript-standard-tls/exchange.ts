@@ -1,6 +1,6 @@
 import { connect as tlsConnect } from 'node:tls';
 import type { ConnectionOptions } from 'node:tls';
-import { Socket } from 'node:net';
+import { createConnection } from 'node:net';
 import {parse as parseMailUrl, resolve as resolveMailUrl} from 'nodemailer/lib/shared/url.js';
 import {normalizeDomain} from 'nodemailer/lib/shared';
 import nodeUrl, {URL, URLSearchParams} from 'node:url';
@@ -50,18 +50,19 @@ export function exchange(mode: string, host: string, peer: string, port: number)
       socket.once('close', () => result ? resolve(result) : reject(new Error('Closed before TLS exchange')));
     }
     if (mode === 'direct') { handshake({host, port}); return; }
-    const tcp = new Socket({allowHalfOpen: true});
+    const tcp = createConnection({host, port, allowHalfOpen: true, timeout: 2000});
+    tcp.once('timeout', () => tcp.destroy(new Error('STARTTLS greeting timed out')));
     let prefix = '';
     function reply(chunk: Uint8Array) {
       for (const byte of chunk) prefix += String.fromCharCode(byte);
       if (prefix.length > 3) { tcp.destroy(new Error('Invalid STARTTLS response')); return; }
       if (prefix === 'OK\n') {
-        tcp.pause(); tcp.off('data', reply); tcp.off('error', reject);
+        tcp.setTimeout(0); tcp.pause(); tcp.off('data', reply); tcp.off('error', reject);
         handshake({socket: tcp});
       }
     }
     tcp.once('error', reject);
     tcp.on('data', reply);
-    tcp.connect({host, port}, () => tcp.write('STARTTLS\n'));
+    tcp.once('connect', () => tcp.write('STARTTLS\n'));
   });
 }

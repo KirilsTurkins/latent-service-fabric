@@ -11,6 +11,10 @@ declare global {
 type BufferEncoding = NonNullable<Parameters<Buffer['toString']>[0]>;
 export interface SocketOptions {allowHalfOpen?: boolean; highWaterMark?: number;}
 export interface TcpConnectOptions {host?: string; port: number | string;}
+export interface TcpConnectionOptions extends TcpConnectOptions, SocketOptions {
+  timeout?: number;
+  allowInternalNetworkInterfaces?: false;
+}
 export interface SocketError extends Error {
   code: string; syscall: string; streamCode?: string;
   acceptedPrefixBytes: number; mayHaveApplied: boolean;
@@ -71,7 +75,7 @@ export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIter
   readonly timeout: number | undefined; readonly remotePort: number | undefined;
   readonly readyState: 'opening' | 'open' | 'readOnly' | 'writeOnly' | 'closed';
 }
-export function createConnection(options: TcpConnectOptions, listener?: () => void): Socket;
+export function createConnection(options: TcpConnectionOptions, listener?: () => void): Socket;
 export function createConnection(port: number | string, host?: string, listener?: () => void): Socket;
 export function createConnection(port: number | string, listener?: () => void): Socket;
 export const connect: typeof createConnection;
