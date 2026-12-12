@@ -8,6 +8,30 @@ PRIMARY = 'outside-watch-primary'
 CHILD = 'outside-watch-child'
 PRIMARY_SOURCE = b'pub fn answer()->u32 {outside_watch_child::add(3)}\npub fn resource()->&\'static str {include_str!("badge.txt")}\n'
 RESOURCE = b'captured watch data'
+PROFILE = 'rust-standard-owned-thread-v1'
+ENGINE = 'rust-context40-sync-cooperative-v1'
+
+
+def worker(increment):
+    return ('''use std::cell::Cell;
+use std::thread;
+use std::time::Duration;
+
+thread_local! { static LOCAL: Cell<u32> = const { Cell::new(0) }; }
+
+pub fn add(value: u32) -> u32 {
+    LOCAL.with(|cell| cell.set(17));
+    let task = thread::spawn(move || {
+        LOCAL.with(|cell| assert_eq!(cell.replace(23), 0));
+        thread::sleep(Duration::from_millis(2));
+        LOCAL.with(|cell| assert_eq!(cell.get(), 23));
+        value+''' + str(increment) + '''
+    });
+    let result = task.join().unwrap();
+    LOCAL.with(|cell| assert_eq!(cell.get(), 17));
+    result
+}
+''').encode()
 
 
 def digest(raw: bytes) -> str:
@@ -22,7 +46,7 @@ def revision(number: int) -> dict:
         '[dependencies]\n' + CHILD + '={path="../child",version="=' + version + '"}\n').encode(),
         'src/lib.rs': PRIMARY_SOURCE, 'src/badge.txt': RESOURCE},
         'child': {'Cargo.toml': ('[package]\nname="' + CHILD + '"\nversion="' + version + '"\nedition="2021"\n').encode(),
-            'src/lib.rs': ('pub fn add(value:u32)->u32 {value+' + str(increment) + '}\n').encode()}}
+            'src/lib.rs': worker(increment)}}
 
 
 def restore_revision(inputs: dict, number: int) -> None:
@@ -77,10 +101,27 @@ pub fn greet(name:String)->Result<String,String>{
 }
 #[cfg(target_arch="wasm32")]
 mod component {
-  wit_bindgen::generate!({path:"wit",world:"service"});
+  wit_bindgen::generate!({generate_all,path:"wit",world:"service"});
   struct Capsule;
   impl exports::examples::greeting::api::Guest for Capsule {
-    fn greet(name:String)->Result<String,String>{super::greet(name)}
+    fn greet(name:String)->Result<String,String>{
+      let workers = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
+      let input = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
+      let (send, receive) = std::sync::mpsc::channel::<String>();
+      let (reply, result) = std::sync::mpsc::channel();
+      workers.spawn_ok(async move {
+        let value = receive.recv().map_err(|e| e.to_string()).and_then(super::greet);
+        reply.send(value).unwrap();
+      });
+      input.spawn_ok(async move {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        send.send(name).unwrap();
+      });
+      let answer = result.recv().map_err(|e| e.to_string())?;
+      drop(workers);
+      drop(input);
+      answer
+    }
   }
   export!(Capsule);
 }

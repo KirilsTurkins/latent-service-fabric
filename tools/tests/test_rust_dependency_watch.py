@@ -53,6 +53,8 @@ class RustDependencyWatchFixture(unittest.TestCase):
         for source in (selected, removed):
             self.assertIn('path:"wit",world:"service"', source)
             self.assertIn('CALLS.fetch_add', source)
+            self.assertEqual(source.count('futures_executor::ThreadPool::new()'), 2)
+            self.assertIn('and_then(super::greet)', source)
             self.assertNotIn('unsafe', source)
 
     def test_uncertain_shutdown_is_never_replayed_and_original_failure_is_preserved(self):
@@ -385,10 +387,11 @@ class PublicBuildFailures(unittest.TestCase):
                          else stages).update(selected)
         root = Path(__file__).resolve().parents[2]
         actual = set()
-        for name in ('tools/rust_capsule_build.py', 'tools/guest_compatibility_build.py'):
+        for name in ('tools/rust_capsule_build.py', 'tools/guest_compatibility_build.py',
+                     'tools/rust_owned_thread_component.py'):
             actual.update(node.value for node in ast.walk(ast.parse((root / name).read_text()))
                           if isinstance(node, ast.Constant) and isinstance(node.value, str))
-        self.assertEqual((len(reasons), len(commands), len(stages)), (7, 11, 10))
+        self.assertEqual((len(reasons), len(commands), len(stages)), (7, 13, 10))
         self.assertLessEqual(reasons | commands | stages, actual)
 
     def test_observer_and_metadata_errors_preserve_original_qualification_failure(self):
@@ -919,6 +922,13 @@ class RustWatchCommandDeadline(unittest.TestCase):
         def scaffold(template_root, application, metadata, identity):
             (application / 'app/src').mkdir(parents=True)
             (application / 'app/sdk-lock.json').write_text('{}')
+            (application / 'app/capsule-project.json').write_text('{"limits":{}}')
+            # The first simulated command is now the delivered runtime selection.
+            generated = application.parent / 'threaded-greeting'
+            (generated / 'src').mkdir(parents=True)
+            (generated / 'sdk-lock.json').write_text('{}')
+            (generated / 'capsule-project.json').write_text(json.dumps({
+                'limits': {}, 'runtimeProfile': fixture.PROFILE, 'target': 'wasm32-unknown-unknown'}))
             (application / 'tests').mkdir()
         times = itertools.chain([0], itertools.repeat(now))
         for selected in (patch.object(sys, 'argv', argv), patch.object(sys, 'path', list(sys.path)),
@@ -1046,9 +1056,9 @@ class RustWatchProgressTiming(unittest.TestCase):
             self.assertEqual(result['elapsedMillis'], 2399000)
             self.assertEqual((result['completedCommands'], result['completedDeployments']), (1, 0))
             self.assertEqual(result['commandTimings'], [{
-                'labelSha256': hashlib.sha256(b'add-closed-graph').hexdigest(),
+                'labelSha256': hashlib.sha256(b'select-worker-runtime').hexdigest(),
                 'startedMillis': 2399000, 'durationMillis': 0}])
-            self.assertEqual(result['labelSha256'], hashlib.sha256(b'initial-native-lock').hexdigest())
+            self.assertEqual(result['labelSha256'], hashlib.sha256(b'add-worker-executor').hexdigest())
             self.assertNotIn('stop-after', json.dumps(result))
             self.assertFalse((actual.output / 'public-progress.tmp').exists())
             self.assertEqual(qualifier.public_checkpoint(result), result)

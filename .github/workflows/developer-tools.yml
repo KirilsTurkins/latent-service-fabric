@@ -27,6 +27,7 @@ on:
       - tools/build_dev_rootfs.py
       - tools/build_dev_guest_tools.py
       - tools/dev_tool_distribution.py
+      - tools/dev_rust_thread_runtime.py
       - tools/dev_guest_recipe.py
       - tools/dev_guest_tools.py
       - tools/dev_managed_*.py
@@ -325,7 +326,17 @@ jobs:
       - name: Assemble pinned compiler tools and maintained templates
         env:
           LSF_DEV_COMPILER_CACHE: ${{ runner.temp }}/compiler-archives
-        run: python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "$LSF_DEV_LANGUAGE" == rust ]]
+          then
+            export RUST_SOURCE="$RUNNER_TEMP/rust-thread-source.tar.xz"
+            python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ["RUST_SOURCE"]))'
+            options+=(--rust-thread-source "$RUST_SOURCE")
+          fi
+          python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests "${options[@]}"
       - name: Save independently verified compiler archive bytes
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/development' && steps.compiler-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
