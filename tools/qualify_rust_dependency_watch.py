@@ -500,6 +500,7 @@ def main() -> int:
                   'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
                                         'timers': 8, 'results': 8, 'nativeOwners': 8}}
         clocks = {'runtimeClocks': ['clockMonotonic']}
+        report['runtimeLimits'] = worker['activationRuntime']
         write(location / 'thread-providers.json', {**worker, **clocks})
         fixtures = []
         for name, config in (('native-runtime', worker), ('worker-clock', clocks)):
@@ -700,6 +701,7 @@ def main() -> int:
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
             workerProfile=report.get('workerProfile'),
+            runtimeLimits=report.get('runtimeLimits'),
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             commandTimings=public_command_timings(report['commands'], 1024),
             outsideInputs=report.get('outsideInputs', {}),

@@ -128,6 +128,7 @@ def public_projection(report, *, qualifier, helper, source_probe):
         'admission', 'phase', 'durationSeconds')}
     public.update(qualifier=qualifier, helper=helper, sourceProbe=source_probe,
         outsideJars=report.get('outsideJars', {}), runtimeProfile=PROFILE,
+        runtimeLimits=report.get('runtimeLimits'),
         originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
         offlineTransfer=report.get('offlineTransfer'),
         packagedFrontend=report.get('packagedFrontend'),
@@ -247,8 +248,9 @@ def main() -> int:
     def tests(expected):
         location = application / 'tests'
         selected = location / 'worker-runtime.json'
-        write(selected, {'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
-                                               'timers': 8, 'results': 8, 'nativeOwners': 8}})
+        report['runtimeLimits'] = {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                   'timers': 8, 'results': 8, 'nativeOwners': 8}
+        write(selected, {'activationRuntime': report['runtimeLimits']})
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{

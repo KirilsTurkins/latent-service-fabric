@@ -563,6 +563,7 @@ def main() -> int:
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
             runtimeProfile=fixture.PROFILE, runtimeFixture=fixture.digest(fixture.FIXTURE),
+            runtimeLimits=fixture.OWNERS,
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),

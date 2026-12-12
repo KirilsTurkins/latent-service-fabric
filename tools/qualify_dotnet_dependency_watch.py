@@ -150,6 +150,7 @@ def main() -> int:
                     'runtimeClocks': ['clockWall'],
                     'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
                                           'timers': 8, 'results': 8, 'nativeOwners': 8}}
+        report['runtimeLimits'] = selected['activationRuntime']
         write(location / 'managed-runtime.json', selected)
         fixtures = []
         for key, name in (('random', 'resource-hash-entropy'), ('runtimeClocks', 'worker-clock'),
@@ -347,6 +348,7 @@ def main() -> int:
             'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
+            runtimeProfile='runtime-managed', runtimeLimits=report.get('runtimeLimits'),
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),

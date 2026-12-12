@@ -180,9 +180,9 @@ def main() -> int:
     def tests(expected):
         location = application / 'tests'
         selected = location / 'native-runtime.json'
-        write(selected, {'nativeThreadProfile': fixture.PROFILE,
-                         'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
-                                               'timers': 8, 'results': 8, 'nativeOwners': 8}})
+        report['runtimeLimits'] = {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                   'timers': 8, 'results': 8, 'nativeOwners': 8}
+        write(selected, {'nativeThreadProfile': fixture.PROFILE, 'activationRuntime': report['runtimeLimits']})
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
@@ -371,6 +371,7 @@ def main() -> int:
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             workerProfile=report.get('workerProfile'),
+            runtimeLimits=report.get('runtimeLimits'),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
             offlineTransfer=report.get('offlineTransfer'),
             packagedFrontend=report.get('packagedFrontend'),

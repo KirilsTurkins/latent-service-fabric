@@ -62,6 +62,23 @@ class DependencyCampaignTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'shutdown'):
             self.project()
 
+    def test_project_only_reports_the_original_runtime_and_owner_limits(self):
+        self.assertNotIn('runtimeProfile', self.project())
+        self.report.update(runtimeProfile='go-component-activation-v3')
+        self.assertNotIn('runtimeLimits', self.project())
+        limits = dict.fromkeys(qualification.CAPACITIES, 4)
+        self.report.update(runtimeLimits=limits)
+        self.assertEqual(self.project()['runtimeLimits'], limits)
+        for extra in ({'tasks': True}, {'tenant': 'foreign'}, {'nativeOwners': -1}):
+            with patch.dict(limits, extra), self.assertRaises(ValueError):
+                self.project()
+        with patch.dict(self.report, runtimeProfile='runtime-managed'), self.assertRaises(ValueError):
+            self.project()
+        worker = {'workerProfile': {'profile': 'rust-standard-owned-thread-v1'}, 'runtimeLimits': limits}
+        self.assertEqual(qualification.runtime_selection('rust', worker)['runtimeLimits'], limits)
+        with self.assertRaises(ValueError):
+            qualification.runtime_selection('typescript', {**worker, 'runtimeProfile': 'spidermonkey-public-sync-v1'})
+
     def test_failed_or_missing_language_cannot_complete(self):
         run = {'id': 42, 'repository': {'full_name': qualification.actions.REPOSITORY},
                'path': '.github/workflows/developer-tools.yml', 'event': 'pull_request',
@@ -75,3 +92,19 @@ class DependencyCampaignTests(unittest.TestCase):
         self.assertFalse(result['complete'])
         self.assertEqual(result['languages']['go']['status'], 'failure')
         self.assertEqual(result['languages']['rust']['status'], 'not-run')
+
+    def test_samples_preserve_separate_heads_and_do_not_claim_one_workflow(self):
+        samples = [('go', '31', self.commit), ('c', '32', '2' * 40)]
+        runs = [dict(head=sha, checkout=sha, run=int(run), workflowConclusion='success',
+                     languages={name: {'status': 'passed'}}) for name, run, sha in samples]
+        with patch.object(qualification, 'collect', side_effect=runs):
+            report = qualification.compare(samples)
+        self.assertTrue(report['samplesPassed'])
+        self.assertNotIn('complete', report)
+        self.assertIn('typescript', report['missing'])
+        self.assertEqual(report['languages']['c']['head'], '2' * 40)
+        with self.assertRaises(ValueError):
+            qualification.compare(samples * 2)
+        runs[0]['workflowConclusion'] = 'failure'
+        with patch.object(qualification, 'collect', side_effect=runs):
+            self.assertFalse(qualification.compare(samples)['samplesPassed'])

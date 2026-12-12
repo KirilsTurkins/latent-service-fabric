@@ -167,6 +167,35 @@ and the activation runtime. A transitive package queues a microtask,
 waits for two interval callbacks, and cancels its interval and timeout.
 Package assembly alone makes no claim about execution or API coverage.
 
+### Compare independent worker runs
+
+The [Java worker](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49029852864)
+and [TypeScript Promise](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49030237752)
+runs completed the initial install, reviewed update and removal. The Java
+dependency started and joined a sleeping child with its own thread-local
+state. The TypeScript package used the interval and microtask path above.
+Both returned the expected values and stopped cleanly on each deployment.
+
+To compare separate uploads, repeat `--sample` with the language, workflow
+run and checkout commit. Each row keeps its own component, compiler inputs,
+source and run status. The command lists missing languages and returns a
+nonzero status if a selected sample fails. Use `--run` with `--checkout` for
+the single-source six-language result.
+
+```sh
+python tools/sdk_dependency_qualification.py \
+  --sample java 49029852864 9cb3ca2fe9ffffc1eb37ce5416132db8a1c82b01 \
+  --sample typescript 49030237752 c5800fcce592f7808fde5d9c44396538e2104588 \
+  --output worker-samples.json
+```
+
+In the initial deployment, TypeScript used 13,480,356 fuel units on each
+invocation. The client measured 28,183,496 µs on first use and 114,415 µs
+on the warm call. Java used 5,162,472 units on each call and took 4,149,641
+and 45,275 µs respectively. These are individual samples. Client time
+includes the request and response. The report lists guest consumption,
+node RSS and configured owner limits separately where available.
+
 ### Six-language run on 12 December 2026
 
 The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)

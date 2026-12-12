@@ -17,6 +17,15 @@ from tools.sdk_network_cases import digest, require
 LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
 STAGES = ('initial', 'updated', 'removed')
 MAX_ARCHIVE = 8 * 1024 * 1024
+PROFILES = {
+    'c': ('c-context144-sync-cooperative-v1',),
+    'dotnet': ('runtime-managed',),
+    'go': ('go-component-activation-v3',),
+    'java': ('teavm-activation-fibers-v1',),
+    'rust': ('rust-standard-owned-thread-v1',),
+    'typescript': ('spidermonkey-public-sync-v1', 'spidermonkey-activation-promises-clocks-imports-v1'),
+}
+CAPACITIES = ('tasks', 'executors', 'queuedWork', 'waits', 'timers', 'results', 'nativeOwners')
 
 
 def number(value, minimum=0):
@@ -29,6 +38,26 @@ def build_cost(value):
     require(measured['compileMicros'] <= measured['elapsedMicros'] and measured['componentBytes'] > 0,
             'invalid build timing or size')
     return measured
+
+
+def runtime_selection(language, report):
+    worker = report.get('workerProfile')
+    selection = report.get('runtimeProfile')
+    if worker is not None:
+        require(language in ('c', 'rust') and not selection and isinstance(worker, dict), 'ambiguous worker profile')
+        selection = worker['profile']
+    limits = report.get('runtimeLimits')
+    # Older uploads have no profile or only a selected compiler. Do not
+    # manufacture missing runtime settings from the current fixture.
+    if selection is None and limits is None:
+        return {}
+    require(selection in PROFILES[language], 'unexpected dependency runtime profile')
+    result = {'runtimeProfile': selection}
+    if limits is not None:
+        require(isinstance(limits, dict) and set(limits) == set(CAPACITIES)
+                and selection != 'spidermonkey-public-sync-v1', 'unexpected activation limits')
+        result['runtimeLimits'] = {key: number(limits[key], 1) for key in CAPACITIES}
+    return result
 
 
 def project(language, report, checkout):
@@ -48,6 +77,7 @@ def project(language, report, checkout):
     require(type(seconds) in (float, int) and math.isfinite(seconds) and 0 < seconds <= 5400,
             'invalid dependency workflow duration')
     result = {'status': 'signed-builds', 'durationSeconds': seconds,
+              **runtime_selection(language, report),
               **{name: digest(report[name]) for name in ('helper', 'sourceProbe', 'qualifier')}}
     transfer = report.get('offlineTransfer')
     if not transfer:
@@ -87,6 +117,8 @@ def project(language, report, checkout):
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
     require(all(costs['initial'][key] == transfer[field] for key, field in (('source', 'snapshot'), ('recipe', 'recipe')))
             and len({row['buildKey'] for row in costs.values()}) == 3, 'reviewed build identities differ')
+    measured = [stage for stage, item in costs.items() if 'firstConsumption' in item['runtime']]
+    require(not measured or len(measured) == len(STAGES), 'incomplete deployment measurements')
     result.update(status='passed', builds=costs)
     return result
 
@@ -109,7 +141,7 @@ def inspect(language, run, job, artifacts, checkout):
             'receipt': reports.read_digests['public-qualification.json']}
 
 
-def collect(run_id, checkout):
+def collect(run_id, checkout, *, selected=LANGUAGES):
     require(re.fullmatch('[a-f0-9]{40}', checkout), 'expected a checkout commit')
     run = json.loads(actions.api(f'runs/{run_id}'))
     require(run['id'] == run_id and run['repository']['full_name'] == actions.REPOSITORY
@@ -118,7 +150,7 @@ def collect(run_id, checkout):
     jobs = actions.collection(json.loads(actions.api(f'runs/{run_id}/jobs?filter=latest&per_page=100')), 'jobs')
     artifacts = actions.collection(json.loads(actions.api(f'runs/{run_id}/artifacts?per_page=100')), 'artifacts')
     languages = {}
-    for language in LANGUAGES:
+    for language in selected:
         name = f'Guest tool bundle and maintained application builds ({language})'
         matches = [job for job in jobs if job['name'] == name]
         if not matches:
@@ -136,25 +168,47 @@ def collect(run_id, checkout):
         languages[language] = item
     for field in ('helper', 'sourceProbe'):
         require(len({row[field] for row in languages.values() if field in row}) <= 1, 'mixed controller inputs')
-    complete = run['conclusion'] == 'success' and all(row['status'] == 'passed' for row in languages.values())
+    complete = (run['conclusion'] == 'success' and set(languages) == set(LANGUAGES)
+                and all(row['status'] == 'passed' for row in languages.values()))
     return {'schemaVersion': 'latent.sdk.dependency-workflows.v1', 'checkout': checkout, 'head': run['head_sha'],
             'run': run_id, 'workflowConclusion': run['conclusion'], 'languages': languages, 'complete': complete,
             'publisherAuthenticated': False, 'cleanHost': False}
 
 
+def compare(samples):
+    """Keep distinct checkouts and original outcomes visible in a focused comparison."""
+    names = [name for name, _, _ in samples]
+    require(len(names) == len(set(names)) and set(names) <= set(LANGUAGES), 'duplicate or unknown language')
+    languages = {}
+    for name, run_id, checkout in samples:
+        run = collect(number(int(run_id), 1), checkout, selected=(name,))
+        languages[name] = {key: run[key] for key in ('checkout', 'head', 'run', 'workflowConclusion')}
+        languages[name].update(run['languages'][name])
+    return {'schemaVersion': 'latent.sdk.dependency-samples.v1', 'repository': actions.REPOSITORY,
+            'languages': languages, 'missing': sorted(set(LANGUAGES) - set(names)),
+            'publisherAuthenticated': False, 'cleanHost': False,
+            'samplesPassed': bool(samples) and all(row['status'] == 'passed' and row['workflowConclusion'] == 'success'
+                                                   for row in languages.values())}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', type=int, required=True)
-    parser.add_argument('--checkout', required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--run', type=int)
+    mode.add_argument('--sample', nargs=3, action='append', metavar=('LANGUAGE', 'RUN', 'CHECKOUT'),
+                      help='Compare separate builds without claiming a common source or six-language pass')
+    parser.add_argument('--checkout')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    result = collect(args.run, args.checkout)
+    if bool(args.checkout) != (args.run is not None):
+        parser.error('--checkout is required only with --run')
+    result = compare(args.sample) if args.sample else collect(args.run, args.checkout)
     with args.output.open('x', encoding='utf-8') as output:
         json.dump(result, output, indent=2)
         output.write('\n')
     for language, row in result['languages'].items():
         print(language, row['status'])
-    return 0 if result['complete'] else 2
+    return 0 if result.get('complete', result.get('samplesPassed')) else 2
 
 
 if __name__ == '__main__':
