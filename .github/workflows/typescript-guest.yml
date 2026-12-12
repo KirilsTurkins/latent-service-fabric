@@ -829,7 +829,14 @@ jobs:
           python3 tools/typescript_capsule.py install-tools "$RUNNER_TEMP/frontend"
       - name: Build the standalone node, signer and authoring tools
         run: |
-          cargo build --locked -p latentd --features development-outbound-streams --bin latentd
+          # Keep debug checks and the original guest budgets. The JS runtime
+          # durably journals thousands of activation events per SMTP exchange.
+          cargo --config 'profile.dev.package.latent-audit.opt-level=3' \
+            --config 'profile.dev.package.latent-capabilities.opt-level=2' \
+            --config 'profile.dev.package.latent-core.opt-level=2' \
+            --config 'profile.dev.package."sha2@0.11.3".opt-level=3' \
+            --config 'profile.dev.package.serde_json.opt-level=3' \
+            build --locked -p latentd --features development-outbound-streams --bin latentd
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
           cargo build --locked -p latent-packaging --example capsule_contracts --example package

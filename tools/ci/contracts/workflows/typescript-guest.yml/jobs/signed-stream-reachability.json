@@ -76,7 +76,7 @@
       },
       {
         "name": "Build the standalone node, signer and authoring tools",
-        "run": "cargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ninstall -d -m 700 \"$RUNNER_TEMP/stream-native\"\ninstall -m 755 target/debug/latent target/debug/latentd target/debug/examples/{capsule_authoring,capsule_contracts,package} \"$RUNNER_TEMP/stream-native/\"\n"
+        "run": "# Keep debug checks and the original guest budgets. The JS runtime\n# durably journals thousands of activation events per SMTP exchange.\ncargo --config 'profile.dev.package.latent-audit.opt-level=3' \\\n  --config 'profile.dev.package.latent-capabilities.opt-level=2' \\\n  --config 'profile.dev.package.latent-core.opt-level=2' \\\n  --config 'profile.dev.package.\"sha2@0.11.3\".opt-level=3' \\\n  --config 'profile.dev.package.serde_json.opt-level=3' \\\n  build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ninstall -d -m 700 \"$RUNNER_TEMP/stream-native\"\ninstall -m 755 target/debug/latent target/debug/latentd target/debug/examples/{capsule_authoring,capsule_contracts,package} \"$RUNNER_TEMP/stream-native/\"\n"
       },
       {
         "name": "Resolve, capture and build the ordinary published client",
@@ -116,7 +116,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Retain TypeScript SMTP delivery outcomes separately from TLS checks",
+  "reviewReason": "Optimize host journal and authorization work for signed SMTP while retaining the original guest and CI checks",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

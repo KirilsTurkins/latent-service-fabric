@@ -422,7 +422,9 @@ impl Store {
         Ok(DurableAuditAck {
             epoch: self.head.epoch.clone(),
             sequence,
-            digest: codec::blob(&bytes),
+            // The committed head already contains this exact record's digest.
+            // Promotion independently verified the staged bytes before rename.
+            digest: codec::blob(&self.head.last_digest),
         })
     }
 }
