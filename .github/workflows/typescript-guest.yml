@@ -49,6 +49,21 @@ jobs:
           echo "1ed3754196f8644458eccb110e63ce1c89e2ed96eb099c2c3007f8a1074a1a66  component.wasm" | sha256sum --check
       - run: |
           python3 -m pip install --requirement tools/requirements.lock
+          python3 -B - <<'PY'
+          from pathlib import Path
+          def insert(file, key, content):
+              p = Path(file)
+              source = p.read_text()
+              assert key in source
+              p.write_text(source.replace(key, key+content, 1))
+          insert('crates/latent-wasmtime/src/host/networking.rs','fn convert_error(value: StreamError) -> wit::StreamError {',r'''
+              let _ = std::fs::write(concat!(env!("RUNNER_TEMP"), "/observe-error"),format!("{:?}", value.code));''')
+          insert('crates/latent-wasmtime/src/containment.rs','pub(crate) fn classify_runtime_error(\n    error: &wasmtime::Error,\n    stop: &StopControl,\n    memory_exhausted: bool,\n    consumption: BudgetConsumption,\n) -> Result<GuestOutcome, PlatformError> {',r'''
+              if let Some(bt) = error.downcast_ref::<wasmtime::WasmBacktrace>() {
+                  let frames = bt.frames().iter().take(24).map(|f| (f.func_index(), f.module_offset(), f.func_name())).collect::<Vec<_>>();
+                  let _ = std::fs::write(concat!(env!("RUNNER_TEMP"), "/observe-trap"),format!("{frames:?}"));
+              }''')
+          PY
           cargo build --locked -p latentd --features development-outbound-streams --bin latentd
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
@@ -71,5 +86,8 @@ jobs:
           work = Path(os.environ["RUNNER_TEMP"])
           outcome = installed_programme(work / "built/artifact", native / "latent", native / "latentd",
                                         native / "capsule_authoring", work / "result", measure_memory=True)
-          print(outcome["providerCapacity"])
+          print(outcome.keys())
           PY
+      - if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/observe-*; do if test -f "$f"; then head -c 1000 "$f"; echo; fi; done
