@@ -44,7 +44,7 @@ fn service_call(builder: &mut ComponentBuilder, service: u32, storage: u32, mem:
     )
 }
 
-pub(super) fn bytes(parent: bool) -> Vec<u8> {
+pub(crate) fn bytes(parent: bool) -> Vec<u8> {
     let mut builder = ComponentBuilder::default();
     let service = parent.then(|| {
         interface(
@@ -131,9 +131,8 @@ fn entry(parent: bool) -> Function {
         Unreachable,
     };
     let byte = MemArg {
-        offset: 0,
         align: 0,
-        memory_index: 0,
+        ..super::mem(0)
     };
     let word = MemArg { align: 3, ..byte };
     let mut body = Function::new([]);
