@@ -50,7 +50,9 @@ fn close_notifies_only_the_current_wait_without_releasing_owners() {
     let mut wait = timer.begin_wait().unwrap();
     let (sender, received) = mpsc::channel();
     let current = Waker::from(Arc::new(Notify(timer.clone(), sender)));
-    assert!(wait.poll_closed(&Context::from_waker(&current)).is_pending());
+    assert!(wait
+        .poll_closed(&Context::from_waker(&current))
+        .is_pending());
     wait.complete(first).unwrap();
     timer.close();
     assert!(received.try_recv().is_err());
