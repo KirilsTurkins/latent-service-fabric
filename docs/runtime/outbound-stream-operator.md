@@ -256,6 +256,14 @@ an older protocol; absence is not zero. An inconsistent custom observation is
 omitted without changing the original totals. An observed zero is `"0"`.
 The local `stream-control` status also reports `quarantinedConnections`.
 
+The local report shows `maximumConnections` and `maximumConnectionsPerActivation`
+for the current configuration epoch. Compare `occupiedConnectionSlots` to the
+first limit. A pending open counts even before it dials, and a slot still held
+for cleanup counts until the registry can reuse it. `retiredConnectionSlots`
+counts occupied slots in previous generations separately. Both observations
+use the admission table. They can change between samples. A free slot alone
+cannot guarantee admission under session, tenant or node limits.
+
 Each mutation records its original intent and operation identity in protected
 state before dispatch. The exact encoded policy travels as the existing private
 stdin payload immediately after the client-configuration pin; the retained

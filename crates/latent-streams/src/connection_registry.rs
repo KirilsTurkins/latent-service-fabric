@@ -468,6 +468,14 @@ impl Registry {
             _billing: Arc::clone(&self.billing),
         }
     }
+    pub fn occupied_slots(&self) -> Result<usize, StreamError> {
+        let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
+        Ok(state.slots[..self.maximum_connections]
+            .iter()
+            .filter(|slot| !slot.reusable())
+            .count())
+    }
+
     pub fn reserve_opening(self: &Arc<Self>) -> Result<OpeningTicket, StreamError> {
         let (marker, sequence, displaced) = {
             // Reserve under the same bounded state lock used to attach custody.

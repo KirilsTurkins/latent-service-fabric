@@ -112,6 +112,10 @@ pub struct StreamStatus {
     pub configuration_digest: String,
     pub configuration_epoch: u64,
     pub retired_generations: usize,
+    pub maximum_connections: usize,
+    pub maximum_connections_per_activation: usize,
+    pub occupied_connection_slots: usize,
+    pub retired_connection_slots: usize,
     /// Already included in `usage.owners` and `usage.connections`.
     pub quarantined_connections: usize,
     pub usage: StreamUsage,
@@ -409,7 +413,10 @@ impl StreamLifecycle {
         };
         let reference = current.reference();
         let (mut usage, mut quarantined_connections) = current.usage_with_quarantine()?;
+        let occupied_connection_slots = current.inner.connections.occupied_slots()?;
+        let mut retired_connection_slots = 0;
         for provider in retired.iter().flatten() {
+            retired_connection_slots += provider.inner.connections.occupied_slots()?;
             let (u, quarantined) = provider.usage_with_quarantine()?;
             quarantined_connections = sum_quarantined(quarantined_connections, quarantined)?;
             usage.owners += u.owners;
@@ -465,6 +472,14 @@ impl StreamLifecycle {
             configuration_digest: reference.configuration_digest().into(),
             configuration_epoch: reference.configuration_epoch(),
             retired_generations,
+            maximum_connections: current.inner.config.limits.maximum_connections,
+            maximum_connections_per_activation: current
+                .inner
+                .config
+                .limits
+                .maximum_connections_per_activation,
+            occupied_connection_slots,
+            retired_connection_slots,
             quarantined_connections,
             usage,
             stopped,
