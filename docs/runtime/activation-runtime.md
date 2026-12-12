@@ -50,6 +50,21 @@ memory and delegated children. Failed preparation rolls back. Completed work
 settles its owner once; an abandoned waiter cannot release a physical provider
 owner's reservation.
 
+The first installed runtime on a Phase 3 budget tree binds the host's seven
+owner limits for the lifetime of that tree. Stores opened by nested services
+and additional runtimes on the same ledger share those slots. Each Store also
+enforces its own local limits. A narrower local profile cannot raise a tree
+limit or reduce capacity for an unrelated activation. Managed idle workers and
+ordinary tasks compete for the same task slots.
+
+Preflight checks both limits. Admission reserves a shared slot before allocating
+the Store's record arena and rolls it back if allocation or publication fails.
+Only settlement of the original owner returns an admitted slot. Cancellation,
+closing and the end of a child call do not free live owners. A refusal reports
+the binding limit and required count for the affected bucket. Observing a Store
+still returns only that Store's live owners. The shared counters are fixed
+fields of the existing budget tree and require no extra allocation or worker.
+
 The first admitted owner prepays the full configured record capacity. The
 arena initializes one record per live owner. Settlement removes that record
 under the state lock. A surviving task keeps its generation, owner ID and

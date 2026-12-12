@@ -114,6 +114,105 @@ fn child_runtime_with_probes(
 }
 
 #[test]
+fn nested_owners_share_every_bucket_until_physical_settlement() {
+    use crate::diagnostic::ActivationDiagnostic;
+    for kind in [
+        OwnerKind::Task,
+        OwnerKind::ManagedIdleWorker,
+        OwnerKind::Executor,
+        OwnerKind::QueuedWork,
+        OwnerKind::Wait,
+        OwnerKind::Timer,
+        OwnerKind::Result,
+        OwnerKind::Native,
+    ] {
+        let (budget, _child_owner, child) = child_runtime();
+        let root = runtime_with_budget(budget.clone());
+        let root_kind = if kind == OwnerKind::ManagedIdleWorker {
+            OwnerKind::Task
+        } else {
+            kind
+        };
+        let first = root.register(root_kind, None).unwrap();
+        let second = child.register(kind, None).unwrap();
+        let before = budget.host_memory_bytes();
+        for result in [
+            root.preflight_registration(root_kind, None),
+            child.preflight_registration(kind, None),
+            root.register(root_kind, None).map(drop),
+            child.register(kind, None).map(drop),
+        ] {
+            let failure = result.unwrap_err();
+            let observed = ActivationDiagnostic::from_error(&failure).unwrap();
+            assert_eq!(observed.reason, kind.limit_reason());
+            assert_eq!(observed.configured_bound, Some(2));
+            assert_eq!(observed.calculated_requirement, Some(3));
+        }
+        assert_eq!(before, budget.host_memory_bytes());
+        assert_eq!(child.snapshot().owners[kind.index()], 1);
+        assert_eq!(root.snapshot().owners[kind.index()], 1);
+        child.cancel();
+        assert!(child.retire().is_err());
+        assert!(root.register(root_kind, None).is_err());
+        second.settle();
+        let replacement = root.register(root_kind, None).unwrap();
+        child.retire().unwrap();
+        assert!(root.register(root_kind, None).is_err());
+        drop((first, replacement));
+        root.retire().unwrap();
+        assert_eq!(budget.runtime_occupancy(kind.index()), (2, 0));
+    }
+}
+
+#[test]
+fn simultaneous_descendant_admissions_cannot_both_claim_the_last_slot() {
+    let (budget, _child_owner, child) = child_runtime();
+    let root = runtime_with_budget(budget.clone());
+    let first = root.register(OwnerKind::Timer, None).unwrap();
+    let ready = std::sync::Barrier::new(2);
+    let race = |runtime: &ActivationRuntime| {
+        let mut state = runtime.inner.state.lock().unwrap();
+        runtime.register_locked_with_hook(&mut state, OwnerKind::Timer, None, |step| {
+            if step == AdmissionStep::ChargedFuel {
+                ready.wait();
+            }
+        })
+    };
+    let (a, b) = std::thread::scope(|scope| {
+        let nested = scope.spawn(|| race(&child));
+        (race(&root), nested.join().unwrap())
+    });
+    let ((Ok(second), Err(failure)) | (Err(failure), Ok(second))) = (a, b) else {
+        panic!("expected exactly one reservation")
+    };
+    assert_eq!(failure.code, PlatformErrorCode::ResourceExhausted);
+    assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 2));
+    drop((first, second));
+    assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 0));
+}
+
+#[test]
+fn cancelled_tentative_child_admission_rolls_back_only_its_own_slot() {
+    let (budget, _child_owner, child) = child_runtime();
+    let root = runtime_with_budget(budget.clone());
+    let first = root.register(OwnerKind::Task, None).unwrap();
+    let mut state = child.inner.state.lock().unwrap();
+    let cancelled = child.register_locked_with_hook(&mut state, OwnerKind::Task, None, |step| {
+        if step == AdmissionStep::TentativePublication {
+            assert_eq!(budget.runtime_occupancy(0), (2, 2));
+            child.inner.budget.cancel_descendants().unwrap();
+        }
+    });
+    assert_eq!(cancelled.unwrap_err().code, PlatformErrorCode::Cancelled);
+    drop(state);
+    assert_eq!(budget.runtime_occupancy(0), (2, 1));
+    let second = root.register(OwnerKind::Task, None).unwrap();
+    assert!(root.register(OwnerKind::Task, None).is_err());
+    drop((first, second));
+    assert_eq!(budget.runtime_occupancy(0), (2, 0));
+}
+
+#[test]
 fn commit_authority_probe_does_not_lock_runtime_or_budget_again() {
     use std::sync::mpsc;
     use std::time::Duration;

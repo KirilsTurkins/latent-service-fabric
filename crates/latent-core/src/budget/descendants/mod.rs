@@ -7,6 +7,7 @@ mod native_retirement_tests;
 #[cfg(test)]
 mod publication_tests;
 mod retirement;
+mod runtime_capacity;
 #[cfg(test)]
 mod tests;
 mod watcher;
@@ -91,6 +92,7 @@ impl DelegationLimits {
 struct Tree {
     limits: DelegationLimits,
     live: AtomicUsize,
+    runtime: runtime_capacity::Capacity,
 }
 pub(super) struct Lineage {
     tree: Arc<Tree>,
@@ -262,6 +264,7 @@ impl ActivationBudget {
                 tree: Arc::new(Tree {
                     limits,
                     live: AtomicUsize::new(0),
+                    runtime: runtime_capacity::Capacity::default(),
                 }),
                 depth: 0,
                 live_children: AtomicUsize::new(0),
