@@ -140,6 +140,16 @@ pub struct RuntimeToken {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeSlotUsage {
+    pub local_limit: u32,
+    pub local_owners: u32,
+    pub tree_limit: u32,
+    pub tree_reservations: u32,
+    pub peak_tree_reservations: u32,
+    pub available_for_new_work: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RuntimeSnapshot {
     pub phase: RuntimePhase,
     pub owners: [u32; 7],
@@ -941,6 +951,38 @@ impl ActivationRuntime {
             state.phase = RuntimePhase::Cancelling;
         }
         result
+    }
+
+    #[must_use]
+    pub fn slot_usage(&self, kind: OwnerKind) -> RuntimeSlotUsage {
+        let index = kind.index();
+        let budget = &self.inner.budget;
+        let cancelled = budget.descendant_is_cancelled();
+        let state = self
+            .inner
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (tree_limit, tree_reservations, peak_tree_reservations) =
+            budget.runtime_slot_counts(index);
+        let local_limit = self.inner.limits.values()[index];
+        let local_owners = u32::from(state.owners[index]);
+        let available_for_new_work = if !cancelled
+            && matches!(state.phase, RuntimePhase::Running | RuntimePhase::Waiting)
+            && self.check_commit_ledger().is_ok()
+        {
+            (local_limit - local_owners).min(tree_limit - tree_reservations)
+        } else {
+            0
+        };
+        RuntimeSlotUsage {
+            local_limit,
+            local_owners,
+            tree_limit,
+            tree_reservations,
+            peak_tree_reservations,
+            available_for_new_work,
+        }
     }
 
     #[must_use]

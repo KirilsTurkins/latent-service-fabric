@@ -67,6 +67,16 @@ the binding limit and required count for the affected bucket. Observing a Store
 still returns only that Store's live owners. The shared counters are fixed
 fields of the existing budget tree and require no extra allocation or worker.
 
+Host integrations can call `ActivationRuntime::slot_usage(kind)` to compare
+the Store's owner count and effective limit with the current and peak
+reservations across the original activation tree. For each kind, one atomic
+word records both current and peak reservations. A tentative reservation
+that rolls back still contributes to the peak. The available count is the
+smaller remaining quota. It falls to zero for new independent work when
+the runtime closes, cancellation is observed or the deadline expires.
+Sampling grants no slot or authority. The guest observation stays local to
+its own Store.
+
 The first admitted owner prepays the record capacity for the smaller of the
 local and shared limits in each bucket. A child with a larger configuration
 therefore pays only for reachable slots. The

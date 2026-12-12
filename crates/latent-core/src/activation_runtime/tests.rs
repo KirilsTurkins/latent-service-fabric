@@ -168,6 +168,32 @@ fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
         4
     );
     let root = ActivationRuntime::new(budget, limits).unwrap();
+    assert_eq!(
+        root.slot_usage(OwnerKind::ManagedIdleWorker),
+        RuntimeSlotUsage {
+            local_limit: 1,
+            local_owners: 0,
+            tree_limit: 1,
+            tree_reservations: 1,
+            peak_tree_reservations: 1,
+            available_for_new_work: 0,
+        }
+    );
+    assert_eq!(
+        nested
+            .slot_usage(OwnerKind::QueuedWork)
+            .available_for_new_work,
+        2
+    );
+    assert_eq!(
+        root.slot_usage(OwnerKind::QueuedWork)
+            .available_for_new_work,
+        4
+    );
+    assert_eq!(
+        nested.slot_usage(OwnerKind::Native).available_for_new_work,
+        0
+    );
     assert!(root.register(OwnerKind::ManagedIdleWorker, None).is_err());
     assert!(root.inner.state.lock().unwrap().slab.is_none());
     held.settle();
@@ -213,16 +239,36 @@ fn nested_owners_share_every_bucket_until_physical_settlement() {
         assert_eq!(before, budget.host_memory_bytes());
         assert_eq!(child.snapshot().owners[kind.index()], 1);
         assert_eq!(root.snapshot().owners[kind.index()], 1);
+        let full = root.slot_usage(kind);
+        assert_eq!(
+            (
+                full.local_owners,
+                full.tree_reservations,
+                full.available_for_new_work
+            ),
+            (1, 2, 0)
+        );
         child.cancel();
         assert!(child.retire().is_err());
         assert!(root.register(root_kind, None).is_err());
         second.settle();
+        assert_eq!(child.slot_usage(kind).available_for_new_work, 0);
+        assert_eq!(root.slot_usage(kind).available_for_new_work, 1);
         let replacement = root.register(root_kind, None).unwrap();
         child.retire().unwrap();
         assert!(root.register(root_kind, None).is_err());
         drop((first, replacement));
         root.retire().unwrap();
         assert_eq!(budget.runtime_occupancy(kind.index()), (2, 0));
+        let retired = root.slot_usage(kind);
+        assert_eq!(
+            (
+                retired.tree_reservations,
+                retired.peak_tree_reservations,
+                retired.available_for_new_work
+            ),
+            (0, 2, 0)
+        );
     }
 }
 
@@ -251,6 +297,8 @@ fn simultaneous_descendant_admissions_cannot_both_claim_the_last_slot() {
     assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 2));
     drop((first, second));
     assert_eq!(budget.runtime_occupancy(OwnerKind::Timer.index()), (2, 0));
+    assert_eq!(child.slot_usage(OwnerKind::Timer).peak_tree_reservations, 2);
+    assert_eq!(root.slot_usage(OwnerKind::Timer).available_for_new_work, 2);
 }
 
 #[test]
@@ -268,6 +316,7 @@ fn cancelled_tentative_child_admission_rolls_back_only_its_own_slot() {
     assert_eq!(cancelled.unwrap_err().code, PlatformErrorCode::Cancelled);
     drop(state);
     assert_eq!(budget.runtime_occupancy(0), (2, 1));
+    assert_eq!(root.slot_usage(OwnerKind::Task).peak_tree_reservations, 2);
     let second = root.register(OwnerKind::Task, None).unwrap();
     assert!(root.register(OwnerKind::Task, None).is_err());
     drop((first, second));
