@@ -351,6 +351,21 @@ class StreamOperatorNode(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "pending-read"):
             wait_for_read(client, {"name": "target"}, process, float("inf"))
 
+    def test_refused_calls_match_the_registry_of_the_original_drained_epoch(self):
+        from tools.stream_reachability_drain import capacity_totals
+
+        refusals = [{"activation": "second"}, {"activation": "third"}]
+        totals = {"maximumConnections": 1, "maximumConnectionsPerActivation": 1,
+                  "peakOccupiedConnectionSlots": 1, "connectionCapacityRefusals": 2,
+                  "occupiedConnectionSlots": 0, "availableConnectionSlots": 0,
+                  "retiredConnectionSlots": 0, "quarantinedConnections": 0}
+        self.assertEqual(capacity_totals(totals, refusals), totals)
+        for key in totals:
+            with self.subTest(key=key), self.assertRaisesRegex(WorkflowError, "capacity-registry"):
+                capacity_totals({**totals, key: totals[key] + 1}, refusals)
+        with self.assertRaisesRegex(WorkflowError, "capacity-registry"):
+            capacity_totals(totals, refusals[:1] * 2)
+
     def test_capacity_requires_a_completed_library_refusal_with_original_read_still_charged(self):
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, capacity_refusal
 

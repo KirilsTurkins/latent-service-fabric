@@ -27,7 +27,7 @@ from tools.phase3_resource_os import Probe
 from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, fresh
 from tools.stream_reachability_credentials import ManagementHandoff
-from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
+from tools.stream_reachability_drain import drain_after_recovery, drain_pending_read, wait_after_stop
 from tools.stream_reachability_memory import observe, parked_call
 from tools.typescript_net_client_fixture import SOURCE_FILES
 
@@ -367,6 +367,9 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
         no_contact(allowed)
         no_contact(alternate)
         delete_all(client, [target["name"]])
+        if measure_memory:
+            capacity = report["providerCapacity"]
+            capacity["drain"] = drain_after_recovery(client, node, provider, capacity["refusals"])
         stop(client, node)
         require(stopped_record(node)["record"]["clean"] is True, "stream-example-clean-node-shutdown")
         report.update(status="passed", publication=publication, cases=observed, revoked="permission-denied",
