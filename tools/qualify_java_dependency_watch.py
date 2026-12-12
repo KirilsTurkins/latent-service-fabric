@@ -27,15 +27,15 @@ def worker(increment):
     return '''package outside.owner;
 public final class Child {
   public static int increment(int value) {
-    ThreadLocal<Integer> local = new ThreadLocal<>();
-    local.set(value);
+    ThreadLocal<int[]> local = new ThreadLocal<>();
+    local.set(new int[]{value});
     int[] answer = new int[1];
     Thread child = new Thread(() -> {
       if (local.get() != null) return;
-      local.set(value + ''' + str(increment) + ''');
+      local.set(new int[]{value + ''' + str(increment) + '''});
       try {
         Thread.sleep(2);
-        answer[0] = local.get();
+        answer[0] = local.get()[0];
       } catch (InterruptedException interrupted) {
         Thread.currentThread().interrupt();
       } finally {
@@ -45,7 +45,7 @@ public final class Child {
     child.start();
     try {
       child.join();
-      if (local.get() != value) throw new IllegalStateException("thread-local state changed");
+      if (local.get()[0] != value) throw new IllegalStateException("thread-local state changed");
       return answer[0];
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
