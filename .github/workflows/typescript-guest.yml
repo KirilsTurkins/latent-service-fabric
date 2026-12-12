@@ -43,13 +43,15 @@ jobs:
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
       - run: |
+          install -d -m 700 "$RUNNER_TEMP/native"
+          install -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring "$RUNNER_TEMP/native/"
           python3 -B - <<'PY'
           import os
           from pathlib import Path
           from tools.qualify_stream_reachability import installed_programme
-          native = Path("target/debug").absolute()
+          native = Path(os.environ["RUNNER_TEMP"]) / "native"
           work = Path(os.environ["RUNNER_TEMP"])
           outcome = installed_programme(work / "built/artifact", native / "latent", native / "latentd",
-                                        native / "examples/capsule_authoring", work / "result", measure_memory=True)
+                                        native / "capsule_authoring", work / "result", measure_memory=True)
           print(outcome["providerCapacity"])
           PY
