@@ -478,7 +478,7 @@ impl Transport {
             Err(_) => return Err(original_failure(original, failure())),
         }
         Self::flush(connection, &self.wire)?;
-        crate::tls::plaintext(connection, output).map_err(|_| failure())?
+        crate::tls::plaintext(connection, output).map_err(|_| failure())
     }
 
     pub fn try_write(&self, input: &[u8]) -> Result<Option<usize>, StreamError> {
