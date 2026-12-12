@@ -705,10 +705,13 @@ impl ProviderRuntime {
             .as_ref()
             .map(|owner| owner.status())
             .transpose()
-            .map_err(|_| unavailable())?
+            .map_err(|_| unavailable())?;
+        let stream_owners_drained = streams
+            .as_ref()
+            .is_none_or(latent_streams::StreamStatus::tracked_owners_drained);
+        let (streams, stream_maintenance_owners) = streams
             .map(|status| (status.usage, status.maintenance_owners))
             .unwrap_or_default();
-        let (streams, stream_maintenance_owners) = streams;
         let blob = self
             .blobs
             .as_ref()
@@ -719,7 +722,7 @@ impl ProviderRuntime {
         let clean = pools.is_clean()
             && stream_driver_clean
             && stream_maintenance_owners == 0
-            && streams.owners == 0
+            && stream_owners_drained
             && secrets_closed
             && secret_generations == 0
             && secret_references == 0
