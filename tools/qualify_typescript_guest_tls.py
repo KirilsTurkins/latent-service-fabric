@@ -80,7 +80,9 @@ def signed_case(client, target, i, mode, host, name, port, expected):
 
 def execute(artifact, native, node, pki, output, app, *, volatile_installations=False, mail=False):
     cases = SMTP_CASES if mail else shared.CASES
-    options = dict(peer_factory=lambda _: shared.loopback(MailPeer),
+    # Use the same numeric socket target as stock Node. The SMTP library
+    # otherwise performs a separate public DNS lookup before opening TCP.
+    options = dict(connect_host='127.0.0.1', peer_factory=lambda _: shared.loopback(MailPeer),
                    expected_exchanges=('smtp-delivered',)) if mail else {}
     return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode',
         hostname=False, reference=lambda work, port: stock_node(node, work, pki, port, app, cases),
