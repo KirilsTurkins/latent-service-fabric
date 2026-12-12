@@ -608,7 +608,9 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                         let transition = HostTaskTransition::$name;
                         let started = Instant::now();
                         let admission = admit_transition(store.data(), transition).await;
-                        let result = finish_synchronous(store.data_mut(), transition.operation(), started, admission, $execute);
+                        let result = finish_synchronous(
+                            store.data_mut(), transition.operation(), started, admission, $execute,
+                        );
                         super::service::synchronize(&mut store)?;
                         Ok((result,))
                     })

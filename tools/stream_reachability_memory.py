@@ -50,9 +50,14 @@ def capacity_refusal(result, revision, usage):
     require(result["processReaped"] and result["exitCode"] == 0 and response["outcomeKnown"]
             and result["decoded"] == [False] and result["decoded"][0] is False
             and response["data"]["resolvedRevision"] == revision, "stream-capacity-library-refusal")
-    require(stream_state(usage, 1), "stream-capacity-original-owners")
+    require(stream_state(usage, 1) and usage.get("streamAvailableConnectionSlots") == "0",
+            "stream-capacity-original-owners")
+    consumption = response["data"]["consumption"]
+    require(int(consumption["outboundRequests"]) == 0 and int(consumption["cpuFuel"]) > 0,
+            "stream-capacity-pre-dispatch")
     return {"activation": result["activation"], "reachable": False, "peerContacts": 0,
-            "elapsedNanos": result["elapsedNanos"], "consumption": response["data"]["consumption"],
+            "elapsedNanos": result["elapsedNanos"], "consumption": consumption,
+            "availableConnectionSlots": int(usage["streamAvailableConnectionSlots"]),
             "counters": {key: int(usage["counters"][key]) for key in (*STREAM_OWNERS, *IO_CAPACITY)}}
 
 

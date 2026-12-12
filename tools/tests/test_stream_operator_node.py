@@ -320,9 +320,10 @@ class StreamOperatorNode(unittest.TestCase):
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, capacity_refusal
 
         usage = {"unavailable": [], "counters": dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1"),
-                 "streamWaitingReads": "1", "streamQuarantinedConnections": "0"}
+                 "streamWaitingReads": "1", "streamQuarantinedConnections": "0", "streamAvailableConnectionSlots": "0"}
         result = {"processReaped": True, "exitCode": 0, "activation": "second", "elapsedNanos": "1000",
-                  "response": {"outcomeKnown": True, "data": {"resolvedRevision": "current", "consumption": {}}},
+                  "response": {"outcomeKnown": True, "data": {"resolvedRevision": "current",
+                               "consumption": {"outboundRequests": 0, "cpuFuel": "1"}}},
                   "decoded": [False]}
         self.assertEqual(capacity_refusal(result, "current", usage)["peerContacts"], 0)
         for invalid in ({"processReaped": False}, {"exitCode": 4}, {"decoded": [True]}, {"decoded": [0]}):
@@ -334,6 +335,11 @@ class StreamOperatorNode(unittest.TestCase):
             capacity_refusal(result, "current", {**usage, "streamWaitingReads": "0"})
         with self.assertRaises(WorkflowError):
             capacity_refusal(result, "current", {**usage, "streamQuarantinedConnections": "1"})
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", {**usage, "streamAvailableConnectionSlots": "1"})
+        result["response"]["data"]["consumption"]["outboundRequests"] = 1
+        with self.assertRaises(WorkflowError):
+            capacity_refusal(result, "current", usage)
 
     def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state
