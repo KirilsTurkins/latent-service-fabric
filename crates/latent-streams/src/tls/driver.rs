@@ -85,6 +85,18 @@ pub(crate) fn flush(
     drain(connection, wire, &mut 0, usize::MAX)
 }
 
+/// Accept one plaintext prefix only after the previous wire flight drains.
+/// The caller retains the accepted count across a subsequent flush failure.
+pub(crate) fn accept(
+    connection: &mut ClientConnection,
+    input: &[u8],
+) -> Result<Option<usize>, Failure> {
+    if connection.wants_write() || connection.is_handshaking() {
+        return Ok(None);
+    }
+    Ok(transfer(connection.writer().write(input))?.filter(|&count| count > 0))
+}
+
 pub(crate) fn receive(
     connection: &mut ClientConnection,
     wire: &mut impl Read,
@@ -166,6 +178,15 @@ mod tests {
         let config =
             super::super::client_profile::configure(rustls::RootCertStore::empty()).unwrap();
         super::super::client_profile::connect(config, "stream.test".try_into().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn plaintext_is_never_accepted_before_the_peer_handshake() {
+        let mut connection = client();
+        assert_eq!(accept(&mut connection, b"held").unwrap(), None);
+        flush(&mut connection, &mut io::sink()).unwrap();
+        assert!(!connection.wants_write());
+        assert_eq!(accept(&mut connection, b"held").unwrap(), None);
     }
 
     #[test]

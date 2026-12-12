@@ -402,14 +402,8 @@ impl Transport {
         let hold_test_flush = state.hold_test_flush;
         let connection = &mut state.connection;
         Self::flush(connection, &self.wire)?;
-        if connection.wants_write() {
+        let Some(count) = driver::accept(connection, input).map_err(|_| failure())? else {
             return Ok(None);
-        }
-        let count = match connection.writer().write(input) {
-            Ok(0) => return Ok(None),
-            Ok(count) => count,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-            Err(_) => return Err(failure()),
         };
         #[cfg(test)]
         if hold_test_flush {

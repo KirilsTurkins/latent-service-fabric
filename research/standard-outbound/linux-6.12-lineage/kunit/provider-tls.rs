@@ -104,7 +104,9 @@ impl Link<'_> {
         client: &mut rustls::ClientConnection,
         output: &mut [u8],
     ) -> io::Result<usize> {
-        for _ in 0..128 {
+        // A maximum peer record crosses 193-byte reads with an intervening
+        // WouldBlock for each slice, plus record headers and authentication.
+        for _ in 0..256 {
             if let Some(count) = client_profile::plaintext(client, output)? {
                 return Ok(count);
             }
@@ -113,6 +115,33 @@ impl Link<'_> {
         }
         panic!("client did not settle TLS input");
     }
+}
+
+fn duplex_limit(link: &mut Link<'_>, client: &mut rustls::ClientConnection) {
+    // Keep an unread peer record live while filling the original writer.
+    // Distinct patterns detect duplicate, reordered and reflected data.
+    const N: usize = 16 * 1024;
+    let response: [u8; N] = std::array::from_fn(|i| (i % 251) as u8);
+    let request: [u8; N] = std::array::from_fn(|i| (i % 239 + 1) as u8);
+    let mut decoded = [0; N];
+    heap::peer(|| link.server.writer().write_all(&response).unwrap());
+    assert_eq!(link.read_plaintext(client, &mut decoded[..1]).unwrap(), 1);
+    assert_eq!(driver::accept(client, &request).unwrap(), Some(N));
+    driver::flush(client, link).unwrap();
+    assert!(client.wants_write());
+    assert_eq!(driver::accept(client, b"not-admitted").unwrap(), None);
+    let mut offset = 1;
+    while offset < N {
+        let count = link.read_plaintext(client, &mut decoded[offset..]).unwrap();
+        assert!(count > 0);
+        offset += count;
+    }
+    assert_eq!(decoded, response);
+    link.drain(client);
+    link.server.reader().read_exact(&mut decoded).unwrap();
+    assert_eq!(decoded, request);
+    assert!(matches!(link.server.reader().read(&mut decoded),
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock));
 }
 
 fn setup(
@@ -286,9 +315,15 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     {
         return false;
     }
+    if matches!(mode, 6 | 7) {
+        duplex_limit(&mut link, &mut client);
+    }
     let request = [0x73; 5000];
     let mut decoded = [0; 5000];
-    client.writer().write_all(&request).unwrap();
+    assert_eq!(
+        driver::accept(&mut client, &request).unwrap(),
+        Some(request.len())
+    );
     link.drain(&mut client);
     link.server.reader().read_exact(&mut decoded).unwrap();
     assert_eq!(decoded, request);

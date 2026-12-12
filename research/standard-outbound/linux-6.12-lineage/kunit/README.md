@@ -98,6 +98,13 @@ The build obtains the libraries from the locked `latent-streams` test graph.
 The boot test covers kernel object lifetime and the local trust files. It
 does not establish the provenance of a deployed node's trust configuration.
 
+The two maximum-chain cases retain all but the first byte of a 16 KiB
+peer record while accepting a full 16 KiB application write. A partial
+ciphertext flush leaves this write pending. The shared provider refuses
+to enqueue another prefix until the original flight drains. Both sides
+compare their full byte patterns before continuing to a smaller exchange
+and closing the TLS connection.
+
 The [first TCP run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239)
 observed eight final frees. Its [boot log and source](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239/artifacts/16612824158)
 cover the original single-part reply. The test consumer supplies the scope and
