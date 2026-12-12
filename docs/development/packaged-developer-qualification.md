@@ -92,10 +92,13 @@ The Go watch test uses the installed `go_capsule.py new` command with
 `--runtime-profile go-component-activation-v3` before it captures dependencies.
 The child module starts a goroutine and waits for two ticker events. The
 caller must exchange a value with that worker and observe channel closure.
+Java uses `--runtime-profile teavm-activation-fibers-v1`. Its child JAR
+starts a thread, checks that the parent's thread-local value is absent,
+sleeps, and publishes the answer before the parent returns from `join()`.
 The .NET test declares an async export and the activation, wall clock and
 random imports alongside the template's monotonic clock. The outside NuGet
 package starts a task behind a gate and reads the embedded resource after a
-delay. Both tests remove the package for the final signed deployment.
+delay. All three tests remove the dependency for the final signed deployment.
 
 To select these providers on a disposable test node, pass an explicit file
 to `dev prepare-test --consent-test-fixtures --admission signed-fixture --fixtures`.

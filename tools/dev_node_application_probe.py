@@ -20,6 +20,19 @@ if os.name == "posix":
     from tools.native_runtime.layout import Layout
 
 
+def select_runtime(author, application: Path, profile: str) -> None:
+    """Create the SDK's own async greeting without changing workspace ownership or limits."""
+    root = application.parent
+    generated = root / "activation-greeting"
+    author("select-worker-runtime", "new", generated, "--template", "greeting",
+           "--name", "my-greeting", "--runtime-profile", profile)
+    original = decode(paths.read(application / "app", "capsule-project.json"))
+    require(decode(paths.read(generated, "capsule-project.json")) == {**original, "runtimeProfile": profile},
+            "watch-runtime-selection")
+    (application / "app").rename(root / "default-greeting")
+    generated.rename(application / "app")
+
+
 def packaged_frontend(supplied: Path, helper_digest: str) -> tuple[Path, dict]:
     node = decode(paths.read(supplied, 'source-node.json'))
     root = supplied / 'frontend'
