@@ -427,9 +427,9 @@ License text: see Apache-2.0 below, see MIT (1) below
 
 > This project is licensed under either of
 > 
-> * Apache License, Version 2.0, ([LICENSE-APACHE](LICENSE-APACHE) or
+> * Apache License, Version 2.0, ([LICENSE-APACHE](#apache-20) or
 > https://www.apache.org/licenses/LICENSE-2.0)
-> * MIT license ([LICENSE-MIT](LICENSE-MIT) or
+> * MIT license ([LICENSE-MIT](#mit-1) or
 > https://opensource.org/licenses/MIT)
 > 
 > at your option.

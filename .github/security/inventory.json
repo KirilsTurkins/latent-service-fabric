@@ -376,6 +376,13 @@
       "sha256": "e497501960554d323eef45860c14474958accd1ae7f3ae6f95b10e4c1d340401"
     },
     {
+      "absent_when_directory_missing": "tools/fixtures/dotnet-managed-socket/polling",
+      "kind": "no-external-packages",
+      "path": "tools/fixtures/dotnet-managed-socket/polling/Example.WorkSignals.csproj",
+      "reason": "The separately packed semaphore polling fixture uses only .NET 10 reference assemblies. The offline feed supplies the resulting package to the stock and NativeAOT clients.",
+      "sha256": "cf38259bdb6b7c5b1b5945ce8479e55e90a263fa544d324499bd22989e0df2b5"
+    },
+    {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/managed-work-state-control",
       "kind": "no-external-packages",
       "path": "sdk/dotnet-guest/tests/fixtures/managed-work-state-control/Control.csproj",
