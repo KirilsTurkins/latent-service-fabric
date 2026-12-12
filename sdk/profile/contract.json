@@ -969,6 +969,12 @@
         "type": "uint64",
         "number": 5,
         "optional": true
+      },
+      {
+        "name": "stream_available_connection_slots",
+        "type": "uint64",
+        "number": 6,
+        "optional": true
       }
     ],
     "ListCapabilitiesResponse": [

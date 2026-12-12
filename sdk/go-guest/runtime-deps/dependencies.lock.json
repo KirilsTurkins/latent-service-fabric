@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "module": "wit_component",
-  "goVersion": "1.27.4",
-  "manifestSha256": "4e888c74bce410168b1ddaf1dd492d73a4471cb8c53ee5dfb3b94e812c554a98",
+  "goVersion": "1.27.5",
+  "manifestSha256": "f81fc97d62913660de77a20475bb6d4c577cc027cfdb28fc83239b02a6e2c1b3",
   "sumSha256": "bd8ef7269bbe20513b50fce873b83c5b386a41f3d6bd98cc2acc45977d35c54c",
   "modules": [
     {

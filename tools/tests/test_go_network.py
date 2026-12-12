@@ -226,7 +226,11 @@ class GoNetworkSourceTests(unittest.TestCase):
                 self.assertIn('netip.ParseAddr(host)', body)
                 self.assertIn('newDNSError(errNoSuchHost, host, "")', body)
                 self.assertTrue(body.endswith('return nil, errors.ErrUnsupported\n}'))
-            family = re.search(r'(?ms)^func \(r \*Resolver\) LookupIP\(.*?^\}', lookup)[0]
+            for name in ('LookupIP', 'LookupNetIP'):
+                resolver = re.search(r'(?ms)^func \(r \*Resolver\) ' + name + r'\(.*?^\}', lookup)[0]
+                self.assertIn('r.lookupIPAddrList(ctx, network, host)', resolver)
+                self.assertNotIn('parseNetwork(', resolver)
+            family = re.search(r'(?ms)^func \(r \*Resolver\) lookupIPAddrList\(.*?^\}', lookup)[0]
             self.assertIn('case "ip", "ip4", "ip6":', family)
             self.assertNotIn('parseNetwork(', family)
             self.assertIn('r.internetAddrList(ctx, afnet, host)', family)

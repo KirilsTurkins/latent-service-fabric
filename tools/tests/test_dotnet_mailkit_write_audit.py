@@ -1,6 +1,30 @@
+from concurrent.futures import ThreadPoolExecutor
+import socket
 import unittest
 
 from tools.qualify_dotnet_mailkit_host import verify_write_deadline_audit
+from tools.dotnet_mailkit_message_peer import message_exchange
+
+
+class LostReplyTests(unittest.TestCase):
+    def test_peer_accepts_once_then_waits_for_client_eof(self):
+        with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(1) as pool:
+            peer = pool.submit(message_exchange, listener, 'reply-lost', 'client.capsule.test')
+            with socket.create_connection(listener.getsockname(), timeout=3) as client, client.makefile('rb') as wire:
+                self.assertTrue(wire.readline().startswith(b'220 '))
+                for command, code in ((b'EHLO client.capsule.test', b'250'), (b'MAIL FROM:<sender@example.test>', b'250'),
+                                      (b'RCPT TO:<recipient@example.test>', b'250'), (b'DATA', b'354')):
+                    client.sendall(command + b'\r\n')
+                    self.assertTrue(wire.readline().startswith(code))
+                client.sendall(b'From: Sender <sender@example.test>\r\nTo: Recipient <recipient@example.test>\r\n'
+                               b'Message-Id: <sdk-message@example.test>\r\nSubject: SDK message\r\n'
+                               b'Content-Type: text/plain; charset=us-ascii\r\n\r\n..first line\r\nsecond line\r\n.\r\n')
+                self.assertEqual(wire.read(1), b'')
+                self.assertFalse(peer.done())
+                client.shutdown(socket.SHUT_WR)
+            result = peer.result(timeout=3)
+            self.assertEqual(result['commands'], ['EHLO', 'MAIL', 'RCPT', 'DATA'])
+            self.assertEqual((result['contacts'], result['acceptedMessages']), (1, 1))
 
 
 class MailKitWriteAuditTests(unittest.TestCase):

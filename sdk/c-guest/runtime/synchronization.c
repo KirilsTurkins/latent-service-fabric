@@ -202,6 +202,22 @@ static void sync_scheduling_checkpoint(struct lsf_c_thread *caller,unsigned *cou
     if (root_has_live_children(caller->root))
         require(lsf_c_thread_yield()==0 && current()==caller);
 }
+#if defined(LSF_C_SOURCE_CHECKPOINTS)
+/* Clang inserts this call at control-flow edges in application and dependency
+ * objects. The runtime, allocator, generated ABI and thread switch are built
+ * separately. Their bookkeeping can never reenter this hook. */
+void __sanitizer_cov_trace_pc(void) {
+    static unsigned edges;
+    if (++edges < 256u) return;
+    edges=0;
+    struct lsf_c_thread *caller=lsf_c_context_get();
+    if (caller==NULL || caller->phase!=LSF_C_RUNNING || caller->root==NULL ||
+            !root_has_live_children(caller->root)) return;
+    int saved=errno;
+    require(lsf_c_thread_yield()==0 && current()==caller);
+    errno=saved;
+}
+#endif
 #if defined(LSF_C11_INT_ATOMICS)
 static unsigned sync_atomic_accesses;
 

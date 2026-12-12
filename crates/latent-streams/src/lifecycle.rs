@@ -112,6 +112,13 @@ pub struct StreamStatus {
     pub configuration_digest: String,
     pub configuration_epoch: u64,
     pub retired_generations: usize,
+    pub maximum_connections: usize,
+    pub maximum_connections_per_activation: usize,
+    pub occupied_connection_slots: usize,
+    pub available_connection_slots: usize,
+    pub peak_occupied_connection_slots: usize,
+    pub connection_capacity_refusals: u64,
+    pub retired_connection_slots: usize,
     /// Already included in `usage.owners` and `usage.connections`.
     pub quarantined_connections: usize,
     pub usage: StreamUsage,
@@ -409,7 +416,10 @@ impl StreamLifecycle {
         };
         let reference = current.reference();
         let (mut usage, mut quarantined_connections) = current.usage_with_quarantine()?;
+        let slots = current.inner.connections.slot_counts()?;
+        let mut retired_connection_slots = 0;
         for provider in retired.iter().flatten() {
+            retired_connection_slots += provider.inner.connections.slot_counts()?.occupied;
             let (u, quarantined) = provider.usage_with_quarantine()?;
             quarantined_connections = sum_quarantined(quarantined_connections, quarantined)?;
             usage.owners += u.owners;
@@ -465,6 +475,21 @@ impl StreamLifecycle {
             configuration_digest: reference.configuration_digest().into(),
             configuration_epoch: reference.configuration_epoch(),
             retired_generations,
+            maximum_connections: current.inner.config.limits.maximum_connections,
+            maximum_connections_per_activation: current
+                .inner
+                .config
+                .limits
+                .maximum_connections_per_activation,
+            occupied_connection_slots: slots.occupied,
+            peak_occupied_connection_slots: slots.peak_occupied,
+            connection_capacity_refusals: slots.capacity_refusals,
+            available_connection_slots: if stopped || current_generation_retired {
+                0
+            } else {
+                slots.available
+            },
+            retired_connection_slots,
             quarantined_connections,
             usage,
             stopped,
@@ -583,6 +608,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 quarantined_connections: Some(status.quarantined_connections),
                 pending_operations: status.usage.pending_operations,
                 waiting_reads: Some(status.usage.waiting_reads),
+                available_connection_slots: Some(status.available_connection_slots),
                 retained_chunks: status.usage.retained_chunks,
                 maintenance_owners: status.maintenance_owners,
                 live_accepted_write_bytes: status.usage.accepted_write_bytes,

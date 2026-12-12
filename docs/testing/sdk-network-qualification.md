@@ -1,6 +1,19 @@
 # Signed socket programmes across six SDKs
 
+The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
+commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
+Five hosted jobs ran nine installed client variants. All nine recorded dependency
+resolution, authoring time, component size and node residency. Six also recorded
+release preparation. The report lists each encrypted exchange and certificate
+refusal under the client that exercised it. The runs used controlled peers and
+the qualification provider. Production host accounting is tracked in [#738](https://github.com/KirilsTurkins/latent-service-fabric/issues/738).
+
 Run the report against one source commit using existing GitHub Actions run IDs. It reads the original job checkout, the digest of the artifact uploaded during that job attempt, the component build and the signed peer observations. It uses the GitHub CLI with read access to this repository. No compiler or node build runs during collection.
+
+When GitHub retains several uploads with the same name after a rerun, the
+collector selects the upload created during the successful job attempt. It
+rejects missing, expired or ambiguous results and checks the source commit,
+workflow run, size and digest before reading the report.
 
 | Guest | Installed client | Workflow | Observations selected from the original signed programme |
 | --- | --- | --- | --- |
@@ -28,6 +41,14 @@ Each component reports its assembled byte length and the elapsed authoring build
 Each source resolution records the elapsed nanoseconds of the original resolver call and the byte length of its candidate lock. The selected file count and byte total include each mounted occurrence. The unique totals count each SHA-256 digest once, even when two artifacts select identical bytes. The collector checks the digest of the installed component’s original dependency inventory and recounts its selected files and byte totals. Counts describe selected dependency files. Archive compression, build caches and compiler memory have separate costs.
 
 The TypeScript interval covers the ordinary CLI resolution entry point. Java includes any bounded acquisition retry performed by its published Maven fixture. Other languages time their maintained resolver directly. Lock review, compilation and the signed calls run separately.
+
+The `guestTls` section names each encrypted client and the digest of its signed component.
+It reports direct TLS and STARTTLS independently, with the versions observed by the peer.
+C and Rust use the published SMTP clients, Go uses two outside module coordinates,
+and .NET reports both SslStream and MailKit. Java and TypeScript report their standard
+TLS sockets. Certificate refusals appear only when that programme checked them.
+An older upload without the TLS result has an empty list. The report retains the original
+artifact paths for both the single-product and combined Java uploads.
 
 The report counts installed client variants and how many supplied each measurement in `costCoverage`.
 

@@ -176,6 +176,14 @@ def run_normal(artifact: Path, native: dict, output: Path) -> dict:
     return signed_programme(artifact, native, output, component, projection, WORKER_PROFILE)
 
 
+def check_exchanges(vectors, count):
+    require(len(vectors) == count * 4, 'rust-combined-exchange-count')
+    for start in range(0, len(vectors), 4):
+        require(vectors[start:start + 4] in (['pending-headers', 'partial-body', 'domain-json', 'domain-json'],
+                                             ['partial-body', 'pending-headers', 'domain-json', 'domain-json']),
+                'rust-combined-only-four-expected-peer-vectors')
+
+
 def signed_programme(artifact, native, output, component, projection, profile):
     output = fresh(output)
     before = {name: file_identity(path, 512 * 1024 * 1024) for name, path in native.items()}
@@ -228,6 +236,10 @@ def signed_programme(artifact, native, output, component, projection, profile):
                     and published['data']['release']['digest'] == component['sha256'],
                     'rust-combined-original-signed-publication')
             publication = published['data']['operation']['publication']['id']
+            if profile == WORKER_PROFILE:
+                from tools.java_http_release_preparation import prepare
+                stage = 'prepare-admitted-worker-component'
+                record['preparation'] = prepare(client, publication, 'examples', component['sha256'], output)
             manifest = client.directory / 'deployment.json'
             write_json(manifest, http.deployment(read_json(source / 'deployment.json'), 'examples'))
             target = deploy(client, manifest, publication)
@@ -240,6 +252,10 @@ def signed_programme(artifact, native, output, component, projection, profile):
             endpoint = f"{origin['scheme']}://{origin['host']}:{origin['port']}"
             denied = finish_call(client, start_call(client, target, 'greeting', 'greet',
                 ['thread-http|' + endpoint], 'rust-combined-native-denied'))
+            record['nativeGrantCheck'] = {'exitCode': denied['exitCode'],
+                'errorCode': (denied['response'].get('error') or {}).get('code'),
+                'terminalState': denied['response']['data'].get('terminalState'),
+                'consumption': denied['response']['data'].get('consumption')}
             require_denied_before_guest(denied)
             for tenant, peer in peers.items():
                 peer.poll(0)
@@ -249,6 +265,12 @@ def signed_programme(artifact, native, output, component, projection, profile):
             target = deploy(client, manifest, publication, generation=str(target['generation']), grants=grants)
             stage = 'actual-signed-held-http-sibling-programme'
             record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'])
+            if profile == WORKER_PROFILE:
+                stage = 'signed-accepted-worker-drain'
+                directory = output / 'drain'
+                directory.mkdir()
+                record['drain'] = invoke(client, node, target, peers['examples'], probe, directory,
+                                         component['sha256'], drain=True)
             stage = 'physical-retirement-and-node-shutdown'
             delete_all(client, [target['name']])
             record['afterDelete'] = sample(client, probe, 'rust-combined-after-delete', 0)
@@ -264,9 +286,8 @@ def signed_programme(artifact, native, output, component, projection, profile):
                             for secret in protected), 'rust-combined-no-peer-secret-retained')
                 vectors = [row.get('vector') for row in observed['requests']]
                 if tenant == 'examples':
-                    require(vectors in (['pending-headers', 'partial-body', 'domain-json', 'domain-json'],
-                                        ['partial-body', 'pending-headers', 'domain-json', 'domain-json']),
-                            'rust-combined-only-four-expected-peer-vectors')
+                    check_exchanges(vectors, 2 if profile == WORKER_PROFILE else 1)
+                    record['acceptedPeerRequests'] = len(vectors)
                 else:
                     require(vectors == [], 'rust-combined-foreign-peer-not-contacted')
                 record['peers'][tenant] = http.check_peer_final(observed, vectors)
@@ -275,8 +296,7 @@ def signed_programme(artifact, native, output, component, projection, profile):
         require(component == file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
                 and before == {name: file_identity(path, 512 * 1024 * 1024) for name, path in native.items()}
                 and time.monotonic() < commands.deadline, 'rust-combined-final-source-and-owner-identity')
-        record.update(status='passed', actualSignedSiblingProgress=True,
-                      acceptedPeerRequests=4, commands=commands.records)
+        record.update(status='passed', actualSignedSiblingProgress=True, commands=commands.records)
         write_json(output / 'witness.json', record)
         return record
     except BaseException:

@@ -3,6 +3,7 @@ from email import policy
 from email.parser import BytesParser
 import hashlib
 import select
+import socket
 
 from tools.phase2_operator_process import require
 
@@ -58,7 +59,10 @@ def message_session(conn, case, host_name, *, gate=None, greeting=True):
                     and message.get_content() == '.first line\r\nsecond line\r\n', 'mailkit-message-identity')
             if gate is not None:
                 gate.hold_reply()
-            if case != 'reply-lost':
+            if case == 'reply-lost':
+                conn.shutdown(socket.SHUT_WR)
+                require(wire.read(1) == b'', 'mailkit-lost-reply-additional-command')
+            else:
                 conn.sendall(b'554 not queued\r\n' if case == 'message-rejected' else b'250 queued sdk-1\r\n')
         if case in ('recipient-rejected', 'message-rejected'):
             reply('RSET', b'250 reset\r\n')

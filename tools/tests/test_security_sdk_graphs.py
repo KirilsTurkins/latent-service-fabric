@@ -140,7 +140,7 @@ class SdkGraphTests(unittest.TestCase):
         stock = next(row for row in records if row["path"] == smtp)
         packages = tomllib.loads(read_file(root, smtp).decode())["package"]
         self.assertEqual((stock["coverage"], stock["packages"]), ("RustSec", len(packages)))
-        self.assertIn(("lettre", "0.11.25"), {(p["name"], p["version"]) for p in packages})
+        self.assertIn(("lettre", "0.11.26"), {(p["name"], p["version"]) for p in packages})
         encrypted = "tools/fixtures/rust-lettre/starttls/Cargo.lock.in"
         tls_scan = next(row for row in records if row["path"] == encrypted)
         tls_packages = tomllib.loads(read_file(root, encrypted).decode())["package"]

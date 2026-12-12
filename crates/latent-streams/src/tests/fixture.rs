@@ -299,6 +299,61 @@ impl Fixture {
             .unwrap();
         (session, control)
     }
+    /// Install a separate binding for precisely this rotated provider and epoch.
+    pub fn replacement_session(
+        &self,
+        reference: &latent_capabilities::broker::ProviderReference,
+    ) -> (CapabilitySession, Control, ExecutionRequest) {
+        let binding = serde_json::json!({"formatVersion":1,"tenant":"a","capability":CAP,
+            "providerProfile":latent_capabilities::broker::network::STREAM_PROFILE,"configurationDigest":reference.configuration_digest(),
+            "configurationEpoch":reference.configuration_epoch(),"restriction":{"operations":[]}});
+        self.policies
+            .mutate(
+                MutationRequest {
+                    tenant: "a",
+                    actor: "operator",
+                    id: "retirement-next-binding",
+                    kind: RecordKind::ProviderBinding,
+                    operation_id: "retirement-next-binding",
+                    expected_revision: 0,
+                    document: Some(&serde_json::to_vec(&binding).unwrap()),
+                },
+                Instant::now() + Duration::from_secs(2),
+                |_| Ok(()),
+            )
+            .unwrap();
+        let plan = self
+            .broker
+            .compile_invocation_plan(
+                &self.revision,
+                Some(&latent_core::DeploymentId("retirement-next".into())),
+                &[CapabilityBindingSpec {
+                    definition_digest: Some(&latent_artifacts::package::artifact_blob_digest(
+                        b"retirement-next-binding",
+                    )),
+                    provider: reference,
+                    imported_operations: &OPERATIONS.map(str::to_owned),
+                    policy_ids: &["p".into()],
+                    provider_binding_id: "retirement-next-binding",
+                    deployment_restriction_json: br#"{"operations":[]}"#,
+                }],
+                &self.publication,
+                &[],
+                &[],
+                &[],
+                None,
+                Instant::now() + Duration::from_secs(2),
+            )
+            .unwrap();
+        let (mut new_request, new_control) = self.request("retirement-next", 5000);
+        new_request.cell.id = latent_core::CellId("retirement-next-cell".into());
+        let new_session = self
+            .broker
+            .open_session(plan, &new_request, &new_control, &self.publication)
+            .unwrap();
+        (new_session, new_control, new_request)
+    }
+
     pub async fn clean(&self) {
         let snapshot = self
             .pools

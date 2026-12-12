@@ -54,6 +54,69 @@ class StreamRotation(unittest.TestCase):
         self.assertEqual(encode(result), encode(original))
         self.assertEqual(before, (encode(self.settings), encode(self.rotation)))
 
+    def test_existing_connection_caps_survive_rotations_until_explicitly_changed(self):
+        previous = self.settings["providers"]["outboundStreams"]["configuration"]["limits"]
+        previous.update(maximumConnections=3, maximumConnectionsPerActivation=1)
+        rotated = self.rotate(development_profile=True)["providers"]["outboundStreams"]["configuration"]
+        self.assertEqual(rotated["limits"]["maximumConnections"], 3)
+        self.assertEqual(rotated["limits"]["maximumConnectionsPerActivation"], 1)
+        self.rotation["limits"]["maximumConnections"] = 2
+        rotated = self.rotate(development_profile=True)["providers"]["outboundStreams"]["configuration"]
+        self.assertEqual(rotated["limits"]["maximumConnections"], 2)
+        self.assertEqual(rotated["limits"]["maximumConnectionsPerActivation"], 1)
+        self.assertEqual(previous["maximumConnections"], 3)
+
+    def host_tls_settings(self):
+        fixture = configuration_fixture.StreamConfiguration()
+        fixture.setUp()
+        destination = fixture.installation["configuration"]["destinations"][0]
+        destination["endpoint"]["transport"] = "host-tls"
+        host = destination["endpoint"]["host"]
+        first, second = ("sha256:" + letter * 64 for letter in ("a", "b"))
+        destination["tls"] = {"serverName": host, "roots": [
+            {"file": "trust/current.der", "sha256": first}, {"file": "trust/backup.der", "sha256": second}]}
+        self.settings = fixture.configure(development_profile=True)
+        return {"host": host, "port": destination["endpoint"]["port"], "expectedSha256": first,
+                "newSha256": "sha256:" + "c" * 64}, second
+
+    def test_trust_updates_match_original_digests_and_preserve_file_bindings(self):
+        update, second = self.host_tls_settings()
+        swap = [dict(update, newSha256=second),
+                dict(update, expectedSha256=second, newSha256=update["expectedSha256"])]
+        before = copy.deepcopy(self.settings)
+        normal = self.rotate(dict(self.rotation, trustUpdates=swap), development_profile=True)
+        reversed_order = self.rotate(dict(self.rotation, trustUpdates=swap[::-1]), development_profile=True)
+        self.assertEqual(normal, reversed_order)
+        expected = copy.deepcopy(before)
+        selected = expected["providers"]["outboundStreams"]
+        selected["configuration"]["limits"] = self.rotation["limits"]
+        selected["identity"]["epoch"] = 2
+        roots = selected["configuration"]["destinations"][0]["tls"]["roots"]
+        roots[0]["sha256"], roots[1]["sha256"] = roots[1]["sha256"], roots[0]["sha256"]
+        self.assertEqual(normal, expected)
+        self.assertEqual(self.settings, before)
+        with self.assertRaisesRegex(DevError, "unsupported-endpoint"):
+            stream.endpoint(selected["configuration"]["destinations"][0]["endpoint"])
+
+    def test_rejects_stale_ambiguous_malformed_or_conflicting_trust_updates(self):
+        update, second = self.host_tls_settings()
+        for updates in (
+            [], [dict(update, port=update["port"] + 1)], [dict(update, host="other.test")],
+            [dict(update, expectedSha256="sha256:" + "d" * 64)], [dict(update, newSha256=second)],
+            [dict(update, newSha256=update["expectedSha256"])], [dict(update, file="other.der")],
+            [dict(update, port=float(update["port"]))], [dict(update, newSha256="sha256:" + "e" * 63)],
+            [update, dict(update, newSha256="sha256:" + "e" * 64)],
+            [update, dict(update, expectedSha256=update["newSha256"], newSha256=second)],
+        ):
+            with self.subTest(updates=updates), self.assertRaises(DevError):
+                self.rotate(dict(self.rotation, trustUpdates=updates), development_profile=True)
+        destinations = self.settings["providers"]["outboundStreams"]["configuration"]["destinations"]
+        other = copy.deepcopy(destinations[0])
+        other["tls"]["roots"][0]["file"] = "trust/other.der"
+        destinations.append(other)
+        with self.assertRaisesRegex(DevError, "ambiguous-trust-endpoint"):
+            self.rotate(dict(self.rotation, trustUpdates=[update]), development_profile=True)
+
     def test_exact_provider_and_supplied_base_epoch_cannot_be_substituted(self):
         for field in ("id", "tenant", "service"):
             record = copy.deepcopy(self.rotation)

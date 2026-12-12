@@ -45,6 +45,8 @@ public static partial class ManagedWorkRuntime
         internal Record Owner = null!;
         internal (ulong Generation, ulong Id) Token;
         internal Queued? ResetPrevious;
+        internal Queued? PreviousWorker;
+        internal object?[]? ThreadLocals;
         // Bit 0 fences uncertainty, bit 1 identifies a never-queued frame,
         // bit 2 marks an unfinished enqueue, bit 3
         // retains the dispatch, bits 4/5 hold reset/entering-reset custody,
@@ -71,6 +73,9 @@ public static partial class ManagedWorkRuntime
     private static Queued?[]? queued;
     private static Required?[]? required;
     private static AsyncLocal<Record?>? current;
+    // A real queue dispatch can nest on the single WASI thread. ExecutionContext
+    // and inline tasks may change independently of this logical worker.
+    private static Queued? workerTop;
     private static Queued? resetTop;
     private static Record? root;
     private static (ulong Generation, ulong Id) storage;
@@ -929,8 +934,70 @@ public static partial class ManagedWorkRuntime
         if (owner is null || !owner.Active || owner.Result || !ReferenceEquals(owner, pending.Owner))
             throw new InvalidOperationException("managed-work-execution-parent");
         var previous = current!.Value;
-        if (item is not Task task || !task.IsCompleted) current.Value = owner;
-        return previous;
+        pending.PreviousWorker = workerTop;
+        workerTop = pending;
+        try
+        {
+            if (item is not Task task || !task.IsCompleted) current.Value = owner;
+            return previous;
+        }
+        catch
+        {
+            workerTop = pending.PreviousWorker;
+            pending.PreviousWorker = null;
+            throw;
+        }
+    }
+
+    // One four-reference node per closed ThreadLocal<T> actually written by
+    // this worker. The original CoreLib owns slot arrays, Dispose and finalizers.
+    private static object?[]? WorkerSlots(Queued worker, RuntimeTypeHandle handle, bool create)
+    {
+        Type key = Type.GetTypeFromHandle(handle)!;
+        for (var slots = worker.ThreadLocals; slots is not null; slots = (object?[]?)slots[1])
+            if (ReferenceEquals(slots[0], key)) return slots;
+        if (!create) return null;
+        return worker.ThreadLocals = new object?[] { key, worker.ThreadLocals, null, null };
+    }
+
+    public static object? ReadThreadLocal(object? physical, RuntimeTypeHandle handle, int index)
+    {
+        if (workerTop is not { } worker) return physical;
+        return WorkerSlots(worker, handle, false)?[index];
+    }
+
+    public static object? WriteThreadLocal(object? value, object? physical, RuntimeTypeHandle handle, int index)
+    {
+        if (workerTop is not { } worker) return value;
+        WorkerSlots(worker, handle, true)![index] = value;
+        return physical;
+    }
+
+    public static void EndWorkerDispatch(object? ticket, object? previous, bool returned)
+    {
+        bool resetting = false;
+        try
+        {
+            ResetStarting(ticket);
+            Exit(previous);
+            ResetReady(ticket);
+            resetting = returned;
+        }
+        finally
+        {
+            // A throwing callback skips the CLR's normal thread reset.
+            if (!resetting) RestoreWorker(ticket);
+        }
+    }
+
+    public static void RestoreWorker(object? ticket)
+    {
+        if (ticket is Queued worker && ReferenceEquals(workerTop, worker))
+        {
+            workerTop = worker.PreviousWorker;
+            worker.PreviousWorker = null;
+            worker.ThreadLocals = null;
+        }
     }
 
     public static void Exit(object? previous)
@@ -1302,6 +1369,39 @@ public static partial class ManagedWorkRuntime
             }
         if (failure is not null) throw failure;
         current!.Value = root;
+    }
+
+    // SpinUntil calls this only after a public predicate returned false and its
+    // zero-timeout branch was ruled out. Keep the current execution context
+    // and the original task/queue tokens while the CLR dispatches other work.
+    public static bool SpinUntilTurn()
+    {
+        if (!installed || closing || queued is null || current?.Value is not { Active: true, Result: false }
+            || (resetTop is not null && (resetTop.State & 33) != 0))
+            return false;
+
+        bool userWork = false;
+        int activeDispatches = 0;
+        foreach (var frame in queued)
+        {
+            if (frame is null) continue;
+            if ((frame.State & 8) != 0) activeDispatches++;
+            else if (frame.State == 0 && frame.Owner.Active && !frame.Owner.Result && !Maintenance(frame.Item))
+                userWork = true;
+        }
+        if (!userWork || activeDispatches >= 32 || !ReadySource()) return false;
+        DispatchOnce();
+        return true;
+    }
+
+    private static uint emptySemaphoreReads;
+
+    // Only the completed public volatile read of a zero count enters here.
+    // The pinned CoreLib has no internal callers of that getter.
+    public static void EmptySemaphoreRead()
+    {
+        if (queued is not null && (unchecked(++emptySemaphoreReads) & 63) == 0)
+            SpinUntilTurn();
     }
 
     public static void EnsureJoinReady()

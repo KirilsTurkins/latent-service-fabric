@@ -14,7 +14,7 @@ The normal provider remains refused while physical accounting is unqualified.
 An undeclared stream import retains the ordinary compiler/SDK path. A declared
 stream under any other runtime profile, unknown stream version/interface or
 unexpected generated package fails closed. The compiler authenticates the
-complete Go 1.27.4 source files for the network dialer, resolver, TCP socket
+complete Go 1.27.5 source files for the network dialer, resolver, TCP socket
 and TLS certificate cache before staging private overlays. GOROOT,
 application/dependency source and the generic SDK resource owner are unchanged.
 Every original generated canonical entry point is preserved; context variants

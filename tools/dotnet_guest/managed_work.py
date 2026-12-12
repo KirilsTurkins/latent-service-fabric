@@ -304,10 +304,60 @@ LAZY_TABLE_REWRITE_RECEIPT = {**FAULT_HOLDER_REWRITE_RECEIPT,
     'tableAllocation': 'first-admitted-producer-under-original-native-reservation'}
 
 
+SPIN_REWRITE_RECEIPT = {**LAZY_TABLE_REWRITE_RECEIPT,
+    'patch': 'latent.dotnet.managed-accepted-work.v18',
+    'copiedRegistryMethods': 74,
+    'spinUntil': 'completed-predicate-published-user-work-original-timeout-and-context',
+    'modifiedOriginalMethods': {**LAZY_TABLE_REWRITE_RECEIPT['modifiedOriginalMethods'],
+        'System.Boolean System.Threading.SpinWait::SpinUntil(System.Func`1<System.Boolean>,System.Int32)':
+            '1f5acea711d2e7480b736f6e0bcdb3e2157f244a21158f7fc6111c7cdc0b4213'}}
+
+
+THREAD_LOCAL_REWRITE_RECEIPT = {**SPIN_REWRITE_RECEIPT,
+    'patch': 'latent.dotnet.managed-accepted-work.v19',
+    'copiedRegistryMethods': 79,
+    'threadLocal': 'per-dispatched-worker-original-generic-slot-array-and-finalizer',
+    'modifiedOriginalMethods': {**SPIN_REWRITE_RECEIPT['modifiedOriginalMethods'],
+        'System.Boolean System.Threading.ThreadLocal`1::get_IsValueCreated()':
+            '367e362019cfbdf74d41dd1e6944b44cfe2c447f0bb859159f1f1746724f8950',
+        'System.Void System.Threading.ThreadLocal`1::SetValueSlow(T,System.Threading.ThreadLocal`1/LinkedSlotVolatile<T>[])':
+            'eb3d4d8ef7b5db7c73627d99a99a5953b0b7fa475ae813f7e629d11da10faeb9',
+        'System.Void System.Threading.ThreadLocal`1::set_Value(T)':
+            'ae669b2f3ba08cc82b470403bf4e3bba994dea6403ea8ed9d3b2bdfbc072511e',
+        'T System.Threading.ThreadLocal`1::get_Value()':
+            '406f24bffa610fd1e2c9cb560b2a465bd103d63e4a5ef9fe26a0f71832d3ebab',
+        'T System.Threading.ThreadLocal`1::get_ValueForDebugDisplay()':
+            'd9a06b8c812b842f7a6de8316c46af39c7b31ef178df1026e955009a6b2f9d29'}}
+
+
+ACQUIRE_REWRITE_RECEIPT = {**THREAD_LOCAL_REWRITE_RECEIPT,
+    'patch': 'latent.dotnet.managed-accepted-work.v20',
+    'copiedRegistryMethods': 80,
+    'acquirePolling': '64-completed-empty-semaphore-reads-original-volatile-result',
+    'zeroSemaphoreWait': 'original-WaitCore-zero-integer-or-TimeSpan-and-caller-token',
+    'modifiedOriginalMethods': {**THREAD_LOCAL_REWRITE_RECEIPT['modifiedOriginalMethods'],
+        'System.Boolean System.Threading.SemaphoreSlim::Wait(System.Int32)':
+            '65b73fb92d8d835d225026dcf80a2036122565a10cc8b2c47370cbb0b779329a',
+        'System.Boolean System.Threading.SemaphoreSlim::Wait(System.Int32,System.Threading.CancellationToken)':
+            '2b9e785e7db52411358e98985f18286eeb255b988ff7b6689b9a7ddb02d1af8c',
+        'System.Boolean System.Threading.SemaphoreSlim::Wait(System.TimeSpan)':
+            '37a9945f458f30eb875d3b60272839c560cbfe2a5dda45e3e29ee5012edc966f',
+        'System.Boolean System.Threading.SemaphoreSlim::Wait(System.TimeSpan,System.Threading.CancellationToken)':
+            '68e88ea3b76c49a0d6b29c251b3c96dd4fc507b7c98867a99dded28c62fc1e2f',
+        'System.Int32 System.Threading.SemaphoreSlim::get_CurrentCount()':
+            'b8646c055b25f799bfc205d9959be1ce0608f0c60bfdcaf7110a9964c21d3966'}}
+
+
 def validate_rewrite(value: dict) -> None:
     if type(value) is not dict:
         raise ValueError('dotnet-managed-work-rewrite-receipt')
-    expected_receipt = (LAZY_TABLE_REWRITE_RECEIPT
+    expected_receipt = (ACQUIRE_REWRITE_RECEIPT
+        if value.get('patch') == ACQUIRE_REWRITE_RECEIPT['patch']
+        else THREAD_LOCAL_REWRITE_RECEIPT
+        if value.get('patch') == THREAD_LOCAL_REWRITE_RECEIPT['patch']
+        else SPIN_REWRITE_RECEIPT
+        if value.get('patch') == SPIN_REWRITE_RECEIPT['patch']
+        else LAZY_TABLE_REWRITE_RECEIPT
         if value.get('patch') == LAZY_TABLE_REWRITE_RECEIPT['patch']
         else FAULT_HOLDER_REWRITE_RECEIPT
         if value.get('patch') == FAULT_HOLDER_REWRITE_RECEIPT['patch']

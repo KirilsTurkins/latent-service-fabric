@@ -335,6 +335,7 @@ CONTROLS = (('original-host-memory',
   'activation_runtime::timer::tests::ancestor_closure_before_timer_commit_refuses_readiness',
   'activation_runtime::timer::tests::ancestor_stop_after_the_live_check_refuses_timer_readiness',
   'activation_runtime::timer::tests::cancelled_runtime_does_not_complete_or_advance_an_admitted_timer',
+  'activation_runtime::timer::tests::close_notifies_only_the_current_wait_without_releasing_owners',
   'activation_runtime::timer::tests::closed_timer_keeps_its_error_when_original_budget_is_cancelled_after_check',
   'activation_runtime::timer::tests::closed_timer_retains_its_existing_error_when_close_and_cancel_win',
   'activation_runtime::timer::tests::deadline_after_the_last_probe_can_precede_timer_publication',
@@ -412,7 +413,7 @@ CONTROLS = (('original-host-memory',
   'rust_sync_private_dispatch_executes_production_helper_and_preserves_source_fallback',
   ('component_threading::tests::rust_sync_private_dispatch_executes_production_helper_and_preserves_source_fallback',)))
 
-CONTROL_COUNT = 263
+CONTROL_COUNT = 264
 NATIVE_COHORT = 'wasmtime-48.0.8-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-retained-capability-directories-blob-streaming-shared-tables-runtime-timer-strong-weak-session-core-stats-c-canonical-system-stack-native-only-cumulative-retirement-physical-result-owner-box-handle-owned-text-call-buffers-rust-context40-authenticated-original-memory-v16'
 
 PRODUCTS = ('latent', 'latentd', 'examples/package', 'examples/capsule_contracts', 'examples/capsule_authoring')

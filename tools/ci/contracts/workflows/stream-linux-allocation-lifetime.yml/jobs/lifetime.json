@@ -13,8 +13,8 @@
         "run": "sudo apt-get update\nsudo apt-get install --yes build-essential flex bison bc libelf-dev libssl-dev patch\n"
       },
       {
-        "if": "matrix.machine == 'q35'",
-        "name": "Install QEMU for the Q35 machine",
+        "if": "matrix.machine != 'uml'",
+        "name": "Install QEMU for the emulated kernel",
         "run": "sudo apt-get install --yes --no-install-recommends qemu-system-x86"
       },
       {
@@ -22,8 +22,11 @@
         "run": "curl --fail --location --retry 2 --proto '=https' --max-time 300 \\\n  https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.113.tar.xz \\\n  --output \"$RUNNER_TEMP/linux-6.12.113.tar.xz\"\n"
       },
       {
+        "env": {
+          "LSF_TEST_MACHINE": "${{ matrix.machine }}"
+        },
         "name": "Boot the kernel and check final frees",
-        "run": "python3 -B tools/qualify_stream_linux_lifetime.py \\\n  --linux-archive \"$RUNNER_TEMP/linux-6.12.113.tar.xz\" \\\n  --output \"$RUNNER_TEMP/lifetime\" --machine \"${{ matrix.machine }}\" --jobs \"$(nproc)\"\n"
+        "run": "python3 -B tools/qualify_stream_linux_lifetime.py \\\n  --linux-archive \"$RUNNER_TEMP/linux-6.12.113.tar.xz\" \\\n  --output \"$RUNNER_TEMP/lifetime\" --machine \"$LSF_TEST_MACHINE\" --jobs \"$(nproc)\"\n"
       },
       {
         "name": "Publish the bootable kernel and corresponding source",
@@ -49,17 +52,14 @@
     "strategy": {
       "fail-fast": false,
       "matrix": {
-        "machine": [
-          "uml",
-          "q35"
-        ]
+        "machine": "${{ fromJSON(inputs.machine == 'uml' && '[\"uml\"]' || inputs.machine == 'x86' && '[\"x86\"]' || inputs.machine == 'q35' && '[\"q35\"]' || '[\"x86\",\"q35\"]') }}"
       }
     },
     "timeout-minutes": 40
   },
   "jobId": "lifetime",
   "kind": "job",
-  "reviewReason": "Boot pinned Linux on both UML and Q35 with virtio-net and publish each kernel with its matching source and boot log.",
+  "reviewReason": "Boot all userspace cases on an isolated emulated CPU and keep the separate Q35 suite. UML remains available for manual dispatch.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/stream-linux-allocation-lifetime.yml"
 }

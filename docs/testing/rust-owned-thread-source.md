@@ -36,6 +36,25 @@ and let the worker acquire it. The standalone node retired all eleven
 invocations and returned its cell to service.
 [Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
 
+The owned-thread build also recognizes `std::hint::spin_loop` and completed
+empty or full public channel probes. A captured crate alternated 16 turns per
+thread using only atomic loads, stores and the standard processor hint. Separate
+workers observed at least 128 empty `try_recv` or `try_iter` results, or 128 full
+`try_send` results, before their sibling advanced. A full bounded channel returned
+the original boxed value at the same address each time. The checkpoint runs after
+the channel has released its private guards. The pinned core hint stays in the
+allocator, thread-ID generator and internal channel backoff. All four cases
+matched stock Rust and all 23 signed calls retired.
+[Signed spin and channel results](evidence/rust-spin-and-channel-progress-2026-12-08.json)
+
+The same scheduling counter covers unsuccessful `JoinHandle::is_finished`
+and `ScopedJoinHandle::is_finished` probes. The public wrapper first reads the
+original completion state. Only an unfinished handle contributes to the turn.
+The worker receives a value after 128 unsuccessful checks. The caller then
+polls without a spin hint until it can join. One worker returns a boxed value
+and the other modifies a borrowed local. The join still establishes completion
+and transfers the original result.
+
 A worker kept a 2,097,152-byte vector across a channel rendezvous and read it
 after its sibling released it. The stock and signed programs returned the same
 capacity and checksum. The original activation recorded a 5,689,238-byte peak for the
@@ -111,6 +130,23 @@ used 1,235,858 fuel and peaked at 12,577,726 bytes under the project's original
 16 MiB ceiling. The missing-grant call spent zero fuel, the foreign peer
 received zero connections, and all 18 active owner counters returned to zero.
 [Signed observations](evidence/rust-worker-http-normal-sdk-2026-12-03.json)
+
+The [12 December worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970157030)
+prepared the admitted publication before checking the missing native grant.
+Preparation granted no execution authority. The refused call reached neither
+peer. The next two calls used the same signed component and five-second budget.
+
+| Root behavior | Peer requests | Fuel | Peak guest bytes |
+| --- | ---: | ---: | ---: |
+| Wait for both results | 4 | 1,257,215 | 12,574,775 |
+| Return `queued` without joining either pool | 4 | 1,338,401 | 12,574,744 |
+
+In the second call, the submitting function held the only sender of a channel
+until its return. The second worker waited for disconnection before sending
+its first request. The peer withheld the first pool's response headers until
+the second pool had decoded a response and issued its next request. The
+[signed report](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970157030/artifacts/16614884865)
+records the pending owners and their retirement for each call.
 
 The selected target is Rust 1.97.1, commit
 `8bab26f4f68e0e26f0bb7960be334d5b520ea452`,

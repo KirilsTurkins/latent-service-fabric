@@ -461,3 +461,22 @@ Aborting before or during a pipeline rejected both observations and closed
 both streams. A failure from its source closed all three stages. The 25 cases
 ran on three freshly installed nodes with a zero outbound-request budget.
 [Promise pipeline results](../testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json)
+
+## Object formatting in mail dependencies
+
+The activation runtime supplies Node's `util.format`, `util.formatWithOptions` and
+`util.inspect` through the `node:util` and `util` module names. A pinned
+node-inspect-extracted 3.3.6 implementation formats cycles, Map entries, typed
+arrays, numeric substitutions and custom inspectors. These operations execute
+inside the guest. Inspecting private Promise state or native iterator state
+raises a TypeError. The package carries the implementation identity and its MIT
+notice in `typescript-util-selection.json`.
+
+The [signed formatting results](../testing/evidence/typescript-node-inspection-2026-12-08.json)
+compare the values with stock Node and include a fresh MIME transfer.
+
+## Optional Node modules in installed dependencies
+
+Some mail libraries export both local text processing and optional network or file operations from the same ES module. The compiler tracks bound imports in the captured dependency tree. If esbuild retains references attached to an unused function, the host compiler invokes Rollup 4.70.0 on the already resolved module graph. The SDK keeps the original module initializers and composes the TypeScript source map. An exported function that still uses an unavailable service fails to build.
+
+The signed offline workload executes Nodemailer's original Unicode and ASCII domain conversion with an outbound budget of zero. A second capsule uses the same published function in direct TLS and STARTTLS exchanges. [Signed domain and socket results](../testing/evidence/typescript-nodemailer-domains-2026-12-08.json)

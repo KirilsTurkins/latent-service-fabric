@@ -1,6 +1,7 @@
-"""Boot the pinned Linux kernel under UML or a Q35 virtual machine and run the socket lifetime suite."""
+"""Boot the pinned Linux kernel under QEMU or UML and run the socket lifetime suite."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -16,6 +17,9 @@ from tools.rust_capsule_project import ROOT, fresh
 
 MATERIALS = ROOT / 'research/standard-outbound/linux-6.12-lineage'
 SUITE = MATERIALS / 'kunit'
+PROTOCOL = ROOT / 'crates/latent-streams/src/kernel/native/stream_protocol.rs'
+TLS_PROFILE = ROOT / 'crates/latent-streams/src/tls/client_profile.rs'
+FACTORY = ('prepaid.h', 'stream-operation-private.h', 'factory-stream-operations.c')
 
 
 def overlay(source):
@@ -24,6 +28,10 @@ def overlay(source):
     for original, relative in ((MATERIALS / 'lineage.h', 'include/net/lsf_stream_lineage_core.h'),
             (MATERIALS / 'admission.h', 'include/net/lsf_stream_lineage_admission.h'),
             (SUITE / 'observer.h', 'include/net/lsf_stream_lifetime_kunit.h'),
+            (SUITE / 'userspace-test.inc', 'net/core/lsf_stream_lifetime_userspace.inc'),
+            (SUITE / 'provider-test.inc', 'net/core/lsf_stream_provider_test.inc'),
+            *((MATERIALS / name, 'net/core/' + name) for name in FACTORY),
+            (SUITE / 'userspace-observation.h', 'net/core/userspace-observation.h'),
             (SUITE / 'lifetime.c', 'net/core/lsf_stream_lifetime_kunit.c')):
         destination = source / relative
         with original.open('rb') as src, destination.open('xb') as target:
@@ -38,30 +46,81 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
               '-device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58')
 
 
+def tls_libraries(target):
+    target = target.resolve()
+    build = subprocess.run(['cargo', 'build', '--locked', '--tests', '--message-format=json-render-diagnostics',
+                            '--target-dir', str(target), '-p', 'latent-streams'],
+                           cwd=ROOT, check=True, stdout=subprocess.PIPE, timeout=600,
+                           env={**os.environ, 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_TEST_DEBUG': '0'})
+    libraries = {}
+    for line in build.stdout.splitlines():
+        event = json.loads(line)
+        if event['reason'] != 'compiler-artifact' or event['target']['name'] not in ('rustls', 'rcgen'):
+            continue
+        name = event['target']['name']
+        if name == 'rustls' and 'latent-rustls-outbound' not in event['package_id']:
+            continue
+        library, = [Path(path) for path in event['filenames'] if path.endswith('.rlib')]
+        if name in libraries or library.parent != target / 'debug/deps':
+            raise ValueError('unexpected TLS dependency output')
+        libraries[name] = library
+    return ['-L', f'dependency={target / "debug/deps"}', '--extern', f'rustls={libraries["rustls"]}',
+            '--extern', f'rcgen={libraries["rcgen"]}']
+
+
+def userspace_initramfs(directory):
+    root = fresh(directory)
+    executable = root / 'lsf-stream-client'
+    library = root.parent / 'liblsf_provider.a'
+    subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort', '-O',
+                    *tls_libraries(root.parent / 'client-target'),
+                    str(SUITE / 'provider-client.rs'), '-o', str(library)], cwd=ROOT, check=True, timeout=300)
+    subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-s',
+                    str(SUITE / 'userspace-client.c'), str(library), '-lpthread', '-ldl', '-lm',
+                    '-o', str(executable)], check=True, timeout=60)
+    executable.chmod(0o755)
+    return root
+
+
 def kernel(build, machine):
-    return build / ('arch/x86/boot/bzImage' if machine == 'q35' else 'linux')
+    return build / ('linux' if machine == 'uml' else 'arch/x86/boot/bzImage')
 
 
 def run(source, build, log, jobs, *, machine='uml'):
-    arch = 'x86_64' if machine == 'q35' else 'um'
+    arch = 'um' if machine == 'uml' else 'x86_64'
     command = [sys.executable, 'tools/testing/kunit/kunit.py', 'run', '--arch=' + arch,
-               '--jobs=' + str(jobs), '--timeout=150', '--build_dir=' + str(build),
+               '--jobs=' + str(jobs), '--timeout=210', '--build_dir=' + str(build),
                '--kunitconfig=' + str(SUITE / 'kunitconfig')]
     if machine == 'q35':
         command.extend(['--kunitconfig=' + str(SUITE / 'q35.kunitconfig'), '--qemu_args=' + Q35_DEVICE])
+    else:
+        if machine == 'x86':
+            command.append('--qemu_args=-machine pc,accel=tcg -cpu qemu64 -nic none')
+        root = userspace_initramfs(build.parent / 'userspace-initramfs')
+        command.extend(['--kunitconfig=' + str(SUITE / 'userspace.kunitconfig'),
+                        f'--kconfig_add=CONFIG_INITRAMFS_SOURCE="{root}"'])
     command.append('lsf-stream-lifetime')
     with log.open('xb') as output:
         subprocess.run(command, cwd=source, check=True, timeout=3600, stdout=output,
                        stderr=subprocess.STDOUT, env={**os.environ, 'TMPDIR': str(build.parent)})
     serial = (build / 'test.log').read_text(encoding='utf-8', errors='replace')
     cases = ('socket_and_packet_final_frees', 'last_clone_releases_shared_head_and_pair',
-             'timewait_outlives_the_connected_socket', 'tcp_send_capacity_precedes_allocation',
+             'timewait_outlives_the_connected_socket', 'tcp_timewait_capacity_precedes_allocation',
+             'tcp_send_capacity_precedes_allocation',
              'loopback_send_uses_prepaid_buffers')
     if machine == 'q35':
         cases += ('virtio_xmit_releases_tracked_frame', 'virtio_receive_page_survives_driver_removal')
     cases += ('packet_list_releases_full_and_partial_bulk', 'napi_cache_retains_header_until_slab_bulk_free')
     cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
     cases += ('dns_reply_outlives_resolver_socket',)
+    if machine != 'q35':
+        cases += ('userspace_tcp_fd_outlives_close', 'userspace_tcp_active_close_waits_for_timewait')
+        cases += ('userspace_tcp_inode_outlives_file', 'userspace_tcp_refuses_partial_file_budget')
+        cases += ('userspace_dns_reply_outlives_file',)
+        cases += ('userspace_provider_retires_after_final_free',)
+        cases += ('userspace_provider_dns_fallback_shares_owner',)
+        cases += ('userspace_provider_tls12_retires', 'userspace_provider_tls13_retires',
+                  'userspace_provider_tls_name_denied')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
@@ -75,6 +134,13 @@ def package(source, build, log, archive, *, machine='uml'):
                 (source / 'COPYING', 'COPYING'), (source / 'LICENSES', 'LICENSES'),
                 (MATERIALS / 'admission.h', 'overlay/admission.h'),
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
+                *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
+                (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
+                (TLS_PROFILE, TLS_PROFILE.relative_to(ROOT).as_posix()),
+                (ROOT / 'Cargo.lock', 'Cargo.lock'),
+                (SUITE / 'provider-tls.rs', (SUITE / 'provider-tls.rs').relative_to(ROOT).as_posix()),
+                (SUITE / 'provider-client.rs', (SUITE / 'provider-client.rs').relative_to(ROOT).as_posix()),
+                (ROOT / 'rust-toolchain.toml', 'rust-toolchain.toml'),
                 (MATERIALS / 'maintained-source-6.12.113.json', 'overlay/maintained-source-6.12.113.json')):
             tar.add(path, arcname=name)
     return archive
@@ -84,7 +150,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--linux-archive', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--machine', choices=('uml', 'q35'), default='uml')
+    parser.add_argument('--machine', choices=('uml', 'x86', 'q35'), default='uml')
     parser.add_argument('--jobs', type=int, default=4)
     args = parser.parse_args()
     if not 1 <= args.jobs <= 64:

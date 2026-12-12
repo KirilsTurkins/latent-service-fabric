@@ -927,6 +927,8 @@ async fn retirement_refuses_connect_held_before_registry_publication() {
 async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut config = config();
+    config.limits.maximum_connections = 3;
+    config.limits.maximum_connections_per_activation = 1;
     config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
     let request = StreamConnectRequest {
         endpoint: config.destinations[0].endpoint.clone(),
@@ -940,12 +942,38 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     let original = control.native_session_bytes();
     let invocation = lifecycle.start(&session, request).unwrap();
     let status = lifecycle.status().unwrap();
+    let report = serde_json::to_value(&status).unwrap();
+    assert_eq!(report["maximumConnections"], 3);
+    assert_eq!(report["maximumConnectionsPerActivation"], 1);
+    assert_eq!(report["occupiedConnectionSlots"], 1);
+    assert_eq!(report["availableConnectionSlots"], 2);
+    assert_eq!(report["peakOccupiedConnectionSlots"], 1);
+    assert_eq!(report["connectionCapacityRefusals"], 0);
+    assert_eq!(
+        lifecycle
+            .inspect_node_usage()
+            .unwrap()
+            .unwrap()
+            .available_connection_slots,
+        Some(2)
+    );
+    assert_eq!(report["retiredConnectionSlots"], 0);
     assert_eq!(status.usage.owners, 1);
     assert_eq!(status.usage.pending_operations, 0);
     assert_eq!(status.usage.connections, 0);
     lifecycle.retire();
+    assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 1);
+    assert_eq!(
+        lifecycle
+            .inspect_node_usage()
+            .unwrap()
+            .unwrap()
+            .available_connection_slots,
+        Some(0)
+    );
     assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
     drop(invocation);
+    assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 0);
     assert_eq!(lifecycle.status().unwrap().usage.owners, 0);
     assert_eq!(control.budget.host_memory_bytes(), original);
     drop(lifecycle);
@@ -973,7 +1001,16 @@ async fn rotation_keeps_generation_until_original_future_allocation_retires() {
     let invocation = lifecycle.start(&session, request).unwrap();
     assert!(control.budget.host_memory_bytes() > base);
     lifecycle.rotate(1, 2, configuration.clone()).unwrap();
-    assert_eq!(lifecycle.status().unwrap().retired_generations, 1);
+    let rotated = lifecycle.status().unwrap();
+    assert_eq!(rotated.retired_generations, 1);
+    assert_eq!(rotated.occupied_connection_slots, 0);
+    assert_eq!(rotated.peak_occupied_connection_slots, 0);
+    assert_eq!(rotated.connection_capacity_refusals, 0);
+    assert_eq!(
+        rotated.available_connection_slots,
+        rotated.maximum_connections
+    );
+    assert_eq!(rotated.retired_connection_slots, 1);
     assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
 
     // Stop during original future destruction, before its Box and host-memory
@@ -996,6 +1033,7 @@ async fn rotation_keeps_generation_until_original_future_allocation_retires() {
     let after_refund = control.budget.host_memory_bytes();
     resume_empty.send(()).unwrap();
     dropping.join().unwrap();
+    assert_eq!(lifecycle.status().unwrap().retired_connection_slots, 0);
     drop(lifecycle);
     drop(session);
     fixture.clean().await;
@@ -1735,11 +1773,6 @@ async fn provider_retirement_continues_after_multiple_connection_waker_panics() 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn lifecycle_retirement_visits_older_generation_after_current_wake_panics() {
-    use latent_capabilities::broker::{
-        network::{STREAM_CAPABILITY, STREAM_PROFILE},
-        CapabilityBindingSpec,
-    };
-    use latent_policy::capability::{MutationRequest, RecordKind};
     use std::panic::{catch_unwind, AssertUnwindSafe};
     struct PanicOnRetirement {
         thread: std::thread::ThreadId,
@@ -1806,55 +1839,7 @@ async fn lifecycle_retirement_visits_older_generation_after_current_wake_panics(
     assert_eq!(reference.configuration_epoch(), 2);
     assert_eq!(lifecycle.status().unwrap().retired_generations, 1);
 
-    // Grant the real replacement epoch independently; no old binding widens authority.
-    let binding = serde_json::json!({"formatVersion":1,"tenant":"a","capability":STREAM_CAPABILITY,
-        "providerProfile":STREAM_PROFILE,"configurationDigest":reference.configuration_digest(),
-        "configurationEpoch":2,"restriction":{"operations":[]}});
-    fixture
-        .policies
-        .mutate(
-            MutationRequest {
-                tenant: "a",
-                actor: "operator",
-                id: "retirement-next-binding",
-                kind: RecordKind::ProviderBinding,
-                operation_id: "retirement-next-binding",
-                expected_revision: 0,
-                document: Some(&serde_json::to_vec(&binding).unwrap()),
-            },
-            Instant::now() + Duration::from_secs(2),
-            |_| Ok(()),
-        )
-        .unwrap();
-    let plan = fixture
-        .broker
-        .compile_invocation_plan(
-            &fixture.revision,
-            Some(&latent_core::DeploymentId("retirement-next".into())),
-            &[CapabilityBindingSpec {
-                definition_digest: Some(&latent_artifacts::package::artifact_blob_digest(
-                    b"retirement-next-binding",
-                )),
-                provider: &reference,
-                imported_operations: &super::fixture::OPERATIONS.map(str::to_owned),
-                policy_ids: &["p".into()],
-                provider_binding_id: "retirement-next-binding",
-                deployment_restriction_json: br#"{"operations":[]}"#,
-            }],
-            &fixture.publication,
-            &[],
-            &[],
-            &[],
-            None,
-            Instant::now() + Duration::from_secs(2),
-        )
-        .unwrap();
-    let (mut new_request, new_control) = fixture.request("retirement-next", 5000);
-    new_request.cell.id = latent_core::CellId("retirement-next-cell".into());
-    let new_session = fixture
-        .broker
-        .open_session(plan, &new_request, &new_control, &fixture.publication)
-        .unwrap();
+    let (new_session, new_control, new_request) = fixture.replacement_session(&reference);
     let new_baseline = new_control.native_session_bytes();
     let new_stream = lifecycle
         .start(&new_session, request())

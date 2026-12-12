@@ -27,8 +27,8 @@ The sixteen-task runtime envelope also applied to their initializer work.
 
 ## Individual stack ceiling
 
-The compiler authenticates the complete original Go 1.27.4
-[`runtime/stack.go`](https://github.com/golang/go/blob/go1.27.4/src/runtime/stack.go)
+The compiler authenticates the complete original Go 1.27.5
+[`runtime/stack.go`](https://github.com/golang/go/blob/go1.27.5/src/runtime/stack.go)
 (46,093B, SHA256 `0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d`),
 then derives exactly three guards. The checked-in source fixture and adjacent
 upstream BSD license retain that original. `stackalloc` rejects oversized

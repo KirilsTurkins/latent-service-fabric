@@ -48,6 +48,13 @@ Ordinary libc clock, entropy and stdio ports have their own
 [standard-facility contract](../../docs/component-development/c-standard-facilities.md)
 and current capability grants.
 
+A captured dependency can run recurring callbacks on a pthread using absolute
+`CLOCK_MONOTONIC` condition deadlines. A sleeping worker can be cancelled or
+rearmed by its caller. The signed library completed three ticks, cancelled an
+armed second tick, and restarted an armed timer before completing. Each
+invocation joined its worker and released its task, timer and native owners.
+[Recurring callback results](../../docs/testing/evidence/c-recurring-dependency-timers-2026-12-08.json)
+
 ## Owners and asynchronous calls
 
 Development's [libfetch profile](../../docs/component-development/c-authoring.md#ordinary-libfetch-http-profile)
@@ -102,6 +109,21 @@ Process-private pthread spin locks use the original one-word ABI. A caller that
 blocks on a held lock parks with one admitted Wait. Unlock hands the lock to
 the first queued caller for that lock. A failed `pthread_spin_trylock` returns
 `EBUSY` and gives runnable siblings the same opportunity as other busy probes.
+
+Projects with CPU-bound C dependencies can select
+`--threading-profile c-context144-sync-cooperative-source-checkpoints-v1`.
+Clang instruments application and captured dependency translation units at
+control-flow edges. Every 256 edges, the runtime checks for live sibling work
+and yields through the existing canonical thread scheduler. The compiler builds
+libc, generated bindings and the SDK's synchronization and allocation code
+outside this instrumentation. The activation retains the current stack, thread
+identity and thread-local `errno` across each switch. The compiler records the
+application objects, dependency objects and instrumentation flag in
+`compiler-inputs.json`.
+
+The signed workload completed four handoffs while executing ordinary arithmetic
+loops, both directly and through an indirect callback. Stock C and the capsule
+produced the same checksums. [Compiled C scheduling results](../../docs/testing/evidence/c-compiled-source-scheduling-2026-12-08.json)
 
 The cooperative C profile supports standard atomic loads, stores, exchange and
 compare-exchange on Boolean and integer objects, the five integer fetch
@@ -275,6 +297,14 @@ For applications that also use the bounded log-backed standard output, select
 This separate profile imports the existing log capability in addition to the
 stream, clock and entropy capabilities; the operator must explicitly grant
 each one and provide a nonzero `logBytes` budget. It does not grant authority.
+Socket descriptors support `dup`, `dup2`, `F_DUPFD` and `F_DUPFD_CLOEXEC`.
+Each descriptor has its own close-on-exec flag. Aliases share nonblocking
+mode, connection progress, readiness, shutdown and the byte stream. Closing
+the last alias closes the provider connection. A replacement with `dup2`
+becomes visible before the previous socket finishes closing. An in-flight
+provider operation can return `EBUSY` on close or duplication. Targets 0
+through 2 are reserved for standard I/O. [Signed descriptor-sharing results](../../docs/testing/evidence/c-socket-descriptor-aliases-2026-12-08.json)
+
 Standard output and error use descriptors 1 and 2 and the existing bounded,
 UTF-8 log implementation; socket descriptors remain 3 through 10. Selected-source
 `write` routes those standard descriptors to that implementation and socket

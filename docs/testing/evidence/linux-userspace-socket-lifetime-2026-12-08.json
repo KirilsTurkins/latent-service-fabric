@@ -1,0 +1,30 @@
+{
+  "kernelRelease": "6.12.113",
+  "machine": "x86_64 UML",
+  "suite": "lsf-stream-lifetime",
+  "casesPassed": 11,
+  "userspaceCase": "userspace_tcp_fd_outlives_close",
+  "uid": 65534,
+  "gid": 65534,
+  "userspaceExit": 0,
+  "profile": "loopback TCP",
+  "prepaidTransmitAllocations": 2,
+  "retainedSocketBytesAfterLastFileClose": 8192,
+  "afterFinalKernelReference": {
+    "allocations": 0,
+    "bytes": 0,
+    "drained": true
+  },
+  "kernel": {
+    "bytes": 9173592,
+    "sha256": "4c5225b369e2a6861b0b628be30debc199a5b4bdb0aad17dca8a7f25034e52c1"
+  },
+  "config": {
+    "bytes": 46265,
+    "sha256": "4a6591ec6ae077045ec35b8977d237c167a778bed17c7dd6c4b4e1e3fc41df15"
+  },
+  "embeddedClient": {
+    "bytes": 710680,
+    "sha256": "8b5c591edf7839c58fbb6d469d76a4d70fdc16ad7945b11fdf8e38c70a29bb60"
+  }
+}

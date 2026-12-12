@@ -733,6 +733,8 @@ def compiler_controls(frontend: Path) -> dict:
     attempts = []
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
+        from tools.typescript_guest.rollup_tool import stage
+        optimizer = stage(ROOT, work/'rollup')
         imports = work/'imports.json'
         imports.write_text(json.dumps([net_profile.INTERFACE]), encoding='utf-8')
         configuration = {'runtimeProfile': 'spidermonkey-activation-promises-clocks-imports-v1',
@@ -749,7 +751,7 @@ def compiler_controls(frontend: Path) -> dict:
                 path.unlink(missing_ok=True)
             result = subprocess.run([node, ROOT/'tools/typescript_guest/bundle.mjs',
                 tools/'node_modules/esbuild/lib/main.js', work, work/'src/main.ts', output,
-                imports, config, tools/'node_modules/acorn/dist/acorn.mjs'],
+                imports, config, tools/'node_modules/acorn/dist/acorn.mjs', optimizer],
                 capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode == 0, passed, label + '\n' + result.stdout + result.stderr)
             attempts.append({'case': label, 'expected': 'compiled' if passed else 'refused',
@@ -794,6 +796,41 @@ def compiler_controls(frontend: Path) -> dict:
             self.assertIn('standard-node-network-module-unavailable:node:' + canonical, message)
             self.assertIn('typescript-network-compatibility.md', message)
         captured = {**configuration, 'moduleRoot': 'node_modules'}
+        optional = work / 'node_modules/optional-transports'
+        optional.mkdir(parents=True, exist_ok=True)
+        (optional / 'package.json').write_text('{"name":"optional-transports","type":"module","exports":"./index.js"}')
+        library = optional / 'index.js'
+        library.write_text("import http from 'node:http'; import https from 'https';\n"
+                           "export const local = value => value + 1;\n"
+                           "export const fetchUrl = url => (url.startsWith('https:') ? https : http).get(url);")
+        contents, observation = bundle('captured-esm-unused-transport',
+            "import {local} from 'optional-transports'; export const answer=local(41);", captured)
+        self.assertEqual(observation['eliminatedNodeBuiltinImports'], ['node:http', 'node:https'])
+        self.assertNotIn("'node:http'", contents)
+        source = "import {fetchUrl} from 'optional-transports'; export {fetchUrl};"
+        self.assertIn('standard-runtime-module-not-installed:', bundle('captured-esm-live-transport',
+                                                                       source, captured, passed=False))
+        library.write_text("import http from 'node:http';\n"
+                           "function request(url) { return http.get(url); }\n"
+                           "request.defaultTimeout = 30; globalThis.__inits = (globalThis.__inits || 0) + 1;\n"
+                           "export {request}; export const local = 42;")
+        output, observed = bundle('captured-esm-function-properties',
+            "export {local} from 'optional-transports';", captured)
+        self.assertEqual(observed['optionalBuiltinOptimizer'], '@rollup/wasm-node@4.70.0')
+        self.assertNotIn('node:http', output)
+        invoked = subprocess.run([node, '--input-type=module', '-e',
+            "import {local} from './application.mjs'; console.log(local, globalThis.__inits);"],
+            cwd=work, text=True, capture_output=True, timeout=20)
+        self.assertEqual((invoked.returncode, invoked.stdout.strip()), (0, '42 1'), invoked.stderr)
+        self.assertIn('standard-runtime-module-not-installed:', bundle('captured-esm-live-function-property',
+            "export {request} from 'optional-transports';", captured, passed=False))
+        library.write_text("import 'node:http'; export const local=1;")
+        self.assertIn('standard-runtime-module-not-installed:', bundle('captured-esm-side-effect-transport',
+                       "import {local} from 'optional-transports'; export {local};", captured, passed=False))
+        (work / 'src/optional.js').write_text("import http from 'node:http'; export const local=1; "
+                                              "export const remote=url => http.get(url);")
+        self.assertIn('standard-runtime-module-not-installed:', bundle('application-owned-unused-transport',
+                       "export {local} from './optional.js';", captured, passed=False))
         packages = work/'node_modules'
         sources = {
             'outer/package.json': {'name': 'outer', 'type': 'module', 'main': './index.js',

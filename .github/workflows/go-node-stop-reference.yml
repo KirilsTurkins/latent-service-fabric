@@ -60,8 +60,8 @@ jobs:
           cargo install --git https://github.com/bytecodealliance/componentize-go --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go
           test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.256.0'
           mkdir -p "$RUNNER_TEMP/go-node-stop-tools"
-          curl --fail --location --max-time 180 --output "$RUNNER_TEMP/go-node-stop-tools/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
-          echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $RUNNER_TEMP/go-node-stop-tools/go.tar.gz" | sha256sum --check --strict
+          curl --fail --location --max-time 180 --output "$RUNNER_TEMP/go-node-stop-tools/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
+          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $RUNNER_TEMP/go-node-stop-tools/go.tar.gz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/go-node-stop-tools/go.tar.gz" -C "$RUNNER_TEMP/go-node-stop-tools"
           python3 tools/go_guest/runtime.py --prepare-compiler "$RUNNER_TEMP/go-node-stop-tools/go" --output "$RUNNER_TEMP/go-node-stop-tools/go-async"
           echo "$RUNNER_TEMP/go-node-stop-tools/go-async/bin" >> "$GITHUB_PATH"

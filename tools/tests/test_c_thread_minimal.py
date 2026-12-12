@@ -439,9 +439,9 @@ class CThreadMinimal(unittest.TestCase):
    capture_addendum = {
     'vendor/lsf/sdk/c-guest/src/libfetch/relative-redirect.h': 'f2aa61b40317a239e2efda0583ae6d2961bd107c77821196a7acf15a1df574bd',
     'vendor/lsf/sdk/c-guest/include/lsf/named-ipv4.h': '07e43104145651a0d871e78663c359ae0cb3e4ab75df84641d7d6721ffddeeb6',
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'de4a9243acd604d54434b0228416f598c523edd91d5ad49544ab5a12026da854',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'bc3e6e36451a2b4b1bda20ab89d5b5b6905ca1be78c8acfb4d9204ce08cab2e1',
-    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '96bb8a5b61677179cc31da9491d17797435416b8b45d1b12f791d1f584fc9814',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'a9ef5b7e8866d698e12fb8313d55961089cdfd9b43c63b50e75c03cdf459d2a3',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '6c931ba94e142f29b46295f483540f59d533200a04d45d3028355c0343f916d6',
+    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '9be737b17728aa61ed4750ee5a19f478709e43a7ffa64efd044f38a1ef76351b',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '5bae8094130deb54f6a4bbb97db2b57e3faff3940544cd59e74cf7a7eec90faf',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': 'e4ddd9118053743eb7d0d08a4c3103ebe4038d88132d4669052a09cef0a42c2e',
    }

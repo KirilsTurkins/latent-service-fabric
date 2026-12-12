@@ -91,10 +91,12 @@ test("stream observations preserve absent, observed zero and retained counts on 
     if (count !== undefined) {
       nodeUsage.streamQuarantinedConnections = count;
       nodeUsage.streamWaitingReads = count;
+      nodeUsage.streamAvailableConnectionSlots = count;
     }
     const decoded = decode(schema, encode(schema, { nodeUsage }, 65536), 65536);
     assert.equal(decoded.nodeUsage.streamQuarantinedConnections, count);
     assert.equal(decoded.nodeUsage.streamWaitingReads, count);
+    assert.equal(decoded.nodeUsage.streamAvailableConnectionSlots, count);
     assert.equal(decoded.nodeUsage.counters.stream_owners, 2n);
     assert.equal(decoded.nodeUsage.counters.stream_connections, 2n);
   }

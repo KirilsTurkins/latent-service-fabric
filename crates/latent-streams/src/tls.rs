@@ -4,6 +4,8 @@ use latent_protected_files::{read, ProtectedFilePolicy};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
+mod client_profile;
+
 pub(crate) const CONNECTION_ALLOWANCE: usize = 256 * 1024;
 pub(crate) const ROOT_ALLOWANCE: usize = 64 * 1024;
 pub(crate) const WRITE_BUFFER_BYTES: usize = 16 * 1024;
@@ -45,17 +47,5 @@ pub(crate) fn configure(input: &StreamTlsConfig) -> Result<Arc<rustls::ClientCon
             .add(rustls::pki_types::CertificateDer::from(bytes))
             .map_err(|_| error(StreamErrorCode::TlsFailed))?;
     }
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| error(StreamErrorCode::TlsFailed))?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
-    config.resumption = rustls::client::Resumption::disabled();
-    config.enable_early_data = false;
-    config.cert_decompressors.clear();
-    config.key_log = Arc::new(rustls::NoKeyLog);
-    config.max_fragment_size = Some(4096);
-    Ok(Arc::new(config))
+    client_profile::configure(roots).map_err(|_| error(StreamErrorCode::TlsFailed))
 }

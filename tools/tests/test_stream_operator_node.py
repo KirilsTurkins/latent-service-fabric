@@ -297,6 +297,25 @@ class ArchiveMetadata:
 
 
 class StreamOperatorNode(unittest.TestCase):
+    def test_only_readiness_sampling_can_reobserve_unavailable_management_transport(self):
+        from unittest.mock import Mock
+        from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, wait_for_read
+        active = {"unavailable": [], "counters": dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1"),
+                  "streamWaitingReads": "1", "streamQuarantinedConnections": "0"}
+        lost = {"category": "transport-failure", "data": {}}
+        ready = {"category": "success", "data": {"nodeUsage": active}}
+        client, process = Mock(), Mock()
+        process.owner.exited.return_value = False
+        client.call.side_effect = [lost, ready]
+        self.assertEqual(wait_for_read(client, {"name": "target"}, process, float("inf")), 1)
+        self.assertTrue(all(call.args[:2] == ("capability", "list") for call in client.call.call_args_list))
+        client.call.side_effect = [lost, lost, lost, ready]
+        with self.assertRaisesRegex(WorkflowError, "usage-transport"):
+            wait_for_read(client, {"name": "target"}, process, float("inf"))
+        process.owner.exited.return_value = True
+        with self.assertRaisesRegex(WorkflowError, "pending-read"):
+            wait_for_read(client, {"name": "target"}, process, float("inf"))
+
     def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state
 

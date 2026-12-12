@@ -16,7 +16,7 @@ if __package__ in (None, ''):
 
 from tools.application_dependencies import prepare
 from tools.build_process_signals import owned_cancellation
-from tools.phase2_operator_process import require, stopped_record
+from tools.phase2_operator_process import require, stopped_record, write_json as write_private_json
 from tools.phase2_operator_scenario import connect, stop
 from tools.qualify_stream_reachability import RUNTIME_PROVIDERS, runtime_grants, runtime_node_configuration
 from tools.qualify_typescript_dependencies import prepared_native, stage_native
@@ -39,8 +39,16 @@ ENTRIES = {
     'smtp-connection/data-stream.js': 'sha256:dd38616960acd6f1e1295b031953033bb3c19dbeaac77523b42c2c8f37ab6ec5',
     'base64/index.js': 'sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5',
     'qp/index.js': 'sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032',
+    'errors.js': 'sha256:61ad7b7b37a5d859567b0a4ff377eb8015ae5aa4bfce90a6a1c59574f4c1277b',
+    'fetch/cookies.js': 'sha256:9242806465673bac960e1b2bac99b7f5018246a58b473a311d5fbe35c22b5383',
+    'fetch/index.js': 'sha256:3369592507c6c8cb294b79c915391ba3033eaf51fecf3fff238dcadd75332f5e',
+    'package-info.js': 'sha256:bfcbd00791675780c530681641e427a67bf4eccc2eb1c58eef20316ee236e72c',
+    'punycode/index.js': 'sha256:b6ff42bda2f95617684c828c68dd17618af1a3b4ce541f442dadf919da907a97',
+    'shared/index.js': 'sha256:d999c1058825a259f4a70ae47fd5f6babb8dcc9b40df48c2c03eecf6298888bc',
+    'shared/url.js': 'sha256:327b913e718728dfc5f6b99df7e52469351ca90f98391580378d6726cf3f2a3d',
 }
 CASES = (
+    ('formatted-delivery', 27, 0), ('published-domain-normalization', 28, 0),
     ('base64-split', 0, 0), ('base64-single', 0, 1), ('base64-empty', 0, 2),
     ('quoted-split', 1, 0), ('quoted-single', 1, 1), ('quoted-empty', 1, 2),
     ('nested-events', 2, 0), ('passthrough', 3, 0), ('write-byte-limit', 4, 0),
@@ -154,6 +162,11 @@ def reference(app, out):
             and rows['file-capacity'] == {'opened': 33, 'failure': '', 'reusable': True}
             and rows['file-attachment-bytewise']['encoded'] == 'AP8NCkFCQ4AJ'
             and rows['file-attachment-range']['encoded'] == '/w0KQUJD', 'mime-stock-packaged-file-semantics')
+    require(rows['formatted-delivery']['format'] == 'mail delivered 2 ["to"] %'
+            and '[Circular *1]' in rows['formatted-delivery']['cycle']
+            and rows['formatted-delivery']['custom'] == 'mail-detail', 'mail-stock-inspection')
+    require(rows['published-domain-normalization'] == {'ascii': 'xn--bcher-kva.example',
+            'unicode': 'bücher.example', 'ordinary': 'mail.example'}, 'mail-stock-domain-normalization')
     closure.check_unchanged()
     import base64
     import hashlib
@@ -205,11 +218,19 @@ def execute(artifact, native, expected, out, cases):
                        check=True, capture_output=True, timeout=90)
         releases = read_json(signed / 'release-set.json')['releases']
         require(len(releases) == 1 and releases[0]['componentDigest'] == component, 'mime-signed-component')
-        directory, config = runtime_node_configuration(work, signed, service)
+        directory, base = runtime_node_configuration(work, signed, service)
+        # The complete mail runtime and its initial heap exceed the default 16 MiB component limit.
+        component_limits = {'maximumComponentBytes': 32 * 1024 * 1024}
+        config = directory / 'mail-runtime.json'
+        write_private_json(config, {**read_json(base), 'limits': component_limits})
         client = RecordingClient(native['latent'], work, cancellation, time.monotonic() + 360,
                                  evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, native['latentd'], directory, config, 'examples', 0)
         owners.callback(node.close)
+        operator = read_json(client.config)
+        operator['profiles'][0]['limits'] = component_limits
+        client.config = work / 'mail-client.json'
+        write_private_json(client.config, operator)
         descriptors = {row['capability']: row for row in node.startup_record['providers']}
         require(set(descriptors) == capabilities, 'mime-no-installed-network-provider')
         source = signed / manifest['metadata']['name']

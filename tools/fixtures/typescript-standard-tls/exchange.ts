@@ -2,6 +2,7 @@ import { connect as tlsConnect } from 'node:tls';
 import type { ConnectionOptions } from 'node:tls';
 import { Socket } from 'node:net';
 import {parse as parseMailUrl, resolve as resolveMailUrl} from 'nodemailer/lib/shared/url.js';
+import {normalizeDomain} from 'nodemailer/lib/shared';
 import nodeUrl, {URL, URLSearchParams} from 'node:url';
 import querystring from 'querystring';
 import {randomBytes, randomUUID} from 'node:crypto';
@@ -15,12 +16,14 @@ export function exchange(mode: string, host: string, peer: string, port: number)
   const parsed = nodeUrl.parse('/delivery?tag=one&tag=two', true);
   const query = querystring.parse(querystring.stringify({tag: ['one', 'two'], name: 'caf\u00e9'}));
   const unicode = nodeUrl.domainToUnicode(nodeUrl.domainToASCII('b\u00fccher.example'));
+  const ascii = normalizeDomain('b\u00fccher.example', false);
   const parameters = new URLSearchParams(target.search);
   if (link.hostname !== host || Number(link.port) !== port || typeof link.query !== 'object' ||
       link.query === null || link.query.tls !== peer ||
       nodeUrl.urlToHttpOptions(target).path !== '/delivery?mode=' + mode || parameters.get('mode') !== mode ||
       typeof parsed.query !== 'object' || parsed.query === null || !Array.isArray(parsed.query.tag) || parsed.query.tag.join(',') !== 'one,two' ||
       !Array.isArray(query.tag) || query.tag.join(',') !== 'one,two' || query.name !== 'caf\u00e9' ||
+      ascii !== 'xn--bcher-kva.example' || normalizeDomain(ascii, true) !== unicode ||
       unicode !== 'b\u00fccher.example') throw new Error('Mail client URL and query processing failed');
   host = link.hostname;
   port = Number(link.port);

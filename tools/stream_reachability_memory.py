@@ -30,6 +30,8 @@ def observe(probe, client, target, phase, expected):
     sample = probe.sample(root_residency=True)
     after = node_usage(client, target)
     require(stream_state(after, expected), "stream-memory-after-" + phase)
+    available = int(after["streamAvailableConnectionSlots"])
+    require(available == int(before["streamAvailableConnectionSlots"]), "stream-capacity-changed-" + phase)
     root = next(row for row in sample["processTree"] if row["processId"] == probe.pid)
     require(root["rssBytes"] > 0 and root["highWaterRssBytes"] >= root["rssBytes"],
             "stream-memory-real-node")
@@ -37,8 +39,24 @@ def observe(probe, client, target, phase, expected):
             "endNanos": sample["finishedMonotonicNanos"], "rootRssBytes": root["rssBytes"],
             "rootHighWaterRssBytes": root["highWaterRssBytes"], "rootRollup": root["residency"],
             "threads": root["threads"], "processGroup": sample["metrics"],
+            "availableConnectionSlots": available,
             "waitingReads": int(after["streamWaitingReads"]), "quarantined": int(after["streamQuarantinedConnections"]),
             "counters": {key: int(after["counters"][key]) for key in COUNTERS}}
+
+
+def wait_for_read(client, target, process, until):
+    lost = 0
+    for _ in range(64):
+        require(time.monotonic() < until and not process.owner.exited(), "stream-memory-pending-read")
+        client.cancellation.check()
+        usage = node_usage(client, target, sampling=True)
+        if usage is None:
+            lost += 1
+            require(lost <= 2, "stream-memory-usage-transport")
+        elif stream_state(usage, 1):
+            return lost
+        time.sleep(0.005)
+    require(False, "stream-memory-pending-read")
 
 
 def parked_call(probe, client, target, template, listener, idle_seconds, revision):
@@ -50,11 +68,9 @@ def parked_call(probe, client, target, template, listener, idle_seconds, revisio
             peer.settimeout(idle_seconds)
             require(peer.recv(1) == b"", "stream-memory-local-half-close")
             until = min(client.deadline, time.monotonic() + idle_seconds)
-            while not stream_state(node_usage(client, target), 1):
-                require(time.monotonic() < until and not process.owner.exited(), "stream-memory-pending-read")
-                client.cancellation.check()
-                time.sleep(0.005)
+            lost = wait_for_read(client, target, process, until)
             parked = observe(probe, client, target, "parked", 1)
+            parked["unavailableUsageSamples"] = lost
             require(not process.owner.exited() and time.monotonic() < until, "stream-memory-original-read")
             peer.shutdown(socket.SHUT_WR)
         result = finish_call(client, process)

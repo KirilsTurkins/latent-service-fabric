@@ -169,6 +169,24 @@ impl Project for proto::CapabilityResourceUsage {
                 return Err(invalid_response());
             }
         }
+        if let Some(slots) = self.stream_available_connection_slots {
+            if self.scope != "node"
+                || self
+                    .counters
+                    .get("stream_configuration_epoch")
+                    .is_none_or(|epoch| *epoch == 0)
+                || !matches!(
+                    (self.counters.get("stream_stopped"), slots),
+                    (Some(0), _) | (Some(1), 0)
+                )
+                || self
+                    .unavailable
+                    .iter()
+                    .any(|value| value == "outbound-streams-no-retained-observation")
+            {
+                return Err(invalid_response());
+            }
+        }
         for (observed, limit) in [
             (self.stream_quarantined_connections, "stream_owners"),
             (self.stream_waiting_reads, "stream_pending_operations"),
@@ -209,6 +227,9 @@ impl Project for proto::CapabilityResourceUsage {
         }
         if let Some(count) = self.stream_waiting_reads {
             result["streamWaitingReads"] = json!(count.to_string());
+        }
+        if let Some(count) = self.stream_available_connection_slots {
+            result["streamAvailableConnectionSlots"] = json!(count.to_string());
         }
         result
     }

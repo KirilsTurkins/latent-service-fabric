@@ -16,7 +16,7 @@ if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.application_dependencies import MAX_LOCK
-from tools import sdk_network_cases as cases
+from tools import sdk_network_cases as cases, sdk_network_tls
 from tools.build_process import run_bounded_result
 from tools.rust_capsule_project import decode_json
 
@@ -81,6 +81,17 @@ class Reports:
             cases.require(row.filename not in self.members, 'duplicate artifact member')
             self.members[row.filename] = row
 
+    def read_programme(self, directory, entry):
+        # Uploading an additional product moves the original output under its
+        # directory in Actions' archive. Preserve each actual member path in
+        # the report and reject competing copies of the programme.
+        nested = directory + '/' + entry
+        cases.require((entry in self.members) != (nested in self.members),
+                      'missing or ambiguous programme root for ' + directory)
+        if entry in self.members:
+            return self.read
+        return lambda name, *args: self.read(directory + '/' + name, *args)
+
     def read(self, name, expected_digest=None):
         row = self.members.get(name)
         limit = MAX_LOCK if name.endswith('/application-dependencies.json') else MAX_MEMBER
@@ -106,6 +117,18 @@ def completed_job(run, job_name):
     return job
 
 
+def signed_artifact(artifacts, name, job, commit):
+    start = datetime.fromisoformat(job['started_at'])
+    end = datetime.fromisoformat(job['completed_at'])
+    artifact = only([row for row in artifacts if row['name'] == name
+                     and start <= datetime.fromisoformat(row['created_at']) <= end],
+                    'expected one signed artifact from this job attempt')
+    cases.require(not artifact['expired'] and artifact['workflow_run']['id'] == job['run_id']
+                  and artifact['workflow_run']['head_sha'] == commit,
+                  'artifact differs from the original job attempt')
+    return artifact
+
+
 def inspect_run(run, commit):
     job_name, artifact_prefix, readers = OWNERS[Path(run['path']).stem]
     cases.require(run['repository']['full_name'] == REPOSITORY and run['head_sha'] == commit,
@@ -124,29 +147,25 @@ def inspect_run(run, commit):
     log = api('jobs/' + str(job['id']) + '/logs', 32 * 1024 * 1024)
     source_checkout(log, commit)
     artifacts = collection(json.loads(api(f'runs/{run_id}/artifacts?per_page=100')), 'artifacts')
-    artifact = only([row for row in artifacts if row['name'] == artifact_prefix + '-' + commit],
-                    'source-specific signed artifact not found')
-    produced = datetime.fromisoformat(artifact['created_at'])
-    cases.require(not artifact['expired'] and artifact['workflow_run']['id'] == run_id
-                  and artifact['workflow_run']['head_sha'] == commit
-                  and datetime.fromisoformat(job['started_at']) <= produced <= datetime.fromisoformat(job['completed_at']),
-                  'artifact differs from the original job attempt')
+    artifact = signed_artifact(artifacts, artifact_prefix + '-' + commit, job, commit)
     cases.require(0 < artifact['size_in_bytes'] <= MAX_ARCHIVE, 'signed archive exceeds the download limit')
     data = api('artifacts/' + str(artifact['id']) + '/zip', MAX_ARCHIVE)
     cases.require(len(data) == artifact['size_in_bytes'] and sha(data) == cases.digest(artifact['digest']),
                   'artifact size or digest differs from GitHub')
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         reports = Reports(archive)
-        observations = {}
+        observations, encrypted = {}, {}
         for reader in readers:
-            variants = reader(reports.read)
+            read = reports.read_programme('java-standard-socket', 'node/mail/result.json') if reader is cases.java else reports.read
+            variants = reader(read)
             if len(variants) > 1:
                 cases.require(len({v['coordinate'] for v in variants}) == len(variants),
                               'outside library coordinates did not vary')
             observations[reader.__name__] = variants
+            encrypted[reader.__name__] = sdk_network_tls.observations(reader.__name__, reports)
     return {**programme, 'status': 'passed', 'checkout': commit, 'jobLogDigest': sha(log),
             'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
-            'members': reports.read_digests, 'languages': observations}
+            'members': reports.read_digests, 'languages': observations, 'guestTls': encrypted}
 
 
 def collect(commit, run_ids):

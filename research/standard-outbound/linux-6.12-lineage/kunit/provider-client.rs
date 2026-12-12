@@ -1,0 +1,234 @@
+#[path = "../../../../crates/latent-streams/src/tls/client_profile.rs"]
+mod client_profile;
+#[path = "../../../../crates/latent-streams/src/kernel/native/stream_protocol.rs"]
+mod protocol;
+#[path = "provider-tls.rs"]
+mod tls;
+
+use protocol::{Family, Identity, Operation, Purpose, Request, Response, Scope, Status};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, Shutdown, TcpListener, UdpSocket};
+use std::os::fd::FromRawFd;
+use std::time::{Duration, Instant};
+
+struct Client {
+    file: File,
+    key: Identity,
+    sequence: u64,
+    port: u16,
+    expiry: u64,
+    scope: Scope,
+    purpose: Purpose,
+}
+
+impl Client {
+    fn call(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
+        let mut address = [0; 16];
+        let mut port = 0;
+        if operation == Operation::Connect {
+            address[..4].copy_from_slice(&Ipv4Addr::LOCALHOST.octets());
+            port = self.port.into();
+        }
+        let request = Request {
+            operation,
+            family: Family::Ipv4,
+            identity: self.key,
+            sequence: self.sequence,
+            expiry_nanos: self.expiry,
+            scope: &self.scope,
+            payload_bytes: (input.len() + output.len()) as u32,
+            address,
+            port,
+            purpose: self.purpose,
+            interest: u32::from(operation == Operation::Ready),
+        };
+        let wire = request.encode().unwrap();
+        let data = (!output.is_empty()).then_some(output);
+        let reply = request
+            .exchange(&mut self.file, &wire, input, data)
+            .unwrap();
+        if reply.status != Status::Failed {
+            self.sequence += 1;
+            self.key = reply.identity;
+        }
+        reply
+    }
+
+    fn control(&mut self, operation: Operation) -> Status {
+        self.call(operation, &[], &mut []).status
+    }
+
+    fn wait(&mut self, operation: Operation) -> Response {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let response = self.call(operation, &[], &mut []);
+            if response.status != Status::Pending || Instant::now() >= deadline {
+                return response;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+const QUERY: &[u8] = b"\x4c\x53\x01\0\0\x01\0\0\0\0\0\0\x06lookup\x03sdk\x04test\0\0\x01\0\x01";
+
+fn truncated_udp(client: &mut Client) -> bool {
+    let server = UdpSocket::bind((Ipv4Addr::LOCALHOST, client.port)).unwrap();
+    if client.control(Operation::Connect) != Status::Complete {
+        return false;
+    }
+    let sent = client.call(Operation::Write, QUERY, &mut []);
+    if sent.status != Status::Complete || sent.count as usize != QUERY.len() {
+        return false;
+    }
+    let mut buffer = [0; 512];
+    let (length, sender) = server.recv_from(&mut buffer).unwrap();
+    if &buffer[..length] != QUERY {
+        return false;
+    }
+    let mut reply = QUERY.to_vec();
+    reply[2] = 0x83;
+    reply[3] = 0x80;
+    server.send_to(&reply, sender).unwrap();
+    if client.wait(Operation::Ready).ready & 1 == 0 {
+        return false;
+    }
+    let read = client.call(Operation::Read, &[], &mut buffer);
+    if read.status != Status::Complete || buffer[..read.count as usize] != reply {
+        return false;
+    }
+    let owner = client.key;
+    client.purpose = Purpose::DnsTcp;
+    if client.control(Operation::DnsTcpFallback) != Status::Complete || owner != client.key {
+        return false;
+    }
+    let original = client.port;
+    client.port = if original == 53 { 54 } else { 53 };
+    let denied = client.call(Operation::Connect, &[], &mut []);
+    if denied.status != Status::Failed || denied.errno != 1 {
+        return false;
+    }
+    client.sequence += 1;
+    client.port = original;
+    true
+}
+
+fn frames(resolver: bool) -> (Vec<u8>, Vec<u8>) {
+    if !resolver {
+        return (b"request!".to_vec(), b"reply".to_vec());
+    }
+    let mut request = (QUERY.len() as u16).to_be_bytes().to_vec();
+    request.extend_from_slice(QUERY);
+    let mut reply = ((QUERY.len() + 16) as u16).to_be_bytes().to_vec();
+    reply.extend_from_slice(QUERY);
+    reply[4] = 0x81;
+    reply[5] = 0x80;
+    reply[9] = 1;
+    reply.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 1]);
+    (request, reply)
+}
+
+#[no_mangle]
+pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
+    let resolver = mode == 1;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let mut client = Client {
+        file: unsafe { File::from_raw_fd(3) },
+        key: Identity {
+            slot: 4,
+            generation: 0,
+            lease: 1,
+        },
+        sequence: 1,
+        expiry,
+        port: listener.local_addr().unwrap().port(),
+        scope: Scope([1, 2, 3, 4, 5, 6, 7, 20 + mode as u64]),
+        purpose: if resolver {
+            Purpose::DnsUdp
+        } else {
+            Purpose::Tcp
+        },
+    };
+    if client.control(Operation::Create) != Status::Complete {
+        return 31;
+    }
+    client.scope.0[7] += 1;
+    let rejected = client.call(Operation::Connect, &[], &mut []);
+    if rejected.status != Status::Failed || rejected.errno != 1 {
+        return 32;
+    }
+    client.scope.0[7] -= 1;
+    if resolver && !truncated_udp(&mut client) {
+        return 42;
+    }
+    let connected = client.control(Operation::Connect);
+    if connected != Status::Complete
+        && (connected != Status::Pending
+            || client.wait(Operation::FinishConnect).status != Status::Complete)
+    {
+        return 33;
+    }
+    let (mut peer, _) = listener.accept().unwrap();
+    let mut buf = [0; 128];
+    if client.control(Operation::Ready) != Status::Pending
+        || client.call(Operation::Read, &[], &mut buf).status != Status::Pending
+    {
+        return 34;
+    }
+    if mode >= 2 {
+        if !tls::exchange(&mut client, &mut peer, mode) {
+            return 43;
+        }
+    } else if !plaintext(&mut client, &mut peer, resolver) {
+        return 35;
+    }
+    peer.shutdown(Shutdown::Write).unwrap();
+    if client.wait(Operation::Ready).ready & 1 == 0
+        || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
+    {
+        return 38;
+    }
+    if client.control(Operation::ShutdownSend) != Status::Complete
+        || peer.read(&mut buf).unwrap() != 0
+    {
+        return 39;
+    }
+    if client.control(Operation::Close) != Status::Complete
+        || client.control(Operation::Retired) != Status::Pending
+        || client.wait(Operation::Retired).status != Status::Complete
+    {
+        return 40;
+    }
+    if client.control(Operation::Ready) != Status::Failed {
+        return 41;
+    }
+    0
+}
+
+fn plaintext(client: &mut Client, peer: &mut std::net::TcpStream, resolver: bool) -> bool {
+    let mut buf = [0; 128];
+    let (request, reply) = frames(resolver);
+    let sent = client.call(Operation::Write, &request, &mut []);
+    if sent.status != Status::Complete
+        || !sent.may_have_applied
+        || sent.count as usize != request.len()
+    {
+        return false;
+    }
+    peer.read_exact(&mut buf[..request.len()]).unwrap();
+    if buf[..request.len()] != request {
+        return false;
+    }
+    for part in [&reply[..2], &reply[2..]] {
+        peer.write_all(part).unwrap();
+        if client.wait(Operation::Ready).ready & 1 == 0 {
+            return false;
+        }
+        let received = client.call(Operation::Read, &[], &mut buf);
+        if received.status != Status::Complete || &buf[..received.count as usize] != part {
+            return false;
+        }
+    }
+    true
+}

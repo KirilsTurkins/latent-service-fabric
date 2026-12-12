@@ -54,6 +54,15 @@ class CapturedInputs(unittest.TestCase):
         with self.assertRaisesRegex(common.DevError, 'file-byte-limit'):
             paths.read(self.source, captured_inputs.object_path(large['digest']))
 
+    def test_offline_copy_preserves_separate_objects_with_no_original_directory(self):
+        from tools.dev_workflow.dependency_transfer import transfer
+        self.assertFalse(self.library.exists())
+        destination = self.root / 'offline'
+        report = transfer(self.source, destination=destination)
+        self.assertEqual(report['capture'], self.record['capturedInputs'])
+        self.assertEqual(transfer(destination)['snapshot'], report['snapshot'])
+        self.assertNotIn(str(self.root), str(report))
+
     def test_pack_restore_and_build_attempt_copy_preserve_real_offline_capture(self):
         packet = self.root / 'packet'
         captured_inputs.pack(self.source, self.record['capturedInputs'], packet)

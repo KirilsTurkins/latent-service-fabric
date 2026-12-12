@@ -816,6 +816,7 @@ function rejects(action: () => unknown): void {
     check(value.tenantUsage!.unavailable[0]! == "fixture-owner-unavailable", "redacted-capability-provider-inspection.tenant_usage.unavailable.0");
     check(!(value.tenantUsage!.streamQuarantinedConnections !== undefined), "redacted-capability-provider-inspection.tenant_usage.stream_quarantined_connections.presence");
     check(!(value.tenantUsage!.streamWaitingReads !== undefined), "redacted-capability-provider-inspection.tenant_usage.stream_waiting_reads.presence");
+    check(!(value.tenantUsage!.streamAvailableConnectionSlots !== undefined), "redacted-capability-provider-inspection.tenant_usage.stream_available_connection_slots.presence");
     check(!(value.nodeUsage !== undefined), "redacted-capability-provider-inspection.node_usage.presence");
     check(value.state == "sampled", "redacted-capability-provider-inspection.state");
 }
@@ -833,6 +834,7 @@ function rejects(action: () => unknown): void {
     check(value.nodeUsage!.unavailable[1]! == "audit-owner-not-configured", "missing-provider-plan-not-zero-usage.node_usage.unavailable.1");
     check(!(value.nodeUsage!.streamQuarantinedConnections !== undefined), "missing-provider-plan-not-zero-usage.node_usage.stream_quarantined_connections.presence");
     check(!(value.nodeUsage!.streamWaitingReads !== undefined), "missing-provider-plan-not-zero-usage.node_usage.stream_waiting_reads.presence");
+    check(!(value.nodeUsage!.streamAvailableConnectionSlots !== undefined), "missing-provider-plan-not-zero-usage.node_usage.stream_available_connection_slots.presence");
     check(value.state == "binding-plan-unavailable", "missing-provider-plan-not-zero-usage.state");
 }
 {
@@ -850,6 +852,7 @@ function rejects(action: () => unknown): void {
     check(value.nodeUsage!.streamQuarantinedConnections !== undefined, "observed-stream-quarantine-zero.node_usage.stream_quarantined_connections.presence");
     check(value.nodeUsage!.streamQuarantinedConnections! == 0n, "observed-stream-quarantine-zero.node_usage.stream_quarantined_connections");
     check(!(value.nodeUsage!.streamWaitingReads !== undefined), "observed-stream-quarantine-zero.node_usage.stream_waiting_reads.presence");
+    check(!(value.nodeUsage!.streamAvailableConnectionSlots !== undefined), "observed-stream-quarantine-zero.node_usage.stream_available_connection_slots.presence");
     check(value.state == "binding-plan-unavailable", "observed-stream-quarantine-zero.state");
 }
 {
@@ -867,6 +870,7 @@ function rejects(action: () => unknown): void {
     check(value.nodeUsage!.streamQuarantinedConnections !== undefined, "observed-stream-quarantine-retained.node_usage.stream_quarantined_connections.presence");
     check(value.nodeUsage!.streamQuarantinedConnections! == 1n, "observed-stream-quarantine-retained.node_usage.stream_quarantined_connections");
     check(!(value.nodeUsage!.streamWaitingReads !== undefined), "observed-stream-quarantine-retained.node_usage.stream_waiting_reads.presence");
+    check(!(value.nodeUsage!.streamAvailableConnectionSlots !== undefined), "observed-stream-quarantine-retained.node_usage.stream_available_connection_slots.presence");
     check(value.state == "binding-plan-unavailable", "observed-stream-quarantine-retained.state");
 }
 {
@@ -884,7 +888,45 @@ function rejects(action: () => unknown): void {
     check(!(value.nodeUsage!.streamQuarantinedConnections !== undefined), "observed-stream-waiting-read.node_usage.stream_quarantined_connections.presence");
     check(value.nodeUsage!.streamWaitingReads !== undefined, "observed-stream-waiting-read.node_usage.stream_waiting_reads.presence");
     check(value.nodeUsage!.streamWaitingReads! == 1n, "observed-stream-waiting-read.node_usage.stream_waiting_reads");
+    check(!(value.nodeUsage!.streamAvailableConnectionSlots !== undefined), "observed-stream-waiting-read.node_usage.stream_available_connection_slots.presence");
     check(value.state == "binding-plan-unavailable", "observed-stream-waiting-read.state");
+}
+{
+    const value: Profile.ListCapabilitiesResponse = {capabilities: [], nodeUsage: {scope: "node", counters: {"stream_configuration_epoch": 1n, "stream_stopped": 0n}, unavailable: [], streamAvailableConnectionSlots: 0n}, state: "binding-plan-unavailable"};
+    check(value.capabilities.length == 0, "observed-stream-full.capabilities.count");
+    check(!(value.page !== undefined), "observed-stream-full.page.presence");
+    check(!(value.revision !== undefined), "observed-stream-full.revision.presence");
+    check(!(value.tenantUsage !== undefined), "observed-stream-full.tenant_usage.presence");
+    check(value.nodeUsage !== undefined, "observed-stream-full.node_usage.presence");
+    check(value.nodeUsage!.scope == "node", "observed-stream-full.node_usage.scope");
+    check(Object.keys(value.nodeUsage!.counters).length == 2, "observed-stream-full.node_usage.counters.count");
+    check(value.nodeUsage!.counters["stream_configuration_epoch"]! == 1n, "observed-stream-full.node_usage.counters.0");
+    check(value.nodeUsage!.counters["stream_stopped"]! == 0n, "observed-stream-full.node_usage.counters.1");
+    check(value.nodeUsage!.unavailable.length == 0, "observed-stream-full.node_usage.unavailable.count");
+    check(!(value.nodeUsage!.streamQuarantinedConnections !== undefined), "observed-stream-full.node_usage.stream_quarantined_connections.presence");
+    check(!(value.nodeUsage!.streamWaitingReads !== undefined), "observed-stream-full.node_usage.stream_waiting_reads.presence");
+    check(value.nodeUsage!.streamAvailableConnectionSlots !== undefined, "observed-stream-full.node_usage.stream_available_connection_slots.presence");
+    check(value.nodeUsage!.streamAvailableConnectionSlots! == 0n, "observed-stream-full.node_usage.stream_available_connection_slots");
+    check(value.state == "binding-plan-unavailable", "observed-stream-full.state");
+}
+{
+    const value: Profile.ListCapabilitiesResponse = {capabilities: [], nodeUsage: {scope: "node", counters: {"stream_configuration_epoch": 2n, "stream_stopped": 0n, "stream_retired_generations": 1n}, unavailable: [], streamAvailableConnectionSlots: 3n}, state: "binding-plan-unavailable"};
+    check(value.capabilities.length == 0, "observed-stream-available.capabilities.count");
+    check(!(value.page !== undefined), "observed-stream-available.page.presence");
+    check(!(value.revision !== undefined), "observed-stream-available.revision.presence");
+    check(!(value.tenantUsage !== undefined), "observed-stream-available.tenant_usage.presence");
+    check(value.nodeUsage !== undefined, "observed-stream-available.node_usage.presence");
+    check(value.nodeUsage!.scope == "node", "observed-stream-available.node_usage.scope");
+    check(Object.keys(value.nodeUsage!.counters).length == 3, "observed-stream-available.node_usage.counters.count");
+    check(value.nodeUsage!.counters["stream_configuration_epoch"]! == 2n, "observed-stream-available.node_usage.counters.0");
+    check(value.nodeUsage!.counters["stream_stopped"]! == 0n, "observed-stream-available.node_usage.counters.1");
+    check(value.nodeUsage!.counters["stream_retired_generations"]! == 1n, "observed-stream-available.node_usage.counters.2");
+    check(value.nodeUsage!.unavailable.length == 0, "observed-stream-available.node_usage.unavailable.count");
+    check(!(value.nodeUsage!.streamQuarantinedConnections !== undefined), "observed-stream-available.node_usage.stream_quarantined_connections.presence");
+    check(!(value.nodeUsage!.streamWaitingReads !== undefined), "observed-stream-available.node_usage.stream_waiting_reads.presence");
+    check(value.nodeUsage!.streamAvailableConnectionSlots !== undefined, "observed-stream-available.node_usage.stream_available_connection_slots.presence");
+    check(value.nodeUsage!.streamAvailableConnectionSlots! == 3n, "observed-stream-available.node_usage.stream_available_connection_slots");
+    check(value.state == "binding-plan-unavailable", "observed-stream-available.state");
 }
 {
     const value: Profile.CapabilityInspectionCeiling = {operations: 0, inputBytes: 18446744073709551615n, outputBytes: 0n, wallTimeMillis: 18446744073709551615n};
@@ -1371,4 +1413,4 @@ rejects(() => Profile.formatU64Decimal(9007199254740992 as unknown as bigint));
 rejects(() => Profile.parseU64Decimal(1 as unknown as string));
 rejects(() => Profile.formatU64Decimal(-1n));
 rejects(() => Profile.formatU64Decimal(18446744073709551616n));
-console.log("shared profile vectors: 82");
+console.log("shared profile vectors: 84");

@@ -869,6 +869,7 @@ impl From<control::CapabilityResourceUsage> for model::CapabilityResourceUsage {
             unavailable: value.unavailable,
             stream_quarantined_connections: value.stream_quarantined_connections,
             stream_waiting_reads: value.stream_waiting_reads,
+            stream_available_connection_slots: value.stream_available_connection_slots,
         }
     }
 }
@@ -881,6 +882,7 @@ impl From<model::CapabilityResourceUsage> for control::CapabilityResourceUsage {
             unavailable: value.unavailable,
             stream_quarantined_connections: value.stream_quarantined_connections,
             stream_waiting_reads: value.stream_waiting_reads,
+            stream_available_connection_slots: value.stream_available_connection_slots,
         }
     }
 }

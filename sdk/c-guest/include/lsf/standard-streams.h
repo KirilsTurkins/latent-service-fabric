@@ -43,6 +43,19 @@ ssize_t __lsf_c_net_readv(int, const struct iovec *, int);
 ssize_t __lsf_c_net_writev(int, const struct iovec *, int);
 int __lsf_c_net_shutdown(int, int);
 int __lsf_c_net_close(int);
+int __lsf_c_net_dup(int);
+int __lsf_c_net_dup2(int, int);
+/* WASI preview1 omits descriptor duplication. Use the musl fcntl command. */
+#ifndef F_DUPFD
+#define F_DUPFD 0
+#elif F_DUPFD != 0
+#error incompatible F_DUPFD value for the C stream profile
+#endif
+#ifndef F_DUPFD_CLOEXEC
+#define F_DUPFD_CLOEXEC 1030
+#elif F_DUPFD_CLOEXEC != 1030
+#error incompatible F_DUPFD_CLOEXEC value for the C stream profile
+#endif
 int __lsf_c_net_poll(struct pollfd *, nfds_t, int);
 int __lsf_c_net_fcntl(int, int, ...);
 int __lsf_c_net_getsockopt(int, int, int, void *, socklen_t *);
@@ -140,6 +153,8 @@ int __lsf_c_closed_unlink(const char *);
 #define writev __lsf_c_net_writev
 #define shutdown __lsf_c_net_shutdown
 #define close __lsf_c_net_close
+#define dup __lsf_c_net_dup
+#define dup2 __lsf_c_net_dup2
 #define poll __lsf_c_net_poll
 #define fcntl __lsf_c_net_fcntl
 #define getsockopt __lsf_c_net_getsockopt

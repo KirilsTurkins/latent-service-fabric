@@ -66,11 +66,22 @@ class CTimedRuntime(unittest.TestCase):
             self.assertNotIn('grants', new)
         # The node's signing, original protocol, shutdown, byte recheck and
         # bounded teardown are the complete original run function.
-        def function(module, name):
-            tree = ast.parse(Path(module.__file__).read_text())
-            return ast.dump(next(value for value in tree.body
-                if isinstance(value, ast.FunctionDef) and value.name == name), include_attributes=False)
-        self.assertEqual(function(node, 'run'), function(original, 'run'))
+        def run_source(module):
+            source = Path(module.__file__).read_text()
+            function = next(value for value in ast.parse(source).body
+                            if isinstance(value, ast.FunctionDef) and value.name == 'run')
+            return ast.get_source_segment(source, function)
+
+        expected = run_source(original)
+        for previous, selected in (
+            ('output: Path):', 'output: Path, *, source_checkpoints=False):'),
+            ("record['programme'] = programme(",
+             "execute = run_source_checkpoints if source_checkpoints else programme\n"
+             "            record['programme'] = execute("),
+        ):
+            self.assertEqual(expected.count(previous), 1)
+            expected = expected.replace(previous, selected)
+        self.assertEqual(ast.dump(ast.parse(run_source(node))), ast.dump(ast.parse(expected)))
 
     def test_shared_readers_need_two_concurrent_timer_owners(self):
         mode = fixture.RWLOCKS[0]

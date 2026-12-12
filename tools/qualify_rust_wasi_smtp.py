@@ -23,7 +23,7 @@ from tools.rust_wasi_smtp_node import run
 from tools.rust_wasi_smtp_peer import stock, tls_materials
 
 FIXTURE = ROOT / 'tools/fixtures/rust-lettre'
-REGISTRY = {'lettre': ('0.11.25', '15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899'),
+REGISTRY = {'lettre': ('0.11.26', '35263186e88019728d6587ceb8f70b0ce8fd1b9eb53de5b0707fbf9aecff237e'),
             'socket2': ('0.6.5', 'c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4')}
 # These are the six executable registry inputs in the checked qualification lock.
 EXECUTABLES = {

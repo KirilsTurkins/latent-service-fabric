@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "latent.typescript.nodemailer-domains.v1",
+  "package": "nodemailer@10.6.3",
+  "optimizer": "@rollup/wasm-node@4.70.0",
+  "removedImports": [
+    "node:dns",
+    "node:http",
+    "node:https",
+    "node:net",
+    "node:os"
+  ],
+  "offline": {
+    "component": "sha256:8113c8be655c98be693ff92c996e9d543a6d061f1bfe7c64772587144232773e",
+    "stockNode": "24.22.3",
+    "domain": {
+      "ascii": "xn--bcher-kva.example",
+      "unicode": "bücher.example",
+      "ordinary": "mail.example"
+    },
+    "outboundRequests": 0,
+    "cleanShutdown": true
+  },
+  "tls": {
+    "component": "sha256:21e0998ed8738c20414c43da0957054969e9dd81b71461b7a42d6f867419c1b7",
+    "stockNode": [
+      "TLSv1.3:pong",
+      "TLSv1.2:pong",
+      "TLS peer rejected"
+    ],
+    "signedComponent": [
+      "TLSv1.3:pong",
+      "TLSv1.2:pong",
+      "TLS peer rejected"
+    ]
+  }
+}

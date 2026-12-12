@@ -348,7 +348,7 @@ The installed recipe expands the pinned compiler and headers in its private buil
 when the socket project has captured executable inputs. Review the normal Cargo
 executable-input request before building that project.
 
-The signed SMTP workload exercises the released lettre 0.11.25 transport with socket2 0.6.5.
+The signed SMTP workload exercises the released lettre 0.11.26 transport with socket2 0.6.5.
 It covers message submission, refusal during the envelope, a missing final SMTP reply and a fresh
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
 separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)

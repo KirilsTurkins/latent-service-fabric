@@ -3574,6 +3574,7 @@ fn shared_profile_vectors() {
                 .is_none(),
             "redacted-capability-provider-inspection.tenant_usage.stream_waiting_reads.presence"
         );
+        assert!(value.tenant_usage.as_ref().unwrap().stream_available_connection_slots.is_none(), "redacted-capability-provider-inspection.tenant_usage.stream_available_connection_slots.presence");
         assert!(
             value.node_usage.is_none(),
             "redacted-capability-provider-inspection.node_usage.presence"
@@ -3654,6 +3655,7 @@ fn shared_profile_vectors() {
                 .is_none(),
             "missing-provider-plan-not-zero-usage.node_usage.stream_waiting_reads.presence"
         );
+        assert!(value.node_usage.as_ref().unwrap().stream_available_connection_slots.is_none(), "missing-provider-plan-not-zero-usage.node_usage.stream_available_connection_slots.presence");
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "missing-provider-plan-not-zero-usage.state"
@@ -3749,6 +3751,15 @@ fn shared_profile_vectors() {
                 .is_none(),
             "observed-stream-quarantine-zero.node_usage.stream_waiting_reads.presence"
         );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_available_connection_slots
+                .is_none(),
+            "observed-stream-quarantine-zero.node_usage.stream_available_connection_slots.presence"
+        );
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "observed-stream-quarantine-zero.state"
@@ -3836,6 +3847,7 @@ fn shared_profile_vectors() {
                 .is_none(),
             "observed-stream-quarantine-retained.node_usage.stream_waiting_reads.presence"
         );
+        assert!(value.node_usage.as_ref().unwrap().stream_available_connection_slots.is_none(), "observed-stream-quarantine-retained.node_usage.stream_available_connection_slots.presence");
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "observed-stream-quarantine-retained.state"
@@ -3931,9 +3943,229 @@ fn shared_profile_vectors() {
             1_u64,
             "observed-stream-waiting-read.node_usage.stream_waiting_reads"
         );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_available_connection_slots
+                .is_none(),
+            "observed-stream-waiting-read.node_usage.stream_available_connection_slots.presence"
+        );
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "observed-stream-waiting-read.state"
+        );
+    }
+    {
+        let value = ListCapabilitiesResponse {
+            capabilities: vec![],
+            node_usage: Some(CapabilityResourceUsage {
+                scope: "node".into(),
+                counters: BTreeMap::from([
+                    ("stream_configuration_epoch".into(), 1_u64),
+                    ("stream_stopped".into(), 0_u64),
+                ]),
+                unavailable: vec![],
+                stream_available_connection_slots: Some(0_u64),
+                ..Default::default()
+            }),
+            state: "binding-plan-unavailable".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            value.capabilities.len(),
+            0,
+            "observed-stream-full.capabilities.count"
+        );
+        assert!(value.page.is_none(), "observed-stream-full.page.presence");
+        assert!(
+            value.revision.is_none(),
+            "observed-stream-full.revision.presence"
+        );
+        assert!(
+            value.tenant_usage.is_none(),
+            "observed-stream-full.tenant_usage.presence"
+        );
+        assert!(
+            value.node_usage.is_some(),
+            "observed-stream-full.node_usage.presence"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().scope,
+            "node",
+            "observed-stream-full.node_usage.scope"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters.len(),
+            2,
+            "observed-stream-full.node_usage.counters.count"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_configuration_epoch"],
+            1_u64,
+            "observed-stream-full.node_usage.counters.0"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_stopped"],
+            0_u64,
+            "observed-stream-full.node_usage.counters.1"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().unavailable.len(),
+            0,
+            "observed-stream-full.node_usage.unavailable.count"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_quarantined_connections
+                .is_none(),
+            "observed-stream-full.node_usage.stream_quarantined_connections.presence"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_none(),
+            "observed-stream-full.node_usage.stream_waiting_reads.presence"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_available_connection_slots
+                .is_some(),
+            "observed-stream-full.node_usage.stream_available_connection_slots.presence"
+        );
+        assert_eq!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_available_connection_slots
+                .unwrap(),
+            0_u64,
+            "observed-stream-full.node_usage.stream_available_connection_slots"
+        );
+        assert_eq!(
+            value.state, "binding-plan-unavailable",
+            "observed-stream-full.state"
+        );
+    }
+    {
+        let value = ListCapabilitiesResponse {
+            capabilities: vec![],
+            node_usage: Some(CapabilityResourceUsage {
+                scope: "node".into(),
+                counters: BTreeMap::from([
+                    ("stream_configuration_epoch".into(), 2_u64),
+                    ("stream_stopped".into(), 0_u64),
+                    ("stream_retired_generations".into(), 1_u64),
+                ]),
+                unavailable: vec![],
+                stream_available_connection_slots: Some(3_u64),
+                ..Default::default()
+            }),
+            state: "binding-plan-unavailable".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            value.capabilities.len(),
+            0,
+            "observed-stream-available.capabilities.count"
+        );
+        assert!(
+            value.page.is_none(),
+            "observed-stream-available.page.presence"
+        );
+        assert!(
+            value.revision.is_none(),
+            "observed-stream-available.revision.presence"
+        );
+        assert!(
+            value.tenant_usage.is_none(),
+            "observed-stream-available.tenant_usage.presence"
+        );
+        assert!(
+            value.node_usage.is_some(),
+            "observed-stream-available.node_usage.presence"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().scope,
+            "node",
+            "observed-stream-available.node_usage.scope"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters.len(),
+            3,
+            "observed-stream-available.node_usage.counters.count"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_configuration_epoch"],
+            2_u64,
+            "observed-stream-available.node_usage.counters.0"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_stopped"],
+            0_u64,
+            "observed-stream-available.node_usage.counters.1"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_retired_generations"],
+            1_u64,
+            "observed-stream-available.node_usage.counters.2"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().unavailable.len(),
+            0,
+            "observed-stream-available.node_usage.unavailable.count"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_quarantined_connections
+                .is_none(),
+            "observed-stream-available.node_usage.stream_quarantined_connections.presence"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_none(),
+            "observed-stream-available.node_usage.stream_waiting_reads.presence"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_available_connection_slots
+                .is_some(),
+            "observed-stream-available.node_usage.stream_available_connection_slots.presence"
+        );
+        assert_eq!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_available_connection_slots
+                .unwrap(),
+            3_u64,
+            "observed-stream-available.node_usage.stream_available_connection_slots"
+        );
+        assert_eq!(
+            value.state, "binding-plan-unavailable",
+            "observed-stream-available.state"
         );
     }
     {

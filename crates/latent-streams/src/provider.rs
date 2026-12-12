@@ -682,7 +682,8 @@ impl StreamProvider {
         }
         // Finish fallible local admission before publishing a replacement epoch.
         // A registry refusal must leave the original installed provider live.
-        let connections = crate::connection_registry::Registry::new(&pools)?;
+        let connections =
+            crate::connection_registry::Registry::new(&pools, config.limits.maximum_connections)?;
         let setup = ProviderSetup {
             logical_id,
             credentials: &[],
@@ -895,6 +896,15 @@ impl OutboundStreamInvoker for StreamProvider {
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
                 waiting_reads: Some(usage.waiting_reads),
+                available_connection_slots: Some(if usage.retired {
+                    0
+                } else {
+                    self.inner
+                        .connections
+                        .slot_counts()
+                        .map_err(crate::inspection_unavailable)?
+                        .available
+                }),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,
                 live_delivered_read_bytes: usage.delivered_read_bytes,
@@ -990,7 +1000,9 @@ impl StreamProvider {
                 )
             },
         )?;
-        let scope = session.reserve_stream()?;
+        let scope = session.reserve_stream_with_limit(
+            self.inner.config.limits.maximum_connections_per_activation,
+        )?;
         let client: Arc<ProviderClient<Socket>> = self.inner.pools.client(
             &self.inner.installed,
             u16::try_from(index).map_err(|_| error(StreamErrorCode::InvalidInput))?,

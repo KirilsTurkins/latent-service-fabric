@@ -48,6 +48,10 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
             probes[kind] = value
+        for kind in ('spin-hint', 'join-poll', 'scoped-join-poll', 'try-recv-empty', 'try-iter-empty', 'try-send-full'):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
+            probes[kind] = value
         record['contendedProbes'] = probes
         parked = {}
         for kind, size in (('park-empty', 0), ('park-held', 2 * 1024 * 1024)):
@@ -119,8 +123,11 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                               guard_progress=native_reference.get('guardProgress') if native_reference else None,
                               contended_probes=native_reference.get('contendedProbes') if native_reference else None,
                               parked_capacity=native_reference.get('parkedCapacity') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (19 if scoped else 5),
+            require(node['status'] == 'passed' and len(node['programme']) == (25 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
+            if scoped:
+                joined = {row['argument'] for row in node['programme'] if row['physicalRetirementObserved']}
+                require({'join-poll', 'scoped-join-poll'} <= joined, 'rust-thread-join-poll-retirement')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,
                 'capturedRuntimeArtifact': capture['runtimeArtifact'], 'projectLimits': project['limits'],

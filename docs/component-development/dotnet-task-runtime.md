@@ -1,5 +1,41 @@
 # Ordinary managed tasks without HTTP authority
 
+A library polling an empty `SemaphoreSlim.CurrentCount` can run a queued producer
+during its CPU loop. The managed TCP profile checks for ready work after 64 empty
+reads. The original volatile load supplies each result. A zero-time `Wait` uses
+the original CoreLib permit acquisition with its caller's cancellation token,
+including the integer and `TimeSpan.Zero` overloads. The SDK workload packs a
+standalone NuGet library and runs its single and nested producers with the same
+source on stock .NET and through the signed node job.
+[Polling library](../../tools/fixtures/dotnet-managed-socket/polling/WorkSignals.cs)
+
+In the managed TCP profile, each queued worker gets its own original
+`ThreadLocal<T>` values and finalization state. The storage is allocated on
+first use and follows the worker through CLR cleanup. Running a captured
+`ExecutionContext` inside another worker preserves that worker's thread-local
+values. Inline tasks keep the current worker's storage. Stock .NET and the
+signed NativeAOT component exercised nested workers, collection, tracked
+values, retry after a value factory threw, and disposal.
+[Signed ThreadLocal results](../testing/evidence/dotnet-logical-threadlocal-2026-12-08.json)
+
+In the managed TCP profile, a public `SpinWait.SpinUntil` can hand execution
+to a queued sibling after the caller's predicate returns false. The sibling
+runs with its captured execution context and can wait for work it queues
+itself. The caller retains its context and live objects across collection.
+Stock .NET and the signed component agreed on zero timeout, finite expiry
+and propagation of the original predicate exception. The signed workloads
+used an open TCP connection throughout each wait and released every stream
+owner afterward. [Signed SpinUntil results](../testing/evidence/dotnet-spin-until-2026-12-08.json)
+
+The managed TCP fixture also queues a flush with `Task.Run` and returns
+without awaiting its task. The task inherits the original `AsyncLocal` value
+even after the submitting code clears it. One case delays before flushing.
+In both cases the peer holds the task at a read, then gives it permission to
+write and acknowledges its last byte. Each signed invocation used one
+connection. Both ended with zero stream owners and zero quarantined connections.
+[The 38-call managed programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48968624207)
+also runs the stock client with an explicit wait for comparison.
+
 An ordinary `System.Threading.PeriodicTimer` can start disabled, accept a new
 period, and deliver its next tick to a pending caller. Cancelling one wait
 returns its original cancellation token. The next wait can still receive a
@@ -298,8 +334,7 @@ relabel this historical CLR reference or its v1 candidate.
 
 [#746](https://github.com/KirilsTurkins/latent-service-fabric/issues/746) remains
 open. This finite queue/join programme does not establish compiler-safe CPU
-preemption without yields, general Thread behavior, logical
-ThreadLocal isolation, complete periodic/reset/disposal races, accepted background
+preemption without yields, general Thread behavior, complete periodic/reset/disposal races, accepted background
 work after root return, cross-tenant late-wake fences, or complete queue/GC/stack
 admission and exhaustion costs. Standard sockets/DNS/TLS retain their separate
 authority and qualification gates. No full CLR, multicore or transactional

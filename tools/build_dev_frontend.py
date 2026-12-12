@@ -316,11 +316,13 @@ def main() -> int:
     import tempfile
     import os
     with tempfile.TemporaryDirectory(prefix="lsf-native-smoke-") as temporary:
+        from tools.dev_dependency_smoke import exercise
         environment = {"TEMP": temporary, "TMP": temporary, "TMPDIR": temporary, "HOME": temporary,
                        "PATH": temporary, "LANG": "C.UTF-8"}
         if sys.platform == "win32":
             environment.update(SystemRoot=os.environ["SystemRoot"], WINDIR=os.environ["WINDIR"],
                                PATH=str(Path(os.environ["SystemRoot"]) / "System32"))
+        transfer = exercise([str(executable)], Path(temporary), environment)
         help_result = subprocess.run([str(executable), "--help"], cwd=temporary, env=environment,
                                      capture_output=True, timeout=30)
         require(help_result.returncode == 0 and b"latent-dev" in help_result.stdout, "packaged-frontend-start-failed")
@@ -341,7 +343,7 @@ def main() -> int:
               "python": platform.python_version(), "packager": "pyinstaller-6.22.3",
               "lockSha256": digest(lock.read_bytes()),
               "doctor": json.loads(smoke.stdout), "publisherAuthenticated": False,
-              "preflight": preflight,
+              "preflight": preflight, "offlineDependencyTransfer": transfer,
               "streamOperatorSmoke": stream_operator,
               "preflightResources": [{"path": name, "sha256": digest(raw), "size": len(raw)} for name, raw in resource_snapshot],
               "qualification": "native-frontend-smoke-only"}

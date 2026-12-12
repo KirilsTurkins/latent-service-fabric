@@ -162,8 +162,10 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                      "vendor/lsf/sdk/typescript-guest/runtime/fs.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/net.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/node-crypto-notices.txt",
+                     "vendor/lsf/sdk/typescript-guest/runtime/node-library-types.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/node-stream-notices.txt",
                      "vendor/lsf/sdk/typescript-guest/runtime/node-url-notices.txt",
+                     "vendor/lsf/sdk/typescript-guest/runtime/node-util-notices.txt",
                      "vendor/lsf/sdk/typescript-guest/runtime/node-zlib-notices.txt",
                      "vendor/lsf/sdk/typescript-guest/runtime/path.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/querystring.d.ts",
@@ -172,6 +174,7 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                      "vendor/lsf/sdk/typescript-guest/runtime/text.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/tls.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/url.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/util.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/zlib.d.ts"])
                 self.assertEqual(files["vendor/lsf/sdk/typescript-guest/runtime/buffer.d.ts"],
                                  (project.ROOT / "sdk/typescript-guest/runtime/buffer.d.ts").read_bytes())
@@ -179,7 +182,8 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                                  (project.ROOT / "sdk/typescript-guest/runtime/buffer-globals.d.ts").read_bytes())
                 self.assertEqual(files["vendor/lsf/sdk/typescript-guest/runtime/net.d.ts"],
                                  (project.ROOT / "sdk/typescript-guest/runtime/net.d.ts").read_bytes())
-                for name in ("stream.d.ts", "events.d.ts", "node-stream-notices.txt", "path.d.ts"):
+                for name in ("stream.d.ts", "events.d.ts", "node-stream-notices.txt", "path.d.ts",
+                             "node-library-types.d.ts", "node-util-notices.txt", "util.d.ts"):
                     path = "sdk/typescript-guest/runtime/" + name
                     self.assertEqual(files["vendor/lsf/" + path], (project.ROOT / path).read_bytes())
                 self.assertFalse(any("tests/model" in path for path in files))

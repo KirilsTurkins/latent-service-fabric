@@ -74,6 +74,44 @@ pub(super) enum Rejected {
 }
 
 impl Request<'_> {
+    pub(super) fn exchange(
+        &self,
+        file: &mut std::fs::File,
+        wire: &[u8; REQUEST_BYTES],
+        input: &[u8],
+        mut output: Option<&mut [u8]>,
+    ) -> std::io::Result<Response> {
+        use std::io::{self, IoSlice, IoSliceMut, Read, Write};
+
+        let offered = REQUEST_BYTES + input.len();
+        let sent = file.write_vectored(&[IoSlice::new(wire), IoSlice::new(input)])?;
+        if sent != offered {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut response = [0; RESPONSE_BYTES];
+        let received = match output.as_deref_mut() {
+            Some(bytes) => {
+                file.read_vectored(&mut [IoSliceMut::new(&mut response), IoSliceMut::new(bytes)])?
+            }
+            None => file.read_vectored(&mut [IoSliceMut::new(&mut response)])?,
+        };
+        if received < RESPONSE_BYTES {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let observed = self
+            .response(&response)
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+        let copied = if output.is_some() && matches!(observed.status, Status::Complete) {
+            observed.count as usize
+        } else {
+            0
+        };
+        if received != RESPONSE_BYTES + copied {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(observed)
+    }
+
     pub fn encode(&self) -> Result<[u8; REQUEST_BYTES], Rejected> {
         let create = self.operation == Operation::Create;
         if (create

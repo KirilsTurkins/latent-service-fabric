@@ -379,6 +379,7 @@ export interface CapabilityResourceUsage {
   readonly unavailable: readonly string[];
   readonly streamQuarantinedConnections?: bigint;
   readonly streamWaitingReads?: bigint;
+  readonly streamAvailableConnectionSlots?: bigint;
 }
 
 export interface ListCapabilitiesResponse {

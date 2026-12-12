@@ -75,7 +75,7 @@ def retain_refused_call(client, node, peer, process, output: Path, deadline):
         pass
 
 
-def invoke(client, node, target, peer, probe, output: Path, component_digest: str):
+def invoke(client, node, target, peer, probe, output: Path, component_digest: str, *, drain=False):
     budget = target['budget']
     require(budget['outboundRequests'] == 8 and budget['memoryBytes'] == 16_777_216
             and budget['cpuFuel'] == 1_000_000_000 and budget['wallTimeLimitMillis'] == 5000,
@@ -88,8 +88,9 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
     offset = before['acceptedConnections']
     origin = peer.origin()
     endpoint = f"{origin['scheme']}://{origin['host']}:{origin['port']}"
-    process = start_call(client, target, 'greeting', 'greet', ['thread-http|' + endpoint],
-                         'rust-thread-http-sibling')
+    prefix = 'thread-drain|' if drain else 'thread-http|'
+    process = start_call(client, target, 'greeting', 'greet', [prefix + endpoint],
+                         'rust-thread-http-drain' if drain else 'rust-thread-http-sibling')
     body_released = original_released = False
     pending = causal = None
     try:
@@ -130,7 +131,8 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
     require(row['processReaped'] is True and row['exitCode'] == 0
             and row['response']['outcomeKnown'] is True and row['response']['requestDispatched'] is True
             and row['response']['data']['resolvedRevision'] == selected
-            and row['decoded'] == [{'ok': EXPECTED}], 'rust-thread-http-exact-ordinary-client-result')
+            and row['decoded'] == [{'ok': 'queued' if drain else EXPECTED}],
+            'rust-thread-http-exact-ordinary-client-result')
     consumed = row['response']['data']['consumption']
     require(unsigned(consumed['outboundRequests']) == 4
             and 0 < unsigned(consumed['cpuFuel']) <= budget['cpuFuel']
@@ -149,6 +151,6 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
     result = {'status': 'passed', 'component': component_digest, 'selectedRevision': selected,
               'invocation': row, 'pending': pending, 'siblingBeforeOriginalRelease': causal,
               'retired': retired, 'providerUsage': counters, 'peer': current(peer.observation(), offset),
-              'independentPools': 2, 'applicationYieldInserted': False}
+              'independentPools': 2, 'applicationYieldInserted': False, 'unjoinedAtReturn': drain}
     write_json(output / 'rust-thread-http-sibling.json', result)
     return result

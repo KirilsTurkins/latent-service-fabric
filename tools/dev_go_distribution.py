@@ -20,9 +20,9 @@ from tools.go_guest.runtime import prepare_compiler
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "3498fa6b61333ed8dcceee139b3c6940d9fe6975"
 SOURCES = {
-    "go": {"url": "https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz",
-        "version": "go1.27.4", "maximum": 70680823,
-        "sha256": "sha256:7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"},
+    "go": {"url": "https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz",
+        "version": "go1.27.5", "maximum": 70771336,
+        "sha256": "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"},
     "componentize-go": {"url": "https://github.com/bytecodealliance/componentize-go/releases/download/v0.5.4/componentize-go-linux-amd64.tar.gz",
         "version": "0.5.4", "maximum": 5112285,
         "sha256": "sha256:51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486"},

@@ -22,7 +22,7 @@ explicit close releases access only. Optional values keep presence and sequence
 values retain `uint64`. The separately admitted Phase 4 profile and signed
 Linux-node transaction execution matrix are tracked by #389.
 
-This profile uses pinned upstream Go 1.27.4 with the reviewed `wasiOnIdle`
+This profile uses pinned upstream Go 1.27.5 with the reviewed `wasiOnIdle`
 scheduler source overlay and
 componentize-go 0.5.4 commit recorded in [toolchain.lock.json](toolchain.lock.json).
 Do not substitute stock Go or TinyGo. No ambient WASI imports survive the
@@ -33,10 +33,10 @@ The first node call without those grants must fail closed.
 Go 1.27.3 fixed the upstream certificate-verification advisory GO-2026-6809.
 The historical [1.27.3 source audit](../../docs/testing/evidence/go-1.27.3-source-audit-2026-10-21.json)
 authenticates its 29 selected upstream files and scheduler postimages; it does
-not authenticate the current 1.27.4 toolchain. Earlier signed receipts and
+not authenticate the current 1.27.5 toolchain. Earlier signed receipts and
 diagnostic catalogues retain their original compiler version.
 
-The Go 1.27.4 network profile verifies all four selected standard-library files
+The Go 1.27.5 network profile verifies all four selected standard-library files
 before generating the declared-stream overlay. Go changed address conversion in
 three direct dial methods. Ordinary `DialContext` still uses the declared stream
 provider. Direct `DialTCP` returns the profile's unsupported-operation error.

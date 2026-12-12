@@ -24,6 +24,27 @@ fn static_digest(bytes: &[u8]) -> Result<[u8; 32], PlatformError> {
             .ok_or_else(|| invalid("streamReload.installation"))?;
         *field = serde_json::Value::Null;
     }
+    let destinations = value
+        .pointer_mut("/providers/outboundStreams/configuration/destinations")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or_else(|| invalid("streamReload.destinations"))?;
+    for destination in destinations {
+        if destination
+            .pointer("/endpoint/transport")
+            .and_then(serde_json::Value::as_str)
+            == Some("host-tls")
+        {
+            let roots = destination
+                .pointer_mut("/tls/roots")
+                .and_then(serde_json::Value::as_array_mut)
+                .ok_or_else(|| invalid("streamReload.trustRoots"))?;
+            for root in roots {
+                *root
+                    .get_mut("sha256")
+                    .ok_or_else(|| invalid("streamReload.trustRoot"))? = serde_json::Value::Null;
+            }
+        }
+    }
     let canonical = serde_json::to_vec(&value).map_err(|_| invalid("streamReload.document"))?;
     Ok(Sha256::digest(canonical).into())
 }
@@ -70,7 +91,8 @@ impl StreamReloadGuard {
 
     /// Reopen through the maintained owner/mode/link/size checks. All other node
     /// fields, provider identities, exact destinations/resolution/address rules,
-    /// and configured binding definitions stay exact. Only limits and epoch vary.
+    /// trust file paths and binding definitions stay exact. The new epoch may
+    /// supply limits and replace the digest of an existing host TLS root.
     pub fn replacement(&self) -> Result<StreamInstallation, PlatformError> {
         let (config, candidate) = super::input::load_with_stream_reload(&self.path)?;
         let candidate = candidate.ok_or_else(|| invalid("streamReload.profile-disabled"))?;

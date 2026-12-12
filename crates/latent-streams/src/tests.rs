@@ -54,6 +54,36 @@ pub(crate) fn config() -> StreamProviderConfig {
 }
 
 #[test]
+fn connection_limits_preserve_default_encoding_and_refuse_invalid_counts() {
+    let mut value = serde_json::to_value(StreamLimits::default()).unwrap();
+    assert_eq!(value.as_object().unwrap().len(), 3);
+    let mut configuration = config();
+    for (name, maximum) in [
+        ("maximumConnections", 32),
+        ("maximumConnectionsPerActivation", 2),
+    ] {
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!(true),
+            serde_json::json!(-1),
+        ] {
+            value[name] = invalid;
+            assert!(serde_json::from_value::<StreamLimits>(value.clone()).is_err());
+        }
+        for count in [0, maximum + 1, 1, maximum] {
+            value[name] = serde_json::json!(count);
+            configuration.limits = serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(
+                configuration.validate().is_ok(),
+                (1..=maximum).contains(&count)
+            );
+            let encoded = serde_json::to_value(configuration.limits).unwrap();
+            assert_eq!(encoded.get(name).is_none(), count == maximum);
+        }
+    }
+}
+
+#[test]
 fn opaque_transport_requires_exact_special_address_authority() {
     let mut config = config();
     assert!(config.validate().is_ok());

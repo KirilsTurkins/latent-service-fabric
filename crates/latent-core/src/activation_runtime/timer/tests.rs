@@ -3,6 +3,64 @@ use super::*;
 use std::sync::mpsc;
 
 #[test]
+fn close_notifies_only_the_current_wait_without_releasing_owners() {
+    use std::sync::Arc;
+    use std::task::Wake;
+    struct Notify(RuntimeTimer, mpsc::Sender<bool>);
+    impl Wake for Notify {
+        fn wake(self: Arc<Self>) {
+            let observed = self.0.inner.schedule.try_lock().unwrap();
+            self.1.send(observed.closed && observed.waiting).unwrap();
+        }
+    }
+    for period in [None, Some(Duration::from_secs(1))] {
+        let runtime = runtime();
+        let first = Instant::now() + Duration::from_secs(1);
+        let timer = RuntimeTimer::new(&runtime, first, period, None).unwrap();
+        let (sender, received) = mpsc::channel();
+        let mut wait = timer.begin_wait().unwrap();
+        let waker = Waker::from(Arc::new(Notify(timer.clone(), sender.clone())));
+        assert!(wait.poll_closed(&Context::from_waker(&waker)).is_pending());
+        drop(wait);
+        wait = timer.begin_wait().unwrap();
+        assert!(wait.poll_closed(&Context::from_waker(&waker)).is_pending());
+        let (latest, signal) = mpsc::channel();
+        let current = Waker::from(Arc::new(Notify(timer.clone(), latest)));
+        assert!(wait
+            .poll_closed(&Context::from_waker(&current))
+            .is_pending());
+        let before = runtime.snapshot();
+        timer.close();
+        timer.close();
+        assert!(signal.try_recv().unwrap());
+        assert!(signal.try_recv().is_err());
+        assert!(received.try_recv().is_err());
+        assert!(wait.poll_closed(&Context::from_waker(&current)).is_ready());
+        assert_eq!(runtime.snapshot().owners, before.owners);
+        assert_eq!(
+            wait.complete(first).unwrap_err().code,
+            PlatformErrorCode::Cancelled
+        );
+        drop((wait, current, waker, timer));
+        runtime.retire().unwrap();
+    }
+    let runtime = runtime();
+    let first = Instant::now();
+    let timer = RuntimeTimer::new(&runtime, first, Some(Duration::from_secs(1)), None).unwrap();
+    let mut wait = timer.begin_wait().unwrap();
+    let (sender, received) = mpsc::channel();
+    let current = Waker::from(Arc::new(Notify(timer.clone(), sender)));
+    assert!(wait
+        .poll_closed(&Context::from_waker(&current))
+        .is_pending());
+    wait.complete(first).unwrap();
+    timer.close();
+    assert!(received.try_recv().is_err());
+    drop((wait, current, timer));
+    runtime.retire().unwrap();
+}
+
+#[test]
 fn original_cancellation_after_the_live_check_does_not_commit_timer_readiness() {
     for period in [None, Some(Duration::from_millis(1))] {
         let runtime = runtime();

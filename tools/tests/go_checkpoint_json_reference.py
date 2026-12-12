@@ -19,7 +19,7 @@ if __package__ in (None, ''):
 from tools.go_guest import checkpoints, runtime
 
 ROOT = Path(__file__).resolve().parents[2]
-GO_SHA256 = 'de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050'
+GO_SHA256 = '309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9'
 NODE_SHA256 = 'a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01'
 SOURCE_SHA256 = '2ec579bfd801743cb8073f89d35c1f5540811e435b53793b2732cf57423e2eaa'
 RECORD = re.compile(rb'sibling=(true|false) valid=true yields=([0-9]+)\n\Z')
@@ -47,7 +47,7 @@ def reference(go, node):
     with tempfile.TemporaryDirectory(prefix='go-checkpoint-json-') as temporary:
         root = Path(temporary)
         env['GOCACHE'] = str(root/'cache')
-        if run([str(go), 'version'], env, root).strip() != b'go version go1.27.4 linux/amd64':
+        if run([str(go), 'version'], env, root).strip() != b'go version go1.27.5 linux/amd64':
             raise ValueError('json-reference-go-version')
         if run([str(node), '--version'], env, root).strip() != b'v24.22.3':
             raise ValueError('json-reference-node-version')
@@ -98,7 +98,7 @@ def reference(go, node):
         proc.write_bytes(proc.read_bytes() + b'\nvar lsfActivationActive bool\n'
                          b'//go:linkname lsfJsonControlEnable\n'
                          b'func lsfJsonControlEnable(){ lsfActivationActive=true }\n' + bridge)
-        (generated/'go.mod').write_text('module example.invalid/jsoncheckpoint\n\ngo 1.27.4\n')
+        (generated/'go.mod').write_text('module example.invalid/jsoncheckpoint\n\ngo 1.27.5\n')
         (generated/'main.go').write_bytes((ROOT/'tools/tests/fixtures/go-checkpoint-json/main.go.txt').read_bytes())
         (generated/'dispatch').mkdir()
         (generated/'dispatch/dispatch.go').write_bytes(b'''package dispatch

@@ -6,6 +6,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
+import re
 import select
 import socket
 import subprocess
@@ -67,6 +68,18 @@ def acquire(feed, packages):
         (feed / name).write_bytes(raw)
 
 
+def pack_polling_library(compiler, work, feed, fixture, config):
+    directory = fresh(work / 'polling-library')
+    project = directory / 'Example.WorkSignals.csproj'
+    project.write_bytes(read_file(fixture / project.name))
+    (directory / 'WorkSignals.cs').write_bytes(read_file(fixture / 'WorkSignals.cs'))
+    compiler.run('pack-polling-library', compiler.dotnet, 'pack', project, '-c', 'Release', '-o', feed,
+                 '-p:RestoreConfigFile=' + str(config), '-p:RestorePackagesPath=' + str(work / 'packages'),
+                 '-nodeReuse:false')
+    package = read_file(feed / 'Example.WorkSignals.1.0.0.nupkg')
+    return {'digest': digest(package), 'size': len(package)}
+
+
 def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution_output=None):
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
@@ -74,8 +87,8 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     sources = ([FIXTURE / 'Delivery.cs', FIXTURE / 'MessageDelivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
                 managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
                 managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
-                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs',
-                managed_fixture / 'ApmExchange.cs'] if managed else
+                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs', managed_fixture / 'SpinExchange.cs',
+                managed_fixture / 'ApmExchange.cs', managed_fixture / 'FlushExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -90,6 +103,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     compiler = Compiler(tools, cmds, app / 'vendor/lsf', offline=True, captured=True)
     (stock / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="reviewed" value=' +
                                          quoteattr(str(feed)) + '/></packageSources></configuration>')
+    polling = pack_polling_library(compiler, work, feed, managed_fixture / 'polling', stock / 'NuGet.Config') if managed else None
     for source in sources:
         (stock / source.name).write_bytes(read_file(source))
     if managed:
@@ -104,22 +118,29 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     (stock / 'Reference.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
         '<TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><UseAppHost>false</UseAppHost><Nullable>enable</Nullable>'
         '<UseSharedCompilation>false</UseSharedCompilation><NuGetAudit>false</NuGetAudit></PropertyGroup>'
-        '<ItemGroup><PackageReference Include="MailKit" Version="[5.0.0]"/></ItemGroup></Project>')
+        '<ItemGroup><PackageReference Include="MailKit" Version="[5.0.0]"/>' +
+        ('<PackageReference Include="Example.WorkSignals" Version="[1.0.0]"/>' if managed else '') +
+        '</ItemGroup></Project>')
     compiler.run('stock-published-mailkit', compiler.dotnet, 'build', stock / 'Reference.csproj', '-c', 'Release',
                  '-p:RestoreConfigFile=' + str(stock / 'NuGet.Config'), '-p:RestorePackagesPath=' + str(work / 'packages'),
                  '-nodeReuse:false')
     compiler.check_unchanged()
-    captured = capture_mailkit(app, feed, tools, compiler.dotnet, work / 'mailkit-candidate.json', resolution_output)
+    captured = capture_mailkit(app, feed, tools, compiler.dotnet, work / 'mailkit-candidate.json', resolution_output, polling=polling)
     return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
 
 
-def capture_mailkit(app, feed, tools, dotnet, candidate, resolution_output=None):
+def capture_mailkit(app, feed, tools, dotnet, candidate, resolution_output=None, *, polling=None):
     dotnet_dependency_authoring.edit(app, 'add', identity='MailKit', version='5.0.0')
+    expected = {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]} for name in ('mailkit', 'mimekit.core')}
+    patterns = set(PACKAGES)
+    if polling is not None:
+        dotnet_dependency_authoring.edit(app, 'add', identity='Example.WorkSignals', version='1.0.0')
+        expected['example.worksignals'] = polling
+        patterns.add('example.worksignals')
     lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=dotnet, tools=tools, policy={'sources': [
-        {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(PACKAGES)}]})
+        {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(patterns)}]})
     captured = {row['metadata']['package']: row['original'] for row in lock['artifacts']}
-    require(captured == {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]}
-                         for name in ('mailkit', 'mimekit.core')} and not lock['transformations'], 'mailkit-immutable-closure')
+    require(captured == expected and not lock['transformations'], 'mailkit-immutable-closure')
     dotnet_dependency_authoring.review(app, candidate, digest(read_file(candidate)))
     require(dotnet_dependency_authoring.status(app)['status'] == 'verified', 'mailkit-reviewed-capture')
     if resolution_output is not None:
@@ -267,7 +288,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
         owners.callback(node.close)
-        probe = Probe(node, file_identity(native / 'latentd')) if not managed else None
+        probe = Probe(node, file_identity(native / 'latentd'))
         package = signed / manifest['metadata']['name']
         result = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
                              '--operation-id', 'mailkit-publish', '--expected-generation', '0')
@@ -311,7 +332,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                           ('alternate', 'message:' + str(endpoints[1]['port']), None),
                                           ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']))
         for label, argument, expected in scenarios:
-            gate = ReplyGate() if label == 'message-accepted' and probe is not None else None
+            measure = label in managed_socket.FLUSHES if managed else label == 'message-accepted'
+            gate = ReplyGate() if measure else None
             measurement = None
             started_millis = time.time_ns() // 1_000_000
             with ThreadPoolExecutor(1) as worker:
@@ -320,7 +342,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 if managed and label == 'apm':
                     future = worker.submit(managed_socket.apm_peer, peers[0])
                 elif managed and label in managed_socket.MODES:
-                    future = worker.submit(managed_socket.observe_peer, peers[0], label)
+                    future = worker.submit(managed_socket.observe_peer, peers[0], label, gate)
                 elif label in MESSAGES:
                     future = worker.submit(message_exchange, peers[0], label, NAME, gate=gate)
                 elif label == 'write-deadline':
@@ -344,7 +366,27 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                     from tools.capsule_invocation_diagnostics import capture
                     capture(client, row, destination=output / (label + '-diagnostic.json'))
                 if expected is not None:
-                    require(row['exitCode'] == 0 and row['decoded'] == [{'ok': expected}], 'mailkit-result-' + label)
+                    if row['exitCode'] != 0 or row['decoded'] != [{'ok': expected}]:
+                        category = 'unexpected-result'
+                        if row['exitCode'] != 0:
+                            category = 'exit-' + str(row['exitCode'])
+                            error = row['decoded'][0].get('err') if row['decoded'] else None
+                            if isinstance(error, str) and re.fullmatch(r'[A-Za-z0-9]{1,64}Exception', error):
+                                category += '-' + error
+                            requests = row['response']['data']['consumption']['outboundRequests']
+                            category += '-requests-' + str(int(requests))
+                            if future is not None:
+                                category += '-peer-' + ('pending' if not future.done() else
+                                                        'failed' if future.exception() else 'finished')
+                            try:
+                                journal = original_stream_operations(client, key, started_millis,
+                                                                     time.time_ns() // 1_000_000, page_size=64)
+                                print('MailKit final operations', json.dumps(journal['events'][-6:]), flush=True)
+                            except (KeyError, ValueError, RuntimeError, TimeoutError):
+                                category += '-journal-unavailable'
+                        elif label == 'reply-lost' and row['decoded'] in ([{'ok': 'IOException'}], [{'ok': NAME + ' IOException'}]):
+                            category = 'io-exception'
+                        require(False, 'mailkit-result-' + label + '-' + category)
                 else:
                     require(row['exitCode'] == 3 and len(row['decoded']) == 1 and 'err' in row['decoded'][0], 'mailkit-denied-alternate')
                 peer_result = future.result(timeout=12) if future else None
@@ -377,9 +419,9 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                                      time.time_ns() // 1_000_000, operations=('write',), page_size=64)
                 uncertain_writes = verify_write_deadline_audit(journal)
                 rows[-1]['writeAudit'] = journal
-            if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
+            if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.FLUSHES, *managed_socket.ASYNC_CANCELLATION,
                                                     *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS,
-                                                    *managed_socket.SEMAPHORE_WAITS):
+                                                    *managed_socket.SEMAPHORE_WAITS, *managed_socket.SPIN_WAITS):
                 secondary.run(peers, 'after-original-' + label, 'fresh')
             if managed and label == 'heap-held':
                 limit = 2 * 1024 * 1024

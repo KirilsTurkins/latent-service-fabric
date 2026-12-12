@@ -41,7 +41,7 @@ deployment. Empty capability policy state denies guest requests.
           "addresses": {"networks": ["127.0.0.1/32"], "specialAddresses": ["127.0.0.1"]},
           "resolution": {"kind": "static", "addresses": ["127.0.0.1"]}
         }],
-        "limits": {"maximumTransferBytes": 65536, "idleTimeoutMillis": 1000, "absoluteTimeoutMillis": 5000}
+        "limits": {"maximumTransferBytes": 65536, "idleTimeoutMillis": 1000, "absoluteTimeoutMillis": 5000, "maximumConnections": 4, "maximumConnectionsPerActivation": 1}
       }
     },
     "bindings": [{"name": "stream-binding", "tenant": "examples", "consumerService": "guest-stream", "providerService": "stream-host", "contract": "latent:network/streams@0.1.0", "providerBinding": "streams-installed"}]
@@ -63,6 +63,15 @@ original TLS parser/native-memory allowance is qualified. TCP cannot inherit its
 trust policy; neither transport accepts client key paths, environment lookup or
 plaintext application credentials. Node
 administrator credentials remain protected by the existing configuration owner.
+
+The optional `maximumConnections` setting narrows the provider generation to
+1–32 occupied slots. The optional `maximumConnectionsPerActivation` setting
+limits a session to one or two stream owners. The defaults are 32 and 2.
+Omitting both keeps existing configuration digests stable. Both limits apply
+before dialing, alongside the node pool and tenant limits. An opening that has
+yet to run still occupies a slot. Closing a handle cannot release a slot held
+by physical cleanup. The operator's rotation command keeps either existing
+limit when the new record omits it. To restore a default, supply it explicitly.
 
 After deploying a capsule, an authenticated node operator can inspect the same
 bounded ownership counters with the normal command:

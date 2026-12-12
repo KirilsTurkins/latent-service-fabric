@@ -15,6 +15,8 @@
       "required": ["maximumTransferBytes", "idleTimeoutMillis", "absoluteTimeoutMillis"],
       "properties": {
         "maximumTransferBytes": {"type": "integer", "minimum": 1, "maximum": 1048576},
+        "maximumConnections": {"type": "integer", "minimum": 1, "maximum": 32, "default": 32},
+        "maximumConnectionsPerActivation": {"type": "integer", "minimum": 1, "maximum": 2, "default": 2},
         "idleTimeoutMillis": {"type": "integer", "minimum": 1, "maximum": 2000},
         "absoluteTimeoutMillis": {"type": "integer", "minimum": 1, "maximum": 10000}
       }

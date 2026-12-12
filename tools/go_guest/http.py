@@ -12,10 +12,10 @@ from tools.go_guest.runtime import checked_sources, replace_once
 
 PROFILE = 'go-net-http-typed-streaming-v1'
 PREIMAGES = {
-    'net/http/transport.go': 'c9146e77adc22d4b74ba77384ec7be7fc27c3af21ff20485f642b4d611b381a4',
+    'net/http/transport.go': 'c571ad65aa4a156562cbe5600d294c68355af7435e7b9407c9c8edd6ff95b700',
     'net/http/roundtrip.go': 'a02501dcc615b6af4144655cd28f6a6901973267d2a188794e4552104dcf589a',
     'net/http/client.go': 'ced3428a85206de8de79c10de38d34951e0b9823c0ccb68ff51329d048a1f7b9',
-    'net/http/request.go': 'c3257079994b4e4f74f01cef72508919983ba31f91fcf599d348e9d52cec1540',
+    'net/http/request.go': '7a733c451d8b94891ff838cda2e14963e02952e885741ac34fcdea6fab9edf81',
 }
 
 

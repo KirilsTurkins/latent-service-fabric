@@ -13,12 +13,23 @@ FIXTURE = ROOT / 'tools/fixtures/c-mutex-mailbox'
 POLL_CASES = ('poll-pthread', 'poll-c11', 'poll-read-lock', 'poll-write-lock', 'poll-semaphore',
               'poll-spin', 'block-spin')
 INTEGER_ATOMIC_CASES = ('atomic-integer-widths', 'atomic-flag-handoff', 'atomic-wide-cas', 'atomic-bit-handoff')
+CHECKPOINT_CASES = ('compiled-cpu-rendezvous', 'compiled-callback-rendezvous')
+PERIODIC_CASES = {'periodic-library-ticks': 18, 'periodic-library-stop': 1, 'periodic-library-rearm': 18}
 ATOMIC_CASES = ('atomic-solo', 'atomic-publish', 'atomic-cas', *INTEGER_ATOMIC_CASES)
 CASES = ('scheduling-solo', 'scheduling-pthread', 'scheduling-c11', *POLL_CASES, *ATOMIC_CASES)
 
 
 def expected(mode):
     seeds = dict(zip(CASES, (11, 7, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71), strict=True))
+    if mode in PERIODIC_CASES:
+        return PERIODIC_CASES[mode]
+    if mode in CHECKPOINT_CASES:
+        value = 73 if mode == CHECKPOINT_CASES[0] else 79
+        for _ in range(262144):
+            value ^= (value << 13) & 0xffffffff
+            value ^= value >> 17
+            value ^= (value << 5) & 0xffffffff
+        return value % 65521
     value = seeds[mode]
     for step in range(32):
         value = (3 * value + step + 1) % 65521
@@ -33,7 +44,7 @@ def install(project):
         for name in identifiers:
             source = outside / name
             source.mkdir()
-            sources = [name + '.c', 'polling.c', 'atomics.c', 'integer-handoff.c'] if name == 'mailbox' else [name + '.c']
+            sources = [name + '.c', 'polling.c', 'atomics.c', 'integer-handoff.c', 'compiled-progress.c', 'periodic.c'] if name == 'mailbox' else [name + '.c']
             for filename in [name + '.h', *sources]:
                 (source / filename).write_bytes((FIXTURE / filename).read_bytes())
             metadata = {'cSources': sources, 'includeDirectories': ['.'], 'license': 'Apache-2.0'}
@@ -53,8 +64,9 @@ def install(project):
 def reference(output):
     binary = output / 'stock-mutex-mailbox'
     subprocess.run(['cc', '-std=c11', '-O2', '-pthread', '-Wall', '-Wextra', '-Werror',
-                    *[str(FIXTURE / name) for name in ('reference.c', 'session.c', 'mailbox.c', 'polling.c', 'atomics.c', 'integer-handoff.c')],
+                    *[str(FIXTURE / name) for name in ('reference.c', 'session.c', 'mailbox.c', 'polling.c', 'atomics.c', 'integer-handoff.c', 'compiled-progress.c', 'periodic.c')],
                     '-o', str(binary)], check=True, timeout=30)
     actual = subprocess.check_output([binary], text=True, timeout=12).splitlines()
-    require(actual == [str(expected(mode)) for mode in CASES], 'c-mutex-mailbox-stock-result')
-    return dict(zip(CASES, map(int, actual), strict=True))
+    cases = (*CASES, *CHECKPOINT_CASES, *PERIODIC_CASES)
+    require(actual == [str(expected(mode)) for mode in cases], 'c-mutex-mailbox-stock-result')
+    return dict(zip(cases, map(int, actual), strict=True))

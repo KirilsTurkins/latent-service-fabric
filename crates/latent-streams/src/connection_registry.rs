@@ -267,6 +267,7 @@ impl Slot {
 
 pub(crate) struct Registry {
     state: Mutex<RegistryState>,
+    maximum_connections: usize,
     #[cfg(all(test, unix))]
     registration_pause: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     #[cfg(all(test, unix))]
@@ -288,7 +289,24 @@ pub(crate) struct Registry {
 struct RegistryState {
     closed: bool,
     next_opening: u64,
+    capacity_refusals: u64,
+    peak_occupied: usize,
     slots: [Slot; CAPACITY],
+}
+pub(crate) struct SlotCounts {
+    pub occupied: usize,
+    pub available: usize,
+    pub capacity_refusals: u64,
+    pub peak_occupied: usize,
+}
+
+impl RegistryState {
+    fn occupied(&self, maximum: usize) -> usize {
+        self.slots[..maximum]
+            .iter()
+            .filter(|slot| !slot.reusable())
+            .count()
+    }
 }
 pub(crate) struct OpeningMarker {
     // The original charge pays both the weak registry allocation and this
@@ -421,7 +439,13 @@ pub(crate) struct RegistryWeak {
     _billing: Arc<ProviderMetadata>,
 }
 impl Registry {
-    pub fn new(pools: &ProviderPools) -> Result<Arc<Self>, StreamError> {
+    pub fn new(
+        pools: &ProviderPools,
+        maximum_connections: usize,
+    ) -> Result<Arc<Self>, StreamError> {
+        if !(1..=CAPACITY).contains(&maximum_connections) {
+            return Err(error(StreamErrorCode::InvalidInput));
+        }
         // Actual larger enum table + both Arc allocations are charged BEFORE
         // allocation. No arbitrary caller token or assumed Weak-sized layout.
         let bytes = arc_bytes::<Self>()
@@ -429,9 +453,12 @@ impl Registry {
             + CAPACITY * arc_bytes::<OpeningMarker>();
         let billing = Arc::new(pools.reserve_protocol_metadata(bytes)?);
         Ok(Arc::new_cyclic(|registry| Self {
+            maximum_connections,
             state: Mutex::new(RegistryState {
                 closed: false,
                 next_opening: 0,
+                capacity_refusals: 0,
+                peak_occupied: 0,
                 slots: std::array::from_fn(|_| Slot::Empty),
             }),
             #[cfg(all(test, unix))]
@@ -460,6 +487,23 @@ impl Registry {
             _billing: Arc::clone(&self.billing),
         }
     }
+    pub fn slot_counts(&self) -> Result<SlotCounts, StreamError> {
+        let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
+        let occupied = state.occupied(self.maximum_connections);
+        let available = if state.closed {
+            0
+        } else {
+            let remaining = usize::try_from(u64::MAX - state.next_opening).unwrap_or(usize::MAX);
+            (self.maximum_connections - occupied).min(remaining)
+        };
+        Ok(SlotCounts {
+            occupied,
+            available,
+            capacity_refusals: state.capacity_refusals,
+            peak_occupied: state.peak_occupied,
+        })
+    }
+
     pub fn reserve_opening(self: &Arc<Self>) -> Result<OpeningTicket, StreamError> {
         let (marker, sequence, displaced) = {
             // Reserve under the same bounded state lock used to attach custody.
@@ -472,11 +516,15 @@ impl Registry {
             if state.closed {
                 return Err(error(StreamErrorCode::Revoked));
             }
-            let index = state
+            let Some(index) = state
                 .slots
                 .iter()
+                .take(self.maximum_connections)
                 .position(Slot::reusable)
-                .ok_or_else(|| error(StreamErrorCode::Exhausted))?;
+            else {
+                state.capacity_refusals = state.capacity_refusals.saturating_add(1);
+                return Err(error(StreamErrorCode::Exhausted));
+            };
             let sequence = state
                 .next_opening
                 .checked_add(1)
@@ -490,6 +538,9 @@ impl Registry {
                     holders: 0,
                 }),
             );
+            state.peak_occupied = state
+                .peak_occupied
+                .max(state.occupied(self.maximum_connections));
             (marker, sequence, displaced)
         };
         drop(displaced);

@@ -12,6 +12,8 @@ import RelaxedBody from 'nodemailer/lib/dkim/relaxed-body.js';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
+import util, {formatWithOptions, inspect} from 'node:util';
+import {normalizeDomain} from 'nodemailer/lib/shared';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -342,6 +344,17 @@ function entropyAvailability() {
 
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 27) {
+      const data: {recipients: string[]; self?: unknown} = {recipients: ['Ada', 'Jo']};
+      data.self = data;
+      return JSON.stringify({format: util.format('%s delivered %d %j %%', 'mail', 2, ['to']),
+        cycle: inspect(data), typed: inspect(new Uint8Array([0, 7, 255])),
+        collections: formatWithOptions({sorted: true}, '%O', new Map([['b', 2], ['a', 1]])),
+        custom: inspect({[inspect.custom]() { return 'mail-detail'; }}),
+        value: util.format('%f %i %s', '1.25kg', '17 letters', 42n)});
+    }
+    if (mode === 28) return JSON.stringify({ascii: normalizeDomain('bücher.example', false),
+      unicode: normalizeDomain('xn--bcher-kva.example', true), ordinary: normalizeDomain('mail.example', false)});
     if (mode === 23) return JSON.stringify(await fileAttachment(layout));
     if (mode === 24) return JSON.stringify(fileDescriptor());
     if (mode === 25) return JSON.stringify(await missingAttachment());

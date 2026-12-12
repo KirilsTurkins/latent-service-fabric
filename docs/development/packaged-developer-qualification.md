@@ -1,5 +1,32 @@
 # Packaged developer qualification
 
+## Move a reviewed application to an offline build directory
+
+In the development frontend, run `latent-dev dev dependencies` after reviewing
+the application lock. The command works locally without a workspace or a
+running node. It checks the native locks, captured objects, transformations,
+declared resources and selected source files. It reports digests and counts
+without printing repository URLs, package names, source paths or credentials.
+
+```sh
+latent-dev dev dependencies --project ./greeting
+latent-dev dev dependencies --project ./greeting --expect-lock "$REVIEWED_LOCK" --copy-to ./offline-greeting
+latent-dev dev dependencies --project ./offline-greeting --expect-lock "$REVIEWED_LOCK"
+```
+
+Use the reviewed `sha256:` digest of `latent.dependencies.lock.json` for
+`REVIEWED_LOCK`. Compare `snapshot` on both machines to check the application
+source as well. The destination must be new, outside the project, with an
+existing parent. The controller checks the copy before publishing it. Large
+captured objects use the same separate transfer path as a workspace build.
+
+The directory contains the project descriptor, selected build inputs and
+referenced dependency bytes. Treat these as private project material. Files
+outside the build selection, installed tools, workspace trust and execution
+approval stay behind. Provision the matching compiler and review the recipe
+in the destination workspace before building. This command neither resolves
+packages nor executes a build.
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran

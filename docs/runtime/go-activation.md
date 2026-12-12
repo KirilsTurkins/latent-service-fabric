@@ -2,7 +2,7 @@
 
 `go-component-activation-v1` is an explicit finite compiler profile beneath
 ordinary Go `go`, channels, `select`, `sync.Mutex`, `sync.WaitGroup` and
-`time.Sleep`. Current source uses the pinned Go 1.27.4 compiler and componentize-go 0.4.3
+`time.Sleep`. Current source uses the pinned Go 1.27.5 compiler and componentize-go 0.5.4
 from the [Go SDK](../../sdk/go-guest/toolchain.lock.json), with authenticated
 runtime and dispatcher source overlays. Application source imports no LSF task
 facade. The existing `go-component-async-v1` default remains separately selected.
@@ -141,7 +141,7 @@ siblings and the host executor to progress. This path creates no timer, wall
 deadline, sleeping worker or application-visible scheduling facade.
 
 When the selected program imports the standard `slices`, `maps`, `strings` or
-`bytes` package, the compiler also instruments its authenticated Go 1.27.4
+`bytes` package, the compiler also instruments its authenticated Go 1.27.5
 `iter.go` source. This lets work entirely inside `slices.Values`/`slices.AppendSeq`,
 `maps.All`/`maps.Insert`, and the text packages' iterator functions reach the
 same checkpoints. The existing checkpoint quantum still suspends without
@@ -154,7 +154,7 @@ not production-node measurements. This finite source selection does not
 establish fairness for other standard-library loops or constitute signed
 execution evidence.
 
-For the pinned Go 1.27.4 default JSON implementation, the compiler also
+For the pinned Go 1.27.5 default JSON implementation, the compiler also
 instruments the authenticated `encoding/json/internal/jsonwire/decode.go`
 when that transitive standard package is selected. A two-million-byte
 `json.Valid` string scan in the core-Wasm test dispatcher allowed a runnable
@@ -167,7 +167,7 @@ are not production-node cost or signed-component qualification. The default
 `go-component-async-v1` profile does not install these checkpoints.
 
 When a checkpoint-enabled profile selects `encoding/base64`, the authenticated
-Go 1.27.4 `Encoding.Encode` loop also reaches the existing checkpoint bridge.
+Go 1.27.5 `Encoding.Encode` loop also reaches the existing checkpoint bridge.
 Its local remaining-length guard calls the bridge once per 256 iterations; with
 the existing 1,024-call quantum, at most 786,432 input bytes pass between
 yields. It does not inspect scheduler, host-waitable or timer state.

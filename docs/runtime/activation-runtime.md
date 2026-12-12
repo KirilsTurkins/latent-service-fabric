@@ -21,6 +21,23 @@ keep their separate existing charges. The signed component fixture uses these
 same minimum requirements, so a policy grant without the required host-call
 charge fails before runtime execution.
 
+## Concurrent admission
+
+The eleven runtime operations use the same bounded admission path as local
+clocks when the node supplies its currentness timer. A second invocation can
+then register tasks while another invocation is waiting on a socket. Only
+temporary contention on the original session table or the exact
+`admission-authority-busy` response can suspend admission. The broker retains
+one pending call and rechecks the original grant and cancellation state.
+Binding and dispatch share a five-second window capped by the activation
+deadline and any earlier call deadline. A denial, exhausted budget or
+withdrawn grant ends the attempt.
+
+The runtime changes the task or timer only after admission. The wait never
+repeats an accepted callback, network operation or guest invocation.
+Relative timers keep their original start time across contention. Concurrent
+timer imports release the Store view while waiting for authority or time.
+
 ## Ownership and closing
 
 Every Store has a host-derived generation and every logical owner has an
@@ -63,8 +80,14 @@ timer-state backing and selected timer/poll
 futures are preadmitted before allocation; callbacks keep their original
 reservation while physically active. See [host-I/O backing](async-host-io.md#future-and-callback-backing).
 
-Parking records readiness without running guest code. A wake is valid only for
-the original generation and a still-live owner. A weak wake does not keep the
+Parking records readiness without running guest code. The returned weak wake
+identifies the Store, owner and current wait. Multiple registrations while
+already parked share one wait. Repeated notifications for that wait are
+idempotent. Once the same owner parks again, delayed notifications from the
+previous wait increment the stale-wake count and leave the new wait intact.
+An exhausted wait counter refuses a new park before changing readiness.
+The synchronous guest `wake` operation still targets the current owner by its
+original token. A weak wake does not keep the
 Store or budget alive. The maintained language scheduler must choose a runnable
 sibling and supply compiler/runtime checkpoints; this bridge alone does not
 establish standard-language sibling progress.
@@ -105,7 +128,11 @@ success at the same boundary.
 
 Timers are invocation-local single-shot or fixed-rate recurring registrations.
 Zero periods fail. At most one `timer-next` waiter is admitted per timer; that
-wait owns a separate bounded wait registration. A recurring timer coalesces
+wait owns a separate bounded wait registration. A pending host wait keeps
+one replaceable wake handle in the charged timer record. Stopping the timer
+wakes that waiter after releasing the schedule lock. The waiter checks
+cancellation and authority again before returning. A stop cannot produce
+an elapsed tick or refund an outstanding wait. A recurring timer coalesces
 missed periods into one readiness result in constant time and returns the number
 coalesced. It creates no catch-up queue, host callback, sleeping worker or detached
 task. Language ports serialize or otherwise bound callback execution using their

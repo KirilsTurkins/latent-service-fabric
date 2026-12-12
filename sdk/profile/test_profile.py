@@ -11,7 +11,7 @@ class ProfileTests(unittest.TestCase):
         cls.profile, cls.messages, cls.enums = read_contract()
 
     def test_shared_contract_is_current(self):
-        self.assertEqual(validate(), (82, 16))
+        self.assertEqual(validate(), (84, 16))
 
     def test_exact_operation_profile(self):
         self.assertEqual([operation["name"] for operation in self.profile["operations"]], [
@@ -88,7 +88,10 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(field["number"], 4)
         self.assertTrue(field["optional"])
         self.assertEqual(self.profile["legacy_constructors"]["CapabilityResourceUsage"],
-                         ["stream_quarantined_connections", "stream_waiting_reads"])
+                         ["stream_quarantined_connections", "stream_waiting_reads", "stream_available_connection_slots"])
+        slots = next(field for field in self.messages["CapabilityResourceUsage"]
+                     if field["name"] == "stream_available_connection_slots")
+        self.assertEqual((slots["number"], slots["optional"]), (6, True))
         waiting = next(field for field in self.messages["CapabilityResourceUsage"] if field["name"] == "stream_waiting_reads")
         self.assertEqual((waiting["number"], waiting["optional"]), (5, True))
         for value in ({"scope": "node"}, {"scope": "node", "stream_quarantined_connections": "0"},

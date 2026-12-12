@@ -392,11 +392,12 @@ type CapabilityInspectionRevision struct {
 }
 
 type CapabilityResourceUsage struct {
-	Scope                        string
-	Counters                     map[string]uint64
-	Unavailable                  []string
-	StreamQuarantinedConnections *uint64
-	StreamWaitingReads           *uint64
+	Scope                          string
+	Counters                       map[string]uint64
+	Unavailable                    []string
+	StreamQuarantinedConnections   *uint64
+	StreamWaitingReads             *uint64
+	StreamAvailableConnectionSlots *uint64
 }
 
 type ListCapabilitiesResponse struct {

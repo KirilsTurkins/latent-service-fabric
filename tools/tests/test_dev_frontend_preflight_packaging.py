@@ -24,6 +24,12 @@ class FrontendPreflightPackagingTests(unittest.TestCase):
         frontend.helper(selected)
         return selected
 
+    def test_dependency_transport_probe_uses_an_isolated_controller(self):
+        from tools.dev_dependency_smoke import exercise
+        command = [sys.executable, "-B", str(frontend.ROOT / "tools/latent_dev.py")]
+        outcome = exercise(command, self.root, {**os.environ, "PATH": str(self.root)})
+        self.assertRegex(outcome["lock"], r"^sha256:[a-f0-9]{64}$")
+
     def test_helper_preserves_all_four_canonical_resources_and_deterministic_identity(self):
         first, second = self.archive("first.pyz"), self.archive("second.pyz")
         self.assertEqual(first.read_bytes(), second.read_bytes())

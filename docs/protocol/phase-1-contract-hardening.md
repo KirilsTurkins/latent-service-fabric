@@ -766,3 +766,15 @@ response. It counts authorized blocking reads awaiting readiness on their
 original sockets. Its value is bounded by both connections and pending
 operations. Older protobuf readers discard the field. The pinned Buf 1.72.0
 descriptor and client profiles preserve absence and observed zero for each field.
+
+Field 6, `stream_available_connection_slots`, reports how many entries the
+current provider generation could reuse at inspection time. Each unpolled
+opening and each connection still held for cleanup occupies its original
+slot. Earlier generations retain their own slots across rotation, so their
+owners are included in node totals without reducing this count.
+
+The node operator sees `streamAvailableConnectionSlots` alongside the
+configuration epoch. Zero means no reusable entries or a stopped provider.
+An absent field means the node supplied no observation. A free slot reserves
+nothing. A connect still needs destination authority, activation capacity
+and an available I/O budget.

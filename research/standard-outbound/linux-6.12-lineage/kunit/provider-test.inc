@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "prepaid.h"
+#include "stream-operation-private.h"
+
+struct lsf_factory_context {
+    struct lsf_prepaid_key key;
+    u64 lease;
+    struct net *net;
+    struct lsf_stream_context stream;
+    struct socket *socket;
+};
+
+struct lsf_factory_consumer {
+    int (*create)(struct net *, int, int, int, struct lsf_factory_context *, struct socket **);
+    void (*close)(struct socket *, struct lsf_factory_context *);
+};
+
+enum { LSF_FACTORY_BOOTSTRAP_READY = 1 };
+static struct loopback_device {
+    unsigned int bootstrap_state;
+} loopback_device;
+
+static DEFINE_MUTEX(factory_lock);
+static DEFINE_SPINLOCK(pool_lock);
+static struct {
+    struct lsf_prepaid pool;
+    struct lsf_factory_context contexts[LSF_FACTORY_CONTEXTS];
+    struct lsf_stream_request stream_request;
+    struct lsf_stream_response stream_response;
+    struct net *net;
+    struct loopback_device *device;
+    struct file *actor;
+    u64 last_lease;
+    unsigned int uncertain, reply_pending, inflight;
+} factory;
+
+static struct {
+    struct lsf_prepaid_key key;
+    struct lsf_prepaid_ticket ticket;
+    struct file *file;
+    struct file *previous;
+    struct sock *retained;
+    u64 overlap_bytes;
+    bool pending, returned;
+} loan;
+
+static int loopback_create(struct net *net, int family, int type, int protocol,
+                           struct lsf_factory_context *context, struct socket **result)
+{
+    struct lsf_token root;
+    struct file *file;
+    lsf_u64 offset;
+    unsigned long flags;
+    int ok;
+    bool udp = type == SOCK_DGRAM && protocol == IPPROTO_UDP;
+    bool tcp = type == SOCK_STREAM && protocol == IPPROTO_TCP;
+    bool fallback = tcp && context->stream.purpose == LSF_STREAM_DNS_UDP;
+
+    if (net != &init_net || family != AF_INET || (!udp && !tcp) ||
+        (context->key.slot >= 2) != (udp || fallback) ||
+        !lsf_scope_equal(factory.pool.contexts[context->key.slot].scope, admission.scope))
+        return -EPERM;
+    if (fallback) {
+        if (!loan.file || loan.previous || sock_from_file(loan.file) != context->socket ||
+            context->key.slot != loan.key.slot || context->key.generation != loan.key.generation)
+            return -EPERM;
+    } else {
+        if (loan.ticket.slot)
+            return -ENOBUFS;
+        loan.key = context->key;
+        spin_lock_irqsave(&pool_lock, flags);
+        ok = lsf_prepaid_allocate(&factory.pool, loan.key, udp ? LSF_DNS_BYTES : LSF_TCP_BYTES, 0,
+                                  (struct lsf_prepaid_ticket){0}, &loan.ticket, &offset);
+        spin_unlock_irqrestore(&pool_lock, flags);
+        if (!ok)
+            return -ENOBUFS;
+    }
+    file = create_socket_file(&root, udp);
+    if (IS_ERR(file))
+        return PTR_ERR(file);
+    loan.previous = loan.file;
+    loan.file = file;
+    *result = sock_from_file(file);
+    if (fallback) {
+        loan.overlap_bytes = snapshot().bytes;
+    } else {
+        loan.retained = (*result)->sk;
+        sock_hold(loan.retained);
+    }
+    if (tcp)
+        enable_send_accounting();
+    return 0;
+}
+
+static void loopback_close(struct socket *socket, struct lsf_factory_context *context)
+{
+    if (context->key.slot != loan.key.slot || context->key.generation != loan.key.generation) {
+        factory.uncertain = 1;
+        return;
+    }
+    if (loan.previous && sock_from_file(loan.previous) == socket) {
+        fput(loan.previous);
+        loan.previous = NULL;
+        return;
+    }
+    if (!loan.file || sock_from_file(loan.file) != socket || !begin_drain()) {
+        factory.uncertain = 1;
+        return;
+    }
+    fput(loan.file);
+    loan.file = NULL;
+}
+
+static const struct lsf_factory_consumer *lsf_factory_selected_consumer(void)
+{
+    static const struct lsf_factory_consumer consumer = {
+        .create = loopback_create,
+        .close = loopback_close,
+    };
+
+    return &consumer;
+}
+
+static bool lsf_factory_actor(struct file *file)
+{
+    return file == factory.actor && file->private_data == &factory &&
+           uid_eq(current_euid(), KUIDT_INIT(65534));
+}
+
+static int lsf_factory_device_firmware_retirement_error(void)
+{
+    return factory.net == &init_net && netif_running(init_net.loopback_dev) ? 0 : -ENETDOWN;
+}
+
+#include "factory-stream-operations.c"
+
+static ssize_t loopback_write_iter(struct kiocb *iocb, struct iov_iter *from)
+{
+    unsigned long flags;
+
+    if (loan.pending && !loan.returned && snapshot().drained) {
+        spin_lock_irqsave(&pool_lock, flags);
+        loan.returned = lsf_prepaid_return(&factory.pool, loan.key, loan.ticket);
+        spin_unlock_irqrestore(&pool_lock, flags);
+        if (!loan.returned)
+            return -EIO;
+    }
+    return lsf_factory_stream_write_iter(iocb, from);
+}
+
+static ssize_t loopback_read_iter(struct kiocb *iocb, struct iov_iter *to)
+{
+    ssize_t result = lsf_factory_stream_read_iter(iocb, to);
+
+    if (result > 0 && loan.retained && !loan.file &&
+        le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
+        le32_to_cpu(factory.stream_response.status) == LSF_STREAM_PENDING) {
+        loan.pending = true;
+        sock_put(loan.retained);
+        loan.retained = NULL;
+    }
+    return result;
+}
+
+static const struct file_operations loopback_operations = {
+    .owner = THIS_MODULE,
+    .write_iter = loopback_write_iter,
+    .read_iter = loopback_read_iter,
+};
+
+static void release_loan(void *unused)
+{
+    if (loan.previous)
+        fput(loan.previous);
+    if (loan.file)
+        fput(loan.file);
+    if (loan.retained)
+        sock_put(loan.retained);
+}
+
+static void provider_lifetime(struct kunit *test, char *mode, unsigned int generation)
+{
+    bool resolver = generation == 21;
+    struct file *file;
+    struct counts counts;
+    int err;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, resolver ? LSF_DNS_BYTES : LSF_TCP_BYTES));
+    rtnl_lock();
+    err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
+    rtnl_unlock();
+    KUNIT_ASSERT_EQ(test, err, 0);
+    memset(&factory, 0, sizeof(factory));
+    memset(&loan, 0, sizeof(loan));
+    factory.net = &init_net;
+    KUNIT_ASSERT_TRUE(test, lsf_prepaid_initialize(&factory.pool));
+    factory.device = &loopback_device;
+    factory.device->bootstrap_state = LSF_FACTORY_BOOTSTRAP_READY;
+    file = anon_inode_getfile("[lsf-loopback-provider]", &loopback_operations, &factory, O_RDWR);
+    KUNIT_ASSERT_NOT_ERR_OR_NULL(test, file);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, file), 0);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_loan, &loan), 0);
+    factory.actor = file;
+    err = run_client(mode, file, NULL);
+    factory.actor = NULL;
+    KUNIT_ASSERT_EQ(test, err, 0);
+    counts = snapshot();
+    KUNIT_EXPECT_TRUE(test, counts.drained);
+    KUNIT_EXPECT_EQ(test, counts.live, 0U);
+    KUNIT_EXPECT_EQ(test, counts.bytes, 0ULL);
+    KUNIT_EXPECT_GT(test, counts.allocator_entries, 0U);
+    KUNIT_EXPECT_EQ(test, counts.refused_sends, 0U);
+    KUNIT_EXPECT_TRUE(test, loan.pending && loan.returned);
+    KUNIT_EXPECT_EQ(test, loan.overlap_bytes, resolver ? 24576ULL : 0ULL);
+    KUNIT_EXPECT_EQ(test, factory.pool.next_generation, 3ULL);
+    KUNIT_EXPECT_TRUE(test, factory.contexts[loan.key.slot].stream.retired);
+    KUNIT_EXPECT_EQ(test, factory.pool.contexts[loan.key.slot].generation, 0ULL);
+    KUNIT_EXPECT_EQ(test, factory.uncertain | factory.inflight | factory.reply_pending, 0U);
+    kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
+}
+
+static void userspace_provider_retires_after_final_free(struct kunit *test)
+{
+    provider_lifetime(test, "provider", 20);
+}
+
+static void userspace_provider_dns_fallback_shares_owner(struct kunit *test)
+{
+    provider_lifetime(test, "provider-dns", 21);
+}
+
+static void userspace_provider_tls12_retires(struct kunit *test)
+{
+    provider_lifetime(test, "provider-tls12", 22);
+}
+
+static void userspace_provider_tls13_retires(struct kunit *test)
+{
+    provider_lifetime(test, "provider-tls13", 23);
+}
+
+static void userspace_provider_tls_name_denied(struct kunit *test)
+{
+    provider_lifetime(test, "provider-wrong-name", 24);
+}

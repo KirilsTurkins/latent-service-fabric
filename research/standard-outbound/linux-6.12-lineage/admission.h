@@ -8,9 +8,17 @@
 #include "lineage.h"
 #endif
 
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+#define LSF_BUNDLE_ALLOCATIONS 4u
+#else
 #define LSF_BUNDLE_ALLOCATIONS 2u
+#endif
 enum lsf_constructor { LSF_CONSTRUCT_SOCKET = 1, LSF_CONSTRUCT_TIMEWAIT,
-                       LSF_CONSTRUCT_SKB, LSF_CONSTRUCT_FCLONE };
+                       LSF_CONSTRUCT_SKB, LSF_CONSTRUCT_FCLONE,
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+                       LSF_CONSTRUCT_SOCKET_FILE,
+#endif
+};
 struct lsf_admission {
     struct lsf_key key;
     struct lsf_scope scope;
@@ -77,6 +85,11 @@ static inline int lsf_bundle_prepare(struct lsf_lineage *state,
      * These shapes do not prove that all other kernel allocations are covered. */
     if (!((constructor == LSF_CONSTRUCT_SOCKET && count == 1 &&
            costs[0].kind == LSF_SOCKET) ||
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+          (constructor == LSF_CONSTRUCT_SOCKET_FILE && count == 4 && !parent.generation &&
+           costs[0].kind == LSF_SOCKET && costs[1].kind == LSF_SOCKET_INODE &&
+           costs[2].kind == LSF_SOCKET_DENTRY && costs[3].kind == LSF_SOCKET_FILE) ||
+#endif
           (constructor == LSF_CONSTRUCT_TIMEWAIT && count == 1 &&
            costs[0].kind == LSF_TIMEWAIT) ||
           ((constructor == LSF_CONSTRUCT_SKB || constructor == LSF_CONSTRUCT_FCLONE) &&

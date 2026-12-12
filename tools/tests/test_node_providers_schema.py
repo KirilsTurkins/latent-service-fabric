@@ -155,7 +155,9 @@ class NodeProvidersSchema(unittest.TestCase):
             changed = copy.deepcopy(value)
             changed["outboundStreams"]["configuration"][field] = invalid
             self.assertFalse(VALIDATOR.is_valid(changed), field)
-        for field, invalid in (("maximumTransferBytes", 1048577), ("idleTimeoutMillis", 2001),
+        for field, invalid in (("maximumConnections", 33), ("maximumConnections", 0),
+                               ("maximumConnectionsPerActivation", 3), ("maximumConnectionsPerActivation", None),
+                               ("maximumTransferBytes", 1048577), ("idleTimeoutMillis", 2001),
                                ("absoluteTimeoutMillis", 10001), ("maximumTransferBytes", True)):
             changed = copy.deepcopy(value)
             changed["outboundStreams"]["configuration"]["limits"][field] = invalid

@@ -26,6 +26,53 @@ fn owner() -> (
 }
 
 #[test]
+fn protected_reload_accepts_existing_host_tls_pin_changes_and_binds_the_trust_paths() {
+    let (_directory, path, mut original, _) = owner();
+    let pointer = "/providers/outboundStreams/configuration/destinations/0";
+    let pin = |digit: &str| format!("sha256:{}", digit.repeat(64));
+    let destination = original.pointer_mut(pointer).unwrap();
+    destination["endpoint"]["transport"] = json!("host-tls");
+    destination["tls"] = json!({"serverName":"127.0.0.1","roots":[
+        {"file":"trust/first.der","sha256":pin("a")},
+        {"file":"trust/second.der","sha256":pin("b")}]});
+    write(&path, &original);
+    let (_config, guard) = NodeConfig::load_with_stream_reload(&path).unwrap();
+    let guard = guard.unwrap();
+    let mut rotated = original;
+    rotated["providers"]["outboundStreams"]["identity"]["epoch"] = json!(2);
+    rotated.pointer_mut(pointer).unwrap()["tls"]["roots"][0]["sha256"] = json!(pin("c"));
+    write(&path, &rotated);
+    let replacement = guard.replacement().unwrap();
+    assert_eq!(replacement.identity.epoch, 2);
+    let tls = replacement.configuration.destinations[0]
+        .tls
+        .as_ref()
+        .unwrap();
+    assert_eq!(tls.roots[0].sha256, pin("c"));
+    assert_eq!(tls.roots[1].sha256, pin("b"));
+    for (field, value) in [
+        ("/tls/roots/0/file", json!("trust/other.der")),
+        ("/tls/roots/0/sha256", json!(pin("b"))),
+        ("/tls/serverName", json!("other.test")),
+        ("/endpoint/port", json!(32124)),
+        ("/endpoint/transport", json!("tcp")),
+        (
+            "/tls/roots",
+            json!([{"file":"trust/first.der","sha256":pin("c")}]),
+        ),
+    ] {
+        let mut candidate = rotated.clone();
+        *candidate
+            .pointer_mut(pointer)
+            .unwrap()
+            .pointer_mut(field)
+            .unwrap() = value;
+        write(&path, &candidate);
+        assert!(guard.replacement().is_err(), "{field}");
+    }
+}
+
+#[test]
 fn protected_epoch_and_tcp_configuration_change_preserves_exact_startup_owner() {
     let (directory, path, mut value, guard) = owner();
     value["providers"]["outboundStreams"]["identity"]["epoch"] = json!(2);

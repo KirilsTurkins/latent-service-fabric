@@ -1,0 +1,36 @@
+{
+  "status": "passed",
+  "sysroot": "sha256:8088c5396667207a71e6892470915e47a5a8f1c8a61c455c1069fadc3bc74c60",
+  "project": "outside-timed-workers",
+  "compiledComponent": {
+    "formatVersion": 1,
+    "profile": "rust-standard-owned-thread-v1",
+    "sourceDigest": "sha256:ab58152d4aa08d4e86f864537fa65ebde250becb3dc55ce042f65a2b033be097",
+    "originalCoreDigest": "sha256:de47668b047860a810bc9256cb795c7e04cb6865c08183b0cabd07d7f821290c",
+    "derivedCoreDigest": "sha256:33bab2d6b1de5837fc5a04be5633f05e0222414e63cbcfb4ffd3e215e4598001",
+    "normalComponentDigest": "sha256:c1db77e4fe64f163baad35e2e64685df9a09cd87396adc050a074a321c713a0c",
+    "componentDigest": "sha256:6b644be4b61a3fa52a48df706326898e77dc936cd858efd61d9320ce3fb0e68a",
+    "authority": "none"
+  },
+  "outsideCrate": {
+    "package": "timed-workers-8450f756d3ed83d8",
+    "version": "1.0.0",
+    "artifact": "timed-workers-8450f756d3ed83d8/1.0.0/00ade2567afa897a",
+    "original": {
+      "digest": "sha256:1dd3a970c87209283074613ae9494e074f46a71479d82839d958f929e3180c60",
+      "size": 235
+    },
+    "source": "sha256:87bd5e969b983ce3284a558634a8ec6c13e0c79a459eb61cbe7d6ac4206decbe"
+  },
+  "signedCalls": 23,
+  "retiredCalls": 23,
+  "stockRustAndSigned": {
+    "spin-hint": "spin-hint: independently scheduled",
+    "try-recv-empty": "try-recv-empty: independently scheduled",
+    "try-iter-empty": "try-iter-empty: independently scheduled",
+    "try-send-full": "try-send-full: independently scheduled"
+  },
+  "spinTurnsPerThread": 16,
+  "minimumFailedChannelProbes": 128,
+  "boxedSendErrorPreservesAllocation": true
+}

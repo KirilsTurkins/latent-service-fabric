@@ -193,6 +193,7 @@ const SLAB_ALLOCATION_BOOKKEEPING: usize = 64;
 #[derive(Debug, Clone, Copy)]
 struct Record {
     id: u64,
+    wait_generation: u32,
     kind: OwnerKind,
     parked: bool,
 }
@@ -235,6 +236,7 @@ pub struct RuntimeOwner {
 pub struct RuntimeWake {
     inner: SharedWeak<Inner>,
     token: RuntimeToken,
+    wait_generation: Option<u32>,
 }
 
 impl ActivationRuntime {
@@ -316,7 +318,7 @@ impl ActivationRuntime {
         let result = self
             .validate_registration_locked(&state, kind, continuation)
             .and_then(|_| self.check_commit_ledger_locked(&mut state))
-            .and_then(|_| {
+            .and_then(|()| {
                 let scan = if continuation.is_some() {
                     self.inner.limits.total() as u64
                 } else {
@@ -351,7 +353,7 @@ impl ActivationRuntime {
         let result = self
             .validate_registration_locked(&state, kind, continuation)
             .and_then(|_| self.check_commit_ledger_locked(&mut state))
-            .and_then(|_| {
+            .and_then(|()| {
                 self.charge_admission_fuel_locked(
                     &mut state,
                     100 + self.inner.limits.total() as u64,
@@ -585,6 +587,7 @@ impl ActivationRuntime {
             .records
             .push(Record {
                 id: token.id,
+                wait_generation: 0,
                 kind,
                 parked: false,
             });
@@ -678,13 +681,26 @@ impl ActivationRuntime {
         hook(ReadinessStep::Checked);
         let record = state.slab.as_ref().expect("checked slab").records[slot];
         let newly_parked_task = record.kind.index() == 0 && !record.parked;
+        let wait_generation = record
+            .wait_generation
+            .checked_add(u32::from(!record.parked))
+            .ok_or_else(|| {
+                error(
+                    PlatformErrorCode::ResourceExhausted,
+                    "runtime-wait-generation-exhausted",
+                )
+            })?;
         let should_wait = state.phase == RuntimePhase::Running
             && state.owners[0] == state.parked_tasks + u16::from(newly_parked_task);
         let publication = self.inner.budget.runtime_publication_guard();
         self.check_commit_ledger_locked(&mut state)?;
         #[cfg(test)]
         hook(ReadinessStep::Guarded);
-        state.slab.as_mut().expect("checked slab").records[slot].parked = true;
+        state.slab.as_mut().expect("checked slab").records[slot] = Record {
+            parked: true,
+            wait_generation,
+            ..record
+        };
         if should_wait {
             state.phase = RuntimePhase::Waiting;
         }
@@ -693,7 +709,7 @@ impl ActivationRuntime {
         // The state mutex hides the provisional park. The ancestry RMWs order
         // it with closure; on failure retain the existing owner.
         if !publication.commit_while_open() {
-            state.slab.as_mut().expect("checked slab").records[slot].parked = record.parked;
+            state.slab.as_mut().expect("checked slab").records[slot] = record;
             state.phase = RuntimePhase::Cancelling;
             drop(publication);
             return Err(error(PlatformErrorCode::Cancelled, "runtime-cancelled"));
@@ -705,6 +721,7 @@ impl ActivationRuntime {
         Ok(RuntimeWake {
             inner: self.inner.downgrade(),
             token,
+            wait_generation: Some(wait_generation),
         })
     }
 
@@ -714,6 +731,7 @@ impl ActivationRuntime {
         RuntimeWake {
             inner: self.inner.downgrade(),
             token,
+            wait_generation: None,
         }
         .wake()
     }
@@ -951,6 +969,7 @@ impl Drop for RuntimeOwner {
 impl RuntimeWake {
     /// Stale/foreign/retired completion cannot re-enter any activation. A wake
     /// reports readiness only; the language scheduler owns execution ordering.
+    #[must_use]
     pub fn wake(&self) -> bool {
         self.wake_with_after_live_check(|| {})
     }
@@ -982,10 +1001,14 @@ impl RuntimeWake {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let phase = state.phase;
-        let slot = state
-            .slab
-            .as_ref()
-            .and_then(|slab| slab.records.iter().position(|r| r.id == self.token.id));
+        let slot = state.slab.as_ref().and_then(|slab| {
+            slab.records.iter().position(|r| {
+                r.id == self.token.id
+                    && self
+                        .wait_generation
+                        .is_none_or(|generation| generation == r.wait_generation)
+            })
+        });
         if self.token.generation != runtime.inner.generation || slot.is_none() {
             state.stale_wakes = state.stale_wakes.saturating_add(1);
             return false;

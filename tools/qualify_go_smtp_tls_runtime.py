@@ -38,7 +38,7 @@ CACHE_CASES = ('TestCacheRetainsIdentityThroughGC', 'TestCacheRejectsOversizedDE
     'TestCacheRejectsNinthDistinctCertificateAndRetainsHits', 'TestCacheAggregateDERBudgetAndNoEviction',
     'TestCacheParseFailureMatchesUpstreamAndConsumesNoEntry', 'TestFreshCacheStartsEmpty',
     'TestConcurrentSameCertificatePublishesOnce', 'TestCacheExactPerDERBoundaryAndOneByteRefusal')
-REFERENCE_GO_SHA = 'de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050'
+REFERENCE_GO_SHA = '309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9'
 
 CASE = 'signed_ordinary_go_smtp_starttls_preserves_trust_hostname_and_fresh_connection'
 PUBLISHED_CASE = 'signed_published_go_smtp_and_separate_worker_timer_preserve_original_owners'
@@ -362,7 +362,7 @@ def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile
         reference_before = read_file(reference_go, 64 * 1024 * 1024)
         require_reference_go(reference_before)
         reference = output / 'cache-reference'; reference.mkdir()
-        (reference / 'go.mod').write_bytes(b'module example.invalid/tlscache\n\ngo 1.27.4\n')
+        (reference / 'go.mod').write_bytes(b'module example.invalid/tlscache\n\ngo 1.27.5\n')
         cache_source = read_file(root / CACHE_TEMPLATE, 16384)
         cache_tests = read_file(root / CACHE_TESTS, 16384)
         (reference / 'cache.go').write_bytes(cache_reference_source(cache_source))
@@ -371,7 +371,7 @@ def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile
             GOTOOLCHAIN='local', GOENV='off', GOWORK='off', GOFLAGS='', GOPROXY='off',
             GOSUMDB='off', GOMAXPROCS='2', GOCACHE=str(reference / 'cache'))
         version = command([str(reference_go), 'version'], 'cache-go-version', 30, 4096, env=reference_env).decode().strip()
-        if version != 'go version go1.27.4 linux/amd64':
+        if version != 'go version go1.27.5 linux/amd64':
             raise ValueError('Go-tls-cache-reference-compiler-version')
         raw_reference = command([str(reference_go), '-C', str(reference), 'test', '-json',
             '-count=1', '-timeout=15s', './...'], 'cache-reference', 120, 1024 * 1024, env=reference_env)

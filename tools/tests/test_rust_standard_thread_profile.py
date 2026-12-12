@@ -6,6 +6,7 @@ import tomllib
 import unittest
 
 from tools import rust_standard_thread_profile as profile
+from tools import rust_standard_polling_profile as polling
 from tools import rust_standard_sysroot_build as build
 from tools.dev_workflow.common import DevError
 
@@ -119,7 +120,8 @@ class StandardThreadSource(unittest.TestCase):
             self.assertIs(build.recipe(), build.RECIPE)
         self.assertIs(build.recipe(), build.RECIPE)
         self.assertEqual(set(build.recipe(threads=True)),
-                         {*build.RECIPE, 'tools/rust_thread_path_remap.py', *profile.RECIPE})
+                         {*build.RECIPE, 'tools/rust_thread_path_remap.py', *profile.RECIPE, *polling.RECIPE})
+        self.assertTrue(set(polling.RECIPE).isdisjoint(build.recipe(threads=True, timers=True)))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for flags in ({'threads': True, 'logging': True},

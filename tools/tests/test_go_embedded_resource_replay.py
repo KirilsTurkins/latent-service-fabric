@@ -65,7 +65,7 @@ class GoEmbeddedReplay(unittest.TestCase):
         self.assertNotIn('qualify_rust_capsules.py',commands)
         self.assertIn('--record-producer',commands)
         self.assertIn('--producer-receipt',commands)
-        self.assertIn('7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840',commands)
+        self.assertIn('174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91',commands)
         producer_index = next(index for index,step in enumerate(steps) if '--record-producer' in step.get('run',''))
         self.assertLess(producer_index,steps.index(download))
 
