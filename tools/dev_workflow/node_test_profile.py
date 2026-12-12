@@ -52,6 +52,8 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
         if "clock" in fixtures:
             value["developmentTest"] = node_fixtures.configuration(fixtures)
             selected.update({name: RUNTIME[name] for name in ("clockMonotonic", "clockWall")})
+        if "runtimeClocks" in fixtures:
+            selected.update(activation_fixture.clocks(fixtures["runtimeClocks"]))
         if "random" in fixtures:
             from . import random_fixture
             selected["random"] = random_fixture.provider(fixtures["random"])

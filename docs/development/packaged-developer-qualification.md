@@ -86,6 +86,38 @@ matching shutdowns, offline transfers, packaged frontends and measured
 builds. It covers this developer workflow only. It does not confer trust on
 a release or cover the separate networking and runtime tests.
 
+### Run a dependency with active workers
+
+The Go watch test uses the installed `go_capsule.py new` command with
+`--runtime-profile go-component-activation-v3` before it captures dependencies.
+The child module starts a goroutine and waits for two ticker events. The
+caller must exchange a value with that worker and observe channel closure.
+The .NET test declares an async export and the activation, wall clock and
+random imports alongside the template's monotonic clock. The outside NuGet
+package starts a task behind a gate and reads the embedded resource after a
+delay. Both tests remove the package for the final signed deployment.
+
+To select these providers on a disposable test node, pass an explicit file
+to `dev prepare-test --consent-test-fixtures --admission signed-fixture --fixtures`.
+This example adds a live wall clock and bounded workers to the .NET template.
+
+```json
+{
+  "runtimeClocks": ["clockWall"],
+  "activationRuntime": {
+    "tasks": 8, "executors": 2, "queuedWork": 8, "waits": 16,
+    "timers": 8, "results": 8, "nativeOwners": 8
+  },
+  "random": {"maximumOperations": 16, "maximumOutputBytes": 4096}
+}
+```
+
+Select `clockMonotonic`, `clockWall` or both under `runtimeClocks`. A fixed
+`clock` fixture conflicts with this selection. Each scenario references a
+separate file per provider group using `kind: real-provider` and the file's
+digest. It must list each required capability in `execution.grants`.
+Installing the providers leaves grants unchanged.
+
 ### Six-language run on 12 December 2026
 
 The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)

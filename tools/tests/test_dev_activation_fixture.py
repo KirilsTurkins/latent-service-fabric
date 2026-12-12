@@ -17,6 +17,24 @@ class ActivationFixtureTests(unittest.TestCase):
             id="activationRuntime", tenant="examples", service=runtime.SERVICE, configurationEpoch="1",
             configurationDigest="sha256:" + "1" * 64)}
 
+    def test_runtime_clocks_are_independent_of_frozen_readings_and_worker_authority(self):
+        names = ["clockWall"]
+        config, selected = node_test_profile.configuration(self.base, self.app, {"runtimeClocks": names})
+        self.assertEqual(list(selected), names)
+        self.assertNotIn("developmentTest", config)
+        capability, profile, operation, kind = selected["clockWall"]
+        self.assertEqual((operation, kind), ("now-unix-millis", "clock"))
+        row = dict(id="clockWall", tenant="examples", service="runtime-host",
+                   capability=capability, profile=profile, configurationEpoch="1")
+        self.assertTrue(runtime.clocks_initialized(names, {"clockWall": row}))
+        self.assertFalse(runtime.clocks_initialized(["clockWall", "clockMonotonic"], {"clockWall": row}))
+        self.assertFalse(runtime.clocks_initialized(names, {"clockWall": dict(row, tenant="other")}))
+        for invalid in ([], ["clockWall", "clockWall"], ["activationRuntime"], "clockWall", [[]]):
+            with self.assertRaises(DevError):
+                node_fixtures.validate({"runtimeClocks": invalid})
+        with self.assertRaisesRegex(DevError, "conflicts"):
+            node_fixtures.validate({"runtimeClocks": names, "clock": {"monotonicNanos": "0", "wallUnixMillis": "0"}})
+
     def test_explicit_closed_limits(self):
         empty = dict.fromkeys(self.limits, 0)
         self.assertEqual(runtime.validate(dict(empty, timers=8192))["timers"], 8192)

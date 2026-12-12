@@ -9,6 +9,24 @@ OPERATIONS = ("register", "park", "wake", "settle", "close", "observe", "wait-fo
 LIMITS = {"tasks", "executors", "queuedWork", "waits", "timers", "results", "nativeOwners"}
 
 
+def clocks(names):
+    from tools.guest_runtime_profiles import RUNTIME
+    require(isinstance(names, list) and 1 <= len(names) <= 2
+            and all(name in ("clockMonotonic", "clockWall") for name in names)
+            and len(names) == len(set(names)), "explicit-runtime-clock-selection")
+    return {name: RUNTIME[name] for name in names}
+
+
+def clocks_initialized(names, providers):
+    for name, (capability, profile, _, _) in clocks(names).items():
+        actual = (providers or {}).get(name, {})
+        if (actual.get("id") != name or actual.get("tenant") != "examples"
+                or actual.get("service") != "runtime-host" or actual.get("capability") != capability
+                or actual.get("profile") != profile or actual.get("configurationEpoch") != "1"):
+            return False
+    return True
+
+
 def validate(value):
     members(value, LIMITS)
     require(all(type(count) is int and count >= 0 for count in value.values())

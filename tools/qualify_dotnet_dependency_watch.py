@@ -146,18 +146,27 @@ def main() -> int:
         location = application / 'tests'
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
-        selected_random = location / 'random-fixture.json'
-        write(selected_random, {'random': {'maximumOperations': 16, 'maximumOutputBytes': 4096}})
+        selected = {'random': {'maximumOperations': 16, 'maximumOutputBytes': 4096},
+                    'runtimeClocks': ['clockWall'],
+                    'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                          'timers': 8, 'results': 8, 'nativeOwners': 8}}
+        write(location / 'managed-runtime.json', selected)
+        fixtures = []
+        for key, name in (('random', 'resource-hash-entropy'), ('runtimeClocks', 'worker-clock'),
+                          ('activationRuntime', 'worker-runtime')):
+            path = location / (name + '.json')
+            write(path, {key: selected[key]})
+            fixtures.append({'id': name, 'kind': 'real-provider', 'identity': digest(path),
+                             'configuration': 'tests/' + path.name})
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
             'id': 'dependency-output', 'service': 'examples/my-greeting',
             'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
             'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
             'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
             'requires': ['clock', 'random'],
-            'execution': {'grants': ['latent:clock/monotonic@0.1.0', 'latent:random/random@0.1.0']},
-            'timeoutMillis': 5000, 'required': True, 'fixtures': [{
-                'id': 'resource-hash-entropy', 'kind': 'real-provider',
-                'identity': digest(selected_random), 'configuration': 'tests/random-fixture.json'}]}]})
+            'execution': {'grants': ['latent:clock/monotonic@0.1.0', 'latent:random/random@0.1.0',
+                                     'latent:clock/wall@0.1.0', 'latent:runtime/activation@0.1.0']},
+            'timeoutMillis': 5000, 'nodeTimeoutMillis': 120000, 'required': True, 'fixtures': fixtures}]})
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -193,7 +202,7 @@ def main() -> int:
         source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
               '--admission', 'signed-fixture', '--tool-root', installed,
-              '--fixtures', application / 'tests/random-fixture.json')
+              '--fixtures', application / 'tests/managed-runtime.json')
         offset = len(observed())
         watch_command = [python, '-I', '-B', dotnet_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',

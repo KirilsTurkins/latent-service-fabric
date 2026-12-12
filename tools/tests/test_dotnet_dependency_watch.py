@@ -80,17 +80,20 @@ class DotnetDependencyWatchFixture(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             app = project.create(Path(temporary) / 'application', 'greeting')
             before = snapshot(app / 'vendor')
-            fixture.declare_entropy(app)
+            fixture.declare_managed_runtime(app)
+            self.assertIn('greet: async func(', (app / 'wit/world.wit').read_text())
+            self.assertEqual(snapshot(app / 'wit/deps/activation-runtime'),
+                             snapshot(app / 'vendor/lsf/wit/platform/activation-runtime'))
             self.assertIn('import ' + RANDOM + ';', (app / 'wit/world.wit').read_text())
             self.assertEqual(snapshot(app / 'wit/deps/random'),
                              snapshot(app / 'vendor/lsf/wit/platform/random'))
             self.assertEqual(snapshot(app / 'vendor'), before)
             with self.assertRaisesRegex(ValueError, 'fixture-world'):
-                fixture.declare_entropy(app)
+                fixture.declare_managed_runtime(app)
             world = (app / 'wit/world.wit').read_bytes()
             next((app / 'vendor/lsf/wit/platform/random').rglob('*.wit')).write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'vendored SDK changed'):
-                fixture.declare_entropy(app)
+                fixture.declare_managed_runtime(app)
             self.assertEqual((app / 'wit/world.wit').read_bytes(), world)
 
     def test_uncertain_shutdown_is_never_replayed_and_original_failure_is_preserved(self):
