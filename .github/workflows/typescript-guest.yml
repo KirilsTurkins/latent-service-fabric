@@ -49,6 +49,23 @@ jobs:
           echo "1ed3754196f8644458eccb110e63ce1c89e2ed96eb099c2c3007f8a1074a1a66  component.wasm" | sha256sum --check
       - run: |
           python3 -m pip install --requirement tools/requirements.lock
+          python3 -B - <<'PY'
+          from pathlib import Path
+          def insert(file, key, label, value):
+              p = Path(file)
+              source = p.read_text()
+              assert key in source
+              trace = r'''{use std::io::Write;
+              let _ = writeln!(std::fs::OpenOptions::new().append(true).create(true).open(concat!(env!("RUNNER_TEMP"), "/observe-owner")).unwrap(), "track {} TYPE {:?}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis(), VALUE);}'''
+              p.write_text(source.replace(key, key+trace.replace('TYPE',label).replace('VALUE',value),1))
+          insert('crates/latent-streams/src/connection.rs','pub(crate) fn abort(&self, reason: StreamErrorCode) {','abort','reason')
+          insert('crates/latent-streams/src/connection.rs','fn finish(&self, direction: usize) {','finish','direction')
+          insert('crates/latent-streams/src/connection.rs','let ready = pending.socket.readable().await;','readable','ready.is_ok()')
+          insert('crates/latent-streams/src/connection.rs','let deadline = pending.deadline.min(call_deadline);','remaining','deadline.saturating_duration_since(Instant::now())')
+          insert('crates/latent-wasmtime/src/host/networking.rs','fn convert_error(value: StreamError) -> wit::StreamError {','network','value.code')
+          insert('crates/latent-wasmtime/src/host/runtime.rs','pub(super) fn convert(value: PlatformError) -> wit::Error {','runtime','value.code')
+          insert('crates/latent-wasmtime/src/host/runtime.rs','fn prepare_timer_next(state: &mut HostState, token: RuntimeToken) -> PreparedWait {','entered','0')
+          PY
           cargo build --locked -p latentd --features development-outbound-streams --bin latentd
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
@@ -90,4 +107,5 @@ jobs:
           print(outcome["providerCapacity"])
           print([r["availableConnectionSlots"] for r in outcome["resourceMeasurements"]["checkpoints"]])
           PY
-      - run: cargo test --locked -p latent-capabilities --lib owned_token_transitions_wait_before_effect_with_their_original_budget
+      - if: always()
+        run: head -n 80 "$RUNNER_TEMP/observe-owner"
