@@ -23,6 +23,7 @@ def build_resource(directory, tools, native):
 
 
 def configure(settings):
+    settings['audit'].update(records=4096, diskBytes=67108864)
     require(len(settings['cells']) == 1 and settings['cells'][0]['capacity'] == 1
             and settings['cells'][0]['queueCapacity'] == 2, 'managed-recovery-one-cell')
     providers = settings['providers']

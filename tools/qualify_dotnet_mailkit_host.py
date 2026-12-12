@@ -6,6 +6,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
+import re
 import select
 import socket
 import subprocess
@@ -369,6 +370,20 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                         category = 'unexpected-result'
                         if row['exitCode'] != 0:
                             category = 'exit-' + str(row['exitCode'])
+                            error = row['decoded'][0].get('err') if row['decoded'] else None
+                            if isinstance(error, str) and re.fullmatch(r'[A-Za-z0-9]{1,64}Exception', error):
+                                category += '-' + error
+                            requests = row['response']['data']['consumption']['outboundRequests']
+                            category += '-requests-' + str(int(requests))
+                            if future is not None:
+                                category += '-peer-' + ('pending' if not future.done() else
+                                                        'failed' if future.exception() else 'finished')
+                            try:
+                                journal = original_stream_operations(client, key, started_millis,
+                                                                     time.time_ns() // 1_000_000, page_size=64)
+                                print('MailKit final operations', json.dumps(journal['events'][-6:]), flush=True)
+                            except (KeyError, ValueError, RuntimeError, TimeoutError):
+                                category += '-journal-unavailable'
                         elif label == 'reply-lost' and row['decoded'] in ([{'ok': 'IOException'}], [{'ok': NAME + ' IOException'}]):
                             category = 'io-exception'
                         require(False, 'mailkit-result-' + label + '-' + category)
