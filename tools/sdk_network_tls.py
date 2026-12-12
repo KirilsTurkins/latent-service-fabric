@@ -11,7 +11,13 @@ def standard(reports, path, stock, name, accepted):
     record = reports.read(path)
     expected = [*accepted, 'TLS peer rejected']
     require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
-    return client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
+    result = client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
+    if 'nodeStorage' in record:
+        storage = record['nodeStorage']
+        require(name == 'node:tls' and storage == {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
+                and storage['durabilityQualified'] is False, 'unexpected TLS node storage')
+        result['nodeStorage'] = storage
+    return result
 
 
 def smtp_upgrade(signed, stock, versions, refusals):

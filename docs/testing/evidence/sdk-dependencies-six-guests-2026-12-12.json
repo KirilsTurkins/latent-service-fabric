@@ -1,0 +1,702 @@
+{
+  "schemaVersion": "latent.sdk.dependency-workflows.v1",
+  "checkout": "ec85df2f4143e9777cae3ab23ce138990b4b2612",
+  "head": "4f3ca8eea2af3baa142f8d7c818a38ef26c4ac7c",
+  "run": 48995739065,
+  "workflowConclusion": "success",
+  "languages": {
+    "c": {
+      "job": 150700476825,
+      "attempt": 1,
+      "status": "passed",
+      "durationSeconds": 240.419863,
+      "helper": "sha256:b02c4c98c04c948801ece1d09251c3643cf0d69ffc786da210603660792ce80f",
+      "sourceProbe": "sha256:cb562dc41f492ac49cba606eb72896b9efa00cf0fded0c79939961a05330f753",
+      "qualifier": "sha256:a7ab01fd9152f403e34649bc33236f1d39680a9acfea89abd419e12e5ca5484c",
+      "transfer": {
+        "lock": "sha256:ddb83492c1857aabfe0c5c038e75e41dd4dae1fe3ce985db335eea5c34c2d242",
+        "objects": "sha256:2b0009bde75a70f0f18a2c3af8952ff3c4f52a406a6e3eded8b9264fc119c576",
+        "snapshot": "sha256:0d9b89c0fd59eae0652656946a5dfa0d057d1e6cdd5cb756132c735a8f6e2107",
+        "recipe": "sha256:3b8e6f807f58903bf46b717ea9105a7fb481060023ae5a90be274e313c88f854",
+        "bytes": 796,
+        "artifacts": 2
+      },
+      "frontend": {
+        "build": "sha256:78f044997153ceeac1f62eef7dec9c4142189deef7fe7f431d8d2d1abeb0bd24",
+        "executable": "sha256:d1d749ad0588a2464441305ad91ef3b7d1c4df7483a8fc6eb65c5c56a9b68fd7",
+        "files": 97,
+        "bytes": 58402334
+      },
+      "builds": {
+        "initial": {
+          "source": "sha256:0d9b89c0fd59eae0652656946a5dfa0d057d1e6cdd5cb756132c735a8f6e2107",
+          "recipe": "sha256:3b8e6f807f58903bf46b717ea9105a7fb481060023ae5a90be274e313c88f854",
+          "buildKey": "sha256:78a440829084aeb71ce574156f7aa9a6a50eed42dcdc0f5e51ddd2556804a849",
+          "component": "sha256:808071b6d055e10be7f608c6b2233b03f6ea359b8d247503f926147bec63d55d",
+          "fresh": {
+            "elapsedMicros": 56361068,
+            "compileMicros": 54512983,
+            "snapshotBytes": 269643,
+            "componentBytes": 865359
+          },
+          "reused": {
+            "elapsedMicros": 1497903,
+            "compileMicros": 0,
+            "snapshotBytes": 269643,
+            "componentBytes": 865359
+          },
+          "runtime": {
+            "deployMicros": 1458943,
+            "firstClientMicros": 86231,
+            "warmClientMicros": 25860,
+            "firstRssBytes": 103247872,
+            "firstPeakRssBytes": 103247872,
+            "firstThreads": 9,
+            "warmRssBytes": 103313408,
+            "warmPeakRssBytes": 103313408,
+            "warmThreads": 9
+          }
+        },
+        "updated": {
+          "source": "sha256:59551493723b04e6ed07e979b810f99055eea39f55ddc9d10aa7f12b090e4ef1",
+          "recipe": "sha256:74b002a671522e7324377553e7f89d93ca24816482b099dddd180916261272bd",
+          "buildKey": "sha256:7375ab681b10962bc0a9b0b0bd75790e2cbda65b69497e630dd6197aa92f4ace",
+          "component": "sha256:610600fb566c0127dad8cac8360a2bc36bbab53129fd4a6a0013add27b7c6d23",
+          "fresh": {
+            "elapsedMicros": 56751579,
+            "compileMicros": 54885284,
+            "snapshotBytes": 269643,
+            "componentBytes": 865359
+          },
+          "reused": {
+            "elapsedMicros": 1467360,
+            "compileMicros": 0,
+            "snapshotBytes": 269643,
+            "componentBytes": 865359
+          },
+          "runtime": {
+            "deployMicros": 1447529,
+            "firstClientMicros": 86302,
+            "warmClientMicros": 25983,
+            "firstRssBytes": 103444480,
+            "firstPeakRssBytes": 103444480,
+            "firstThreads": 9,
+            "warmRssBytes": 103571456,
+            "warmPeakRssBytes": 103571456,
+            "warmThreads": 9
+          }
+        },
+        "removed": {
+          "source": "sha256:2f3b6274a4685dbcb184b6cbdaecdd6a228922bd7652e90c897d3ae4522a0143",
+          "recipe": "sha256:fcf0db720c533b2b00459dd325943d64351ddc84a5d67e635110dfdbb20f83f9",
+          "buildKey": "sha256:6840e7a4e2a031a346f43c94471e75bb2a1ffa58365e3975b931d43f5603c7f2",
+          "component": "sha256:a8323a3bd90dcfefa6355f885ac6aef8de534cb8f2c3449ce8261042f9f696b2",
+          "fresh": {
+            "elapsedMicros": 56075468,
+            "compileMicros": 54462075,
+            "snapshotBytes": 266241,
+            "componentBytes": 863346
+          },
+          "reused": {
+            "elapsedMicros": 1445286,
+            "compileMicros": 0,
+            "snapshotBytes": 266241,
+            "componentBytes": 863346
+          },
+          "runtime": {
+            "deployMicros": 1457700,
+            "firstClientMicros": 76232,
+            "warmClientMicros": 25720,
+            "firstRssBytes": 102518784,
+            "firstPeakRssBytes": 102518784,
+            "firstThreads": 9,
+            "warmRssBytes": 102776832,
+            "warmPeakRssBytes": 102776832,
+            "warmThreads": 9
+          }
+        }
+      },
+      "artifact": 16625809752,
+      "archiveDigest": "sha256:059b74cc40b5f44daee024ad62251a580885ea8b015b50ef76ac1e7d00c0e759",
+      "receipt": "sha256:bbd32bd160f6d8702acc0e111466b2e9f1c85a16f9d3e31af18e8e7714eeece0"
+    },
+    "dotnet": {
+      "job": 150700476844,
+      "attempt": 1,
+      "status": "passed",
+      "durationSeconds": 453.532963,
+      "helper": "sha256:b02c4c98c04c948801ece1d09251c3643cf0d69ffc786da210603660792ce80f",
+      "sourceProbe": "sha256:cb562dc41f492ac49cba606eb72896b9efa00cf0fded0c79939961a05330f753",
+      "qualifier": "sha256:5315e75318d406a07254ad283afdc2bb324699b3a5a400cb37f269ea45e9e1d4",
+      "transfer": {
+        "lock": "sha256:ab3372219809f2807748ed3783c3414db322c67c9c27f8228c1f574255bee856",
+        "objects": "sha256:bb9f2b65914c1a777731f9f4f6ad0f99bf9c04516e4252a01999272593885120",
+        "snapshot": "sha256:c9730c07ecd6fe139bc840bdaec32eb3f0f69ab526d21d2c358e5acb123ec4ff",
+        "recipe": "sha256:b2cf48508a5383dda6f54dfd23f28b2edc3158e33841a458ebf36ffe1ed17a4d",
+        "bytes": 120377,
+        "artifacts": 1
+      },
+      "frontend": {
+        "build": "sha256:692993c5592351646884b5c2c5c0ca05139398172f4f21ec89e6e4d848998169",
+        "executable": "sha256:d1d749ad0588a2464441305ad91ef3b7d1c4df7483a8fc6eb65c5c56a9b68fd7",
+        "files": 97,
+        "bytes": 58402334
+      },
+      "builds": {
+        "initial": {
+          "source": "sha256:c9730c07ecd6fe139bc840bdaec32eb3f0f69ab526d21d2c358e5acb123ec4ff",
+          "recipe": "sha256:b2cf48508a5383dda6f54dfd23f28b2edc3158e33841a458ebf36ffe1ed17a4d",
+          "buildKey": "sha256:899d460a1cc6090b2e9585dcc0863c33254d4522269d7b157a4cb75d8c2107df",
+          "component": "sha256:d907516e06eed562787151a8f65f6aa298662b7c36f7a688bbd34715abe332ed",
+          "fresh": {
+            "elapsedMicros": 82726665,
+            "compileMicros": 79226374,
+            "snapshotBytes": 1330260,
+            "componentBytes": 1903798
+          },
+          "reused": {
+            "elapsedMicros": 2722597,
+            "compileMicros": 0,
+            "snapshotBytes": 1330260,
+            "componentBytes": 1903798
+          },
+          "runtime": {
+            "deployMicros": 2121699,
+            "firstClientMicros": 4286264,
+            "warmClientMicros": 54229,
+            "firstRssBytes": 146907136,
+            "firstPeakRssBytes": 197283840,
+            "firstThreads": 9,
+            "warmRssBytes": 147144704,
+            "warmPeakRssBytes": 197914624,
+            "warmThreads": 9
+          }
+        },
+        "updated": {
+          "source": "sha256:907f68cd887d0e2a3aa58ba67c45bbefd54b8fd3503d823d7583b6ad52bef68e",
+          "recipe": "sha256:2102f5782e718935d5656d4048cb93d20d5f5ffdbf000d24cf6b8cb19a2692c1",
+          "buildKey": "sha256:9d9eb83162f5626034b1ccbd74949ea63aaf122e48db52ff1f50e08b199e24fd",
+          "component": "sha256:ce4172bd8df3475a879a2607b3a8bc1ce48d6017600cd15c7c2c51608534c82e",
+          "fresh": {
+            "elapsedMicros": 98856314,
+            "compileMicros": 95326536,
+            "snapshotBytes": 1330259,
+            "componentBytes": 1903798
+          },
+          "reused": {
+            "elapsedMicros": 2574194,
+            "compileMicros": 0,
+            "snapshotBytes": 1330259,
+            "componentBytes": 1903798
+          },
+          "runtime": {
+            "deployMicros": 2028687,
+            "firstClientMicros": 3926644,
+            "warmClientMicros": 55365,
+            "firstRssBytes": 147337216,
+            "firstPeakRssBytes": 197320704,
+            "firstThreads": 9,
+            "warmRssBytes": 147587072,
+            "warmPeakRssBytes": 198070272,
+            "warmThreads": 9
+          }
+        },
+        "removed": {
+          "source": "sha256:e4bc2a00f8fd71b7d66aa6923f64d60126bd5789400087886bf2b8840669efd7",
+          "recipe": "sha256:88c21db442e065d2a6e01f0c624b88c45f6272a1f3402da1330590a9db82fc13",
+          "buildKey": "sha256:825a8197b10b75cafddd301d21f353035050be495933ece22a19d6d8b431c0fa",
+          "component": "sha256:271fbfb564ce921149aa1024058bcc41f72f475d493cd3ba6ee5c02c6ef5c3b3",
+          "fresh": {
+            "elapsedMicros": 79585168,
+            "compileMicros": 76535179,
+            "snapshotBytes": 1317366,
+            "componentBytes": 1740892
+          },
+          "reused": {
+            "elapsedMicros": 2654172,
+            "compileMicros": 0,
+            "snapshotBytes": 1317366,
+            "componentBytes": 1740892
+          },
+          "runtime": {
+            "deployMicros": 2019940,
+            "firstClientMicros": 3589559,
+            "warmClientMicros": 53868,
+            "firstRssBytes": 149106688,
+            "firstPeakRssBytes": 199204864,
+            "firstThreads": 9,
+            "warmRssBytes": 149389312,
+            "warmPeakRssBytes": 199790592,
+            "warmThreads": 9
+          }
+        }
+      },
+      "artifact": 16626434246,
+      "archiveDigest": "sha256:587d6db3b363fcd5b8f10c1e215cb47179f06e6c4e0ef5d657b71f8a5d8f5427",
+      "receipt": "sha256:db481ab281f8ea9c63d80d318bcac9f2ffb69ec33f0417ee128362b4bb9388c0"
+    },
+    "go": {
+      "job": 150700476930,
+      "attempt": 1,
+      "status": "passed",
+      "durationSeconds": 189.209593,
+      "helper": "sha256:b02c4c98c04c948801ece1d09251c3643cf0d69ffc786da210603660792ce80f",
+      "sourceProbe": "sha256:cb562dc41f492ac49cba606eb72896b9efa00cf0fded0c79939961a05330f753",
+      "qualifier": "sha256:a1abdc354507e7dffa6ccc15f9c1394fb16d51900fad965ea9ae1b06074e7cf8",
+      "transfer": {
+        "lock": "sha256:73cc427a3996287d086a1b75065737d87cb4f579707da622e8d1da03adb812e0",
+        "objects": "sha256:c80a4c6e2fa03a2b6004f7b7ca65c67a226890ec44e6d99fab5a2d8ad2d66948",
+        "snapshot": "sha256:7cfa7623eb99b1329c9c44511967cf19bad7cf06e266b1a2b5cee9deef3dda25",
+        "recipe": "sha256:3ebbf85313aa57bcb3cf3d759ae7d59099e730b645c356ced044e6201ce7aa33",
+        "bytes": 79145,
+        "artifacts": 5
+      },
+      "frontend": {
+        "build": "sha256:f28a6f301398f560789feda6c246163537fbbf9d7095f8a0ec431263ee50fd14",
+        "executable": "sha256:d1d749ad0588a2464441305ad91ef3b7d1c4df7483a8fc6eb65c5c56a9b68fd7",
+        "files": 97,
+        "bytes": 58402334
+      },
+      "builds": {
+        "initial": {
+          "source": "sha256:7cfa7623eb99b1329c9c44511967cf19bad7cf06e266b1a2b5cee9deef3dda25",
+          "recipe": "sha256:3ebbf85313aa57bcb3cf3d759ae7d59099e730b645c356ced044e6201ce7aa33",
+          "buildKey": "sha256:64c12e3d08f0e02ee9b743607c6a223570c54c82a90cec16fa866b27aa9e5a2f",
+          "component": "sha256:fffc523979bf97ab4a9ac4c890abd83f92d8378801218a1d4bd7336c91f78e16",
+          "fresh": {
+            "elapsedMicros": 22771411,
+            "compileMicros": 19729922,
+            "snapshotBytes": 391702,
+            "componentBytes": 2540459
+          },
+          "reused": {
+            "elapsedMicros": 2130857,
+            "compileMicros": 0,
+            "snapshotBytes": 391702,
+            "componentBytes": 2540459
+          },
+          "runtime": {
+            "deployMicros": 3274772,
+            "firstClientMicros": 6499443,
+            "warmClientMicros": 47577,
+            "firstRssBytes": 168079360,
+            "firstPeakRssBytes": 169222144,
+            "firstThreads": 9,
+            "warmRssBytes": 168177664,
+            "warmPeakRssBytes": 169422848,
+            "warmThreads": 9
+          }
+        },
+        "updated": {
+          "source": "sha256:03e318b8db235e29fe6b98c064a72bb6a9ef47b9d6cb8a69c3fb0154055f1e7b",
+          "recipe": "sha256:fe40da02421445721a8a83b0a62bc74d5e326c6eabed1e70193d531f73a55c53",
+          "buildKey": "sha256:e630e59029983cac2c73c273a5e3b84f65a7a74bba2980c8855b0c263cb01dfd",
+          "component": "sha256:b473c4c07f6564280b2263f6852cd4cfb0b909311a2354457708ee6b112965d8",
+          "fresh": {
+            "elapsedMicros": 22678573,
+            "compileMicros": 19743427,
+            "snapshotBytes": 391702,
+            "componentBytes": 2540459
+          },
+          "reused": {
+            "elapsedMicros": 2104702,
+            "compileMicros": 0,
+            "snapshotBytes": 391702,
+            "componentBytes": 2540459
+          },
+          "runtime": {
+            "deployMicros": 3275542,
+            "firstClientMicros": 6545766,
+            "warmClientMicros": 51508,
+            "firstRssBytes": 173285376,
+            "firstPeakRssBytes": 174592000,
+            "firstThreads": 9,
+            "warmRssBytes": 173469696,
+            "warmPeakRssBytes": 174891008,
+            "warmThreads": 9
+          }
+        },
+        "removed": {
+          "source": "sha256:30adb438544a7c39ae065e65ed34f2934032e35cb0482284ac13e35adba2cf00",
+          "recipe": "sha256:123aaec5bc66c6306818d58d93fec5c9232e0884431f7a96618d31ca4e99866d",
+          "buildKey": "sha256:4cc3e29e85fe84b708520c84ec5139ddcaa7f1ca411123e282bb327d768160e0",
+          "component": "sha256:7622423b7715e30ef1f975f9a3e03a44c878f52ad657804d45425a02491fae19",
+          "fresh": {
+            "elapsedMicros": 22398078,
+            "compileMicros": 19504330,
+            "snapshotBytes": 380858,
+            "componentBytes": 2539891
+          },
+          "reused": {
+            "elapsedMicros": 2032760,
+            "compileMicros": 0,
+            "snapshotBytes": 380858,
+            "componentBytes": 2539891
+          },
+          "runtime": {
+            "deployMicros": 3273765,
+            "firstClientMicros": 6549599,
+            "warmClientMicros": 47383,
+            "firstRssBytes": 172142592,
+            "firstPeakRssBytes": 173490176,
+            "firstThreads": 9,
+            "warmRssBytes": 172240896,
+            "warmPeakRssBytes": 173625344,
+            "warmThreads": 9
+          }
+        }
+      },
+      "artifact": 16626900684,
+      "archiveDigest": "sha256:123f406a08966e079c7bbf40d82dcc2d7a1742304df3201c5d9fcd7e196f0749",
+      "receipt": "sha256:696447df4a0aa046011a8847ca3f7f019b7397fd268d16d5584f7227e8f355a0"
+    },
+    "java": {
+      "job": 150700476695,
+      "attempt": 1,
+      "status": "passed",
+      "durationSeconds": 255.011269,
+      "helper": "sha256:b02c4c98c04c948801ece1d09251c3643cf0d69ffc786da210603660792ce80f",
+      "sourceProbe": "sha256:cb562dc41f492ac49cba606eb72896b9efa00cf0fded0c79939961a05330f753",
+      "qualifier": "sha256:4f41ae45c486e930c3febbe73d814cfed472ebc043895ab8b0424aba54584749",
+      "transfer": {
+        "lock": "sha256:312339f88e86a43d106b6f8bc8dc05ffc4e094aa989aec2c4766320dc8490706",
+        "objects": "sha256:0de4d4dfcb44d515fcbdd5155a2c4910af782068e1bd9224cf148c01e85abe20",
+        "snapshot": "sha256:6a2e7a8b574a46a3d735f8fe1405ac45b6f022794e4a53d915088c6729c3a059",
+        "recipe": "sha256:4866997c193ed3e2fbed469bbc7b9ac1a0fd1bb5b6e2234bae03a470a449d1c8",
+        "bytes": 2863,
+        "artifacts": 3
+      },
+      "frontend": {
+        "build": "sha256:4798243743aa263a19cffd3a6d09454dffad9c07447cf62934456e1be8419a3b",
+        "executable": "sha256:d1d749ad0588a2464441305ad91ef3b7d1c4df7483a8fc6eb65c5c56a9b68fd7",
+        "files": 97,
+        "bytes": 58402334
+      },
+      "builds": {
+        "initial": {
+          "source": "sha256:6a2e7a8b574a46a3d735f8fe1405ac45b6f022794e4a53d915088c6729c3a059",
+          "recipe": "sha256:4866997c193ed3e2fbed469bbc7b9ac1a0fd1bb5b6e2234bae03a470a449d1c8",
+          "buildKey": "sha256:b779cfbe023b8dbb6c50d41e8db994e4026828c640cbfae9e4cefc0d35ed665f",
+          "component": "sha256:9a7237fab3b66db6e53c5203d4db3538aefd4465a99cf3bd3f91a05e2078e8c9",
+          "fresh": {
+            "elapsedMicros": 48612224,
+            "compileMicros": 45337128,
+            "snapshotBytes": 2583638,
+            "componentBytes": 543862
+          },
+          "reused": {
+            "elapsedMicros": 2635996,
+            "compileMicros": 0,
+            "snapshotBytes": 2583638,
+            "componentBytes": 543862
+          },
+          "runtime": {
+            "deployMicros": 1481006,
+            "firstClientMicros": 772172,
+            "warmClientMicros": 24915,
+            "firstRssBytes": 115281920,
+            "firstPeakRssBytes": 119435264,
+            "firstThreads": 9,
+            "warmRssBytes": 115449856,
+            "warmPeakRssBytes": 120176640,
+            "warmThreads": 9
+          }
+        },
+        "updated": {
+          "source": "sha256:a1c734f19f75c3bc6159668daa92dfe80fd8ef7c186fbd0c26571f13bd5f2815",
+          "recipe": "sha256:4f647699aac8d7809fa6c537da800a28c176069dcc22daf194511b738190736f",
+          "buildKey": "sha256:9acc216b482c600a6b24a6f78772bf1c9ed19c54033678d2cba483e8a70392f3",
+          "component": "sha256:5a359e208c17adf07f4d39f9cbbc89e8a41d9a152b6b142baa6a8d56a3783251",
+          "fresh": {
+            "elapsedMicros": 49654060,
+            "compileMicros": 46457244,
+            "snapshotBytes": 2583638,
+            "componentBytes": 543862
+          },
+          "reused": {
+            "elapsedMicros": 2517054,
+            "compileMicros": 0,
+            "snapshotBytes": 2583638,
+            "componentBytes": 543862
+          },
+          "runtime": {
+            "deployMicros": 1489316,
+            "firstClientMicros": 751462,
+            "warmClientMicros": 26931,
+            "firstRssBytes": 115056640,
+            "firstPeakRssBytes": 119320576,
+            "firstThreads": 9,
+            "warmRssBytes": 115154944,
+            "warmPeakRssBytes": 119607296,
+            "warmThreads": 9
+          }
+        },
+        "removed": {
+          "source": "sha256:a014a15ce85a1d3748864f815231db64bcb401b7933a5658d635fb3d5fbbd911",
+          "recipe": "sha256:7f485f3e3c905ad82459b92d73623293394a4847c2fbeb85c39ce61c805a2b8b",
+          "buildKey": "sha256:4bd94f4d3e48f857c160103af6e28edeb971a75b403ab64aad017e1473bb3556",
+          "component": "sha256:fe87d0775b91db26f5171b8992e68308fe24c93519f9eeb5b432058178622265",
+          "fresh": {
+            "elapsedMicros": 47369761,
+            "compileMicros": 43303681,
+            "snapshotBytes": 2575331,
+            "componentBytes": 503226
+          },
+          "reused": {
+            "elapsedMicros": 2457643,
+            "compileMicros": 0,
+            "snapshotBytes": 2575331,
+            "componentBytes": 503226
+          },
+          "runtime": {
+            "deployMicros": 1317732,
+            "firstClientMicros": 651327,
+            "warmClientMicros": 24827,
+            "firstRssBytes": 113549312,
+            "firstPeakRssBytes": 117567488,
+            "firstThreads": 9,
+            "warmRssBytes": 113823744,
+            "warmPeakRssBytes": 118095872,
+            "warmThreads": 9
+          }
+        }
+      },
+      "artifact": 16627120881,
+      "archiveDigest": "sha256:e7af89316772b3cd3ddea2d0e00348ed80e0a8c0dbd48288bcfdeb716222b1f3",
+      "receipt": "sha256:c9e8889a4891df1ef58bc47ae16868ab40c7a9510e3166042694a4320f7e6004"
+    },
+    "rust": {
+      "job": 150700476851,
+      "attempt": 1,
+      "status": "passed",
+      "durationSeconds": 1968.3828,
+      "helper": "sha256:b02c4c98c04c948801ece1d09251c3643cf0d69ffc786da210603660792ce80f",
+      "sourceProbe": "sha256:cb562dc41f492ac49cba606eb72896b9efa00cf0fded0c79939961a05330f753",
+      "qualifier": "sha256:0e1c21f6a9d6b81ad809c675b9a5d966b022b35780b6baa0b9f7185563620bd2",
+      "transfer": {
+        "lock": "sha256:50ba7183ae2cdc571bf20b423b9f39a496c4a13e42856ba881c490433d5cdadb",
+        "objects": "sha256:772746cfdbe3d37f71dba0f49f6ca28be72e0cb924d4bc64eab758273e0c492c",
+        "snapshot": "sha256:f71368cbe18aefd9bc3ad7d7cc095e03d501d6472bbd4de9b24f4cbf250bedfb",
+        "recipe": "sha256:8bbf1afb76268aff98c1b8ec343d7701c83abfbd79aae3415db3ac994c064eb8",
+        "bytes": 100775317,
+        "artifacts": 135
+      },
+      "frontend": {
+        "build": "sha256:a894738d4af9ca4bb843a698c1d85a7f6fb301212a414df15c2dae933039736f",
+        "executable": "sha256:d1d749ad0588a2464441305ad91ef3b7d1c4df7483a8fc6eb65c5c56a9b68fd7",
+        "files": 97,
+        "bytes": 58402334
+      },
+      "builds": {
+        "initial": {
+          "source": "sha256:f71368cbe18aefd9bc3ad7d7cc095e03d501d6472bbd4de9b24f4cbf250bedfb",
+          "recipe": "sha256:8bbf1afb76268aff98c1b8ec343d7701c83abfbd79aae3415db3ac994c064eb8",
+          "buildKey": "sha256:9f047fff69e395583c0d78a46f6105522cd48ad02522b22b09d8ba2d4d48e262",
+          "component": "sha256:4805e413b9581dc7413a2490443efcfe26bbccee22bbdd42b1eb53608ff6d8b1",
+          "fresh": {
+            "elapsedMicros": 199742603,
+            "compileMicros": 98325663,
+            "snapshotBytes": 2166950,
+            "componentBytes": 23958
+          },
+          "reused": {
+            "elapsedMicros": 56269880,
+            "compileMicros": 0,
+            "snapshotBytes": 2166950,
+            "componentBytes": 23958
+          },
+          "runtime": {
+            "deployMicros": 881486,
+            "firstClientMicros": 94837,
+            "warmClientMicros": 14134,
+            "firstRssBytes": 102813696,
+            "firstPeakRssBytes": 102813696,
+            "firstThreads": 8,
+            "warmRssBytes": 102883328,
+            "warmPeakRssBytes": 102883328,
+            "warmThreads": 8
+          }
+        },
+        "updated": {
+          "source": "sha256:f332d6e1eef8b8e383401f254cf1891f1558a022532bf865901bcef1bea23a58",
+          "recipe": "sha256:a83eeab7a08e3d978fdb59120a494f3f68d1ec8d1250ffedd4233e9f894f504d",
+          "buildKey": "sha256:9376f518cad60f756c944e35b3dcedff817f7255a9f90f075c447ff95411df82",
+          "component": "sha256:63e15557b0f171c143ca53c5664c2e803b15de6099310717ceb558d876198cc0",
+          "fresh": {
+            "elapsedMicros": 205066269,
+            "compileMicros": 97277171,
+            "snapshotBytes": 2166950,
+            "componentBytes": 23958
+          },
+          "reused": {
+            "elapsedMicros": 56313792,
+            "compileMicros": 0,
+            "snapshotBytes": 2166950,
+            "componentBytes": 23958
+          },
+          "runtime": {
+            "deployMicros": 1214627,
+            "firstClientMicros": 95363,
+            "warmClientMicros": 24746,
+            "firstRssBytes": 102813696,
+            "firstPeakRssBytes": 102813696,
+            "firstThreads": 8,
+            "warmRssBytes": 102973440,
+            "warmPeakRssBytes": 102973440,
+            "warmThreads": 8
+          }
+        },
+        "removed": {
+          "source": "sha256:6d926b79529bfdd445327eff950064a511a7962b15743ced3772bd0939e38eba",
+          "recipe": "sha256:f002b4241b7150740b3332a0b50d990781893ae5ca0cd69353e301db892592f6",
+          "buildKey": "sha256:2233fb7019c24c368558b5c0dbfb867a28e7c3233c1098412b25d5efb85f0991",
+          "component": "sha256:ae3b506a514ab285cd56cb129c1ad9f91d5848a60e14bed8c13f7f7831a5fc6c",
+          "fresh": {
+            "elapsedMicros": 204352536,
+            "compileMicros": 98954660,
+            "snapshotBytes": 2156489,
+            "componentBytes": 22585
+          },
+          "reused": {
+            "elapsedMicros": 56200200,
+            "compileMicros": 0,
+            "snapshotBytes": 2156489,
+            "componentBytes": 22585
+          },
+          "runtime": {
+            "deployMicros": 882216,
+            "firstClientMicros": 95135,
+            "warmClientMicros": 26440,
+            "firstRssBytes": 103596032,
+            "firstPeakRssBytes": 103596032,
+            "firstThreads": 8,
+            "warmRssBytes": 103690240,
+            "warmPeakRssBytes": 103690240,
+            "warmThreads": 8
+          }
+        }
+      },
+      "artifact": 16627613033,
+      "archiveDigest": "sha256:eed725688fc80d5e6a3f89a3b770279fddde52a8b9bd1148a6c09231053672de",
+      "receipt": "sha256:005efb0f2b1064923d51df0974434bbee30d900c8cb3ee7d23fd4ba1c04c4e9a"
+    },
+    "typescript": {
+      "job": 150700476934,
+      "attempt": 1,
+      "status": "passed",
+      "durationSeconds": 288.217596,
+      "helper": "sha256:b02c4c98c04c948801ece1d09251c3643cf0d69ffc786da210603660792ce80f",
+      "sourceProbe": "sha256:cb562dc41f492ac49cba606eb72896b9efa00cf0fded0c79939961a05330f753",
+      "qualifier": "sha256:639eaecde4574993562787ae4b6a8e38f500bd669223bf072119ff7bcfa10e9f",
+      "transfer": {
+        "lock": "sha256:77b37283dd9576acaea9194670d249ec646ea7f675f3ed56a228bd608d12701d",
+        "objects": "sha256:8e9cb09fe98f25b05420cd952ae675cc129e637c50d6d2fc6e0451137a0401fa",
+        "snapshot": "sha256:e5c55f18592b8b11f2b94db680b8d62dfa2d8e06244b1c4a0bd58081b745ad33",
+        "recipe": "sha256:a64fa6471434e42fe31f1a8463e1080a12dae22cb73d733b03841083baa0d274",
+        "bytes": 7697,
+        "artifacts": 3
+      },
+      "frontend": {
+        "build": "sha256:ceaa74643e3bb85178816d195e689a85b52228a3464efae376acb476ad29153f",
+        "executable": "sha256:d1d749ad0588a2464441305ad91ef3b7d1c4df7483a8fc6eb65c5c56a9b68fd7",
+        "files": 97,
+        "bytes": 58402334
+      },
+      "builds": {
+        "initial": {
+          "source": "sha256:e5c55f18592b8b11f2b94db680b8d62dfa2d8e06244b1c4a0bd58081b745ad33",
+          "recipe": "sha256:a64fa6471434e42fe31f1a8463e1080a12dae22cb73d733b03841083baa0d274",
+          "buildKey": "sha256:b7e39db05071a9d59f39b9995ca31036dc48f40295105b03ff663baf2c3c3f21",
+          "component": "sha256:580a6f47b5ccda72970abe6891d1a2ad6d859328454e804bcee9c0207af4196d",
+          "fresh": {
+            "elapsedMicros": 28146484,
+            "compileMicros": 22637696,
+            "snapshotBytes": 306633,
+            "componentBytes": 11328540
+          },
+          "reused": {
+            "elapsedMicros": 2813775,
+            "compileMicros": 0,
+            "snapshotBytes": 306633,
+            "componentBytes": 11328540
+          },
+          "runtime": {
+            "deployMicros": 8572770,
+            "firstClientMicros": 31550852,
+            "warmClientMicros": 24137,
+            "firstRssBytes": 456863744,
+            "firstPeakRssBytes": 480423936,
+            "firstThreads": 8,
+            "warmRssBytes": 457093120,
+            "warmPeakRssBytes": 480423936,
+            "warmThreads": 8
+          }
+        },
+        "updated": {
+          "source": "sha256:55419cac2a8b5cc4caa647951575f6f0100cd68bb4d616d8bc52c1fadb7ac5c0",
+          "recipe": "sha256:324febc7db5c2e4dbcfd5ab44fd5f03e452d59773ffbc35085ca834bfaf51c36",
+          "buildKey": "sha256:65f4a701539052db44a7f3684f5c10202bd4b4a4d34b990e1132dedf6b446860",
+          "component": "sha256:0386802e5b44f1c09bafb22430efb38b6eb6779961b06a1058b335df33baf6e9",
+          "fresh": {
+            "elapsedMicros": 27095432,
+            "compileMicros": 21652833,
+            "snapshotBytes": 306633,
+            "componentBytes": 11328565
+          },
+          "reused": {
+            "elapsedMicros": 2955993,
+            "compileMicros": 0,
+            "snapshotBytes": 306633,
+            "componentBytes": 11328565
+          },
+          "runtime": {
+            "deployMicros": 8523587,
+            "firstClientMicros": 31518775,
+            "warmClientMicros": 24279,
+            "firstRssBytes": 456327168,
+            "firstPeakRssBytes": 479727616,
+            "firstThreads": 8,
+            "warmRssBytes": 456581120,
+            "warmPeakRssBytes": 479727616,
+            "warmThreads": 8
+          }
+        },
+        "removed": {
+          "source": "sha256:1d8a54a9d792615158540a4088f74f711d5c2b212d182a515dd9bc0333876075",
+          "recipe": "sha256:cf6a2ca96868ab0504b32fad431c09189b6fce6a3eb07b012ae54bc4d230f16b",
+          "buildKey": "sha256:b5b97abf94114150c3eb601fd4e151bab2259c60a92aaed465fba6a737e150ab",
+          "component": "sha256:0526842d41323c5aeaf0db36a544ffee811bdf672c7b1ef3dcc0aa22f3a394fd",
+          "fresh": {
+            "elapsedMicros": 26211813,
+            "compileMicros": 20917350,
+            "snapshotBytes": 294109,
+            "componentBytes": 11324655
+          },
+          "reused": {
+            "elapsedMicros": 2713232,
+            "compileMicros": 0,
+            "snapshotBytes": 294109,
+            "componentBytes": 11324655
+          },
+          "runtime": {
+            "deployMicros": 8491750,
+            "firstClientMicros": 31644187,
+            "warmClientMicros": 24230,
+            "firstRssBytes": 455626752,
+            "firstPeakRssBytes": 479416320,
+            "firstThreads": 8,
+            "warmRssBytes": 455815168,
+            "warmPeakRssBytes": 479416320,
+            "warmThreads": 8
+          }
+        }
+      },
+      "artifact": 16626716605,
+      "archiveDigest": "sha256:3501b363f240da9bf707c33a7ed845b4c8ed439da91a0da47b44ea277fd4e092",
+      "receipt": "sha256:e83cf60e1c66a45c4a35e5cb14bb2212268c5d199ef2fab4bd5bccc63738fa11"
+    }
+  },
+  "complete": true,
+  "publisherAuthenticated": false,
+  "cleanHost": false
+}

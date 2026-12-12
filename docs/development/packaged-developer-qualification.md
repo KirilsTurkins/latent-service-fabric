@@ -86,6 +86,24 @@ matching shutdowns, offline transfers, packaged frontends and measured
 builds. It covers this developer workflow only. It does not confer trust on
 a release or cover the separate networking and runtime tests.
 
+### Six-language run on 12 December 2026
+
+The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)
+completed all 18 signed deployments across the initial, updated and removed
+dependency states. The [full report](../testing/evidence/sdk-dependencies-six-guests-2026-12-12.json)
+records the tested merge commit and individual jobs. These are single observations
+from the initial state on hosted runners. The cached column measures the whole
+repeated build command, including checks before reuse.
+
+| Guest | Component bytes | Fresh compile (s) | Cached build (s) | First call (ms) | Warm call (ms) | Warm peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C | 865359 | 54.51 | 1.50 | 86.23 | 25.86 | 98.5 |
+| .NET | 1903798 | 79.23 | 2.72 | 4286.26 | 54.23 | 188.7 |
+| Go | 2540459 | 19.73 | 2.13 | 6499.44 | 47.58 | 161.6 |
+| Java | 543862 | 45.34 | 2.64 | 772.17 | 24.92 | 114.6 |
+| Rust | 23958 | 98.33 | 56.27 | 94.84 | 14.13 | 98.1 |
+| TypeScript | 11328540 | 22.64 | 2.81 | 31550.85 | 24.14 | 458.2 |
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran

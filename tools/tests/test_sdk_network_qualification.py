@@ -94,15 +94,17 @@ class NetworkQualificationTests(unittest.TestCase):
         from tools import sdk_network_tls
         path = 'tls/node/result.json'
         accepted = ['TLSv1.3:pong', 'TLSv1.2:pong', 'TLS peer rejected']
-        for last in ('TLS peer rejected', 'TLSv1.3:pong'):
-            with self.subTest(last=last), io.BytesIO() as data:
+        volatile = {'nodeStorage': {'kind': 'volatile-linux-shm', 'durabilityQualified': False}}
+        for last, metadata in ((accepted[-1], {}), (accepted[-1], volatile), ('TLSv1.3:pong', volatile)):
+            with self.subTest(last=last, metadata=metadata), io.BytesIO() as data:
                 with zipfile.ZipFile(data, 'w') as archive:
                     archive.writestr(path, json.dumps({'component': 'sha256:' + 'a' * 64, 'stockNode': accepted,
-                                                       'signedComponent': [*accepted[:2], last]}))
+                                                       'signedComponent': [*accepted[:2], last], **metadata}))
                 with zipfile.ZipFile(data) as archive:
                     reports = qualification.Reports(archive)
                     if last == accepted[-1]:
                         client, = sdk_network_tls.observations('typescript', reports)
+                        self.assertEqual(client.get('nodeStorage'), metadata.get('nodeStorage'))
                         self.assertEqual(client['exchanges'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']})
                         self.assertEqual(client['verifiedRefusals'], ['wrong-hostname'])
                         self.assertIn(path, reports.read_digests)

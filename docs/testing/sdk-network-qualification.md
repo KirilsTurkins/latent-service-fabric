@@ -71,6 +71,12 @@ TLS sockets. Certificate refusals appear only when that programme checked them.
 An older upload without the TLS result has an empty list. The report retains the original
 artifact paths for both the single-product and combined Java uploads.
 
+The TypeScript protocol job runs each signed TLS case in a private installation on
+Linux shared memory. The report records `nodeStorage.kind` as `volatile-linux-shm`
+and `durabilityQualified` as false. This exercises the journal and the original
+socket deadlines without measuring persistent storage latency. Use the separate
+disk-backed operator and restart tests for recovery. Older reports omit this field.
+
 The report counts installed client variants and how many supplied each measurement in `costCoverage`.
 
 Each measured client runs on an owned Linux node. The same process ID, start time and executable digest identify the node before, during and after a client call. Each sample records its monotonic start and finish, process-group RSS and high-water RSS, and the root process’s proportional, private and shared resident bytes when the kernel supplies them. The connected sample carries the provider’s observed connection and wait counts. The C, Rust and MailKit peers hold their original reply. The Go controller pauses its original peer while the guest waits. Java reports the ordinary Angus direct-read case, and the npm client also supplies its cold baseline. Older samples without process identity have a null residency result. These process-wide values include the engine, allocator and node infrastructure. The guest’s invocation budget and peak memory are reported separately.
