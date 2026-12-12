@@ -10,11 +10,46 @@ PRIMARY_SOURCE = ('package primary\nimport (_ "embed"; child "' + CHILD + '")\n'
     '//go:embed badge.txt\nvar resource string\n'
     'func Answer() uint32 {return child.Add(3)}\nfunc Resource() string {return resource}\n').encode()
 RESOURCE = b'captured watch data'
+PROFILE = 'go-component-activation-v3'
+ACTIVATION = 'latent:runtime/activation@0.1.0'
+OWNERS = {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+          'timers': 8, 'results': 8, 'nativeOwners': 8}
+FIXTURE = (json.dumps({'activationRuntime': OWNERS}, sort_keys=True) + '\n').encode()
+
+
+def worker(increment):
+    return ('''package child
+
+import "time"
+
+func Add(value uint32) uint32 {
+    request := make(chan uint32)
+    result := make(chan uint32)
+    go func() {
+        defer close(result)
+        input := <-request
+        tick := time.NewTicker(2 * time.Millisecond)
+        defer tick.Stop()
+        first := <-tick.C
+        second := <-tick.C
+        if !second.After(first) {
+            panic("ticker did not advance")
+        }
+        result <- input
+    }()
+    request <- value
+    value = <-result
+    if _, more := <-result; more {
+        panic("extra result")
+    }
+    return value+''' + str(increment) + '''
+}
+''').encode()
 
 # Consent installs providers; these test cases explicitly request only the
 # maintained Go runtime capabilities. Module ingestion grants no authority.
 RUNTIME_GRANTS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0',
-                  'latent:random/random@0.1.0')
+                  'latent:random/random@0.1.0', ACTIVATION)
 SCENARIO_IDS = ('dependency-output', 'dependency-fresh-state')
 
 
@@ -27,7 +62,9 @@ def scenarios() -> dict:
         'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
         'execution': {'grants': list(RUNTIME_GRANTS)},
         'requires': ['fresh-state', 'clock', 'random'], 'timeoutMillis': 10000, 'nodeTimeoutMillis': 120000,
-        'required': True, 'fixtures': []} for identifier in SCENARIO_IDS]}
+        'required': True, 'fixtures': [{'id': 'worker-runtime', 'kind': 'real-provider',
+            'identity': digest(FIXTURE), 'configuration': 'tests/worker-runtime.json'}]}
+        for identifier in SCENARIO_IDS]}
 
 
 def digest(raw: bytes) -> str:
@@ -42,7 +79,7 @@ def revision(number: int) -> dict:
         '\nreplace ' + CHILD + ' => ../child\n').encode(),
         'primary.go': PRIMARY_SOURCE, 'badge.txt': RESOURCE},
         'child': {'go.mod': ('module ' + CHILD + '\n\ngo 1.27.5\n').encode(),
-            'child.go': ('package child\nfunc Add(value uint32) uint32 {return value+' + str(increment) + '}\n').encode()}}
+            'child.go': worker(increment)}}
 
 
 def restore_revision(inputs: dict, number: int) -> None:

@@ -123,11 +123,17 @@ class FreshActivationEvidence(unittest.TestCase):
         validate(value, 'node')
         self.assertEqual([row['id'] for row in value['scenarios']], list(fixture.SCENARIO_IDS))
         self.assertEqual(len(value['scenarios']), 2)
-        self.assertEqual(set(fixture.RUNTIME_GRANTS), {row[0] for row in profiles('go').values()})
+        import json
+        from tools.dev_workflow import activation_fixture, node_fixtures
+        self.assertEqual(set(fixture.RUNTIME_GRANTS),
+                         {row[0] for row in profiles('go').values()} | {activation_fixture.CAPABILITY})
+        self.assertEqual(node_fixtures.validate(json.loads(fixture.FIXTURE)),
+                         {'activationRuntime': fixture.OWNERS})
         for row in value['scenarios']:
             self.assertIs(row['required'], True)
             self.assertEqual(row['execution'], {'grants': list(fixture.RUNTIME_GRANTS)})
             self.assertEqual(row['requires'], ['fresh-state', 'clock', 'random'])
+            self.assertEqual(row['fixtures'][0]['identity'], fixture.digest(fixture.FIXTURE))
             self.assertEqual(row['nodeTimeoutMillis'], 120000)
         first, second = value['scenarios']
         self.assertEqual({k: v for k, v in first.items() if k != 'id'},

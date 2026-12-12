@@ -379,6 +379,7 @@ def main() -> int:
         location = application / 'tests'
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
+        (location / 'worker-runtime.json').write_bytes(fixture.FIXTURE)
         write(location / 'scenarios.json', fixture.scenarios())
 
     def review(label):
@@ -416,7 +417,8 @@ def main() -> int:
         built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
         source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              '--fixtures', application / 'tests/worker-runtime.json')
         offset = len(observed())
         watch_command = [python, '-I', '-B', go_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed,
@@ -448,6 +450,16 @@ def main() -> int:
         resolver_go = managed / 'go/bin/go'
         require(resolver_go.is_file(), 'delivered-pinned-go-compiler-required')
         fixed_inputs[str(resolver_go)] = digest(resolver_go)
+        # Select the installed SDK's async WIT and runtime before capture.
+        # The workspace descriptor, template identity and pinned tools stay intact.
+        generated = root / 'activation-greeting'
+        author('select-worker-runtime', 'new', generated, '--template', 'greeting',
+               '--name', 'my-greeting', '--runtime-profile', fixture.PROFILE)
+        original = json.loads((application / 'app/capsule-project.json').read_bytes())
+        require(json.loads((generated / 'capsule-project.json').read_bytes())
+                == {**original, 'runtimeProfile': fixture.PROFILE}, 'go-watch-runtime-selection')
+        (application / 'app').rename(root / 'default-greeting')
+        generated.rename(application / 'app')
         inputs = fixture.create(application)
         report['outsideInputs'] = inputs['inputDigests']
         sdk_lock = application / 'app/sdk-lock.json'
@@ -557,6 +569,7 @@ def main() -> int:
             'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
+            runtimeProfile=fixture.PROFILE, runtimeFixture=fixture.digest(fixture.FIXTURE),
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
