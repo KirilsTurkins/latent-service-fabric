@@ -258,3 +258,13 @@ static void userspace_provider_tls13_maximum_chain(struct kunit *test)
 {
     provider_lifetime(test, "provider-max-tls13", 27);
 }
+
+static void userspace_provider_tls12_missing_notify(struct kunit *test)
+{
+    provider_lifetime(test, "provider-no-notify", 28);
+}
+
+static void userspace_provider_tls13_partial_record(struct kunit *test)
+{
+    provider_lifetime(test, "provider-partial", 29);
+}

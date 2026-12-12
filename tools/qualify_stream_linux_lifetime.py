@@ -123,6 +123,7 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_provider_tls12_retires', 'userspace_provider_tls13_retires',
                   'userspace_provider_tls_name_denied', 'userspace_provider_tls_issuer_denied')
         cases += ('userspace_provider_tls12_maximum_chain', 'userspace_provider_tls13_maximum_chain')
+        cases += ('userspace_provider_tls12_missing_notify', 'userspace_provider_tls13_partial_record')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
