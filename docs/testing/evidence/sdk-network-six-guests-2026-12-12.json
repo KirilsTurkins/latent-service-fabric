@@ -1,0 +1,1691 @@
+{
+  "schemaVersion": "latent.sdk.signed-network-programmes.v1",
+  "repository": "KirilsTurkins/latent-service-fabric",
+  "commit": "436d79a54f6580425106c407dcad621a20c27dfb",
+  "programmes": {
+    "c-stream-authority": {
+      "workflow": ".github/workflows/c-stream-authority.yml",
+      "run": 47983700019,
+      "attempt": 1,
+      "runUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983700019",
+      "job": 147213135511,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983700019/job/147213135511",
+      "status": "passed",
+      "checkout": "436d79a54f6580425106c407dcad621a20c27dfb",
+      "jobLogDigest": "sha256:859fdf2403e3594efba4dd1ba39a3c88834d024c8cfac3d2ac4924854514adc5",
+      "artifact": 16139116143,
+      "archiveDigest": "sha256:810cf27ae01362fc50cd7d49b118f108cb1866f9427b02b3bfba1930e27b4a02",
+      "members": {
+        "c-hiredis/qualification.json": "sha256:428c195b623bee3669e0688f012044f58bfc1016a3a26096aa90aebf2d67eef0",
+        "c-hiredis/client-0/authoring/BUILD-COMPLETE.json": "sha256:021e60590d3c3baf59e41749a6b49b4654972d6a64573251750dd0ba31bc96d7",
+        "c-hiredis/client-0/node/examples-preparation.json": "sha256:90189e805d37ec9d3110ff051f584d1c28f59066c2abfdc3e030f338de0ace42",
+        "c-hiredis/client-0/authoring/application-dependencies.json": "sha256:3bb5ca38acd12aa9dd4e92057a7f149512b0b3d479234fd5071f72b2bd18322c",
+        "c-hiredis/client-1/authoring/BUILD-COMPLETE.json": "sha256:df29e722ea891a1b2f94386c48bc534f89b35959fe2defcff973f408551d0e60",
+        "c-hiredis/client-1/node/examples-preparation.json": "sha256:4d21056d4078ec317db2471a8c0e71e5ae4682dbf7cfab678f53ed8eb92e004a",
+        "c-hiredis/client-1/authoring/application-dependencies.json": "sha256:81bc040093ec7ff512779aa59541c8291891144ccf198854a83c34046b6cc268",
+        "c-libcurl-guest-https/qualification.json": "sha256:3dc986fd06105b4951ebba5eb3d6fd44e2de3ba8d0fdd2f0f04bedf6c09fc7dd",
+        "rust-wasi-smtp/first/result.json": "sha256:e3023f5a924fc17fa1d2b989e0b8778355ac35c4301fcfcc2232515c419bfef2",
+        "rust-wasi-smtp/first/authoring/BUILD-COMPLETE.json": "sha256:46f7415c40d018d9b7b544c8e9fc7ff8978336a379b8cd9e09229c2b0755b171",
+        "rust-wasi-smtp/first/signed/examples-preparation.json": "sha256:4c7d9e9119319fa5b86521b6c29f83abce4dfdd36f8c40f81a40c5decc104e91",
+        "rust-wasi-smtp/first/authoring/application-dependencies.json": "sha256:f3f4ce13cf25f095c4a6582fb1fde278378455a809dd58335f6ccfb2b8b7800c",
+        "rust-wasi-smtp/renamed/result.json": "sha256:44050a2346939815c3f91f1788b48db6fd617814cd59b6d5321cd88633bb197d",
+        "rust-wasi-smtp/renamed/authoring/BUILD-COMPLETE.json": "sha256:a02fb8012d97186ddc56524633d969e0d350162c1b6339e7cfcfec189689471d",
+        "rust-wasi-smtp/renamed/signed/examples-preparation.json": "sha256:cb12775105d92251d6dc8b2c5a8689ba505f993e0a5f87481a309142420ed33d",
+        "rust-wasi-smtp/renamed/authoring/application-dependencies.json": "sha256:f4a0a3bb1ecf2ca4210931f8050477d93ab79fbdf0effd1eca52cbb959d1f792",
+        "rust-wasi-starttls/first/result.json": "sha256:7971cbe76700a153f0d903af80c16d71d29970eb58d2668255a187dfbf820aca",
+        "rust-wasi-starttls/renamed/result.json": "sha256:40bc4b2ef5224cc3f8c8a3b4941778b6280eb7b1aa775059b4c76d19c46053d0"
+      },
+      "languages": {
+        "c": [
+          {
+            "componentDigest": "sha256:d5232aaf6956f38158bc4d8255dd249e685b6116a22a2224991c9f043c326b8a",
+            "signedCaseCount": 11,
+            "permittedCase": "echo",
+            "deniedCase": "alternate",
+            "cleanShutdown": true,
+            "releasePreparation": {
+              "publication": "publication:sha256:3439047f7abac0a28370e2c4647bc9baac571c81f63e34c84e4a35d547e149e7",
+              "lifecycleGeneration": "1",
+              "elapsedNanos": 783972745
+            },
+            "invocationCosts": {
+              "echo": {
+                "cpuFuel": 64389,
+                "peakGuestBytes": 2824568,
+                "outboundRequests": 1,
+                "wallTimeMicros": 117286
+              },
+              "alternate": {
+                "cpuFuel": 39307,
+                "peakGuestBytes": 2685435,
+                "outboundRequests": 0,
+                "wallTimeMicros": 4080
+              },
+              "fresh": {
+                "cpuFuel": 64389,
+                "peakGuestBytes": 2824588,
+                "outboundRequests": 1,
+                "wallTimeMicros": 86029
+              }
+            },
+            "nodeResidency": {
+              "case": "echo",
+              "node": {
+                "processId": 47132,
+                "startTimeTicks": "140145",
+                "executableSha256": "sha256:a65825c07b9b50d3598a67f8d67d98e95bd06c5dd26a0f79c20e1ff31983ca0c"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "1405594904121",
+                  "finishedMonotonicNanos": "1405599207757",
+                  "processGroup": {
+                    "rssBytes": 118161408,
+                    "highWaterRssBytes": 118169600,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 118161408,
+                  "rootHighWaterRssBytes": 118169600,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 118161408,
+                      "pssBytes": 115802112,
+                      "sharedCleanBytes": 2490368,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 94380032,
+                      "privateDirtyBytes": 21291008
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "1405707057212",
+                  "finishedMonotonicNanos": "1405711061674",
+                  "processGroup": {
+                    "rssBytes": 119332864,
+                    "highWaterRssBytes": 119332864,
+                    "threads": 8,
+                    "handles": 28,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 119332864,
+                  "rootHighWaterRssBytes": 119332864,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 119332864,
+                      "pssBytes": 116969472,
+                      "sharedCleanBytes": 2490368,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 95019008,
+                      "privateDirtyBytes": 21823488
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "1405773847863",
+                  "finishedMonotonicNanos": "1405777917305",
+                  "processGroup": {
+                    "rssBytes": 119115776,
+                    "highWaterRssBytes": 119123968,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 119115776,
+                  "rootHighWaterRssBytes": 119123968,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 119115776,
+                      "pssBytes": 116756480,
+                      "sharedCleanBytes": 2490368,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 95019008,
+                      "privateDirtyBytes": 21606400
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 1,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 1,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:aed776c349c0c627a46635bb21c9a70f31a9ec0fd90ce02e00c97daa78e98ef0",
+            "buildCosts": {
+              "componentBytes": 244098,
+              "authoringSeconds": 46.684232
+            },
+            "sourceResolution": {
+              "elapsedNanos": 81338718,
+              "lockBytes": 4477,
+              "artifacts": 2,
+              "fileEntries": 26,
+              "uniqueFiles": 26,
+              "selectedFileBytes": 399399,
+              "uniqueFileBytes": 399399,
+              "lockDigest": "sha256:b07a1f27e2e81ebc1f72433d2f2b355db0049ef85ce8f4478762aa0a249b3014",
+              "inputIdentity": "sha256:4a62faa7c430f1e99341673ee5d206adfafc50f2b0b282ea0c6bc4779beeaaaa",
+              "captureReceiptDigest": "sha256:3bb5ca38acd12aa9dd4e92057a7f149512b0b3d479234fd5071f72b2bd18322c"
+            },
+            "coordinate": "outside/redis-c31006563d4c4f/1",
+            "clientVersion": "v1.5.1",
+            "upstreamSource": "sha256:1b8076f2a942b3e3e2ef68ce3d46a92f7d31cea10e6e61fece170ed367b1db3f",
+            "captureDigest": "sha256:b07a1f27e2e81ebc1f72433d2f2b355db0049ef85ce8f4478762aa0a249b3014"
+          },
+          {
+            "componentDigest": "sha256:00f6c059805f90b08450cfa6913e82688d10030e3a06c7b6c49fdb4084b73ce3",
+            "signedCaseCount": 11,
+            "permittedCase": "echo",
+            "deniedCase": "alternate",
+            "cleanShutdown": true,
+            "releasePreparation": {
+              "publication": "publication:sha256:35da3d50be7d9ae96d5df13f95aedab9d19b5e271bf77250f18a1761de3fbfd5",
+              "lifecycleGeneration": "1",
+              "elapsedNanos": 784822111
+            },
+            "invocationCosts": {
+              "echo": {
+                "cpuFuel": 64389,
+                "peakGuestBytes": 2827127,
+                "outboundRequests": 1,
+                "wallTimeMicros": 117329
+              },
+              "alternate": {
+                "cpuFuel": 39307,
+                "peakGuestBytes": 2685435,
+                "outboundRequests": 0,
+                "wallTimeMicros": 4257
+              },
+              "fresh": {
+                "cpuFuel": 64389,
+                "peakGuestBytes": 2824588,
+                "outboundRequests": 1,
+                "wallTimeMicros": 88019
+              }
+            },
+            "nodeResidency": {
+              "case": "echo",
+              "node": {
+                "processId": 48228,
+                "startTimeTicks": "145986",
+                "executableSha256": "sha256:a65825c07b9b50d3598a67f8d67d98e95bd06c5dd26a0f79c20e1ff31983ca0c"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "1463998809906",
+                  "finishedMonotonicNanos": "1464003043693",
+                  "processGroup": {
+                    "rssBytes": 118239232,
+                    "highWaterRssBytes": 118239232,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 118239232,
+                  "rootHighWaterRssBytes": 118239232,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 118239232,
+                      "pssBytes": 115873792,
+                      "sharedCleanBytes": 2494464,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 94507008,
+                      "privateDirtyBytes": 21237760
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "1464111688939",
+                  "finishedMonotonicNanos": "1464115884093",
+                  "processGroup": {
+                    "rssBytes": 119177216,
+                    "highWaterRssBytes": 119177216,
+                    "threads": 8,
+                    "handles": 28,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 119177216,
+                  "rootHighWaterRssBytes": 119177216,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 119177216,
+                      "pssBytes": 116807680,
+                      "sharedCleanBytes": 2494464,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 94900224,
+                      "privateDirtyBytes": 21782528
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "1464173660333",
+                  "finishedMonotonicNanos": "1464177955453",
+                  "processGroup": {
+                    "rssBytes": 118956032,
+                    "highWaterRssBytes": 118956032,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 118956032,
+                  "rootHighWaterRssBytes": 118956032,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 118956032,
+                      "pssBytes": 116590592,
+                      "sharedCleanBytes": 2494464,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 94900224,
+                      "privateDirtyBytes": 21561344
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 1,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:ecfff5e97bb06c1a64a1c4fa0fb67897afc41ced9a52db94a5ab9a4b9fe37bde",
+            "buildCosts": {
+              "componentBytes": 244098,
+              "authoringSeconds": 47.147759
+            },
+            "sourceResolution": {
+              "elapsedNanos": 81386558,
+              "lockBytes": 4477,
+              "artifacts": 2,
+              "fileEntries": 26,
+              "uniqueFiles": 26,
+              "selectedFileBytes": 399399,
+              "uniqueFileBytes": 399399,
+              "lockDigest": "sha256:d2de4b8aa342a1264c09db56c4f164eeb6a8347140846bceb8aa25c7c8799e0a",
+              "inputIdentity": "sha256:14489e6b0099afc82e1975fa117fd65fad5801e4bf692a963d21e0b3da9bfce3",
+              "captureReceiptDigest": "sha256:81bc040093ec7ff512779aa59541c8291891144ccf198854a83c34046b6cc268"
+            },
+            "coordinate": "outside/redis-1463d1c788ff4d/1",
+            "clientVersion": "v1.5.1",
+            "upstreamSource": "sha256:1b8076f2a942b3e3e2ef68ce3d46a92f7d31cea10e6e61fece170ed367b1db3f",
+            "captureDigest": "sha256:d2de4b8aa342a1264c09db56c4f164eeb6a8347140846bceb8aa25c7c8799e0a"
+          }
+        ],
+        "rust": [
+          {
+            "componentDigest": "sha256:eabe68e406bf0247f6eba103d398d578414ca9e89ad80da963804757bafa8341",
+            "signedCaseCount": 8,
+            "permittedCase": "accepted",
+            "deniedCase": "alternate-port",
+            "cleanShutdown": true,
+            "releasePreparation": {
+              "publication": "publication:sha256:6ddb76c91f42861687f8d52fb22c7b56fb6ad5c518e0af8d696640ea6799c172",
+              "lifecycleGeneration": "1",
+              "elapsedNanos": 1690348223
+            },
+            "invocationCosts": {
+              "accepted": {
+                "cpuFuel": 110587,
+                "peakGuestBytes": 2674679,
+                "outboundRequests": 1,
+                "wallTimeMicros": 242086
+              },
+              "alternate-port": {
+                "cpuFuel": 22459,
+                "peakGuestBytes": 2845058,
+                "outboundRequests": 0,
+                "wallTimeMicros": 6236
+              },
+              "fresh-delivery": {
+                "cpuFuel": 104954,
+                "peakGuestBytes": 2674823,
+                "outboundRequests": 1,
+                "wallTimeMicros": 195036
+              }
+            },
+            "nodeResidency": {
+              "case": "accepted",
+              "node": {
+                "processId": 67341,
+                "startTimeTicks": "240257",
+                "executableSha256": "sha256:a65825c07b9b50d3598a67f8d67d98e95bd06c5dd26a0f79c20e1ff31983ca0c"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "2407196194373",
+                  "finishedMonotonicNanos": "2407200639920",
+                  "processGroup": {
+                    "rssBytes": 126435328,
+                    "highWaterRssBytes": 126435328,
+                    "threads": 8,
+                    "handles": 27,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 126435328,
+                  "rootHighWaterRssBytes": 126435328,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 126435328,
+                      "pssBytes": 124128256,
+                      "sharedCleanBytes": 2424832,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92848128,
+                      "privateDirtyBytes": 31162368
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "2407400462058",
+                  "finishedMonotonicNanos": "2407406243793",
+                  "processGroup": {
+                    "rssBytes": 127549440,
+                    "highWaterRssBytes": 127549440,
+                    "threads": 8,
+                    "handles": 30,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 127549440,
+                  "rootHighWaterRssBytes": 127549440,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 127553536,
+                      "pssBytes": 125242368,
+                      "sharedCleanBytes": 2424832,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 93175808,
+                      "privateDirtyBytes": 31952896
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "2407494865707",
+                  "finishedMonotonicNanos": "2407499018631",
+                  "processGroup": {
+                    "rssBytes": 127221760,
+                    "highWaterRssBytes": 127369216,
+                    "threads": 8,
+                    "handles": 27,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 127221760,
+                  "rootHighWaterRssBytes": 127369216,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 127221760,
+                      "pssBytes": 124914688,
+                      "sharedCleanBytes": 2424832,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 93175808,
+                      "privateDirtyBytes": 31621120
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:ac8fbb7bf51f2720977cff8f620c1ad3ae2c62759b97d9010457ef00f7388081",
+            "buildCosts": {
+              "componentBytes": 587727,
+              "authoringSeconds": 98.038375
+            },
+            "sourceResolution": {
+              "elapsedNanos": 54536816125,
+              "lockBytes": 1899209,
+              "artifacts": 169,
+              "fileEntries": 10811,
+              "uniqueFiles": 8745,
+              "selectedFileBytes": 126379107,
+              "uniqueFileBytes": 118872092,
+              "lockDigest": "sha256:1200e4b7b62c65d5e6c51309934a915b38d8fb7f86523aa7258b8626cb2cab0c",
+              "inputIdentity": "sha256:ec41f0bb994ac0e0384b6e0a6de56cc221094d90cbc282015468351f8fbcc0d7",
+              "captureReceiptDigest": "sha256:f3f4ce13cf25f095c4a6582fb1fde278378455a809dd58335f6ccfb2b8b7800c"
+            },
+            "coordinate": "external-mail-696824e785f997",
+            "clientVersion": "0.11.25",
+            "captureDigest": "sha256:1200e4b7b62c65d5e6c51309934a915b38d8fb7f86523aa7258b8626cb2cab0c"
+          },
+          {
+            "componentDigest": "sha256:447adc43ebac53779a92e77313be8e3d1a1669623246d16ebbb1bb4dd75c8f04",
+            "signedCaseCount": 8,
+            "permittedCase": "accepted",
+            "deniedCase": "alternate-port",
+            "cleanShutdown": true,
+            "releasePreparation": {
+              "publication": "publication:sha256:1dc9fb88850f611aa7d1ae2e4b2beb4de82eea34e059215b3788c95aa7c49a54",
+              "lifecycleGeneration": "1",
+              "elapsedNanos": 1673812724
+            },
+            "invocationCosts": {
+              "accepted": {
+                "cpuFuel": 110587,
+                "peakGuestBytes": 2674679,
+                "outboundRequests": 1,
+                "wallTimeMicros": 246508
+              },
+              "alternate-port": {
+                "cpuFuel": 22459,
+                "peakGuestBytes": 2845058,
+                "outboundRequests": 0,
+                "wallTimeMicros": 6269
+              },
+              "fresh-delivery": {
+                "cpuFuel": 104954,
+                "peakGuestBytes": 2674823,
+                "outboundRequests": 1,
+                "wallTimeMicros": 189974
+              }
+            },
+            "nodeResidency": {
+              "case": "accepted",
+              "node": {
+                "processId": 68933,
+                "startTimeTicks": "259451",
+                "executableSha256": "sha256:a65825c07b9b50d3598a67f8d67d98e95bd06c5dd26a0f79c20e1ff31983ca0c"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "2599108784397",
+                  "finishedMonotonicNanos": "2599113044302",
+                  "processGroup": {
+                    "rssBytes": 126197760,
+                    "highWaterRssBytes": 126197760,
+                    "threads": 8,
+                    "handles": 27,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 126197760,
+                  "rootHighWaterRssBytes": 126197760,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 126197760,
+                      "pssBytes": 123798528,
+                      "sharedCleanBytes": 2527232,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92545024,
+                      "privateDirtyBytes": 31125504
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "2599311709437",
+                  "finishedMonotonicNanos": "2599317359494",
+                  "processGroup": {
+                    "rssBytes": 127426560,
+                    "highWaterRssBytes": 127426560,
+                    "threads": 8,
+                    "handles": 29,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 127426560,
+                  "rootHighWaterRssBytes": 127426560,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 127430656,
+                      "pssBytes": 125028352,
+                      "sharedCleanBytes": 2527232,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 93003776,
+                      "privateDirtyBytes": 31899648
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "2599416750270",
+                  "finishedMonotonicNanos": "2599420869042",
+                  "processGroup": {
+                    "rssBytes": 127094784,
+                    "highWaterRssBytes": 127094784,
+                    "threads": 8,
+                    "handles": 27,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 127094784,
+                  "rootHighWaterRssBytes": 127094784,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 127094784,
+                      "pssBytes": 124695552,
+                      "sharedCleanBytes": 2527232,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 93003776,
+                      "privateDirtyBytes": 31563776
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:9b62a7392767f9ff2ff1816f0582d5a5e084eca84c7c4b467395ea754fa7f76d",
+            "buildCosts": {
+              "componentBytes": 587732,
+              "authoringSeconds": 98.992825
+            },
+            "sourceResolution": {
+              "elapsedNanos": 54866641674,
+              "lockBytes": 1899209,
+              "artifacts": 169,
+              "fileEntries": 10811,
+              "uniqueFiles": 8745,
+              "selectedFileBytes": 126379107,
+              "uniqueFileBytes": 118872092,
+              "lockDigest": "sha256:0620ae7d609591025df370b23061006a45e0efd8730c4b969ed582d615b98c06",
+              "inputIdentity": "sha256:1e6cb320a74e6e3fd3f81bc29cbe3bdcdc3af10f42bc69ff502e606c2f238232",
+              "captureReceiptDigest": "sha256:f4a0a3bb1ecf2ca4210931f8050477d93ab79fbdf0effd1eca52cbb959d1f792"
+            },
+            "coordinate": "external-mail-3c8e2146564ddb",
+            "clientVersion": "0.11.25",
+            "captureDigest": "sha256:0620ae7d609591025df370b23061006a45e0efd8730c4b969ed582d615b98c06"
+          }
+        ]
+      },
+      "guestTls": {
+        "c": [
+          {
+            "client": "libcurl",
+            "componentDigest": "sha256:b71553abf4f8030435c55f8a803f2049e2d9643fa0d67e6d325e2fa7cf47e70f",
+            "exchanges": {
+              "starttls": [
+                "TLSv1.2",
+                "TLSv1.3"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-root",
+              "wrong-pin"
+            ]
+          }
+        ],
+        "rust": [
+          {
+            "client": "lettre",
+            "componentDigest": "sha256:15762c04e2e1e0e9a23876e0793ff1018ecfa13780545f1e0520951059fdd0d3",
+            "exchanges": {
+              "starttls": [
+                "TLSv1.2",
+                "TLSv1.3"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-hostname"
+            ]
+          },
+          {
+            "client": "lettre",
+            "componentDigest": "sha256:9e1f740d020a9c4febfb2e6b97fcf6095e38f6f02936cb4dae9aa86723cdb65e",
+            "exchanges": {
+              "starttls": [
+                "TLSv1.2",
+                "TLSv1.3"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-hostname"
+            ]
+          }
+        ]
+      }
+    },
+    "go-smtp-tls-runtime": {
+      "workflow": ".github/workflows/go-smtp-tls-runtime.yml",
+      "run": 48003353785,
+      "attempt": 1,
+      "runUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48003353785",
+      "job": 147263556638,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48003353785/job/147263556638",
+      "status": "passed",
+      "checkout": "436d79a54f6580425106c407dcad621a20c27dfb",
+      "jobLogDigest": "sha256:9878666789ea0d84baa03850db6af1cd90897794262619c82aec81d4f0a64dae",
+      "artifact": 16143311757,
+      "archiveDigest": "sha256:af35169165bd318d2bf87602429a929d156748e32bc41d8986cbe9427fbe913a",
+      "members": {
+        "outside/result.json": "sha256:e86f11db69eb6d3bc81bb8214b03a78f23bc2af04bfa124b96ad9fca2218c939",
+        "outside/original-signed/result.json": "sha256:0a67773386c118e10799c44a282051edde4a30a11af787363b8319a46f36cc90",
+        "outside/original/authoring/application-dependencies.json": "sha256:b502ecb8f632634958fcf5965ab9484f44ec89757bff415c830dbec525c2adef",
+        "outside/renamed-signed/result.json": "sha256:90c4803a157cf7752516d372d750cc293cb2a99165b64d2f6dbade8bf8d36511",
+        "outside/renamed/authoring/application-dependencies.json": "sha256:a7f3ee911e3516811a2941bbabfc87ba404ac297309d6e23cd2ce9472f5a5d24",
+        "outside/original-stock.json": "sha256:02de17243275c24ae4448bf9ed4383a0df4f5e07ead99b1df3738874ac62375c",
+        "outside/renamed-stock.json": "sha256:5c5674886dfae0a9f9a0c7b735b34aaaa996a0e38cf75cc6e5618fa09d83de2a"
+      },
+      "languages": {
+        "go": [
+          {
+            "componentDigest": "sha256:684d36bb96b0c1a48b51046a35b69156cd4adba7ff19775c35be3da733066105",
+            "signedCaseCount": 10,
+            "permittedCase": "delivery-accepted",
+            "deniedCase": "alternate",
+            "cleanShutdown": true,
+            "releasePreparation": null,
+            "invocationCosts": {
+              "delivery-accepted": {
+                "cpuFuel": 47615795,
+                "peakGuestBytes": 11958780,
+                "outboundRequests": 1,
+                "wallTimeMicros": 334685
+              },
+              "alternate": {
+                "cpuFuel": 6120598,
+                "peakGuestBytes": 11958764,
+                "outboundRequests": 0,
+                "wallTimeMicros": 49024
+              },
+              "delivery-fresh": {
+                "cpuFuel": 47620772,
+                "peakGuestBytes": 11958780,
+                "outboundRequests": 1,
+                "wallTimeMicros": 298497
+              }
+            },
+            "nodeResidency": {
+              "case": "delivery-accepted",
+              "node": {
+                "processId": 30578,
+                "startTimeTicks": "89821",
+                "executableSha256": "sha256:46d2693d4e829fc0db56724143b72ed380f8b09ddaf5af5a0e2d9fac911f8ebd"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "926111118181",
+                  "finishedMonotonicNanos": "926115760003",
+                  "processGroup": {
+                    "rssBytes": 327270400,
+                    "highWaterRssBytes": 331350016,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 327270400,
+                  "rootHighWaterRssBytes": 331350016,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 327270400,
+                      "pssBytes": 324864000,
+                      "sharedCleanBytes": 2572288,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92930048,
+                      "privateDirtyBytes": 231768064
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "926213448995",
+                  "finishedMonotonicNanos": "926217816496",
+                  "processGroup": {
+                    "rssBytes": 331964416,
+                    "highWaterRssBytes": 331964416,
+                    "threads": 8,
+                    "handles": 28,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 331964416,
+                  "rootHighWaterRssBytes": 331964416,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 331964416,
+                      "pssBytes": 329541632,
+                      "sharedCleanBytes": 2572288,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92930048,
+                      "privateDirtyBytes": 236462080
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "926746996824",
+                  "finishedMonotonicNanos": "926751367461",
+                  "processGroup": {
+                    "rssBytes": 327467008,
+                    "highWaterRssBytes": 332148736,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 327467008,
+                  "rootHighWaterRssBytes": 332148736,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 327467008,
+                      "pssBytes": 325060608,
+                      "sharedCleanBytes": 2572288,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92930048,
+                      "privateDirtyBytes": 231964672
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 1,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 1,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:e5de256cb0934efa98ad1d82143ff6a8283872f5d87ffd889ab2864768b889cd",
+            "buildCosts": {
+              "componentBytes": 10490325,
+              "authoringSeconds": 35.495054
+            },
+            "sourceResolution": {
+              "elapsedNanos": 13148836695,
+              "lockBytes": 787880,
+              "artifacts": 35,
+              "fileEntries": 5489,
+              "uniqueFiles": 5298,
+              "selectedFileBytes": 89750692,
+              "uniqueFileBytes": 89014280,
+              "lockDigest": "sha256:54743515bd47a820583a74b0779232801c44670550e456068232bd75da6505af",
+              "inputIdentity": "sha256:0da26c8b71d34d1ff5bb922bb46b5a69f3499f257f4c751c362a8493ca4557b2",
+              "captureReceiptDigest": "sha256:b502ecb8f632634958fcf5965ab9484f44ec89757bff415c830dbec525c2adef"
+            },
+            "coordinate": "outside.example.test/mail-client",
+            "sourceDigest": "sha256:a1d3f4d66e33a7b8b7016278dca685cc7b6741cf1a45bb447c060da01cc4b476"
+          },
+          {
+            "componentDigest": "sha256:b44d5318433d03c0ecc0f1389cdb970090436eaff7a39c228dcc11953cad40d5",
+            "signedCaseCount": 10,
+            "permittedCase": "delivery-accepted",
+            "deniedCase": "alternate",
+            "cleanShutdown": true,
+            "releasePreparation": null,
+            "invocationCosts": {
+              "delivery-accepted": {
+                "cpuFuel": 47625278,
+                "peakGuestBytes": 11958780,
+                "outboundRequests": 1,
+                "wallTimeMicros": 314186
+              },
+              "alternate": {
+                "cpuFuel": 6124176,
+                "peakGuestBytes": 11958764,
+                "outboundRequests": 0,
+                "wallTimeMicros": 46681
+              },
+              "delivery-fresh": {
+                "cpuFuel": 47605828,
+                "peakGuestBytes": 12378636,
+                "outboundRequests": 1,
+                "wallTimeMicros": 289102
+              }
+            },
+            "nodeResidency": {
+              "case": "delivery-accepted",
+              "node": {
+                "processId": 36320,
+                "startTimeTicks": "100314",
+                "executableSha256": "sha256:46d2693d4e829fc0db56724143b72ed380f8b09ddaf5af5a0e2d9fac911f8ebd"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "1030942359941",
+                  "finishedMonotonicNanos": "1030945255410",
+                  "processGroup": {
+                    "rssBytes": 327372800,
+                    "highWaterRssBytes": 331407360,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 327372800,
+                  "rootHighWaterRssBytes": 331407360,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 327372800,
+                      "pssBytes": 324918272,
+                      "sharedCleanBytes": 2625536,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92954624,
+                      "privateDirtyBytes": 231792640
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "1031032057560",
+                  "finishedMonotonicNanos": "1031034582321",
+                  "processGroup": {
+                    "rssBytes": 332070912,
+                    "highWaterRssBytes": 332070912,
+                    "threads": 8,
+                    "handles": 29,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 332070912,
+                  "rootHighWaterRssBytes": 332070912,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 332075008,
+                      "pssBytes": 329604096,
+                      "sharedCleanBytes": 2625536,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92954624,
+                      "privateDirtyBytes": 236494848
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "1031551410646",
+                  "finishedMonotonicNanos": "1031553806878",
+                  "processGroup": {
+                    "rssBytes": 327565312,
+                    "highWaterRssBytes": 332165120,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 327565312,
+                  "rootHighWaterRssBytes": 332165120,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 327565312,
+                      "pssBytes": 325110784,
+                      "sharedCleanBytes": 2625536,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92954624,
+                      "privateDirtyBytes": 231985152
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 1,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:9c0146e23e1aff2b6a3dab252b0c04f44ce68e3f5df82b42d0ffe2998686a055",
+            "buildCosts": {
+              "componentBytes": 10490246,
+              "authoringSeconds": 36.072911
+            },
+            "sourceResolution": {
+              "elapsedNanos": 10508809368,
+              "lockBytes": 787874,
+              "artifacts": 35,
+              "fileEntries": 5489,
+              "uniqueFiles": 5298,
+              "selectedFileBytes": 89750674,
+              "uniqueFileBytes": 89014262,
+              "lockDigest": "sha256:dce0f64846e1777a29398c347313c38e39990b433261aea1c7a027b50ea00bf9",
+              "inputIdentity": "sha256:8fb1491b5d70b77745e3ee83469a6e34d9970f5c8f60744d18c716abc753a213",
+              "captureReceiptDigest": "sha256:a7f3ee911e3516811a2941bbabfc87ba404ac297309d6e23cd2ce9472f5a5d24"
+            },
+            "coordinate": "owner.invalid/renamed-smtp",
+            "sourceDigest": "sha256:5c72196fd4608b4d13d2655cfa7baa423e71bb74a21eff7fcdba118689f0baa0"
+          }
+        ]
+      },
+      "guestTls": {
+        "go": [
+          {
+            "client": "go-smtp",
+            "componentDigest": "sha256:684d36bb96b0c1a48b51046a35b69156cd4adba7ff19775c35be3da733066105",
+            "exchanges": {
+              "starttls": [
+                "TLSv1.3"
+              ]
+            },
+            "verifiedRefusals": []
+          },
+          {
+            "client": "go-smtp",
+            "componentDigest": "sha256:b44d5318433d03c0ecc0f1389cdb970090436eaff7a39c228dcc11953cad40d5",
+            "exchanges": {
+              "starttls": [
+                "TLSv1.3"
+              ]
+            },
+            "verifiedRefusals": []
+          }
+        ]
+      }
+    },
+    "java-standard-socket": {
+      "workflow": ".github/workflows/java-standard-socket.yml",
+      "run": 47983700189,
+      "attempt": 1,
+      "runUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983700189",
+      "job": 147207398258,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983700189/job/147207398258",
+      "status": "passed",
+      "checkout": "436d79a54f6580425106c407dcad621a20c27dfb",
+      "jobLogDigest": "sha256:8a158d3e5ec917062db13167e7b9bb6ea95c0c9d2e8893bba60ec06d855e0e3f",
+      "artifact": 16136325979,
+      "archiveDigest": "sha256:483201ba007cc69e46dfd2d2dfc2c74a1e40e3efb5446dee4bd060dde4623244",
+      "members": {
+        "java-standard-socket/node/mail/result.json": "sha256:1342be30308bea887b93e1498092f49b99f4f89f409ae044659d39870533ab12",
+        "java-standard-socket/mail-authoring/BUILD-COMPLETE.json": "sha256:396eb13d7fd640113e3f05804b52b810ea5ce965f871c9c86e12093f0b5df5aa",
+        "java-standard-socket/node/mail/examples-preparation.json": "sha256:3aa3b03b84299e3d164bdbc1fc7df1bcc34658e8233e2344c18b18245ca12e26",
+        "java-standard-socket/mail-authoring/application-dependencies.json": "sha256:d7b524fdd465436f406a901868edd61c6d63cdaef9a27f345c79b2a327571274",
+        "java-guest-tls/node/result.json": "sha256:b264f6edc52d3566d345d64853317e06a562c4cf0b71891e5506407a9f4528ab"
+      },
+      "languages": {
+        "java": [
+          {
+            "componentDigest": "sha256:2391f5ac0b24d2934bfcc02ed8e0591b00d2cfb5c3afe26bc08c3926a2401c9e",
+            "signedCaseCount": 17,
+            "permittedCase": "mail-echo",
+            "deniedCase": "mail-denied",
+            "cleanShutdown": true,
+            "releasePreparation": {
+              "publication": "publication:sha256:5576a2fd88307ee8794e783d7035d5ad7f0456ec6a03f476d1c32526cfed6275",
+              "lifecycleGeneration": "1",
+              "elapsedNanos": 17410323281
+            },
+            "invocationCosts": {
+              "mail-echo": {
+                "cpuFuel": 7823996,
+                "peakGuestBytes": 14776784,
+                "outboundRequests": 1,
+                "wallTimeMicros": 57435
+              },
+              "mail-denied": {
+                "cpuFuel": 7199729,
+                "peakGuestBytes": 14776936,
+                "outboundRequests": 0,
+                "wallTimeMicros": 17076
+              },
+              "mail-fresh": {
+                "cpuFuel": 7823309,
+                "peakGuestBytes": 15196640,
+                "outboundRequests": 1,
+                "wallTimeMicros": 54096
+              }
+            },
+            "nodeResidency": {
+              "case": "mail-cost-direct",
+              "node": {
+                "processId": 15545,
+                "startTimeTicks": "108761",
+                "executableSha256": "sha256:46d2693d4e829fc0db56724143b72ed380f8b09ddaf5af5a0e2d9fac911f8ebd"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "1125709021064",
+                  "finishedMonotonicNanos": "1125714586532",
+                  "processGroup": {
+                    "rssBytes": 387862528,
+                    "highWaterRssBytes": 392994816,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 387862528,
+                  "rootHighWaterRssBytes": 392994816,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 387862528,
+                      "pssBytes": 385414144,
+                      "sharedCleanBytes": 2572288,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 91500544,
+                      "privateDirtyBytes": 293789696
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "1126086408472",
+                  "finishedMonotonicNanos": "1126092119866",
+                  "processGroup": {
+                    "rssBytes": 394895360,
+                    "highWaterRssBytes": 394895360,
+                    "threads": 8,
+                    "handles": 28,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 394895360,
+                  "rootHighWaterRssBytes": 394895360,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 394895360,
+                      "pssBytes": 392443904,
+                      "sharedCleanBytes": 2572288,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92745728,
+                      "privateDirtyBytes": 299577344
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "1126425428538",
+                  "finishedMonotonicNanos": "1126431083927",
+                  "processGroup": {
+                    "rssBytes": 389586944,
+                    "highWaterRssBytes": 394698752,
+                    "threads": 8,
+                    "handles": 26,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 389586944,
+                  "rootHighWaterRssBytes": 394698752,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 389586944,
+                      "pssBytes": 387138560,
+                      "sharedCleanBytes": 2572288,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92876800,
+                      "privateDirtyBytes": 294137856
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "connections": 1,
+                "waitingReads": 1
+              }
+            },
+            "buildObservation": "sha256:51b7f49e1f21b4c5ee9608fe40275f3b9aade97571219ef178d54897135c6fb0",
+            "buildCosts": {
+              "componentBytes": 9451932,
+              "authoringSeconds": 81.867059
+            },
+            "sourceResolution": {
+              "elapsedNanos": 7022864172,
+              "lockBytes": 74864,
+              "artifacts": 54,
+              "fileEntries": 54,
+              "uniqueFiles": 43,
+              "selectedFileBytes": 1036015,
+              "uniqueFileBytes": 980102,
+              "lockDigest": "sha256:50d3b2ae41e87a0c3393f0b0f6cce065e727f81f9fe24a7ae478788037b38d20",
+              "inputIdentity": "sha256:414c96d484bca72f478591614ec6a111bad1669fa9e484ce715cab5bd59983ba",
+              "captureReceiptDigest": "sha256:d7b524fdd465436f406a901868edd61c6d63cdaef9a27f345c79b2a327571274"
+            },
+            "profile": "java-net-socket-tcp-v1",
+            "sourceDigest": "sha256:b56992687382635d1cffc8eae17dea5559e9cc9ee374dc68070a3348bf3c1bf4"
+          }
+        ]
+      },
+      "guestTls": {
+        "java": [
+          {
+            "client": "SSLSocket",
+            "componentDigest": "sha256:cc104ae5dbc59c867e7d9b7769db0383d87283eb5a98c08eb4f40edc1d0b256d",
+            "exchanges": {
+              "direct": [
+                "TLSv1.3"
+              ],
+              "starttls": [
+                "TLSv1.2"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-hostname"
+            ]
+          }
+        ]
+      }
+    },
+    "dotnet-standard-socket": {
+      "workflow": ".github/workflows/dotnet-standard-socket.yml",
+      "run": 47983699997,
+      "attempt": 1,
+      "runUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983699997",
+      "job": 147200299040,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983699997/job/147200299040",
+      "status": "passed",
+      "checkout": "436d79a54f6580425106c407dcad621a20c27dfb",
+      "jobLogDigest": "sha256:c648c7557bad8dc9e8d87253bd76ba55ce9288bc2f6298e3599c3f88b6a60d1a",
+      "artifact": 16134023570,
+      "archiveDigest": "sha256:08da36da8a821fa4f1a361115aca9fd5de24df9e93c75a4409144e91b95a72bf",
+      "members": {
+        "dotnet-mailkit-host/qualification.json": "sha256:4b8569ad1ad04d29eb3997cb644e013f145efc82a091910490da0a8be982378e",
+        "dotnet-mailkit-host/examples-preparation.json": "sha256:7fb3e658ea1c43de12bcdb3d34d9ebb57cb5ac1dcb4fe8ab46e9e55e5d4efc57",
+        "dotnet-mailkit-host/authoring/BUILD-COMPLETE.json": "sha256:1f4bef28f9daff4292f1b699287f0757023beb106a9a73a3b73983c037ad6dfe",
+        "dotnet-mailkit-host/authoring/application-dependencies.json": "sha256:879cc13e51d2728ce4c152f167c07ccb7309c53d74343545d89d1a071cc7f459",
+        "dotnet-guest-tls/node/result.json": "sha256:5bbb2b5c47bae996d91cff12c9419d91d58ec251be1532e1c25eb8b489619e8f",
+        "dotnet-mailkit-tls/node/result.json": "sha256:0d82f7c870cca0fea79959e426fde7cde435dcae8af8f6f026b39bb0157c697b"
+      },
+      "languages": {
+        "dotnet": [
+          {
+            "componentDigest": "sha256:b056a33e5c953a050bb87cea24adbff8de9db4c1220ead91b28ad14f44f20af5",
+            "signedCaseCount": 12,
+            "permittedCase": "message-accepted",
+            "deniedCase": "alternate",
+            "cleanShutdown": true,
+            "releasePreparation": {
+              "publication": "publication:sha256:78da8d6c69e35aa25ee5bb9d74d0ed55ef0f74a5f011b41f313052ec5bce8763",
+              "lifecycleGeneration": "1",
+              "elapsedNanos": 11449180682
+            },
+            "invocationCosts": {
+              "message-accepted": {
+                "cpuFuel": 53513339,
+                "peakGuestBytes": 56884080,
+                "outboundRequests": 1,
+                "wallTimeMicros": null
+              },
+              "alternate": {
+                "cpuFuel": 53249513,
+                "peakGuestBytes": 56977834,
+                "outboundRequests": 0,
+                "wallTimeMicros": null
+              },
+              "fresh": {
+                "cpuFuel": 52153265,
+                "peakGuestBytes": 56882146,
+                "outboundRequests": 1,
+                "wallTimeMicros": null
+              }
+            },
+            "nodeResidency": {
+              "case": "message-accepted",
+              "node": {
+                "processId": 23791,
+                "startTimeTicks": "64160",
+                "executableSha256": "sha256:46d2693d4e829fc0db56724143b72ed380f8b09ddaf5af5a0e2d9fac911f8ebd"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before",
+                  "beganMonotonicNanos": "661912775319",
+                  "finishedMonotonicNanos": "661916819490",
+                  "processGroup": {
+                    "rssBytes": 270024704,
+                    "highWaterRssBytes": 321441792,
+                    "threads": 8,
+                    "handles": 28,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 270024704,
+                  "rootHighWaterRssBytes": 321441792,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 270024704,
+                      "pssBytes": 267580416,
+                      "sharedCleanBytes": 2609152,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92205056,
+                      "privateDirtyBytes": 175210496
+                    }
+                  }
+                },
+                {
+                  "phase": "connected",
+                  "beganMonotonicNanos": "662036583193",
+                  "finishedMonotonicNanos": "662040546255",
+                  "processGroup": {
+                    "rssBytes": 321794048,
+                    "highWaterRssBytes": 321794048,
+                    "threads": 8,
+                    "handles": 31,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 321794048,
+                  "rootHighWaterRssBytes": 321794048,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 321794048,
+                      "pssBytes": 319341568,
+                      "sharedCleanBytes": 2609152,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92205056,
+                      "privateDirtyBytes": 226979840
+                    }
+                  }
+                },
+                {
+                  "phase": "after",
+                  "beganMonotonicNanos": "662099113050",
+                  "finishedMonotonicNanos": "662102554671",
+                  "processGroup": {
+                    "rssBytes": 270065664,
+                    "highWaterRssBytes": 321441792,
+                    "threads": 8,
+                    "handles": 28,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 270065664,
+                  "rootHighWaterRssBytes": 321441792,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 270065664,
+                      "pssBytes": 267621376,
+                      "sharedCleanBytes": 2609152,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 92205056,
+                      "privateDirtyBytes": 175251456
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "beforeSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                },
+                "afterSample": {
+                  "connections": 1,
+                  "owners": 1,
+                  "pendingOperations": 1,
+                  "waitingReads": 0,
+                  "quarantined": 0
+                }
+              }
+            },
+            "buildObservation": "sha256:1babeef86410f4c6395a1712af9eaf090fcab6c6859a242c0bbbc66eb88398c2",
+            "buildCosts": {
+              "componentBytes": 7628460,
+              "authoringSeconds": 77.343786
+            },
+            "sourceResolution": {
+              "elapsedNanos": 7861147240,
+              "lockBytes": 13992,
+              "artifacts": 2,
+              "fileEntries": 67,
+              "uniqueFiles": 58,
+              "selectedFileBytes": 85934371,
+              "uniqueFileBytes": 66546566,
+              "lockDigest": "sha256:b9e0866e94ac4137f8a3ec0445c783663a9adc82d9077bb5c0a483a2a4a6b85f",
+              "inputIdentity": "sha256:08b04066fb949c7e9478442f66aa4be7693ae9a526e75936f38e7f252d8771b5",
+              "captureReceiptDigest": "sha256:879cc13e51d2728ce4c152f167c07ccb7309c53d74343545d89d1a071cc7f459"
+            },
+            "packageDigest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99"
+          }
+        ]
+      },
+      "guestTls": {
+        "dotnet": [
+          {
+            "client": "SslStream",
+            "componentDigest": "sha256:b85f677a4c8a17a9d2c39fdc84482fa5eaf7c722724a6d8e8a761c193cd00a55",
+            "exchanges": {
+              "direct": [
+                "TLSv1.3"
+              ],
+              "starttls": [
+                "TLSv1.2"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-hostname"
+            ]
+          },
+          {
+            "client": "MailKit",
+            "componentDigest": "sha256:183ceceb1ba87aae8d6cb0e0dc2565ca257bf5b1f50b99d228ba9528b9fcd40f",
+            "exchanges": {
+              "direct": [
+                "TLSv1.3"
+              ],
+              "starttls": [
+                "TLSv1.2"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-hostname"
+            ]
+          }
+        ]
+      }
+    },
+    "typescript-guest": {
+      "workflow": ".github/workflows/typescript-guest.yml",
+      "run": 47983700406,
+      "attempt": 1,
+      "runUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983700406",
+      "job": 147213971934,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47983700406/job/147213971934",
+      "status": "passed",
+      "checkout": "436d79a54f6580425106c407dcad621a20c27dfb",
+      "jobLogDigest": "sha256:c6aad5bd241b62565666d50ca2fe00e73e35a1500c2f79b5ec37c0880363b752",
+      "artifact": 16136396565,
+      "archiveDigest": "sha256:f94ae0b96a483e70c13b38027e0cbdd95cd4ef2dca728cfd73ceda6b77292e75",
+      "members": {
+        "result/result.json": "sha256:fbe0bfa25f92c538673e1a602b156c5122a61b6d5edcd56e572bcc75938466b8",
+        "result/granted.json": "sha256:19f8b4749ebb708059fe82870fa08602b7fa9fd79bc173e3ee6a7bfc90855d55",
+        "result/alternate-port.json": "sha256:eae3c77df1900052fac10cd8714c5e86002e1045222fcf46a604e8e7a3fa7d4e",
+        "artifact/BUILD-COMPLETE.json": "sha256:bc8944052802a4b103516a1839e0104ca13f18aebb3b32b37d1c57f835a5aaff",
+        "artifact/build-observation.json": "sha256:29243d0d298ea5b5683de1b79b4f0d501c786ec2f13493af7e5f6704af4454b8",
+        "artifact/application-dependencies.json": "sha256:589a09547b87c8f1e86560bde0c2a0789de178cda1248bebaa5e6c1bce0c9fff",
+        "tls/node/result.json": "sha256:5b2877468b9b343f77163313dc68b69f93b14f7f77f51bf1d8c3e1952926ed1e"
+      },
+      "languages": {
+        "typescript": [
+          {
+            "componentDigest": "sha256:deac5fbc72b7737aae07509ea55b9329894d899a821ea77a2195439b7e756123",
+            "signedCaseCount": 2,
+            "permittedCase": "granted",
+            "deniedCase": "alternate-port",
+            "cleanShutdown": true,
+            "releasePreparation": null,
+            "invocationCosts": {
+              "granted": {
+                "cpuFuel": 466727933,
+                "peakGuestBytes": 12022122,
+                "outboundRequests": 1,
+                "wallTimeMicros": 27747656
+              },
+              "alternate-port": {
+                "cpuFuel": 128759236,
+                "peakGuestBytes": 12022124,
+                "outboundRequests": 0,
+                "wallTimeMicros": 205051
+              },
+              "after-restart": {
+                "cpuFuel": 466727933,
+                "peakGuestBytes": 12022122,
+                "outboundRequests": 1,
+                "wallTimeMicros": 27615277
+              }
+            },
+            "nodeResidency": {
+              "case": "parked",
+              "node": {
+                "processId": 8248,
+                "startTimeTicks": "167240",
+                "executableSha256": "sha256:46d2693d4e829fc0db56724143b72ed380f8b09ddaf5af5a0e2d9fac911f8ebd"
+              },
+              "checkpoints": [
+                {
+                  "phase": "before-first-call",
+                  "beganMonotonicNanos": "1679840800098",
+                  "finishedMonotonicNanos": "1679844124446",
+                  "processGroup": {
+                    "rssBytes": 106598400,
+                    "highWaterRssBytes": 113979392,
+                    "threads": 8,
+                    "handles": 20,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 106598400,
+                  "rootHighWaterRssBytes": 113979392,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 106598400,
+                      "pssBytes": 104109056,
+                      "sharedCleanBytes": 2637824,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 79265792,
+                      "privateDirtyBytes": 24694784
+                    }
+                  }
+                },
+                {
+                  "phase": "after-first-calls",
+                  "beganMonotonicNanos": "1708834250748",
+                  "finishedMonotonicNanos": "1708840490212",
+                  "processGroup": {
+                    "rssBytes": 466636800,
+                    "highWaterRssBytes": 488054784,
+                    "threads": 8,
+                    "handles": 21,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 466636800,
+                  "rootHighWaterRssBytes": 488054784,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 466636800,
+                      "pssBytes": 464100352,
+                      "sharedCleanBytes": 2703360,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 90497024,
+                      "privateDirtyBytes": 373436416
+                    }
+                  }
+                },
+                {
+                  "phase": "parked",
+                  "beganMonotonicNanos": "1709375803555",
+                  "finishedMonotonicNanos": "1709382193075",
+                  "processGroup": {
+                    "rssBytes": 470429696,
+                    "highWaterRssBytes": 488054784,
+                    "threads": 8,
+                    "handles": 23,
+                    "tcpConnections": 2,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 470429696,
+                  "rootHighWaterRssBytes": 488054784,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 470429696,
+                      "pssBytes": 467888128,
+                      "sharedCleanBytes": 2703360,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 90497024,
+                      "privateDirtyBytes": 377229312
+                    }
+                  }
+                },
+                {
+                  "phase": "retired",
+                  "beganMonotonicNanos": "1709595141861",
+                  "finishedMonotonicNanos": "1709601533990",
+                  "processGroup": {
+                    "rssBytes": 466849792,
+                    "highWaterRssBytes": 488054784,
+                    "threads": 8,
+                    "handles": 21,
+                    "tcpConnections": 0,
+                    "processes": 1
+                  },
+                  "rootRssBytes": 466849792,
+                  "rootHighWaterRssBytes": 488054784,
+                  "rootRollup": {
+                    "bytes": {
+                      "rssBytes": 466849792,
+                      "pssBytes": 464313344,
+                      "sharedCleanBytes": 2703360,
+                      "sharedDirtyBytes": 0,
+                      "privateCleanBytes": 90497024,
+                      "privateDirtyBytes": 373649408
+                    }
+                  }
+                }
+              ],
+              "connectedProvider": {
+                "connections": 1,
+                "waitingReads": 1
+              }
+            },
+            "buildObservation": "sha256:29243d0d298ea5b5683de1b79b4f0d501c786ec2f13493af7e5f6704af4454b8",
+            "buildCosts": {
+              "componentBytes": 12572344,
+              "authoringSeconds": 16.970701
+            },
+            "sourceResolution": {
+              "elapsedNanos": 763861045,
+              "lockBytes": 3041,
+              "artifacts": 2,
+              "fileEntries": 7,
+              "uniqueFiles": 7,
+              "selectedFileBytes": 6628,
+              "uniqueFileBytes": 6628,
+              "lockDigest": "sha256:380dd8062aed25a10f015522b426b176e2c1ae9d3fa5128d79ab582d025a1b2c",
+              "inputIdentity": "sha256:261963d2664a2bd6d3b8ea4a3c77ea9c5784e3290ef0400bdf9992e9688f87b2",
+              "captureReceiptDigest": "sha256:589a09547b87c8f1e86560bde0c2a0789de178cda1248bebaa5e6c1bce0c9fff"
+            },
+            "coordinate": "is-port-reachable@4.0.0"
+          }
+        ]
+      },
+      "guestTls": {
+        "typescript": [
+          {
+            "client": "node:tls",
+            "componentDigest": "sha256:f53ee3b5027e776d0f356931be55a0f37b17b6f4d647b898e6ad229edace8471",
+            "exchanges": {
+              "direct": [
+                "TLSv1.3"
+              ],
+              "starttls": [
+                "TLSv1.2"
+              ]
+            },
+            "verifiedRefusals": [
+              "wrong-hostname"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "languages": {
+    "c": {
+      "status": "passed",
+      "workflow": "c-stream-authority",
+      "run": 47983700019
+    },
+    "rust": {
+      "status": "passed",
+      "workflow": "c-stream-authority",
+      "run": 47983700019
+    },
+    "go": {
+      "status": "passed",
+      "workflow": "go-smtp-tls-runtime",
+      "run": 48003353785
+    },
+    "java": {
+      "status": "passed",
+      "workflow": "java-standard-socket",
+      "run": 47983700189
+    },
+    "dotnet": {
+      "status": "passed",
+      "workflow": "dotnet-standard-socket",
+      "run": 47983699997
+    },
+    "typescript": {
+      "status": "passed",
+      "workflow": "typescript-guest",
+      "run": 47983700406
+    }
+  },
+  "costCoverage": {
+    "installedClients": 9,
+    "sourceResolution": 9,
+    "nodeResidency": 9,
+    "componentBytes": 9,
+    "authoringSeconds": 9,
+    "releasePreparation": 6
+  },
+  "complete": true
+}
