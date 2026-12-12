@@ -66,6 +66,11 @@ and repeated signed greeting through the invocation client. Each call
 includes client start, RPC and reap. The repeat uses a new activation on
 the same revision with identical input and output. For projects with
 multiple checks the first memory sample follows the whole initial suite.
+The signed test report also records `invocationConsumption` for reaped
+calls. The dependency collector retains the first and warm calls' CPU fuel,
+peak charged memory and execution time in microseconds. Both greetings must
+complete without a child call or outbound request. These are activation
+ledger values. Compare them separately from the whole process measurements.
 The Linux supervisor reports current and peak RSS and thread count for its
 node process at both boundaries. This includes shared pages and runtime
 infrastructure. It cannot isolate guest allocations, measure compiler RSS

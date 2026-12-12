@@ -30,6 +30,8 @@ class DependencyWorkflow(unittest.TestCase):
                  'results': [{'id': 'hello', 'status': 'passed', 'activationId': 'one', 'targetMatches': True,
                               'outcomeKnown': True, 'category': 'success', 'inputSha256': 'i', 'payloadSha256': 'o',
                               'resolvedRevision': {'id': 1}}], 'invocationClientMicros': {'hello': 42}}
+        first['invocationConsumption'] = {'hello': {'cpuFuel': '23', 'peakMemoryBytes': '1234',
+            'wallTimeMicros': '17', 'childCalls': '0', 'outboundRequests': '0'}}
         repeated = copy.deepcopy(first)
         usage = {'rssBytes': 1024, 'peakRssBytes': 2048, 'threads': 7}
         def measure():
@@ -38,6 +40,15 @@ class DependencyWorkflow(unittest.TestCase):
             measure()
         repeated['results'][0]['activationId'] = 'two'
         self.assertEqual(measure()['warmRssBytes'], 1024)
+        repeated['invocationConsumption']['hello']['cpuFuel'] = '31'
+        self.assertEqual(measure()['firstConsumption']['cpuFuel'], 23)
+        self.assertEqual(measure()['warmConsumption']['cpuFuel'], 31)
+        with patch.dict(repeated['invocationConsumption']['hello'], childCalls='1'), \
+                self.assertRaisesRegex(common.DevError, 'unexpected-dependency-invocation'):
+            measure()
+        with patch.dict(repeated['invocationConsumption']['hello'], cpuFuel='-1'), \
+                self.assertRaisesRegex(common.DevError, 'invocation-consumption-unavailable'):
+            measure()
         repeated['identity']['artifacts']['component'] = 'unreviewed'
         with self.assertRaisesRegex(common.DevError, 'runtime-target-mismatch'):
             measure()

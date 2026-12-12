@@ -41,6 +41,13 @@ class DependencyCampaignTests(unittest.TestCase):
         self.assertEqual(value['status'], 'passed')
         self.assertNotIn('/tmp/', json.dumps(value))
         self.assertEqual(value['builds']['updated']['runtime'], runtime)
+        sample = dict(cpuFuel=22, peakMemoryBytes=1234, wallTimeMicros=45, childCalls=0, outboundRequests=0)
+        with patch.dict(runtime, firstConsumption=sample), self.assertRaisesRegex(ValueError, 'incomplete'):
+            self.project()
+        with patch.dict(runtime, firstConsumption=sample, warmConsumption={**sample, 'cpuFuel': 21}):
+            self.assertEqual(self.project()['builds']['initial']['runtime']['warmConsumption']['cpuFuel'], 21)
+            with patch.dict(sample, outboundRequests=1), self.assertRaisesRegex(ValueError, 'dispatch'):
+                self.project()
         with patch.dict(runtime, warmRssBytes=5120), self.assertRaisesRegex(ValueError, 'peak'):
             self.project()
         self.report['buildCosts']['removed']['reused']['componentBytes'] += 1

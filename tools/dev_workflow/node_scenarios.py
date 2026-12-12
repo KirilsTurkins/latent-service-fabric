@@ -6,6 +6,7 @@ import re
 import time
 
 from . import build, node_cancellation, node_deployment, node_fixtures, node_invocation, node_test_grants, node_test_profile, node_tests, node_transaction_command, node_transaction_query, paths, scenarios, service, state, transaction_binding
+from . import node_diagnostics
 from .common import TRANSACTION_HOST_ABI, decode, digest, encode, integer, members, require
 
 
@@ -106,6 +107,7 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
                  if phase4 else None)
     deployment_recoveries = []
     invocation_micros = {}
+    invocation_consumption = {}
     node_selectors = []
     def controls(case):
         execution = case["execution"]
@@ -168,6 +170,11 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
             original_client_reaped = True
             if signing is not None:
                 invocation_micros[case["id"]] = (time.monotonic_ns() - began) // 1000
+                # Only project the original, reaped invocation. Recovery
+                # queries cannot replace a missing cost sample.
+                observed = node_diagnostics.original_result(result)
+                if observed.get("consumption") and "invalidConsumptionFields" not in observed:
+                    invocation_consumption[case["id"]] = observed["consumption"]
             return result
         result = node_invocation.execute(cli, journal,
             {"case": case["id"], "inputSha256": digest(raw), "budgetSha256": budget_digest,
@@ -261,6 +268,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         report["deploymentRecoveries"] = deployment_recoveries
     if invocation_micros:
         report["invocationClientMicros"] = invocation_micros
+    if invocation_consumption:
+        report["invocationConsumption"] = invocation_consumption
     report["identity"]["deployment"] = deployed
     report["identity"]["expectedRevision"] = revision
     state.atomic(root, "test-report.json", report)

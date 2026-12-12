@@ -76,6 +76,14 @@ def project(language, report, checkout):
             'firstRssBytes', 'firstPeakRssBytes', 'firstThreads', 'warmRssBytes', 'warmPeakRssBytes', 'warmThreads')}
         require(all(runtime[key + 'PeakRssBytes'] >= runtime[key + 'RssBytes'] for key in ('first', 'warm')),
                 'node peak below current resident set')
+        if any(key in value['runtime'] for key in ('firstConsumption', 'warmConsumption')):
+            for key in ('firstConsumption', 'warmConsumption'):
+                sample = value['runtime'].get(key)
+                require(isinstance(sample, dict), 'incomplete first and warm consumption')
+                runtime[key] = {field: number(sample[field], int(field in ('cpuFuel', 'peakMemoryBytes')))
+                                for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests')}
+                require(runtime[key]['outboundRequests'] == runtime[key]['childCalls'] == 0,
+                        'unexpected dependency invocation dispatch')
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
     require(all(costs['initial'][key] == transfer[field] for key, field in (('source', 'snapshot'), ('recipe', 'recipe')))
             and len({row['buildKey'] for row in costs.values()}) == 3, 'reviewed build identities differ')

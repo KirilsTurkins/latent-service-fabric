@@ -155,6 +155,18 @@ def runtime_costs(build, deployed, initial, repeated, before, after):
         values[name + 'PeakRssBytes'] = usage['peakRssBytes']
         values[name + 'Threads'] = usage['threads']
     require(all(type(value) is int and value > 0 for value in values.values()), 'node-usage-unavailable')
+    for name, run in (('first', initial), ('warm', repeated)):
+        sample = run.get('invocationConsumption', {}).get(case, {})
+        measured = {}
+        for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests'):
+            value = sample.get(field)
+            require(isinstance(value, str) and re.fullmatch(r'0|[1-9][0-9]{0,15}', value)
+                    and int(value) < 2 ** 53, 'invocation-consumption-unavailable')
+            measured[field] = int(value)
+        require(measured['cpuFuel'] > 0 and measured['peakMemoryBytes'] > 0
+                and measured['childCalls'] == measured['outboundRequests'] == 0,
+                'unexpected-dependency-invocation-consumption')
+        values[name + 'Consumption'] = measured
     return values
 
 
