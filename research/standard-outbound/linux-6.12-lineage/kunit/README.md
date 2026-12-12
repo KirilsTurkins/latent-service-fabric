@@ -27,7 +27,7 @@ The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free
 
 ## Provider exchanges in the test kernel
 
-The two provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
+The five provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
 as a static library for the unprivileged client. It uses the same vectored file I/O and
 reply decoder as the provider. The kernel builds `factory-stream-operations.c` with
 a loopback test consumer. The child receives only the factory descriptor for the
@@ -40,6 +40,20 @@ client side. It opens its own loopback peer.
 * `userspace_provider_dns_fallback_shares_owner` returns a truncated UDP reply,
   then sends a length-prefixed answer over TCP. Both sockets overlap in one
   65,536-byte resolver context. A different TCP port must be refused.
+* `userspace_provider_tls12_retires` and `userspace_provider_tls13_retires`
+  negotiate the specified version over the provider connection, transfer 5,000
+  application bytes across the client's 4,096-byte fragment boundary, read the
+  authenticated reply and exchange close notifications before TCP shutdown.
+* `userspace_provider_tls_name_denied` supplies the trusted certificate with a
+  different requested name. The client must reject the hostname during the
+  handshake and retire the original connection without sending application data.
+
+The TLS client uses the provider's pinned Rustls implementation and the same
+client configuration function. The test process generates a fresh identity and
+an in-memory trust store. The build obtains both libraries from the locked
+`latent-streams` test graph. Running these cases requires that graph to be
+available to Cargo. The tests cover the lifetime of the kernel objects.
+Protected file loading and native heap usage have separate provider tests.
 
 The [first TCP run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239)
 observed eight final frees. Its [boot log and source](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239/artifacts/16612824158)
