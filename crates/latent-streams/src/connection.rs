@@ -1491,10 +1491,17 @@ impl ConnectionOwner {
             return Err(error(StreamErrorCode::InvalidState));
         }
         let now = Instant::now();
-        let mut deadline = self.deadline.min(state.last_progress + self.idle);
-        if now >= deadline {
+        let idle_deadline = state.last_progress + self.idle;
+        if now >= self.deadline.min(idle_deadline) {
             return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write));
         }
+        // A pending transfer shares progress with the opposite direction.
+        // Observation and shutdown retain their original admission windows.
+        let mut deadline = if direction < 2 {
+            self.deadline
+        } else {
+            self.deadline.min(idle_deadline)
+        };
         let socket = Arc::clone(
             &state
                 .socket
@@ -1746,9 +1753,34 @@ impl ConnectionOwner {
         future: F,
     ) -> Result<F::Output, StreamError> {
         let deadline = pending.deadline.min(call_deadline);
-        wait_current(self.call.io(), deadline, future)
-            .await
-            .map_err(Into::into)
+        let operation = wait_current(self.call.io(), deadline, future);
+        tokio::pin!(operation);
+        // Keep the accepted operation pinned across idle checks. Only positive
+        // bytes can move last_progress. Neither a timer tick nor a readiness
+        // wakeup restarts I/O or extends the absolute or requested deadline.
+        loop {
+            let idle = self.current_idle_deadline()?;
+            tokio::select! {
+                biased;
+                () = tokio::time::sleep_until(idle.into()), if idle < deadline => {}
+                result = &mut operation => {
+                    let value = result.map_err(StreamError::from)?;
+                    self.current_idle_deadline()?;
+                    return Ok(value);
+                }
+            }
+        }
+    }
+    fn current_idle_deadline(&self) -> Result<Instant, StreamError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| error(StreamErrorCode::Exhausted))?;
+        let idle = state.last_progress + self.idle;
+        if Instant::now() >= idle {
+            return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write));
+        }
+        Ok(idle)
     }
     async fn connect_handoff_current(&self) -> Result<(), StreamError> {
         let io = self.call.io();
@@ -1839,7 +1871,7 @@ impl ConnectionOwner {
                     .uncertain(state.attempted_write),
             );
         }
-        if Instant::now() >= deadline {
+        if Instant::now() >= deadline.min(state.last_progress + self.idle) {
             return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write));
         }
         Ok(())

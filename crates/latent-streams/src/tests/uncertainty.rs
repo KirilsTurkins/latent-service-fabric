@@ -37,6 +37,46 @@ fn request(f: &Fixture) -> StreamConnectRequest {
     }
 }
 
+#[tokio::test]
+async fn pending_read_shares_write_progress_but_retains_explicit_timeout() {
+    for timeout in [None, Some(350)] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut configuration = config();
+        configuration.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+        configuration.limits.idle_timeout_millis = 400;
+        let f = Fixture::new(configuration);
+        let (original, _control) = session(&f, "duplex-progress");
+        let stream = f
+            .provider
+            .start(&original, request(&f))
+            .unwrap()
+            .await
+            .unwrap();
+        let (mut peer, _) = listener.accept().await.unwrap();
+        let read = stream.read(1, timeout).unwrap();
+        let drive = async {
+            tokio::time::sleep(Duration::from_millis(240)).await;
+            assert_eq!(stream.write(vec![1], None).unwrap().await.unwrap(), 1);
+            assert_eq!(peer.read_u8().await.unwrap(), 1);
+            tokio::time::sleep(Duration::from_millis(240)).await;
+            if timeout.is_none() {
+                peer.write_all(b"R").await.unwrap();
+            }
+        };
+        let (reply, ()) = tokio::join!(read, drive);
+        if timeout.is_some() {
+            let failure = reply.err().unwrap();
+            assert_eq!(failure.code, StreamErrorCode::Timeout);
+            assert!(failure.may_have_applied);
+        } else {
+            let mut chunk = reply.unwrap().unwrap();
+            assert_eq!(chunk.copy_bytes().unwrap().as_ref(), b"R");
+            drop(chunk);
+            stream.close().await.unwrap();
+        }
+    }
+}
+
 async fn mutation_peer(
     listener: TcpListener,
     attempts: Arc<AtomicUsize>,
