@@ -142,9 +142,16 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
             require(passed, 'guest-tls-' + mode + '-' + str(i))
             # Each independent exchange starts with the previous activation and
             # its durable stream outcomes retired, including a failed handshake.
-            tenants.provider_idle(client, target)
+            idle = tenants.provider_idle(client, target)
             if language == 'typescript':
                 sockets.audit_cleanup_ready(client)
+                counters = idle['counters']
+                write_json(output / ('case-' + str(i) + '-usage.json'), {
+                    'journalCapacity': journal_records,
+                    'retainedRecords': int(counters['audit_retained_records']),
+                    'retainedBytes': int(counters['audit_retained_bytes']),
+                    'streamOwners': int(counters['stream_owners']),
+                })
             rows.append(expected)
         delete_all(client, [target['name']])
         stop(client, node)

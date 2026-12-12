@@ -83,7 +83,10 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity
-    settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
+    # The signed JS STARTTLS exchange filled a 4096-record journal before
+    # deployment deletion. Keep a complete audit through operator cleanup.
+    records = 16384 if language == 'typescript' and tls_peer is not None else 4096
+    settings['audit'].update(records=records, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
     endpoint = {'host': '127.0.0.1', 'port': port, 'transport': 'tcp'}
