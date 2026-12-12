@@ -19,7 +19,7 @@ from tools.qualify_go_smtp_tls_runtime import REFERENCE_GO_SHA
 STOCK_SOURCES = {
     'runtime/proc.go': '40d15ce858cf058cff92606001a29ee1689db88c121a2f0c283163a0d64a7375',
     'net/dial.go': 'b1213168e51f9daa3ad11c8e1612144dc430d681b62c9a4c3e3292136d8997fd',
-    'crypto/tls/handshake_client.go': 'ae3719b4cd6925b3e2689a21422865ce99611d097d727f9dc939c031f0ea703b',
+    'crypto/tls/handshake_client.go': '99aea7c90e6a688c4e3a08371c7a2c3a91c5fab6633115c68e8a66512ad8410e',
     'crypto/x509/verify.go': 'a239364c8fd240db693be8ec4f82e84958d9b4e4f265ff3923499e2161a34d86',
 }
 

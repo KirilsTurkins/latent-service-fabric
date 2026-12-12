@@ -48,7 +48,7 @@ jobs:
       run: 'python3 -B tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
 
         echo "$RUNNER_TEMP/guest-tools" >> "$GITHUB_PATH"'
-    - name: Authenticate original Go1.27.4 and componentize-go0.4.3 and prepare the
+    - name: Authenticate original Go1.27.5 and componentize-go0.4.3 and prepare the
         maintained async compiler
       run: 'set -euo pipefail
 
@@ -59,9 +59,9 @@ jobs:
         mkdir "$out"
 
         curl --fail --location --proto ''=https'' --tlsv1.2 --max-time 180 --output
-        "$out/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
+        "$out/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
 
-        echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $out/go.tar.gz"
+        echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $out/go.tar.gz"
         | sha256sum --check --strict
 
         tar -xzf "$out/go.tar.gz" -C "$out"

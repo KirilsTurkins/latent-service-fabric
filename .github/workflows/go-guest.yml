@@ -441,8 +441,8 @@ jobs:
           cargo install --git https://github.com/bytecodealliance/componentize-go --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go
           test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.256.0'
           mkdir -p "$RUNNER_TEMP/go-guest-tools"
-          curl --fail --location --max-time 180 --output "$RUNNER_TEMP/go-guest-tools/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
-          echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $RUNNER_TEMP/go-guest-tools/go.tar.gz" | sha256sum --check --strict
+          curl --fail --location --max-time 180 --output "$RUNNER_TEMP/go-guest-tools/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
+          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $RUNNER_TEMP/go-guest-tools/go.tar.gz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/go-guest-tools/go.tar.gz" -C "$RUNNER_TEMP/go-guest-tools"
           python3 tools/go_guest/runtime.py --prepare-compiler "$RUNNER_TEMP/go-guest-tools/go" --output "$RUNNER_TEMP/go-guest-tools/go-async"
           echo "$RUNNER_TEMP/go-guest-tools/go-async/bin" >> "$GITHUB_PATH"
@@ -1113,8 +1113,8 @@ jobs:
           out="$RUNNER_TEMP/go-entropy-tools"
           echo "ecbadb99091a3f46e31f5f934b068b1864eafa7995211b39eaddf76996045fe5  $out/go.tar.gz" | sha256sum --check --strict
           mv "$out/go.tar.gz" "$out/go1.27.2-historical.tar.gz"
-          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
-          echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $out/go.tar.gz" | sha256sum --check --strict
+          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
+          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $out/go.tar.gz" | sha256sum --check --strict
           python3 -B -c 'import os; from pathlib import Path; from tools.qualify_go_entropy_retained import compiler_inputs; compiler_inputs(Path(os.environ["RUNNER_TEMP"])/"go-entropy-tools")'
           test "$("$out/componentize-go" --version)" = 'componentize-go 0.5.4'
           tar -xzf "$out/go.tar.gz" -C "$out"

@@ -38,7 +38,7 @@ jsonschema = "4.26.0"
 runner = "ubuntu-24.04"
 
 [sdk]
-go = "1.27.4"
+go = "1.27.5"
 node = "24.22.3"
 typescript = "7.0.2"
 java = "25.0.5.1+2"

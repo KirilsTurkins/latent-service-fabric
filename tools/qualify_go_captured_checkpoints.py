@@ -29,8 +29,8 @@ MODULE = 'example.invalid/worker'
 VERSION = 'v0.0.0'
 PROFILES = {'go-component-activation-v1', 'go-component-activation-v2'}
 TRANSFORM = 'go-compiler-checkpoints/vendor/example.invalid/worker/worker.go'
-GO_IDENTITY = {'name': 'go', 'digest': 'sha256:de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050',
-               'size': 17256487}
+GO_IDENTITY = {'name': 'go', 'digest': 'sha256:309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9',
+               'size': 17304290}
 
 
 def authenticate_go(path: Path) -> dict:

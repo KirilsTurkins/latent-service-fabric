@@ -136,8 +136,8 @@ jobs:
       - name: Install the normal captured compiler isolation boundary
         run: |
           python3 -m pip install --requirement tools/requirements.lock
-          sudo apt-get update
-          sudo apt-get install --yes protobuf-compiler pkg-config libssl-dev bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes protobuf-compiler pkg-config libssl-dev bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Prepare the pinned compiler and current small closed-runtime adapters
         shell: bash

@@ -54,8 +54,8 @@ jobs:
           out="$RUNNER_TEMP/go-write-progress-tools"
           test ! -e "$out"
           mkdir "$out"
-          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
-          echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $out/go.tar.gz" | sha256sum --check --strict
+          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
+          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $out/go.tar.gz" | sha256sum --check --strict
           tar -xzf "$out/go.tar.gz" -C "$out"
           curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/componentize-go.tar.gz" https://github.com/bytecodealliance/componentize-go/releases/download/v0.4.3/componentize-go-linux-amd64.tar.gz
           echo "51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486  $out/componentize-go.tar.gz" | sha256sum --check --strict
