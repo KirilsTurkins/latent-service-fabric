@@ -27,6 +27,15 @@ and propagation of the original predicate exception. The signed workloads
 used an open TCP connection throughout each wait and released every stream
 owner afterward. [Signed SpinUntil results](../testing/evidence/dotnet-spin-until-2026-12-08.json)
 
+The managed TCP fixture also queues a flush with `Task.Run` and returns
+without awaiting its task. The task inherits the original `AsyncLocal` value
+even after the submitting code clears it. One case delays before flushing.
+In both cases the peer holds the task at a read, then gives it permission to
+write and acknowledges its last byte. Each signed invocation used one
+connection. Both ended with zero stream owners and zero quarantined connections.
+[The 38-call managed programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48968624207)
+also runs the stock client with an explicit wait for comparison.
+
 An ordinary `System.Threading.PeriodicTimer` can start disabled, accept a new
 period, and deliver its next tick to a pending caller. Cancelling one wait
 returns its original cancellation token. The next wait can still receive a
