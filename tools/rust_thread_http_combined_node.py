@@ -236,6 +236,10 @@ def signed_programme(artifact, native, output, component, projection, profile):
                     and published['data']['release']['digest'] == component['sha256'],
                     'rust-combined-original-signed-publication')
             publication = published['data']['operation']['publication']['id']
+            if profile == WORKER_PROFILE:
+                from tools.java_http_release_preparation import prepare
+                stage = 'prepare-admitted-worker-component'
+                record['preparation'] = prepare(client, publication, 'examples', component['sha256'], output)
             manifest = client.directory / 'deployment.json'
             write_json(manifest, http.deployment(read_json(source / 'deployment.json'), 'examples'))
             target = deploy(client, manifest, publication)
@@ -248,6 +252,10 @@ def signed_programme(artifact, native, output, component, projection, profile):
             endpoint = f"{origin['scheme']}://{origin['host']}:{origin['port']}"
             denied = finish_call(client, start_call(client, target, 'greeting', 'greet',
                 ['thread-http|' + endpoint], 'rust-combined-native-denied'))
+            record['nativeGrantCheck'] = {'exitCode': denied['exitCode'],
+                'errorCode': (denied['response'].get('error') or {}).get('code'),
+                'terminalState': denied['response']['data'].get('terminalState'),
+                'consumption': denied['response']['data'].get('consumption')}
             require_denied_before_guest(denied)
             for tenant, peer in peers.items():
                 peer.poll(0)
