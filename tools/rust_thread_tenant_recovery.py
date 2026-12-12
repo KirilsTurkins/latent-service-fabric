@@ -83,33 +83,26 @@ def _occupied(client, process, probe, argument):
 
 
 def _pressure(client, process, other, foreign, revision, stack):
-    # One busy cell and two queue positions. Allow for a dispatch already
-    # waiting on the cell. Never resubmit a refused or uncertain mutation.
-    peers = []
-    for index in range(4):
+    # Establish cell saturation before testing admission. Racing all callers
+    # and the inventory read also saturates the independent control transport.
+    deadline = min(client.deadline, time.monotonic() + 1)
+
+    def launch(index):
         peer = start_call(other, foreign, 'greeting', 'greet', ['handoff'], f'foreign-pressure-{index}')
         stack.callback(peer.close)
-        peers.append(peer)
-    deadline = min(client.deadline, time.monotonic() + 1)
-    for _ in range(32):
+        return peer
+
+    def occupied():
         require(not process.owner.exited() and time.monotonic() < deadline, 'rust-worker-pressure-window')
-        cell, = client.call('node', 'get', NODE_ID)['data']['inventory']['cellCapacity']
-        # Admission can refuse at the node reservation limit before reaching
-        # the scheduler. Observe a completed caller while the cell is held,
-        # then check the caller's own typed result rather than a global count.
-        completed = {i for i, peer in enumerate(peers) if peer.owner.exited()}
-        if cell['queueDepth'] == cell['queueCapacity'] == 2 and completed:
-            break
-        time.sleep(0.01)
-    held = not process.owner.exited()
-    outcomes = []
-    for index, peer in enumerate(peers):
+
+    def collect(peer, queued):
         row = finish_call(other, peer)
         response = row['response']
+        write_json(client.evidence.parent / ('invocation-' + row['activation'] + '.json'), row)
         require(row['processReaped'] and response['outcomeKnown'] and response['requestDispatched'],
                 'rust-worker-pressure-outcome')
-        if row['exitCode'] == 0:
-            require(index not in completed and response['data']['resolvedRevision'] == revision
+        if queued:
+            require(row['exitCode'] == 0 and response['data']['resolvedRevision'] == revision
                     and row['decoded'] == [{'ok': 'root=71, worker=93, initial=0'}],
                     'rust-worker-queued-tenant-local')
             outcome = 'fresh-worker'
@@ -117,13 +110,29 @@ def _pressure(client, process, other, foreign, revision, stack):
             require(row['exitCode'] == 4 and response['error']['code'] == 'resource-exhausted'
                     and row['decoded'] is None, 'rust-worker-full-cell-outcome')
             outcome = 'resource-exhausted'
-        outcomes.append({'activation': row['activation'], 'outcome': outcome,
-                         'finishedWhileOccupied': index in completed,
-                         'elapsedNanos': row['elapsedNanos']})
-    require(held and completed and cell['active'] == 1 and cell['available'] == 0
+        return {'activation': row['activation'], 'outcome': outcome,
+                'finishedWhileOccupied': not queued, 'elapsedNanos': row['elapsedNanos']}
+
+    queued = [launch(0), launch(1)]
+    for _ in range(32):
+        occupied()
+        cell, = client.call('node', 'get', NODE_ID)['data']['inventory']['cellCapacity']
+        if cell['queueDepth'] == cell['queueCapacity'] == 2:
+            break
+        time.sleep(0.01)
+    require(cell['active'] == 1 and cell['available'] == 0
             and cell['queueDepth'] == cell['queueCapacity'] == 2, 'rust-worker-occupied-queue')
-    require({item['outcome'] for item in outcomes} == {'fresh-worker', 'resource-exhausted'},
-            'rust-worker-pressure-coverage')
+    refused = []
+    for index in (2, 3):
+        occupied()
+        peer = launch(index)
+        while not peer.owner.exited():
+            occupied()
+            time.sleep(0.01)
+        refused.append(collect(peer, False))
+        occupied()
+        require(all(not admitted.owner.exited() for admitted in queued), 'rust-worker-queue-held')
+    outcomes = [collect(peer, True) for peer in queued] + refused
     return {'occupiedCell': cell, 'foreignCalls': outcomes}
 
 
