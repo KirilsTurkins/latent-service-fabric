@@ -67,6 +67,20 @@ class BuildCacheUsageLimits(unittest.TestCase):
         (self.root / "link").symlink_to(self.root.parent, target_is_directory=True)
         with self.assertRaisesRegex(common.DevError, "build-cache-link-or-mount-rejected"):
             build_cache.usage(self.root)
+        with self.assertRaisesRegex(common.DevError, "build-cache-link-or-mount-rejected"):
+            build_cache.usage(self.root, compiling=True)
+        link = self.root / "link"
+        def replace_link(_delay):
+            link.unlink()
+            link.write_bytes(b"replacement")
+        with patch.object(build_cache.time, "sleep", side_effect=replace_link), \
+                self.assertRaisesRegex(common.DevError, "build-cache-link-or-mount-rejected"):
+            build_cache.usage(self.root, compiling=True)
+        link.unlink()
+        link.symlink_to(self.root.parent, target_is_directory=True)
+        with patch.object(build_cache.time, "sleep", side_effect=lambda _delay: link.unlink()) as delay:
+            self.assertEqual(build_cache.usage(self.root, compiling=True), (1, 0))
+            delay.assert_called_once_with(0.02)
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX FIFO creation")
     def test_compiler_created_special_file_is_still_rejected(self):
@@ -231,7 +245,8 @@ class BuildAttempts(unittest.TestCase):
     def test_slow_usage_scan_leaves_time_for_build_progress(self):
         clock = [10.0]
         scans = []
-        def slow_usage(directory):
+        def slow_usage(directory, *, compiling):
+            self.assertFalse(compiling)
             self.assertEqual(directory, self.root)
             scans.append(clock[0])
             clock[0] += 0.8  # A measured scan can exceed the polling interval.

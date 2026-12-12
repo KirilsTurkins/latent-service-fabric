@@ -125,9 +125,12 @@ def execute(root: Path, source: Path, descriptor: dict, tool_root: Path, *, trus
                     require(digest(raw) == recipe['inventory']['sha256'], 'guest-tool-inventory-digest')
                     paths.write_new(attempt / 'tool-inventory.json', raw)
                 build_cache.transition(attempt, "running")
+                observe_usage = build_cache.monitor(attempt, compiling=True)
                 compile_start = time.monotonic_ns()
                 observed = compile_recipe(root, working, descriptor, record, tools, deadline, check, **selected)
                 compile_micros = (time.monotonic_ns() - compile_start) // 1000
+                observe_usage = build_cache.monitor(attempt)
+                check()
                 unchanged(working, descriptor, record)
                 packaged = build_artifacts.package(cli, working, descriptor["artifacts"], deadline, check, cached=False)
                 from .build_provenance import complete

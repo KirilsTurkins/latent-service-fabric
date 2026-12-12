@@ -113,9 +113,10 @@ def allocate(root: Path, source: Path, record: dict, descriptor: dict, recipe: s
     return attempt, attempt / "source", None
 
 
-def usage(directory: Path) -> tuple[int, int]:
+def usage(directory: Path, *, compiling=False) -> tuple[int, int]:
     """Observe retained files, never follow compiler-created links or mounts."""
     pending, count, total = [(directory, 0)], 0, 0
+    recheck_available = compiling and os.name == "posix"
     with paths.directory(directory):
         device = directory.stat().st_dev
         while pending:
@@ -131,6 +132,17 @@ def usage(directory: Path) -> tuple[int, int]:
                             metadata = Path(entry.path).lstat() if os.name == "nt" else entry.stat(follow_symlinks=False)
                         except FileNotFoundError:
                             continue  # A compiler may remove its own temporary file.
+                        if recheck_available and metadata.st_dev == device and stat.S_ISLNK(metadata.st_mode):
+                            # A live compiler can create and unlink a filesystem probe
+                            # during enumeration. Give one name per scan a single
+                            # bounded recheck, anchored to the same directory. Never
+                            # traverse a link or accept a replacement at this name.
+                            recheck_available = False
+                            time.sleep(0.02)
+                            try:
+                                os.stat(entry.name, dir_fd=anchor, follow_symlinks=False)
+                            except FileNotFoundError:
+                                continue
                         require(not stat.S_ISLNK(metadata.st_mode) and not getattr(metadata, "st_file_attributes", 0) & 0x400
                                 and metadata.st_dev == device, "build-cache-link-or-mount-rejected")
                         if stat.S_ISDIR(metadata.st_mode):
@@ -147,13 +159,13 @@ def usage(directory: Path) -> tuple[int, int]:
     return count, total
 
 
-def monitor(directory: Path):
+def monitor(directory: Path, *, compiling=False):
     previous = 0.0
     def check():
         nonlocal previous
         now = time.monotonic()
         if now - previous >= 0.5:
-            usage(directory)
+            usage(directory, compiling=compiling)
             # A large retained tree can take longer than the polling interval.
             # Measure the gap from completion so consecutive hash callbacks do
             # not rescan the entire tree and consume the build's finite budget.
