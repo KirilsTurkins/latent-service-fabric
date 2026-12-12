@@ -946,12 +946,29 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     assert_eq!(report["maximumConnections"], 3);
     assert_eq!(report["maximumConnectionsPerActivation"], 1);
     assert_eq!(report["occupiedConnectionSlots"], 1);
+    assert_eq!(report["availableConnectionSlots"], 2);
+    assert_eq!(
+        lifecycle
+            .inspect_node_usage()
+            .unwrap()
+            .unwrap()
+            .available_connection_slots,
+        Some(2)
+    );
     assert_eq!(report["retiredConnectionSlots"], 0);
     assert_eq!(status.usage.owners, 1);
     assert_eq!(status.usage.pending_operations, 0);
     assert_eq!(status.usage.connections, 0);
     lifecycle.retire();
     assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 1);
+    assert_eq!(
+        lifecycle
+            .inspect_node_usage()
+            .unwrap()
+            .unwrap()
+            .available_connection_slots,
+        Some(0)
+    );
     assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
     drop(invocation);
     assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 0);
@@ -985,6 +1002,10 @@ async fn rotation_keeps_generation_until_original_future_allocation_retires() {
     let rotated = lifecycle.status().unwrap();
     assert_eq!(rotated.retired_generations, 1);
     assert_eq!(rotated.occupied_connection_slots, 0);
+    assert_eq!(
+        rotated.available_connection_slots,
+        rotated.maximum_connections
+    );
     assert_eq!(rotated.retired_connection_slots, 1);
     assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
 

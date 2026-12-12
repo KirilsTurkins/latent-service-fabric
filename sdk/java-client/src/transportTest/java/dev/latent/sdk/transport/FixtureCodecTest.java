@@ -90,6 +90,7 @@ final class FixtureCodecTest {
         var legacy = new Management.CapabilityResourceUsage("node", Map.of("stream_owners", 2L, "stream_connections", 2L), List.of());
         var absent = Wire.toWire(legacy);
         if (absent.hasStreamQuarantinedConnections() || absent.hasStreamWaitingReads()
+                || absent.hasStreamAvailableConnectionSlots()
                 || Wire.fromWire(absent).streamQuarantinedConnections().isPresent())
             throw new AssertionError("legacy constructor must keep quarantine absent");
         var zero = new Management.CapabilityResourceUsage(legacy.scope(), legacy.counters(), legacy.unavailable(), Optional.of(0L));

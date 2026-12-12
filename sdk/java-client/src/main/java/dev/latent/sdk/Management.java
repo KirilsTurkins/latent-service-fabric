@@ -345,12 +345,16 @@ public final class Management {
             Map<String, Long> counters,
             List<String> unavailable,
             Optional<Long> streamQuarantinedConnections,
-            Optional<Long> streamWaitingReads) {
+            Optional<Long> streamWaitingReads,
+            Optional<Long> streamAvailableConnectionSlots) {
         public CapabilityResourceUsage(String scope, Map<String, Long> counters, List<String> unavailable) {
-            this(scope, counters, unavailable, Optional.empty(), Optional.empty());
+            this(scope, counters, unavailable, Optional.empty(), Optional.empty(), Optional.empty());
         }
         public CapabilityResourceUsage(String scope, Map<String, Long> counters, List<String> unavailable, Optional<Long> streamQuarantinedConnections) {
-            this(scope, counters, unavailable, streamQuarantinedConnections, Optional.empty());
+            this(scope, counters, unavailable, streamQuarantinedConnections, Optional.empty(), Optional.empty());
+        }
+        public CapabilityResourceUsage(String scope, Map<String, Long> counters, List<String> unavailable, Optional<Long> streamQuarantinedConnections, Optional<Long> streamWaitingReads) {
+            this(scope, counters, unavailable, streamQuarantinedConnections, streamWaitingReads, Optional.empty());
         }
     }
 

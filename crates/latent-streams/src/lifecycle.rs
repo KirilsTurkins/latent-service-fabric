@@ -115,6 +115,7 @@ pub struct StreamStatus {
     pub maximum_connections: usize,
     pub maximum_connections_per_activation: usize,
     pub occupied_connection_slots: usize,
+    pub available_connection_slots: usize,
     pub retired_connection_slots: usize,
     /// Already included in `usage.owners` and `usage.connections`.
     pub quarantined_connections: usize,
@@ -413,10 +414,10 @@ impl StreamLifecycle {
         };
         let reference = current.reference();
         let (mut usage, mut quarantined_connections) = current.usage_with_quarantine()?;
-        let occupied_connection_slots = current.inner.connections.occupied_slots()?;
+        let (occupied_connection_slots, available) = current.inner.connections.slot_counts()?;
         let mut retired_connection_slots = 0;
         for provider in retired.iter().flatten() {
-            retired_connection_slots += provider.inner.connections.occupied_slots()?;
+            retired_connection_slots += provider.inner.connections.slot_counts()?.0;
             let (u, quarantined) = provider.usage_with_quarantine()?;
             quarantined_connections = sum_quarantined(quarantined_connections, quarantined)?;
             usage.owners += u.owners;
@@ -479,6 +480,11 @@ impl StreamLifecycle {
                 .limits
                 .maximum_connections_per_activation,
             occupied_connection_slots,
+            available_connection_slots: if stopped || current_generation_retired {
+                0
+            } else {
+                available
+            },
             retired_connection_slots,
             quarantined_connections,
             usage,
@@ -598,6 +604,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 quarantined_connections: Some(status.quarantined_connections),
                 pending_operations: status.usage.pending_operations,
                 waiting_reads: Some(status.usage.waiting_reads),
+                available_connection_slots: Some(status.available_connection_slots),
                 retained_chunks: status.usage.retained_chunks,
                 maintenance_owners: status.maintenance_owners,
                 live_accepted_write_bytes: status.usage.accepted_write_bytes,

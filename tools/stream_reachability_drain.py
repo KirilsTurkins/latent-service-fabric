@@ -193,6 +193,7 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
     after = node_usage(client, target)
     counters = after["counters"]
     require(not after["unavailable"] and after.get("streamWaitingReads") == "0"
+            and after.get("streamAvailableConnectionSlots") == "0"
             and int(counters["stream_configuration_epoch"]) == epoch
             and int(counters["stream_stopped"]) == 1 and int(after["streamQuarantinedConnections"]) == 0
             and all(int(counters["stream_" + key]) == 0 for key in

@@ -30,6 +30,8 @@ def observe(probe, client, target, phase, expected):
     sample = probe.sample(root_residency=True)
     after = node_usage(client, target)
     require(stream_state(after, expected), "stream-memory-after-" + phase)
+    available = int(after["streamAvailableConnectionSlots"])
+    require(available == int(before["streamAvailableConnectionSlots"]), "stream-capacity-changed-" + phase)
     root = next(row for row in sample["processTree"] if row["processId"] == probe.pid)
     require(root["rssBytes"] > 0 and root["highWaterRssBytes"] >= root["rssBytes"],
             "stream-memory-real-node")
@@ -37,6 +39,7 @@ def observe(probe, client, target, phase, expected):
             "endNanos": sample["finishedMonotonicNanos"], "rootRssBytes": root["rssBytes"],
             "rootHighWaterRssBytes": root["highWaterRssBytes"], "rootRollup": root["residency"],
             "threads": root["threads"], "processGroup": sample["metrics"],
+            "availableConnectionSlots": available,
             "waitingReads": int(after["streamWaitingReads"]), "quarantined": int(after["streamQuarantinedConnections"]),
             "counters": {key: int(after["counters"][key]) for key in COUNTERS}}
 

@@ -896,6 +896,15 @@ impl OutboundStreamInvoker for StreamProvider {
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
                 waiting_reads: Some(usage.waiting_reads),
+                available_connection_slots: Some(if usage.retired {
+                    0
+                } else {
+                    self.inner
+                        .connections
+                        .slot_counts()
+                        .map_err(crate::inspection_unavailable)?
+                        .1
+                }),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,
                 live_delivered_read_bytes: usage.delivered_read_bytes,

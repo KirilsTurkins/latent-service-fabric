@@ -1096,6 +1096,55 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
         );
     }
     {
+        let value = ListCapabilitiesResponse {
+            capabilities: vec![],
+            node_usage: Some(CapabilityResourceUsage {
+                scope: "node".into(),
+                counters: BTreeMap::from([
+                    ("stream_configuration_epoch".into(), 1_u64),
+                    ("stream_stopped".into(), 0_u64),
+                ]),
+                unavailable: vec![],
+                stream_available_connection_slots: Some(0_u64),
+                ..Default::default()
+            }),
+            state: "binding-plan-unavailable".into(),
+            ..Default::default()
+        };
+        let encoded = control::ListCapabilitiesResponse::from(value.clone()).encode_to_vec();
+        let decoded = control::ListCapabilitiesResponse::decode(encoded.as_slice()).unwrap();
+        assert_eq!(
+            ListCapabilitiesResponse::from(decoded),
+            value,
+            "observed-stream-full"
+        );
+    }
+    {
+        let value = ListCapabilitiesResponse {
+            capabilities: vec![],
+            node_usage: Some(CapabilityResourceUsage {
+                scope: "node".into(),
+                counters: BTreeMap::from([
+                    ("stream_configuration_epoch".into(), 2_u64),
+                    ("stream_stopped".into(), 0_u64),
+                    ("stream_retired_generations".into(), 1_u64),
+                ]),
+                unavailable: vec![],
+                stream_available_connection_slots: Some(3_u64),
+                ..Default::default()
+            }),
+            state: "binding-plan-unavailable".into(),
+            ..Default::default()
+        };
+        let encoded = control::ListCapabilitiesResponse::from(value.clone()).encode_to_vec();
+        let decoded = control::ListCapabilitiesResponse::decode(encoded.as_slice()).unwrap();
+        assert_eq!(
+            ListCapabilitiesResponse::from(decoded),
+            value,
+            "observed-stream-available"
+        );
+    }
+    {
         let value = CapabilityInspectionCeiling {
             operations: 0_u32,
             input_bytes: 18_446_744_073_709_551_615_u64,
@@ -1255,5 +1304,5 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
             "activation-tree-original-captured-intent-witness"
         );
     }
-    println!("shared protobuf model vectors: 66");
+    println!("shared protobuf model vectors: 68");
 }

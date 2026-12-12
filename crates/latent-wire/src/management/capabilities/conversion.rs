@@ -75,6 +75,7 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
         unavailable: Vec::new(),
         stream_quarantined_connections: None,
         stream_waiting_reads: None,
+        stream_available_connection_slots: None,
         counters: HashMap::from([
             ("sessions".into(), value.sessions as u64),
             (
@@ -237,6 +238,10 @@ fn stream_usage(
         .waiting_reads
         .filter(|&count| count <= usage.pending_operations && count <= usage.connections)
         .and_then(|count| u64::try_from(count).ok());
+    result.stream_available_connection_slots = usage
+        .available_connection_slots
+        .filter(|&count| usage.configuration_epoch != 0 && (!usage.stopped || count == 0))
+        .and_then(|count| u64::try_from(count).ok());
     for (name, count) in [
         ("stream_configuration_epoch", usage.configuration_epoch),
         (
@@ -366,7 +371,10 @@ mod tests {
         let partial = node_usage(&usage);
         assert!(partial.stream_quarantined_connections.is_none());
         assert!(partial.stream_waiting_reads.is_none());
+        assert!(partial.stream_available_connection_slots.is_none());
         usage.streams = Some(latent_capabilities::broker::network::StreamNodeUsage {
+            configuration_epoch: 2,
+            available_connection_slots: Some(0),
             owners: 4,
             connections: 3,
             waiting_reads: Some(1),
@@ -379,6 +387,7 @@ mod tests {
         assert_eq!(observed.counters["stream_owners"], 4);
         assert_eq!(observed.counters["stream_connections"], 3);
         assert_eq!(observed.stream_waiting_reads, Some(1));
+        assert_eq!(observed.stream_available_connection_slots, Some(0));
         // A custom invoker's inconsistent observation is omitted rather than
         // projected as zero or allowed to change the original totals.
         for (owners, connections) in [(1, 3), (4, 1)] {
@@ -387,12 +396,16 @@ mod tests {
                 connections,
                 quarantined_connections: Some(2),
                 waiting_reads: Some(2),
+                configuration_epoch: 2,
+                stopped: true,
+                available_connection_slots: Some(2),
                 pending_operations: 1,
                 ..Default::default()
             });
             let inconsistent = node_usage(&usage);
             assert!(inconsistent.stream_quarantined_connections.is_none());
             assert!(inconsistent.stream_waiting_reads.is_none());
+            assert!(inconsistent.stream_available_connection_slots.is_none());
             assert_eq!(inconsistent.counters["stream_owners"], owners as u64);
             assert_eq!(
                 inconsistent.counters["stream_connections"],

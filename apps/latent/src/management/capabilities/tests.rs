@@ -169,6 +169,7 @@ fn usage_reports_only_fixed_owner_counters_and_preserves_unavailable() {
         unavailable: vec!["provider-io-no-retained-pool-owner".into()],
         stream_quarantined_connections: None,
         stream_waiting_reads: None,
+        stream_available_connection_slots: None,
     };
     projection::checked(&usage, 4096).unwrap();
     let data = usage.clone().project();
@@ -230,10 +231,22 @@ fn stream_usage_preserves_quarantine_and_unavailable_observations() {
         unavailable: vec![],
         stream_quarantined_connections: Some(1),
         stream_waiting_reads: Some(1),
+        stream_available_connection_slots: Some(3),
     };
     let decoded =
         proto::CapabilityResourceUsage::decode(streams.encode_to_vec().as_slice()).unwrap();
     projection::checked(&decoded, 4096).unwrap();
+    assert_eq!(
+        decoded.clone().project()["streamAvailableConnectionSlots"],
+        "3"
+    );
+    let mut stopped = streams.clone();
+    stopped.counters.insert("stream_stopped".into(), 1);
+    assert!(projection::checked(&stopped, 4096).is_err());
+    stopped.stream_available_connection_slots = Some(0);
+    projection::checked(&stopped, 4096).unwrap();
+    stopped.counters.remove("stream_configuration_epoch");
+    assert!(projection::checked(&stopped, 4096).is_err());
     assert_eq!(
         decoded.clone().project()["streamQuarantinedConnections"],
         "1"
@@ -252,6 +265,7 @@ fn stream_usage_preserves_quarantine_and_unavailable_observations() {
     streams.stream_waiting_reads = Some(2);
     assert!(projection::checked(&streams, 4096).is_err());
     streams.stream_waiting_reads = None;
+    streams.stream_available_connection_slots = None;
     streams.counters.insert("stream_credential_file".into(), 0);
     assert!(projection::checked(&streams, 4096).is_err());
     streams.counters.clear();
@@ -283,6 +297,8 @@ fn quarantine_presence_survives_new_wire_and_is_ignored_by_legacy_wire() {
     let newest = proto::CapabilityResourceUsage {
         scope: "node".into(),
         counters: HashMap::from([
+            ("stream_configuration_epoch".into(), 1),
+            ("stream_stopped".into(), 0),
             ("stream_owners".into(), 3),
             ("stream_connections".into(), 2),
             ("stream_pending_operations".into(), 1),
@@ -290,10 +306,12 @@ fn quarantine_presence_survives_new_wire_and_is_ignored_by_legacy_wire() {
         unavailable: vec![],
         stream_quarantined_connections: Some(1),
         stream_waiting_reads: Some(1),
+        stream_available_connection_slots: Some(0),
     };
     let new_roundtrip =
         proto::CapabilityResourceUsage::decode(newest.encode_to_vec().as_slice()).unwrap();
     assert_eq!(new_roundtrip.stream_quarantined_connections, Some(1));
+    assert_eq!(new_roundtrip.stream_available_connection_slots, Some(0));
     assert_eq!(new_roundtrip.clone().project()["streamWaitingReads"], "1");
     projection::checked(&new_roundtrip, 4096).unwrap();
     let old = LegacyResourceUsage::decode(newest.encode_to_vec().as_slice()).unwrap();
@@ -303,6 +321,7 @@ fn quarantine_presence_survives_new_wire_and_is_ignored_by_legacy_wire() {
         proto::CapabilityResourceUsage::decode(old.encode_to_vec().as_slice()).unwrap();
     assert_eq!(old_response.stream_quarantined_connections, None);
     assert_eq!(old_response.stream_waiting_reads, None);
+    assert_eq!(old_response.stream_available_connection_slots, None);
     projection::checked(&old_response, 4096).unwrap();
     assert!(old_response
         .project()

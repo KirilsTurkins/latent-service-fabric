@@ -43,7 +43,8 @@ internal static partial class Program
         var legacy = new Profile.CapabilityResourceUsage("node", new Dictionary<string, ulong>
             { ["stream_owners"] = 2, ["stream_connections"] = 2 }, Array.Empty<string>());
         var absent = (Latent.Control.V1.CapabilityResourceUsage)ProfileCodec.ToWire(legacy, new Latent.Control.V1.CapabilityResourceUsage());
-        Check(!absent.HasStreamQuarantinedConnections && !absent.HasStreamWaitingReads, "legacy constructor manufactured zero");
+        Check(!absent.HasStreamQuarantinedConnections && !absent.HasStreamWaitingReads
+            && !absent.HasStreamAvailableConnectionSlots, "legacy constructor manufactured zero");
         Check(((Profile.CapabilityResourceUsage)ProfileCodec.FromWire(absent, typeof(Profile.CapabilityResourceUsage)))
             .StreamQuarantinedConnections is null, "older payload lost absence");
         var zero = legacy with { StreamQuarantinedConnections = 0 };

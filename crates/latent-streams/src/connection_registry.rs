@@ -468,12 +468,19 @@ impl Registry {
             _billing: Arc::clone(&self.billing),
         }
     }
-    pub fn occupied_slots(&self) -> Result<usize, StreamError> {
+    pub fn slot_counts(&self) -> Result<(usize, usize), StreamError> {
         let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
-        Ok(state.slots[..self.maximum_connections]
+        let occupied = state.slots[..self.maximum_connections]
             .iter()
             .filter(|slot| !slot.reusable())
-            .count())
+            .count();
+        let available = if state.closed {
+            0
+        } else {
+            let remaining = usize::try_from(u64::MAX - state.next_opening).unwrap_or(usize::MAX);
+            (self.maximum_connections - occupied).min(remaining)
+        };
+        Ok((occupied, available))
     }
 
     pub fn reserve_opening(self: &Arc<Self>) -> Result<OpeningTicket, StreamError> {

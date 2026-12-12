@@ -263,6 +263,9 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
             idle_seconds = read_json(settings)["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
             parked, retired, invocation = parked_call(probe, client, target, TEMPLATE, allowed, idle_seconds,
                                                       original["resolvedRevision"])
+            capacity = cold["availableConnectionSlots"]
+            require(capacity > 0 and warm["availableConnectionSlots"] == retired["availableConnectionSlots"] == capacity
+                    and parked["availableConnectionSlots"] == capacity - 1, "stream-example-connection-capacity")
             no_contact(allowed)
             no_contact(alternate)
             report["resourceMeasurements"] = {"checkpoints": [cold, warm, parked, retired],

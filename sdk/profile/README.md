@@ -96,8 +96,11 @@ is an optional, node-only sampled count already included in stream owners and
 connections. A missing field means the server or retained observation did not
 supply it; clients must preserve that absence rather than manufacture zero.
 The optional `stream_waiting_reads` field counts authorized blocking reads
-waiting for socket readiness. The Java and .NET models retain the three- and
-four-argument constructors, and .NET retains both earlier deconstruction forms.
+waiting for socket readiness. The optional `stream_available_connection_slots`
+field counts reusable slots in the active provider generation. A stopped
+provider reports zero. Absence means capacity could not be observed.
+Java and .NET retain the three-, four- and five-argument constructors.
+.NET also retains the matching deconstruction forms.
 
 This additive wire field changes generated alpha SDK models. Rust exhaustive
 struct literals must include the new field or `..Default::default()`; exhaustive
@@ -276,7 +279,7 @@ application acquires a dedicated connection, listener, worker or provider pool.
 JSON encoding. `generate_fixtures.py` materializes every case into each language's
 public DTOs and generates field-by-field native assertions. `generate.py --check`
 checks both model and vector reproducibility against protobuf and this input.
-The 82 shared cases cover original runtime owner counts, nested typed failures, every operation's DTOs, retained
+The 84 shared cases cover original runtime owner counts, nested typed failures, every operation's DTOs, retained
 publication/operation identity, absent/present-empty/present-zero values, u64
 maximum, unknown signed enum values, policy/provider pagination, audit absence
 and uncertainty, and contradictory oneofs. Sixteen decimal parser inputs cover
