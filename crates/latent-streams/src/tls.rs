@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 mod client_profile;
+pub(crate) mod driver;
 
 pub(crate) use client_profile::{connect, plaintext, CONNECTION_ALLOWANCE, ROOT_ALLOWANCE};
 // The finite encrypted-wire cap is not a certificate-object allocation cap.

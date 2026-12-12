@@ -154,6 +154,7 @@ def package(source, build, log, archive, *, machine='uml'):
                 (ROOT / 'crates/latent-network/src', 'crates/latent-network/src'),
                 (SUITE / 'provider-dns.rs', (SUITE / 'provider-dns.rs').relative_to(ROOT).as_posix()),
                 (TLS_PROFILE, TLS_PROFILE.relative_to(ROOT).as_posix()),
+                (TLS_PROFILE.with_name('driver.rs'), TLS_PROFILE.with_name('driver.rs').relative_to(ROOT).as_posix()),
                 (TLS_IDENTITY, TLS_IDENTITY.relative_to(ROOT).as_posix()),
                 (ROOT / 'Cargo.lock', 'Cargo.lock'),
                 (SUITE / 'provider-tls.rs', (SUITE / 'provider-tls.rs').relative_to(ROOT).as_posix()),

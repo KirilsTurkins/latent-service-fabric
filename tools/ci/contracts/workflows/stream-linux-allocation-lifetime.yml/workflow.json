@@ -22,6 +22,7 @@
           "crates/latent-streams/src/kernel/native/stream_protocol.rs",
           "crates/latent-streams/src/kernel/native/dns_packets.rs",
           "crates/latent-streams/src/tls/client_profile.rs",
+          "crates/latent-streams/src/tls/driver.rs",
           "crates/latent-network/src/**",
           "crates/vendor/rustls-outbound/**",
           "research/standard-outbound/linux-6.12-lineage/maintained-source-6.12.113.json",
@@ -52,7 +53,7 @@
   "requiredJobs": [
     "lifetime"
   ],
-  "reviewReason": "Recheck the shared provider DNS driver in booted Linux",
+  "reviewReason": "Recheck the shared provider TLS driver in booted Linux",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/stream-linux-allocation-lifetime.yml"
 }

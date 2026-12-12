@@ -7,65 +7,108 @@ use std::sync::Arc;
 #[path = "../../../../crates/latent-streams/src/tests/maximum_tls.rs"]
 mod maximum_tls;
 
-fn deliver(target: &mut Connection, mut wire: &[u8]) -> Result<(), Error> {
-    while !wire.is_empty() {
-        assert_ne!(target.read_tls(&mut wire).unwrap(), 0);
-        target.process_new_packets()?;
-    }
-    Ok(())
+#[path = "../../../../crates/latent-streams/src/tls/driver.rs"]
+mod driver;
+
+// Only the remote host is simulated. Every client byte crosses the protected
+// file and a real loopback socket. Split records across readiness boundaries.
+struct Link<'a> {
+    socket: &'a mut Client,
+    peer: &'a mut TcpStream,
+    server: &'a mut Connection,
+    remaining: usize,
+    block_write: bool,
+    block_read: bool,
+    ended: bool,
 }
 
-fn flight(
-    from: &mut Connection,
-    to: &mut Connection,
-    socket: &mut Client,
-    peer: &mut TcpStream,
-) -> Result<(), Error> {
-    let mut wire = Vec::new();
-    while from.wants_write() {
-        let count = if matches!(from, Connection::Server(_)) {
-            heap::peer(|| from.write_tls(&mut wire).unwrap())
-        } else {
-            from.write_tls(&mut wire).unwrap()
-        };
-        assert_ne!(count, 0);
-        let bound = if matches!(from, Connection::Server(_)) && from.is_handshaking() {
-            32_768
-        } else {
-            16_384
-        };
-        assert!(wire.len() <= bound);
-    }
-    let mut received = vec![0; wire.len()];
-    if matches!(from, Connection::Client(_)) {
-        let mut sent = 0;
-        while sent < wire.len() {
-            let response = socket.call(Operation::Write, &wire[sent..], &mut []);
-            assert!(
-                response.status == Status::Complete
-                    && response.may_have_applied
-                    && response.count > 0
-            );
-            sent += response.count as usize;
+impl Write for Link<'_> {
+    fn write(&mut self, input: &[u8]) -> io::Result<usize> {
+        self.block_write = !self.block_write;
+        if !self.block_write {
+            return Err(io::ErrorKind::WouldBlock.into());
         }
-        peer.read_exact(&mut received).unwrap();
-    } else {
-        for (src, dst) in wire.chunks(1024).zip(received.chunks_mut(1024)) {
-            peer.write_all(src).unwrap();
-            let mut offset = 0;
-            while offset < dst.len() {
-                assert_ne!(socket.wait(Operation::Ready).ready & 1, 0);
-                let read = socket.call(Operation::Read, &[], &mut dst[offset..]);
-                assert!(read.status == Status::Complete && read.count > 0);
-                offset += read.count as usize;
+        let input = &input[..input.len().min(257)];
+        let sent = self.socket.call(Operation::Write, input, &mut []);
+        if sent.status == Status::Pending {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        assert!(sent.status == Status::Complete && sent.may_have_applied && sent.count > 0);
+        let count = sent.count as usize;
+        heap::peer(|| {
+            let mut data = [0; 257];
+            self.peer.read_exact(&mut data[..count]).unwrap();
+            assert_eq!(data[..count], input[..count]);
+            let mut bytes = &data[..count];
+            while !bytes.is_empty() {
+                assert_ne!(self.server.read_tls(&mut bytes).unwrap(), 0);
+                self.server.process_new_packets().unwrap();
+            }
+        });
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Read for Link<'_> {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        self.block_read = !self.block_read;
+        if !self.block_read {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        if self.remaining == 0 && !self.ended {
+            if !self.server.wants_write() {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            self.remaining = heap::peer(|| {
+                let mut chunk = [0; 1024];
+                let count = self.server.write_tls(&mut &mut chunk[..]).unwrap();
+                assert_ne!(count, 0);
+                self.peer.write_all(&chunk[..count]).unwrap();
+                count
+            });
+        }
+        assert_ne!(self.socket.wait(Operation::Ready).ready & 1, 0);
+        let cap = output.len().min(193);
+        let read = self.socket.call(Operation::Read, &[], &mut output[..cap]);
+        if read.status == Status::Eof {
+            assert!(self.ended && self.remaining == 0 && read.count == 0);
+            return Ok(0);
+        }
+        assert!(read.status == Status::Complete && read.count > 0);
+        let count = read.count as usize;
+        self.remaining = self.remaining.checked_sub(count).unwrap();
+        Ok(count)
+    }
+}
+
+impl Link<'_> {
+    fn drain(&mut self, client: &mut rustls::ClientConnection) {
+        for _ in 0..128 {
+            driver::flush(client, self).unwrap();
+            if !client.wants_write() {
+                return;
             }
         }
+        panic!("client did not flush pending TLS records");
     }
-    assert_eq!(wire, received);
-    if matches!(to, Connection::Server(_)) {
-        heap::peer(|| deliver(to, &received))
-    } else {
-        deliver(to, &received)
+
+    fn read_plaintext(
+        &mut self,
+        client: &mut rustls::ClientConnection,
+        output: &mut [u8],
+    ) -> io::Result<usize> {
+        for _ in 0..128 {
+            if let Some(count) = client_profile::plaintext(client, output)? {
+                return Ok(count);
+            }
+            driver::receive(client, self).unwrap();
+            self.drain(client);
+        }
+        panic!("client did not settle TLS input");
     }
 }
 
@@ -122,52 +165,25 @@ pub(super) fn consumes_eof(mode: i32) -> bool {
     matches!(mode, 8 | 9)
 }
 
-fn unclean_end(
-    socket: &mut Client,
-    peer: &mut TcpStream,
-    server: &mut Connection,
-    client: &mut Connection,
-    truncate: bool,
-) -> bool {
-    let Connection::Client(client) = client else {
-        unreachable!()
-    };
-    let mut output = [0; 32];
+fn unclean_end(link: &mut Link<'_>, client: &mut rustls::ClientConnection, truncate: bool) -> bool {
+    assert_eq!(link.remaining, 0);
     if truncate {
-        heap::peer(|| {
+        link.remaining = heap::peer(|| {
             let mut record = Vec::new();
-            server.writer().write_all(b"uncommitted").unwrap();
-            while server.wants_write() {
-                assert_ne!(server.write_tls(&mut record).unwrap(), 0);
+            link.server.writer().write_all(b"uncommitted").unwrap();
+            while link.server.wants_write() {
+                assert_ne!(link.server.write_tls(&mut record).unwrap(), 0);
             }
             assert!(record.len() > 11);
-            peer.write_all(&record[..record.len() - 1]).unwrap();
+            let len = record.len() - 1;
+            link.peer.write_all(&record[..len]).unwrap();
+            len
         });
     }
-    peer.shutdown(Shutdown::Write).unwrap();
-    let mut total = 0;
-    loop {
-        assert_eq!(
-            client_profile::plaintext(client, &mut output).unwrap(),
-            None
-        );
-        assert_ne!(socket.wait(Operation::Ready).ready & 1, 0);
-        let mut wire = [0; 13];
-        let response = socket.call(Operation::Read, &[], &mut wire);
-        let count = response.count as usize;
-        if response.status == Status::Eof {
-            assert_eq!(count, 0);
-            assert_eq!(total > 0, truncate);
-            assert_eq!(client.read_tls(&mut io::empty()).unwrap(), 0);
-            client.process_new_packets().unwrap();
-            return matches!(client_profile::plaintext(client, &mut output),
-                Err(error) if error.kind() == io::ErrorKind::UnexpectedEof);
-        }
-        assert!(response.status == Status::Complete && count > 0);
-        assert_eq!(client.read_tls(&mut &wire[..count]).unwrap(), count);
-        client.process_new_packets().unwrap();
-        total += count;
-    }
+    link.peer.shutdown(Shutdown::Write).unwrap();
+    link.ended = true;
+    matches!(link.read_plaintext(client, &mut [0; 32]),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof)
 }
 
 pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> bool {
@@ -190,32 +206,47 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     } else {
         "stream.test"
     };
-    let mut client =
-        Connection::Client(client_profile::connect(config, name.try_into().unwrap()).unwrap());
-    for _ in 0..8 {
-        flight(&mut client, &mut server, socket, peer).unwrap();
-        if let Err(failure) = flight(&mut server, &mut client, socket, peer) {
-            return server.is_handshaking()
-                && matches!(
-                    (mode, failure),
-                    (
-                        4,
-                        Error::InvalidCertificate(
-                            CertificateError::NotValidForName
-                                | CertificateError::NotValidForNameContext { .. }
+    let mut client = client_profile::connect(config, name.try_into().unwrap()).unwrap();
+    let mut handshake = driver::Handshake::default();
+    let mut link = Link {
+        socket,
+        peer,
+        server: &mut server,
+        remaining: 0,
+        block_read: false,
+        block_write: false,
+        ended: false,
+    };
+    let mut complete = false;
+    for _ in 0..1024 {
+        match handshake.step(&mut client, &mut link) {
+            Ok(driver::Progress::Complete) => {
+                complete = true;
+                break;
+            }
+            Ok(driver::Progress::Readable | driver::Progress::Writable) => continue,
+            Err(driver::Failure::Protocol(failure)) => {
+                return link.server.is_handshaking()
+                    && matches!(
+                        (mode, failure),
+                        (
+                            4,
+                            Error::InvalidCertificate(
+                                CertificateError::NotValidForName
+                                    | CertificateError::NotValidForNameContext { .. }
+                            )
+                        ) | (
+                            5,
+                            Error::InvalidCertificate(CertificateError::UnknownIssuer)
                         )
-                    ) | (
-                        5,
-                        Error::InvalidCertificate(CertificateError::UnknownIssuer)
-                    )
-                );
-        }
-        if !server.is_handshaking() && !client.is_handshaking() {
-            break;
+                    );
+            }
+            Err(_) => return false,
         }
     }
-    if matches!(mode, 4 | 5)
-        || server.is_handshaking()
+    if !complete
+        || matches!(mode, 4 | 5)
+        || link.server.is_handshaking()
         || client.is_handshaking()
         || client.protocol_version() != Some(protocol.version)
     {
@@ -224,23 +255,22 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     let request = [0x73; 5000];
     let mut decoded = [0; 5000];
     client.writer().write_all(&request).unwrap();
-    flight(&mut client, &mut server, socket, peer).unwrap();
-    server.reader().read_exact(&mut decoded).unwrap();
+    link.drain(&mut client);
+    link.server.reader().read_exact(&mut decoded).unwrap();
     assert_eq!(decoded, request);
     heap::peer(|| {
-        server.writer().write_all(b"accepted").unwrap();
+        link.server.writer().write_all(b"accepted").unwrap();
         if !consumes_eof(mode) {
-            server.send_close_notify();
+            link.server.send_close_notify();
         }
     });
-    flight(&mut server, &mut client, socket, peer).unwrap();
-    client.reader().read_exact(&mut decoded[..8]).unwrap();
+    assert_eq!(link.read_plaintext(&mut client, &mut decoded).unwrap(), 8);
     assert_eq!(&decoded[..8], b"accepted");
     if consumes_eof(mode) {
-        return unclean_end(socket, peer, &mut server, &mut client, mode == 9);
+        return unclean_end(&mut link, &mut client, mode == 9);
     }
-    assert_eq!(client.reader().read(&mut decoded).unwrap(), 0);
+    assert_eq!(link.read_plaintext(&mut client, &mut decoded).unwrap(), 0);
     client.send_close_notify();
-    flight(&mut client, &mut server, socket, peer).unwrap();
-    server.reader().read(&mut decoded).unwrap() == 0
+    link.drain(&mut client);
+    link.server.reader().read(&mut decoded).unwrap() == 0
 }
