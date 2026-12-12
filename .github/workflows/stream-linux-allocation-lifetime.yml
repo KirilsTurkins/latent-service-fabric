@@ -51,10 +51,12 @@ jobs:
             https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.113.tar.xz \
             --output "$RUNNER_TEMP/linux-6.12.113.tar.xz"
       - name: Boot the kernel and check final frees
+        env:
+          LSF_TEST_MACHINE: ${{ matrix.machine }}
         run: |
           python3 -B tools/qualify_stream_linux_lifetime.py \
             --linux-archive "$RUNNER_TEMP/linux-6.12.113.tar.xz" \
-            --output "$RUNNER_TEMP/lifetime" --machine "${{ matrix.machine }}" --jobs "$(nproc)"
+            --output "$RUNNER_TEMP/lifetime" --machine "$LSF_TEST_MACHINE" --jobs "$(nproc)"
       - name: Publish the bootable kernel and corresponding source
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
