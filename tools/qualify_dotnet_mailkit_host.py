@@ -364,7 +364,13 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                     from tools.capsule_invocation_diagnostics import capture
                     capture(client, row, destination=output / (label + '-diagnostic.json'))
                 if expected is not None:
-                    require(row['exitCode'] == 0 and row['decoded'] == [{'ok': expected}], 'mailkit-result-' + label)
+                    if row['exitCode'] != 0 or row['decoded'] != [{'ok': expected}]:
+                        category = 'unexpected-result'
+                        if row['exitCode'] != 0:
+                            category = 'exit-' + str(row['exitCode'])
+                        elif label == 'reply-lost' and row['decoded'] in ([{'ok': 'IOException'}], [{'ok': NAME + ' IOException'}]):
+                            category = 'io-exception'
+                        require(False, 'mailkit-result-' + label + '-' + category)
                 else:
                     require(row['exitCode'] == 3 and len(row['decoded']) == 1 and 'err' in row['decoded'][0], 'mailkit-denied-alternate')
                 peer_result = future.result(timeout=12) if future else None
