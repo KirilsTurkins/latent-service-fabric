@@ -840,9 +840,9 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/operator-build"
           "$RUNNER_TEMP/operator-build/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
-          "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output "$RUNNER_TEMP/operator-frontend"
+          "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output "target/operator-frontend"
       - name: Exercise the grant, live drain, normal restart and revocation on two controlled peers
-        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json" --frontend "$RUNNER_TEMP/operator-frontend"
+        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json" --frontend "target/operator-frontend"
       - name: Compare stock Node and signed TLS clients on a controlled STARTTLS peer
         shell: bash
         run: |
