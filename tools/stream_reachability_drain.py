@@ -22,13 +22,29 @@ def wait_after_stop(client, config):
         time.sleep(min(0.025, remaining))
 
 
-def node_usage(client, target, *, sampling=False):
+def capability_usage(client, target, *, sampling=False):
     response = client.call("capability", "list", "--deployment", target["name"], "--provider", PROFILE,
                            "--contract-prefix", CAPABILITY, "--include-node-usage", "--page-size", "1",
                            **({"codes": (0, 5)} if sampling else {}))
     if sampling and response["category"] == "transport-failure":
         return None
-    return response["data"]["nodeUsage"]
+    return response["data"]
+
+
+def node_usage(client, target, *, sampling=False):
+    observed = capability_usage(client, target, sampling=sampling)
+    return observed["nodeUsage"] if observed else None
+
+
+def tenant_sessions(observed, occupied):
+    tenant = observed["tenantUsage"]
+    counters = tenant["counters"]
+    require(not tenant["unavailable"] and counters["session_limit"] == "2"
+            and int(counters["occupied_session_slots"]) == occupied
+            and int(counters["sessions"]) == occupied
+            and observed["nodeUsage"]["counters"]["broker_tenant_session_refusals"] == "0",
+            "stream-tenant-session-occupancy")
+    return {"limit": 2, "occupied": occupied, "brokerRefusals": 0}
 
 
 def start_journal(client, accepted_since=None):
@@ -129,7 +145,8 @@ def settled_read(client, process, record_limit, pending, frozen, output):
 
 def snapshot_pending_stream(client, reader, target, process, until):
     while time.monotonic() < until and not process.owner.exited():
-        usage = node_usage(client, target)
+        observation = capability_usage(client, target)
+        usage = observation["nodeUsage"]
         counters = usage["counters"]
         if (not usage["unavailable"] and usage.get("streamWaitingReads") == "1"
                 and all(int(counters["stream_" + key]) == 1 for key in ("owners", "connections", "pending_operations"))):
@@ -138,7 +155,7 @@ def snapshot_pending_stream(client, reader, target, process, until):
             first = start_journal(reader)
             require(int(counters["stream_stopped"]) == 0 and int(usage["streamQuarantinedConnections"]) == 0
                     and not process.owner.exited() and time.monotonic() < until, "stream-drain-original-owner")
-            return first, usage
+            return first, usage, tenant_sessions(observation, 1)
         time.sleep(0.005)
     raise ValueError("stream-drain-pending-read-deadline")
 
@@ -192,7 +209,7 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
             connection.settimeout(idle)
             require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
             opened = time.monotonic()
-            first, before = snapshot_pending_stream(client, reader, target, process, min(client.deadline, opened + idle))
+            first, before, sessions = snapshot_pending_stream(client, reader, target, process, min(client.deadline, opened + idle))
             require(before["streamAvailableConnectionSlots"] == "1", "stream-tenant-spare-slot")
             refused = refused_call(client, target, template, listener, revision, "stream-tenant-refused", available=1)
             require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
@@ -223,7 +240,8 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
             and stopped["response"]["error"]["code"] == "permission-denied"
             and all(int(denied[key]) == 0 for key in ("outboundRequests", "cpuFuel", "peakMemoryBytes")),
             "stream-drain-refused-before-entry")
-    after = node_usage(client, target)
+    observation = capability_usage(client, target)
+    after = observation["nodeUsage"]
     counters = after["counters"]
     require(not after["unavailable"] and after.get("streamWaitingReads") == "0"
             and after.get("streamAvailableConnectionSlots") == "0"
@@ -234,6 +252,7 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
             "stream-drain-physical-retirement")
     row = {"readAttempt": sequence, "readOutcome": read_result, "readReason": read_reason,
            "tenantRefusal": refused,
+           "tenantSessions": {"held": sessions, "retired": tenant_sessions(observation, 0)},
            "held": {"activation": held["activation"], "error": "guest-trap", "consumption": charged},
            "stopped": {"activation": stopped["activation"], "error": "permission-denied", "consumption": denied},
            "usageBefore": before, "control": event, "usageAfter": after, "signalMillisAfterHalfClose": round(elapsed * 1000, 2)}

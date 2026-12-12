@@ -70,7 +70,7 @@ pub(super) struct RegistryEntry {
     pub stats: shared::SharedWeak<Stats>,
 }
 impl RegistryEntry {
-    fn held_by(&self, tenant: &latent_core::TenantId) -> bool {
+    pub(super) fn held_by(&self, tenant: &latent_core::TenantId) -> bool {
         self.stats.upgrade().is_some_and(|stats| {
             stats.tenant == *tenant && (self.core.strong_count() != 0 || stats.retains_resources())
         })
@@ -545,6 +545,13 @@ impl ActivationCapabilityBroker {
             return Err(denied());
         }
         if self.tenant_headroom(&sessions, &plan.target.tenant) == 0 {
+            // The registry lock serializes admission. Readers need no lock
+            // and cannot observe identities or individual refusal histories.
+            let counter = &self.inner.tenant_session_refusals;
+            counter.store(
+                counter.load(Ordering::Relaxed).saturating_add(1),
+                Ordering::Relaxed,
+            );
             return Err(capacity());
         }
         let index = sessions

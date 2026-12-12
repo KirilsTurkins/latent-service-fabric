@@ -135,18 +135,35 @@ fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
         f.broker
             .open_session(f.plan.clone(), &second, &other, &f.publication)
     };
-    let check = || {
+    let check = |refusals| {
         assert_eq!(f.broker.available_session_slots(&tenant).unwrap(), 0);
         assert_eq!(f.broker.available_session_slots(&peer).unwrap(), 1);
+        let current = f.broker.inspect_tenant_usage(&tenant).unwrap();
+        assert_eq!(current.session_limit, Some(1));
+        assert_eq!(current.occupied_session_slots, 1);
+        assert_eq!(
+            f.broker
+                .inspect_tenant_usage(&peer)
+                .unwrap()
+                .occupied_session_slots,
+            0
+        );
         let before = f.broker.snapshot();
         assert_eq!(
             open().err().unwrap().code,
             PlatformErrorCode::ResourceExhausted
         );
         assert_eq!(f.broker.snapshot().sessions, before.sessions);
+        assert_eq!(
+            f.broker
+                .inspect_node_usage()
+                .unwrap()
+                .tenant_session_refusals,
+            Some(refusals)
+        );
     };
     let session = f.session(&request, &control);
-    check();
+    check(1);
     let observer = session.observer();
     let handle = session.bind(CAP, "read", resource()).unwrap();
     let work = session
@@ -155,9 +172,16 @@ fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
     let result = work.complete(b"retained").unwrap();
     drop(session);
     assert!(!observer.is_quiescent());
-    check();
+    check(2);
     drop(result);
     assert!(observer.is_quiescent());
+    assert_eq!(
+        f.broker
+            .inspect_tenant_usage(&tenant)
+            .unwrap()
+            .occupied_session_slots,
+        0
+    );
     assert_eq!(f.broker.available_session_slots(&tenant).unwrap(), 1);
     drop(open().unwrap());
     f.broker.retire();

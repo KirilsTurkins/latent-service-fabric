@@ -241,6 +241,8 @@ fn usage_key(scope: &str, key: &str) -> bool {
             key,
             "sessions"
                 | "retired_sessions_with_resources"
+                | "session_limit"
+                | "occupied_session_slots"
                 | "handles"
                 | "calls"
                 | "waiting"
@@ -256,6 +258,7 @@ fn usage_key(scope: &str, key: &str) -> bool {
             suffix,
             "providers"
                 | "plans"
+                | "tenant_session_refusals"
                 | "sessions"
                 | "handles"
                 | "calls"

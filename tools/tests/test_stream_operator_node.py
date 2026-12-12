@@ -163,7 +163,10 @@ class DrainAuditCursor(unittest.TestCase):
 
         def before_signal(*args):
             if args[:2] == ('capability', 'list'):
-                return {'data': {'nodeUsage': next(observations)}}
+                usage['counters']['broker_tenant_session_refusals'] = '0'
+                tenant = {'unavailable': [], 'counters': {'sessions': '1', 'session_limit': '2',
+                                                         'occupied_session_slots': '1'}}
+                return {'data': {'nodeUsage': next(observations), 'tenantUsage': tenant}}
             self.assertIsNone(next(observations, None))
             self.assertEqual(args[:2], ('audit', 'query'))
             self.assertNotIn('--page-token', args)
@@ -173,7 +176,9 @@ class DrainAuditCursor(unittest.TestCase):
             return {'data': first}
 
         client = SimpleNamespace(call=before_signal)
-        snapshot, observed = drain.snapshot_pending_stream(client, SimpleNamespace(call=before_signal), {'name': 'guest'}, process, float('inf'))
+        snapshot, observed, sessions = drain.snapshot_pending_stream(
+            client, SimpleNamespace(call=before_signal), {'name': 'guest'}, process, float('inf'))
+        self.assertEqual(sessions, {'limit': 2, 'occupied': 1, 'brokerRefusals': 0})
         self.assertEqual(observed, usage)
         self.assertEqual(len(calls), 1)
 

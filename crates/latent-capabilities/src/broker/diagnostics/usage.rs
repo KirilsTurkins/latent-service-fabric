@@ -8,6 +8,9 @@ use std::sync::atomic::Ordering;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TenantUsage {
     pub sessions: usize,
+    /// Occupancy includes retained owners, even after the session core retired.
+    pub occupied_session_slots: usize,
+    pub session_limit: Option<usize>,
     pub retired_sessions_with_resources: usize,
     pub handles: usize,
     pub calls: usize,
@@ -21,6 +24,7 @@ pub struct TenantUsage {
 #[derive(Debug)]
 pub struct NodeUsage {
     pub broker: crate::broker::CapabilityBrokerSnapshot,
+    pub tenant_session_refusals: Option<u64>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
     pub io: Option<crate::broker::io::IoSnapshot>,
     /// Installation is distinct from retaining a live physical observer. An
@@ -38,7 +42,11 @@ impl ActivationCapabilityBroker {
                 * std::mem::size_of::<crate::broker::session::RegistryEntry>(),
         )?;
         let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
-        let mut total = TenantUsage::default();
+        let mut total = TenantUsage {
+            session_limit: self.inner.limits.maximum_sessions_per_tenant,
+            occupied_session_slots: entries.iter().filter(|entry| entry.held_by(tenant)).count(),
+            ..Default::default()
+        };
         for entry in entries {
             let Some(stats) = entry.stats.upgrade() else {
                 continue;
@@ -90,6 +98,11 @@ impl ActivationCapabilityBroker {
             .map_or(Ok(None), |owner| owner.inspect_node_usage())?;
         Ok(NodeUsage {
             broker: self.snapshot(),
+            tenant_session_refusals: self
+                .inner
+                .limits
+                .maximum_sessions_per_tenant
+                .map(|_| self.inner.tenant_session_refusals.load(Ordering::Relaxed)),
             pools,
             io,
             streams_configured: self.inner.stream_diagnostics.get().is_some(),

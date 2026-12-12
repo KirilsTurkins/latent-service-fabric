@@ -70,7 +70,7 @@ pub(super) fn explanation(
     result
 }
 pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResourceUsage {
-    proto::CapabilityResourceUsage {
+    let mut result = proto::CapabilityResourceUsage {
         scope: "tenant".into(),
         unavailable: Vec::new(),
         stream_quarantined_connections: None,
@@ -100,7 +100,15 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
                 value.ledgers_without_delegation as u64,
             ),
         ]),
+    };
+    if let Some(limit) = value.session_limit {
+        result.counters.insert("session_limit".into(), limit as u64);
+        result.counters.insert(
+            "occupied_session_slots".into(),
+            value.occupied_session_slots as u64,
+        );
     }
+    result
 }
 pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResourceUsage {
     let mut result = proto::CapabilityResourceUsage {
@@ -122,6 +130,11 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
         metadata_bytes,
         buffer_bytes
     );
+    if let Some(refusals) = value.tenant_session_refusals {
+        result
+            .counters
+            .insert("broker_tenant_session_refusals".into(), refusals);
+    }
     if let Some(pools) = value.pools {
         result
             .counters
@@ -275,6 +288,7 @@ mod tests {
     fn audit_byte_ownership_and_recovery_remain_visible_after_record_refund() {
         let mut usage = domain::NodeUsage {
             broker: Default::default(),
+            tenant_session_refusals: None,
             pools: None,
             io: None,
             streams_configured: false,

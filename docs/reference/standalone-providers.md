@@ -119,6 +119,13 @@ and service publications. Each nested service that opens a session uses
 a slot. A tenant that reaches the cap receives `resource-exhausted` before
 the broker allocates session storage. Other tenants can still use free slots.
 
+When this limit is configured, `capability list` shows `session_limit` and
+`occupied_session_slots` under `tenantUsage.counters`. The latter includes
+retired sessions with outstanding resources. An authorized operator using
+`--include-node-usage` can also read `broker_tenant_session_refusals`, the
+cumulative number of refusals at this limit across the node. It resets when
+the broker restarts. It excludes stream connection limits and cell exhaustion.
+
 Closing a session with outstanding handles, calls, results, waiters or
 buffers keeps its slot occupied until those resources retire. The broker's
 `available_session_slots` reports the smaller of the remaining tenant

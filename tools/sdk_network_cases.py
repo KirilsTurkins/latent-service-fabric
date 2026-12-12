@@ -299,7 +299,14 @@ def operator_recovery(signed, checkout):
             and denied['activation'] != pressure['held']['activation'] and denied['reachable'] is False
             and zero(denied['peerContacts']) and zero(denied['consumption']['outboundRequests'])
             and int(denied['consumption']['cpuFuel']) > 0, 'tenant refusal differs from guest call')
-    return {'operatorRecovery': {'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
+    sessions = {}
+    if 'tenantSessions' in pressure:
+        require(pressure['tenantSessions'] == {
+            'held': {'limit': 2, 'occupied': 1, 'brokerRefusals': 0},
+            'retired': {'limit': 2, 'occupied': 0, 'brokerRefusals': 0},
+        }, 'tenant session counts differ from provider pressure')
+        sessions['tenantSessions'] = pressure['tenantSessions']
+    return {'operatorRecovery': {**sessions, 'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
                                  'tenantRefusals': registry['tenantConnectionRefusals'],
                                  'slotsAvailableAtTenantLimit': denied['availableConnectionSlots'],
                                  'source': checkout, 'commands': signed['operatorCommands'],
