@@ -176,6 +176,11 @@ def configure(directory, fixture, port, *, runtime_grants=False, language="rust"
         "consumerService": "examples/my-http-status", "providerService": "http-host",
         "contract": "latent:http/client@0.2.0", "providerBinding": "http-installed", "route": "my-http-status"}]
     settings["cache"].update(entries=2, preparations=1)
+    if language == "c":
+        # This node setting also clips management RPCs. Let durable deployment
+        # cleanup use the client's 15 seconds, even when a disk sync stalls.
+        # C invocation deadlines and signed project limits remain at 5 seconds.
+        settings["execution"]["maximumWallTimeMillis"] = 15000
     if language in {"go", "typescript", "dotnet"}:
         settings["cells"][0]["maximumMemoryBytes"] = 67108864 if language == "go" else 134217728
         settings["execution"]["maximumWallTimeMillis"] = 120000
