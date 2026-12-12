@@ -11,7 +11,9 @@ from tools.go_standard_http_node import audit_cleanup_ready
 from tools.phase2_operator_process import read_json, require
 from tools.phase2_operator_scenario import NODE_ID
 from tools.rust_capsule_node import finish_call, start_call
-from tools.stream_reachability_drain import node_usage, read_journal, snapshot_pending_stream, start_journal
+from tools.stream_reachability_drain import (
+    capability_usage, read_journal, snapshot_pending_stream, start_journal, tenant_sessions,
+)
 
 
 class ManagementHandoff:
@@ -51,7 +53,7 @@ class ManagementHandoff:
                 peer.settimeout(idle)
                 require(peer.recv(1) == b"", "stream-handoff-original-half-close")
                 until = min(client.deadline, time.monotonic() + idle)
-                first, held = snapshot_pending_stream(client, reader, target, activation, until)
+                first, held, sessions = snapshot_pending_stream(client, reader, target, activation, until)
                 started = time.monotonic_ns()
                 adopted = policy("adopt-client", "--replacement-client-config", self.replacement_client)
                 elapsed = time.monotonic_ns() - started
@@ -60,7 +62,9 @@ class ManagementHandoff:
                         and [path.read_bytes() for path in records] == before, "stream-handoff-preserved-grants")
                 client.config = self.replacement_client
                 reader.config = client.config
-                still_held = node_usage(client, target)
+                adopted_usage = capability_usage(client, target)
+                still_held = adopted_usage["nodeUsage"]
+                after_adoption = tenant_sessions(adopted_usage, 1)
                 require(not still_held["unavailable"] and still_held["streamWaitingReads"] == "1"
                         and not activation.owner.exited()
                         and all(still_held["counters"]["stream_" + key] == held["counters"]["stream_" + key] == "1"
@@ -90,7 +94,8 @@ class ManagementHandoff:
                 and int(idle_maintenance) <= int(started_maintenance), "stream-handoff-provider-worker-bound")
         until = min(client.deadline, time.monotonic() + 5)
         while True:
-            usage = node_usage(client, target)
+            observation = capability_usage(client, target)
+            usage = observation["nodeUsage"]
             counters = usage["counters"]
             if (not usage["unavailable"] and usage["streamWaitingReads"] == usage["streamQuarantinedConnections"] == "0"
                     and counters["stream_maintenance_owners"] == started_maintenance
@@ -106,6 +111,7 @@ class ManagementHandoff:
                 and int(response["data"]["consumption"]["outboundRequests"]) == 1,
                 "stream-handoff-original-call-completed")
         return {"activation": result["activation"], "credentialAdopted": True, "executionPermission": False, "journalAndGrantReceiptsUnchanged": True,
+                "tenantSessions": {"held": sessions, "adopted": after_adoption, "retired": tenant_sessions(observation, 0)},
                 "pendingReadsBeforeAndAfter": [1, 1], "physicalOwnersBeforeAndAfter": [1, 1],
                 "readAttempt": pending[0][0], "readOutcome": outcomes[0][1], "readReason": outcomes[0][2],
                 "handoffElapsedNanos": elapsed, "finalOwners": 0, "finalQuarantinedConnections": 0,
