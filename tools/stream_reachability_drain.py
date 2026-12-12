@@ -22,9 +22,13 @@ def wait_after_stop(client, config):
         time.sleep(min(0.025, remaining))
 
 
-def node_usage(client, target):
-    return client.call("capability", "list", "--deployment", target["name"], "--provider", PROFILE,
-                       "--contract-prefix", CAPABILITY, "--include-node-usage", "--page-size", "1")["data"]["nodeUsage"]
+def node_usage(client, target, *, sampling=False):
+    response = client.call("capability", "list", "--deployment", target["name"], "--provider", PROFILE,
+                           "--contract-prefix", CAPABILITY, "--include-node-usage", "--page-size", "1",
+                           **({"codes": (0, 5)} if sampling else {}))
+    if sampling and response["category"] == "transport-failure":
+        return None
+    return response["data"]["nodeUsage"]
 
 
 def start_journal(client, accepted_since=None):

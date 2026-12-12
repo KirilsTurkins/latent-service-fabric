@@ -53,6 +53,21 @@ def capacity_refusal(result, revision, usage):
             "counters": {key: int(usage["counters"][key]) for key in (*STREAM_OWNERS, *IO_CAPACITY)}}
 
 
+def wait_for_read(client, target, process, until):
+    lost = 0
+    for _ in range(64):
+        require(time.monotonic() < until and not process.owner.exited(), "stream-memory-pending-read")
+        client.cancellation.check()
+        usage = node_usage(client, target, sampling=True)
+        if usage is None:
+            lost += 1
+            require(lost <= 2, "stream-memory-usage-transport")
+        elif stream_state(usage, 1):
+            return lost
+        time.sleep(0.005)
+    require(False, "stream-memory-pending-read")
+
+
 def parked_call(probe, client, target, template, listener, idle_seconds, revision):
     port = listener.getsockname()[1]
     process = start_call(client, target, template, "reachable", [port], "stream-memory-parked")
@@ -62,11 +77,9 @@ def parked_call(probe, client, target, template, listener, idle_seconds, revisio
             peer.settimeout(idle_seconds)
             require(peer.recv(1) == b"", "stream-memory-local-half-close")
             until = min(client.deadline, time.monotonic() + idle_seconds)
-            while not stream_state(node_usage(client, target), 1):
-                require(time.monotonic() < until and not process.owner.exited(), "stream-memory-pending-read")
-                client.cancellation.check()
-                time.sleep(0.005)
+            lost = wait_for_read(client, target, process, until)
             parked = observe(probe, client, target, "parked", 1)
+            parked["unavailableUsageSamples"] = lost
             refused = []
             for attempt in range(2):
                 result = call(client, target, template, "reachable", [port], f"stream-capacity-refused-{attempt}")
