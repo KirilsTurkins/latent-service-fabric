@@ -103,6 +103,13 @@ if (configuration.standardClockProfile !== undefined || configuration.standardCl
 }
 const clockProfile = nativeClocks ? 'lsf-standard-clock-native-v1' : 'lsf-standard-clock-unsupported-v1';
 let guard = 'var __lsfSnapshotActive = true;\n';
+if (nativeClocks || configuration.runtimeProfile === 'spidermonkey-activation-promises-v1') {
+  const immediate = await readFile(new URL('./node_immediate.mjs', import.meta.url), 'utf8');
+  const anchor = 'export function installImmediates(';
+  if (immediate.split(anchor).length !== 2) throw new Error('compiler-owned-immediate-install-shape');
+  guard += '(' + immediate.replace(anchor, 'function installImmediates(') +
+    ')(() => __lsfSnapshotActive);\n';
+}
 const clockSource = await readFile(new URL('./clock_app.mjs', import.meta.url), 'utf8');
 const clockAnchor = 'export function installApplicationClocks(';
 if (clockSource.split(clockAnchor).length !== 2) throw new Error('compiler-owned-clock-install-shape');

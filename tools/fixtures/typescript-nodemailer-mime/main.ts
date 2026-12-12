@@ -342,8 +342,27 @@ function entropyAvailability() {
   catch (error) { return {empty, status: (error as {code: string}).code}; }
 }
 
+function immediateTurns(): Promise<string[]> {
+  return new Promise(resolve => {
+    const order: string[] = [];
+    const discarded = setImmediate(() => order.push('cancelled'));
+    clearImmediate(discarded);
+    clearImmediate(discarded);
+    const first = setImmediate(function (domain: string, value: number) {
+      if (this !== first || first.hasRef()) throw new Error('immediate-handle');
+      order.push(normalizeDomain(domain, false) + '/' + value);
+      Promise.resolve().then(() => order.push('microtask'));
+      setImmediate(() => { order.push('nested'); resolve(order); });
+    }, 'bücher.example', 42);
+    if (discarded.hasRef() || !first.hasRef() || first.ref() !== first) throw new Error('immediate-reference');
+    setImmediate(() => order.push('second'));
+    order.push('sync');
+  });
+}
+
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 29) return JSON.stringify(await immediateTurns());
     if (mode === 27) {
       const data: {recipients: string[]; self?: unknown} = {recipients: ['Ada', 'Jo']};
       data.self = data;

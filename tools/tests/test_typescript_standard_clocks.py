@@ -11,6 +11,62 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ApplicationClockTests(unittest.TestCase):
+    def test_immediates_keep_fifo_across_reordered_turns_and_timer_refusals(self):
+        source = (ROOT / 'tools/typescript_guest/node_immediate.mjs').as_uri()
+        script = 'import {installImmediates} from ' + json.dumps(source) + ';\n' + """
+import assert from 'node:assert/strict';
+let snapshot = true, refuse = false, serial = 0;
+const timers = new Map(), order = [];
+const target = {
+  setTimeout(callback, ms, arg) {
+    if (refuse) throw new RangeError('timer-capacity');
+    assert.equal(ms, 0);
+    timers.set(++serial, () => callback(arg));
+    return serial;
+  },
+  clearTimeout(id) { assert(timers.delete(id)); }
+};
+installImmediates(() => snapshot, target);
+const {setImmediate: enqueue, clearImmediate: cancel} = target;
+assert.throws(() => enqueue(() => {}), /snapshot/);
+snapshot = false;
+assert.throws(() => enqueue(0), {code: 'ERR_INVALID_ARG_TYPE'});
+const first = enqueue(function(n) {
+  assert.equal(this, first);
+  assert.equal(first.hasRef(), false);
+  order.push(n);
+  Promise.resolve().then(() => order.push('microtask'));
+  enqueue(() => order.push('nested'));
+}, 42);
+const second = enqueue(() => order.push('second'));
+const third = enqueue(() => assert.fail('cancelled callback'));
+assert.equal(first.ref(), first);
+assert.throws(() => first.unref(), {code: 'ERR_LSF_UNSUPPORTED'});
+cancel(1);
+cancel({});
+const dispatch = id => { const turn = timers.get(id); timers.delete(id); turn(); };
+dispatch(3);
+await Promise.resolve();
+cancel(third);
+cancel(third);
+assert.deepEqual([...timers.keys()], [2, 4]);
+dispatch(4);
+dispatch(2);
+assert.deepEqual(order, [42, 'microtask', 'second', 'nested']);
+assert.equal(second.hasRef(), false);
+refuse = true;
+assert.throws(() => enqueue(() => {}), /timer-capacity/);
+refuse = false;
+assert.throws(() => enqueue(() => {}, ...Array(17)), /immediate-limit/);
+const held = Array.from({length:64}, () => enqueue(() => assert.fail()));
+assert.throws(() => enqueue(() => {}), /immediate-limit/);
+held.forEach(cancel);
+assert.equal(timers.size, 0);
+enqueue(() => { throw new Error('ordinary-callback-error'); });
+assert.throws(() => dispatch(serial), /ordinary-callback-error/);
+"""
+        subprocess.run(['node', '--input-type=module'], input=script, text=True, check=True, timeout=15)
+
     def test_isolated_compiler_stages_exact_clock_source_and_real_bundle_can_read_it(self):
         from unittest.mock import patch
         from types import SimpleNamespace

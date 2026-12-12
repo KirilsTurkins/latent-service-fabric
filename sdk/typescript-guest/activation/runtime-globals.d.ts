@@ -7,6 +7,13 @@ declare function clearTimeout(id?: number): void;
 declare function setInterval(callback: (...arguments_: any[]) => void,
     delayMilliseconds?: number, ...arguments_: any[]): number;
 declare function clearInterval(id?: number): void;
+interface ActivationImmediate {
+    hasRef(): boolean;
+    ref(): this;
+}
+declare function setImmediate<T extends any[]>(callback: (this: ActivationImmediate, ...args: T) => void,
+    ...args: T): ActivationImmediate;
+declare function clearImmediate(handle?: ActivationImmediate): void;
 
 interface AbortSignal {
     readonly aborted: boolean;

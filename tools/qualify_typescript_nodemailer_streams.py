@@ -49,6 +49,7 @@ ENTRIES = {
 }
 CASES = (
     ('formatted-delivery', 27, 0), ('published-domain-normalization', 28, 0),
+    ('immediate-domain-turns', 29, 0),
     ('base64-split', 0, 0), ('base64-single', 0, 1), ('base64-empty', 0, 2),
     ('quoted-split', 1, 0), ('quoted-single', 1, 1), ('quoted-empty', 1, 2),
     ('nested-events', 2, 0), ('passthrough', 3, 0), ('write-byte-limit', 4, 0),
@@ -120,6 +121,8 @@ def reference(app, out):
     result = subprocess.run([node, runner], cwd=entry, capture_output=True, timeout=30, check=True)
     rows = json.loads(result.stdout)
     require(set(rows) == {case[0] for case in CASES}, 'mime-stock-case-inventory')
+    require(rows['immediate-domain-turns'] == ['sync', 'xn--bcher-kva.example/42', 'microtask', 'second', 'nested'],
+            'mime-immediate-order')
     require(rows['base64-split']['text'] == rows['base64-single']['text'] == 'AAECAwcJDQog\r\nLj1+f/7/' and
             rows['quoted-split']['text'] == rows['quoted-single']['text'] and
             rows['nested-events'] == {'order': ['first', 'first', 'once', 'last', 'last'], 'remaining': 2} and
