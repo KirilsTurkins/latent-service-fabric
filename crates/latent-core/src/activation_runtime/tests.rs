@@ -71,6 +71,15 @@ fn child_runtime_with_probes(
     parent_probe: Arc<dyn crate::BudgetCancellationProbe>,
     child_probe: Arc<dyn crate::BudgetCancellationProbe>,
 ) -> (ActivationBudget, crate::ChildBudgetOwner, ActivationRuntime) {
+    let (parent, child) = delegated_ledgers(parent_probe, child_probe);
+    let runtime = runtime_with_budget(child.accounting().clone());
+    (parent, child, runtime)
+}
+
+fn delegated_ledgers(
+    parent_probe: Arc<dyn crate::BudgetCancellationProbe>,
+    child_probe: Arc<dyn crate::BudgetCancellationProbe>,
+) -> (ActivationBudget, crate::ChildBudgetOwner) {
     let parent_limit = ResourceBudget {
         cpu_fuel: 2_000_000,
         memory_bytes: 2_000_000,
@@ -109,8 +118,61 @@ fn child_runtime_with_probes(
     let child = pending
         .accept(&child_grant, child_probe, sample.monotonic())
         .unwrap();
-    let runtime = runtime_with_budget(child.accounting().clone());
-    (parent, child, runtime)
+    (parent, child)
+}
+
+#[test]
+fn nested_first_use_honors_the_lazy_root_and_only_funds_reachable_records() {
+    let (budget, child) = delegated_ledgers(Arc::new(Signal), Arc::new(Signal));
+    let limits = RuntimeLimits {
+        tasks: 1,
+        executors: 0,
+        queued_work: 4,
+        waits: 0,
+        timers: 1,
+        results: 0,
+        native_owners: 0,
+    };
+    let before = budget.host_memory_bytes();
+    budget.bind_runtime_profile(limits);
+    assert_eq!(budget.host_memory_bytes(), before);
+    let broader = RuntimeLimits {
+        tasks: 4096,
+        queued_work: 2,
+        native_owners: 2,
+        ..limits
+    };
+    child.accounting().bind_runtime_profile(broader);
+    let nested = ActivationRuntime::new(child.accounting().clone(), broader).unwrap();
+    assert_eq!(
+        nested.effective_limits(),
+        RuntimeLimits {
+            queued_work: 2,
+            ..limits
+        }
+    );
+    assert!(nested.register(OwnerKind::Native, None).is_err());
+    assert!(nested.inner.state.lock().unwrap().slab.is_none());
+    let held = nested.register(OwnerKind::Task, None).unwrap();
+    assert_eq!(
+        nested
+            .inner
+            .state
+            .lock()
+            .unwrap()
+            .slab
+            .as_ref()
+            .unwrap()
+            .records
+            .capacity(),
+        4
+    );
+    let root = ActivationRuntime::new(budget, limits).unwrap();
+    assert!(root.register(OwnerKind::ManagedIdleWorker, None).is_err());
+    assert!(root.inner.state.lock().unwrap().slab.is_none());
+    held.settle();
+    root.register(OwnerKind::Task, None).unwrap().settle();
+    assert_eq!(root.effective_limits(), limits);
 }
 
 #[test]

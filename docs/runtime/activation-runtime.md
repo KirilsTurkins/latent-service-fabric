@@ -50,8 +50,10 @@ memory and delegated children. Failed preparation rolls back. Completed work
 settles its owner once; an abandoned waiter cannot release a physical provider
 owner's reservation.
 
-The first installed runtime on a Phase 3 budget tree binds the host's seven
-owner limits for the lifetime of that tree. Stores opened by nested services
+The first configured Wasmtime Store on a Phase 3 budget tree binds the host's
+seven owner limits when it opens, even if a nested call precedes its first
+runtime operation. This requires no owner table. Standalone runtimes bind the
+same limits at construction. Stores opened by nested services
 and additional runtimes on the same ledger share those slots. Each Store also
 enforces its own local limits. A narrower local profile cannot raise a tree
 limit or reduce capacity for an unrelated activation. Managed idle workers and
@@ -65,7 +67,9 @@ the binding limit and required count for the affected bucket. Observing a Store
 still returns only that Store's live owners. The shared counters are fixed
 fields of the existing budget tree and require no extra allocation or worker.
 
-The first admitted owner prepays the full configured record capacity. The
+The first admitted owner prepays the record capacity for the smaller of the
+local and shared limits in each bucket. A child with a larger configuration
+therefore pays only for reachable slots. The
 arena initializes one record per live owner. Settlement removes that record
 under the state lock. A surviving task keeps its generation, owner ID and
 pending wake even if its record moves. The backing stays charged until retirement.

@@ -55,7 +55,7 @@ impl RuntimeLimits {
         }
         Ok(())
     }
-    const fn values(self) -> [u32; 7] {
+    pub(crate) const fn values(self) -> [u32; 7] {
         [
             self.tasks,
             self.executors,
@@ -281,10 +281,20 @@ impl ActivationRuntime {
                     "runtime-generation-exhausted",
                 )
             })?;
+        let [tasks, executors, queued_work, waits, timers, results, native_owners] =
+            budget.runtime_limits(limits.values());
         let inner = allocation.allocate(Inner {
             budget,
             clock,
-            limits,
+            limits: RuntimeLimits {
+                tasks,
+                executors,
+                queued_work,
+                waits,
+                timers,
+                results,
+                native_owners,
+            },
             generation,
             state: Mutex::new(State {
                 phase: RuntimePhase::Running,
@@ -297,8 +307,12 @@ impl ActivationRuntime {
                 stale_wakes: 0,
             }),
         });
-        inner.budget.bind_runtime_limits(limits.values());
         Ok(Self { inner })
+    }
+
+    #[must_use]
+    pub fn effective_limits(&self) -> RuntimeLimits {
+        self.inner.limits
     }
 
     /// Reserve native records before allocation/admission. Closing accepts only

@@ -45,8 +45,17 @@ impl ActivationBudget {
             .runtime
     }
 
-    pub(crate) fn bind_runtime_limits(&self, limits: [u32; 7]) {
-        self.runtime_capacity().limits.get_or_init(|| limits);
+    pub fn bind_runtime_profile(&self, limits: crate::activation_runtime::RuntimeLimits) {
+        if self.profile() == crate::BudgetProfile::Phase3 && limits.validate().is_ok() {
+            if let Some(lineage) = self.inner.lineage.get() {
+                lineage.tree.runtime.limits.get_or_init(|| limits.values());
+            }
+        }
+    }
+
+    pub(crate) fn runtime_limits(&self, local: [u32; 7]) -> [u32; 7] {
+        let bound = self.runtime_capacity().limits.get_or_init(|| local);
+        std::array::from_fn(|i| local[i].min(bound[i]))
     }
 
     pub(crate) fn runtime_occupancy(&self, index: usize) -> (u32, u32) {
