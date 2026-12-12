@@ -49,10 +49,7 @@
     "strategy": {
       "fail-fast": false,
       "matrix": {
-        "machine": [
-          "uml",
-          "q35"
-        ]
+        "machine": "${{ fromJSON(inputs.machine == 'uml' && '[\"uml\"]' || inputs.machine == 'q35' && '[\"q35\"]' || '[\"uml\",\"q35\"]') }}"
       }
     },
     "timeout-minutes": 40

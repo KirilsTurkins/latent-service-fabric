@@ -21,7 +21,16 @@
           "tools/host_stream_kernel_maintained.py"
         ]
       },
-      "workflow_dispatch": {}
+      "workflow_dispatch": {
+        "inputs": {
+          "machine": {
+            "default": "both",
+            "description": "Kernel test environment",
+            "options": ["both", "uml", "q35"],
+            "type": "choice"
+          }
+        }
+      }
     },
     "permissions": {
       "contents": "read"
