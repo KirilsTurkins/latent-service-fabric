@@ -49,6 +49,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  session-limits:
+    name: Linux broker, node and retained result limits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-bin: false
+          cache-workspace-crates: false
+      - run: cargo test --locked -p latent-capabilities --lib broker::tests::diagnostics -- --test-threads=1
+      - run: cargo test --locked -p latentd --lib --features development-outbound-streams -- protected_runtime_installation_preserves stream_reload_keeps_runtime
   parser:
     name: Original amplification refusal and current bounded parser
     runs-on: ubuntu-24.04
