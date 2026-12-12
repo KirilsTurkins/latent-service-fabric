@@ -65,7 +65,22 @@ def runtime_grants(client, node, publication, service, *, guest_tls):
     return grants
 
 
-def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None, recovery_artifact=None):
+ACTIVATION = 'latent:runtime/activation@0.1.0'
+
+
+def timer_provider(settings, service):
+    providers = settings['providers']
+    require('activationRuntime' not in providers, 'rust-smtp-timer-provider-conflict')
+    providers['activationRuntime'] = {
+        'identity': {'id': 'smtp-timers', 'tenant': 'examples', 'service': 'activation-host', 'epoch': 1},
+        'limits': {'tasks': 2, 'executors': 1, 'queuedWork': 2, 'waits': 2,
+                   'timers': 1, 'results': 2, 'nativeOwners': 2}}
+    providers['bindings'].append({'name': 'smtp-activation', 'tenant': 'examples',
+        'consumerService': service, 'providerService': 'activation-host',
+        'contract': ACTIVATION, 'providerBinding': 'smtp-timers-installed'})
+
+
+def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None, recovery_artifact=None, timers=False):
     output.mkdir(mode=0o700)
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
@@ -75,6 +90,8 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                         'latent:clock/monotonic@0.1.0', 'latent:random/random@0.1.0'}
     if tls_materials is not None:
         expected_imports.add(RUNTIME['clockWall'][0])
+    if timers:
+        expected_imports.add(ACTIVATION)
     require({row['contract'] for row in imports} == expected_imports and len(imports) == len(expected_imports)
             and all(row['optional'] is False for row in imports), 'rust-smtp-explicit-imports')
     rows = []
@@ -88,6 +105,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
         config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True,
                            clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None,
+                           configure_secondary=(lambda settings: timer_provider(settings, service)) if timers else None,
                            extra_credentials=[socket_client_tenant_recovery.credential()] if recovery_artifact else [])
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 210, evidence=output / 'controls', invocation_timeout_millis=120000)
@@ -102,6 +120,13 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                 'rust-smtp-original-publication')
         preparation = prepare(client, publication, 'examples', component['sha256'], output)
         grants = runtime_grants(client, node, publication, service, guest_tls=tls_materials is not None)
+        if timers:
+            provider = next(row for row in node.startup_record['providers'] if row['id'] == 'smtp-timers')
+            require(provider['capability'] == ACTIVATION and provider['profile'] == 'activation-owned-v1',
+                    'rust-smtp-activation-profile')
+            grants['activation'] = install_policy(client, provider, 'smtp-timers-installed', 'rust-smtp-timers',
+                publication, {'kind': 'clock'}, ['wait-for'],
+                {'operations': 4, 'inputBytes': 0, 'outputBytes': 32, 'wallTimeMillis': 5000}, service=service)
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'rust-smtp-destination', nonblocking=True)
         target = deploy(client, artifact / 'deployment.json', publication, grants=list(grants.values()))

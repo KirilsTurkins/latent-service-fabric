@@ -38,6 +38,8 @@ pub const RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE: &str =
     "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v2";
 pub const RUST_WASI_SOCKET_V3_BUILD_TYPE: &str =
     "https://latent.dev/build/rust-wasi-socket-capsule/v3";
+pub const RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE: &str =
+    "https://latent.dev/build/rust-wasi-socket-timers-capsule/v3";
 pub const RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE: &str =
     "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v3";
 pub const C_GUEST_BUILD_TYPE: &str = "https://latent.dev/build/c-guest/v1";
@@ -56,6 +58,7 @@ pub(crate) fn supported_build_type(value: &str) -> bool {
             | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
             | RUST_WASI_SOCKET_V2_BUILD_TYPE
             | RUST_WASI_SOCKET_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE
             | TYPESCRIPT_CAPSULE_BUILD_TYPE

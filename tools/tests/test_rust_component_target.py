@@ -28,7 +28,7 @@ class ComponentTargetTests(unittest.TestCase):
         cache = self.root / 'cache'
         self.assertEqual(installed.compiler_options(payload, self.project, cache, lambda: None), {})
         providers = []
-        for profile in (runtime.WASI_TCP, runtime.WASI_WALL_ENTROPY):
+        for profile in sorted(runtime.WASI_SOCKETS):
             provider = payload / installed.DIRECTORY / profile
             provider.mkdir(parents=True)
             (provider / 'INSTALL-COMPLETE.json').write_text(json.dumps({'profile': profile}))
@@ -78,7 +78,7 @@ class ComponentTargetTests(unittest.TestCase):
             compiler.validate_project(files)
 
     def test_wall_clock_and_system_entropy_are_a_separate_wasi_selection(self):
-        for profile in (runtime.WASI_TCP, runtime.WASI_WALL_ENTROPY):
+        for profile in sorted(runtime.WASI_SOCKETS):
             with self.subTest(profile=profile):
                 app = project.create(self.root / profile, 'greeting', runtime_profile=profile)
                 files = project.snapshot(app)
@@ -94,7 +94,16 @@ class ComponentTargetTests(unittest.TestCase):
                 self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile == runtime.WASI_WALL_ENTROPY)
                 poll = socket_runtime.SDK + '/poll.rs'
                 self.assertIn(poll, socket_runtime.recipe_files(profile))
-                self.assertEqual((source / 'src/poll.rs').read_bytes(), (project.ROOT / poll).read_bytes())
+                activation = b'import latent:runtime/activation@0.1.0;'
+                for world in (files['wit/world.wit'], (source / 'wit/world.wit').read_bytes()):
+                    self.assertEqual(activation in world, profile == runtime.WASI_TIMERS)
+                if profile == runtime.WASI_TIMERS:
+                    self.assertIn(b'crate::timer_wait::until', (source / 'src/poll.rs').read_bytes())
+                    self.assertIn(b'activation::wait_for', (source / 'src/timer_wait.rs').read_bytes())
+                    with self.assertRaisesRegex(ValueError, 'socket-version'):
+                        socket_runtime.build_type(profile, version=2)
+                else:
+                    self.assertEqual((source / 'src/poll.rs').read_bytes(), (project.ROOT / poll).read_bytes())
                 self.assertNotIn(socket_runtime.SHARED + '/socket/poll.rs', socket_runtime.recipe_files(profile))
 
     def test_original_numeric_kit_requires_its_original_provider_composer_and_profile(self):
@@ -109,6 +118,9 @@ class ComponentTargetTests(unittest.TestCase):
             self.assertEqual(compose.Runtime.build_type.fget(kit), socket_runtime.build_type(profile, version=version))
         verify(runtime.WASI_TCP, current, current)
         verify(runtime.WASI_TCP, original, current)
+        for profile, recipe in compose.V3_RECIPES.items():
+            selected = {**current, 'profile': profile}
+            verify(profile, {**selected, 'recipeDigest': recipe}, selected)
         for profile, recipe in compose.V2_RECIPES.items():
             selected = {**current, 'profile': profile}
             self.assertEqual(compose.recipe_version(profile, recipe), 2)
