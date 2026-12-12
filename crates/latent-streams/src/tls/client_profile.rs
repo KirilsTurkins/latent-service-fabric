@@ -1,5 +1,8 @@
 use std::sync::Arc;
 
+pub(crate) const CONNECTION_ALLOWANCE: usize = 256 * 1024;
+pub(crate) const ROOT_ALLOWANCE: usize = 64 * 1024;
+
 pub(super) fn configure(
     roots: rustls::RootCertStore,
 ) -> Result<Arc<rustls::ClientConfig>, rustls::Error> {

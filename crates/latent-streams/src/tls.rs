@@ -6,8 +6,7 @@ use std::sync::Arc;
 
 mod client_profile;
 
-pub(crate) const CONNECTION_ALLOWANCE: usize = 256 * 1024;
-pub(crate) const ROOT_ALLOWANCE: usize = 64 * 1024;
+pub(crate) use client_profile::{CONNECTION_ALLOWANCE, ROOT_ALLOWANCE};
 pub(crate) const WRITE_BUFFER_BYTES: usize = 16 * 1024;
 // The finite encrypted-wire cap is not a certificate-object allocation cap.
 // Keep the candidate transport unavailable until the exact pinned parser and

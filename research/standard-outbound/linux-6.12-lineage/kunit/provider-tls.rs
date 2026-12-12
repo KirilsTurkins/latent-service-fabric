@@ -1,4 +1,4 @@
-use super::{client_profile, Client, Operation, Status};
+use super::{client_profile, heap, Client, Operation, Status};
 use rustls::{CertificateError, ClientConnection, Connection, Error, ServerConnection};
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -20,7 +20,12 @@ fn flight(
 ) -> Result<(), Error> {
     let mut wire = Vec::new();
     while from.wants_write() {
-        assert_ne!(from.write_tls(&mut wire).unwrap(), 0);
+        let count = if matches!(from, Connection::Server(_)) {
+            heap::peer(|| from.write_tls(&mut wire).unwrap())
+        } else {
+            from.write_tls(&mut wire).unwrap()
+        };
+        assert_ne!(count, 0);
         assert!(wire.len() <= 16_384);
     }
     let mut received = vec![0; wire.len()];
@@ -49,19 +54,20 @@ fn flight(
         }
     }
     assert_eq!(wire, received);
-    deliver(to, &received)
+    if matches!(to, Connection::Server(_)) {
+        heap::peer(|| deliver(to, &received))
+    } else {
+        deliver(to, &received)
+    }
 }
 
-pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> bool {
-    peer.set_nodelay(true).unwrap();
+fn setup(
+    protocol: &'static rustls::SupportedProtocolVersion,
+    mode: i32,
+) -> (Connection, rustls::pki_types::CertificateDer<'static>) {
     let identity = rcgen::generate_simple_self_signed(vec!["stream.test".into()]).unwrap();
     let cert = identity.cert.der().clone();
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(identity.signing_key.serialize_der());
-    let protocol = if mode == 2 {
-        &rustls::version::TLS12
-    } else {
-        &rustls::version::TLS13
-    };
     let mut policy = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
@@ -71,31 +77,57 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     .with_single_cert(vec![cert.clone()], key.into())
     .unwrap();
     policy.send_tls13_tickets = 0;
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(cert).unwrap();
+    let server = Connection::Server(ServerConnection::new(Arc::new(policy)).unwrap());
+    if mode == 5 {
+        let mut params = rcgen::CertificateParams::new(vec!["other.test".into()]).unwrap();
+        params.distinguished_name = rcgen::DistinguishedName::new();
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "Unrelated Root");
+        let other = params
+            .self_signed(&rcgen::KeyPair::generate().unwrap())
+            .unwrap();
+        (server, other.der().clone())
+    } else {
+        (server, cert)
+    }
+}
+
+pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> bool {
+    peer.set_nodelay(true).unwrap();
+    let protocol = if mode == 2 {
+        &rustls::version::TLS12
+    } else {
+        &rustls::version::TLS13
+    };
+    let (mut server, cert) = heap::peer(|| setup(protocol, mode));
+    let config = heap::trust(|| {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(cert.as_ref().to_vec().into()).unwrap();
+        client_profile::configure(roots).unwrap()
+    });
     let name = if mode == 4 {
         "other.test"
     } else {
         "stream.test"
     };
-    let mut client = Connection::Client(
-        ClientConnection::new(
-            client_profile::configure(roots).unwrap(),
-            name.try_into().unwrap(),
-        )
-        .unwrap(),
-    );
-    let mut server = Connection::Server(ServerConnection::new(Arc::new(policy)).unwrap());
+    let mut client =
+        Connection::Client(ClientConnection::new(config, name.try_into().unwrap()).unwrap());
     for _ in 0..8 {
         flight(&mut client, &mut server, socket, peer).unwrap();
         if let Err(failure) = flight(&mut server, &mut client, socket, peer) {
-            return mode == 4
-                && server.is_handshaking()
+            return server.is_handshaking()
                 && matches!(
-                    failure,
-                    Error::InvalidCertificate(
-                        CertificateError::NotValidForName
-                            | CertificateError::NotValidForNameContext { .. }
+                    (mode, failure),
+                    (
+                        4,
+                        Error::InvalidCertificate(
+                            CertificateError::NotValidForName
+                                | CertificateError::NotValidForNameContext { .. }
+                        )
+                    ) | (
+                        5,
+                        Error::InvalidCertificate(CertificateError::UnknownIssuer)
                     )
                 );
         }
@@ -103,7 +135,7 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
             break;
         }
     }
-    if mode == 4
+    if mode >= 4
         || server.is_handshaking()
         || client.is_handshaking()
         || client.protocol_version() != Some(protocol.version)
@@ -116,8 +148,10 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     flight(&mut client, &mut server, socket, peer).unwrap();
     server.reader().read_exact(&mut decoded).unwrap();
     assert_eq!(decoded, request);
-    server.writer().write_all(b"accepted").unwrap();
-    server.send_close_notify();
+    heap::peer(|| {
+        server.writer().write_all(b"accepted").unwrap();
+        server.send_close_notify();
+    });
     flight(&mut server, &mut client, socket, peer).unwrap();
     client.reader().read_exact(&mut decoded[..8]).unwrap();
     assert_eq!(&decoded[..8], b"accepted");
