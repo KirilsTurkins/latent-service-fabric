@@ -110,17 +110,17 @@ mod component {
       let (send, receive) = std::sync::mpsc::channel::<String>();
       let (reply, result) = std::sync::mpsc::channel();
       workers.spawn_ok(async move {
-        let value = receive.recv().map_err(|e| e.to_string()).and_then(super::greet);
+        let value = receive.recv().map(|name| name.trim().to_owned()).map_err(|e| e.to_string());
         reply.send(value).unwrap();
       });
       input.spawn_ok(async move {
-        std::thread::sleep(std::time::Duration::from_millis(1));
         send.send(name).unwrap();
       });
-      let answer = result.recv().map_err(|e| e.to_string())?;
+      let clean = result.recv().map_err(|e| e.to_string())??;
       drop(workers);
       drop(input);
-      answer
+      std::thread::sleep(std::time::Duration::from_millis(1));
+      super::greet(clean)
     }
   }
   export!(Capsule);

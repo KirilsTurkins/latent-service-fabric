@@ -116,6 +116,25 @@ def observe_reuse(report, label, receipt):
     result['reused'] = build_costs(observation)
 
 
+def failed_invocation(report):
+    """Keep only closed failure codes and numeric counters from the first test."""
+    from tools.dev_workflow.node_diagnostics import TRAP_CODES, U64_FIELDS, U32_FIELDS
+    results = report.get('results') if isinstance(report, dict) else None
+    if not isinstance(results, list) or not results or not isinstance(results[0], dict):
+        return {}
+    first = results[0]
+    code = first.get('platformCode')
+    allowed = TRAP_CODES | {'resource-exhausted', 'permission-denied', 'deadline-exceeded',
+                            'unsupported', 'cancelled', 'unavailable', 'invalid-argument'}
+    record = {'code': code if isinstance(code, str) and code in allowed else 'unclassified'}
+    usage = first.get('consumption')
+    if isinstance(usage, dict):
+        record['consumption'] = {key: usage[key] for key in (*U64_FIELDS, *U32_FIELDS)
+            if isinstance(usage.get(key), str) and re.fullmatch(r'0|[1-9][0-9]{0,19}', usage[key])
+            and int(usage[key]) < (1 << (64 if key in U64_FIELDS else 32))}
+    return record
+
+
 def observe_runtime(report, label, workspace, front, deployed, initial):
     """Repeat one successful, read-only greeting on the existing reviewed deployment."""
     root = helper.root_directory() / workspace
