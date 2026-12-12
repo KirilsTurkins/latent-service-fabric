@@ -107,9 +107,12 @@ def sync(root: Path, arguments: dict) -> dict:
             snapshot.commit(destination, record)
     dependencies.verify(destination, descriptor)
     resource_inputs.verify(destination, descriptor)
+    synchronized = {"snapshot": record["identity"], "sourceBytes": record["bytes"], "files": len(record["files"])}
+    if (root / "test-signing-receipt.json").exists():
+        synchronized["signedTestSource"] = sha(state.load(root, "test-signing-receipt.json").get("source"))
     state.atomic(root, "project.json", {"descriptor": descriptor, "trust": arguments["trustedRecipe"],
                                         "source": str(destination), "snapshot": record["identity"]})
-    return {"snapshot": record["identity"], "sourceBytes": record["bytes"], "files": len(record["files"])}
+    return synchronized
 
 
 def deploy(root: Path, *, test_grants: list | None = None, deadline: float | None = None,

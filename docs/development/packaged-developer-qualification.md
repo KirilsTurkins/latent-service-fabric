@@ -43,6 +43,13 @@ frontend inventory and requires the same clean source revision and helper
 digest as its test node. These are source-built candidates. Publisher
 authentication and clean-host installation are evaluated separately.
 
+After review and trust, watch compares the synchronized snapshot with
+the source pinned by a disposable signed test workspace. A different
+source reports `signed-test-build-changed-use-new-workspace` before
+starting the compiler. Start a fresh test workspace for that revision.
+Manual builds remain available. Deployment still verifies the original
+build attempt, component, signing inventory and expiration.
+
 ## Adding an outside library to the packaged greeting
 
 The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran

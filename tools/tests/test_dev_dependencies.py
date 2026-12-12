@@ -179,6 +179,32 @@ class DependencyWorkflow(unittest.TestCase):
         self.assertEqual((self.source / "latent.project.json").read_bytes(), before)
         dependencies.verify(self.source, selected)
 
+    def test_signed_watch_refuses_changed_sources_before_compiling_but_direct_build_remains_available(self):
+        from tools.dev_workflow import build_client
+
+        calls = []
+        class Backend:
+            def call(self, operation, payload, **options):
+                calls.append(operation)
+                if operation == "snapshot":
+                    return {"signedTestSource": signed}
+                return {"diagnostics": []}
+
+        workspace = self.root / "controller"
+        workspace.mkdir()
+        recipe, signed = build_client.selection(self.source)
+        state.atomic(workspace, "trust.json", {"project": str(self.source), "recipe": recipe})
+        build_client.run(workspace, Backend(), self.source, "/tools", selected=(recipe, signed))
+        self.assertEqual(calls, ["snapshot", "build"])
+        calls.clear()
+        (self.source / "src/main.c").write_bytes(b"int main(void) { return 1; }")
+        with self.assertRaisesRegex(common.DevError, "signed-test-build-changed-use-new-workspace"):
+            build_client.run(workspace, Backend(), self.source, "/tools", selected=build_client.selection(self.source))
+        self.assertEqual(calls, ["snapshot"])
+        calls.clear()
+        build_client.run(workspace, Backend(), self.source, "/tools")
+        self.assertEqual(calls, ["snapshot", "build"])
+
     def test_source_edit_reuses_trust_but_changes_watch_snapshot(self):
         selected = self.selected()
         before, _ = snapshot.observe(self.source, selected["inputRoots"])
@@ -298,10 +324,13 @@ class DependencyWorkflow(unittest.TestCase):
         backend = self.root / "backend"
         paths.new_directory(backend)
         (self.library / "outside.c").unlink()
+        signed = common.digest(b"previous")
+        state.atomic(backend, "test-signing-receipt.json", {"source": signed})
         with patch("tools.application_dependencies.fetch", side_effect=AssertionError("network called")):
             result = helper.sync(backend, {"project": selected, "trustedRecipe": project.trust_identity(selected),
                 "snapshot": record, "content": {name: base64.b64encode(raw).decode() for name, raw in content.items()}})
         self.assertEqual(result["snapshot"], record["identity"])
+        self.assertEqual(result["signedTestSource"], signed)
         self.assertEqual(state.load(backend, "project.json")["descriptor"]["dependencyInputs"], selected["dependencyInputs"])
 
     @unittest.skipUnless(sys.platform == "linux", "symlink creation requires platform privilege")
