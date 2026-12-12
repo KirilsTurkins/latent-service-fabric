@@ -156,6 +156,7 @@ class NodeProvidersSchema(unittest.TestCase):
             changed["outboundStreams"]["configuration"][field] = invalid
             self.assertFalse(VALIDATOR.is_valid(changed), field)
         for field, invalid in (("maximumConnections", 33), ("maximumConnections", 0),
+                               ("maximumConnectionsPerTenant", 33), ("maximumConnectionsPerTenant", 0),
                                ("maximumConnectionsPerActivation", 3), ("maximumConnectionsPerActivation", None),
                                ("maximumTransferBytes", 1048577), ("idleTimeoutMillis", 2001),
                                ("absoluteTimeoutMillis", 10001), ("maximumTransferBytes", True)):

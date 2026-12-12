@@ -56,13 +56,17 @@ class StreamRotation(unittest.TestCase):
 
     def test_existing_connection_caps_survive_rotations_until_explicitly_changed(self):
         previous = self.settings["providers"]["outboundStreams"]["configuration"]["limits"]
-        previous.update(maximumConnections=3, maximumConnectionsPerActivation=1)
+        previous.update(maximumConnections=3, maximumConnectionsPerTenant=2, maximumConnectionsPerActivation=1)
         rotated = self.rotate(development_profile=True)["providers"]["outboundStreams"]["configuration"]
         self.assertEqual(rotated["limits"]["maximumConnections"], 3)
+        self.assertEqual(rotated["limits"]["maximumConnectionsPerTenant"], 2)
         self.assertEqual(rotated["limits"]["maximumConnectionsPerActivation"], 1)
         self.rotation["limits"]["maximumConnections"] = 2
+        self.rotation["limits"]["maximumConnectionsPerTenant"] = 1
         rotated = self.rotate(development_profile=True)["providers"]["outboundStreams"]["configuration"]
         self.assertEqual(rotated["limits"]["maximumConnections"], 2)
+        self.assertEqual(rotated["limits"]["maximumConnectionsPerTenant"], 1)
+        self.assertEqual(previous["maximumConnectionsPerTenant"], 2)
         self.assertEqual(rotated["limits"]["maximumConnectionsPerActivation"], 1)
         self.assertEqual(previous["maximumConnections"], 3)
 

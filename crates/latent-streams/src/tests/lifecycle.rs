@@ -928,6 +928,7 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut config = config();
     config.limits.maximum_connections = 3;
+    config.limits.maximum_connections_per_tenant = 2;
     config.limits.maximum_connections_per_activation = 1;
     config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
     let request = StreamConnectRequest {
@@ -944,6 +945,8 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     let status = lifecycle.status().unwrap();
     let report = serde_json::to_value(&status).unwrap();
     assert_eq!(report["maximumConnections"], 3);
+    assert_eq!(report["maximumConnectionsPerTenant"], 2);
+    assert_eq!(report["tenantConnectionRefusals"], 0);
     assert_eq!(report["maximumConnectionsPerActivation"], 1);
     assert_eq!(report["occupiedConnectionSlots"], 1);
     assert_eq!(report["availableConnectionSlots"], 2);

@@ -22,6 +22,9 @@ pub const STREAM_PROFILE: &str = "lsf-outbound-streams-v1";
 pub const MAXIMUM_CHUNK_BYTES: usize = 16 * 1024;
 pub const MAXIMUM_STREAMS_PER_ACTIVATION: usize = 2;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct StreamTenantKey([u8; 32]);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamErrorCode {
     InvalidInput,
@@ -361,6 +364,11 @@ impl Drop for SharedStreamScope {
     }
 }
 impl CapabilitySession {
+    pub fn stream_tenant_key(&self) -> StreamTenantKey {
+        use sha2::{Digest, Sha256};
+        StreamTenantKey(Sha256::digest(self.core.plan.target.tenant.0.as_bytes()).into())
+    }
+
     pub fn reserve_host_memory(
         &self,
         bytes: u64,

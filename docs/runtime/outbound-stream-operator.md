@@ -256,7 +256,8 @@ an older protocol; absence is not zero. An inconsistent custom observation is
 omitted without changing the original totals. An observed zero is `"0"`.
 The local `stream-control` status also reports `quarantinedConnections`.
 
-The local report shows `maximumConnections` and `maximumConnectionsPerActivation`
+The local report shows `maximumConnections`, `maximumConnectionsPerTenant`
+and `maximumConnectionsPerActivation`
 for the current configuration epoch. Compare `occupiedConnectionSlots` to the
 first limit. A pending open counts even before it dials, and a slot still held
 for cleanup counts until the registry can reuse it. `retiredConnectionSlots`
@@ -267,6 +268,13 @@ cannot guarantee admission under session, tenant or node limits.
 `availableConnectionSlots` drops to zero when admission stops. Check
 `peakOccupiedConnectionSlots` to see short bursts between inspections.
 The peak includes provisional slots while the remaining checks run.
+`tenantConnectionRefusals` counts refused openings when the caller's tenant
+has reached its cap and another slot is still available. A tenant can
+therefore receive an exhaustion error while global availability is positive.
+The provider uses the sealed session tenant across all destinations. Its
+identifier never appears in the status. The counter saturates and starts
+over on rotation. Old owners remain subject to shared pool limits.
+
 `connectionCapacityRefusals` counts opening attempts that found the registry
 full. A refusal by an activation limit, a closed provider or a destination
 rule does not increment it. The counter saturates at the largest unsigned

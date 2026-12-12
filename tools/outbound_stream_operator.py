@@ -189,7 +189,7 @@ def rotate_configuration(settings, rotation, *, development_profile=False):
     selected["identity"]["epoch"] = rotation["newEpoch"]
     selected["configuration"]["limits"] = copy.deepcopy(rotation["limits"])
     previous_limits = installed["configuration"]["limits"]
-    for key in ("maximumConnections", "maximumConnectionsPerActivation"):
+    for key in ("maximumConnections", "maximumConnectionsPerTenant", "maximumConnectionsPerActivation"):
         if key in previous_limits:
             selected["configuration"]["limits"].setdefault(key, previous_limits[key])
     if "trustUpdates" in rotation:
