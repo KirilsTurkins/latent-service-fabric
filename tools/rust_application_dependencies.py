@@ -523,7 +523,41 @@ def resolver_path(cargo: Path | None, working_directory: Path, channel: str) -> 
     return regular_path(cargo).resolve(strict=True)
 
 
-def fetch_environment(temporary: Path, pins: dict, cargo: Path, registries: dict, trust_raw: bytes | None):
+def stage_sdk_registry(home: Path, cargo: Path) -> None:
+    """Copy only inventoried index and crate bytes into the private Cargo home."""
+    from tools.dev_workflow import paths, tool_inventory
+    from tools.dev_workflow.common import decode
+    payload = ROOT.parent
+    if ROOT.name != 'recipe' or cargo != payload / 'sdk/rust/bin/cargo':
+        raise DependencyError('cargo-offline-installed-sdk-required')
+    raw = paths.read(payload, 'guest-tools.json', tool_inventory.MAX_DOCUMENT)
+    value = decode(raw, tool_inventory.MAX_DOCUMENT)
+    if not isinstance(value, dict):
+        raise DependencyError('cargo-offline-invalid-tool-inventory')
+    inventory = tool_inventory.validate(value, 'rust', 544, 'linux-x86_64', host_abi=value.get('hostAbi'))
+    index = crates = 0
+    for entry in inventory['files']:
+        name = entry['path']
+        if not name.startswith('sdk/registry/'):
+            continue
+        if name.startswith('sdk/registry/index/'):
+            index += 1
+        elif name.startswith('sdk/registry/cache/') and name.endswith('.crate'):
+            crates += 1
+        else:
+            raise DependencyError('cargo-offline-unexpected-registry-input')
+        data = paths.read(payload, name, min(entry['size'], 32 * 1024 * 1024))
+        if len(data) != entry['size'] or digest(data) != entry['sha256']:
+            raise DependencyError('cargo-offline-registry-input-changed')
+        target = home / name.removeprefix('sdk/')
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        paths.write_new(target, data)
+    if not index or not crates:
+        raise DependencyError('cargo-offline-sdk-registry-incomplete')
+
+
+def fetch_environment(temporary: Path, pins: dict, cargo: Path, registries: dict, trust_raw: bytes | None,
+                      *, offline_sdk: bool = False):
     """Fresh Cargo home and explicit credentials; never discover project config."""
     from tools.dev_workflow import paths
     certificate = None
@@ -534,6 +568,14 @@ def fetch_environment(temporary: Path, pins: dict, cargo: Path, registries: dict
                        GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(temporary / 'git-empty.config'),
                        GIT_TERMINAL_PROMPT='0')
     paths.write_new(temporary / 'git-empty.config', b'')
+    if offline_sdk:
+        if registries or trust_raw is not None:
+            raise DependencyError('cargo-offline-sdk-cannot-use-external-sources')
+        home = Path(environment['CARGO_HOME'])
+        home.mkdir(mode=0o700)
+        stage_sdk_registry(home, cargo)
+        environment['CARGO_NET_OFFLINE'] = 'true'
+        return environment, None
     # Private registry credentials are resolver-only opt-in environment.
     configuration_lines = []
     if trust_raw is not None:
@@ -556,16 +598,16 @@ def fetch_environment(temporary: Path, pins: dict, cargo: Path, registries: dict
 
 
 def resolve(project: Path, candidate: Path, *, cargo: Path | None = None, selection: dict | None = None,
-            registry_config: Path | None = None) -> dict:
+            registry_config: Path | None = None, offline_sdk: bool = False) -> dict:
     """Explicit fetch stage. Cargo metadata/vendor do not run application hooks."""
     from tools.rust_dependency_authoring import transaction
     with transaction(project) as (owner, app, private, sdk):
         return _resolve(owner, app, private, sdk, candidate, cargo=cargo,
-                        selection=selection, registry_config=registry_config)
+                        selection=selection, registry_config=registry_config, offline_sdk=offline_sdk)
 
 
 def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
-             cargo: Path | None, selection: dict | None, registry_config: Path | None) -> dict:
+             cargo: Path | None, selection: dict | None, registry_config: Path | None, offline_sdk: bool = False) -> dict:
     from tools import cargo_native_authoring as local_sources
     from tools.rust_dependency_authoring import candidate_location, optional, replace, unchanged
     from tools.dev_workflow import paths
@@ -608,7 +650,8 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
     registries, registry_bytes, trust_name, trust_raw = registry_policy(owner, project, registry_config)
     with tempfile.TemporaryDirectory(prefix='lsf-cargo-resolve-') as temporary:
         temporary = Path(temporary)
-        environment, certificate = fetch_environment(temporary, pins, cargo, registries, trust_raw)
+        environment, certificate = fetch_environment(temporary, pins, cargo, registries, trust_raw,
+                                                     offline_sdk=offline_sdk)
         version = run_bounded([str(cargo), '--version'], project, environment, 10, 16384).stdout.decode().strip()
         if pins['toolchain']['channel'] not in version.split():
             raise DependencyError('cargo-resolver-version-not-pinned')

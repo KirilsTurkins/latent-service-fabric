@@ -14,6 +14,28 @@ latent-dev dev dependencies --project ./greeting --expect-lock "$REVIEWED_LOCK" 
 latent-dev dev dependencies --project ./offline-greeting --expect-lock "$REVIEWED_LOCK"
 ```
 
+With the installed Linux Rust tools, use `--offline-sdk` on `add`,
+`update`, `remove`, `lock` and `resolve` for local libraries and crates
+already shipped with the SDK. Each command copies the inventoried index
+and archives into a fresh private Cargo home and sets Cargo's offline
+mode. A missing crate fails resolution. Use the ordinary explicit fetch
+workflow for other registry or Git sources. For example, with `TOOLS`
+set to the authenticated installation directory, run
+
+```sh
+rust_capsule() { "$TOOLS/sdk/bin/python" -I -B "$TOOLS/recipe/tools/rust_capsule.py" "$@"; }
+rust_capsule add ./greeting phrase --version 0.1.0 --path ./libraries/phrase --offline-sdk
+rust_capsule lock ./greeting --offline-sdk
+rust_capsule resolve ./greeting --candidate ./candidate.json --offline-sdk
+```
+
+Inspect the candidate, then run `rust_capsule review-lock ./greeting
+--candidate ./candidate.json --expect "$REVIEWED_CANDIDATE"` with its
+reviewed SHA-256 digest. The disconnected Ubuntu schedule exercises this
+path with two local crates and an embedded text resource. It moves the
+originals aside and builds the transferred copy on the direct Linux node.
+The SSH workspace keeps the unmodified greeting.
+
 Use the reviewed `sha256:` digest of `latent.dependencies.lock.json` for
 `REVIEWED_LOCK`. Compare `snapshot` on both machines to check the application
 source as well. The destination must be new, outside the project, with an

@@ -80,10 +80,10 @@ def run(config, output):
             if kind == 'ssh':
                 reject_ssh_mismatch(api, selected)
                 observation['strictSshIdentityRejections'] = ['wrong-host-key', 'wrong-helper-digest']
-            # Both paths build the maintained Rust project; the six-language
-            # Windows/WSL lane owns the language matrix rather than duplicating it.
+            # Keep the original SSH baseline. Direct Linux adds a local crate
+            # and its transitive resource with the installed offline resolver.
             item = observation['application'] = prepare(api, config, 'rust', 0 if kind == 'linux' else 1,
-                                                        helper_sha, backend_config=backend)
+                                                        helper_sha, backend_config=backend, offline_rust=kind == 'linux')
             deploy_with_lost_responses(api, config, item)
             verify_language(api, item)
             invoke_with_lost_response(api, config, item)

@@ -33,6 +33,8 @@ def parser() -> argparse.ArgumentParser:
         native = commands.add_parser(operation, help='Explicit native Cargo declaration/lock authoring in a controlled fetch stage')
         native.add_argument('project', type=Path)
         native.add_argument('--cargo', type=Path)
+        native.add_argument('--offline-sdk', action='store_true',
+                            help='Resolve only local crates and the installed SDK registry, without network access')
         native.add_argument('--registry-config', type=Path)
         if operation != 'lock':
             native.add_argument('identity', help='Native Cargo dependency name')
@@ -51,6 +53,8 @@ def parser() -> argparse.ArgumentParser:
     resolve_.add_argument("project", type=Path)
     resolve_.add_argument("--candidate", type=Path, required=True)
     resolve_.add_argument("--cargo", type=Path)
+    resolve_.add_argument('--offline-sdk', action='store_true',
+                          help='Capture from local crates and the installed SDK registry only')
     resolve_.add_argument("--registry-config", type=Path, help="Explicit HTTPS private registry aliases; credentials stay in resolver environment")
     resolve_.add_argument("--features", action="append", default=[])
     resolve_.add_argument("--all-features", action="store_true")
@@ -130,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.command in {'add', 'update', 'remove', 'lock'}:
                 from tools import cargo_native_authoring
                 result = cargo_native_authoring.author(args.project, args.command, cargo=args.cargo,
+                    **({'offline_sdk': True} if args.offline_sdk else {}),
                     registry_config=args.registry_config, identity=getattr(args, 'identity', None),
                     version=getattr(args, 'version', None), local=getattr(args, 'path', None),
                     section=getattr(args, 'section', 'dependencies'), target=getattr(args, 'target', None),
@@ -145,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
                 if any(os.path.lexists(candidate.with_name(candidate.name + suffix)) for suffix in ('.receipt.json', '.failed.json')):
                     raise DependencyError('cargo-dependency-candidate-use-fresh-attempt')
                 lock = resolve(args.project, candidate, cargo=args.cargo, registry_config=args.registry_config,
+                    **({'offline_sdk': True} if args.offline_sdk else {}),
                     selection={'features': args.features, 'allFeatures': args.all_features,
                                'noDefaultFeatures': args.no_default_features})
                 result = dependencies.resolved(args.project, candidate, lock)
