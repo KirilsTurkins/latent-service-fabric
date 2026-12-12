@@ -156,6 +156,11 @@ The installer checks the payload against the SDK sources, the runtime WIT
 and the splicer digest bound into the engine receipt. A synchronous project
 keeps its existing compiler selection. For the asynchronous dependency
 workload, pass `--promises` to `tools/run_typescript_dependency_watch_ci.py`.
+The [first signed attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49028676893)
+trapped with the generic eight-task, eight-native-owner fixture. The packaged
+run now records the existing [TypeScript scheduling limits](../testing/typescript-runtime-semantics.md)
+of 16 tasks, two executors, 16 queued entries, eight waits, eight timers,
+eight results and 64 native owners. The project fuel and memory limits stay fixed.
 It selects `spidermonkey-activation-promises-clocks-imports-v1`, changes
 the public greeting to an async function, and requests both live clocks
 and the activation runtime. A transitive package queues a microtask,

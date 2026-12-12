@@ -9,6 +9,9 @@ from tools import typescript_dependency_watch_fixture as fixture
 
 class TypescriptDependencyWatchFixture(unittest.TestCase):
     def test_promise_child_completes_after_microtask_and_two_timer_callbacks(self):
+        from tools.qualify_typescript_dependency_watch import PROMISE_LIMITS
+        from tools.typescript_standard_clock_probe import OWNER_LIMITS
+        self.assertEqual(PROMISE_LIMITS, OWNER_LIMITS)
         import shutil
         import subprocess
 

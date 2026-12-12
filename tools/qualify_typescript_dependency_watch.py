@@ -36,6 +36,10 @@ def write(path: Path, value) -> None:
 
 
 PROMISE_PROFILE = 'spidermonkey-activation-promises-clocks-imports-v1'
+# The isolated qualifier receives only the shipped controller and fixture.
+# Keep the selection identical to typescript_standard_clock_probe.OWNER_LIMITS.
+PROMISE_LIMITS = {'tasks': 16, 'executors': 2, 'queuedWork': 16, 'waits': 8,
+                  'timers': 8, 'results': 8, 'nativeOwners': 64}
 
 
 def write_dependency_tests(application: Path, expected: str, *, promises=False) -> None:
@@ -55,8 +59,7 @@ def write_dependency_tests(application: Path, expected: str, *, promises=False) 
     fixtures, execution = [], {}
     if promises:
         providers = {'runtimeClocks': ['clockMonotonic', 'clockWall'],
-                     'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
-                                           'timers': 8, 'results': 8, 'nativeOwners': 8}}
+                     'activationRuntime': PROMISE_LIMITS}
         write(location / 'promise-runtime.json', providers)
         for key, name in (('runtimeClocks', 'promise-clocks'), ('activationRuntime', 'promise-workers')):
             path = location / (name + '.json')
@@ -451,6 +454,7 @@ def main() -> int:
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
             runtimeProfile=PROMISE_PROFILE if args.promises else 'spidermonkey-public-sync-v1',
+            runtimeLimits=PROMISE_LIMITS if args.promises else None,
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
