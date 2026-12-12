@@ -48,6 +48,7 @@ jobs:
           cd "$RUNNER_TEMP/built/artifact"
           echo "1ed3754196f8644458eccb110e63ce1c89e2ed96eb099c2c3007f8a1074a1a66  component.wasm" | sha256sum --check
       - run: |
+          python3 -m pip install --requirement tools/requirements.lock
           cargo build --locked -p latentd --features development-outbound-streams --bin latentd
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
@@ -56,6 +57,14 @@ jobs:
           install -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring "$RUNNER_TEMP/native/"
           python3 -B - <<'PY'
           import os
+          import tools.qualify_stream_reachability as checks
+          original = checks.subprocess.run
+          def observe(*args, **kwargs):
+              result = original(*args, **kwargs)
+              if result.returncode and "tools.outbound_stream_operator" in args[0]:
+                  print("operator failed", result.returncode, result.stderr.splitlines()[-1].split(b":")[0][:60], flush=True)
+              return result
+          checks.subprocess.run = observe
           from pathlib import Path
           from tools.qualify_stream_reachability import installed_programme
           native = Path(os.environ["RUNNER_TEMP"]) / "native"
