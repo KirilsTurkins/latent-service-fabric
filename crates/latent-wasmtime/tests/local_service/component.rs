@@ -2,6 +2,8 @@
 use wasm_encoder::*;
 #[path = "../../../latent-packaging/tests/fixtures/host.rs"]
 mod host;
+#[path = "nested_capacity.rs"]
+pub(super) mod nested_capacity;
 pub const CALLER: &str = "tests:caller/api@1.0.0";
 pub const CALLEE: &str = "tests:local/api@1.0.0";
 pub const CALLER_WIT: &str = "package tests:caller@1.0.0; interface api { run: async func(which: u32) -> u32; } world service { import latent:service/invoke@0.1.0; export api; }";
