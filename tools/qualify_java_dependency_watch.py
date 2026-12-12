@@ -20,6 +20,43 @@ import sys
 import time
 import zipfile
 
+PROFILE = 'teavm-activation-fibers-v1'
+
+
+def worker(increment):
+    return '''package outside.owner;
+public final class Child {
+  public static int increment(int value) {
+    ThreadLocal<int[]> local = new ThreadLocal<>();
+    local.set(new int[]{value});
+    int[] answer = new int[1];
+    Thread child = new Thread(() -> {
+      if (local.get() != null) return;
+      local.set(new int[]{value + ''' + str(increment) + '''});
+      try {
+        Thread.sleep(2);
+        answer[0] = local.get()[0];
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      } finally {
+        local.remove();
+      }
+    });
+    child.start();
+    try {
+      child.join();
+      if (local.get()[0] != value) throw new IllegalStateException("thread-local state changed");
+      return answer[0];
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(interrupted);
+    } finally {
+      local.remove();
+    }
+  }
+}
+'''
+
 
 def digest(path: Path) -> str:
     with path.open('rb') as stream:
@@ -90,7 +127,7 @@ def public_projection(report, *, qualifier, helper, source_probe):
         'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
         'admission', 'phase', 'durationSeconds')}
     public.update(qualifier=qualifier, helper=helper, sourceProbe=source_probe,
-        outsideJars=report.get('outsideJars', {}),
+        outsideJars=report.get('outsideJars', {}), runtimeProfile=PROFILE,
         originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
         offlineTransfer=report.get('offlineTransfer'),
         packagedFrontend=report.get('packagedFrontend'),
@@ -207,6 +244,9 @@ def main() -> int:
 
     def tests(expected):
         location = application / 'tests'
+        selected = location / 'worker-runtime.json'
+        write(selected, {'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                               'timers': 8, 'results': 8, 'nativeOwners': 8}})
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
@@ -215,8 +255,10 @@ def main() -> int:
             'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
             'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
             'requires': ['clock'], 'execution': {'grants': [
-                'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0']},
-            'timeoutMillis': 30000, 'nodeTimeoutMillis': 120000, 'required': True, 'fixtures': []}]})
+                'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0', 'latent:runtime/activation@0.1.0']},
+            'timeoutMillis': 30000, 'nodeTimeoutMillis': 120000, 'required': True, 'fixtures': [{
+                'id': 'worker-runtime', 'kind': 'real-provider', 'identity': digest(selected),
+                'configuration': 'tests/worker-runtime.json'}]}]})
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -251,7 +293,8 @@ def main() -> int:
         built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
         source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              '--fixtures', application / 'tests/worker-runtime.json')
         offset = len(observed())
         watch_command = [python, '-I', '-B', java_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
@@ -281,6 +324,7 @@ def main() -> int:
             installed / 'recipe', installed / 'sdk', managed])
         jdks = list(managed.glob('jdk/bin/javac'))
         require(len(jdks) == 1, 'single-captured-javac-required')
+        source_probe.select_runtime(author, application, PROFILE)
         library = root / 'outside-library'
         (library / 'source/outside/owner').mkdir(mode=0o700, parents=True)
         (library / 'classes').mkdir(mode=0o700)
@@ -298,8 +342,7 @@ public final class Arithmetic {
 ''', encoding='utf-8')
         jars = {}
         for revision, increment in (('v1', 39), ('v2', 40)):
-            (source / 'Child.java').write_text('package outside.owner;public final class Child {'
-                'public static int increment(int value){return value+' + str(increment) + ';}}', encoding='utf-8')
+            (source / 'Child.java').write_text(worker(increment), encoding='utf-8')
             command('outside-javac-' + revision, [jdks[0], '--release', '17', '-proc:none', '-encoding', 'UTF-8',
                 '-d', library / 'classes', source / 'Child.java', source / 'Arithmetic.java'], timeout=30)
             entries = {'child-' + revision: {'outside/owner/Child.class':

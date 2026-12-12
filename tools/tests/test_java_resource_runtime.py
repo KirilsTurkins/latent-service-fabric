@@ -123,6 +123,14 @@ class JavaResourceRuntime(unittest.TestCase):
         self.assertIn(b'default: return null;', generated['ImmutableResources.java'])
         self.assertIn(b'\\u96ea', generated['ImmutableResources.java'])
         self.assertIn(b'new ImmutableResourceStream', generated['Data0000.java'])
+        self.assertNotIn(b'Base64', generated['Data0000.java'])
+        import re
+        literals = [match for part in parts for match in re.findall(rb'copy\(value, (\d+), "([0-9a-f]+)"\)', part)]
+        restored = bytearray()
+        for offset, chunk in literals:
+            self.assertEqual(len(restored), int(offset))
+            restored.extend(bytes.fromhex(chunk.decode('ascii')))
+        self.assertEqual(restored, payload)
         self.assertEqual(generated, resources.generated_sources({'data/quote-\u96ea.txt': payload}))
 
     def test_immutable_sdk_or_generated_source_collision_fails_before_compiler(self):
