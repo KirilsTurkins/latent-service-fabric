@@ -21,6 +21,41 @@ from tools.tests.test_dev_contracts import descriptor
 
 
 class DependencyWorkflow(unittest.TestCase):
+    def test_warm_sample_requires_another_invocation_of_same_signed_component(self):
+        from tools.dev_node_application_probe import runtime_costs
+        build = {'source': 'source', 'component': 'component'}
+        first = {'selection': ['hello'], 'passed': True, 'environment': 'node',
+                 'cleanup': 'invocation-results-received-node-retained', 'pendingOperation': None,
+                 'identity': {'source': 'source', 'artifacts': {'component': 'component'}, 'testSigning': {'id': 1}},
+                 'results': [{'id': 'hello', 'status': 'passed', 'activationId': 'one', 'targetMatches': True,
+                              'outcomeKnown': True, 'category': 'success', 'inputSha256': 'i', 'payloadSha256': 'o',
+                              'resolvedRevision': {'id': 1}}], 'invocationClientMicros': {'hello': 42}}
+        repeated = copy.deepcopy(first)
+        usage = {'rssBytes': 1024, 'peakRssBytes': 2048, 'threads': 7}
+        def measure():
+            return runtime_costs(build, {'deployMicros': 10}, first, repeated, usage, usage)
+        with self.assertRaisesRegex(common.DevError, 'warm-invocation-mismatch'):
+            measure()
+        repeated['results'][0]['activationId'] = 'two'
+        self.assertEqual(measure()['warmRssBytes'], 1024)
+        repeated['identity']['artifacts']['component'] = 'unreviewed'
+        with self.assertRaisesRegex(common.DevError, 'runtime-target-mismatch'):
+            measure()
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux node supervisor')
+    def test_usage_observes_only_a_live_owned_process(self):
+        from tools.dev_workflow.service import node_usage
+        from unittest.mock import Mock
+        owner = Mock()
+        owner.process.pid = os.getpid()
+        owner.exited.return_value = False
+        sample = node_usage(owner)
+        self.assertEqual(set(sample), {'rssBytes', 'peakRssBytes', 'threads'})
+        self.assertGreaterEqual(sample['peakRssBytes'], sample['rssBytes'])
+        self.assertGreater(sample['threads'], 0)
+        owner.exited.side_effect = [False, True]
+        self.assertEqual(node_usage(owner), {})
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

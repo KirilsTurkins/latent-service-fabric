@@ -172,6 +172,7 @@ def main() -> int:
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
         source_probe.observe_reuse(report, label, deployed['build'])
+        source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)

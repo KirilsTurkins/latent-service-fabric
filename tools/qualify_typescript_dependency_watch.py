@@ -273,6 +273,7 @@ def main() -> int:
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
         check_post_deploy_test(tested, report, label)
         source_probe.observe_reuse(report, label, deployed['build'])
+        source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)

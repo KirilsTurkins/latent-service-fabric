@@ -71,7 +71,12 @@ def project(language, report, checkout):
         fresh, reused = build_cost(value['fresh']), build_cost(value['reused'])
         require(reused['compileMicros'] == 0 and fresh['componentBytes'] == reused['componentBytes']
                 and fresh['snapshotBytes'] == reused['snapshotBytes'], 'cache hit differs from initial build')
-        costs[stage] = {**item, 'fresh': fresh, 'reused': reused}
+        runtime = {name: number(value['runtime'][name], 1) for name in (
+            'deployMicros', 'firstClientMicros', 'warmClientMicros',
+            'firstRssBytes', 'firstPeakRssBytes', 'firstThreads', 'warmRssBytes', 'warmPeakRssBytes', 'warmThreads')}
+        require(all(runtime[key + 'PeakRssBytes'] >= runtime[key + 'RssBytes'] for key in ('first', 'warm')),
+                'node peak below current resident set')
+        costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
     require(all(costs['initial'][key] == transfer[field] for key, field in (('source', 'snapshot'), ('recipe', 'recipe')))
             and len({row['buildKey'] for row in costs.values()}) == 3, 'reviewed build identities differ')
     result.update(status='passed', builds=costs)

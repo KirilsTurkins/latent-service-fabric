@@ -61,6 +61,15 @@ outside the signed inputs and build cache key.
 For each initial, updated and removed dependency selection, `buildCosts`
 pairs the first build and the subsequent watch cache hit using the build
 key, source, recipe and component digests.
+The nested `runtime` sample times the first deploy request and the first
+and repeated signed greeting through the invocation client. Each call
+includes client start, RPC and reap. The repeat uses a new activation on
+the same revision with identical input and output. For projects with
+multiple checks the first memory sample follows the whole initial suite.
+The Linux supervisor reports current and peak RSS and thread count for its
+node process at both boundaries. This includes shared pages and runtime
+infrastructure. It cannot isolate guest allocations, measure compiler RSS
+or establish a process-wide cold start from a single deployment.
 
 Collect the six language jobs from one Developer tools run with GitHub CLI
 access to its Actions artifacts. For a pull request, select the merge

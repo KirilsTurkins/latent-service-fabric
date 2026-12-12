@@ -30,12 +30,19 @@ class DependencyCampaignTests(unittest.TestCase):
                                             'executable': self.sha, 'files': 150, 'bytes': 1000000}
         self.assertEqual(self.project()['status'], 'packaged-builds')
         costs = {'elapsedMicros': 50, 'compileMicros': 5, 'componentBytes': 12, 'snapshotBytes': 50}
+        runtime = {'deployMicros': 200, 'firstClientMicros': 40, 'warmClientMicros': 30,
+                   'firstRssBytes': 1024, 'firstPeakRssBytes': 2048, 'firstThreads': 4,
+                   'warmRssBytes': 2048, 'warmPeakRssBytes': 4096, 'warmThreads': 4}
         self.report['buildCosts'] = {
             stage: {'source': self.sha, 'recipe': self.sha, 'component': self.sha, 'buildKey': 'sha256:' + str(i) * 64,
-                    'fresh': costs, 'reused': {**costs, 'compileMicros': 0}} for i, stage in enumerate(qualification.STAGES)}
+                    'fresh': costs, 'runtime': runtime, 'reused': {**costs, 'compileMicros': 0}}
+            for i, stage in enumerate(qualification.STAGES)}
         value = self.project()
         self.assertEqual(value['status'], 'passed')
         self.assertNotIn('/tmp/', json.dumps(value))
+        self.assertEqual(value['builds']['updated']['runtime'], runtime)
+        with patch.dict(runtime, warmRssBytes=5120), self.assertRaisesRegex(ValueError, 'peak'):
+            self.project()
         self.report['buildCosts']['removed']['reused']['componentBytes'] += 1
         with self.assertRaisesRegex(ValueError, 'cache hit'):
             self.project()

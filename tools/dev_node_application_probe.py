@@ -103,6 +103,48 @@ def observe_reuse(report, label, receipt):
     result['reused'] = build_costs(observation)
 
 
+def observe_runtime(report, label, workspace, front, deployed, initial):
+    """Repeat one successful, read-only greeting on the existing reviewed deployment."""
+    root = helper.root_directory() / workspace
+    before = service.request(root, 'usage', timeout=5)
+    case = initial['selection'][0]
+    reply = front(label + '-warm-node-test', 'test', '--environment', 'node', '--select', case)
+    repeated = decode(reply.stdout, 1024 * 1024)['result']
+    after = service.request(root, 'usage', timeout=5)
+    result = report['buildCosts'][label]
+    result['runtime'] = runtime_costs(result, deployed, initial, repeated, before, after)
+
+
+def runtime_costs(build, deployed, initial, repeated, before, after):
+    case = initial['selection'][0]
+    require(repeated['selection'] == [case] and len(repeated['results']) == 1, 'warm-test-selection')
+    timings = []
+    for run in (initial, repeated):
+        sample = run['results'][0]
+        identity = run['identity']
+        require(run['passed'] is True and run['environment'] == 'node'
+                and run['cleanup'] == 'invocation-results-received-node-retained'
+                and run['pendingOperation'] is None and sample['id'] == case
+                and sample['targetMatches'] is True and sample['outcomeKnown'] is True
+                and sample['category'] == 'success' and sample['status'] == 'passed'
+                and sample['activationId'] and identity['testSigning']
+                and identity['source'] == build['source']
+                and identity['artifacts']['component'] == build['component'], 'runtime-target-mismatch')
+        timings.append(run['invocationClientMicros'][case])
+    first, second = initial['results'][0], repeated['results'][0]
+    require(first['activationId'] != second['activationId']
+            and all(first[key] == second[key] for key in ('inputSha256', 'payloadSha256', 'resolvedRevision'))
+            and first['resolvedRevision'], 'warm-invocation-mismatch')
+    values = {'deployMicros': deployed['deployMicros'], 'firstClientMicros': timings[0],
+              'warmClientMicros': timings[1]}
+    for name, usage in (('first', before), ('warm', after)):
+        values[name + 'RssBytes'] = usage['rssBytes']
+        values[name + 'PeakRssBytes'] = usage['peakRssBytes']
+        values[name + 'Threads'] = usage['threads']
+    require(all(type(value) is int and value > 0 for value in values.values()), 'node-usage-unavailable')
+    return values
+
+
 def transfer_for_watch(command, frontend, controller, application):
     from tools.application_dependencies import LOCK, MAX_LOCK
 
