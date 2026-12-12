@@ -157,7 +157,7 @@ def inspect_run(run, commit):
         observations, encrypted = {}, {}
         for reader in readers:
             read = reports.read_programme('java-standard-socket', 'node/mail/result.json') if reader is cases.java else reports.read
-            variants = reader(read)
+            variants = reader(read, checkout=commit) if reader is cases.typescript else reader(read)
             if len(variants) > 1:
                 cases.require(len({v['coordinate'] for v in variants}) == len(variants),
                               'outside library coordinates did not vary')

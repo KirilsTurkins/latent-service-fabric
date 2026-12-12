@@ -251,7 +251,45 @@ def dotnet(read):
              'packageDigest': digest(signed['packages']['mailkit']['digest'])}]
 
 
-def typescript(read):
+def operator_recovery(signed, checkout):
+    if 'packagedOperator' not in signed:
+        return {}
+    frontend = signed['packagedOperator']
+    require(frontend['source'] == checkout and frontend['target'] == 'linux-x86_64'
+            and type(frontend['fileCount']) is int and frontend['fileCount'] > 0,
+            'packaged stream operator differs from checkout')
+    capacity = signed['providerCapacity']
+    commands = ['prepare', 'grant', 'inspect', 'revoke']
+    require(capacity['operatorCommands'] == commands and signed['operatorCommands'] ==
+            ['prepare', 'grant', 'inspect', 'adopt-client', 'inspect', 'revoke'],
+            'missing stream operator handoff or cleanup')
+    measurements = signed['resourceMeasurements']
+    points = measurements['checkpoints']
+    held = measurements['parkedInvocation']
+    drain = capacity['drain']
+    refusals = capacity['refusals']
+    require([point['availableConnectionSlots'] for point in points] == [1, 1, 0, 1]
+            and capacity['afterRecovery']['node'] == points[2]['node']
+            and capacity['afterRecovery']['availableConnectionSlots'] == capacity['freshPeerContacts'] == 1
+            and capacity['heldActivation'] == held['activation'] and capacity['executionCells'] == 2
+            and capacity['maximumConnections'] == drain['maximumConnections'] == drain['peakOccupiedConnectionSlots'] == 1
+            and drain['outcome'] == 'retirement-unconfirmed'
+            and all(zero(drain[key]) for key in ('occupiedConnectionSlots', 'retiredConnectionSlots',
+                                                 'availableConnectionSlots', 'quarantinedConnections')),
+            'missing connection exhaustion and recovery on the same node')
+    require(len(refusals) == drain['connectionCapacityRefusals'] == 2
+            and len({held['activation'], capacity['freshActivation'], *(row['activation'] for row in refusals)}) == 4
+            and all(row['reachable'] is False and zero(row['peerContacts']) and zero(row['availableConnectionSlots'])
+                    and zero(row['consumption']['outboundRequests']) and int(row['consumption']['cpuFuel']) > 0
+                    for row in refusals), 'provider refusals differ from guest calls')
+    return {'operatorRecovery': {'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
+                                 'source': checkout, 'commands': signed['operatorCommands'],
+                                 'availableSlots': [point['availableConnectionSlots'] for point in points],
+                                 'peakOccupied': drain['peakOccupiedConnectionSlots'], 'refusals': len(refusals),
+                                 'freshPeerContacts': capacity['freshPeerContacts'], 'drain': drain['outcome']}}
+
+
+def typescript(read, checkout=None):
     signed = read('result/result.json')
     rows = by_case(signed['cases'])
     granted, denied = rows['granted'], rows['alternate-port']
@@ -274,6 +312,7 @@ def typescript(read):
                 'TypeScript consumption belongs to a different invocation or revision')
         calls[case] = call
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
+             **operator_recovery(signed, checkout),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
              'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component, signed.get('nativeBinaries', {}).get('latentd')),
              **build(read, 'artifact', component, read_observation=True),

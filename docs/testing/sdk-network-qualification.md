@@ -1,5 +1,15 @@
 # Signed socket programmes across six SDKs
 
+When the signed TypeScript job supplies a packaged operator, the collector
+includes `operatorRecovery` on that client. It matches the frontend build to
+the checkout and checks the commands used during credential replacement. A
+second installation holds one connection open while two more activations run.
+Both calls must return false without outbound dispatch. After EOF a fresh call
+must reach the peer on the same node. The final drain must report exactly two
+capacity refusals, one peak slot and zero remaining owners. Its
+`retirement-unconfirmed` outcome leaves kernel retirement unproved. Earlier
+archives without a packaged frontend omit this observation.
+
 The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
 commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
 Five hosted jobs ran nine installed client variants. All nine recorded dependency
