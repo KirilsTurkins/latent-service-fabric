@@ -7,6 +7,44 @@ use std::time::{Duration, Instant};
 
 thread_local! { static LOCAL: Cell<u32> = const { Cell::new(0) }; }
 
+/// The application can discard its JoinHandle. The host still owns the worker.
+pub fn worker_exit(kind: &str, observe_join: bool) -> String {
+    struct Finish(bool);
+    impl Drop for Finish {
+        fn drop(&mut self) {
+            if self.0 {
+                panic!("worker destructor failed");
+            }
+        }
+    }
+
+    let in_drop = kind == "drop-panic";
+    let in_body = matches!(kind, "worker-panic" | "detached-panic");
+    let (release, gate) = mpsc::channel::<()>();
+    let (started, ready) = mpsc::sync_channel(0);
+    let worker = thread::spawn(move || {
+        let _finish = Finish(in_drop);
+        started.send(()).unwrap();
+        assert!(gate.recv().is_err());
+        if in_body {
+            panic!("accepted worker failed");
+        }
+        42
+    });
+    ready.recv().unwrap();
+    if observe_join {
+        drop(release);
+        match worker.join() {
+            Ok(value) => format!("joined={value}"),
+            Err(_) => "observed worker panic".into(),
+        }
+    } else {
+        drop(worker);
+        // The sender is destroyed on return, after the handle is gone.
+        "handle dropped".into()
+    }
+}
+
 pub fn rendezvous(kind: &str) -> String {
     use std::sync::{Barrier, OnceLock};
 

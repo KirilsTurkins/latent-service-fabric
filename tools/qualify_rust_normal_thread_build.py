@@ -17,7 +17,7 @@ from tools.qualify_rust_standard_clocks import source_archive
 from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
-from tools.rust_thread_runtime_node import HEAP_CASES, STACK_CASES, run_normal
+from tools.rust_thread_runtime_node import EXIT_CASES, HEAP_CASES, STACK_CASES, run_normal
 
 
 def library_reference(work: Path, output: Path, rustc: Path, captured: dict, project: str) -> dict:
@@ -63,6 +63,12 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             probes[kind] = value
         record['contendedProbes'] = probes
         record['workerStacks'] = {}
+        record['workerExit'] = {}
+        for kind in ('worker-panic', 'drop-panic', 'detached-panic', 'detached-ok'):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == ('joined=42' if kind == 'detached-ok' else 'observed worker panic'),
+                    'rust-worker-exit-reference')
+            record['workerExit'][kind] = value
         for kind, joined in (('single-stack', 1), ('shared-stack', 2)):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'joined 16MiB stacks={joined}', 'rust-worker-stack-reference')
@@ -95,8 +101,13 @@ def check_calls(node, scoped):
     if not scoped:
         require(node['status'] == 'passed' and len(calls) == 5, 'rust-normal-authoring-signed-cases')
         return
-    require(node['status'] == 'passed' and len(calls) == 34 + len(HEAP_CASES) + len(STACK_CASES),
+    require(node['status'] == 'passed' and len(calls) == 34 + len(HEAP_CASES) + len(STACK_CASES) + len(EXIT_CASES),
             'rust-normal-authoring-signed-cases')
+    exits = [row for row in calls if row['argument'] in {case[0] for case in EXIT_CASES}]
+    require([row['activation'] for row in exits] == [case[1] for case in EXIT_CASES]
+            and all(row['cost']['lifecycleRoots']['retired'] == 1
+                    and row['cost']['guardedStacks']['mappings'] == 2 for row in exits),
+            'rust-worker-exit-cross-tenant-recovery')
     stacks = [row for row in calls if row['argument'] in ('single-stack', 'shared-stack')]
     require([row['activation'] for row in stacks] == [case[1] for case in STACK_CASES]
             and stacks[1]['exhaustedDimension'] == 'memory-bytes'

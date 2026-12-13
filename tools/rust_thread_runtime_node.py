@@ -160,6 +160,10 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     return _execute(artifact, native, output, component, projection, SERVICE, CASES)
 
 
+EXIT_CASES = tuple(case for kind in ('worker-panic', 'drop-panic', 'detached-panic') for case in (
+    (kind, kind, 4, 'unreachable-code'),
+    ('detached-ok', 'foreign-after-' + kind, 0, 'handle dropped'),
+    ('detached-ok', 'original-after-' + kind, 0, 'handle dropped')))
 HEAP_CASES = (('single-heap', 'worker-heap-baseline', 0, 'touched 4KiB blocks=4096'),
               ('shared-heap', 'worker-heap-exhaustion', 4, 'memory-exhausted'),
               ('single-heap', 'foreign-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'),
@@ -206,7 +210,7 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
                   ('park-held', 'park-held', 0, parked_capacity['park-held']),
                   ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
-        cases += HEAP_CASES + STACK_CASES
+        cases += HEAP_CASES + STACK_CASES + EXIT_CASES
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))

@@ -4,6 +4,11 @@ use std::thread;
 
 fn main() {
     let argument = std::env::args().nth(1);
+    if let Some(kind @ ("worker-panic" | "drop-panic" | "detached-panic" | "detached-ok")) = argument.as_deref() {
+        // A native process may exit with detached threads. Join to observe the child itself.
+        println!("{}", application_dependency::worker_exit(kind, true));
+        return;
+    }
     if let Some(kind @ ("single-stack" | "shared-stack")) = argument.as_deref() {
         println!("{}", application_dependency::requested_stacks(kind == "shared-stack"));
         return;

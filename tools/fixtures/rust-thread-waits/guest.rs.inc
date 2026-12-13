@@ -1,3 +1,6 @@
+    if matches!(name.as_str(), "worker-panic" | "drop-panic" | "detached-panic" | "detached-ok") {
+        return Ok(application_dependency::worker_exit(&name, !name.starts_with("detached-")));
+    }
     if matches!(name.as_str(), "single-stack" | "shared-stack") {
         return Ok(application_dependency::requested_stacks(name == "shared-stack"));
     }
