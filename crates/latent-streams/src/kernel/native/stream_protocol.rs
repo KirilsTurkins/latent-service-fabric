@@ -237,7 +237,9 @@ impl Request<'_> {
             || count > self.payload_bytes
             || (status != Status::Complete && status != Status::Failed && count != 0)
             || (ready != 0 && self.operation != Operation::Ready)
-            || (self.operation == Operation::Ready && status == Status::Complete && ready == 0)
+            || (self.operation == Operation::Ready
+                && status == Status::Complete
+                && !valid_readiness(self.interest, ready))
             || (status != Status::Complete && ready != 0)
             || (flags != 0 && self.operation != Operation::Write)
             || (status == Status::Complete
@@ -340,6 +342,17 @@ pub(super) struct Response {
 fn put32<const N: usize>(wire: &mut [u8; N], at: usize, value: u32) {
     wire[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
+// Closure always includes the corresponding direction. EPOLLERR wakes
+// every requested direction without granting an unrequested direction.
+fn valid_readiness(interest: u32, ready: u32) -> bool {
+    let active = ready & 3;
+    let closed = (ready >> 2) & 3;
+    active != 0
+        && active & !interest == 0
+        && closed & !active == 0
+        && (ready & 16 == 0 || active == interest)
+}
+
 fn put64<const N: usize>(wire: &mut [u8; N], at: usize, value: u64) {
     wire[at..at + 8].copy_from_slice(&value.to_le_bytes());
 }
@@ -353,6 +366,16 @@ fn wide<const N: usize>(wire: &[u8; N], at: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Identity, Operation as Op, Response, SocketPhase as Phase, Status};
+
+    #[test]
+    fn ready_requires_requested_direction_and_matching_close() {
+        for (interest, reply) in [(1, 1), (2, 2), (3, 5), (3, 10), (3, 15), (3, 19)] {
+            assert!(super::valid_readiness(interest, reply));
+        }
+        for (interest, reply) in [(1, 2), (2, 1), (3, 0), (3, 4), (3, 6), (3, 17)] {
+            assert!(!super::valid_readiness(interest, reply));
+        }
+    }
 
     fn reply(status: Status) -> Response {
         Response {

@@ -41,6 +41,28 @@ impl Client {
     // CREATE has no context yet. The negative controls intentionally send
     // foreign or stale requests outside the original client's state machine.
     fn exchange(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
+        self.exchange_interest(
+            operation,
+            input,
+            output,
+            u32::from(operation == Operation::Ready),
+        )
+    }
+
+    fn sample(&mut self, interest: u32) -> Response {
+        assert!(self.phase.allows(Operation::Ready));
+        let response = self.exchange_interest(Operation::Ready, &[], &mut [], interest);
+        self.phase.observe(Operation::Ready, &response);
+        response
+    }
+
+    fn exchange_interest(
+        &mut self,
+        operation: Operation,
+        input: &[u8],
+        output: &mut [u8],
+        interest: u32,
+    ) -> Response {
         let mut address = [0; 16];
         let mut port = 0;
         if operation == Operation::Connect {
@@ -58,7 +80,7 @@ impl Client {
             address,
             port,
             purpose: self.purpose,
-            interest: u32::from(operation == Operation::Ready),
+            interest,
         };
         let wire = request.encode().unwrap();
         let data = (!output.is_empty()).then_some(output);
@@ -212,6 +234,11 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             return 34;
         }
         if mode == 0 {
+            // Read-only samples must not inherit write readiness. Neither
+            // direction registers a waiter or consumes pending input.
+            assert_eq!(client.sample(1).status, Status::Pending);
+            assert_eq!(client.sample(2).ready, 2);
+            assert_eq!(client.sample(3).ready, 2);
             operation_deadlines(&mut client, &mut peer);
         }
         if mode == 14 {
@@ -314,8 +341,14 @@ fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32
     let mut buf = [0; 128];
     if !tls::consumes_eof(mode) {
         peer.shutdown(Shutdown::Write).unwrap();
-        if client.wait(Operation::Ready).ready & 1 == 0
-            || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
+        let ready = client.wait(Operation::Ready);
+        if mode == 0 {
+            assert_eq!(ready.ready, 5);
+            assert_eq!(client.sample(1).ready, 5);
+            assert_eq!(client.sample(2).ready, 2);
+            assert_eq!(client.sample(3).ready, 7);
+        }
+        if ready.ready & 1 == 0 || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
         {
             return 38;
         }
@@ -415,6 +448,10 @@ fn plaintext(client: &mut Client, peer: &mut std::net::TcpStream, resolver: bool
         peer.write_all(part).unwrap();
         if client.wait(Operation::Ready).ready & 1 == 0 {
             return false;
+        }
+        if !resolver {
+            assert_eq!(client.sample(1).ready, 1);
+            assert_eq!(client.sample(3).ready, 3);
         }
         let received = client.call(Operation::Read, &[], &mut buf);
         if received.status != Status::Complete || &buf[..received.count as usize] != part {
