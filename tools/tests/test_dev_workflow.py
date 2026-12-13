@@ -321,6 +321,25 @@ class OwnedCommands(unittest.TestCase):
             with self.assertRaisesRegex(common.DevError, "workspace-changed"):
                 status.runtime_usage(root, client)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux helper dispatch")
+    def test_runtime_idle_dispatch_passes_a_bounded_deadline_to_the_pinned_client(self):
+        from tools.dev_workflow import helper, protocol, service, workflow_status
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = state.workspace(root, "sample", create=True)
+            reader = object()
+            with patch.object(helper, "root_directory", return_value=root), \
+                    patch.object(service, "request", return_value={"state": "ready"}), \
+                    patch.object(helper, "client", return_value=(reader, None)) as client, \
+                    patch.object(workflow_status, "runtime_usage", return_value={"roots": "0"}) as observe:
+                before = helper.time.monotonic()
+                request = protocol.request("status", workspace.name, {"runtime": True, "waitIdle": True})
+                self.assertEqual(helper.dispatch(request), {"roots": "0"})
+                deadline = client.call_args.kwargs["deadline"]
+                self.assertLessEqual(before + 12, deadline)
+                self.assertLessEqual(deadline, helper.time.monotonic() + 12)
+                observe.assert_called_once_with(workspace, reader, wait_idle=True)
+
     @unittest.skipUnless(sys.platform == "linux", "Linux supervisor socket ownership")
     def test_status_queued_during_shutdown_reads_confirmed_cleanup_after_socket_reset(self):
         from concurrent.futures import ThreadPoolExecutor

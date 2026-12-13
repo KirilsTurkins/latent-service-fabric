@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import pwd
 import sys
+import time
 
 from . import build, dependencies, effects, paths, project, protocol, resource_inputs, snapshot, state
 from .client import Client, successful
@@ -117,7 +118,6 @@ def sync(root: Path, arguments: dict) -> dict:
 
 def deploy(root: Path, *, test_grants: list | None = None, deadline: float | None = None,
            runtime_root: Path | None = None, signing_root: Path | None = None) -> dict:
-    import time
     deadline = min(deadline if deadline is not None else float("inf"), time.monotonic() + MAX_DEPLOY_SECONDS)
     saved = state.load(root, "project.json")
     source, receipt = build.accepted(root, saved)
