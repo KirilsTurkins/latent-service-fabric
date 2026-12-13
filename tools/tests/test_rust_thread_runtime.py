@@ -1,6 +1,7 @@
 """Consumer replay/policy refusals; no native or captured guest execution."""
 import copy
 import unittest
+from unittest.mock import Mock, patch
 
 from tools import rust_thread_runtime_node as node, rust_thread_runtime_package as package
 from tools.rust_capsule_project import ROOT, digest
@@ -8,6 +9,26 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RustThreadRuntimeTests(unittest.TestCase):
+    def test_idle_waits_for_last_worker_allocation_only(self):
+        def sample(released):
+            counters = dict.fromkeys(node.ACTIVE_COUNTERS, '0')
+            counters.update(broker_memory_registered='25', broker_memory_released=released)
+            return {'data': {'nextPageToken': None, 'nodeUsage': {
+                'scope': 'node', 'unavailable': [], 'counters': counters}}}
+
+        client = Mock()
+        client.call.side_effect = [sample('24'), sample('25')]
+        with patch.object(node.time, 'sleep') as sleep:
+            usage = node.idle(client, {'name': 'foreign'})
+        self.assertEqual(usage['counters']['broker_memory_released'], '25')
+        sleep.assert_called_once()
+        self.assertEqual(client.call.call_args_list[0], client.call.call_args_list[1])
+        for released in ('24', '26'):
+            client.call.side_effect = [sample(released)]
+            with patch.object(node.time, 'monotonic', side_effect=[0, 5]):
+                with self.assertRaisesRegex(WorkflowError, 'pending-memory-release'):
+                    node.idle(client, {'name': 'foreign'})
+
     def test_retired_peak_delta_separates_queued_roots_and_refuses_missing_cleanup(self):
         from tools.rust_thread_tenant_recovery import KINDS, retired_cost
         from tools.sdk_runtime_costs import LIFECYCLE

@@ -120,6 +120,22 @@ def install(client, node, target, *, tenant='examples', subject='workflow-operat
 
 
 def idle(client, target):
+    # A worker can still own the last allocation after the Store was recycled.
+    # Sample the original deployment again without repeating the invocation.
+    deadline = time.monotonic() + 5
+    while True:
+        usage = _retired_providers(client, target)
+        counters = usage['counters']
+        registered = integer(counters['broker_memory_registered'])
+        released = integer(counters['broker_memory_released'])
+        if registered == released:
+            return usage
+        require(released < registered and time.monotonic() < deadline,
+                'rust-thread-pending-memory-release')
+        time.sleep(0.025)
+
+
+def _retired_providers(client, target):
     value = client.call('capability', 'list', '--deployment', target['name'], '--include-node-usage')['data']
     usage = value['nodeUsage']
     require(value['nextPageToken'] is None and type(usage) is dict and usage['scope'] == 'node'
