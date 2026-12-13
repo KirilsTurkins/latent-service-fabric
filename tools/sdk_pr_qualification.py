@@ -321,8 +321,9 @@ def source_tables(reports):
             result = dotnet[owner]
             calls = result['calls']
             faults = sum(row['outcome'] == 'platform-failure' for row in calls)
+            label = 'failure' if faults == 1 else 'failures'
             lines.append(f"- [{owner}]({result['jobUrl']}) ran {len(calls)} task calls with "
-                         f"{faults} expected root failures and zero active or quarantined cells after each call.")
+                         f"{faults} expected root {label} and zero active or quarantined cells after each call.")
         lines.append('')
     java = reports.get('http', {}).get('languages', {}).get('java', {})
     if 'javaRuntime' in java:

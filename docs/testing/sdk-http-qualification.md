@@ -57,6 +57,12 @@ Older HTTP reports without a campaign show `not-run` and return exit code 2
 when this option is set. The command reads the existing artifacts and starts
 no builds.
 
+The [PR #2412 results](evidence/sdk-pr-2412-2f87b51/README.md) include all
+18 source cells. They also include the Rust workers and timers, 37 ordinary
+.NET calls, four published .NET calls and 39 TypeScript scheduler calls.
+The C, Go and Java campaigns were absent from the compact runtime reports
+on that revision.
+
 When available, the first-call and warm-call tables use the same seven owner
 categories and native memory counters. The first interval surrounds the
 selected invocation in the watch hook. A subsequent command repeats that case
