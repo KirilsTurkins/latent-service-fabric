@@ -141,7 +141,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 98
+            || self.counters.len() > 102
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -340,6 +340,18 @@ fn tenant_runtime_fields(
 }
 
 fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    let c = &usage.counters;
+    match (
+        c.get("broker_stack_maps"),
+        c.get("broker_stack_mapped_bytes"),
+        c.get("broker_stack_unmaps"),
+        c.get("broker_stack_unmapped_bytes"),
+    ) {
+        (None, None, None, None) => {}
+        (Some(maps), Some(bytes), Some(unmaps), Some(released))
+            if unmaps <= maps && released <= bytes => {}
+        _ => return Err(invalid_response()),
+    }
     match (
         usage.counters.get("broker_session_limit"),
         usage.counters.get("broker_reusable_session_slots"),
@@ -410,6 +422,10 @@ fn node_usage_key(key: &str) -> bool {
                 | "reusable_session_slots"
                 | "store_reuse_reports"
                 | "store_quarantine_reports"
+                | "stack_maps"
+                | "stack_mapped_bytes"
+                | "stack_unmaps"
+                | "stack_unmapped_bytes"
                 | "sessions"
                 | "handles"
                 | "calls"
@@ -682,6 +698,38 @@ mod tests {
             .insert("broker_store_quarantine_reports".into(), 1);
         assert!(valid(&usage));
         usage.scope = "tenant".into();
+        assert!(!valid(&usage));
+    }
+
+    #[test]
+    fn operator_native_stack_metrics_require_the_whole_group() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        for (key, value) in [
+            ("broker_stack_maps", 2),
+            ("broker_stack_mapped_bytes", 8192),
+            ("broker_stack_unmaps", 1),
+            ("broker_stack_unmapped_bytes", 4096),
+        ] {
+            assert!(!usage_key("tenant", key));
+            usage.counters.insert(key.into(), value);
+            assert_eq!(valid(&usage), usage.counters.len() == 4);
+        }
+        usage.counters.insert("broker_stack_unmaps".into(), 3);
+        assert!(!valid(&usage));
+        usage.counters.insert("broker_stack_unmaps".into(), 2);
+        usage
+            .counters
+            .insert("broker_stack_unmapped_bytes".into(), 8193);
         assert!(!valid(&usage));
     }
 

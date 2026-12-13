@@ -28,7 +28,15 @@ def retired_cost(before, after, *, grouped=False):
     refused = {name: delta('closed_runtime_' + name + '_refused_roots') for name in KINDS}
     require(all(count <= roots for count in refused.values()) and sum(peaks.values()) <= 8192 * roots,
             'rust-worker-closed-root-accounting')
-    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused}
+    maps = delta('broker_stack_maps')
+    mapped = delta('broker_stack_mapped_bytes')
+    require(maps >= roots and mapped > 0 and maps == delta('broker_stack_unmaps')
+            and mapped == delta('broker_stack_unmapped_bytes')
+            and all(int(row['broker_stack_maps']) == int(row['broker_stack_unmaps'])
+                    and int(row['broker_stack_mapped_bytes']) == int(row['broker_stack_unmapped_bytes'])
+                    for row in (before, after)), 'rust-worker-guarded-stack-retirement')
+    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused,
+            'guardedStacks': {'mappings': maps, 'mappedBytes': mapped, 'unmappedBytes': mapped}}
 
 
 def compare_workers(programme):
@@ -197,6 +205,10 @@ def while_parked(client, target, probe, argument, secondary, revision):
         held_slots = int(counters['broker_reusable_session_slots'])
         require(held_slots + 1 == int(counters['broker_session_limit']), 'rust-worker-occupied-node-slot')
         measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
+        live = int(counters['broker_stack_maps']) - int(counters['broker_stack_unmaps'])
+        mapped = int(counters['broker_stack_mapped_bytes']) - int(counters['broker_stack_unmapped_bytes'])
+        require(live > 0 and mapped > 0, 'rust-worker-no-live-stack-during-park')
+        measurement['guardedStacks'] = {'liveMappings': live, 'liveMappedBytes': mapped}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
         row = finish_call(client, process)

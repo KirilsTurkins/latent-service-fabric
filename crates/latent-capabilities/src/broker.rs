@@ -19,6 +19,8 @@ mod currentness;
 pub use currentness::is_authority_bookkeeping_busy;
 pub mod blob;
 pub mod diagnostics;
+mod native_stacks;
+pub use native_stacks::NativeStackMetrics;
 pub mod events;
 pub mod secrets;
 pub use audit::{reconcile_capability_audit, CapabilityAuditDurability, CapabilityRequestDigest};
@@ -84,6 +86,7 @@ struct Inner {
     store_quarantine_reports: std::sync::atomic::AtomicU64,
     closed_runtime_refusals: [std::sync::atomic::AtomicU64; 7],
     closed_runtime_peak_sums: [std::sync::atomic::AtomicU64; 7],
+    native_stacks: Option<NativeStackMetrics>,
     pool_diagnostics: std::sync::OnceLock<Weak<pools::Inner>>,
     stream_diagnostics: std::sync::OnceLock<Weak<dyn network::OutboundStreamInvoker>>,
     pool_registered: std::sync::atomic::AtomicBool,
@@ -115,6 +118,9 @@ impl ActivationCapabilityBroker {
                 store_quarantine_reports: std::sync::atomic::AtomicU64::new(0),
                 closed_runtime_refusals: Default::default(),
                 closed_runtime_peak_sums: Default::default(),
+                native_stacks: limits
+                    .maximum_sessions_per_tenant
+                    .map(|_| NativeStackMetrics::default()),
                 pool_registered: std::sync::atomic::AtomicBool::new(false),
                 sessions: Mutex::new(
                     std::iter::repeat_with(session::RegistryEntry::default)

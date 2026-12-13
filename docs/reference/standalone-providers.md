@@ -163,6 +163,15 @@ it past closure. It does not confirm the release of provider resources or
 cell reuse. These node totals saturate, reset on restart and retain no
 tenant identifiers. Older nodes may omit the entire group.
 
+On a broker with tenant session limits, `broker_stack_maps` and
+`broker_stack_mapped_bytes` count successful guarded Wasmtime stack mappings
+for sessions on that broker. `broker_stack_unmaps` and
+`broker_stack_unmapped_bytes` advance only after successful unmapping, even
+if the original session has closed. The counters include the guard page.
+A cached stack used again contributes no new mapping. These are cumulative
+virtual mapping sizes. Use the OS sample for resident memory. Compare deltas
+at idle boundaries because each counter is read separately.
+
 The seven optional `closed_runtime_*_peak_sum` counters add the individual
 root peaks at the same point. For example, two roots peaking at three and
 four timer reservations add seven to `closed_runtime_timers_peak_sum` even

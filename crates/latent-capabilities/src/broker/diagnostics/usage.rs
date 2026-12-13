@@ -42,6 +42,8 @@ pub struct NodeUsage {
     /// Sum of each retired root's high water mark per reservation kind.
     /// A delta isolates a peak only when exactly one root retired.
     pub closed_runtime_peak_sums: Option<[u64; 7]>,
+    /// Guarded stack mappings, mapped bytes, successful unmaps and unmapped bytes.
+    pub native_stacks: Option<[u64; 4]>,
     /// Live, profiled session roots and their seven tree-wide owner counts.
     pub runtime_roots: Option<(usize, [u64; 7])>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
@@ -149,6 +151,11 @@ impl ActivationCapabilityBroker {
                     .map(|count| count.load(Ordering::Relaxed))
             }),
             broker: self.snapshot(),
+            native_stacks: self
+                .inner
+                .native_stacks
+                .as_ref()
+                .map(super::super::NativeStackMetrics::snapshot),
             runtime_roots: runtime.map(|sample| (sample.roots, sample.totals)),
             tenant_session_refusals: self
                 .inner

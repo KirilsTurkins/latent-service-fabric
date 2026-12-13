@@ -39,6 +39,19 @@ thread_local! {
 pub(crate) struct StackContextHandle(Option<Arc<StackContext>>);
 
 impl StackContextHandle {
+    pub(crate) fn with_metrics(
+        mut self,
+        metrics: Option<latent_capabilities::broker::NativeStackMetrics>,
+    ) -> Self {
+        let context = self
+            .0
+            .as_mut()
+            .and_then(Arc::get_mut)
+            .expect("new stack context");
+        context.metrics = metrics;
+        self
+    }
+
     fn new(context: StackContext) -> Self {
         Self(Some(Arc::new(context)))
     }
@@ -79,6 +92,7 @@ struct Permit {
 }
 
 pub(crate) struct StackContext {
+    metrics: Option<latent_capabilities::broker::NativeStackMetrics>,
     budget: ActivationBudget,
     runtime: ActivationRuntime,
     root: Mutex<Option<Permit>>,
@@ -161,6 +175,7 @@ impl StackContext {
             .transpose()?;
         metadata.confirm();
         Ok(StackContextHandle::new(Self {
+            metrics: None,
             budget,
             runtime,
             root: Mutex::new(Some(Permit {
@@ -373,6 +388,9 @@ impl Mapping {
             permit: None,
         };
         permit.memory.confirm();
+        if let Some(metrics) = &stack.context.metrics {
+            metrics.mapped(stack.context.mapped);
+        }
         // SAFETY: this page-aligned subrange belongs to the new mapping. Its first
         // page remains inaccessible and its remaining pages are private stack data.
         if let Err(error) = unsafe {
@@ -452,6 +470,9 @@ impl Drop for Mapping {
                 std::mem::forget(permit);
             }
             return;
+        }
+        if let Some(metrics) = &self.context.metrics {
+            metrics.unmapped(self.context.mapped);
         }
         if let Some(permit) = self.permit.take() {
             self.context.release_worker_parent(permit._owner.token());

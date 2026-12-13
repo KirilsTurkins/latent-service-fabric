@@ -15,11 +15,17 @@ class RustThreadRuntimeTests(unittest.TestCase):
         for kind in KINDS:
             for suffix in ('_refused_roots', '_peak_sum'):
                 before['closed_runtime_' + kind + suffix] = '2'
-        after = dict(before, broker_store_reuse_reports='7', closed_runtime_native_owners_peak_sum='9')
+        before.update(broker_stack_maps='1', broker_stack_unmaps='1',
+                      broker_stack_mapped_bytes='4096', broker_stack_unmapped_bytes='4096')
+        after = dict(before, broker_store_reuse_reports='7', closed_runtime_native_owners_peak_sum='9',
+                     broker_stack_maps='5', broker_stack_unmaps='5',
+                     broker_stack_mapped_bytes='20480', broker_stack_unmapped_bytes='20480')
+        self.assertEqual(retired_cost(before, after, grouped=True)['guardedStacks']['mappedBytes'], 16384)
         self.assertEqual(retired_cost(before, after, grouped=True)['peakSums']['native_owners'], 7)
         with self.assertRaises(WorkflowError):
             retired_cost(before, after)
         for change in ({'broker_store_quarantine_reports': '1'}, {'runtime_roots': '1'},
+                       {'broker_stack_unmaps': '4'}, {'broker_stack_unmapped_bytes': '20479'},
                        {'broker_reusable_session_slots': '127'}, {'closed_runtime_native_owners_peak_sum': '0'},
                        {'closed_runtime_tasks_peak_sum': str(2**64 - 1)}, {'closed_runtime_timers_refused_roots': '6'}):
             with self.assertRaises(WorkflowError):
