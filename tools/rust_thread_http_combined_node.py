@@ -93,7 +93,8 @@ def grant(client, node, publication, peer, *, tenant='examples'):
     # match the capability too, and authenticate all descriptors before writes.
     require(tenant in http.TENANTS, 'rust-combined-tenant')
     selected = []
-    for identity, capability, operations, profile, kind in PROVIDERS:
+    for original, capability, operations, profile, kind in PROVIDERS:
+        identity = original
         if tenant == 'foreign':
             identity = {NATIVE: 'native-foreign', http.HTTP: 'http-foreign'}.get(capability, identity + '-foreign')
         rows = [row for row in node.startup_record['providers']
@@ -101,11 +102,10 @@ def grant(client, node, publication, peer, *, tenant='examples'):
         require(len(rows) == 1 and rows[0]['tenant'] == tenant
                 and rows[0]['profile'] == profile and rows[0]['configurationEpoch'] == '1',
                 'rust-combined-exact-provider-descriptor')
-        selected.append((rows[0], capability, operations, profile, kind))
+        name = 'native' if capability == NATIVE else original
+        selected.append((rows[0], capability, operations, profile, kind, name + '-' + tenant))
     result = []
-    for descriptor, capability, operations, profile, kind in selected:
-        identity = 'native' if capability == NATIVE else 'http-standard' if kind == 'http' else descriptor['id'].removesuffix('-foreign')
-        name = identity + '-' + tenant
+    for descriptor, capability, operations, profile, kind, name in selected:
         policy(client, 'provider-binding', name + '-installed', {'formatVersion': 1, 'tenant': tenant,
             'capability': capability, 'providerProfile': profile,
             'configurationDigest': descriptor['configurationDigest'], 'configurationEpoch': 1,

@@ -44,13 +44,21 @@ def c(read, checkout):
 def worker_retirement(witness):
     if not any(key in witness for key in ('cancel', 'deadline', 'fresh')):
         return {}
-    require(witness['acceptedPeerRequests'] == 18, 'unexpected Rust HTTP contact count')
+    recovery = witness['foreignRecovery']
+    require(witness['acceptedPeerRequests'] == 18 and witness['foreignPeerRequests'] == 8
+            and set(recovery) == {'cancel', 'deadline'}, 'unexpected Rust HTTP contact count')
+    primary = witness['witness']['selectedRevision']
+    foreign = recovery['cancel']['selectedRevision']
+    require(primary['publicationId'] != foreign['publicationId'], 'Rust HTTP shared publication')
     costs = {}
-    for key in ('witness', 'cancel', 'drain', 'deadline', 'fresh'):
-        row = passed(witness[key])
+    observations = {key: witness[key] for key in ('witness', 'cancel', 'drain', 'deadline', 'fresh')}
+    observations.update({'foreign-' + key: row for key, row in recovery.items()})
+    for key, row in observations.items():
+        passed(row)
         call = row['invocation']
         data = call['response']['data']
-        require(row['selectedRevision'] == witness['witness']['selectedRevision'] == data['resolvedRevision']
+        expected = foreign if key.startswith('foreign-') else primary
+        require(row['selectedRevision'] == expected == data['resolvedRevision']
                 and data['resolvedRevision']['releaseDigest'] == witness['component']['sha256']
                 and data['consumption']['outboundRequests'] == (2 if key == 'cancel' else 4)
                 and row['unjoinedAtReturn'] is (key in ('cancel', 'deadline', 'drain'))
@@ -70,7 +78,8 @@ def worker_retirement(witness):
                 and 0 < stacks['mappings'] == stacks['unmaps'] and 0 < stacks['mappedBytes'] == stacks['unmappedBytes'],
                 'Rust HTTP worker physical retirement')
         costs[key] = cost
-    return {'runtimeCosts': costs, 'acceptedRequests': 18, 'interrupted': ['cancelled', 'deadline-exceeded']}
+    return {'runtimeCosts': costs, 'acceptedRequests': 18, 'foreignRequests': 8,
+            'interrupted': ['cancelled', 'deadline-exceeded']}
 
 
 def rust(read, checkout):
