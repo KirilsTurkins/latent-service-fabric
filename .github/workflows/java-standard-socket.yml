@@ -100,8 +100,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --requirement tools/requirements.lock
-          sudo apt-get update
-          sudo apt-get install --yes protobuf-compiler pkg-config libssl-dev
+          # These prerequisites come entirely from the signed Ubuntu archive.
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes protobuf-compiler pkg-config libssl-dev
           curl --fail --location --retry 3 --max-time 180 \
             https://services.gradle.org/distributions/gradle-9.9.3-bin.zip -o "$RUNNER_TEMP/gradle.zip"
           echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check --strict
