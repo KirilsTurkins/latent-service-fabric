@@ -258,8 +258,13 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                               foreign=recovery is not None, control=operator, guest_mtls=guest_mtls)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
+        if guest_mtls:
+            refusals = identities.startup_refusals(client, node_binary, config)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
         owners.callback(node.close)
+        if guest_mtls:
+            identities.replace_installed_inputs(node_dir)
+            report['protectedInputs'] = {'refusals': refusals, 'replacedAfterStartup': 2, 'secretEpoch': 1}
         probe = Probe(node, file_identity(node_binary)) if outside_module is not None else None
         package = signed / manifest['metadata']['name']
         published = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',

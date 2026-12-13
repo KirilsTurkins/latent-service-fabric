@@ -17,6 +17,29 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GoSmtpTlsRuntimeTests(unittest.TestCase):
+    def test_only_the_protected_provider_startup_failure_qualifies(self):
+        from subprocess import CompletedProcess
+        from tools import installed_smtp_client_identity as identities
+        from tools.phase2_operator_process import WorkflowError
+
+        failure = {'owner': 'platform', 'reason': 'unavailable'}
+        report = {'schemaVersion': 'latent.startup-failure-observation.v1', 'startupSucceeded': False,
+                  'terminalFailure': failure, 'truncated': False, 'shutdown': None,
+                  'observations': [{'stage': 'providerCatalog', 'failure': failure}]}
+        stderr = json.dumps(report).encode() + b'\nlatentd: startup: unavailable\n'
+        self.assertEqual(identities.check_refusal(CompletedProcess([], 1, b'', stderr))['exitStatus'], 1)
+        for invalid in (stderr.replace(b'providerCatalog', b'auditCatalog'), b'unexpected\n' + stderr,
+                        stderr.replace(b'unavailable', b'deadline-exceeded')):
+            with self.assertRaises(WorkflowError):
+                identities.check_refusal(CompletedProcess([], 1, b'', invalid))
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / 'client-identities'
+            root.mkdir()
+            for name in (identities.FIRST, identities.SECOND):
+                (root / name).write_bytes(b'original')
+            identities.replace_installed_inputs(Path(work))
+            self.assertEqual([item.read_bytes() for item in root.iterdir()], [b'no-client-identity'] * 2)
+
     def test_guest_client_identity_rollover_requires_a_fresh_verified_handshake(self):
         from tools import installed_smtp_client_identity as identities
 
