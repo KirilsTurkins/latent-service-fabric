@@ -113,6 +113,13 @@ def prepare_worker_library(destination: Path, cargo: Path, project: str):
         body = body.replace(b'ordinary-default-pools:', b'outside-allocated-sum:')
     app, capture = prepare(destination, cargo, name=name, body=body,
                            outside_crate=(package, version, source))
+    if project == 'waits':
+        # Both entry points use the same reviewed dependency and sysroot.
+        # Link them separately to keep each within the callback verifier's limit.
+        original = read_file(app / 'src/lib.rs')
+        require(original.count(body) == 1, 'rust-thread-worker-entry-shape')
+        polling = read_file(fixture / 'polling.rs.inc').replace(b'application_dependency', library)
+        (destination.parent / 'polling.rs').write_bytes(original.replace(body, polling + BODY))
     # The offline compiler receives the reviewed copy. Keep the original in
     # this private temporary directory until the caller finishes.
     source.rename(source.with_name('source-after-capture'))

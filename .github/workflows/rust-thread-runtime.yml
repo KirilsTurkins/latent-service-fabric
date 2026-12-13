@@ -205,6 +205,8 @@ jobs:
             ${{ runner.temp }}/rust-normal-package/node/qualified.json
             ${{ runner.temp }}/rust-normal-package/node/invocation-*.json
             ${{ runner.temp }}/rust-normal-package/node/retirement-*.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/logs/*-rust-thread-*.stderr.txt
             ${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-COMPLETE.json
             ${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-object-origin.json
             ${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-native-source.json

@@ -57,11 +57,12 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
             probes[kind] = value
+        record['publicPolling'] = {}
         for kind in ('spin-hint', 'join-poll', 'scoped-join-poll', 'try-recv-empty', 'try-iter-empty', 'try-send-full',
                      'once-poll', 'once-lock-poll', 'lazy-lock-poll'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
-            probes[kind] = value
+            record['publicPolling'][kind] = value
         record['contendedProbes'] = probes
         record['workerStacks'] = {}
         record['workerExit'] = {}
@@ -102,7 +103,7 @@ def check_calls(node, scoped):
     if not scoped:
         require(node['status'] == 'passed' and len(calls) == 5, 'rust-normal-authoring-signed-cases')
         return
-    require(node['status'] == 'passed' and len(calls) == 34 + len(HEAP_CASES) + len(STACK_CASES) + len(EXIT_CASES),
+    require(node['status'] == 'passed' and len(calls) == 28 + len(HEAP_CASES) + len(STACK_CASES) + len(EXIT_CASES),
             'rust-normal-authoring-signed-cases')
     exits = [row for row in calls if row['argument'] in {case[0] for case in EXIT_CASES}]
     require([row['activation'] for row in exits] == [case[1] for case in EXIT_CASES]
@@ -124,8 +125,37 @@ def check_calls(node, scoped):
     require([row['tenant'] for row in calls[-6:]] ==
             ['examples', 'examples', 'foreign', 'foreign', 'foreign', 'examples'],
             'rust-thread-bidirectional-tenant-recovery')
-    joined = {row['argument'] for row in calls if row['physicalRetirementObserved']}
-    require({'join-poll', 'scoped-join-poll'} <= joined, 'rust-thread-join-poll-retirement')
+
+
+def ordinary_build(work, output, application, tools, name, rust_bin):
+    package = output / 'application-build'
+    commands = Commands(ROOT, fresh(output / 'authoring-commands'), build_environment(work),
+                        deadline_seconds=900, command_seconds=900)
+    commands.run('ordinary-offline-build', sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', application,
+                 '--offline', '--repository', 'https://example.org/' + name, '--output', package,
+                 '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
+                 '--standard-runtime', work / 'std', '--rust-bin', rust_bin)
+    return package
+
+
+def qualify_polling(work, output, application, tools, name, rust_bin, probes):
+    entry = application / 'src/lib.rs'
+    original = read_file(entry)
+    try:
+        entry.write_bytes(read_file(work / 'polling.rs'))
+        package = ordinary_build(work, output, application, tools, name, rust_bin)
+    finally:
+        entry.write_bytes(original)
+    node = run_normal(package, tools, output / 'node-polling', pool_result='ordinary-default-pools:42',
+                      contended_probes=probes)
+    calls = node['programme']
+    require(node['status'] == 'passed' and len(probes) == 9 and len(calls) == 5 + len(probes)
+            and [row['argument'] for row in calls[5:]] == list(probes)
+            and all(row['physicalRetirementObserved'] for row in calls), 'rust-thread-poll-retirement')
+    return {'signedCalls': len(calls), 'probes': list(probes),
+            'componentRecord': digest(read_file(package / 'rust-thread-component.json')),
+            'buildRecord': digest(read_file(package / 'BUILD-COMPLETE.json')),
+            'nodeRecord': digest(read_file(output / 'node-polling/qualified.json', 8 * 1024 * 1024))}
 
 
 def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='outside'):
@@ -167,13 +197,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             project['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
             project_path.write_bytes((json.dumps(project, indent=2) + '\n').encode())
             stage = 'ordinary-offline-build'
-            package = output / 'application-build'
-            commands = Commands(ROOT, fresh(output / 'authoring-commands'), build_environment(work),
-                                deadline_seconds=900, command_seconds=900)
-            commands.run(stage, sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', application,
-                '--offline', '--repository', 'https://example.org/' + name, '--output', package,
-                '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
-                '--standard-runtime', work / 'std', '--rust-bin', rust_bin)
+            package = ordinary_build(work, output, application, tools, name, rust_bin)
             stage = 'signed-node'
             scoped = native_reference.get('scopedWorkerResult') if native_reference else None
             node = run_normal(package, tools, output / 'node', pool_result=expected, scoped_result=scoped,
@@ -201,6 +225,9 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                                                   if item['argument'] == name)}
                     for name, value in node['parkedWorkers'].items()}
                 record['cellPressure'] = node['parkedWorkers']['park-held']['pressure']
+                stage = 'signed-polling-component'
+                record['polling'] = qualify_polling(work, fresh(output / 'polling'), application, tools,
+                                                    name, rust_bin, native_reference['publicPolling'])
             write_json(output / 'qualified.json', record)
             return record
     except BaseException:
