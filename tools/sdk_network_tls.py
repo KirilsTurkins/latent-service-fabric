@@ -1,5 +1,5 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, require,
+from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
                                      rust_recovery, rust_socket_profile, zero)
 
 
@@ -234,13 +234,19 @@ def go_client_identity(reports):
                 and 'sha256:' + sessions[1]['nextClientCertificate'] == current,
                 'Go client trust handoff did not precede the original reply')
     recovery = go_recovery(record)
+    audit = {}
+    if 'retiredHandshake' in record or 'mtls/installed/retired-handshake.json' in getattr(reports, 'members', {}):
+        observed = refused_identity_audit(reports.read('mtls/installed/retired-handshake.json'))
+        require(record['retiredHandshake'] == observed and record['finalAudit']['audit_unknown_outcomes']
+                == str(observed['unknownOutcomes']), 'Go identity final audit mismatch')
+        audit['retiredHandshake'] = observed
     if recovery:
         original = reports.read('outside/original-signed/result.json')
         require(original['nativeBinaries'] == record['nativeBinaries']
                 and all(record['foreignRecovery'][key] == original['foreignRecovery'][key]
                         for key in ('component', 'resourceLock')), 'Go SMTP recovery build changed')
     return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)), **recovery,
-            **({'liveRotation': live} if live else {}),
+            **({'liveRotation': live} if live else {}), **audit,
             'guestVisible': True, 'previousCertificate': previous, 'currentCertificate': current,
             'sourceDigest': digest(build['sourceDigest']), 'lockDigest': digest(closure['lockDigest'])}
 

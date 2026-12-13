@@ -455,6 +455,13 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
         expected_unknown = 0
+        if guest_mtls:
+            from tools.sdk_network_cases import refused_identity_audit
+            ((label, start, end),) = (item for item in intervals if item[0] == 'retired-identity')
+            journal = original_stream_operations(client, 'smtp-' + label, start, end)
+            write_json(output / 'retired-handshake.json', journal)
+            report['retiredHandshake'] = refused_identity_audit(journal)
+            expected_unknown = report['retiredHandshake']['unknownOutcomes']
         if rotate_provider:
             check_cleanup()
             def current_plan(epoch):

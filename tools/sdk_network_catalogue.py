@@ -210,6 +210,13 @@ def markdown(report):
                           'the original TLS 1.2 NOOP and before replying. The original session',
                           'completed QUIT with its existing identity. The next handshake with that',
                           'identity failed before the peer accepted an encrypted SMTP command.']
+            if 'retiredHandshake' in encrypted:
+                journal = encrypted['retiredHandshake']
+                if journal['unknownOutcomes']:
+                    lines += ['', f"The last write at sequence {journal['uncertainWriteSequence']} had an unknown outcome.",
+                              f"Only close followed it, completing at sequence {journal['closeSequence']}."]
+                else:
+                    lines += ['', 'The rejected handshake had no unresolved stream operations.']
             if 'foreignRecovery' in encrypted:
                 recovery = encrypted['foreignRecovery']
                 lines += ['', f"A second tenant completed {recovery['reusedStores']} calls on the same cell.",
