@@ -1,4 +1,4 @@
-"""Exact publication setup under the original Java tenant campaign deadline."""
+"""Exact publication setup under the caller's original campaign deadline."""
 from __future__ import annotations
 
 import json
@@ -14,11 +14,21 @@ PROCESS_SECONDS = 305
 
 
 def prepare(client, publication, tenant, component, output):
+    return _prepare(client, publication, tenant, component, output, installed_socket=False)
+
+
+def prepare_installed_socket(client, publication, component, output):
+    """Measure the first explicit prepare on the existing SMTP or Node client."""
+    return _prepare(client, publication, 'examples', component, output, installed_socket=True)
+
+
+def _prepare(client, publication, tenant, component, output, *, installed_socket):
     require(tenant in ('examples', 'foreign') and type(publication) is str
         and re.fullmatch(r'publication:sha256:[a-f0-9]{64}', publication)
         and type(component) is str and re.fullmatch(r'sha256:[a-f0-9]{64}', component),
         'java-tenant-preparation-exact-selection')
-    require(client.invocation_timeout_millis == 120000 and client.control_timeout_millis == 15000,
+    control = 125000 if installed_socket else 15000
+    require(client.invocation_timeout_millis == 120000 and client.control_timeout_millis == control,
         'java-tenant-preparation-original-execution-profile')
     lifecycle = client.call('release', 'lifecycle', '--publication', publication)
     status = lifecycle['data'].get('status')
@@ -38,16 +48,18 @@ def prepare(client, publication, tenant, component, output):
         'java-tenant-preparation-original-campaign-bound')
     began = time.monotonic_ns()
     # Use the existing Client process owner directly for this one exact setup
-    # command. RecordingClient's ordinary 25s control and 120s invocation limits
-    # are unchanged. Client.complete clips this process to the original deadline.
-    response = Client.call(client, '--rpc-timeout-ms', str(MAXIMUM_WAIT_MILLIS),
+    # command. Client.complete clips this process to the original deadline.
+    wait = control if installed_socket else MAXIMUM_WAIT_MILLIS
+    process_seconds = wait // 1000 + 5 if installed_socket else PROCESS_SECONDS
+    response = Client.call(client, '--rpc-timeout-ms', str(wait),
         'release', 'prepare', '--publication', publication, '--lifecycle-generation', generation,
-        '--maximum-wait-ms', str(MAXIMUM_WAIT_MILLIS), codes=(0, 2, 3, 4, 5, 6, 130),
-        timeout=PROCESS_SECONDS)
-    value = {'schemaVersion': 'latent.java.http-release-preparation.v1',
+        '--maximum-wait-ms', str(wait), codes=(0, 2, 3, 4, 5, 6, 130),
+        timeout=process_seconds)
+    schema = 'latent.sdk.socket-release-preparation.v1' if installed_socket else 'latent.java.http-release-preparation.v1'
+    value = {'schemaVersion': schema,
         'qualification': False, 'tenant': tenant, 'publication': publication,
         'lifecycleGeneration': generation, 'componentDigest': component,
-        'setupRpcTimeoutMillis': MAXIMUM_WAIT_MILLIS, 'setupProcessTimeoutMillis': PROCESS_SECONDS*1000,
+        'setupRpcTimeoutMillis': wait, 'setupProcessTimeoutMillis': process_seconds*1000,
         'originalInvocationTimeoutMillis': client.invocation_timeout_millis,
         'originalControlTimeoutMillis': client.control_timeout_millis,
         'elapsedNanos': str(time.monotonic_ns()-began), 'response': response}

@@ -20,6 +20,7 @@ if __package__ in (None, ''):
 from tools import go_outside_smtp, guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
+from tools.java_http_release_preparation import prepare_installed_socket
 from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer, check_retired_root
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
@@ -271,6 +272,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                 '--operation-id', 'installed-smtp-publish', '--expected-generation', '0')
         publication = published['data']['operation']['publication']['id']
         require(published['data']['release']['digest'] == component, 'installed-smtp-published-component')
+        report['preparation'] = prepare_installed_socket(client, publication, component, output)
         grants = runtime_grants(client, node, publication, service)
         if guest_mtls:
             grants.append(identities.grant(client, node, publication, service, identities.FIRST))
