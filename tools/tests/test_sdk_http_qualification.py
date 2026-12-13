@@ -18,6 +18,31 @@ def workflow(**fields):
 
 
 class HttpReportTests(TestCase):
+    def test_interrupted_workers_need_physical_retirement_and_the_original_failure(self):
+        revision = dict(releaseDigest=COMPONENT['sha256'])
+        witness = dict(acceptedPeerRequests=18, component=COMPONENT)
+        for name in ('witness', 'cancel', 'drain', 'deadline', 'fresh'):
+            code = {'cancel': 'cancelled', 'deadline': 'deadline-exceeded'}.get(name)
+            data = dict(resolvedRevision=revision, consumption=dict(outboundRequests=2 if name == 'cancel' else 4))
+            response = dict(outcomeKnown=True, data=data)
+            costs = dict(reusableStores=1, lifecycleRoots=dict(retired=1),
+                         guardedStacks=dict(mappings=3, unmaps=3, mappedBytes=600, unmappedBytes=600))
+            row = witness[name] = dict(status='passed', selectedRevision=revision, runtimeCost=costs,
+                                      unjoinedAtReturn=name in ('cancel', 'deadline', 'drain'),
+                                      invocation=dict(response=response, processReaped=True, exitCode=4 if code else 0,
+                                                      decoded=None if code else [{'ok': 'value'}]))
+            if code:
+                row['interruption'] = dict(kind=name, headersReleased=False, bodyReleased=name == 'deadline',
+                                           cancellation='accepted' if name == 'cancel' else None)
+                response['error'] = dict(code=code)
+                data['terminalState'] = code.replace('-', '_')
+        self.assertEqual(len(cases.worker_retirement(witness)['runtimeCosts']), 5)
+        for record, change in [(witness['deadline']['interruption'], dict(headersReleased=True)),
+                               (witness['cancel']['invocation'], dict(decoded=[{'ok': 'queued'}])),
+                               (costs['guardedStacks'], dict(unmaps=2))]:
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                cases.worker_retirement(witness)
+
     def test_partial_runs_remain_distinct(self):
         for run, conclusion, expected in (
                 (workflow(status='in_progress'), None, 'in-progress'),
