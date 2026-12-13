@@ -53,7 +53,12 @@ class Recovery(ResourceService):
 
     def check(self, peers, phase, mode='fresh'):
         value = None if mode == 'trap' else 'resource-go|' + mode + '=00ff80410d0a|empty=0|fresh=1'
-        self.observe([peer.listener for peer in peers], phase, mode, value)
+        # The STARTTLS peer owns an asyncio.Server. Observe its actual
+        # listening socket while the event loop is paused, alongside the
+        # ordinary selector-based alternate. Neither may accept a dial.
+        allowed, alternate = peers
+        listener, = allowed.listener.sockets
+        self.observe([listener, alternate.listener], phase, mode, value)
 
     def finish(self):
         return {**super().finish(), 'resourceLock': self.lock, 'withoutActivation': self.denied}
