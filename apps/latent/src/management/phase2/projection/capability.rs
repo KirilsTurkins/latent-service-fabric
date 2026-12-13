@@ -263,7 +263,9 @@ impl Project for proto::CapabilityResourceUsage {
                 self.counters.get("occupied_session_slots"),
             ) {
                 (None, None) => 10,
-                (Some(limit), Some(held)) if (1..=128).contains(limit) && held <= limit => 12,
+                (Some(limit), Some(held)) if (1..=128).contains(limit) && held <= limit => {
+                    12 + usize::from(self.counters.contains_key("outstanding_ledgers"))
+                }
                 _ => return Err(invalid_response()),
             };
             let runtime = tenant_runtime_fields(&self.counters)?;
@@ -1033,6 +1035,12 @@ mod tests {
         usage.counters.insert("occupied_session_slots".into(), 1);
         assert!(valid(&usage));
         let mut sample = usage.clone();
+        sample.counters.insert("outstanding_ledgers".into(), 2);
+        assert!(valid(&sample));
+        let mut legacy = tenant_base();
+        legacy.counters.insert("outstanding_ledgers".into(), 1);
+        assert!(!valid(&legacy));
+        assert!(!super::usage_key("node", "outstanding_ledgers"));
         let memory = "session_memory_available";
         sample.counters.insert(memory.into(), 0);
         assert!(valid(&sample));
