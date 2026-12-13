@@ -19,6 +19,7 @@ from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
+from tools.java_http_release_preparation import prepare_installed_socket
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
@@ -209,6 +210,9 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
                                 "--operation-id", "stream-example-publish", "--expected-generation", "0")
         publication = published["data"]["operation"]["publication"]["id"]
         require(published["data"]["release"]["digest"] == component, "stream-example-original-release")
+        # Keep the separate residency run's original cold-start boundary.
+        if not measure_memory:
+            report["preparation"] = prepare_installed_socket(client, publication, component, output)
         grants = runtime_grants(client, descriptors, service, publication)
         provider = descriptors[CAPABILITY]
         specification = work / "grant.json"

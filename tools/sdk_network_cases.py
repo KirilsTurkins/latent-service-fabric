@@ -502,6 +502,12 @@ def go_recovery(signed):
             **recovery_stacks(rows)}}
 
 
+def installed_preparation(read, directory, signed, component):
+    if 'preparation' not in signed:
+        return None
+    return preparation(read, directory, component, publication=signed['publication'], receipt=signed['preparation'])
+
+
 def go(read, *, checkout=None):
     summary = read('outside/result.json')
     require(summary['status'] == 'passed', 'outside Go SMTP qualification failed')
@@ -535,6 +541,7 @@ def go(read, *, checkout=None):
                              **operator,
                              **go_lifecycle(read, summary['variants'][name], signed),
                              **go_recovery(signed),
+                             'releasePreparation': installed_preparation(read, f'outside/{name}-signed', signed, component),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'nodeResidency': residency.client('delivery-accepted', granted, signed.get('nativeBinaries', {}).get('latentd')),
                              'buildObservation': digest(compiler['authoringObservationDigest']),
@@ -713,6 +720,7 @@ def typescript(read, checkout=None):
         calls[case] = call
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
              **operator_recovery(signed, checkout),
+             'releasePreparation': installed_preparation(read, 'result', signed, component),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
              'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component,
                                                    signed.get('nativeBinaries', {}).get('latentd'),

@@ -17,6 +17,12 @@ from tools.rust_capsule_project import fresh
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'kernel::native::tests::'
 CASES = frozenset(PREFIX+name for name in (
+    'broker_session_retires_encrypted_transport',
+    'broker_session_retires_loopback_transport',
+    'logical_rotation_cannot_replace_a_kernel_accounted_provider',
+    'stop_handle_drives_bank_handoff_and_retains_unproved_quarantine',
+    'lost_factory_reply_stops_new_dials_and_keeps_original_charges',
+    'idle_bank_hands_off_once_and_does_not_refund_on_close_ack',
     'fixed_wire_rejects_wrong_expiry_error_and_unknown_phase',
     'exhausted_node_allowance_refuses_before_any_open',
     'possible_failed_open_retains_original_node_charge',
@@ -57,7 +63,7 @@ def outcomes(raw, filtered):
     actual = [name.decode() for name in re.findall(rb'^test ([a-zA-Z0-9_:]+) \.\.\. ok$',raw,re.M)]
     totals = re.findall(rb'^test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; '
         rb'(\d+) measured; (\d+) filtered out;', raw, re.M)
-    if len(actual) != 13 or set(actual) != CASES or totals != [(b'13',b'0',b'0',b'0',str(filtered).encode())]:
+    if len(actual) != len(CASES) or set(actual) != CASES or totals != [(str(len(CASES)).encode(),b'0',b'0',b'0',str(filtered).encode())]:
         raise ValueError('native-factory-missing-failed-or-extra-case')
     return sorted(actual)
 

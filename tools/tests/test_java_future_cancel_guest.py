@@ -107,7 +107,12 @@ class FutureCancelGuestSelection(unittest.TestCase):
         self.assertIn('--ignored --exact', signed['run'])
         retained = [step for step in steps if 'java-standard-timers/FIBERS-COMPILE.json'
                     in step.get('with', {}).get('path', '')]
-        self.assertEqual(len(retained), 1)
+        self.assertEqual(len(retained), 2)
+        sdk = [step for step in retained if step['with']['name'] == 'sdk-http-java-${{ github.sha }}']
+        self.assertEqual(len(sdk), 1)
+        self.assertIn('${{ runner.temp }}/java-standard-timers/signed-runtime.log',
+                      sdk[0]['with']['path'].splitlines())
+        retained.remove(sdk[0])
         self.assertEqual(retained[0]['if'], 'always()')
         paths = retained[0]['with']['path'].splitlines()
         for path in ('src/Capsule.java', 'build/component.wasm', 'signed-runtime.log'):

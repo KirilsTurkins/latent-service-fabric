@@ -339,6 +339,26 @@ class StreamOperatorNode(unittest.TestCase):
                 with self.assertRaises(WorkflowError):
                     frontend_identity(root)
 
+    def test_pending_sampler_preserves_tenant_and_node_from_the_same_page(self):
+        from unittest.mock import Mock, call
+        from tools.stream_reachability_drain import PendingReadSampler
+        sampler = PendingReadSampler()
+        client = Mock()
+        target = {"name": "deployment"}
+        observed = {"nodeUsage": {"streamWaitingReads": "1"}, "tenantUsage": {"unavailable": []}}
+        missed = {"category": "transport-failure", "data": {}}
+        client.call.side_effect = [missed, {"category": "success", "data": observed}, missed, missed]
+        self.assertIsNone(sampler.sample(client, target))
+        self.assertIs(sampler.sample(client, target), observed)
+        self.assertEqual(sampler.lost, 1)
+        self.assertIsNone(sampler.sample(client, target))
+        with self.assertRaisesRegex(WorkflowError, "usage-transport"):
+            sampler.sample(client, target)
+        self.assertEqual(client.cancellation.check.call_args_list, [call()] * 4)
+        for request in client.call.call_args_list:
+            self.assertEqual(request.args[:4], ("capability", "list", "--deployment", "deployment"))
+            self.assertEqual(request.kwargs["codes"], (0, 5))
+
     def test_only_readiness_sampling_can_reobserve_unavailable_management_transport(self):
         from unittest.mock import Mock
         from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, wait_for_read

@@ -5,7 +5,7 @@ import time
 
 from tools.phase2_operator_process import require
 from tools.rust_capsule_node import call, finish_call, start_call
-from tools.stream_reachability_drain import capability_usage, node_usage
+from tools.stream_reachability_drain import PendingReadSampler, capability_usage, node_usage
 from tools.sdk_runtime_costs import held_session, snapshot
 
 
@@ -72,16 +72,12 @@ def refused_call(client, target, template, listener, revision, label, *, availab
 
 
 def wait_for_read(client, target, process, until):
-    lost = 0
+    sampler = PendingReadSampler()
     for _ in range(64):
         require(time.monotonic() < until and not process.owner.exited(), "stream-memory-pending-read")
-        client.cancellation.check()
-        usage = node_usage(client, target, sampling=True)
-        if usage is None:
-            lost += 1
-            require(lost <= 2, "stream-memory-usage-transport")
-        elif stream_state(usage, 1):
-            return lost, usage
+        observed = sampler.sample(client, target)
+        if observed is not None and stream_state(observed["nodeUsage"], 1):
+            return sampler.lost, observed["nodeUsage"]
         time.sleep(0.005)
     require(False, "stream-memory-pending-read")
 

@@ -42,6 +42,14 @@ pending retirement response. Maintenance must return the activation and pool
 to their starting values for each session. The test reports the activation
 reservation and the kernel's outstanding bytes separately.
 
+The node maintenance task drives both retirements. After the last slot is
+free the test retires the lifecycle and requests driver shutdown. This
+kernel accepts the bank handoff but has no final root observer. The broker
+must report `LSFBANK 1 1` with zero occupied connection slots, one retained
+bank and one maintenance owner. Reporting a fully drained node would refund
+an unproved reservation. The driver exits once the test drops the lifecycle.
+The installed node still refuses this experimental kernel profile.
+
 The boot harness supplies the factory descriptor and bootstrap state. It
 does not attest the image or qualify reclamation of the whole factory bank.
 The same session test on a regular host uses the development TCP transport.

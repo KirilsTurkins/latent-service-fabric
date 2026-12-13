@@ -1,10 +1,70 @@
+import io
 import json
+import zipfile
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from tools import sdk_dependency_qualification as qualification
+from tools import sdk_packaged_installation as packaged
+
+
+class PackagedInstallationTests(unittest.TestCase):
+    source = '3' * 40
+    digest = 'sha256:' + '7' * 64
+
+    def app(self):
+        return dict(tools=dict(publisherAuthenticated=True, sourceCommit=self.source), helperSha256=self.digest,
+                    tests=dict(passed=True, results=[dict(id='hello', status='passed', category='success',
+                                                         payloadSha256=self.digest)]),
+                    project='/private/local-project')
+
+    def test_windows_compares_portable_with_wsl_without_copying_private_paths(self):
+        apps = {name: self.app() for name in qualification.LANGUAGES}
+        for app in apps.values():
+            app['portable'] = dict(app['tests'], environment='portable', cleanup='owned-native-host-reaped')
+        report = dict(languages=apps, distroAfterPurge=dict(registered=False),
+                      portableExecution='native-windows-after-owned-wsl-distribution-purge')
+        result = packaged.windows(report, self.source, qualification.LANGUAGES)
+        self.assertNotIn('private', json.dumps(result))
+        self.assertEqual(len(result['applications']), 6)
+        apps['go']['portable']['results'] = []
+        with self.assertRaises(ValueError):
+            packaged.windows(report, self.source, qualification.LANGUAGES)
+
+    def test_linux_separates_offline_graph_transfer_and_execution(self):
+        backends = {name: dict(application=self.app(), passed=True) for name in ('linux', 'ssh')}
+        backends['linux']['application']['separateOfflineAuthoring'] = dict(
+            publisherAuthenticated=True, artifacts=2, lock=self.digest, wrongLock='dependency-lock-identity-mismatch',
+            build='not-run-in-disconnected-container')
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr(packaged.SELECTION, '{}')
+            for path, kind in packaged.RECEIPTS['linux'].items():
+                record = dict(schemaVersion=f'latent.dev.packaged-{kind}.v1', sourceCommit=self.source, passed=True)
+                if kind == 'linux-probe':
+                    record.update(backends=backends, runtimeCompiled=False, sourceCheckoutUsedByApplication=False,
+                                  environment='fresh-ubuntu-24.04-os-container-with-network-none',
+                                  absentHostCompilers=list(range(9)))
+                archive.writestr(path, json.dumps(record))
+        _, result = packaged.unpack(buffer.getvalue(), 'linux', self.source, qualification.LANGUAGES)
+        self.assertEqual(result['offlineRustTransfer']['build'], 'not-run-in-disconnected-container')
+        self.assertEqual(result['rustBackends']['ssh']['nodeCases'], 1)
+        with self.assertRaises(ValueError):
+            packaged.unpack(buffer.getvalue(), 'linux', 'f' * 40, qualification.LANGUAGES)
+
+    def test_partial_or_failed_schedule_cannot_supply_a_clean_host_pass(self):
+        run = dict(id=45, run_attempt=1, head_sha=self.source, event='workflow_dispatch',
+                   repository=dict(full_name=packaged.actions.REPOSITORY), status='completed', conclusion='failure',
+                   path='.github/workflows/developer-packaged-qualification.yml')
+        builds = dict(complete=True, checkout=self.source, head=self.source)
+        with patch.object(packaged.actions, 'api', side_effect=[json.dumps(run), '{"total_count":0,"artifacts":[]}']), \
+                patch.object(packaged.actions, 'completed_job', side_effect=[dict(id=11, conclusion='failure'), None]):
+            result = packaged.collect(45, builds)
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['platforms']['windows']['status'], 'failure')
+        self.assertEqual(result['platforms']['linux']['status'], 'not-run')
 
 
 class DependencyCampaignTests(unittest.TestCase):

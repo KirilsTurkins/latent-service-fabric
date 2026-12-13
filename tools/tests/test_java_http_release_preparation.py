@@ -32,13 +32,29 @@ class JavaHttpReleasePreparationTests(unittest.TestCase):
             last_exit_status=None, failed_call=None)
         return client, lifecycle, response
 
-    def execute(self, client, response, root, code=0):
+    def execute(self, client, response, root, code=0, *, installed=False):
         process = SimpleNamespace(complete=Mock(return_value=SimpleNamespace(returncode=code,
             stdout=json.dumps(response).encode(), stderr=b'')), close=Mock())
         with patch('tools.phase2_operator_process.Process', return_value=process) as spawn, \
                 patch('tools.phase2_operator_process.time.monotonic', return_value=100.0):
-            result = preparation.prepare(client, PUBLICATION, 'examples', COMPONENT, root)
+            if installed:
+                result = preparation.prepare_installed_socket(client, PUBLICATION, COMPONENT, root)
+            else:
+                result = preparation.prepare(client, PUBLICATION, 'examples', COMPONENT, root)
         return result, process, spawn
+
+    def test_installed_socket_uses_its_own_original_control_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client, _, response = self.fixture(root)
+            client.control_timeout_millis = 125000
+            result, process, spawn = self.execute(client, response, root, installed=True)
+            record = json.loads((root / result['path']).read_bytes())
+            self.assertEqual(record['setupRpcTimeoutMillis'], 125000)
+            self.assertEqual(record['setupProcessTimeoutMillis'], 130000)
+            self.assertFalse(record['response']['data']['executionAuthorized'])
+            self.assertEqual(spawn.call_args.args[0].count('125000'), 2)
+            process.complete.assert_called_once_with(120.0)
 
     def test_exact_current_lifecycle_setup_is_clipped_to_original_campaign_and_preserves_execution(self):
         with tempfile.TemporaryDirectory() as temporary:
