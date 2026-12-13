@@ -281,6 +281,14 @@ impl<T: Send + 'static> ProviderClient<T> {
         maintenance: Option<MaintenanceRequest>,
         ingress: Option<IngressRequest>,
     ) -> Result<ConnectionReservation<T>, ClientAccessError> {
+        // Classify the original dispatch before taking the pool locks. A
+        // separate DNS loan shares capacity and honors an existing backoff,
+        // but neither completes a TCP dial nor changes its failure history.
+        let resolution = self.core.epoch.registration.reference().capability()
+            == crate::broker::network::STREAM_CAPABILITY
+            && activation
+                .as_ref()
+                .is_some_and(IoLease::is_stream_resolution);
         let owner = self.core.owner.upgrade().ok_or_else(denied)?;
         let _state = bookkeeping(&owner.state)?;
         owner.check()?;
@@ -319,7 +327,11 @@ impl<T: Send + 'static> ProviderClient<T> {
                 _metadata: metadata,
                 _slot: slot,
             }),
-            success: false,
+            outcome: if resolution {
+                DialOutcome::Resolution
+            } else {
+                DialOutcome::Failed
+            },
             finished: false,
         })
     }
@@ -376,13 +388,19 @@ impl<T: Send + 'static> ErasedClient for ProviderClient<T> {
         self.progress_original_stream_quarantine();
     }
 }
+enum DialOutcome {
+    Resolution,
+    Failed,
+    Connected,
+}
+
 pub struct ConnectionReservation<T: Send + 'static> {
     client: Arc<ProviderClient<T>>,
     lifetime: Option<ConnectionLifetime>,
     activation: Option<IoLease>,
     maintenance: Option<MaintenanceRequest>,
     ingress: Option<IngressRequest>,
-    success: bool,
+    outcome: DialOutcome,
     finished: bool,
 }
 impl<T: Send + 'static> ConnectionReservation<T> {
@@ -417,7 +435,10 @@ impl<T: Send + 'static> ConnectionReservation<T> {
         if let Err(error) = result {
             return Err((error, self, value));
         }
-        self.success = true;
+        if matches!(self.outcome, DialOutcome::Resolution) {
+            return Err((denied(), self, value));
+        }
+        self.outcome = DialOutcome::Connected;
         Ok(PooledConnection {
             physical: Some(Physical {
                 value,
@@ -477,7 +498,10 @@ impl<T: Send + 'static> ConnectionReservation<T> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         backoff.dialing = false;
-        if self.success {
+        if matches!(self.outcome, DialOutcome::Resolution) {
+            return;
+        }
+        if matches!(self.outcome, DialOutcome::Connected) {
             backoff.failures = 0;
             backoff.next = None;
         } else if let Some(limits) = limits {
@@ -778,7 +802,7 @@ impl<T: Send + 'static> PooledConnection<T> {
                     activation,
                     maintenance,
                     ingress,
-                    success: true,
+                    outcome: DialOutcome::Connected,
                     finished: true,
                 },
                 custody,
@@ -803,7 +827,7 @@ impl<T: Send + 'static> PooledConnection<T> {
             activation,
             maintenance,
             ingress,
-            success: true,
+            outcome: DialOutcome::Connected,
             finished: true,
         };
         let released = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

@@ -431,11 +431,15 @@ impl ProviderCall {
         })
     }
     pub(super) fn is_original_stream_connect(&self) -> bool {
+        self.is_original_stream_operation("connect")
+    }
+
+    pub(super) fn is_original_stream_operation(&self, operation: &str) -> bool {
         let work = self.work.as_ref().expect("affine call");
         let provider = &work.session.plan.bindings[work.row.binding].provider;
         provider.capability == super::network::STREAM_CAPABILITY
             && provider.profile == super::network::STREAM_PROFILE
-            && work.row.operation == "connect"
+            && work.row.operation == operation
     }
 
     /// Revalidate the accepted call's original pinned publication, provider and

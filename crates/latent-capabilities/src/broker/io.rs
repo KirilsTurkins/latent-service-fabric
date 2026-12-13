@@ -710,6 +710,16 @@ impl Drop for IoJobWaiter {
 /// Internal physical-work lease. No constructor can mint another activation.
 pub(super) struct IoLease(OperationOwner);
 impl IoLease {
+    pub(super) fn is_stream_resolution(&self) -> bool {
+        let state = self
+            .0
+            .execution
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        matches!(&state.authority, Authority::Running(call)
+            if call.is_original_stream_operation(super::network::named_ipv4::RESOLVE))
+    }
+
     pub fn checkpoint(&self) -> Result<(), PlatformError> {
         self.0.check()
     }
