@@ -195,6 +195,10 @@ jobs:
           path: |
             ${{ runner.temp }}/rust-normal-package/qualified.json
             ${{ runner.temp }}/rust-normal-package/FAILED.json
+            ${{ runner.temp }}/rust-normal-package/authoring-commands/logs/*-ordinary-offline-build.stderr.txt
+            ${{ runner.temp }}/rust-normal-package/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-normal-package/application-build/rust-thread-linked-core.json
+            ${{ runner.temp }}/rust-normal-package/application-build/logs/*-rust-thread-*.stderr.txt
             ${{ runner.temp }}/rust-normal-package/application-build/BUILD-COMPLETE.json
             ${{ runner.temp }}/rust-normal-package/application-build/rust-thread-component.json
             ${{ runner.temp }}/rust-normal-package/application-build/compatibility-inspection.json
