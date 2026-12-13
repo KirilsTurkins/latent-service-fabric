@@ -33,6 +33,9 @@ on:
       - 'sdk/java-guest/fibers/analysis/ServiceAnnotations.java'
       - 'sdk/java-guest/fibers/compiler/dev/latent/guest/runtime/compiler/ManagedInitialization.java'
       - 'sdk/java-guest/fibers/dev/latent/guest/runtime/Initialization.java'
+      - 'sdk/java-guest/fibers/dev/latent/guest/runtime/ServiceRuntime.java'
+      - 'sdk/java-guest/fibers/compiler/dev/latent/guest/runtime/compiler/Service*.java'
+      - 'sdk/java-guest/fibers/conformance/ServiceInitializationControl.java'
       - 'tools/qualify_java_angus_reader.py'
       - 'tools/java_public_maven_fixture.py'
       - 'tools/java_standard_http_library.py'
@@ -127,6 +130,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          javac --release 25 -proc:none -d "$RUNNER_TEMP/initialization-control" \
+            sdk/java-guest/fibers/dev/latent/guest/runtime/{Initialization,ServiceRuntime}.java \
+            sdk/java-guest/fibers/conformance/ServiceInitializationControl.java
+          timeout 20s java -cp "$RUNNER_TEMP/initialization-control" ServiceInitializationControl
           archive="$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2"
           curl --fail --location --retry 2 --max-time 120 \
             https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o "$archive"

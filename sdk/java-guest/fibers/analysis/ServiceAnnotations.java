@@ -6,7 +6,11 @@ import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.jar.JarFile;
 import javax.lang.model.SourceVersion;
@@ -62,8 +66,41 @@ public final class ServiceAnnotations {
         return String.join(", ", values);
     }
 
+    private record Type(String parent, List<String> interfaces, boolean isInterface,
+                        boolean declaresDefault, boolean initializer) {}
+
+    private static void defaults(String name, Map<String, Type> types, Set<String> seen,
+                                 Set<String> result, int depth) throws IOException {
+        var type = types.get(name);
+        if (type == null || !seen.add(name)) return;
+        if (depth > 128) throw new IOException("Java interface depth");
+        for (String parent : type.interfaces()) defaults(parent, types, seen, result, depth + 1);
+        if (type.declaresDefault() && type.initializer()) result.add(name);
+    }
+
+    // JLS 12.4.1-2. An active use of a class initializes its superclass and
+    // default-bearing interfaces, including those reached through an empty base.
+    // Direct use of an interface does not initialize its superinterfaces.
+    private static boolean plan(String name, Map<String, Type> types, Map<String, List<String>> index,
+                                int depth) throws IOException {
+        var type = types.get(name);
+        if (type == null) return false;
+        if (depth > 128) throw new IOException("Java superclass depth");
+        if (index.containsKey(name)) return true;
+        var before = new LinkedHashSet<String>();
+        if (!type.isInterface()) {
+            if (plan(type.parent(), types, index, depth + 1)) before.add(type.parent());
+            var seen = new TreeSet<String>();
+            for (String iface : type.interfaces()) defaults(iface, types, seen, before, 0);
+        }
+        if (!type.initializer() && before.isEmpty()) return false;
+        if (before.size() > 256 || index.size() >= 4096) throw new IOException("managed initializer count");
+        index.put(name, List.copyOf(before));
+        return true;
+    }
+
     private static void initializers(List<Path> archives, Path output) throws IOException {
-        var index = new TreeSet<String>();
+        var types = new TreeMap<String, Type>();
         long remaining = 128L << 20;
         for (Path path : archives) {
             try (var jar = new JarFile(path.toFile(), false)) {
@@ -78,16 +115,34 @@ public final class ServiceAnnotations {
                         var model = ClassFile.of().parse(bytes);
                         String name = model.thisClass().asInternalName();
                         if (!entry.getName().equals(name + ".class")) throw new IOException("class path mismatch");
-                        if (model.methods().stream().anyMatch(m -> m.methodName().equalsString("<clinit>"))) {
-                            if (!index.add(name.replace('/', '.')) || index.size() > 4096) {
-                                throw new IOException("invalid managed initializer index");
-                            }
+                        if (name.equals("module-info")) continue;
+                        if (name.chars().anyMatch(Character::isISOControl) || name.length() > 1024
+                                || model.methods().stream().anyMatch(m -> m.methodName().stringValue().startsWith("$lsf$"))) {
+                            throw new IOException("invalid managed initializer identity");
+                        }
+                        var type = new Type(model.superclass().map(c -> c.asInternalName()).orElse(""),
+                            model.interfaces().stream().map(c -> c.asInternalName()).toList(),
+                            model.flags().has(AccessFlag.INTERFACE),
+                            model.methods().stream().anyMatch(m -> !m.flags().has(AccessFlag.STATIC)
+                                    && !m.flags().has(AccessFlag.ABSTRACT) && !m.flags().has(AccessFlag.PRIVATE)),
+                            model.methods().stream().anyMatch(m -> m.methodName().equalsString("<clinit>")));
+                        if (types.putIfAbsent(name, type) != null || types.size() > 65536) {
+                            throw new IOException("duplicate or excessive Java service classes");
                         }
                     }
                 }
             }
         }
-        Files.writeString(output, String.join("\n", index));
+        var index = new TreeMap<String, List<String>>();
+        for (String name : types.keySet()) plan(name, types, index, 0);
+        var text = new StringBuilder();
+        for (var entry : index.entrySet()) {
+            text.append(entry.getKey());
+            for (String parent : entry.getValue()) text.append('\t').append(parent);
+            text.append('\n');
+            if (text.length() > 1048576) throw new IOException("managed initializer size");
+        }
+        Files.writeString(output, text.toString().replace('/', '.'));
     }
 
     public static void main(String[] args) throws IOException {

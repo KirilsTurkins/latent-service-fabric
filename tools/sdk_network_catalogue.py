@@ -206,6 +206,12 @@ def markdown(report):
                   'measurement appears as n/a. The peak sums can exceed simultaneous usage.', '',
                   '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores | Reserved bytes | Confirmed bytes |',
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *ownership]
+    java = report['programmes'][report['languages']['java']['workflow']]
+    if transport := java.get('smtpTransport'):
+        lines += ['', '## Java SMTP connection', '',
+                  f"The stock JDK and signed component `{transport['componentDigest']}` each opened one TCP connection.",
+                  f"The public `{transport['client']}` exchanged EHLO, NOOP and QUIT with a loopback peer.",
+                  'This case covers session setup and shutdown. Message delivery and TLS are outside this exchange.']
     go = report['programmes'][report['languages']['go']['workflow']]
     for encrypted in go.get('guestTls', {}).get('go', []):
         if 'mutualStarttls' in encrypted['exchanges']:

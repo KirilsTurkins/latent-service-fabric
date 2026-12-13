@@ -1,7 +1,8 @@
 package dev.latent.guest.runtime.compiler;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.teavm.model.*;
 import org.teavm.model.instructions.*;
 import org.teavm.model.util.ProgramUtils;
@@ -15,14 +16,16 @@ final class ManagedInitialization {
     private static final MethodDescriptor BODY = new MethodDescriptor("$lsf$body", ValueType.VOID);
     private static final MethodDescriptor TEMPLATE = new MethodDescriptor("initialize", ValueType.VOID);
     private static final MethodReference HOOK = new MethodReference(DONOR, "body", ValueType.VOID);
-    private final Set<String> selected = new HashSet<>();
+    private final Map<String, List<String>> selected = new HashMap<>();
 
     ManagedInitialization() {
         var stream = getClass().getClassLoader().getResourceAsStream("META-INF/latent/service-initializers");
         if (stream == null) throw new IllegalStateException("missing managed initializer index");
         try (var in = new java.io.BufferedReader(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8))) {
             for (String line; (line = in.readLine()) != null;) {
-                if (line.isEmpty() || !selected.add(line) || selected.size() > 4096) {
+                var row = List.of(line.split("\t", -1));
+                if (row.contains("") || row.size() > 257
+                        || selected.putIfAbsent(row.get(0), row.subList(1, row.size())) != null || selected.size() > 4096) {
                     throw new IllegalStateException("invalid managed initializer index");
                 }
             }
@@ -42,7 +45,6 @@ final class ManagedInitialization {
         if (ins instanceof GetFieldInstruction read && read.getInstance() == null) return read.getField().getClassName();
         if (ins instanceof PutFieldInstruction write && write.getInstance() == null) return write.getField().getClassName();
         if (ins instanceof ConstructInstruction allocation) return allocation.getType();
-        if (ins instanceof InvokeInstruction call && call.getInstance() == null) return call.getMethod().getClassName();
         if (ins instanceof InitClassInstruction init) return init.getClassName();
         return null;
     }
@@ -58,23 +60,29 @@ final class ManagedInitialization {
     void transform(ClassHolder cls, ClassHolderTransformerContext context) {
         if (selected.isEmpty() || cls.getName().equals(DONOR)) return;
         String name = cls.getName();
-        boolean managed = selected.contains(name);
+        boolean managed = selected.containsKey(name);
         for (var method : cls.getMethods()) {
             var program = method.getProgram();
             if (program == null) continue;
             for (var block : program.getBasicBlocks()) {
                 for (var ins : block) {
                     String target = owner(ins);
-                    if (target == null || target.equals(name) || !selected.contains(target)) continue;
+                    if (target == null || target.equals(name) || !selected.containsKey(target)) continue;
                     var call = enter(target);
                     call.setLocation(ins.getLocation());
                     ins.insertPrevious(call);
                 }
             }
+            // Use the declaring implementation, even for inherited static calls. Also cover
+            // service-loader construction synthesized by the backend after this transformation.
+            if (managed && !method.getDescriptor().equals(INITIALIZE)
+                    && (method.hasModifier(ElementModifier.STATIC) || method.getName().equals("<init>"))) {
+                program.basicBlockAt(0).getFirstInstruction().insertPrevious(enter(name));
+            }
         }
         if (!managed) return;
         var initializer = cls.getMethod(INITIALIZE);
-        if (initializer == null || initializer.getProgram() == null || cls.getMethod(ENTRY) != null
+        if ((initializer != null && initializer.getProgram() == null) || cls.getMethod(ENTRY) != null
                 || cls.getMethod(BODY) != null) throw new IllegalStateException("invalid dependency initializer");
         var source = context.getHierarchy().getClassSource().get(DONOR);
         var wrapper = ProgramUtils.copy(source.getMethod(TEMPLATE).getProgram());
@@ -86,15 +94,22 @@ final class ManagedInitialization {
                     literals++;
                 }
                 if (ins instanceof InvokeInstruction call && call.getMethod().equals(HOOK)) {
+                    for (String parent : selected.get(name)) call.insertPrevious(enter(parent));
                     call.setMethod(new MethodReference(name, BODY));
                     calls++;
                 }
             }
         }
         if (literals != 1 || calls != 1) throw new IllegalStateException("unexpected initialization template");
-        var body = initializer.getProgram();
-        cls.removeMethod(initializer);
-        if (selected.contains(cls.getParent())) body.basicBlockAt(0).getFirstInstruction().insertPrevious(enter(cls.getParent()));
+        Program body;
+        if (initializer == null) {
+            body = new Program();
+            body.createVariable();
+            body.createBasicBlock().add(new ExitInstruction());
+        } else {
+            body = initializer.getProgram();
+            cls.removeMethod(initializer);
+        }
         cls.addMethod(method(BODY, body));
         cls.addMethod(method(ENTRY, wrapper));
     }

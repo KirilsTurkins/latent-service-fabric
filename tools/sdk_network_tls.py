@@ -329,6 +329,27 @@ def go(reports):
     return clients
 
 
+def java_smtp(reports, encrypted, raw):
+    """Keep the published transport distinct from both JSSE and the timed socket adapter."""
+    path = 'java-smtp/transport/result.json'
+    if path not in reports.members:
+        return {}
+    from tools.qualify_java_angus_reader import JARS
+    result = reports.read(path)
+    component = digest(result['component'])
+    require(len(encrypted) == len(raw) == 1
+            and component not in {encrypted[0]['componentDigest'], raw[0]['componentDigest']}
+            and result['transport'] == 'org.eclipse.angus.mail.smtp.SMTPTransport'
+            and result['protocol'] == 'SMTP over TCP'
+            and result['dialogue'] == ['EHLO client.example.test', 'NOOP', 'QUIT']
+            and result['jdk25']['jars'] == {key: 'sha256:' + value for key, value in JARS.items()}
+            and result['jdk25']['result'] == 'connected' and result['signedComponent'] == ['connected'],
+            'Java SMTP connection mismatch')
+    return {'smtpTransport': {'client': result['transport'], 'componentDigest': component,
+                              'jars': result['jdk25']['jars'], 'dialogue': result['dialogue'],
+                              'transport': 'tcp', 'encrypted': False, 'delivery': False}}
+
+
 def mail_delivery(reports, encrypted):
     """Keep the cleartext envelope independent from TLS coverage."""
     path = 'tls/node/smtp/result.json'

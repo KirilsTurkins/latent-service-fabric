@@ -268,9 +268,38 @@ Both forms of `System.setSecurityManager`, including the null argument, throw
 `UnsupportedOperationException`. Calling `checkPackageAccess` on a constructed
 `SecurityManager` throws `SecurityException` for every package name, including
 a null argument. The signed Angus reader compares these results with the
-reference JDK. The full Angus SMTP factory currently reaches a scheduling
-checkpoint from the static initializer of `jakarta.mail.Session`, which the
-activation compiler refuses.
+reference JDK. The default activation profile refuses a reachable scheduling
+checkpoint from a class initializer, including the startup path of Jakarta Mail.
+
+### Managed service initialization
+
+For a Java guest TLS project with captured service descriptors, set
+`"libraryInitialization": "managed-services-v1"` in `capsule-project.json` before
+reviewing the project snapshot. The setting selects a managed entry point for
+captured dependency initializers. Application and platform initializers keep
+their normal compiler checks. No transport permission is added.
+
+The compiler reads the selected class files and service resources without loading
+the application on the build JVM. It records the initializer plan and provider
+marker digests in `java-socket-profile.json`. Each Store owns its class states.
+The first thread runs the initializer, recursive use by that thread can proceed,
+and competing threads wait for success or failure. A failed initialization
+prevents another attempt in that Store. Initialization code runs as ordinary
+managed code with the existing loop checkpoints.
+
+The [SMTP example](../../tools/fixtures/java-angus-socket/OutsideMail.java)
+uses `Session.getInstance(properties)` and the public Angus `SMTPTransport`
+constructor. It checks a connection, requests a liveness response and closes
+the session. The loopback peer expects EHLO, NOOP and QUIT. The example uses
+plain TCP without credentials or message delivery. Its TLS-capable project
+allows the library's optional TLS code to link. The existing JSSE exchanges
+exercise peer verification separately.
+
+This profile recognizes marker annotations on captured public service providers.
+Arbitrary reflective construction, dynamic method calls and custom key or trust
+providers are unavailable. The reflective factory `session.getTransport("smtp")`
+cannot instantiate a class by name in this profile. System entropy
+requires the declared random capability and a grant.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node

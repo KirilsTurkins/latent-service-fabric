@@ -1,6 +1,7 @@
 """Stock and signed public SMTPTransport connection through the guest socket profile."""
 import argparse
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import shutil
@@ -44,7 +45,8 @@ def run(args, work: Path, cert: Path, output: Path):
     output = fresh(output)
     project = java_capsule_project.create(work / 'mail', 'greeting', tls_ca=cert)
     descriptor = project / 'capsule-project.json'
-    write_json(descriptor, {**read_json(descriptor), 'libraryInitialization': 'managed-services-v1'})
+    options = {**read_json(descriptor), 'libraryInitialization': 'managed-services-v1'}
+    descriptor.write_text(json.dumps(options, indent=2) + '\n', encoding='utf-8')
     root = project / 'src/dev/latent/app'
     shutil.copyfile(FIXTURE / 'MailCapsule.java', root / 'Capsule.java')
     source = root / 'OutsideMail.java'
