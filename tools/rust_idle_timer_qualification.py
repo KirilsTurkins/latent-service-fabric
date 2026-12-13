@@ -18,13 +18,17 @@ from tools.rust_thread_runtime_node import CASES, LIMITS, run_normal
 # Two default pools plus the shared timer service use three independent registrations.
 # The additional native slots pay for the service, worker state and retained wakers.
 TIMER_LIMITS = {**LIMITS, 'executors': 3, 'nativeOwners': 12}
+# Cut one dimension per node. The same signed component must still run a
+# synchronous call for both tenants without increasing that limit.
+CAPACITY_LIMITS = {'tasks': 3, 'executors': LIMITS['executors'], 'queuedWork': 2,
+                   'waits': 2, 'timers': 0, 'results': 1, 'nativeOwners': LIMITS['nativeOwners']}
 TIMER_CASES = CASES + (('pools', 'foreign-timer-pools', 0, 'ordinary-default-pools:42'),)
 CAPACITY_CASES = (('pools', 'timer-capacity-refusal', 4, 'unreachable-code'),
                   ('  Ada  ', 'foreign-after-capacity-refusal', 0, 'Hello, Ada!'),
                   ('  Ada  ', 'fresh-after-capacity-refusal', 0, 'Hello, Ada!'))
 
 
-def timer_costs(node, programme):
+def timer_costs(node, programme, refused_dimension=None):
     """Compare the same compiled client under both publications in a single cell."""
     calls = node['programme']
     require(node['status'] == 'passed' and len(calls) == len(programme)
@@ -34,6 +38,17 @@ def timer_costs(node, programme):
         require(row['activation'] == key and row['tenant'] == ('foreign' if key.startswith('foreign-') else 'examples')
                 and row['cost']['reusableStores'] == 1, 'rust-timer-store-retirement')
         peaks = row['cost']['peakSums']
+        refused = row['cost']['refusedRoots']
+        lifecycle = row['cost']['lifecycleRoots']
+        if code == 4:
+            kind = {'nativeOwners': 'native_owners', 'queuedWork': 'queued_work'}.get(
+                refused_dimension, refused_dimension)
+            require(refused_dimension in CAPACITY_LIMITS and peaks[kind] <= CAPACITY_LIMITS[refused_dimension]
+                    and refused[kind] == sum(refused.values()) == 1 and lifecycle['cancelling'] == 1,
+                    'rust-timer-refused-before-allocation-' + str(refused_dimension))
+        else:
+            require(not any(refused.values()) and lifecycle['draining'] == lifecycle['retired'] == 1
+                    and lifecycle['cancelling'] == 0, 'rust-timer-clean-activation-retirement')
         if argument == 'pools' and code == 0:
             require(peaks['executors'] == 3 and peaks['timers'] > 0, 'rust-timer-service-missing')
         elif argument != 'pools':
@@ -117,18 +132,13 @@ def qualify(work: Path, output: Path, rust_bin: Path, tools: dict, native: dict,
                               runtime_limits=TIMER_LIMITS, programme=TIMER_CASES)
             node_results.append(timer_costs(node, TIMER_CASES))
         refusals = {}
-        for dimension, limit in (('executors', LIMITS['executors']), ('nativeOwners', LIMITS['nativeOwners']),
-                                 ('timers', 0)):
+        for dimension, limit in CAPACITY_LIMITS.items():
             limits = {**TIMER_LIMITS, dimension: limit}
             refused = run_normal(package, tools, result / ('capacity-' + dimension), pool_result=f'{name}:{expected}',
                                  runtime_limits=limits, programme=CAPACITY_CASES)
             require(refused['actualDefaultThreadPoolProgress'] is False,
                     'rust-timer-original-capacity-refusal-and-fresh-activation')
-            observed = timer_costs(refused, CAPACITY_CASES)
-            if dimension == 'timers':
-                cost = observed['calls'][0]['cost']
-                require(cost['peakSums']['timers'] == 0 and cost['refusedRoots']['timers'] == 1,
-                        'rust-timer-refused-before-allocation')
+            observed = timer_costs(refused, CAPACITY_CASES, dimension)
             refusals[dimension] = {'limits': limits, **observed}
         records.append({'case': case, 'capture': capture, 'reference': reference,
                         'installedLimits': TIMER_LIMITS, 'capacityRefusals': refusals,
