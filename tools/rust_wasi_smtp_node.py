@@ -26,7 +26,7 @@ from tools.java_http_release_preparation import prepare
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_standard_tcp_node import clock_and_seed_grants, installed, stream_operator
-from tools.rust_wasi_smtp_peer import CASES, TLS_CASES, TLS_MESSAGE, exchange
+from tools.rust_wasi_smtp_peer import CASES, TLS_CASES, TLS_MESSAGE, exchange, issuer_digests
 
 
 def lost_journal(client, invocation):
@@ -218,10 +218,13 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                         recovery.observe(peers, 'after-lost-final-reply', 'text', RESOURCE_VALUES['rust']['text'])
                         recovery.observe(peers, 'trap-before-fresh-delivery', 'trap', None)
                 elif disposition == 'trust-refused' and recovery is not None:
-                    recovery.observe(peers, 'after-certificate-refusal', 'independent', RESOURCE_VALUES['rust']['independent'])
+                    name = 'after-root-refusal' if label == 'wrong-root' else 'after-certificate-refusal'
+                    recovery.observe(peers, name, 'independent', RESOURCE_VALUES['rust']['independent'])
         operator.revoke()
         invoke('revoked', endpoints[0], before_guest=True)
         details = {}
+        if tls_materials is not None:
+            details['issuerDigests'] = issuer_digests(tls_materials)
         if timers:
             details['waitForCeiling'] = timer_ceiling
         if recovery is not None:

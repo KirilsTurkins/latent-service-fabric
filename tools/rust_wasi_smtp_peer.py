@@ -1,10 +1,12 @@
 """Observe the unmodified SMTP client on native and signed sockets with one local peer."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import hashlib
 import os
 import select
 import shutil
 import socket
+import ssl
 import subprocess
 
 from tools.build_observation import build_environment
@@ -18,7 +20,9 @@ TLS_MESSAGE = b'Subject: ordinary client\r\n\r\nmessage\r\n'
 TLS_CASES = (
     ('tls12', 'accepted', '2', 'valid'), ('tls13', 'accepted', '3', 'valid'),
     ('not-offered', 'not-offered', '3', 'valid'), ('refused', 'refused', '3', 'valid'),
-    ('wrong-name', 'trust-refused', '3', 'wrong'), ('lost-after-data', 'response-lost', '3', 'valid'),
+    ('wrong-name', 'trust-refused', '3', 'wrong'),
+    ('wrong-root', 'trust-refused', '2', 'alternate'), ('restored', 'accepted', '2', 'valid'),
+    ('lost-after-data', 'response-lost', '3', 'valid'),
     ('fresh', 'accepted', '3', 'valid'),
 )
 
@@ -77,20 +81,34 @@ def stock_tls_cases(binary, materials):
                     and peer['dataCommitted'] == (mode in ('accepted', 'response-lost'))
                     and peer['replyAfterCommit'] == (mode == 'accepted')
                     and not select.select([listener], [], [], 0.1)[0], 'rust-starttls-stock-result-' + label)
-            if mode == 'trust-refused':
+            if label == 'wrong-name':
                 require('not valid for name "mail.sdk.test"' in value, 'rust-starttls-certificate-identity')
+            elif label == 'wrong-root':
+                require('UnknownIssuer' in value or 'unknown issuer' in value.lower(), 'rust-starttls-certificate-issuer')
             rows.append({'case': label, 'value': {kind: value}, 'peer': peer})
     return rows
 
 
 def tls_materials(directory):
     from tools.run_oci_registry_tests import tls_certificates
-    valid, wrong = directory / 'valid', directory / 'wrong'
+    valid, wrong, alternate = directory / 'valid', directory / 'wrong', directory / 'alternate'
     valid.mkdir(mode=0o700)
     wrong.mkdir(mode=0o700)
+    alternate.mkdir(mode=0o700)
     tls_certificates(valid, dns_names=('mail.sdk.test',))
     tls_certificates(wrong, dns_names=('wrong.sdk.test',), authority=valid)
-    return {'valid': valid, 'wrong': wrong}
+    tls_certificates(alternate, dns_names=('mail.sdk.test',))
+    return {'valid': valid, 'wrong': wrong, 'alternate': alternate}
+
+
+def issuer_digests(materials):
+    def fingerprint(name):
+        pem = (materials[name] / 'ca.pem').read_text(encoding='ascii')
+        return 'sha256:' + hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+
+    roots = {key: fingerprint(key) for key in ('valid', 'alternate')}
+    require(roots['valid'] != roots['alternate'], 'rust-starttls-distinct-roots')
+    return roots
 
 
 def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *,
