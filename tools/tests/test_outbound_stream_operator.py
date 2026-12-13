@@ -973,6 +973,12 @@ class StreamOperator(unittest.TestCase):
             self.assertFalse(result["executionPermission"])
             self.assertEqual(pause.call_count, 2)
             changed = copy.deepcopy(sample)
+            changed["capabilities"][0]["inspection"]["policies"][0]["revision"] = "2"
+            with patch.object(operator, "inspect", side_effect=[busy, changed]), self.assertRaisesRegex(
+                    DevError, "plan-changed"):
+                stream.wait_idle(operator, "mail-deployment", cancellation, require_current=True)
+            self.assertEqual(pause.call_count, 3)
+            changed = copy.deepcopy(sample)
             changed["revision"]["routeGeneration"] = "2"
             with patch.object(operator, "inspect", side_effect=[held, changed]), self.assertRaisesRegex(
                     DevError, "revision-changed"):

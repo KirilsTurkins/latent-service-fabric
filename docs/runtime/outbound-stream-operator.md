@@ -247,7 +247,10 @@ the check. Ordinary inspection remains available to diagnose mismatches.
 
 The result contains capacity counters and `ownedPlanCurrent: true`. It grants
 no execution permission and cannot reserve the generation against a concurrent
-change. With `--wait-idle`, each sample must also pass this check. A current
+change. With `--wait-idle`, each sample must also pass this check. A change
+to the binding or any policy revision between samples stops the wait with
+`stream-operator-plan-changed`, even if the new grant is valid. Inspect the
+replacement plan separately before starting another drain check. A current
 plan can have busy or quarantined connections.
 
 Use `inspect --capacity --wait-idle` with node inspection rights after a restart

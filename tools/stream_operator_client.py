@@ -41,10 +41,19 @@ class Operator:
                                                       "LANG": "C.UTF-8"}}
             self.prefix = [str(frontend / "dist/latent-dev/latent-dev"), "stream-operator"]
 
-    def __call__(self, command, *args):
+    def __call__(self, command, *args, expected_refusal=()):
         result = subprocess.run([*self.prefix, command, *map(str, args)], capture_output=True, timeout=100,
                                 **self.options)
         response = json.loads(result.stdout if result.returncode == 0 else result.stderr)
+        if expected_refusal:
+            require(command == "inspect" and result.returncode == 1 and not result.stdout
+                    and set(response) == {"schemaVersion", "command", "status", "code", "uncertain"}
+                    and response["schemaVersion"] == "latent.outbound-stream.operator.result.v1"
+                    and response["status"] == "failed" and response["command"] == command
+                    and response["uncertain"] is False and response["code"] in expected_refusal,
+                    "stream-example-expected-plan-refusal")
+            self.commands.append(command)
+            return response["code"]
         require(result.returncode == 0 and response["status"] == "completed"
                 and response["schemaVersion"] == "latent.outbound-stream.operator.result.v1"
                 and response["command"] == command,

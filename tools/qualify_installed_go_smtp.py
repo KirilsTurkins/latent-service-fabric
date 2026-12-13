@@ -415,8 +415,15 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             descriptor, report['rotation'] = pending_rotation(
                 client, node, config, node_binary, target, selector, peers, step_peers, output, operator, arguments)
             expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
+            def refused_plan(*reasons):
+                return operator('inspect', *arguments, '--deployment', target['name'], '--capacity',
+                                '--require-current', expected_refusal=reasons)
+
+            report['planRefusals'] = {'reloaded': refused_plan('stream-operator-plan-provider-changed',
+                'stream-operator-plan-revision-changed', 'stream-operator-plan-unavailable')}
             observe('stale-generation', allowed.port, None, 'permission-denied', [0, 0])
             adopt_generation(operator, arguments, specification, descriptor)
+            report['planRefusals']['adopted'] = refused_plan('stream-operator-no-owned-plan')
             observe('adopted-without-grant', allowed.port, None, 'permission-denied', [0, 0])
             require(operator('grant', *arguments) == stream_grant, 'installed-rotation-same-publication-grant')
             signal_control(node, signal.SIGUSR1)
@@ -445,8 +452,10 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             require(file_digest(client.config) == owner, 'installed-restart-operator-profile')
             require(node.reported_identity == identity and node.owner.process.pid != stopped['nodeProcess']
                     and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
-            idle = operator('inspect', *arguments, '--deployment', target['name'], '--capacity', '--wait-idle')
-            require(idle['outcome'] == 'stream-usage-idle' and 1 <= idle['observations'] <= 16
+            idle = operator('inspect', *arguments, '--deployment', target['name'], '--capacity', '--wait-idle',
+                            '--require-current')
+            require(idle['outcome'] == 'stream-usage-idle' and idle['ownedPlanCurrent'] is True
+                    and 1 <= idle['observations'] <= 16
                     and idle['executionPermission'] is False, 'installed-restart-operator-idle')
             restored = idle['nodeUsage']
             require(restored['unavailableCount'] == 0 and int(restored['streamQuarantinedConnections']) == 0

@@ -950,12 +950,22 @@ def wait_idle(operator, deployment, cancellation, *, require_current=False):
              "streamWaitingReads", "streamQuarantinedConnections")
     epoch = operator.owner["provider"]["configurationEpoch"]
     revision = None
+    plan_identity = None
     for attempt in range(1, 17):
         cancellation.check()
         inspection = operator.inspect(deployment, require_current=require_current)
         if revision is None:
             revision = inspection["revision"]
         require(inspection["revision"] == revision, "stream-operator-revision-changed")
+        if require_current:
+            # The journal lock is deliberately released between samples. A
+            # replacement grant can be valid in isolation but belong to a
+            # different drain. Compare immutable bytes, including all policies.
+            plan = inspection["capabilities"][0]["inspection"]
+            identity = encode([plan["providerBinding"], sorted(plan["policies"], key=encode)])
+            if plan_identity is None:
+                plan_identity = identity
+            require(identity == plan_identity, "stream-operator-plan-changed")
         result = capacity_summary(inspection)
         node = result["nodeUsage"]
         require(node is not None and node["stream_configuration_epoch"] == epoch,
