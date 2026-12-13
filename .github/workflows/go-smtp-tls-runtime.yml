@@ -17,6 +17,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: 3.13.17
+      - run: python3 -m pip install -r tools/requirements.lock
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -34,7 +38,7 @@ jobs:
           PYTHONPATH="$GITHUB_WORKSPACE" python3 -c 'from tools.stage_runtime_wit import stage;from pathlib import Path;import os; stage(Path("fixture/authoring/wit"),Path(os.environ["GITHUB_WORKSPACE"])/"sdk/go-guest/runtime/published-smtp-conformance")'
           chmod 700 native/package
           native/package build fixture/authoring/package-source.json fixture/authoring fixture/authoring/package >/dev/null
-          native/capsule_authoring demo-sign "$RUNNER_TEMP/signed" "$RUNNER_TEMP/fixture/authoring"
+          native/capsule_authoring demo-sign "$RUNNER_TEMP/signed" "$RUNNER_TEMP/fixture/authoring" >/dev/null
       - run: |
           python3 -B - <<'PY'
           import os, time
