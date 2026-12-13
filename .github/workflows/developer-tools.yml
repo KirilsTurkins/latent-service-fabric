@@ -302,6 +302,22 @@ jobs:
           if [[ ! -e "$entry" && ! -L "$entry" ]]; then
             cp --no-clobber "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" "$entry"
           fi
+      - name: Fill a cold wit-bindgen archive cache from the pinned release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=3e81cc6523729f7532b4aa7968648a04abf0c711b7d1677150e9121f4e6458fe
+          entry="$LSF_DEV_COMPILER_CACHE/$digest.archive"
+          if [[ ! -e "$entry" && ! -L "$entry" ]]; then
+            archive=$(mktemp "$RUNNER_TEMP/sdk-wit-bindgen.XXXXXXXX")
+            timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wit-bindgen/releases/assets/555672356 | head -c 6007230 > "$archive"
+            unset GH_TOKEN
+            test "$(stat --format=%s "$archive")" = 6007229
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict
+            cp --no-clobber "$archive" "$entry"
+          fi
       - name: Stage the pinned relocatable Python prefix
         run: |
           image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'

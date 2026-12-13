@@ -264,6 +264,11 @@ def wait_frame_model_control(compiler: Compiler, output: Path) -> dict:
     classpath, identities = locked_model_classpath(compiler, include_platform=True)
     output.mkdir()
     sources = ("fibers/compiler/dev/latent/guest/runtime/compiler/RuntimePlugin.java",
+               "fibers/compiler/dev/latent/guest/runtime/compiler/ManagedInitialization.java",
+               "fibers/compiler/dev/latent/guest/runtime/compiler/ServiceClassLibrary.java",
+               "fibers/compiler/dev/latent/guest/runtime/compiler/ServiceReflection.java",
+               "fibers/compiler/dev/latent/guest/runtime/compiler/Base64Tables.java",
+               "fibers/compiler/dev/latent/guest/runtime/compiler/StringAppends.java",
                "fibers/compiler/dev/latent/guest/runtime/compiler/BoundedMathInitialization.java",
                "fibers/compiler/dev/latent/guest/runtime/compiler/InitializerActions.java",
                "fibers/compiler/dev/latent/guest/runtime/compiler/EventQueueHeapMethods.java",
