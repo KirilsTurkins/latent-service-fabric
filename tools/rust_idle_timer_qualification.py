@@ -31,7 +31,7 @@ CAPACITY_CASES = (('pools', 'timer-capacity-refusal', 4, 'unreachable-code'),
 RESULT_CASES = (('pools', 'result-capacity-refusal', 3, 'operation would block'), *CAPACITY_CASES[1:])
 
 
-def timer_costs(node, programme, refused_dimension=None):
+def timer_costs(node, programme, refused_dimension=None, refusal_limit=None):
     """Compare the same compiled client under both publications in a single cell."""
     calls = node['programme']
     require(node['status'] == 'passed' and len(calls) == len(programme)
@@ -46,7 +46,7 @@ def timer_costs(node, programme, refused_dimension=None):
         if refused_dimension and argument == 'pools':
             kind = {'nativeOwners': 'native_owners', 'queuedWork': 'queued_work'}.get(
                 refused_dimension, refused_dimension)
-            require(refused_dimension in CAPACITY_LIMITS and peaks[kind] <= CAPACITY_LIMITS[refused_dimension]
+            require(refused_dimension in CAPACITY_LIMITS and peaks[kind] <= refusal_limit
                     and refused[kind] == sum(refused.values()) == 1
                     and lifecycle['cancelling'] == int(code == 4)
                     and (code == 4 or lifecycle['draining'] == lifecycle['retired'] == 1),
@@ -131,23 +131,30 @@ def qualify(work: Path, output: Path, rust_bin: Path, tools: dict, native: dict,
                 and original['incomingPrivateUses'] == original['incomingMatched'] > 0
                 and all(original['callbackRegistrationOffsets'][role] == inspected[role]['originalOffset']
                         for role in ('progress', 'release')), 'rust-timer-original-compiler-and-host-agree')
+        # A registered Delay can retain its Native waker across reset until
+        # dispatch returns. Pay for that owner only in the rearm programme.
+        installed = dict(TIMER_LIMITS)
+        cuts = dict(CAPACITY_LIMITS)
+        if case == 'reuse':
+            cuts['nativeOwners'] = installed['nativeOwners']
+            installed['nativeOwners'] += 1
         node_results = []
         for number in (1, 2):
             node = run_normal(package, tools, result / f'node-{number}', pool_result=f'{name}:{expected}',
-                              runtime_limits=TIMER_LIMITS, programme=TIMER_CASES)
+                              runtime_limits=installed, programme=TIMER_CASES)
             node_results.append(timer_costs(node, TIMER_CASES))
         refusals = {}
-        for dimension, limit in CAPACITY_LIMITS.items():
-            limits = {**TIMER_LIMITS, dimension: limit}
+        for dimension, limit in cuts.items():
+            limits = {**installed, dimension: limit}
             programme = RESULT_CASES if dimension == 'results' else CAPACITY_CASES
             refused = run_normal(package, tools, result / ('capacity-' + dimension), pool_result=f'{name}:{expected}',
                                  runtime_limits=limits, programme=programme)
             require(refused['actualDefaultThreadPoolProgress'] is False,
                     'rust-timer-original-capacity-refusal-and-fresh-activation')
-            observed = timer_costs(refused, programme, dimension)
+            observed = timer_costs(refused, programme, dimension, limit)
             refusals[dimension] = {'limits': limits, **observed}
         records.append({'case': case, 'capture': capture, 'reference': reference,
-                        'installedLimits': TIMER_LIMITS, 'capacityRefusals': refusals,
+                        'installedLimits': installed, 'capacityRefusals': refusals,
                         'original': original, 'nativeOriginal': inspected,
                         'component': read_json(package / 'rust-thread-component.json'), 'nodes': node_results})
     require(records[0]['original']['originalCore'] != records[1]['original']['originalCore']
