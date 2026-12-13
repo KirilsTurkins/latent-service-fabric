@@ -1571,17 +1571,25 @@ fn waking_a_parked_thread_leaves_runnable_sibling_and_fences_reused_slots() {
     let replacement = runtime.register(OwnerKind::Task, None).unwrap();
     assert!(!stale.wake());
     assert_eq!(runtime.snapshot().stale_wakes, 1);
+    let counts: Arc<[AtomicU64; 5]> = Arc::default();
+    runtime.inner.budget.report_closed_runtime(&counts);
+    runtime.inner.budget.report_closed_runtime(&counts);
+    let observed = || counts.each_ref().map(|n| n.load(Ordering::Relaxed));
+    assert_eq!(observed(), [0, 0, 1, 0, 0]);
     let lifecycle = || runtime.inner.budget.root_runtime_lifecycle().unwrap();
     assert_eq!(lifecycle(), [false, false, true, false, false]);
     runtime.begin_drain();
     runtime.cancel();
     assert!(!wake.wake());
+    assert_eq!(observed(), [1, 1, 1, 0, 0]);
     assert!(runtime.retire().is_err());
     drop(second);
     drop(replacement);
     assert_eq!(lifecycle(), [true, true, true, true, false]);
     runtime.retire().unwrap();
     assert_eq!(lifecycle(), [true; 5]);
+    runtime.retire().unwrap();
+    assert_eq!(observed(), [1; 5]);
 }
 
 fn exhausted_wait_generation_cannot_alias_an_old_registration() {

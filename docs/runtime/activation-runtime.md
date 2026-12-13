@@ -313,7 +313,9 @@ one audited timeout after the peer received its request, and shut down cleanly.
 ### Reading lifecycle counters after a call
 
 With tenant session limits enabled, node usage samples the activation tree
-when the last reference to the closed root session drops. The five
+when the last reference to the closed root session drops. The ledger keeps
+a reference to the five node counters so later events, including the final
+post-Store retirement check, still count once. It retains no session. The five
 `closed_runtime_*_roots` counters for `draining`, `cancelling`, `stale_wake`,
 `retire_blocked` and `retired` count roots that observed each event. Repeated
 events and delegated work count once per root. A blocked retirement followed

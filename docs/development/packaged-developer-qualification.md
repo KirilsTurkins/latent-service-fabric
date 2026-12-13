@@ -296,8 +296,9 @@ zero compiler time. Each language rejected a mismatched review identity and
 a corrupt dependency before installing the reviewed inputs.
 
 The Rust dependency starts an ordinary thread pool, drops one delay and
-resets another before waiting for it. The application still uses pools after
-the dependency is removed. The compiler selects the timer runtime from the
+resets another before waiting for it. The application still offers a separate
+pool operation after removal. Its warm greeting takes the synchronous path.
+The compiler selects the timer runtime from the
 captured graph. All three invocations use the same configured limits.
 
 | Rust deployment | Component bytes | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |

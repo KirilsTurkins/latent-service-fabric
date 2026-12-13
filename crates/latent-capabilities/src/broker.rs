@@ -86,7 +86,7 @@ struct Inner {
     store_quarantine_reports: std::sync::atomic::AtomicU64,
     closed_runtime_refusals: [std::sync::atomic::AtomicU64; 7],
     closed_runtime_peak_sums: [std::sync::atomic::AtomicU64; 7],
-    closed_runtime_lifecycle: [std::sync::atomic::AtomicU64; 5],
+    closed_runtime_lifecycle: Arc<[std::sync::atomic::AtomicU64; 5]>,
     native_stacks: Option<NativeStackMetrics>,
     pool_diagnostics: std::sync::OnceLock<Weak<pools::Inner>>,
     stream_diagnostics: std::sync::OnceLock<Weak<dyn network::OutboundStreamInvoker>>,
@@ -119,7 +119,7 @@ impl ActivationCapabilityBroker {
                 store_quarantine_reports: std::sync::atomic::AtomicU64::new(0),
                 closed_runtime_refusals: Default::default(),
                 closed_runtime_peak_sums: Default::default(),
-                closed_runtime_lifecycle: Default::default(),
+                closed_runtime_lifecycle: Arc::default(),
                 native_stacks: limits
                     .maximum_sessions_per_tenant
                     .map(|_| NativeStackMetrics::default()),
