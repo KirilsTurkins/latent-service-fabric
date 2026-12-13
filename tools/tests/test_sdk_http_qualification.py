@@ -47,7 +47,7 @@ class HttpReportTests(TestCase):
 
     def test_interrupted_workers_need_physical_retirement_and_the_original_failure(self):
         from copy import deepcopy
-        revision = dict(releaseDigest=COMPONENT['sha256'], publicationId='original')
+        revision = dict(releaseDigest=COMPONENT['sha256'], publicationId='original', routeGeneration='6')
         witness = dict(acceptedPeerRequests=18, foreignPeerRequests=8, component=COMPONENT)
         for name in ('witness', 'cancel', 'drain', 'deadline', 'fresh'):
             code = {'cancel': 'cancelled', 'deadline': 'deadline-exceeded'}.get(name)
@@ -65,10 +65,15 @@ class HttpReportTests(TestCase):
                 response['error'] = dict(code=code)
                 data['terminalState'] = code.replace('-', '_')
         witness['foreignRecovery'] = {key: deepcopy(witness['fresh']) for key in ('cancel', 'deadline')}
+        first = witness['witness']
+        first['selectedRevision'] = dict(revision, routeGeneration='4')
+        first['invocation']['response']['data']['resolvedRevision'] = first['selectedRevision']
         for row in witness['foreignRecovery'].values():
             row['selectedRevision']['publicationId'] = 'other'
         self.assertEqual(len(cases.worker_retirement(witness)['runtimeCosts']), 7)
         for record, change in [(revision, dict(publicationId='other')),
+                               (revision, dict(routeGeneration='5')),
+                               (first['selectedRevision'], dict(routeGeneration='6')),
                                (witness['deadline']['interruption'], dict(headersReleased=True)),
                                (witness['cancel']['invocation'], dict(decoded=[{'ok': 'queued'}])),
                                (costs['guardedStacks'], dict(unmaps=2))]:

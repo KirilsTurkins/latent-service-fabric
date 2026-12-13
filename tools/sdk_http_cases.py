@@ -81,7 +81,15 @@ def worker_retirement(witness, read=None):
             and set(recovery) == {'cancel', 'deadline'}, 'unexpected Rust HTTP contact count')
     primary = witness['witness']['selectedRevision']
     foreign = recovery['cancel']['selectedRevision']
-    require(primary['publicationId'] != foreign['publicationId'], 'Rust HTTP shared publication')
+    # Route generations belong to the whole node. The second publication is
+    # deployed first without grants and then with grants. Neither deployment
+    # changes the primary's release, revision or publication.
+    initial = primary['routeGeneration']
+    require(isinstance(initial, str) and initial.isascii() and initial.isdecimal()
+            and len(initial) <= 20 and 0 < int(initial) < 2**64 - 2, 'Rust HTTP initial route')
+    updated = {**primary, 'routeGeneration': str(int(initial) + 2)}
+    require(primary['publicationId'] != foreign['publicationId']
+            and foreign['routeGeneration'] == updated['routeGeneration'], 'Rust HTTP foreign publication or route')
     costs = {}
     observations = {key: witness[key] for key in ('witness', 'cancel', 'drain', 'deadline', 'fresh')}
     observations.update({'foreign-' + key: row for key, row in recovery.items()})
@@ -94,7 +102,7 @@ def worker_retirement(witness, read=None):
                     'Rust HTTP worker and summary differ')
         call = row['invocation']
         data = call['response']['data']
-        expected = foreign if key.startswith('foreign-') else primary
+        expected = foreign if key.startswith('foreign-') else primary if key == 'witness' else updated
         require(row['selectedRevision'] == expected == data['resolvedRevision']
                 and data['resolvedRevision']['releaseDigest'] == witness['component']['sha256']
                 and data['consumption']['outboundRequests'] == (2 if key == 'cancel' else 4)

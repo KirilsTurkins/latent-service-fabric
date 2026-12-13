@@ -84,12 +84,13 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
                     'rust-worker-http-original-captured-inputs')
             stage = 'signed-node'
             node = run_normal(package, native, output / 'node')
+            from tools.sdk_http_cases import worker_retirement
+            checked = worker_retirement(node)
             require(node['status'] == 'passed' and node['actualSignedSiblingProgress']
                     and node['acceptedPeerRequests'] == 20 and node['witness']['independentPools'] == 2
                     and node['liveStop']['shutdown']['reaped'] and node['liveStop']['shutdown']['clean']
                     and node['drain']['unjoinedAtReturn'] and node['drain']['status'] == 'passed'
-                    and all(node[key]['selectedRevision'] == node['witness']['selectedRevision']
-                            for key in ('cancel', 'drain', 'deadline', 'fresh')),
+                    and len(checked['runtimeCosts']) == 7 and 'liveStop' in checked,
                     'rust-worker-http-original-sibling-progress')
             record = {'formatVersion': 1, 'status': 'passed', 'host': host, 'sysroot': runtime['identity'],
                       'component': node['component'], 'project': node['compilerProjection'],
