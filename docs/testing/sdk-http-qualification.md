@@ -42,6 +42,11 @@ successful call in the other tenant follows each trap. Each call retains
 its own memory, fuel and retirement counters. These cases cover worker
 draining and make no claim about delivery to a remote peer.
 
+The Go adversarial suite builds a second component with a different
+`main.go`. It reuses the standard suite's native tools and SDK bindings.
+The report verifies the digest of the preceding qualification and checks
+each of the nine deployed revisions against the second component.
+
 To collect only HTTP results, specify each workflow run explicitly.
 
 ```sh
