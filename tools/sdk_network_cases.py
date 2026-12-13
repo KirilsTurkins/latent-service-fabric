@@ -214,7 +214,17 @@ def go_lifecycle(read, variant, signed):
             and restart['nodeProcess'] != restart['newProcess'] and stopped['reaped'] is True and stopped['clean'] is True
             and stopped['zeroOwners'] and all(zero(count) for count in stopped['zeroOwners'].values()),
             'Go SMTP lifecycle changed component, generation or retirement')
-    for event in (rotation, restart):
+    events = [rotation, restart]
+    revoked = {}
+    if 'revocation' in lifecycle:
+        event = lifecycle['revocation']
+        require(event['activation'] == 'smtp-revoked-while-connected'
+                and event['value'] == ['published-smtp-error'] and event['errorCode'] is None
+                and zero(event['exitCode']) and int(event['consumption']['outboundRequests']) == 1
+                and zero(event['heldGreetingBytes']), 'Go SMTP revocation did not interrupt the original call')
+        events.append(event)
+        revoked = {'revokedRead': event['readAudit']}
+    for event in events:
         require(event['peerContacts'] == [1, 0] and event['originalPeerEof'] is True
                 and event['observedOwners'] > 0 and event['observedConnections'] == 1
                 and event['observedPendingOperations'] == 1 and event['pendingRuntime']['roots'] == 1
@@ -228,7 +238,8 @@ def go_lifecycle(read, variant, signed):
                 'Go SMTP recovery failed')
     return {'providerLifecycle': {'restoredEpoch': rotation['replacementEpoch'], 'shutdown': stopped,
             'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
-            'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts']}}
+            'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts'],
+            **revoked}}
 
 
 def go_recovery(signed):

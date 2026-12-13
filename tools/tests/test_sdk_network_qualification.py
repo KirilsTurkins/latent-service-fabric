@@ -58,6 +58,15 @@ class NetworkQualificationTests(unittest.TestCase):
             return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
 
         self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        self.assertNotIn('revokedRead', collect()['providerLifecycle'])
+        revoked = {**held, 'activation': 'smtp-revoked-while-connected', 'value': ['published-smtp-error'],
+                   'exitCode': 0, 'errorCode': None, 'consumption': {'outboundRequests': 1}, 'heldGreetingBytes': 0}
+        receipt['revocation'] = revoked
+        self.assertEqual(collect()['providerLifecycle']['revokedRead'], held['readAudit'])
+        for field, value in (('observedPendingOperations', 0), ('originalPeerEof', False),
+                             ('heldGreetingBytes', 1), ('consumption', {'outboundRequests': 2})):
+            with self.subTest(field=field), patch.dict(revoked, {field: value}), self.assertRaises(ValueError):
+                collect()
         for epoch in ('02', '3', 2.0, True):
             restart['restoredEpoch'] = epoch
             with self.assertRaisesRegex(ValueError, 'generation'):

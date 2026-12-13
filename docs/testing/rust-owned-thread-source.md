@@ -564,6 +564,21 @@ published ThreadPool or signed component. Six current source-selection cases
 cover exact inverse selectors, runtime closure, legacy recipe preservation and
 captured executor refusal paths. Metadata typechecking supplements those cases.
 
+The [signed Linux run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49051538730)
+measured the following reservation peaks after each root retired. The cold,
+warm and post-error pool calls had the same counts.
+
+| Call | Tasks | Executors | Queued work | Waits | Timers | Results | Native owners |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain greeting after error | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Two pools | 5 | 2 | 4 | 4 | 1 | 2 | 8 |
+| Sequential starts, bounded or fresh | 2 | 0 | 0 | 1 | 0 | 1 | 8 |
+| Fresh park after pressure | 2 | 0 | 0 | 3 | 1 | 1 | 4 |
+
+Each row returned one reusable Store. The parked call with two queued
+invocations returned three. For that group the counters sum three separate
+per-root maxima and cannot measure simultaneous occupancy or resident bytes.
+
 The October compiler investigation identified five delivery requirements.
 The signed December results above and the
 [installed watch measurements](../development/packaged-developer-qualification.md#run-a-dependency-with-active-workers)
