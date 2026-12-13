@@ -29,6 +29,13 @@ used separate grants in the same broker and verified that the other tenant
 could use the spare slot. Standalone bindings remain scoped to the installed
 provider's tenant.
 
+On a shared test node with a single cell, the foreign tenant now samples
+broker counters immediately before and after each invocation. Each call
+with grants must yield one reuse decision after Store destruction, including
+the intentional trap. No quarantine decision or runtime root may remain.
+An import-free Rust component can execute without opening a broker session.
+Its report preserves the measured count even when it is zero.
+
 The Java TLS job reuses the resource component built for the mail client.
 After the signed JSSE client rejects the peer name, a separately authorized
 tenant reads two resource streams, traps on purpose and reads a binary

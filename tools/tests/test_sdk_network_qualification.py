@@ -178,6 +178,13 @@ class NetworkQualificationTests(unittest.TestCase):
                                dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
                                dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
         self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        measured = dict(recovery, cases=[dict(row, storeCleanupReports={'reuse': 1, 'quarantine': 0})
+                                         for row in recovery['cases']])
+        report = tls_recovery(measured, primary, 'SSLSocket')
+        self.assertEqual(report['storeCleanupReports']['trap-after-tls']['reuse'], 1)
+        measured['cases'][1]['storeCleanupReports']['quarantine'] = 1
+        with self.assertRaisesRegex(ValueError, 'Store retirement'):
+            tls_recovery(measured, primary, 'SSLSocket')
         js = dict(recovery, withoutGrants='permission-denied', grants=[{'capability': name} for name in (
             'latent:runtime/activation@0.1.0', 'latent:clock/wall@0.1.0', 'latent:clock/monotonic@0.1.0')])
         self.assertEqual(tls_recovery(js, primary, 'node:tls')['foreignContacts'], 0)

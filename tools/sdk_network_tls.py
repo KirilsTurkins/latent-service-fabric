@@ -30,8 +30,14 @@ def tls_recovery(value, primary, name):
                 and (row['exitCode'] == 4 and row['terminalState'] == 'guest_trap' if trapped else
                      row['exitCode'] == 0 and row['category'] == 'success'),
                 'TLS tenant recovery failed')
-    return {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
-            'foreignContacts': 0, 'cleanShutdown': True}
+    result = {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
+              'foreignContacts': 0, 'cleanShutdown': True}
+    if any('storeCleanupReports' in row for row in rows.values()):
+        cleanup = {phase: rows[phase].get('storeCleanupReports') for phase in order}
+        require(all(counts == {'reuse': 1, 'quarantine': 0} for counts in cleanup.values()),
+                'TLS tenant Store retirement incomplete')
+        result['storeCleanupReports'] = cleanup
+    return result
 
 
 def standard(reports, path, stock, name, accepted):
