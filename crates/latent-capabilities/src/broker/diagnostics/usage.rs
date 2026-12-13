@@ -19,6 +19,9 @@ pub struct TenantUsage {
     /// Largest per-root high-water mark, never a sum of unrelated peaks.
     pub runtime_max_root_peaks: [u32; 7],
     pub runtime_refused_roots: [u64; 7],
+    /// Roots still in this tenant's registry that have observed each lifecycle
+    /// event. These flags overlap and disappear with the final session core.
+    pub runtime_lifecycle: [u64; 5],
     pub retired_sessions_with_resources: usize,
     pub handles: usize,
     pub calls: usize,
@@ -105,6 +108,11 @@ impl ActivationCapabilityBroker {
                         .and_then(|sum| sum.checked_add(core.budget.try_session_memory()?));
                     if let Some(samples) = core.budget.root_runtime_samples() {
                         total.runtime_roots += 1;
+                        if let Some(events) = core.budget.root_runtime_lifecycle() {
+                            for (count, seen) in total.runtime_lifecycle.iter_mut().zip(events) {
+                                *count += u64::from(seen);
+                            }
+                        }
                         for (i, (current, peak, refused)) in samples.into_iter().enumerate() {
                             total.runtime_reservations[i] += u64::from(current);
                             total.runtime_refused_roots[i] += u64::from(refused);

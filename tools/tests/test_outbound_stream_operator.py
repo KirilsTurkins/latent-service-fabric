@@ -893,10 +893,22 @@ class StreamOperator(unittest.TestCase):
         self.assertIsNone(summary["nodeUsage"]["streamQuarantinedConnections"])
         self.assertEqual(summary["nodeUsage"]["unavailableCount"], 1)
         self.assertNotIn("private", json.dumps(summary))
+        self.assertIsNone(summary["tenantUsage"]["session_retire_blocked_roots"])
+        sample["tenantUsage"]["counters"].update(session_retire_blocked_roots="1", live_children="2",
+            runtime_timers_refused_roots="1", runtime_tasks_max_root_peak="6", closed_runtime_retired_roots="99")
+        sample["nodeUsage"]["counters"].update(closed_runtime_retired_roots="5")
+        both = stream.capacity_summary(sample)
+        self.assertEqual(both["nodeUsage"]["closed_runtime_retired_roots"], "5")
+        self.assertNotIn("session_retire_blocked_roots", both["nodeUsage"])
         sample["nodeUsage"] = None
         scoped = stream.capacity_summary(operator.inspect("mail-deployment", tenant_only=True))
         self.assertIsNone(scoped["nodeUsage"])
         self.assertEqual(scoped["tenantUsage"]["occupied_session_slots"], "1")
+        self.assertEqual(scoped["tenantUsage"]["live_children"], "2")
+        self.assertEqual(scoped["tenantUsage"]["session_retire_blocked_roots"], "1")
+        self.assertEqual(scoped["tenantUsage"]["runtime_tasks_max_root_peak"], "6")
+        self.assertEqual(scoped["tenantUsage"]["runtime_timers_refused_roots"], "1")
+        self.assertNotIn("closed_runtime_retired_roots", scoped["tenantUsage"])
         self.assertNotIn("stream_owners", scoped["tenantUsage"])
         for invalid in ("-1", "00", str(2**64), True, 1, None):
             with self.subTest(value=invalid), self.assertRaisesRegex(DevError, "invalid-counter"):

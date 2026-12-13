@@ -318,6 +318,14 @@ fn validate_stream_admission(usage: &proto::CapabilityResourceUsage) -> Result<(
     Ok(())
 }
 
+const SESSION_EVENTS: [&str; 5] = [
+    "session_draining_roots",
+    "session_cancelling_roots",
+    "session_stale_wake_roots",
+    "session_retire_blocked_roots",
+    "session_retired_roots",
+];
+
 const LIFECYCLE_KEYS: [&str; 5] = [
     "closed_runtime_draining_roots",
     "closed_runtime_cancelling_roots",
@@ -405,7 +413,19 @@ fn tenant_runtime_fields(
     if sum > 8192 * roots || (refusals != 0 && refusals != RUNTIME_KEYS.len()) {
         return Err(invalid_response());
     }
-    Ok(1 + 2 * RUNTIME_KEYS.len() + refusals)
+    let mut events = 0;
+    for key in SESSION_EVENTS {
+        if let Some(&count) = counters.get(key) {
+            if count > roots {
+                return Err(invalid_response());
+            }
+            events += 1;
+        }
+    }
+    if events != 0 && events != SESSION_EVENTS.len() {
+        return Err(invalid_response());
+    }
+    Ok(1 + 2 * RUNTIME_KEYS.len() + refusals + events)
 }
 
 fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
@@ -452,6 +472,9 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
 }
 
 fn usage_key(scope: &str, key: &str) -> bool {
+    if SESSION_EVENTS.contains(&key) {
+        return scope == "tenant";
+    }
     if LIFECYCLE_KEYS.contains(&key) {
         return scope == "node";
     }
@@ -914,6 +937,16 @@ mod tests {
             .counters
             .insert("runtime_tasks_max_root_peak".into(), 2);
         assert!(valid(&usage));
+        let mut events = usage.clone();
+        for (index, key) in super::SESSION_EVENTS.into_iter().enumerate() {
+            assert!(!super::usage_key("node", key));
+            events.counters.insert(key.into(), 1);
+            assert_eq!(valid(&events), index + 1 == super::SESSION_EVENTS.len());
+        }
+        events.counters.insert("session_draining_roots".into(), 2);
+        assert!(!valid(&events));
+        events.counters.remove("runtime_roots");
+        assert!(!valid(&events));
         usage
             .counters
             .insert("runtime_timers_refused_roots".into(), 1);

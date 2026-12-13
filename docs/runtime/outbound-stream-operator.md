@@ -217,8 +217,24 @@ This requests the deployment and its tenant usage through the tenant-scoped
 capability RPC. The response contains `nodeUsage: null`. Omit `--tenant-only`
 with a node-operator credential to include node-wide usage and quarantine counts.
 
-Add `--capacity` to either inspection command to print only the session and
-stream counts. This view omits publication, tenant and endpoint identifiers.
+Add `--capacity` to either inspection command for a counts-only view.
+It omits publication, tenant and endpoint identifiers. Missing readings
+appear as `null`.
+
+With tenant session accounting enabled, `--tenant-only --capacity` shows
+the current reservation, largest single-root peak and number of roots
+that saw a refusal for each runtime resource. The five `session_*_roots`
+counts record drain, cancellation, stale wake rejection, blocked retirement
+and completed retirement for roots still held by this tenant's sessions.
+One root can appear in several counts. Dropping its last session reference
+removes it from this view. Only node operators can inspect the cumulative
+`closed_runtime_*` counters across tenants. Neither view changes admission.
+
+The session memory fields cover direct charges on live session ledgers.
+Confirmed native allocations are part of reserved native capacity. Keep
+delegated envelopes separate from direct charges on child sessions.
+When `session_memory_available` is zero, the ledger could not supply a
+complete observation. The byte fields then have no value.
 
 Use `inspect --capacity --wait-idle` with node inspection rights after a restart
 or after adopting a rotation. It reads up to 16 snapshots with a quarter-second

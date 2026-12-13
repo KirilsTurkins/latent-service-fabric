@@ -69,6 +69,14 @@ pub(super) fn explanation(
     }
     result
 }
+const SESSION_EVENTS: [&str; 5] = [
+    "session_draining_roots",
+    "session_cancelling_roots",
+    "session_stale_wake_roots",
+    "session_retire_blocked_roots",
+    "session_retired_roots",
+];
+
 const LIFECYCLE_KEYS: [&str; 5] = [
     "closed_runtime_draining_roots",
     "closed_runtime_cancelling_roots",
@@ -148,6 +156,9 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
         result
             .counters
             .insert("runtime_roots".into(), value.runtime_roots as u64);
+        for (name, count) in SESSION_EVENTS.into_iter().zip(value.runtime_lifecycle) {
+            result.counters.insert(name.into(), count);
+        }
         for (i, name) in RUNTIME_KEYS.into_iter().enumerate() {
             result
                 .counters
@@ -433,7 +444,12 @@ mod tests {
             .counters
             .contains_key("session_memory_available"));
         usage.session_limit = Some(2);
+        usage.runtime_roots = 1;
+        usage.runtime_lifecycle = [1, 0, 1, 1, 0];
         let busy = tenant_usage(usage);
+        assert_eq!(busy.counters["session_draining_roots"], 1);
+        assert_eq!(busy.counters["session_stale_wake_roots"], 1);
+        assert_eq!(busy.counters["session_retired_roots"], 0);
         assert_eq!(busy.counters["session_memory_available"], 0);
         assert!(!busy.counters.contains_key("session_native_reserved_bytes"));
         usage.session_memory = Some(Default::default());
