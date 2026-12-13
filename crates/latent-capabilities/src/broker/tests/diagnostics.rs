@@ -81,6 +81,9 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     assert_eq!(sample("b").runtime_refused_roots, [0; 7]);
     assert_eq!(held.runtime_roots, 2);
     assert_eq!(held.runtime_reservations[0], 3);
+    assert_eq!(held.runtime_limit_sums, [4, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(held.runtime_full_roots, [1, 2, 2, 2, 2, 2, 2]);
+    assert_eq!(sample("b").runtime_full_roots, [0; 7]);
     assert_eq!(held.runtime_max_root_peaks[0], 2);
     assert_eq!(sample("b").runtime_roots, 0);
     assert_eq!(sample("b").runtime_max_root_peaks, [0; 7]);
@@ -117,6 +120,7 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
             .unwrap()
     };
     assert_eq!(sample("a").runtime_reservations, [0; 7]);
+    assert_eq!(sample("a").runtime_full_roots[0], 0);
     assert_eq!(sample("a").runtime_max_root_peaks[0], 2);
     let closed = || {
         f.broker

@@ -171,6 +171,12 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
                 format!("{name}_refused_roots"),
                 value.runtime_refused_roots[i],
             );
+            result
+                .counters
+                .insert(format!("{name}_limit_sum"), value.runtime_limit_sums[i]);
+            result
+                .counters
+                .insert(format!("{name}_full_roots"), value.runtime_full_roots[i]);
         }
     }
     result

@@ -155,6 +155,20 @@ Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.
 
+### Identifying a full activation
+
+Tenant inspection reports `_limit_sum` and `_full_roots` for all seven
+runtime counters. For example, two roots with two task slots each can hold
+three tasks between them. The tenant sees three tasks, a limit sum of four
+and one full root. Only the other root has room to register another task.
+A zero ceiling counts as full even before any refusal. A past refusal stays
+visible after the last task settles, while the full count falls immediately.
+
+Each root includes its descendants exactly once. A child may have a smaller
+local ceiling. Session closure, cancellation and cell availability can also
+prevent admission. Older nodes omit these fields and the operator shows
+unknown values. The shared node view omits tenant ceilings.
+
 ## Timers
 
 Relative waits use monotonic nanoseconds. Absolute wall waits sample wall and

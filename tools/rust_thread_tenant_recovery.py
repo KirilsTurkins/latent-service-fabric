@@ -179,6 +179,11 @@ def while_parked(client, target, probe, argument, secondary, revision):
         held_slots = int(counters['broker_reusable_session_slots'])
         require(held_slots + 1 == int(counters['broker_session_limit']), 'rust-worker-occupied-node-slot')
         measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
+        limits = {key: int(tenant[key + '_limit_sum']) for key in peaks}
+        require(0 < sum(limits.values()) <= 8192 and all(
+            peak <= limits[key] and int(tenant[key + '_full_roots']) == int(int(tenant[key]) == limits[key])
+            for key, peak in peaks.items()), 'rust-worker-tenant-root-pressure')
+        measurement['tenantRootLimits'] = limits
         memory = session_memory(tenant)
         require(memory['session_native_confirmed_bytes'] > 0 and memory['session_runtime_peak_sum_bytes'] > 0,
                 'rust-worker-parked-session-memory')

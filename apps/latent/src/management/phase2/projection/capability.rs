@@ -437,7 +437,46 @@ fn tenant_runtime_fields(
     if events != 0 && events != SESSION_EVENTS.len() {
         return Err(invalid_response());
     }
-    Ok(1 + 2 * RUNTIME_KEYS.len() + refusals + events)
+    let pressure = tenant_pressure_fields(counters, roots)?;
+    Ok(1 + 2 * RUNTIME_KEYS.len() + refusals + events + pressure)
+}
+
+fn tenant_pressure_fields(
+    counters: &std::collections::HashMap<String, u64>,
+    roots: u64,
+) -> Result<usize, Failure> {
+    let mut fields = 0;
+    let mut limits = 0;
+    for key in RUNTIME_KEYS {
+        let pair = (
+            counters.get(&format!("{key}_limit_sum")),
+            counters.get(&format!("{key}_full_roots")),
+        );
+        let (limit, full) = match pair {
+            (None, None) => continue,
+            (Some(&limit), Some(&full)) => (limit, full),
+            _ => return Err(invalid_response()),
+        };
+        let current = counters[key];
+        let peak = counters[&format!("{key}_max_root_peak")];
+        // Every non-full tree leaves at least one unused slot in this bucket.
+        if limit > roots * 8192
+            || full > roots
+            || limit < peak
+            || limit < current
+            || limit - current < roots - full
+            || (full == roots && limit != current)
+        {
+            return Err(invalid_response());
+        }
+        fields += 2;
+        limits += limit;
+    }
+    if fields != 0 && (fields != 2 * RUNTIME_KEYS.len() || limits < roots || limits > roots * 8192)
+    {
+        return Err(invalid_response());
+    }
+    Ok(fields)
 }
 
 fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
@@ -502,6 +541,8 @@ fn usage_key(scope: &str, key: &str) -> bool {
             || (scope == "tenant"
                 && key
                     .strip_suffix("_max_root_peak")
+                    .or_else(|| key.strip_suffix("_full_roots"))
+                    .or_else(|| key.strip_suffix("_limit_sum"))
                     .or_else(|| key.strip_suffix("_refused_roots"))
                     .is_some_and(|base| RUNTIME_KEYS.contains(&base)));
     }
@@ -977,6 +1018,30 @@ mod tests {
             .insert("runtime_tasks_max_root_peak".into(), 2);
         assert!(valid(&usage));
         let mut events = usage.clone();
+        let mut pressure = usage.clone();
+        for name in super::RUNTIME_KEYS {
+            pressure.counters.insert(format!("{name}_limit_sum"), 0);
+            pressure.counters.insert(format!("{name}_full_roots"), 1);
+        }
+        assert!(!valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_limit_sum".into(), 2);
+        assert!(!valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_full_roots".into(), 0);
+        assert!(valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_limit_sum".into(), u64::MAX);
+        assert!(!valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_limit_sum".into(), 2);
+        pressure.counters.remove("runtime_waits_full_roots");
+        assert!(!valid(&pressure));
+        assert!(!super::usage_key("node", "runtime_tasks_limit_sum"));
         for (index, key) in super::SESSION_EVENTS.into_iter().enumerate() {
             assert!(!super::usage_key("node", key));
             events.counters.insert(key.into(), 1);

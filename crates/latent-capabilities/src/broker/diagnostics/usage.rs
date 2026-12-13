@@ -16,6 +16,10 @@ pub struct TenantUsage {
     /// Counts only roots owned by this tenant. Descendants share their root.
     pub runtime_roots: usize,
     pub runtime_reservations: [u64; 7],
+    /// Independent root limits. Unused slots cannot move between trees.
+    pub runtime_limit_sums: [u64; 7],
+    /// Roots at their ceiling, including profiles that disable a bucket.
+    pub runtime_full_roots: [u64; 7],
     /// Largest per-root high-water mark, never a sum of unrelated peaks.
     pub runtime_max_root_peaks: [u32; 7],
     pub runtime_refused_roots: [u64; 7],
@@ -106,14 +110,17 @@ impl ActivationCapabilityBroker {
                     total.session_memory = total
                         .session_memory
                         .and_then(|sum| sum.checked_add(core.budget.try_session_memory()?));
-                    if let Some(samples) = core.budget.root_runtime_samples() {
+                    if let Some(samples) = core.budget.root_runtime_pressure() {
                         total.runtime_roots += 1;
                         if let Some(events) = core.budget.root_runtime_lifecycle() {
                             for (count, seen) in total.runtime_lifecycle.iter_mut().zip(events) {
                                 *count += u64::from(seen);
                             }
                         }
-                        for (i, (current, peak, refused)) in samples.into_iter().enumerate() {
+                        for (i, (current, peak, refused, limit)) in samples.into_iter().enumerate()
+                        {
+                            total.runtime_limit_sums[i] += u64::from(limit);
+                            total.runtime_full_roots[i] += u64::from(current == limit);
                             total.runtime_reservations[i] += u64::from(current);
                             total.runtime_refused_roots[i] += u64::from(refused);
                             total.runtime_max_root_peaks[i] =

@@ -885,7 +885,7 @@ def capacity_summary(inspection):
         "sessions", "live_children", "delegated_memory_bytes", "ledgers_without_delegation",
         *(f"session_{event}_roots" for event in events),
         *(f"runtime_{resource}{suffix}" for resource in resources
-          for suffix in ("", "_max_root_peak", "_refused_roots")),
+          for suffix in ("", "_max_root_peak", "_refused_roots", "_limit_sum", "_full_roots")),
         "session_memory_available", "session_native_reserved_bytes", "session_native_confirmed_bytes",
         "session_runtime_peak_sum_bytes", "session_pending_growth_bytes"))
     node = scoped("nodeUsage", "node", (
