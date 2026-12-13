@@ -296,7 +296,11 @@ class PrivateEntryFrames(unittest.TestCase):
         self.assertTrue(all('run' not in step for step in steps[index+1:]))
         cache = next(step for step in steps if 'rust-cache@' in step.get('uses', ''))
         self.assertIs(cache['with']['save-if'], False)
-        artifacts = steps[index+1]['with']['path']
+        from tools.tests.qualification_selection import check_http_upload
+        retained = steps[index+2]
+        self.assertEqual(retained['id'], 'upstream_observations')
+        check_http_upload(self, steps[index+1], 'go', retained['uses'])
+        artifacts = retained['with']['path']
         selected = [line.strip() for line in artifacts.splitlines() if 'go-entry-private-frames/' in line]
         self.assertEqual(selected, ['${{ runner.temp }}/go-entry-private-frames/observation.json',
             '${{ runner.temp }}/go-entry-private-frames/node/observation.json',
