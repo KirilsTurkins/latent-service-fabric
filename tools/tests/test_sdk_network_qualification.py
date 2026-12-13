@@ -9,6 +9,31 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_catalogue_distinguishes_angus_jar_from_metadata_and_rejects_ambiguity(self):
+        from tools import sdk_network_catalogue as catalogue
+        sha = 'sha256:' + '3' * 64
+        jar = {'id': 'org.eclipse.angus:angus-mail:2.0.5', 'metadata': {}, 'role': 'application',
+               'files': [{'path': '0003.jar'}], 'format': 'file', 'original': {'digest': sha}, 'treeDigest': sha}
+        pom = dict(jar, id=jar['id'] + '/metadata-5', files=[{'path': '0005.pom'}])
+        selected = catalogue.package('java', {'artifacts': [pom, jar]}, {})
+        self.assertEqual(selected['version'], '2.0.5')
+        for choices in ([pom], [jar, jar], [dict(jar, role='build-tool')]):
+            with self.assertRaisesRegex(ValueError, 'missing or ambiguous'):
+                catalogue.package('java', {'artifacts': choices}, {})
+        with self.assertRaisesRegex(ValueError, 'all six'):
+            catalogue.markdown({'complete': False})
+
+    def test_catalogue_checks_installed_mailkit_against_the_captured_archive(self):
+        from tools import sdk_network_catalogue as catalogue
+        sha = 'sha256:' + '4' * 64
+        archive = {'id': 'mailkit/5.0.0', 'metadata': {}, 'role': 'application',
+                   'format': 'zip', 'original': {'digest': sha}, 'treeDigest': sha}
+        graph = {'artifacts': [archive]}
+        observed = catalogue.package('dotnet', graph, {'packageDigest': sha})
+        self.assertEqual(observed['originalDigest'], sha)
+        with self.assertRaisesRegex(ValueError, 'different MailKit'):
+            catalogue.package('dotnet', graph, {'packageDigest': 'sha256:' + '2' * 64})
+
     def test_foreign_resource_refuses_primary_identity_or_extra_grants(self):
         primary = 'sha256:' + 'a' * 64
         other = 'sha256:' + 'b' * 64

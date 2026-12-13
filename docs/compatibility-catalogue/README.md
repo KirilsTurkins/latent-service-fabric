@@ -1,5 +1,10 @@
 # Informational compatibility catalogue
 
+The [signed socket programmes](../testing/sdk-network-qualification.md)
+can also emit an optional catalogue directly from the five workflow archives
+for one commit. Each row links to its signed job. Use the companion JSON to
+trace the selected package, component, node and runtime profile.
+
 Version 4 records eleven package observations across all six SDK languages.
 Each entry identifies the original workflow and binds its claims to retained
 documents. The three new entries cover the FreeBSD libfetch source profile and

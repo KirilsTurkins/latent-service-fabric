@@ -88,8 +88,16 @@ Supply the C workflow once. When a Go pull-request run already selected the two 
 ```sh
 python tools/sdk_network_qualification.py --commit "$commit" \
   --run "$c_and_rust_run" --run "$go_run" --run "$java_run" \
-  --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json
+  --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json \
+  --catalogue signed-sockets.md
 ```
+
+The optional `--catalogue` view identifies the published client in each
+application graph. It retains the original package digest, selected tree,
+runtime profile, build and binding or compiler identity, node executable
+and tested component in the JSON report. It renders a Markdown table only
+when all six languages passed. Omit the option for older archives without
+dependency or process measurements. Neither output changes package eligibility.
 
 The collector accepts archives up to 64 MiB. It reads only the named result and build records, with an 8 MiB limit for the original captured dependency file inventory and 2 MiB for each other record. The published Go run also retains its compiler evidence in that archive.
 

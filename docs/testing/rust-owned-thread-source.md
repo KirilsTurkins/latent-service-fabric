@@ -579,6 +579,14 @@ Each row returned one reusable Store. The parked call with two queued
 invocations returned three. For that group the counters sum three separate
 per-root maxima and cannot measure simultaneous occupancy or resident bytes.
 
+The [guarded stack run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49054138857)
+observed one mapping for the plain greeting (2,101,248 bytes), three for
+each two-pool call (6,303,744 bytes) and two for sequential bounded starts
+(4,202,496 bytes). While the read was parked the broker still held two
+mappings. Each isolated interval ended with equal mapped and unmapped byte
+totals. The sizes include guard pages and measure virtual address space.
+The node's RSS sample covers the whole process.
+
 The October compiler investigation identified five delivery requirements.
 The signed December results above and the
 [installed watch measurements](../development/packaged-developer-qualification.md#run-a-dependency-with-active-workers)
