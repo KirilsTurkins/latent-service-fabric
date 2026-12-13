@@ -220,6 +220,20 @@ with a node-operator credential to include node-wide usage and quarantine counts
 Add `--capacity` to either inspection command to print only the session and
 stream counts. This view omits publication, tenant and endpoint identifiers.
 
+Use `inspect --capacity --wait-idle` with node inspection rights after a restart
+or after adopting a rotation. It reads up to 16 snapshots with a quarter-second
+pause between busy results, under the command's existing 90-second deadline.
+A changed revision or epoch, a stopped provider or missing stream counters
+ends the wait. The operator releases its local lock between reads. It sends
+no policy changes and leaves admission open.
+
+The `stream-usage-idle` outcome means all connection slots were available
+at the observed epoch. The provider reported zero live stream bytes, owners,
+operations, retained chunks, waiting reads, quarantines and retired slots or
+generations. New calls can arrive immediately. This check covers tracked
+streams only. Maintenance, other capabilities, operating system buffers
+and the stop-time drain marker have separate lifetimes.
+
 After stopping stream admission, look for `stream_tracked_owners_drained`
 in the node counts. A value of `"1"` means the lifecycle owner observed the
 current generation retired, its registries closed and all tracked connections,

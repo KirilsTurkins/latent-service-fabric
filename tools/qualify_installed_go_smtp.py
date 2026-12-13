@@ -435,7 +435,10 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             require(file_digest(client.config) == owner, 'installed-restart-operator-profile')
             require(node.reported_identity == identity and node.owner.process.pid != stopped['nodeProcess']
                     and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
-            restored = operator('inspect', *arguments, '--deployment', target['name'], '--capacity')['nodeUsage']
+            idle = operator('inspect', *arguments, '--deployment', target['name'], '--capacity', '--wait-idle')
+            require(idle['outcome'] == 'stream-usage-idle' and 1 <= idle['observations'] <= 16
+                    and idle['executionPermission'] is False, 'installed-restart-operator-idle')
+            restored = idle['nodeUsage']
             require(restored['unavailableCount'] == 0 and int(restored['streamQuarantinedConnections']) == 0
                     and int(restored['runtime_roots']) == 0
                     and all(int(restored['stream_' + key]) == 0
@@ -446,7 +449,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                                          stopped['endedAt'], prior_unknown=expected_unknown)
             expected_unknown += stopped['readAudit']['unknownOutcomes']
             report['restart'] = {**stopped, 'newProcess': node.owner.process.pid,
-                                 'restoredEpoch': descriptor['configurationEpoch'], 'capacity': restored}
+                                 'restoredEpoch': descriptor['configurationEpoch'], 'capacity': restored,
+                                 'idleObservations': idle['observations']}
             observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])
             report['revocation'] = pending_revocation(
                 client, config, target, selector, peers, step_peers, output,

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import time
 from types import MappingProxyType
 
 if __package__ in {None, ""}:
@@ -884,16 +885,48 @@ def capacity_summary(inspection):
         "stream_connection_limit", "stream_occupied_slots",
         "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",
         "stream_retired_generations", "stream_owners", "stream_connections", "stream_pending_operations",
+        "stream_live_accepted_write_bytes", "stream_live_delivered_read_bytes",
         "stream_retained_chunks", "stream_maintenance_owners", "broker_session_limit",
         "broker_reusable_session_slots", "runtime_roots"))
     return {"tenantUsage": tenant, "nodeUsage": node, "executionPermission": False}
+
+
+def wait_idle(operator, deployment, cancellation):
+    """Wait for one idle provider snapshot. Never hold the journal lock while waiting."""
+    empty = ("stream_owners", "stream_connections", "stream_pending_operations", "stream_retained_chunks",
+             "stream_occupied_slots", "stream_retired_slots", "stream_retired_generations",
+             "stream_live_accepted_write_bytes", "stream_live_delivered_read_bytes",
+             "streamWaitingReads", "streamQuarantinedConnections")
+    epoch = operator.owner["provider"]["configurationEpoch"]
+    revision = None
+    for attempt in range(1, 17):
+        cancellation.check()
+        inspection = operator.inspect(deployment)
+        if revision is None:
+            revision = inspection["revision"]
+        require(inspection["revision"] == revision, "stream-operator-revision-changed")
+        result = capacity_summary(inspection)
+        node = result["nodeUsage"]
+        require(node is not None and node["stream_configuration_epoch"] == epoch,
+                "stream-operator-provider-epoch-unavailable-or-changed")
+        require(node["stream_stopped"] == "0", "stream-operator-provider-not-running")
+        require("outbound-streams-no-retained-observation" not in inspection["nodeUsage"]["unavailable"],
+                "stream-operator-incomplete-capacity")
+        require(all(node[name] is not None for name in (*empty, "streamAvailableConnectionSlots",
+                                                      "stream_connection_limit"))
+                and int(node["stream_connection_limit"]) > 0, "stream-operator-incomplete-capacity")
+        if (all(node[name] == "0" for name in empty)
+                and node["streamAvailableConnectionSlots"] == node["stream_connection_limit"]):
+            return {**result, "outcome": "stream-usage-idle", "observations": attempt}
+        if attempt < 16:
+            time.sleep(0.25)
+    raise DevError("stream-operator-usage-still-busy")
 
 
 def main(argv=None):
     import argparse
     import json
     import sys
-    import time
     from tools.build_process_signals import owned_cancellation
     from tools.dev_workflow.client import Client
     from tools.dev_workflow.common import decode
@@ -908,6 +941,8 @@ def main(argv=None):
                         help="inspect the deployment with tenant authority and omit node-wide usage")
     parser.add_argument("--capacity", action="store_true",
                         help="inspect only session and stream capacity, without deployment or policy identifiers")
+    parser.add_argument("--wait-idle", action="store_true",
+                        help="inspect --capacity only, wait for the running provider to have no tracked stream work")
     parser.add_argument("--provider-record", type=Path)
     parser.add_argument("--replacement-client-config", type=Path)
     parser.add_argument("--preserve-pending", action="store_true",
@@ -927,6 +962,8 @@ def main(argv=None):
         require(not args.tenant_only or args.command == "inspect",
                 "stream-operator-tenant-only-for-inspection")
         require(not args.capacity or args.command == "inspect", "stream-operator-capacity-only-for-inspection")
+        require(not args.wait_idle or args.capacity and not args.tenant_only,
+                "stream-operator-wait-requires-node-capacity")
         preparing = args.command in {"prepare", "prepare-rotation"}
         rotating = args.command == "prepare-rotation"
         policy_arguments = (args.cli, args.client_config, args.state_dir, args.specification)
@@ -960,13 +997,15 @@ def main(argv=None):
                 "stream-operator-deployment-only-for-inspection")
         require((args.command == "adopt") == (args.provider_record is not None),
                 "stream-operator-provider-record-only-for-adoption")
-        with owned_cancellation():
+        with owned_cancellation() as cancellation:
             client = Client(args.cli.absolute(), args.client_config.absolute(), root,
                             deadline=time.monotonic() + 90)
             operator = StreamOperator(root, client, **{key: value for key, value in specification.items()
                 if key not in {"bindingId", "policyId"}}, binding_id=specification["bindingId"],
                 policy_id=specification["policyId"])
-            if args.command == "inspect":
+            if args.wait_idle:
+                result = wait_idle(operator, args.deployment, cancellation)
+            elif args.command == "inspect":
                 result = operator.inspect(args.deployment, tenant_only=args.tenant_only)
                 if args.capacity:
                     result = capacity_summary(result)

@@ -222,6 +222,15 @@ def go_lifecycle(read, variant, signed):
                     'stream_owners', 'stream_connections', 'runtime_roots', 'streamQuarantinedConnections',
                     'unavailableCount')), 'Go restart capacity')
         commands['restoredConnectionSlots'] = slots
+        if 'idleObservations' in restart:
+            samples = restart['idleObservations']
+            require(type(samples) is int and 1 <= samples <= 16
+                    and counts['stream_configuration_epoch'] == restart['restoredEpoch']
+                    and all(counts[field] == '0' for field in ('stream_stopped', 'stream_retained_chunks',
+                        'stream_retired_slots', 'stream_retired_generations', 'streamWaitingReads',
+                        'stream_live_accepted_write_bytes', 'stream_live_delivered_read_bytes')),
+                    'Go idle observation at the restored epoch')
+            commands['idleObservations'] = samples
     rows = by_case(lifecycle['cases'])
     # Startup descriptors serialize uint64 as decimal text. The rotation
     # control reports numeric epochs. Compare only canonical representations.

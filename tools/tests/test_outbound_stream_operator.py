@@ -903,6 +903,46 @@ class StreamOperator(unittest.TestCase):
                 sample["tenantUsage"]["counters"]["session_limit"] = invalid
                 stream.capacity_summary(sample)
 
+    def test_bounded_wait_rechecks_held_bytes_quarantine_epoch_and_revision(self):
+        from unittest.mock import Mock
+        operator = self.operator()
+        cancellation = Mock()
+        sample = self.client.inspection
+        usage = sample["nodeUsage"]
+        counts = dict.fromkeys(("stream_owners", "stream_connections", "stream_pending_operations",
+                                "stream_retained_chunks", "stream_occupied_slots", "stream_retired_slots",
+                                "stream_retired_generations", "stream_live_accepted_write_bytes",
+                                "stream_live_delivered_read_bytes", "stream_stopped"), "0")
+        counts.update(stream_configuration_epoch="1", stream_connection_limit="2")
+        usage.update(counters=counts, unavailable=[], streamAvailableConnectionSlots="2",
+                     streamWaitingReads="0", streamQuarantinedConnections="0")
+        with patch.object(stream.time, "sleep") as pause:
+            busy = copy.deepcopy(sample)
+            busy["nodeUsage"]["streamQuarantinedConnections"] = "1"
+            held = copy.deepcopy(sample)
+            held["nodeUsage"]["counters"]["stream_live_delivered_read_bytes"] = "4"
+            with patch.object(operator, "inspect", side_effect=[busy, held, sample]):
+                result = stream.wait_idle(operator, "mail-deployment", cancellation)
+            self.assertEqual(result["observations"], 3)
+            self.assertFalse(result["executionPermission"])
+            self.assertEqual(pause.call_count, 2)
+            changed = copy.deepcopy(sample)
+            changed["revision"]["routeGeneration"] = "2"
+            with patch.object(operator, "inspect", side_effect=[held, changed]), self.assertRaisesRegex(
+                    DevError, "revision-changed"):
+                stream.wait_idle(operator, "mail-deployment", cancellation)
+            with patch.object(operator, "inspect", return_value=held) as read, self.assertRaisesRegex(
+                    DevError, "still-busy"):
+                stream.wait_idle(operator, "mail-deployment", cancellation)
+            self.assertEqual(read.call_count, 16)
+            for changes, error in (({"stream_configuration_epoch": "2"}, "epoch"),
+                                   ({"stream_stopped": "1"}, "not-running")):
+                with patch.dict(counts, changes), self.assertRaisesRegex(DevError, error):
+                    stream.wait_idle(operator, "mail-deployment", cancellation)
+            del counts["stream_retired_slots"]
+            with self.assertRaisesRegex(DevError, "incomplete-capacity"):
+                stream.wait_idle(operator, "mail-deployment", cancellation)
+
     def test_tenant_only_inspection_requests_one_deployment_without_node_usage(self):
         operator = self.operator()
         operator.grant()
