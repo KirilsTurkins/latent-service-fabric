@@ -194,6 +194,62 @@ async fn held_tls_write_denies_foreign_reuse_until_retirement() {
 }
 
 #[tokio::test]
+async fn retained_tls_plaintext_stays_charged_to_its_reader_across_foreign_reuse() {
+    for (version, expected) in versions() {
+        let peer = Peer::with_versions(&[version]).await;
+        let mut config = peer.config();
+        config.limits.maximum_connections = 1;
+        config.limits.maximum_connections_per_tenant = 1;
+        let fixture = Fixture::for_tls_accounting(config);
+        let (first, original) = fixture.session(10000);
+        let (second, foreign) = fixture.second_tenant();
+        let baseline = original.native_session_bytes();
+        let foreign_baseline = foreign.native_session_bytes();
+        let (stream, mut server) = connect_peer(&peer, &fixture, &first, expected).await;
+        server.write_all(b"A").await.unwrap();
+        let mut chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+        let copy = chunk.copy_bytes().unwrap();
+        drop(chunk);
+        stream.close().await.unwrap();
+        drop(server);
+
+        // The socket has retired, but lowering still holds the first byte.
+        // Its memory stays on the first ledger while the other tenant dials.
+        let held = original.budget.host_memory_bytes();
+        assert!(held > baseline);
+        let usage = fixture.provider.usage().unwrap();
+        assert_eq!(usage.connections, 0);
+        assert_eq!(usage.retained_chunks, 1);
+        assert_eq!(fixture.pools.snapshot().unwrap().running_requests, 1);
+
+        let (fresh, mut server) = connect_peer(&peer, &fixture, &second, expected).await;
+        assert_eq!(fresh.inspect().delivered_read_bytes, 0);
+        server.write_all(b"B").await.unwrap();
+        let other = fresh.read(1, None).unwrap().await.unwrap().unwrap();
+        assert_eq!(other.bytes(), b"B");
+        assert_eq!(copy.as_ref(), b"A");
+        assert_eq!(fixture.provider.usage().unwrap().retained_chunks, 2);
+        assert_eq!(original.budget.host_memory_bytes(), held);
+        let current = foreign.budget.host_memory_bytes();
+        assert!(current > foreign_baseline);
+
+        drop(copy);
+        assert_eq!(original.budget.host_memory_bytes(), baseline);
+        assert_eq!(foreign.budget.host_memory_bytes(), current);
+        assert_eq!(fixture.provider.usage().unwrap().retained_chunks, 1);
+        drop(other);
+        fresh.close().await.unwrap();
+        assert_eq!(foreign.budget.host_memory_bytes(), foreign_baseline);
+        assert_eq!(fixture.provider.usage().unwrap().retained_chunks, 0);
+        drop((server, first, second));
+        fixture.clean().await;
+        drop(fixture);
+        original.assert_native_settled();
+        foreign.assert_native_settled();
+    }
+}
+
+#[tokio::test]
 async fn abort_both_wakes_tls_waiters_and_retains_held_write() {
     for (version, expected) in versions() {
         for attempted in [false, true] {
