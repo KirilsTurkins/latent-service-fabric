@@ -114,7 +114,13 @@
       "originalBytes": 303351,
       "delta": "reused-worker.delta",
       "deltaBytes": 105436,
-      "deltaDigest": "sha256:1abf60a1d225fec0fe8e4c9c7d9c019785889eeb8e7f69d8336a401f3b127e5a"
+      "deltaDigest": "sha256:1abf60a1d225fec0fe8e4c9c7d9c019785889eeb8e7f69d8336a401f3b127e5a",
+      "derivedCore": "sha256:4bec7469a4c96385ebe4f4e48d9796fe0c44fd6fd6f8e7b1b951865796932943",
+      "normalComponent": "sha256:0e14b58daa2f73155be607af915f3ac66fac3a8d736c5645cbec92b947f72c9f",
+      "normalBytes": 288981,
+      "normalDelta": "reuse-normal.delta",
+      "normalDeltaDigest": "sha256:a9e3cd1daca3fb249317ed05ef6f4946c47cf0173619050d1c91692d09466bf8",
+      "normalDeltaBytes": 3639
     },
     {
       "sourceCapture": "sha256:df8fa23e2c4b36884498f9a231860ad563a50d9e2fff3d0150755e7668818ce0",
@@ -128,7 +134,13 @@
       "originalBytes": 303648,
       "delta": "concurrent-deadlines.delta",
       "deltaBytes": 114192,
-      "deltaDigest": "sha256:e586919b3746e5383a00acc34209ca5f5c832f93c64d890fbd509faf30de60e4"
+      "deltaDigest": "sha256:e586919b3746e5383a00acc34209ca5f5c832f93c64d890fbd509faf30de60e4",
+      "derivedCore": "sha256:976078455e55f3921c1432f2b3267e57457a92eb8e5bfb0b9c2c60d03ad139a6",
+      "normalComponent": "sha256:9d1811feb754ea0b6ca3b28c8458d598c3cddbf213a68b04b4837b4dcc2ef415",
+      "normalBytes": 289257,
+      "normalDelta": "overlap-normal.delta",
+      "normalDeltaDigest": "sha256:f933bca960470fc5c969861696d0d6a91e9a75a08eb38981208b041246358765",
+      "normalDeltaBytes": 3714
     }
   ],
   "runtimeQualified": false,
@@ -152,5 +164,14 @@
       "bytes": 23502,
       "features": []
     }
-  ]
+  ],
+  "canonicalComponent": {
+    "compilerSource": "a9a676362e1a401cf6951e9672073aadfb28c2f2",
+    "encoder": "wasm-tools 1.256.0 (114be5245 2026-08-10)",
+    "shellBytes": 4422,
+    "shellDigest": "sha256:9e338570a3e00f809bec5738e59ea2febdc367d57527052b5b2cd6d68a30791b",
+    "adaptedWitDigest": "sha256:14bae97e29b1064d917330e77a459d068214ae6857d5fe6ff2298bdbecc7b826",
+    "sourceProducerDigest": "sha256:481d56af9d9f23b7f94c4150f8085f48f9b05f177a0318cad370736cdbc5792f",
+    "encodedProducerDigest": "sha256:69f3074c7d609279bfd822f32c19bd1ddca984aa7dbdfc2b7fb19f763c9cd776"
+  }
 }

@@ -2099,15 +2099,25 @@ pub struct RustSourceDerivationReceipt {
 }
 
 #[cfg(rust_worker_u64_catalogue)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TimerGeneration {
+    Idle,
+    Progress,
+}
+
+#[cfg(rust_worker_u64_catalogue)]
 impl RustSourceDerivationReceipt {
     pub(super) fn uses_guard_progress(&self) -> bool {
         self.catalogue_body_digest == guard_catalogue::BODY_DIGEST
     }
 
     #[cfg(rust_worker_u64_catalogue)]
-    pub(super) fn uses_idle_timer(&self) -> bool {
-        self.catalogue_body_digest == idle_timer_catalogue::BODY_DIGEST
-            || self.catalogue_body_digest == progress_timer_catalogue::BODY_DIGEST
+    pub(super) fn timer_catalogue(&self) -> Option<TimerGeneration> {
+        match self.catalogue_body_digest {
+            idle_timer_catalogue::BODY_DIGEST => Some(TimerGeneration::Idle),
+            progress_timer_catalogue::BODY_DIGEST => Some(TimerGeneration::Progress),
+            _ => None,
+        }
     }
 }
 

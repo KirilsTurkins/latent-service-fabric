@@ -327,17 +327,19 @@ mod tests {
 
     #[test]
     fn timer_workers_with_guard_progress_bind_both_application_graphs() {
-        let cases: &[(&[u8], &str)] = &[
+        let cases: &[(&[u8], &[u8], &str)] = &[
             (
                 include_bytes!("../rust_catalogue/timer-progress-v1/reused-worker.delta"),
+                include_bytes!("../rust_catalogue/timer-progress-v1/reuse-normal.delta"),
                 "3ab1e25571ae2703f93869798d5a1d4723e360d1f376d29428e6c1f9f7c66887",
             ),
             (
                 include_bytes!("../rust_catalogue/timer-progress-v1/concurrent-deadlines.delta"),
+                include_bytes!("../rust_catalogue/timer-progress-v1/overlap-normal.delta"),
                 "9b9bcc2fe83d6b838fde8cbbbb7e09ddd2382e4cb09c4dc7131c830ae9b694b9",
             ),
         ];
-        for (delta, digest) in cases {
+        for (delta, encoded, digest) in cases {
             let original = crate::rust_original_delta::reconstruct(DELAY, delta).unwrap();
             assert_eq!(source_digest(&original), *digest);
             let proof = verify_timer_original(&original).unwrap();
@@ -349,12 +351,30 @@ mod tests {
                 ),
                 (1228, 1234)
             );
-            let (_, receipt) = crate::rust_component::derive_rust_public_core(&original).unwrap();
+            let (derived, receipt) =
+                crate::rust_component::derive_rust_public_core(&original).unwrap();
             assert_eq!(
                 receipt.catalogue_body_digest,
                 progress_timer_catalogue::BODY_DIGEST
             );
             assert!(receipt.private_callbacks_isolated);
+            let normal = crate::rust_original_delta::reconstruct(&derived, encoded).unwrap();
+            let component =
+                crate::rust_component::verify_rust_component_routing(&original, &normal).unwrap();
+            assert!(component.actual_component_graph_authenticated);
+            assert_eq!(
+                component.catalogue_body_digest,
+                progress_timer_catalogue::BODY_DIGEST
+            );
+            let previous = crate::rust_original_delta::reconstruct(
+                DELAY,
+                include_bytes!("../rust_catalogue/timer-idle-v1/reused-worker.delta"),
+            )
+            .unwrap();
+            assert_eq!(
+                crate::rust_component::verify_rust_component_routing(&previous, &normal).err(),
+                Some("rust-component-timer-envelope-source-mismatch")
+            );
         }
     }
 
