@@ -349,7 +349,7 @@ class Compiler:
                 application_classpath: tuple[Path, ...] = (), application_resources: Path | None = None,
                 activation_profile: bool = False, server_profile: bool = False, fiber_io_profile: bool = False,
                 server_bridge: bytes | None = None, http_client_profile: bool = False,
-                http_client_phase_profile: bool = False,
+                http_client_phase_profile: bool = False, managed_services: bool = False,
                 processor_stage=None, failure_contexts: tuple[str, ...] = (),
                 managed_heap_bytes: int | None = None, guest_tls: tuple[Path, bytes] | None = None) -> tuple[Path, dict]:
         c_failure_context.selection(failure_contexts)
@@ -540,6 +540,18 @@ class Compiler:
             stage_sdk_service(project / "src/main/resources" / policy, policy, providers)
             standard_socket["sourceDigest"] = digest(inventory(socket_sources))
             standard_socket["substitutionDigest"] = digest(providers)
+        if managed_services:
+            if not (activation_profile and guest_tls is not None and application_classpath
+                    and application_resources is not None and (application_resources / "META-INF/services").is_dir()):
+                raise ValueError("managed services require captured Java service providers and guest TLS")
+            markers = java_root / "dev/latent/guest/runtime/ServiceMarkers.java"
+            initializers = project / "service-initializers"
+            if markers.exists():
+                raise ValueError("Java service marker source collision")
+            self.run("java-service-markers", "java", self.sdk / "fibers/analysis/ServiceAnnotations.java",
+                     project / "captured-application/jars", application_resources / "META-INF/services", markers, initializers)
+            standard_socket["serviceMarkersDigest"] = digest(read_file(markers))
+            standard_socket["serviceInitializersDigest"] = digest(read_file(initializers))
         application_source_names = set()
         for path in sorted(sources.rglob("*.java")):
             if path.is_symlink(): raise ValueError("Java sources cannot be symlinks")
@@ -590,12 +602,18 @@ class Compiler:
         if activation_profile:
             index = checkpoint_index(project / "build/classes/java/main", source_packages, application_classpath)
             target = project / "src/main/resources/META-INF/latent/runtime-checkpoints.classes"
-            target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(index)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            manifest = index
+            if managed_services:
+                # Only the owned checkpoint manifest can select managed service initialization.
+                manifest = b"!managed-services-v1\n" + index
+                target.with_name("service-initializers").write_bytes(read_file(initializers))
+            target.write_bytes(manifest)
             write_json(destination / "runtime-profile.json", {
                 "profile": "teavm-activation-fibers-io-v1" if fiber_io_profile else "teavm-activation-fibers-v1", "qualification": "pending",
                 "sourceOverrides": overrides,
                 "sourceOriginDigest": digest(canonical(origins)),
-                "checkpointClassIndexDigest": digest(index), "checkpointClasses": index.decode("utf-8").splitlines(),
+                "checkpointClassIndexDigest": digest(manifest), "checkpointClasses": index.decode("utf-8").splitlines(),
             })
             self._guarded_enum_compile = True
             coroutine_profile = coroutine_patch.stage(self, project, destination)

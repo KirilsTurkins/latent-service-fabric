@@ -219,12 +219,16 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("incomplete Java capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
     required = {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
-    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient", "runtimeProfile", "managedHeapBytes", "guestTls"}
+    if (not isinstance(project, dict) or not required <= project.keys() <= required | {
+            "server", "httpClient", "runtimeProfile", "managedHeapBytes", "guestTls", "libraryInitialization"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported Java capsule project format")
     selected_runtime_profile(project)
     from tools.java_guest import tls
     tls.selection(project, files)
+    if "libraryInitialization" in project and (project["libraryInitialization"] != "managed-services-v1"
+                                                or "guestTls" not in project):
+        raise ValueError("managed Java service initialization requires the guest TLS profile")
     if "httpClient" in project:
         from tools.java_http_client import selection
         selection(project["httpClient"])

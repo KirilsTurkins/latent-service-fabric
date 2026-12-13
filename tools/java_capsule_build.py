@@ -236,6 +236,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 profile_selection = {"activation_profile": True} if runtime_profile in ACTIVATION_PROFILES else {}
                 if guest_tls_source is not None:
                     profile_selection["guest_tls"] = (guest_tls_source, files[guest_tls.CA_PATH])
+                if "libraryInitialization" in project:
+                    profile_selection["managed_services"] = True
                 if "managedHeapBytes" in project:
                     profile_selection["managed_heap_bytes"] = project["managedHeapBytes"]
                 if failure_contexts: profile_selection['failure_contexts'] = failure_contexts
