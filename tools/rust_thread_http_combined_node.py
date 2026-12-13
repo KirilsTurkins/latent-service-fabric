@@ -316,8 +316,23 @@ def signed_programme(artifact, native, output, component, projection, profile):
                 record['liveStop'] = {'observation': file_identity(details), 'terminal': stopped['terminal'],
                                       'shutdown': stopped['shutdown'], 'selectedRevision': stopped['selectedRevision']}
                 stage = 'restart-same-worker-publication'
+                from tools.installed_smtp_rotation import pin_restart_endpoint
+                pin_restart_endpoint(config, node.startup_record['endpoint'])
+                record['restartConfigurationIdentity'] = file_identity(config)
+                # The protected store keeps its clock lease across process exit.
+                # Keep the original listeners draining throughout that interval.
+                resume = time.monotonic() + 5
+                while time.monotonic() < resume:
+                    cancellation.check()
+                    for peer in peers.values():
+                        peer.poll(.01)
+                previous = node
                 node = connect(client, native['latentd'], work / 'node', config, 'examples', 2)
                 cleanup.callback(node.close)
+                require(node.reported_identity == previous.reported_identity
+                        and node.startup_record['endpoint'] == previous.startup_record['endpoint']
+                        and node.owner.process.pid != stopped['nodeShutdown']['processId'],
+                        'rust-worker-http-restart-node-identity')
                 probe = Probe(node, before['latentd'])
                 record['restart'] = node.startup_record
                 record['repreparation'] = prepare(client, publication, 'examples', component['sha256'],
@@ -379,7 +394,9 @@ def signed_programme(artifact, native, output, component, projection, profile):
         record.update(status='passed', actualSignedSiblingProgress=True, commands=commands.records)
         write_json(output / 'witness.json', record)
         return record
-    except BaseException:
+    except BaseException as error:
+        if hasattr(error, 'startup_failure'):
+            record['startupFailure'] = error.startup_failure
         record.update(status='failed', stage=stage, qualification=False, commands=commands.records)
         try:
             write_json(output / 'FAILED.json', record)
