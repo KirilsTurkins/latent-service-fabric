@@ -118,7 +118,7 @@ def original_stream_operations(client, activation, start_millis=None, end_millis
     require(False, 'installed-smtp-original-operation-page-limit')
 
 
-def rotation_read_outcome(client, activation, start_millis, end_millis):
+def rotation_read_outcome(client, activation, start_millis, end_millis, *, prior_unknown=0):
     """Match the original stream read and its durable conclusion within the reload interval."""
     observed = original_stream_operations(client, activation, start_millis, end_millis)
     reads = [event for event in observed['events'] if event['operation'] == 'read']
@@ -131,7 +131,9 @@ def rotation_read_outcome(client, activation, start_millis, end_millis):
     allowed = {('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
                ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
     pair = outcome['result'], outcome['reason']
-    require(pair in allowed and observed['scopeUnknownOutcomes'] == allowed[pair],
+    # The journal's coverage count spans the entire retained scope, including
+    # the earlier generation. Only the correlated outcome is new in this interval.
+    require(pair in allowed and observed['scopeUnknownOutcomes'] == prior_unknown + allowed[pair],
             'installed-rotation-original-read-conclusion')
     return {'attemptSequence': attempts[0], 'result': pair[0], 'reason': pair[1],
             'unknownOutcomes': allowed[pair]}
@@ -255,6 +257,17 @@ def _held_greeting(client, node, config, target, selector, peers, advance, outpu
             'observedOwners': int(counters['stream_owners']), 'observedPendingOperations': int(counters['stream_pending_operations']),
             'observedConnections': int(counters['stream_connections']), 'elapsedMillis': round(elapsed, 2)}
     return result, status, held, start_millis
+
+
+def pin_restart_endpoint(config, endpoint):
+    """Reopen the original private control endpoint after the node was reaped."""
+    host, _, port = endpoint.partition(':')
+    original = read_json(config)
+    require(original['bind'] == '127.0.0.1:0' and host == '127.0.0.1' and port.isascii() and port.isdecimal()
+            and 0 < int(port) <= 65535, 'installed-restart-loopback-endpoint')
+    pinned = config.with_name('restart-node.json')
+    write_json(pinned, {**original, 'bind': endpoint})
+    os.replace(pinned, config)
 
 
 def stop_with_pending_read(client, node, config, target, selector, peers, advance, output):
