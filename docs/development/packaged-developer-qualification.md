@@ -257,6 +257,30 @@ and 45,275 µs respectively. These are individual samples. Client time
 includes the request and response. The report lists guest consumption,
 node RSS and configured owner limits separately where available.
 
+### Offline transfer and signed deployments on 13 December 2026
+
+The [developer tools run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040852422)
+used checkout `757e95b0b8ed0cd9a6693492120096dfaeba0190` for all six languages.
+Every client rejected an incorrect review identity and a corrupted artifact,
+then built and deployed the initial, updated and removed states. The
+[report](../testing/evidence/sdk-dependencies-six-guests-2026-12-13.json)
+retains the lock, transferred objects, compiler recipe, build and hosted
+job identities. The first and warm peaks below are guest memory in bytes
+for the initial deployment. The report lists node RSS separately.
+
+| Guest | Transferred bytes | Artifacts | First peak | Warm peak |
+| --- | ---: | ---: | ---: | ---: |
+| C | 1,259 | 2 | 6,887,988 | 6,887,988 |
+| .NET | 123,599 | 1 | 62,147,092 | 62,147,092 |
+| Go | 79,674 | 5 | 8,958,500 | 9,378,356 |
+| Java | 4,404 | 3 | 15,249,964 | 15,249,964 |
+| Rust | 100,971,040 | 138 | 7,674,420 | 7,254,564 |
+| TypeScript | 7,697 | 3 | 9,782,904 | 9,782,904 |
+
+TypeScript used the synchronous compiler. The Promise run above used a
+different checkout. All six jobs used source candidates assembled in CI.
+Publisher verification and installation on a clean host remain separate steps.
+
 ### Six-language run on 12 December 2026
 
 The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)
