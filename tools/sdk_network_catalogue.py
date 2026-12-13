@@ -129,10 +129,13 @@ def ownership_rows(language, row, resident):
         samples = [resident['runtimeCost']]
     for index, sample in enumerate(samples, 1):
         peak = sample['peakSums']
+        memory = sample.get('nativeMemory')
+        native = ('n/a | n/a' if memory is None else
+                  f"{memory['reservedPeakSumBytes']:,} | {memory['confirmedPeakSumBytes']:,}")
         call = resident['case'] + (f' + refusal {index}' if 'runtimeCostWithRefusal' in resident else '')
         yield (f"| {language} | `{row['component'][7:19]}` | {call} | {sample['pendingMappedBytes']:,} | "
                f"{sample['guardedStacks']['unmappedBytes']:,} | {peak['timers']} | {peak['native_owners']} | "
-               f"{sample['reusableStores']} |")
+               f"{sample['reusableStores']} | {native} |")
 
 
 def markdown(report):
@@ -187,9 +190,11 @@ def markdown(report):
                   'The stack columns count bytes held and released by the guarded stack allocator.',
                   'Zero means this allocator recorded no such bytes. Other stacks can contribute to RSS.',
                   'Peaks are sums of per-root reservation peaks. Each TypeScript round includes a competing',
-                  'request refused by the provider after the held sample. Store counts reflect reuse decisions.', '',
-                  '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores |',
-                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *ownership]
+                  'request refused by the provider after the held sample. Store counts reflect reuse decisions.',
+                  'The last two columns sum the native peaks recorded at final ledger release. A missing',
+                  'measurement appears as n/a. The peak sums can exceed simultaneous usage.', '',
+                  '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores | Reserved bytes | Confirmed bytes |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *ownership]
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',
