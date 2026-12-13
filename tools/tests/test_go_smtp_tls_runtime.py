@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import os
 from pathlib import Path
 import ssl
 import tempfile
@@ -39,6 +40,27 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
                 (root / name).write_bytes(b'original')
             identities.replace_installed_inputs(Path(work))
             self.assertEqual([item.read_bytes() for item in root.iterdir()], [b'no-client-identity'] * 2)
+
+    @unittest.skipUnless(os.name == 'posix', 'Unix secret files')
+    def test_input_refusals_do_not_share_the_live_or_previous_catalogue(self):
+        from tools import installed_smtp_client_identity as identities
+
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(identities, 'Process') as node, \
+                mock.patch.object(identities, 'check_refusal', return_value={}):
+            root = Path(work)
+            source = root / 'client-identities' / identities.FIRST
+            source.parent.mkdir()
+            source.write_bytes(b'original')
+            config = root / 'prepared.json'
+            identities.write_json(config, {'dataDirectory': 'data', 'providers': {'test': True}})
+            client = mock.Mock(environment={}, deadline=float('inf'))
+            identities.startup_refusals(client, 'node', config)
+            trials = [identities.read_json(Path(call.args[0][-1])) for call in node.call_args_list]
+            self.assertEqual(len(trials), 4)
+            self.assertEqual(len({trial['dataDirectory'] for trial in trials} | {'data'}), 5)
+            self.assertTrue(all(trial['providers'] == {'test': True} for trial in trials))
+            self.assertEqual(source.read_bytes(), b'original')
+            self.assertEqual(identities.read_json(config)['dataDirectory'], 'data')
 
     def test_guest_client_identity_rollover_requires_a_fresh_verified_handshake(self):
         from tools import installed_smtp_client_identity as identities
