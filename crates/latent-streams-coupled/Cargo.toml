@@ -1,0 +1,68 @@
+[package]
+name = "latent-streams-coupled"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# No library, binary or runtime feature can expose the private installer.
+[[test]]
+name = "signed_host_tls"
+path = "../latent-streams/src/signed.rs"
+required-features = ["signed-host-tls"]
+
+[features]
+signed-host-tls = []
+development-read-witness = []
+development-outbound = []
+development-test-host = ["latent-wasmtime/development-test-host"]
+
+[lints]
+workspace = true
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dev-dependencies]
+latent-wasmtime = { path = "../latent-wasmtime" }
+base64.workspace = true
+hickory-proto = "=0.26.4"
+latent-activation = { path = "../latent-activation" }
+latent-admission = { path = "../latent-admission" }
+latent-artifacts = { path = "../latent-artifacts" }
+latent-audit = { path = "../latent-audit", features = ["test-support"] }
+latent-blobs = { path = "../latent-blobs" }
+latent-capabilities = { path = "../latent-capabilities", features = ["test-support"] }
+latent-component-bindings = { path = "../latent-component-bindings" }
+latent-control-store = { path = "../latent-control-store" }
+latent-core = { path = "../latent-core", features = ["test-support"] }
+latent-executor = { path = "../latent-executor" }
+latent-http = { path = "../latent-http" }
+latent-ingress = { path = "../latent-ingress" }
+latent-manifest = { path = "../latent-manifest" }
+latent-nats = { path = "../latent-nats" }
+latent-network = { path = "../latent-network" }
+latent-node = { path = "../latent-node" }
+latent-packaging = { path = "../latent-packaging" }
+latent-policy = { path = "../latent-policy" }
+latent-protected-files = { path = "../latent-protected-files" }
+latent-routing = { path = "../latent-routing" }
+latent-scheduler = { path = "../latent-scheduler" }
+latent-secrets = { path = "../latent-secrets" }
+latent-signing = { path = "../latent-signing" }
+latent-stream-factory-native = { path = "../latent-stream-factory-native" }
+latent-telemetry = { path = "../latent-telemetry" }
+latent-vault = { path = "../latent-vault" }
+pin-project-lite = "=0.2.18"
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+rustix = { version = "=1.1.6", features = ["event", "fs", "net", "time"] }
+rustls = { package = "latent-rustls-outbound", path = "../vendor/rustls-outbound", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-upstream = { package = "rustls", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+socket2 = "=0.6.5"
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "test-util", "fs", "time"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+wasm-encoder.workspace = true
+wasmparser.workspace = true
+wit-parser = { version = "=0.263.0", default-features = false, features = ["std"] }
