@@ -2,6 +2,34 @@
 
 The shared implementation remains restricted to explicit development features.
 
+## Installed clients and physical ownership
+
+The [language report](../testing/sdk-network-qualification.md) links the
+ordinary signed socket clients to their component and dependency identities.
+The [installed Go operator run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49066025905)
+at `037a975d1a1d` held an SMTP read while the packaged frontend inspected
+tenant usage. It reported one root in the sole tenant slot and no node usage.
+The operator rotated the provider, rejected the stale generation, adopted the
+replacement and granted it. A new process restored epoch 2 after shutdown.
+The original interrupted read kept its uncertain outcome. A new delivery
+reached the peer before the operator revoked access during another read.
+
+The [Linux provider job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056968410/job/150899561977)
+ran 189 tests with no failures or ignores on the PR integration checkout
+`96120a6a37274805dd14b4ad3dc8c30b2912e647`. The maximum-chain test
+measured a peak of 100,804 bytes attributed to transport allocations,
+with zero remaining in that group. The shared test stack retained 266,240
+resident bytes after both exchanges. The [allocation profile](outbound-stream-host-tls-accounting-plan.md)
+explains the limits of these observations.
+
+The [x86 and Q35 boots](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056968404)
+exercise socket lifetime on instrumented Linux 6.12.113. A passing boot
+does not identify the kernel of a deployment. The
+[kernel accounting requirements](outbound-stream-kernel-accounting.md)
+and production host TLS gate remain open.
+
+## Provider scope and historical evidence
+
 On Linux, the native host-TLS qualification provider accepts a zero-millisecond
 readiness observation on its admitted TCP socket. It first checks the TLS
 reader for buffered plaintext or an observed close. It then samples the
@@ -39,12 +67,12 @@ application credentials or host key paths.
 
 | Evidence | Source and authenticated execution | Remaining boundary |
 | --- | --- | --- |
-| Native TCP/DNS owners | Maintained `latent-streams` and `latent-network` suites; current-source receipts remain pending. | No count-only success claim. |
+| Native TCP/DNS owners | See the Linux provider and kernel jobs above. | Each run applies to its own checkout and test kernel. |
 | Existing broker behavior | Maintained `latent-capabilities` library suite; current complete execution remains pending. | The focused provider controls below are distinct. |
-| Canonical and signed TCP components | Exact source `55906321f5bd7e9cf156674945d808cda91f18b2`: four actual signed TCP tests passed through normal node admission and physical retirement; [native report](outbound-stream-current-native-2026-10-07.json). | Ordinary language clients and packaged operator workflows remain pending. |
+| Canonical and signed TCP components | At `55906321f5bd7e9cf156674945d808cda91f18b2`, four signed TCP tests passed through normal node admission and physical retirement. See the [native report](outbound-stream-current-native-2026-10-07.json). | The language and operator jobs above cover later builds. |
 | Protected configuration and owner lifecycle | Twelve protected reload/physical-owner controls, five activation installation controls, three stream configuration controls and the original 32-repeat stream startup test passed on that exact source; [native report](outbound-stream-current-native-2026-10-07.json). | Future source joins require fresh checks and keep this receipt's original attribution. |
 | Historical local service and ABI negatives | At `55906321`, 33 local-service cases had 31 passes and two Java ignores. All 48 generic cases had nine passes and 39 ignores; four exact host ABI negatives passed, including the official full WASI TCP/network/lookup/stream/poll type graph; [native report](outbound-stream-current-native-2026-10-07.json). | Current PR reconciliation retains development's original Java case/ignore and four signed TCP additions; the extra Java proposal remains in its SDK snapshots. Negative import rejection supplies no ambient adapter or production authorization. |
-| Authenticated management and schema | Twenty-one operator source controls and thirteen schema controls passed on Linux; real native reload/publish/drain controls use actual node owners. | Full external CLI/rotation/grant/standard-API acceptance remains pending. |
+| Authenticated management and schema | Twenty-one operator source controls and thirteen schema controls passed on Linux. Native reload, publication and drain use actual node owners. | The packaged operator ran against a development node. |
 
 The earlier narrative named Rust 1.97.1 image
 `rust@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97`
@@ -122,11 +150,7 @@ required, including all 12 currentness reasons and both retryability values. Thi
 diagnostic neither settles the original operation nor authorizes a mutation
 retry; the original pending identity and receipt-recovery rules are unchanged.
 
-The #737 design decision is recorded separately from the open implementation
-gates: protected node/operator end-to-end qualification and live rotation
-workflow (#739), full adversarial
-socket/uncertainty and measured native
-peaks (#740), and every ordinary standard-library and unchanged non-HTTP workload
-for Rust/C/Go/Java/TypeScript/.NET. The ABI contains `host-tls` as an explicit
-unsupported choice in this development TCP slice. No standard-language or host
-TLS success is implied by the canonical fixture.
+The #737 decision defines the profile. Follow [operator installation](outbound-stream-operator.md)
+for #739 and the [adversarial controls](../testing/outbound-stream-conformance.md)
+for #740. The development node rejects the ABI's `host-tls` choice. The
+signed encrypted clients in the language report negotiate TLS inside the guest.

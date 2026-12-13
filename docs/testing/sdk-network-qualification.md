@@ -3,13 +3,23 @@
 For typed HTTP clients use the [separate HTTP report](sdk-http-qualification.md).
 An HTTP grant authorizes only the declared HTTP operations.
 
+The [13 December catalogue](../compatibility-catalogue/socket-clients-2026-12-13.md)
+and [machine-readable results](evidence/sdk-network-installed-2026-12-13.json)
+cover nine signed builds across all six languages on the head of
+[#2408](https://github.com/KirilsTurkins/latent-service-fabric/pull/2408).
+Each programme links to its original job. The observations describe the
+selected implementations and grants at that revision.
+
 The two Rust cleartext clients now exercise an activation timer before
 opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
 used one wait per invocation. Both clients rejected missing timer authority
 before contacting either peer. The collector reads the profile from the
 digest-checked socket composition and retains the wait ceiling alongside
-the refusal. Earlier numeric clients omit the timer observations. STARTTLS
-continues to use the separate wall clock and entropy profile.
+the refusal. Earlier numeric clients omit the timer observations. The
+catalogue's STARTTLS clients used the separate wall clock and entropy profile.
+A [second trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056748923)
+combined those grants with timers. It checked each missing grant before
+contact for both package coordinates.
 
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
