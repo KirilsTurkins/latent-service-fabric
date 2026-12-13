@@ -148,7 +148,7 @@ fn frames(resolver: bool) -> (Vec<u8>, Vec<u8>) {
 
 #[no_mangle]
 pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
-    let resolver = matches!(mode, 1 | 10..=12 | 15..=18);
+    let resolver = matches!(mode, 1 | 10..=12 | 15..=20);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mut client = Client {
         file: unsafe { File::from_raw_fd(3) },
@@ -188,7 +188,7 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         );
         return retire(&mut client);
     }
-    if matches!(mode, 15..=18) {
+    if matches!(mode, 15..=20) {
         return named(&mut client, &listener, mode);
     }
     let mut buf = [0; 128];
@@ -292,6 +292,17 @@ fn named(client: &mut Client, resolver: &TcpListener, mode: i32) -> i32 {
     let (mut peer, _) = service.accept().unwrap();
     if !heap::qualify(|| tls::exchange(client, &mut peer, mode)) {
         return 43;
+    }
+    if matches!(mode, 19 | 20) {
+        let result = retire(client);
+        peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        assert_eq!(peer.read(&mut [0; 1]).unwrap(), 0);
+        service.set_nonblocking(true).unwrap();
+        assert_eq!(
+            service.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        return result;
     }
     finish(client, &mut peer, mode)
 }

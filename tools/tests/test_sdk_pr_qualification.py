@@ -33,7 +33,7 @@ class PullRequestQualification(unittest.TestCase):
             return b'\n'.join(b'2026-12-13T09:00:00Z ' + json.dumps(row).encode() for row in selected)
 
         results = boot.samples(encode(rows))
-        self.assertEqual(len(results), 19)
+        self.assertEqual(len(results), 21)
         self.assertIn('provider-named-tls13', '\n'.join(boot.markdown({'samples': results, 'status': 'passed',
                                                                         'run': 1, 'job': 2})))
         for bad in (rows[1:], rows + rows[:1], rows[:-1] + [dict(rows[-1], tlsPeakBytes=1)],

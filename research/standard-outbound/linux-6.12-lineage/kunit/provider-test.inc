@@ -49,6 +49,11 @@ static struct {
  * retirement poll before the application socket can own a fresh reservation. */
 static struct counts dns_final;
 
+static bool uses_resolved_service(unsigned int id)
+{
+    return (id >= 35 && id <= 37) || id == 39 || id == 40;
+}
+
 static bool finish_resolution(struct lsf_factory_context *next)
 {
     unsigned int id = admission.scope.identity[7];
@@ -56,7 +61,7 @@ static bool finish_resolution(struct lsf_factory_context *next)
     u64 generation = owner.generation;
 
     dns_final = snapshot();
-    if (id < 35 || id > 37 || !loan.pending || !loan.returned || !loan.pending_bytes ||
+    if (!uses_resolved_service(id) || !loan.pending || !loan.returned || !loan.pending_bytes ||
         loan.previous || loan.file || loan.retained || loan.overlap_bytes != 24576 ||
         !dns_final.drained || dns_final.bytes || dns_final.live || dns_final.refused_sends ||
         !dns_final.allocator_entries || !dns_final.frees || !dns->stream.retired ||
@@ -220,7 +225,7 @@ static const struct file_operations memory_operations = {
 
 static void provider_lifetime(struct kunit *test, char *mode, unsigned int generation)
 {
-    bool named = generation >= 35 && generation <= 37;
+    bool named = uses_resolved_service(generation);
     bool resolver = generation == 21 || (generation >= 30 && generation <= 32) || generation == 38;
     bool tls = (generation >= 22 && generation <= 29) || named;
     struct file *file, *report;
@@ -303,6 +308,16 @@ static void userspace_provider_alias_certificate_denied(struct kunit *test)
 static void userspace_provider_named_address_denied(struct kunit *test)
 {
     provider_lifetime(test, "provider-named-address-denied", 38);
+}
+
+static void userspace_provider_cancel_tls12(struct kunit *test)
+{
+    provider_lifetime(test, "provider-cancel-tls12", 39);
+}
+
+static void userspace_provider_cancel_tls13(struct kunit *test)
+{
+    provider_lifetime(test, "provider-cancel-tls13", 40);
 }
 
 static void userspace_provider_cancel_before_connect(struct kunit *test)

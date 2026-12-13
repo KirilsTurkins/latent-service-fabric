@@ -10,10 +10,16 @@ allocation. A certificate valid only for the alias failed verification.
 These results cover the controlled kernel test consumer.
 
 When the Linux lifetime workflow runs, `tools/sdk_pr_qualification.py`
-includes the 19 x86 client measurements in `linux-streams.json`. Each row
+includes the 21 x86 client measurements in `linux-streams.json`. Each row
 records the final transport's pending bytes and tracked frees separately
 from a previous DNS lease. A cancellation before connect can still retain
 socket allocations. The measurements do not certify every kernel allocator.
+
+The two named TLS cancellation cases stop after the peer consumes 5,000
+bytes and withholds the last byte of its encrypted reply. The client must
+observe a pending read and expose no application bytes. Cancellation fences
+further reads and writes before the peer sends EOF. The test checks retirement,
+no additional client bytes and no second connection for both TLS versions.
 
 ## Installed clients and physical ownership
 
