@@ -10,6 +10,50 @@ from tools.sdk_dependency_qualification import first_ownership
 
 
 class RuntimeMeasurement(unittest.TestCase):
+    def test_control_uses_the_same_grants_and_revision_in_a_fresh_activation(self):
+        from tools import dev_node_application_probe as probe
+        from tools.sdk_dependency_qualification import plain_control
+        from tools.sdk_pr_qualification import same_component_table
+        with tempfile.TemporaryDirectory() as root:
+            location = Path(root) / 'tests'
+            location.mkdir()
+            case = {'id': 'dependency-output', 'execution': {'grants': ['one']}, 'timeoutMillis': 12000}
+            target = location / 'scenarios.json'
+            target.write_bytes(common.encode({'scenarios': [case]}))
+            probe.add_plain_control(Path(root))
+            original, plain = common.decode(target.read_bytes())['scenarios']
+            self.assertEqual(original, case)
+            self.assertEqual(plain['execution'], case['execution'])
+            self.assertEqual(plain['timeoutMillis'], case['timeoutMillis'])
+            self.assertEqual((Path(root) / plain['input']).read_bytes(), b'["CTL"]')
+            self.assertEqual((Path(root) / plain['expect']['payload']).read_bytes(), b'[{"ok":"CTL"}]')
+        usage = {'cpuFuel': '12', 'peakMemoryBytes': '64', 'wallTimeMicros': '20',
+                 'childCalls': '0', 'outboundRequests': '0'}
+        row = {'id': probe.PLAIN_CASE, 'targetMatches': True, 'outcomeKnown': True, 'category': 'success',
+               'status': 'passed', 'activationId': 'new', 'inputSha256': common.digest(probe.PLAIN_INPUT),
+               'payloadSha256': common.digest(probe.PLAIN_OUTPUT), 'resolvedRevision': 'rev', 'consumption': usage}
+        component = 'sha256:' + 'a' * 64
+        identity = {'source': 'source', 'artifacts': {'component': component}, 'testSigning': 'signed',
+                    'expectedRevision': 'rev'}
+        response = {'selection': [probe.PLAIN_CASE], 'results': [row], 'identity': identity,
+                    'environment': 'node', 'passed': True, 'cleanup': 'invocation-results-received-node-retained',
+                    'pendingOperation': None, 'invocationClientMicros': {probe.PLAIN_CASE: 72}}
+        warm = {'identity': identity, 'results': [{'resolvedRevision': 'rev', 'activationId': 'warm'}]}
+        first = {'results': [{'activationId': 'cold'}]}
+        sample = probe.plain_control(first, warm, response)
+        checked = plain_control(sample, component, False)
+        build = {'component': component, 'runtime': {'plainControl': checked, 'warmClientMicros': 94,
+                 'warmConsumption': checked['consumption']}}
+        table = same_component_table({'languages': {'rust': {'status': 'passed', 'builds': {'initial': build}}}})
+        self.assertEqual(sum(line.startswith('| rust |') for line in table), 2)
+        for field, value in (('activationId', 'cold'), ('resolvedRevision', 'other'), ('payloadSha256', 'changed')):
+            with patch.dict(row, {field: value}), self.assertRaises(common.DevError):
+                probe.plain_control(first, warm, response)
+        with self.assertRaises(ValueError):
+            plain_control(sample, 'different', False)
+        with self.assertRaises(ValueError):
+            plain_control(sample, component, True)
+
     def setUp(self):
         self.target = {"deployment": "guest"}
         self.revision = {"publicationId": "pub", "routeGeneration": "7", "releaseDigest": "sha256:component"}

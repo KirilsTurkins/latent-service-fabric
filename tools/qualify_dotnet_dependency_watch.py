@@ -169,6 +169,8 @@ def main() -> int:
                                      'latent:clock/wall@0.1.0', 'latent:runtime/activation@0.1.0']},
             'timeoutMillis': 5000, 'nodeTimeoutMillis': 120000, 'required': True, 'fixtures': fixtures}]})
 
+        source_probe.add_plain_control(application)
+
     def review(label):
         candidate = root / (label + '-candidate.json')
         source_probe.review_for_watch(report, label, author, application, candidate, native_lock=False)

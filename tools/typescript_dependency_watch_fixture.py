@@ -118,6 +118,7 @@ export const api: typeof Contract = {
   ''' + ('async ' if promises else '') + '''greet(name) {
     if (calls++ !== 0) throw 'activation-state-reused';
     const clean = trim(name);
+    if (clean === 'CTL') return clean;
     if (!clean || utf8Length(clean) > 100) throw 'invalid-watch-input';
     return ''' + result + ''';
   },

@@ -526,6 +526,8 @@ def main() -> int:
                  'expect': {'category': 'success', 'payload': 'tests/pools-expected.json'}}
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [library, pools]})
 
+        source_probe.add_plain_control(application)
+
     def review(label):
         candidate = root / (label + '-candidate.json')
         source_probe.review_for_watch(report, label, author, application, candidate, native_lock=True)

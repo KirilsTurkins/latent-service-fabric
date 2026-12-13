@@ -99,6 +99,16 @@ def first_ownership(observed):
     return row
 
 
+def plain_control(sample, component, measured):
+    require(sample['component'] == component and ('ownership' in sample) == measured,
+            'plain control changed component or measurement mode')
+    values = {key: number(sample['consumption'][key], int(key in ('cpuFuel', 'peakMemoryBytes')))
+              for key in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests')}
+    require(values['childCalls'] == values['outboundRequests'] == 0, 'unexpected plain control dispatch')
+    return {'component': component, 'consumption': values, 'clientMicros': number(sample['clientMicros'], 1),
+            **({'ownership': first_ownership(sample['ownership'])} if measured else {})}
+
+
 def project(language, report, checkout):
     require(report['schemaVersion'] == f'latent.{language}.dependency-watch-qualification.v1'
             and report['passed'] is True and report['phase'] == 'complete'
@@ -163,6 +173,10 @@ def project(language, report, checkout):
             require('nativeMemory' in runtime.get('warmOwnership', {}) and 'firstConsumption' in runtime,
                     'missing paired measurements')
             runtime['firstOwnership'] = first_ownership(value['runtime']['firstOwnership'])
+        if 'plainControl' in value['runtime']:
+            require('warmConsumption' in runtime, 'missing warm call for plain control')
+            runtime['plainControl'] = plain_control(value['runtime']['plainControl'], item['component'],
+                                                    'firstOwnership' in runtime)
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
         if 'resolution' in value:
             sample = value['resolution']
@@ -184,6 +198,8 @@ def project(language, report, checkout):
     require(not observed or len(observed) == len(STAGES), 'incomplete warm ownership measurements')
     first = [stage for stage, item in costs.items() if 'firstOwnership' in item['runtime']]
     require(not first or len(first) == len(STAGES), 'incomplete first ownership measurements')
+    controls = [stage for stage, item in costs.items() if 'plainControl' in item['runtime']]
+    require(not controls or len(controls) == len(STAGES), 'incomplete same-component control measurements')
     result.update(status='passed', builds=costs)
     return result
 

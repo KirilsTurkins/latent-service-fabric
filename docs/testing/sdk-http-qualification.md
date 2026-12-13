@@ -36,6 +36,16 @@ Store and a complete budget release. The removed build keeps the selected
 runtime but changes the application. Changes in time and memory include the
 work performed by the dependency itself.
 
+The same-component table pairs the warm call with a new activation that
+returns the three-byte string `CTL` before entering the dependency. The
+signed component, publication, grants, fixtures, method and timeouts stay
+the same. Both requests use three-byte greeting arguments. The runner
+checks the exact reply and a different activation ID. The control runs
+after both original samples so its work cannot affect their counters.
+Runtime initialization, including any implicit workers, still counts.
+The synchronous TypeScript profile reports fuel and guest memory without
+claiming a worker observation. Earlier runs omit the table.
+
 The dependency table separates cold authoring, verified cache reuse,
 deployment, first invocation and warm invocation. For jobs with resolution
 timings, the preceding table shows the time spent creating a native lock

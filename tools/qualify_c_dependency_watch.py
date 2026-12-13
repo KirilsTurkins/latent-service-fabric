@@ -195,6 +195,8 @@ def main() -> int:
                 'id': 'native-runtime', 'kind': 'real-provider', 'identity': digest(selected),
                 'configuration': 'tests/native-runtime.json'}]}]})
 
+        source_probe.add_plain_control(application)
+
     def review(label):
         candidate = root / (label + '-candidate.json')
         source_probe.review_for_watch(report, label, author, application, candidate, native_lock=False)

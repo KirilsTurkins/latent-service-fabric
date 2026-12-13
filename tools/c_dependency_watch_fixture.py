@@ -29,6 +29,11 @@ bool exports_examples_greeting_api_greet(probe_string_t *name, probe_string_t *v
     if (++calls != 1 || name->len > 100) {
         probe_string_free(name); lsf_text_error(error, "invalid-fresh-watch-input"); return false;
     }
+    if (name->len == 3 && memcmp(name->ptr, "CTL", 3) == 0) {
+        probe_string_free(name);
+        probe_string_dup(value, "CTL");
+        return true;
+    }
     char text[160] = {0};
     size_t length = 0;
     size_t name_length = 0;

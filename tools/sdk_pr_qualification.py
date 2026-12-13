@@ -128,6 +128,38 @@ def ownership_table(dependencies_report, *, first=False):
             *rows, '']
 
 
+def same_component_table(report):
+    rows = []
+    for language in dependencies.LANGUAGES:
+        result = report.get('languages', {}).get(language, {})
+        if result.get('status') != 'passed':
+            continue
+        for stage, build in result.get('builds', {}).items():
+            runtime = build['runtime']
+            if 'plainControl' not in runtime:
+                continue
+            plain = runtime['plainControl']
+            for name, usage, owners, elapsed in (
+                    ('warm', runtime['warmConsumption'], runtime.get('warmOwnership'), runtime['warmClientMicros']),
+                    ('plain', plain['consumption'], plain.get('ownership'), plain['clientMicros'])):
+                counts = 'n/a | n/a | n/a | n/a'
+                if owners:
+                    peaks = owners['peakSums']
+                    counts = (f"{peaks['tasks']} | {peaks['timers']} | {peaks['native_owners']} | "
+                              f"{owners['guardedStacks']['mappedBytes']:,}")
+                rows.append(f"| {language} | {stage} | `{build['component'][7:19]}` | {name} | "
+                            f"{elapsed/1000:.2f} | {usage['cpuFuel']:,} | {usage['peakMemoryBytes']:,} | {counts} |")
+    if not rows:
+        return []
+    return ['## Same-component controls', '',
+            'The warm call runs the selected workload. A fresh activation then returns a short string',
+            'without calling the library. Both use the same signed component, grants and node.',
+            'The runtime may still start internal workers. Each timing includes one CLI invocation.',
+            'The two calls do different work, so their difference includes application costs.', '',
+            '| Guest | Build | Component | Call | ms | Fuel | Peak bytes | Tasks | Timers | Native owners | Stack bytes |',
+            '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
+
+
 def source_tables(reports):
     """Render only completed measurements. Pending jobs stay in the status matrix."""
     builds, clients, resolutions = [], [], []
@@ -180,6 +212,7 @@ def source_tables(reports):
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *builds, '']
     lines.extend(ownership_table(reports.get('dependencies', {}), first=True))
     lines.extend(ownership_table(reports.get('dependencies', {})))
+    lines.extend(same_component_table(reports.get('dependencies', {})))
     if clients:
         lines += ['## Signed HTTP programmes', '',
                   'A single call can make several requests. [The HTTP report](http.json) gives case names,',
