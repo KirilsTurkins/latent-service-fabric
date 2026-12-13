@@ -268,6 +268,15 @@ pub(crate) fn classify_runtime_error(
     if let Some(kind) = stop.observe() {
         return Ok(interrupted_outcome(kind, stop.reason(kind), consumption));
     }
+    if let Some(t) = error.downcast_ref::<Trap>() {
+        let mut lines = vec![format!("bounded trap kind {t:?}")];
+        if let Some(trace) = error.downcast_ref::<wasmtime::WasmBacktrace>() {
+            for frame in trace.frames().iter().take(36) {
+                lines.push(format!("frame {} {:?}",frame.func_index(),frame.func_offset()));
+            }
+        }
+        let _ = std::fs::write("/tmp/lsf-smtp-guest-trap-profile",lines.join("\n"));
+    }
     let mut outcome = classify_runtime_failure(
         None,
         memory_exhausted,

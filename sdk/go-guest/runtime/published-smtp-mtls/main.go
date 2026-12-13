@@ -93,6 +93,7 @@ func Run(which uint32, input string) string {
 	client, err := smtp.DialStartTLS(config.Address, &tls.Config{
 		RootCAs: roots, ServerName: config.ServerName,
 		Certificates: []tls.Certificate{pair},
+		CurvePreferences: []tls.CurveID{tls.X25519},
 		MinVersion: version, MaxVersion: version,
 	})
 	if client != nil {
