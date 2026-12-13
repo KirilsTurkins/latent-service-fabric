@@ -202,11 +202,17 @@ def go_lifecycle(read, variant, signed):
     lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
     commands = {}
     if 'packagedOperator' in signed or 'packagedOperator' in lifecycle:
-        expected = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        expected = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
+                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
         require(lifecycle.get('packagedOperator') == signed.get('packagedOperator')
                 and lifecycle.get('operatorCommands') == expected, 'Go operator rotation sequence')
         commands['operatorCommands'] = expected
     rotation, restart = lifecycle['rotation'], lifecycle['restart']
+    if commands or 'tenantInspection' in rotation:
+        scope = rotation.get('tenantInspection')
+        require(scope == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
+                and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
+        commands['tenantInspection'] = scope
     stopped = restart['shutdown']
     rows = by_case(lifecycle['cases'])
     # Startup descriptors serialize uint64 as decimal text. The rotation

@@ -404,7 +404,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         if rotate_provider:
             check_cleanup()
             descriptor, report['rotation'] = pending_rotation(
-                client, node, config, node_binary, target, selector, peers, step_peers, output, operator)
+                client, node, config, node_binary, target, selector, peers, step_peers, output, operator, arguments)
             expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
             observe('stale-generation', allowed.port, None, 'permission-denied', [0, 0])
             adopt_generation(operator, arguments, specification, descriptor)

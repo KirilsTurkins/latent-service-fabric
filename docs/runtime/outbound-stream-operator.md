@@ -602,3 +602,9 @@ fresh message. Only root fingerprints belong in the rotation receipt.
 This exercises the guest trust boundary. Host TLS installation and rotation
 still depend on the host TLS accounting profile tracked in
 [#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739).
+
+Before rotation, the installed Go SMTP probe holds the server greeting until
+the node reports one pending operation. The operator then runs
+`inspect --tenant-only` on that deployment. The sole tenant slot must still
+hold one activation root, with no node usage or node counters in the result.
+The receipt keeps only the scope, the two counts and the null node view.

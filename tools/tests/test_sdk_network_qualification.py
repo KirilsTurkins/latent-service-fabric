@@ -161,10 +161,16 @@ class NetworkQualificationTests(unittest.TestCase):
             return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
 
         self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
-        commands = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        commands = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
+                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        inspection = {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
         with patch.dict(signed, packagedOperator={'build': 'one'}), patch.dict(
-                receipt, packagedOperator={'build': 'one'}, operatorCommands=commands):
+                receipt, packagedOperator={'build': 'one'}, operatorCommands=commands), patch.dict(
+                receipt['rotation'], tenantInspection=inspection):
             self.assertEqual(collect()['providerLifecycle']['operatorCommands'], commands)
+            for field, value in (('scope', 'node'), ('nodeUsage', {}), ('occupied', 0), ('roots', True)):
+                with patch.dict(inspection, {field: value}), self.assertRaisesRegex(ValueError, 'held tenant'):
+                    collect()
             receipt['operatorCommands'] = commands[:-1]
             with self.assertRaisesRegex(ValueError, 'rotation sequence'):
                 collect()
