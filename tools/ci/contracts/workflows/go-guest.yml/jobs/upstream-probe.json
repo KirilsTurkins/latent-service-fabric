@@ -265,7 +265,7 @@
         "with": {
           "if-no-files-found": "error",
           "name": "sdk-http-go-${{ github.sha }}",
-          "path": "${{ runner.temp }}/go-standard-http-signed/qualification.json\n${{ runner.temp }}/go-http-adversarial/qualification.json\n${{ runner.temp }}/go-http-libraries/qualification.json\n",
+          "path": "${{ runner.temp }}/go-standard-http-signed/qualification.json\n${{ runner.temp }}/go-http-adversarial/qualification.json\n${{ runner.temp }}/go-http-libraries/qualification.json\n${{ runner.temp }}/go-admission-result/receipt.json\n${{ runner.temp }}/go-queued-result/receipt.json\n${{ runner.temp }}/go-managed-timers-result/receipt.json\n${{ runner.temp }}/go-synchronization-result/receipt.json\n",
           "retention-days": 7
         }
       },

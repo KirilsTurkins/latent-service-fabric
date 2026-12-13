@@ -8,6 +8,312 @@ use std::{
     time::Duration,
 };
 
+// The fd pair controls lost replies, not the kernel trust decision. It supplies
+// no observer file and cannot establish a successful root return.
+async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
+    use std::os::{fd::OwnedFd, unix::net::UnixStream};
+
+    let (physical, peer) = UnixStream::pair().unwrap();
+    physical.set_nonblocking(true).unwrap();
+    peer.set_nonblocking(true).unwrap();
+    let fixture = attach_bank(config(), File::from(OwnedFd::from(physical))).await;
+    (fixture, peer)
+}
+
+async fn attach_bank(config: crate::StreamProviderConfig, file: File) -> Fixture {
+    attach_fixture(Fixture::for_kernel_accounting(config), file).await
+}
+
+async fn attach_fixture(mut fixture: Fixture, file: File) -> Fixture {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let observer = retirement::Owner::reserve_node(&fixture.pools, deadline).unwrap();
+    let owner = start_initialized_with(
+        Arc::clone(&fixture.pools),
+        &fixture.provider.inner.installed,
+        deadline,
+        Some(observer),
+        BankReturn::ReclaimFixedBank,
+        move || Ok(file),
+        |_, _| Ok(Some(ReadyExpiry(123))),
+    )
+    .await
+    .unwrap();
+    let bank = StreamBank::from_ready(owner)
+        .map_err(|(failure, _)| failure)
+        .unwrap();
+    Arc::get_mut(&mut fixture.provider.inner)
+        .unwrap()
+        .native_bank = Some(bank);
+    fixture
+}
+
+// The static KUnit binary receives the test kernel's loopback factory as
+// stdin after dropping privileges. Normal test builds run the same session
+// against the development TCP transport as a control.
+#[tokio::test]
+async fn broker_session_retires_loopback_transport() {
+    use std::os::fd::AsFd;
+
+    let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = config();
+    config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    let fixture = if boot {
+        let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        attach_bank(config, File::from(file)).await
+    } else {
+        Fixture::new(config)
+    };
+    broker_handoff(fixture, listener, None, boot).await
+}
+
+#[cfg(target_arch = "x86_64")]
+#[tokio::test]
+async fn broker_session_retires_encrypted_transport() {
+    use std::os::fd::AsFd;
+
+    let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
+    let peer = crate::peer::Peer::new().await;
+    let config = peer.config();
+    let fixture = if boot {
+        let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        attach_fixture(Fixture::for_kernel_tls(config), File::from(file)).await
+    } else {
+        Fixture::for_tls_accounting(config)
+    };
+    broker_handoff(fixture, peer.listener, Some(peer.acceptor), boot).await
+}
+
+async fn broker_handoff(
+    fixture: Fixture,
+    listener: tokio::net::TcpListener,
+    acceptor: Option<tokio_rustls::TlsAcceptor>,
+    boot: bool,
+) {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+    trait PeerIo: AsyncRead + AsyncWrite + Unpin {}
+    impl<T: AsyncRead + AsyncWrite + Unpin> PeerIo for T {}
+
+    for cancelled in [true, false] {
+        let (session, control) = if cancelled {
+            fixture.session(8000)
+        } else {
+            fixture.second_tenant()
+        };
+        let initial = stable_snapshot(&fixture.pools).await;
+        let baseline = control.budget.host_memory_bytes();
+        let request = StreamConnectRequest {
+            endpoint: fixture.provider.inner.config.destinations[0]
+                .endpoint
+                .clone(),
+            timeout_millis: None,
+        };
+        let connect = fixture.provider.start(&session, request).unwrap();
+        let accept = async {
+            let (socket, _) = listener.accept().await.unwrap();
+            let peer: Box<dyn PeerIo> = match &acceptor {
+                Some(tls) => Box::new(tls.accept(socket).await.unwrap()),
+                None => Box::new(socket),
+            };
+            peer
+        };
+        let (result, mut peer) = tokio::join!(connect, accept);
+        let stream = result.unwrap();
+        let charged = control.budget.host_memory_bytes() - baseline;
+        let minimum = if acceptor.is_some() { 256 } else { 96 };
+        assert!(charged >= minimum * 1024);
+        let message = if cancelled { b"HOLD" } else { b"PING" };
+        assert_eq!(
+            stream.write(message.to_vec(), None).unwrap().await.unwrap(),
+            4
+        );
+        let mut input = [0; 4];
+        peer.read_exact(&mut input).await.unwrap();
+        assert_eq!(&input, message);
+        if cancelled {
+            use std::{
+                future::{poll_fn, Future},
+                pin::Pin,
+                task::Poll,
+            };
+            peer.write_all(b"X").await.unwrap();
+            let chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+            assert_eq!(chunk.bytes(), b"X");
+            drop(chunk);
+            let mut read = stream.read(4, None).unwrap();
+            while fixture.provider.usage().unwrap().waiting_reads == 0 {
+                assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
+                    .await
+                    .is_pending());
+                tokio::task::yield_now().await;
+            }
+            control.probe.0.store(true, Ordering::Release);
+            assert!(control.budget.host_memory_bytes() >= baseline + charged);
+            peer.shutdown().await.unwrap();
+            assert_eq!(read.await.err().unwrap().code, StreamErrorCode::Cancelled);
+        } else {
+            for part in [b"PO", b"NG"] {
+                peer.write_all(part).await.unwrap();
+                let chunk = stream.read(4, None).unwrap().await.unwrap().unwrap();
+                assert_eq!(chunk.bytes(), part);
+            }
+            peer.shutdown().await.unwrap();
+            assert!(stream.read(1, None).unwrap().await.unwrap().is_none());
+        }
+        drop(peer);
+        drop(stream);
+        // The test consumer holds a kernel reference until the first pending
+        // retirement response. Maintenance must consume the later final free.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                fixture.provider.maintenance_step(Instant::now());
+                if control.budget.host_memory_bytes() == baseline
+                    && stable_snapshot(&fixture.pools).await.connections == initial.connections
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("original socket and activation charge returned");
+        assert_eq!(fixture.provider.usage().unwrap().connections, 0);
+        drop(session);
+        if boot {
+            if cancelled {
+                println!("LSFCANCEL {baseline} {charged}");
+            } else {
+                println!("LSFBUDGET {baseline} {charged}");
+            }
+        }
+    }
+    if !boot {
+        fixture.clean().await;
+    }
+}
+
+#[tokio::test]
+async fn idle_bank_hands_off_once_and_does_not_refund_on_close_ack() {
+    use std::io::{Read, Write};
+
+    let (fixture, mut peer) = descriptor_bank().await;
+    let initial = stable_snapshot(&fixture.pools).await;
+    peer.write_all(&frame(CLOSED, 123)).unwrap();
+    fixture.provider.retire_before(Some(Instant::now()));
+    assert!(!fixture.provider.closed_and_empty_for_pruning());
+    assert_eq!(fixture.provider.usage().unwrap().owners, 1);
+    for _ in 0..2 {
+        fixture.provider.retire();
+        fixture.provider.maintenance_step(Instant::now());
+    }
+    wait_for_handoff(&fixture).await;
+    let mut close = [0; FRAME_BYTES];
+    peer.read_exact(&mut close).unwrap();
+    assert_eq!(close, frame(CLOSE, 123));
+    assert_eq!(peer.read(&mut close).unwrap(), 0);
+    let retained = stable_snapshot(&fixture.pools).await;
+    assert_eq!(retained.connections, initial.connections);
+    assert_eq!(retained.failed_cleanup, initial.failed_cleanup + 1);
+    assert_eq!(fixture.provider.usage().unwrap().connections, 1);
+}
+
+async fn wait_for_handoff(fixture: &Fixture) {
+    let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while bank.pending_handoff() {
+            fixture.provider.maintenance_step(Instant::now());
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("original worker returned the connection to quarantine");
+}
+
+async fn interrupted_bank(after_create: bool) {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use std::io::{Read, Write};
+
+    let (fixture, mut peer) = descriptor_bank().await;
+    let (session, control) = fixture.session(5000);
+    let request = || StreamConnectRequest {
+        endpoint: fixture.provider.inner.config.destinations[0]
+            .endpoint
+            .clone(),
+        timeout_millis: None,
+    };
+    let initial = stable_snapshot(&fixture.pools).await;
+    if after_create {
+        // The socket has an identity before the second exchange fails.
+        let mut reply = [0; stream_protocol::RESPONSE_BYTES];
+        for (at, word) in [
+            (0, 0x4c53_5354_u32),
+            (4, 1),
+            (8, 1),
+            (24, 1),
+            (32, 1),
+            (40, 1),
+            (60, 4),
+        ] {
+            reply[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        peer.write_all(&reply).unwrap();
+    }
+    peer.write_all(&[0; 7]).unwrap();
+    peer.shutdown(std::net::Shutdown::Write).unwrap();
+    let lost = fixture
+        .provider
+        .start(&session, request())
+        .unwrap()
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(lost.code, StreamErrorCode::Uncertain);
+    assert!(lost.may_have_applied);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
+    let retained = stable_snapshot(&fixture.pools).await;
+    assert_eq!(retained.connections, initial.connections + 1);
+    assert_eq!(retained.failed_cleanup, initial.failed_cleanup + 1);
+    let refused = fixture.provider.start(&session, request()).err().unwrap();
+    assert_eq!(refused.code, StreamErrorCode::Revoked);
+    assert!(!refused.may_have_applied);
+    fixture.provider.maintenance_step(Instant::now());
+    assert!(fixture.provider.usage().unwrap().retired);
+    wait_for_handoff(&fixture).await;
+    assert_eq!(fixture.provider.usage().unwrap().connections, 2);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
+    assert_eq!(
+        stable_snapshot(&fixture.pools).await.connections,
+        retained.connections
+    );
+
+    let mut first = [0; stream_protocol::REQUEST_BYTES];
+    peer.read_exact(&mut first).unwrap();
+    assert_eq!(&first[8..12], &1_u32.to_le_bytes());
+    if after_create {
+        let mut second = [0; stream_protocol::REQUEST_BYTES];
+        peer.read_exact(&mut second).unwrap();
+        assert_eq!(&second[8..12], &2_u32.to_le_bytes());
+        assert_eq!(&second[40..48], &2_u64.to_le_bytes());
+        assert_eq!(&first[64..128], &second[64..128]);
+        assert_eq!(&second[128..132], &[127, 0, 0, 1]);
+    }
+    // Both the original socket and the bank are still charged. The
+    // descriptor is gone without sending CLOSE on a desynchronized file.
+    let snapshot = stable_snapshot(&fixture.pools).await;
+    assert_eq!(snapshot.failed_cleanup, retained.failed_cleanup + 1);
+    assert_eq!(snapshot.connections, retained.connections);
+    assert_eq!(peer.read(&mut first).unwrap(), 0);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
+}
+
+#[tokio::test]
+async fn lost_factory_reply_stops_new_dials_and_keeps_original_charges() {
+    interrupted_bank(false).await;
+    interrupted_bank(true).await;
+}
+
 fn descriptor(file: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }

@@ -21,27 +21,16 @@ use std::time::{Duration, Instant};
 struct Client {
     file: File,
     key: Identity,
-    sequence: u64,
+    session: protocol::Session,
     port: u16,
     destination: Ipv4Addr,
     expiry: u64,
     scope: Scope,
-    purpose: Purpose,
-    phase: SocketPhase,
 }
 
 impl Client {
     fn call(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
-        assert!(self.phase.allows(operation));
-        let reply = self.exchange(operation, input, output);
-        self.phase.observe(operation, &reply);
-        reply
-    }
-
-    // CREATE has no context yet. The negative controls intentionally send
-    // foreign or stale requests outside the original client's state machine.
-    fn exchange(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
-        self.exchange_interest(
+        self.operation(
             operation,
             input,
             output,
@@ -50,19 +39,46 @@ impl Client {
     }
 
     fn sample(&mut self, interest: u32) -> Response {
-        assert!(self.phase.allows(Operation::Ready));
-        let response = self.exchange_interest(Operation::Ready, &[], &mut [], interest);
-        self.phase.observe(Operation::Ready, &response);
-        response
+        self.operation(Operation::Ready, &[], &mut [], interest)
     }
 
-    fn exchange_interest(
+    // All ordinary operations share the provider's request construction and
+    // transitions. This client replaces only the file owner and activation.
+    fn operation(
         &mut self,
         operation: Operation,
         input: &[u8],
         output: &mut [u8],
         interest: u32,
     ) -> Response {
+        let prepared = self
+            .session
+            .prepare(
+                protocol::Binding {
+                    identity: self.key,
+                    scope: &self.scope,
+                    expiry_nanos: self.expiry,
+                    peer: (self.destination, self.port).into(),
+                },
+                operation,
+                u32::try_from(input.len() + output.len()).unwrap(),
+                interest,
+            )
+            .unwrap();
+        let wire = prepared.request.encode().unwrap();
+        let data = (!output.is_empty()).then_some(output);
+        let reply = prepared
+            .request
+            .exchange(&mut self.file, &wire, input, data)
+            .unwrap();
+        prepared.complete(&reply);
+        reply
+    }
+
+    // Only CREATE and deliberately invalid requests bypass the state machine.
+    // Rejected foreign requests cannot advance the real owner's sequence.
+    fn exchange(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
+        let interest = u32::from(operation == Operation::Ready);
         let mut address = [0; 16];
         let mut port = 0;
         if operation == Operation::Connect {
@@ -73,13 +89,17 @@ impl Client {
             operation,
             family: Family::Ipv4,
             identity: self.key,
-            sequence: self.sequence,
+            sequence: if operation == Operation::Create {
+                1
+            } else {
+                self.session.last_sequence.checked_add(1).unwrap()
+            },
             expiry_nanos: self.expiry,
             scope: &self.scope,
             payload_bytes: (input.len() + output.len()) as u32,
             address,
             port,
-            purpose: self.purpose,
+            purpose: self.session.purpose,
             interest,
         };
         let wire = request.encode().unwrap();
@@ -87,9 +107,10 @@ impl Client {
         let reply = request
             .exchange(&mut self.file, &wire, input, data)
             .unwrap();
-        if reply.status != Status::Failed || timed_out(&reply) {
-            self.sequence += 1;
+        if operation == Operation::Create {
             self.key = reply.identity;
+        } else {
+            assert_eq!(reply.status, Status::Failed);
         }
         reply
     }
@@ -138,7 +159,6 @@ fn truncated_udp(client: &mut Client, packet: &[u8]) -> bool {
         return false;
     }
     let owner = client.key;
-    client.purpose = Purpose::DnsTcp;
     if client.control(Operation::DnsTcpFallback) != Status::Complete || owner != client.key {
         return false;
     }
@@ -148,7 +168,8 @@ fn truncated_udp(client: &mut Client, packet: &[u8]) -> bool {
     if denied.status != Status::Failed || denied.errno != 1 {
         return false;
     }
-    client.sequence += 1;
+    // This probe reached the bound DNS context before its port was rejected.
+    client.session.last_sequence += 1;
     client.port = original;
     true
 }
@@ -179,17 +200,15 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             generation: 0,
             lease: 1,
         },
-        sequence: 1,
-        phase: SocketPhase::Fresh,
         expiry,
         port: listener.local_addr().unwrap().port(),
         destination: Ipv4Addr::LOCALHOST,
         scope: Scope([1, 2, 3, 4, 5, 6, 7, 20 + mode as u64]),
-        purpose: if resolver {
+        session: protocol::Session::new(if resolver {
             Purpose::DnsUdp
         } else {
             Purpose::Tcp
-        },
+        }),
     };
     if client.exchange(Operation::Create, &[], &mut []).status != Status::Complete {
         return 31;
@@ -204,8 +223,8 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return recycle(&mut client, &listener);
     }
     if mode == 13 {
-        client.phase.begin_close();
-        assert!(!client.phase.allows(Operation::Connect));
+        client.session.phase.begin_close();
+        assert!(!client.session.phase.allows(Operation::Connect));
         listener.set_nonblocking(true).unwrap();
         assert_eq!(
             listener.accept().unwrap_err().kind(),
@@ -262,10 +281,10 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
                 client.call(Operation::Read, &[], &mut buf).status,
                 Status::Pending
             );
-            client.phase.begin_close();
+            client.session.phase.begin_close();
             peer.shutdown(Shutdown::Write).unwrap();
-            assert!(!client.phase.allows(Operation::Read));
-            assert!(!client.phase.allows(Operation::Write));
+            assert!(!client.session.phase.allows(Operation::Read));
+            assert!(!client.session.phase.allows(Operation::Write));
             let result = retire(&mut client);
             peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
             assert_eq!(peer.read(&mut buf).unwrap(), 0);
@@ -290,8 +309,7 @@ fn recycle(client: &mut Client, listener: &TcpListener) -> i32 {
     for round in 0..4_u64 {
         if round != 0 {
             client.scope.0[7] += 1;
-            client.sequence = 1;
-            client.phase = SocketPhase::Fresh;
+            client.session = protocol::Session::new(Purpose::Tcp);
             client.key = Identity {
                 slot: 4,
                 generation: 0,
@@ -355,7 +373,7 @@ fn recycle(client: &mut Client, listener: &TcpListener) -> i32 {
             assert_eq!(client.control(Operation::Ready), Status::Pending);
         }
         previous.push((current, client.scope.0[7]));
-        client.phase.begin_close();
+        client.session.phase.begin_close();
         peer.shutdown(Shutdown::Write).unwrap();
         let result = retire(client);
         if result != 0 {
@@ -391,9 +409,7 @@ fn named(client: &mut Client, resolver: &TcpListener, mode: i32) -> i32 {
         generation: 0,
         lease: dns_owner.lease + 1,
     };
-    client.sequence = 1;
-    client.phase = SocketPhase::Fresh;
-    client.purpose = Purpose::Tcp;
+    client.session = protocol::Session::new(Purpose::Tcp);
     client.destination = answer.unwrap();
     client.port = service.local_addr().unwrap().port();
     assert_eq!(
@@ -449,13 +465,13 @@ fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32
         }
     }
     if client.control(Operation::ShutdownSend) != Status::Complete
-        || client.phase.allows(Operation::Write)
-        || !client.phase.allows(Operation::Read)
+        || client.session.phase.allows(Operation::Write)
+        || !client.session.phase.allows(Operation::Read)
         || peer.read(&mut buf).unwrap() != 0
     {
         return 39;
     }
-    client.phase.begin_close();
+    client.session.phase.begin_close();
     if mode == 0 {
         client.expiry = 1; // Even an elapsed deadline must permit physical retirement.
     }
@@ -507,17 +523,17 @@ fn operation_deadlines(client: &mut Client, peer: &mut std::net::TcpStream) {
 }
 
 fn retire(client: &mut Client) -> i32 {
-    if client.phase.allows(Operation::Ready)
-        || client.phase.allows(Operation::ShutdownSend)
+    if client.session.phase.allows(Operation::Ready)
+        || client.session.phase.allows(Operation::ShutdownSend)
         || client.control(Operation::Close) != Status::Complete
         || client.control(Operation::Retired) != Status::Pending
-        || client.phase != SocketPhase::AwaitingRelease
+        || client.session.phase != SocketPhase::AwaitingRelease
         || client.wait(Operation::Retired).status != Status::Complete
-        || client.phase != SocketPhase::Retired
+        || client.session.phase != SocketPhase::Retired
     {
         return 40;
     }
-    if client.phase.allows(Operation::Ready)
+    if client.session.phase.allows(Operation::Ready)
         || client.exchange(Operation::Ready, &[], &mut []).status != Status::Failed
     {
         return 41;

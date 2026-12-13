@@ -56,6 +56,28 @@ def matrix(head, checkout, reports):
             'packagedInstallation': 'not-assessed', 'productionProvider': 'not-assessed'}
 
 
+def runtime_matrix(reports):
+    """Keep HTTP success separate from the signed scheduling campaigns it carries."""
+    jobs = reports.get('http', {}).get('languages', {})
+    statuses = {}
+    for language in dependencies.LANGUAGES:
+        if language == 'rust':
+            statuses[language] = reports.get('rust-runtime', {}).get('status', 'not-run')
+            continue
+        job = jobs.get(language, {})
+        if job.get('status') != 'passed':
+            statuses[language] = job.get('status', 'not-run')
+            continue
+        if language == 'typescript':
+            present = job.get('observations', {}).get('fetch', {}).get('scheduler')
+        elif language == 'dotnet':
+            present = job.get('dotnetRuntime', {}).keys() == http.runtime.DOTNET.keys()
+        else:
+            present = job.get(language + 'Runtime')
+        statuses[language] = 'passed' if present else 'not-run'
+    return statuses
+
+
 def collect(head, checkout):
     require(re.fullmatch('[a-f0-9]{40}', checkout), 'expected a PR integration checkout')
     runs = discover(head)
@@ -84,6 +106,7 @@ def collect(head, checkout):
         if owner in runs:
             reports[owner] = sdk_stream_provider.collect(owner, runs[owner], head, checkout)
         summary['sharedStreamTests'][owner] = reports.get(owner, {}).get('status', 'not-run')
+    summary['signedRuntime'] = runtime_matrix(reports)
     return summary, reports
 
 
@@ -277,6 +300,55 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    c_job = reports.get('http', {}).get('languages', {}).get('c', {})
+    if 'cRuntime' in c_job:
+        controls = c_job['cRuntime']
+        lines += ['## Signed C workers', '',
+                  f"[The C job]({c_job['jobUrl']}) ran {len(controls['calls'])} calls using the same five "
+                  'native products as libfetch and libucl.',
+                  'The programme covers pthreads, C11, mixed synchronization, grant refusals,',
+                  'terminal traps, cancellation and deadlines. Each call retired its physical owners',
+                  'and left zero active provider counters. [Call outcomes](http.json)', '']
+    dotnet = reports.get('http', {}).get('languages', {}).get('dotnet', {}).get('dotnetRuntime')
+    if dotnet is not None:
+        lines += ['## Signed .NET tasks', '',
+                  'The task jobs check the denied runtime grant, inspect cells after every task call',
+                  'and observe a clean node stop. The [call table](http.json) keeps expected root faults distinct.', '']
+        for owner in http.runtime.DOTNET:
+            if owner not in dotnet:
+                lines.append(f'- {owner} did not run.')
+                continue
+            result = dotnet[owner]
+            calls = result['calls']
+            faults = sum(row['outcome'] == 'platform-failure' for row in calls)
+            label = 'failure' if faults == 1 else 'failures'
+            lines.append(f"- [{owner}]({result['jobUrl']}) ran {len(calls)} task calls with "
+                         f"{faults} expected root {label} and zero active or quarantined cells after each call.")
+        lines.append('')
+    java = reports.get('http', {}).get('languages', {}).get('java', {})
+    if 'javaRuntime' in java:
+        lines += ['## Signed Java workers', '',
+                  f"[The Java job]({java['jobUrl']}) ran four modes three times per component.",
+                  'The peaks below are activation budget observations. The [per-call results](http.json)',
+                  'include fuel, elapsed time and the selected TeaVM profile.', '',
+                  '| Programme | Component | Signed calls | Highest budgeted bytes |',
+                  '| --- | --- | ---: | ---: |']
+        for name, run in java['javaRuntime'].items():
+            peak = max(row['peakMemoryBytes'] for row in run['calls'])
+            lines.append(f"| {name} | `{run['component'][7:19]}` | {len(run['calls'])} | {peak:,} |")
+        lines.append('')
+    go = reports.get('http', {}).get('languages', {}).get('go', {})
+    if 'goRuntime' in go:
+        runs = go['goRuntime']
+        lines += ['## Signed Go scheduler', '',
+                  f"[The Go job]({go['jobUrl']}) ran the v5 programmes and a v1 control without checkpoints.",
+                  'Admission and queue tests share one cell across two tenants.',
+                  f"The queue reached {runs['queued']['maximumQueued']} entries. The timer limit was two.",
+                  'The [original outcomes](http.json) distinguish calls from observations of one call.', '',
+                  '| Programme | Signed calls | Observations |', '| --- | ---: | ---: |']
+        for name, programme in runs.items():
+            lines.append(f"| {name} | {programme['invocations']} | {len(programme['observations'])} |")
+        lines.append('')
     scheduler = reports.get('http', {}).get('languages', {}).get('typescript', {}).get(
         'observations', {}).get('fetch', {}).get('scheduler')
     if scheduler:
@@ -317,6 +389,16 @@ def save(directory, summary, reports):
         lines.append('| ' + ' | '.join([language, *cells]) + ' |')
     lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
                   'Packaged installations and production provider readiness require separate qualification.', ''])
+    if 'signedRuntime' in summary:
+        lines += ['## Signed runtime campaigns', '',
+                  'Rust uses the PR head. The other jobs use the integration checkout.',
+                  'A missing campaign stays separate from a successful HTTP call.', '',
+                  '| Guest | Runtime |', '| --- | --- |']
+        for language, status in summary['signedRuntime'].items():
+            path = 'rust-runtime' if language == 'rust' else 'http'
+            cell = f'[{status}]({path}.json)' if path in reports else status
+            lines.append(f'| {language} | {cell} |')
+        lines.append('')
     lines.extend(source_tables(reports))
     if 'rust-runtime' in reports:
         lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
@@ -327,7 +409,9 @@ def save(directory, summary, reports):
     (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 
 
-def selected_passed(summary, reports):
+def selected_passed(summary, reports, *, require_runtime=False):
+    if require_runtime and summary.get('signedRuntime') != dict.fromkeys(dependencies.LANGUAGES, 'passed'):
+        return False
     supplemental = ('rust-runtime', 'linux-streams', *sdk_stream_provider.OWNERS)
     return summary['sourceSuitesPassed'] and all(
         reports[key]['status'] == 'passed' for key in supplemental if key in reports)
@@ -338,6 +422,8 @@ def main():
     parser.add_argument('--head', required=True)
     parser.add_argument('--checkout', required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--require-runtime', action='store_true',
+                        help='Also require signed runtime campaigns for all six languages')
     args = parser.parse_args()
     require(not args.output.exists(), 'select a fresh report directory')
     summary, reports = collect(args.head, args.checkout)
@@ -346,7 +432,9 @@ def main():
         print(language, *row.values())
     for owner, status in summary['sharedStreamTests'].items():
         print(owner, status)
-    return 0 if selected_passed(summary, reports) else 2
+    for language, status in summary['signedRuntime'].items():
+        print(language, 'runtime', status)
+    return 0 if selected_passed(summary, reports, require_runtime=args.require_runtime) else 2
 
 
 if __name__ == '__main__':

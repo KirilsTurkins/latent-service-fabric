@@ -431,6 +431,50 @@ def http_native_tuple(receipt, native_paths, head, source):
     return native
 
 
+def current_workers(output, native_paths, installed, deadline, expected_native):
+    """Run the original signed worker programme on the HTTP pair's five products."""
+    import time
+
+    from tools import c_thread_runtime_fixture as fixture, c_thread_runtime_node as node
+    from tools.qualify_c_thread_runtime import build_evidence
+    from tools.rust_capsule_project import inventory, snapshot
+
+    project = fixture.prepare(output / 'worker-project')
+    source = inventory(snapshot(project))
+    artifact = c_capsule_build.build(project, output / 'worker-build',
+        native_paths['capsule_contracts'], native_paths['package'],
+        'https://github.com/KirilsTurkins/latent-service-fabric', installed=installed, _deadline=deadline)
+    build = build_evidence(artifact, source)
+    require(time.monotonic() + 300 < deadline, 'c-worker-node-window')
+    directory = output / 'worker-node'
+    observed = node.run(artifact, native_paths, directory)
+    programme = observed['programme']
+    require(observed['native'] == expected_native and observed['component'] == build['component']
+            and observed['status'] == programme['status'] == 'passed'
+            and programme['originalSeventeenOutcomePrefix'] == 17 and len(programme['outcomes']) == 20
+            and observed['nodeShutdown']['record']['clean'] is True and observed['nodeShutdown']['reaped'] is True
+            and inventory(snapshot(project)) == source and build_evidence(artifact, source) == build,
+            'c-workers-current-source-products-and-shutdown')
+    calls = []
+    for row in programme['outcomes']:
+        activation = row['activation']
+        call = read_json(directory / f'invocation-{activation}.json')
+        summary = {'activation': activation, 'exitCode': call['exitCode'], 'retirement': row['retirement']}
+        if 'missingCapability' in row:
+            summary['missingCapability'] = row['missingCapability']
+        else:
+            data = call['response']['data']
+            require(data['resolvedRevision']['releaseDigest'] == build['component']['sha256']
+                    and call['exitCode'] == row['exitCode'], 'c-workers-signed-revision')
+            summary.update(mode=row['mode'], consumption={field: data['consumption'][field]
+                           for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros')})
+        calls.append(summary)
+    return {'profile': programme['profile'], 'limits': programme['runtimeLimits'],
+            'component': build['component'], 'source': build['marker']['sourceDigest'],
+            'derivation': build['derivation'], 'native': observed['native'],
+            'cleanShutdown': True, 'calls': calls}
+
+
 def qualify_http(args):
     import time
     outside = getattr(args, 'outside_capture', False)
@@ -625,6 +669,9 @@ def qualify_http(args):
                     and [row['client'] for row in result['clients']] == ['libfetch', 'libucl']
                     and result['clients'][0]['node']['native'] == result['clients'][1]['node']['native'],
                     'c-http-pair-both-same-current-native-required')
+            stage = 'signed-thread-and-synchronization-programme'
+            result['threadRuntime'] = current_workers(output, native_paths, installed, commands.deadline,
+                                                      result['clients'][0]['node']['native'])
             for kind, captured_project, captured_source, artifact in prepared:
                 require(captured_source == inventory(snapshot(captured_project)),
                         'c-http-pair-all-project-inputs-unchanged')

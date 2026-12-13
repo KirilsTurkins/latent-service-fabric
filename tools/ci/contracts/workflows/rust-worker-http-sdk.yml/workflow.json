@@ -22,7 +22,8 @@
           "tools/rust_standard_thread_profile.py",
           "tools/sdk_runtime_costs.py",
           "tools/sdk_http_qualification.py",
-          "tools/sdk_http_cases.py"
+          "tools/sdk_http_cases.py",
+          "tools/sdk_managed_runtime.py"
         ]
       },
       "push": {

@@ -2,6 +2,34 @@
 
 The shared implementation remains restricted to explicit development features.
 
+The [PR #2412 results](../testing/evidence/sdk-pr-2412-2f87b51/README.md)
+record 198 provider tests, two signed TLS cases, eight signed socket tests
+and [six installed language clients](../testing/evidence/sdk-pr-2412-2f87b51/socket-clients.md).
+The provider measurements include the resident pages of both TLS threads
+before the handshake, while connected and after retirement. The running
+thread keeps its stack mapping after the connection closes.
+
+## Broker cancellation and slot reuse
+
+The [booted x86 test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49129866104/job/151130192511)
+ran two sealed broker sessions over TCP and repeated the handoff over
+host TLS. The first tenant read one byte and cancelled while waiting for
+more. The next tenant used the same slot with a new generation and scope,
+read the two halves of its own response and observed EOF. For each transport
+the first tenant started with 3,277 activation bytes and the next with 3,281.
+
+| Transport | Extra activation reservation per session | Tracked bytes at first retirement poll | Final frees per session |
+| --- | ---: | ---: | ---: |
+| TCP | 117,456 | 10,240 | 8 |
+| Host TLS | 379,602 | 10,240 | 14 |
+
+Maintenance returned each tenant's activation budget and the pool connection
+count to their original values. The test image provides the factory and
+bootstrap state. It exercises the broker's socket path under a controlled
+kernel. Installed language clients still use the development provider.
+
+## Earlier comparisons
+
 The [PR #2411 report](../testing/evidence/sdk-pr-2411-76aa171/README.md)
 retains 21 Linux guest cases, 191 provider tests, two signed TLS cases
 and eight signed socket controls. The Linux guest measures DNS and service

@@ -706,9 +706,9 @@ before the first encrypted mail command. A separate tenant runs on the same
 cell before the original client supplies the new public root and delivers a
 fresh message. Only root fingerprints belong in the rotation receipt.
 
-This exercises the guest trust boundary. Host TLS installation and rotation
-still depend on the host TLS accounting profile tracked in
-[#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739).
+This exercises the guest trust boundary. Optional host TLS installation and
+rotation still depend on the [host TLS accounting profile](outbound-stream-host-tls-accounting-plan.md)
+and [kernel ownership](outbound-stream-kernel-accounting.md).
 
 Before rotation, the installed Go SMTP probe holds the server greeting until
 the node reports one pending operation. The operator then runs

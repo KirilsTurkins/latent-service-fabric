@@ -248,10 +248,10 @@ fn cancel_reply(link: &mut Link<'_>, client: &mut rustls::ClientConnection) -> b
                 link.socket.call(Operation::Read, &[], &mut [0; 8]).status,
                 Status::Pending
             );
-            link.socket.phase.begin_close();
+            link.socket.session.phase.begin_close();
             link.peer.shutdown(Shutdown::Write).unwrap();
-            return !link.socket.phase.allows(Operation::Read)
-                && !link.socket.phase.allows(Operation::Write);
+            return !link.socket.session.phase.allows(Operation::Read)
+                && !link.socket.session.phase.allows(Operation::Write);
         }
     }
     false

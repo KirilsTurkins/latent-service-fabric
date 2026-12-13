@@ -11,6 +11,8 @@ from tools import sdk_network_qualification as actions
 from tools.sdk_network_cases import digest, require
 
 HOST = 'host-stream-tls-parser'
+POLICY = ('broker::tests::transaction_imports::network_plans::'
+          'only_stateless_sessions_admit_immediate_network_provider_plans')
 COMPANION = 'nonblocking-streams'
 OWNERS = {
     HOST: ('Bounded provider real-peer ownership controls', 'host-tls-provider-reference'),
@@ -18,6 +20,22 @@ OWNERS = {
 }
 TLS = {'signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening',
        'signed_host_tls::signed_tls_handshake_trap_and_recovery'}
+NODE = {
+    'outbound::signed_stream_node_admission_reuses_cell_with_fresh_physical_owners',
+    'outbound::signed_stream_missing_and_stale_bindings_deny_before_peer_contact',
+    'outbound::signed_stream_cancellation_retires_actual_pending_io_before_fresh_work',
+    'outbound::signed_stream_policy_revocation_at_peer_barrier_retires_original_store',
+    'outbound::conformance::signed_terminal_trap_retires_socket_and_store_before_cell_reuse',
+    'outbound::conformance::signed_stream_output_budget_exhaustion_keeps_fresh_call_independent',
+    'outbound::conformance::signed_wrong_kind_chunk_and_consumed_handle_traps_retire_original_owners',
+    'outbound::conformance::signed_reset_is_a_stream_error_and_fresh_work_succeeds',
+    'outbound::conformance::signed_oversized_write_is_rejected_without_payload_and_fresh_work_succeeds',
+    'outbound::conformance::signed_partial_frames_and_eof_do_not_invent_bytes_or_reuse_stream_state',
+    'outbound::conformance::signed_lost_reply_preserves_peer_mutation_without_implicit_replay',
+    'outbound::cross_tenant::signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant',
+    'outbound::cross_tenant::signed_tenant_b_succeeds_after_tenant_a_cancel_and_policy_retirement',
+    'outbound::cross_tenant::signed_tenant_cannot_substitute_another_tenants_current_stream_grant',
+}
 TCP = {'signed_nonblocking_companion_uses_one_original_connection_and_retires_every_owner',
        'traps_wrong_kind_stale_resources_and_oversized_write_retire_actual_owners',
        'revoking_a_policy_during_canonical_read_closes_the_real_socket',
@@ -34,6 +52,14 @@ def passed(log, required, *, filtered=False):
             and int(totals[0][0]) == len(tests) and (filtered or totals[0][1] == b'0'),
             'incomplete signed provider controls')
     return sorted(tests)
+
+
+def signed_cases(log, *, require_node=True):
+    tests = passed(log, TLS | NODE if require_node else TLS, filtered=True)
+    node = [name for name in tests if name.startswith('outbound::')]
+    require(not node or NODE <= set(node), 'incomplete signed node controls')
+    return {'signedCases': [name for name in tests if name.startswith('signed_host_tls::')],
+            'signedNodeCases': node}
 
 
 def companion(log):
@@ -78,7 +104,7 @@ def host(receipt, original, signed, checkout, buffers=None):
                 and provider.established_socket_buffers(buffers) == receipt['establishedSocketBuffers'],
                 'inconsistent TLS stack or socket measurements')
         extra['peerThreadStackResidency'] = peer
-    return {'signedCases': passed(signed, TLS, filtered=True), 'providerCases': cases, **extra,
+    return {**signed_cases(signed, require_node=False), 'providerCases': cases, **extra,
             'compiler': receipt['compiler'], 'testExecutableSha256': receipt['testExecutableSha256'],
             'provider': receipt['sourceBefore']['selectedProvider']['package'],
             'compiledTls': receipt['compiledTls'], 'allocationProfiles': profiles,
@@ -95,8 +121,11 @@ def read_archive(owner, reports, checkout):
     if owner == COMPANION:
         return companion(log('nonblocking-streams.log'))
     sample = 'established-socket-buffers.stdout.log'
-    return host(reports.read('receipt.json'), log('tests.stdout.log'), log('signed-component.log'), checkout,
-                log(sample) if sample in reports.members else None)
+    result = host(reports.read('receipt.json'), log('tests.stdout.log'), log('signed-component.log'), checkout,
+                  log(sample) if sample in reports.members else None)
+    if result['signedNodeCases'] or 'network-policy.log' in reports.members:
+        result['brokerCases'] = passed(log('network-policy.log'), {POLICY}, filtered=True)
+    return result
 
 
 def collect(owner, run_id, head, checkout):
@@ -142,6 +171,11 @@ def markdown(reports):
             amount = report['allocationProfiles']['maximum']['transport']['peakBytes']
             text = (f"{len(report['providerCases'])} provider cases and {len(report['signedCases'])} signed TLS cases. "
                     f"The maximum-chain transport peaked at {amount:,} bytes and released all tracked bytes.")
+            if report.get('signedNodeCases'):
+                text += (f" The same binary passed {len(report['signedNodeCases'])} signed node cases, including "
+                         "fresh work under a second tenant after five failures.")
+            if POLICY in report.get('brokerCases', []):
+                text += " The broker admitted stateless network plans and denied them in strict transactions."
         else:
             text = (f"{len(report['signedCases'])} signed socket tests. The three v2 calls made one, one and zero "
                     "outbound requests. Each finished with zero live connections and zero held host bytes.")
