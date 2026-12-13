@@ -68,6 +68,39 @@ pub fn rendezvous(kind: &str) -> String {
     }
 }
 
+/// The first allocation stays live across the second worker's allocation.
+/// The rendezvous also keeps the compiler from eliminating either buffer.
+pub fn shared_heap(pair: bool) -> String {
+    fn allocate() -> Vec<u8> {
+        let mut pages = vec![0_u8; 16 * 1024 * 1024];
+        for byte in pages.iter_mut().step_by(4096) {
+            *byte = 1;
+        }
+        std::hint::black_box(pages)
+    }
+
+    fn checksum(pages: &[u8]) -> usize {
+        pages.iter().step_by(4096).map(|&v| usize::from(v)).sum()
+    }
+
+    let (ready, entered) = mpsc::sync_channel(0);
+    let (release, held) = mpsc::sync_channel(0);
+    let first = thread::spawn(move || {
+        let buffer = allocate();
+        ready.send(()).unwrap();
+        held.recv().unwrap();
+        checksum(&buffer)
+    });
+    entered.recv().unwrap();
+    let other = if pair {
+        thread::spawn(|| checksum(&allocate())).join().unwrap()
+    } else {
+        0
+    };
+    release.send(()).unwrap();
+    format!("touched 4KiB blocks={}", first.join().unwrap() + other)
+}
+
 pub fn worker_handoff(trap: bool) -> Result<String, String> {
     let (ready, entered) = mpsc::channel();
     let (release, held) = mpsc::channel();

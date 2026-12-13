@@ -62,6 +62,11 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             probes[kind] = value
         record['contendedProbes'] = probes
+        record['workerHeap'] = {}
+        for kind, pages in (('single-heap', 4096), ('shared-heap', 8192)):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == f'touched 4KiB blocks={pages}', 'rust-worker-heap-reference')
+            record['workerHeap'][kind] = value
         parked = {}
         for kind, size in (('park-empty', 0), ('park-held', 2 * 1024 * 1024)):
             value = commands.run('native-' + kind, binary, kind).decode().strip()

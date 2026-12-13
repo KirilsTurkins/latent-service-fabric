@@ -190,7 +190,11 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   ('sequential-starts', 'sequential-fresh-starts', 0, 'sequential-starts-refusal'),
                   ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
                   ('park-held', 'park-held', 0, parked_capacity['park-held']),
-                  ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
+                  ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']),
+                  ('single-heap', 'worker-heap-baseline', 0, 'touched 4KiB blocks=4096'),
+                  ('shared-heap', 'worker-heap-exhaustion', 4, 'memory-exhausted'),
+                  ('single-heap', 'foreign-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'),
+                  ('single-heap', 'original-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'))
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
@@ -217,6 +221,10 @@ def matches_invocation(row, code, result):
     if code == 4:
         response = row['response']
         error = response.get('error') or {}
+        if result == 'memory-exhausted':
+            return (row['decoded'] is None and response['category'] == 'platform-failure'
+                    and error.get('code') == 'resource-exhausted' and error.get('details') == [
+                        {'kind': 'activation.memory-exhausted', 'fields': {'dimension': 'memory-bytes'}}])
         return (row['decoded'] is None and response['category'] == 'platform-failure'
                 and response['data']['terminalState'] == 'guest_trap' and error.get('code') == 'guest-trap'
                 and [item['fields'] for item in error.get('details', [])
@@ -330,7 +338,12 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                         'retiredNodeRssBytes': metrics['rssBytes'], 'retiredNodeThreads': metrics['threads']}
                 if argument in ('park-empty', 'park-held', 'park-fresh'):
                     record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
-                if code == 4:
+                if argument in ('single-heap', 'shared-heap'):
+                    require(integer(consumption['peakMemoryBytes']) >= 16 * 1024 * 1024,
+                            'rust-worker-first-heap-charged')
+                if result == 'memory-exhausted':
+                    record['programme'][-1]['exhaustedDimension'] = 'memory-bytes'
+                elif code == 4:
                     record['programme'][-1]['guestTrapKind'] = result
             parked = {row['argument']: row['peakMemoryBytes'] for row in record['programme'] if 'peakMemoryBytes' in row}
             if parked:
