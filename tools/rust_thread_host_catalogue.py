@@ -35,12 +35,15 @@ TIMER_BODY = 'sha256:880f176a0081054d6c295e64e99016e13a395a484d27c50ce0d6e409581
 TIMER_GRAPH = 'sha256:88b885969cc4da7115b4261e13e67a86867051d205c95b03976636cb558e8862'
 IDLE_TIMER_BODY = 'sha256:6265ebb32d8777b9ed4be6089c13aa93941196f4ed62301349c2fa40d2928553'
 IDLE_TIMER_GRAPH = 'sha256:7770bd3aa01ddfb8923be352fcf82100908f9b147b64fece7114635d8ca67f80'
+PROGRESS_TIMER_BODY = 'sha256:7bd62f075db07ad3d6b685b8b29de7dbd84ba28ac447532e1b7262f069eccaca'
+PROGRESS_TIMER_GRAPH = 'sha256:a75e43bc7cefbd58e0e92e3c111588434a55a6e7134adf85748126438ea395ae'
 
 
 def reviewed_roots(manifest: dict) -> None:
     """Bind the host generator to reviewed roots and their original referents."""
     body = manifest.get('originalBodyImageDigest')
-    reviewed = {TIMER_BODY: TIMER_GRAPH, IDLE_TIMER_BODY: IDLE_TIMER_GRAPH, GUARD_BODY: GUARD_GRAPH}
+    reviewed = {TIMER_BODY: TIMER_GRAPH, IDLE_TIMER_BODY: IDLE_TIMER_GRAPH,
+                PROGRESS_TIMER_BODY: PROGRESS_TIMER_GRAPH, GUARD_BODY: GUARD_GRAPH}
     expected = reviewed.get(body)
     if expected is not None:
         # The independent application captures agree on every host record, including
@@ -191,7 +194,7 @@ def rust_records(image: bytes, manifest: dict) -> bytes:
     reviewed_roots(manifest)
     body = manifest['originalBodyImageDigest']
     membership = {WORKER_U64_BODY: (1236, 5414), GUARD_BODY: (1240, 5440), TIMER_BODY: (1447, 6492),
-                  IDLE_TIMER_BODY: (1459, 6579)}
+                  IDLE_TIMER_BODY: (1459, 6579), PROGRESS_TIMER_BODY: (1462, 6626)}
     expected_nodes, expected_edges = membership.get(body, (1221, 5246))
     graph.require(manifest['originalBodyImageDigest'] == graph.digest(image)
                   and len(manifest['nodes']) == expected_nodes

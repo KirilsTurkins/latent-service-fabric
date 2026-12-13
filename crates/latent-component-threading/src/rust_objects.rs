@@ -33,6 +33,11 @@ mod idle_timer_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
 #[rustfmt::skip]
 #[allow(clippy::unreadable_literal, reason = "The generated table is byte-pinned by the original compiler receipt.")]
+#[path = "rust_catalogue/timer-progress-v1/catalogue.rs"]
+mod progress_timer_catalogue;
+#[cfg(rust_worker_u64_catalogue)]
+#[rustfmt::skip]
+#[allow(clippy::unreadable_literal, reason = "The generated table is byte-pinned by the original compiler receipt.")]
 #[path = "rust_catalogue/guard-progress-v1/catalogue.rs"]
 mod guard_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
@@ -610,6 +615,8 @@ enum OriginalBindings {
     GuardProgress([u32; 1240]),
     #[cfg(rust_worker_u64_catalogue)]
     IdleTimer([u32; 1459]),
+    #[cfg(rust_worker_u64_catalogue)]
+    ProgressTimer([u32; 1462]),
 }
 
 impl std::ops::Deref for OriginalBindings {
@@ -622,6 +629,8 @@ impl std::ops::Deref for OriginalBindings {
             Self::GuardProgress(bindings) => bindings,
             #[cfg(rust_worker_u64_catalogue)]
             Self::IdleTimer(bindings) => bindings,
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::ProgressTimer(bindings) => bindings,
         }
     }
 }
@@ -634,6 +643,8 @@ impl OriginalBindings {
             Self::GuardProgress(_) => guard_catalogue::NODES,
             #[cfg(rust_worker_u64_catalogue)]
             Self::IdleTimer(_) => idle_timer_catalogue::NODES,
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::ProgressTimer(_) => progress_timer_catalogue::NODES,
         }
     }
 
@@ -659,6 +670,12 @@ impl OriginalBindings {
                 idle_timer_catalogue::ORIGIN_HEAD,
                 idle_timer_catalogue::ORIGIN_RECIPE,
                 idle_timer_catalogue::BODY_DIGEST,
+            ),
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::ProgressTimer(_) => (
+                progress_timer_catalogue::ORIGIN_HEAD,
+                progress_timer_catalogue::ORIGIN_RECIPE,
+                progress_timer_catalogue::BODY_DIGEST,
             ),
         }
     }
@@ -724,9 +741,8 @@ fn verify_with_limits(
             .iter()
             .any(|entry| entry.kind == 0 && entry.name == "__lsf_rust_timer_create")
     {
-        let bindings = timer_original::idle_bindings(input, &module)?;
         return Ok(VerifiedOriginal {
-            bindings: OriginalBindings::IdleTimer(bindings),
+            bindings: timer_original::worker_bindings(input, &module)?,
             stack_low: module.stack_low,
             stack_high: module.stack_high,
             memory_bytes,
@@ -1520,7 +1536,10 @@ fn seal_original_callbacks_with_limits(
     let module = Original::parse_with_limits(input, limits)?;
     let (targets, sites, source_progress) = callback_plan(&module, &proof)?;
     #[cfg(rust_worker_u64_catalogue)]
-    if matches!(proof.bindings, OriginalBindings::IdleTimer(_)) {
+    if matches!(
+        proof.bindings,
+        OriginalBindings::IdleTimer(_) | OriginalBindings::ProgressTimer(_)
+    ) {
         let progress = callback_target(
             &module,
             source_role(&proof, "lsf7runtime12timer_driver8progress")?,
@@ -2088,6 +2107,7 @@ impl RustSourceDerivationReceipt {
     #[cfg(rust_worker_u64_catalogue)]
     pub(super) fn uses_idle_timer(&self) -> bool {
         self.catalogue_body_digest == idle_timer_catalogue::BODY_DIGEST
+            || self.catalogue_body_digest == progress_timer_catalogue::BODY_DIGEST
     }
 }
 
@@ -2204,7 +2224,11 @@ fn derive_source_core_with_limits(
         return Err("rust-source-derived-reservation-drift");
     }
     #[cfg(rust_worker_u64_catalogue)]
-    let (derived, _) = if fallible && matches!(proof.bindings, OriginalBindings::GuardProgress(_)) {
+    let (derived, _) = if fallible
+        && matches!(
+            proof.bindings,
+            OriginalBindings::GuardProgress(_) | OriginalBindings::ProgressTimer(_)
+        ) {
         super::admission::transform_fallible_thread_admission(&rooted, root.derived_digest)?
     } else {
         super::transform_owned_thread_admission(&rooted, root.derived_digest)?

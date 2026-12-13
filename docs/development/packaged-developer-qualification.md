@@ -30,8 +30,12 @@ rust_capsule resolve ./greeting --candidate ./candidate.json --offline-sdk
 ```
 
 Compiler bundles built with `--rust-thread-source` include the locked
-`futures-executor` 0.3.31 archive and its thread-pool dependencies.
-The builder checks the executor against the runtime port and verifies the
+`futures-executor` 0.3.31 thread pool and `futures-timer` 3.0.4.
+For projects that opt into the worker runtime, the verified registry
+archive for `futures-timer` selects the timer-enabled standard library.
+A same-named local crate cannot switch the runtime. Projects without
+that dependency keep the smaller worker image. The builder checks
+the executor and timer against their runtime ports and verifies the
 checksum of every archive against the platform and worker locks. The Rust
 worker workflow uses `--offline-sdk` for all three reviewed revisions.
 This keeps authoring offline even when adding a registry dependency.

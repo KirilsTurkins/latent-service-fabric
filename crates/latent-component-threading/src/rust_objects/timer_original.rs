@@ -3,7 +3,7 @@ use super::{
     Node, Original, Signature, SourceCatalogue, Target, bind_catalogue, relocation,
     source_role_index,
 };
-use super::{idle_timer_catalogue, timer_catalogue};
+use super::{OriginalBindings, idle_timer_catalogue, progress_timer_catalogue, timer_catalogue};
 
 const ROOTS: usize = 19;
 const CREATE: &str = "__lsf_rust_timer_create";
@@ -37,6 +37,18 @@ const IDLE_WORKER: TimerCatalogue = TimerCatalogue {
     origin_head: idle_timer_catalogue::ORIGIN_HEAD,
     origin_recipe: idle_timer_catalogue::ORIGIN_RECIPE,
     body_digest: idle_timer_catalogue::BODY_DIGEST,
+    registration_owner: CREATE,
+};
+
+const PROGRESS_WORKER: TimerCatalogue = TimerCatalogue {
+    source: SourceCatalogue {
+        nodes: progress_timer_catalogue::NODES,
+        bodies: progress_timer_catalogue::BODIES,
+        roots: progress_timer_catalogue::ROOTS,
+    },
+    origin_head: progress_timer_catalogue::ORIGIN_HEAD,
+    origin_recipe: progress_timer_catalogue::ORIGIN_RECIPE,
+    body_digest: progress_timer_catalogue::BODY_DIGEST,
     registration_owner: CREATE,
 };
 
@@ -121,8 +133,7 @@ fn verify_timer_original(input: &[u8]) -> Result<TimerOriginal, &'static str> {
     // original body, node, relocation and private incoming use still has to bind.
     let idle_create = source_role_index(IDLE_WORKER.source.nodes, CREATE)?;
     if size == IDLE_WORKER.source.nodes[idle_create].size {
-        verify_registration::<1459, { 6579 + ROOTS }>(input, &module, &IDLE_WORKER)
-            .map(|(receipt, _)| receipt)
+        verify_worker(input, &module).map(|(receipt, _)| receipt)
     } else {
         verify_registration::<1447, { 6492 + ROOTS }>(input, &module, &ORIGINAL)
             .map(|(receipt, _)| receipt)
@@ -188,12 +199,26 @@ fn verify_registration<const NODES: usize, const QUEUE: usize>(
     ))
 }
 
-pub(super) fn idle_bindings(
+fn verify_worker(
     input: &[u8],
     module: &Original<'_>,
-) -> Result<[u32; 1459], &'static str> {
+) -> Result<(TimerOriginal, OriginalBindings), &'static str> {
+    // Both workers have identical export sizes and commit callee lengths.
+    // Match one complete graph. Never combine bindings across generations.
+    if let Ok((receipt, bindings)) =
+        verify_registration::<1462, { 6626 + ROOTS }>(input, module, &PROGRESS_WORKER)
+    {
+        return Ok((receipt, OriginalBindings::ProgressTimer(bindings)));
+    }
     verify_registration::<1459, { 6579 + ROOTS }>(input, module, &IDLE_WORKER)
-        .map(|(_, bindings)| bindings)
+        .map(|(receipt, bindings)| (receipt, OriginalBindings::IdleTimer(bindings)))
+}
+
+pub(super) fn worker_bindings(
+    input: &[u8],
+    module: &Original<'_>,
+) -> Result<OriginalBindings, &'static str> {
+    verify_worker(input, module).map(|(_, bindings)| bindings)
 }
 
 fn only_constructor_registers(
@@ -298,6 +323,39 @@ mod tests {
             (1213, 1219)
         );
         assert_ne!(proof.progress.slot, proof.release.slot);
+    }
+
+    #[test]
+    fn timer_workers_with_guard_progress_bind_both_application_graphs() {
+        let cases: &[(&[u8], &str)] = &[
+            (
+                include_bytes!("../rust_catalogue/timer-progress-v1/reused-worker.delta"),
+                "3ab1e25571ae2703f93869798d5a1d4723e360d1f376d29428e6c1f9f7c66887",
+            ),
+            (
+                include_bytes!("../rust_catalogue/timer-progress-v1/concurrent-deadlines.delta"),
+                "9b9bcc2fe83d6b838fde8cbbbb7e09ddd2382e4cb09c4dc7131c830ae9b694b9",
+            ),
+        ];
+        for (delta, digest) in cases {
+            let original = crate::rust_original_delta::reconstruct(DELAY, delta).unwrap();
+            assert_eq!(source_digest(&original), *digest);
+            let proof = verify_timer_original(&original).unwrap();
+            assert_eq!(proof.body_digest, progress_timer_catalogue::BODY_DIGEST);
+            assert_eq!(
+                (
+                    proof.progress.original_offset,
+                    proof.release.original_offset
+                ),
+                (1228, 1234)
+            );
+            let (_, receipt) = crate::rust_component::derive_rust_public_core(&original).unwrap();
+            assert_eq!(
+                receipt.catalogue_body_digest,
+                progress_timer_catalogue::BODY_DIGEST
+            );
+            assert!(receipt.private_callbacks_isolated);
+        }
     }
 
     #[test]
