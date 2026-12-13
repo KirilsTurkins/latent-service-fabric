@@ -150,24 +150,7 @@ impl Project for proto::CapabilityResourceUsage {
         {
             return Err(invalid_response());
         }
-        match (
-            self.counters.get("broker_session_limit"),
-            self.counters.get("broker_reusable_session_slots"),
-        ) {
-            (None, None) => {}
-            (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
-            _ => return Err(invalid_response()),
-        }
-        let closed = self
-            .counters
-            .keys()
-            .filter(|key| key.starts_with("closed_runtime_"))
-            .count();
-        if closed != 0
-            && (closed != RUNTIME_KEYS.len() || !self.counters.contains_key("runtime_roots"))
-        {
-            return Err(invalid_response());
-        }
+        validate_broker_counters(self)?;
         tree.charge(
             self.counters.len(),
             self.counters.capacity().saturating_mul(64),
@@ -356,6 +339,28 @@ fn tenant_runtime_fields(
     Ok(1 + 2 * RUNTIME_KEYS.len() + refusals)
 }
 
+fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    match (
+        usage.counters.get("broker_session_limit"),
+        usage.counters.get("broker_reusable_session_slots"),
+    ) {
+        (None, None) => {}
+        (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
+        _ => return Err(invalid_response()),
+    }
+    let closed = usage
+        .counters
+        .keys()
+        .filter(|key| key.starts_with("closed_runtime_"))
+        .count();
+    if closed != 0
+        && (closed != RUNTIME_KEYS.len() || !usage.counters.contains_key("runtime_roots"))
+    {
+        return Err(invalid_response());
+    }
+    Ok(())
+}
+
 fn usage_key(scope: &str, key: &str) -> bool {
     if let Some(kind) = key
         .strip_prefix("closed_")
@@ -389,6 +394,10 @@ fn usage_key(scope: &str, key: &str) -> bool {
                 | "ledgers_without_delegation"
         );
     }
+    node_usage_key(key)
+}
+
+fn node_usage_key(key: &str) -> bool {
     if let Some(suffix) = key.strip_prefix("broker_") {
         return matches!(
             suffix,
