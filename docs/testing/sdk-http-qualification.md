@@ -1,11 +1,29 @@
 # Collect signed HTTP results across six SDKs
 
+The [PR #2411 report](evidence/sdk-pr-2411-76aa171/README.md) includes
+all six dependency, HTTP and socket programmes, the Rust worker and timer
+measurements, and three shared provider and Linux reports. Five dependency
+profiles report zero outstanding tenant ledgers after the first warm call.
+The synchronous TypeScript dependency run has no tenant ledger observation.
+Its signed Fetch programme uses the separate Promise engine.
+
 The [results from PR #2409](evidence/sdk-pr-2409-c11b41d/README.md)
 compare all six SDKs across dependency changes, HTTP requests and socket
 clients. The TypeScript dependency row uses the synchronous profile. The
 Fetch application and its asynchronous tasks run in a separate component.
 The [Rust runtime report](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
 also includes the two default executor pools and the timer capacity cases.
+
+On SDK branches the signed Fetch job also builds two ordinary Promise
+programmes using its existing engine, splicer and five native products.
+The lifecycle programme covers work accepted before the root returns,
+callback failures, unhandled rejections and a recurring timer stopped by
+the invocation deadline. The second programme isolates task, queue,
+native owner, timer and memory pressure. Each boundary call is bracketed
+by successful calls with fresh guest state. The summary keeps these
+observations under `fetch.scheduler` in `http.json`. Its counts describe
+scheduler calls and admissions, separate from the peer's HTTP requests.
+Old archives without this section provide no scheduler result.
 
 Use the GitHub CLI with read access to the repository. Supply the pull
 request head and the actual checkout from its build jobs. GitHub builds
@@ -27,6 +45,31 @@ head directly. The other jobs test the integration checkout.
 Ambiguous runs and mixed revisions stop collection. The table covers
 source workflows only. Packaged installation and production provider
 qualification remain separate.
+
+When available, the first-call and warm-call tables use the same seven owner
+categories and native memory counters. The first interval surrounds the
+selected invocation in the watch hook. A subsequent command repeats that case
+on the same signed deployment. Each interval requires exactly one reusable
+Store and a complete budget release. The removed build keeps the selected
+runtime but changes the application. Changes in time and memory include the
+work performed by the dependency itself.
+
+The same-component table pairs the warm call with a new activation that
+returns the three-byte string `CTL` before entering the dependency. The
+signed component, publication, grants, fixtures, method and timeouts stay
+the same. Both requests use three-byte greeting arguments. The runner
+checks the exact reply and a different activation ID. The control runs
+after both original samples so its work cannot affect their counters.
+Runtime initialization, including any implicit workers, still counts.
+The synchronous TypeScript profile reports fuel and guest memory without
+claiming a worker observation. Earlier runs omit the table.
+
+The retirement table reports how long it took to **observe** release after
+the invocation result arrived. Each management query and any wait between
+queries contributes to this interval. A single query means the first sample
+already showed balanced ledgers. The measurement cannot identify the exact
+instant of the final free. The separate tenant sample after the initial warm
+call also checks for retired sessions, remaining children and held memory.
 
 The dependency table separates cold authoring, verified cache reuse,
 deployment, first invocation and warm invocation. For jobs with resolution
@@ -96,6 +139,21 @@ A complete result covers the named cases. It does not grant opaque TCP
 access, cover every middleware retry or prove a remote rollback. Keep the
 [separate socket observations](sdk-network-qualification.md) with their
 original client, provider and authority identities.
+
+## HTTP attempts and uncertain outcomes
+
+The peer table uses the final event logs from the six signed suites. Each
+request must have one connection, one start and one close. For the mutation
+cases the peer accepts a POST, records the commit and closes without sending
+a reply. The report compares those events with the number of uncertain calls
+and retains the peer request numbers in `withheldResponseRequests`.
+The guest cannot infer whether a mutation succeeded from the missing response.
+
+Redirect responses and target contacts are counted separately. Parallel
+requests, denied calls and follows can all change the ratio of case count to
+request count. Use the individual programme's controls to interpret those
+counts. Totals alone cannot establish that every middleware implementation
+avoids retries.
 
 ## Reading the Rust worker results
 

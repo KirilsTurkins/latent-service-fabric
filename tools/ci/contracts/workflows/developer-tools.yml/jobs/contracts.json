@@ -34,7 +34,7 @@
       },
       {
         "name": "Exercise activation runtime fixture installation and explicit grants",
-        "run": "python -m unittest tools.tests.test_dev_activation_fixture"
+        "run": "python -m unittest tools.tests.test_dev_activation_fixture tools.tests.test_dev_runtime_measurement"
       },
       {
         "name": "Exercise owned Rust dependency watch fixture boundaries",
@@ -62,7 +62,7 @@
   },
   "jobId": "contracts",
   "kind": "job",
-  "reviewReason": "Exercise explicit runtime fixture selection and scoped grants",
+  "reviewReason": "Exercise isolated runtime measurement controls on both supported developer controller hosts",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

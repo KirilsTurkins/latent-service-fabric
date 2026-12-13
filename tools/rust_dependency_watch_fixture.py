@@ -123,6 +123,7 @@ static CALLS:AtomicU32=AtomicU32::new(0);
 pub fn greet(name:String)->Result<String,String>{
   if CALLS.fetch_add(1,Ordering::Relaxed)!=0{return Err("activation-state-reused".into());}
   let name=name.trim();
+  if name=="CTL"{return Ok(name.to_owned());}
   if name.is_empty() || name.len()>100{return Err("invalid-watch-input".into());}
   ''' + body + '''
 }

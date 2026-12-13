@@ -146,6 +146,15 @@ async fn direct_host_tls_validates_peer_transfers_and_retires_original_charges()
             .unwrap()
             .writable
     );
+    // Let only the observation expire before its first poll. The peer
+    // still owns the original session and has not sent any application data.
+    let waiting = stream.ready(StreamInterest::Readable, Some(1)).unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let elapsed = waiting.await.unwrap_err();
+    assert_eq!(elapsed.code, StreamErrorCode::Timeout);
+    assert!(elapsed.may_have_applied);
+    assert_eq!(elapsed.accepted_prefix_bytes, 0);
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 0);
     send_data.send(()).unwrap();
     let mut bytes = Vec::new();
     while bytes.len() < 6 {

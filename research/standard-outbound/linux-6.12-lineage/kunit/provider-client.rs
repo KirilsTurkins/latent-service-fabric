@@ -41,6 +41,28 @@ impl Client {
     // CREATE has no context yet. The negative controls intentionally send
     // foreign or stale requests outside the original client's state machine.
     fn exchange(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
+        self.exchange_interest(
+            operation,
+            input,
+            output,
+            u32::from(operation == Operation::Ready),
+        )
+    }
+
+    fn sample(&mut self, interest: u32) -> Response {
+        assert!(self.phase.allows(Operation::Ready));
+        let response = self.exchange_interest(Operation::Ready, &[], &mut [], interest);
+        self.phase.observe(Operation::Ready, &response);
+        response
+    }
+
+    fn exchange_interest(
+        &mut self,
+        operation: Operation,
+        input: &[u8],
+        output: &mut [u8],
+        interest: u32,
+    ) -> Response {
         let mut address = [0; 16];
         let mut port = 0;
         if operation == Operation::Connect {
@@ -58,14 +80,14 @@ impl Client {
             address,
             port,
             purpose: self.purpose,
-            interest: u32::from(operation == Operation::Ready),
+            interest,
         };
         let wire = request.encode().unwrap();
         let data = (!output.is_empty()).then_some(output);
         let reply = request
             .exchange(&mut self.file, &wire, input, data)
             .unwrap();
-        if reply.status != Status::Failed {
+        if reply.status != Status::Failed || timed_out(&reply) {
             self.sequence += 1;
             self.key = reply.identity;
         }
@@ -211,6 +233,19 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         {
             return 34;
         }
+        if mode == 0 {
+            // Read-only samples must not inherit write readiness. Neither
+            // direction registers a waiter or consumes pending input.
+            assert_eq!(client.sample(1).status, Status::Pending);
+            assert_eq!(client.sample(2).ready, 2);
+            assert_eq!(client.sample(3).ready, 2);
+            for mask in 0..8 {
+                let poll = client.sample(protocol::EXACT_POLL | mask);
+                assert_eq!(poll.ready, mask & 2);
+                assert_eq!(poll.status == Status::Pending, mask & 2 == 0);
+            }
+            operation_deadlines(&mut client, &mut peer);
+        }
         if mode == 14 {
             // The peer consumed the original operation, but has not replied.
             // Cancellation fences the read before the peer makes EOF ready.
@@ -311,8 +346,17 @@ fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32
     let mut buf = [0; 128];
     if !tls::consumes_eof(mode) {
         peer.shutdown(Shutdown::Write).unwrap();
-        if client.wait(Operation::Ready).ready & 1 == 0
-            || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
+        let ready = client.wait(Operation::Ready);
+        if mode == 0 {
+            assert_eq!(ready.ready, 5);
+            assert_eq!(client.sample(1).ready, 5);
+            assert_eq!(client.sample(2).ready, 2);
+            assert_eq!(client.sample(3).ready, 7);
+            // Read EOF is visible but both halves are not yet shut.
+            assert_eq!(client.sample(protocol::EXACT_POLL).status, Status::Pending);
+            assert_eq!(client.sample(protocol::EXACT_POLL | 7).ready, 3);
+        }
+        if ready.ready & 1 == 0 || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
         {
             return 38;
         }
@@ -325,7 +369,54 @@ fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32
         return 39;
     }
     client.phase.begin_close();
+    if mode == 0 {
+        client.expiry = 1; // Even an elapsed deadline must permit physical retirement.
+    }
     retire(client)
+}
+
+fn timed_out(reply: &Response) -> bool {
+    reply.status == Status::Failed
+        && std::io::Error::from_raw_os_error(reply.errno as i32).kind()
+            == std::io::ErrorKind::TimedOut
+        && reply.count == 0
+        && !reply.may_have_applied
+}
+
+fn operation_deadlines(client: &mut Client, peer: &mut std::net::TcpStream) {
+    // Extending the birth deadline is unauthorized and consumes no sequence.
+    let original = client.expiry;
+    client.expiry = original + 1;
+    let denied = client.exchange(Operation::Ready, &[], &mut []);
+    assert!(denied.status == Status::Failed && denied.errno == 1);
+
+    // Absolute monotonic time 1 has already passed. No timer race or retry.
+    client.expiry = 1;
+    assert!(timed_out(&client.call(
+        Operation::Write,
+        b"expired",
+        &mut []
+    )));
+    let mut buffer = [0xaa; 5];
+    peer.set_nonblocking(true).unwrap();
+    assert_eq!(
+        peer.read(&mut buffer).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    peer.set_nonblocking(false).unwrap();
+
+    // Data actually ready at the socket must survive an expired receive.
+    peer.write_all(b"ready").unwrap();
+    client.expiry = original;
+    assert_ne!(client.wait(Operation::Ready).ready & 1, 0);
+    client.expiry = 1;
+    assert!(timed_out(&client.call(Operation::Read, &[], &mut buffer)));
+    assert_eq!(buffer, [0xaa; 5]);
+    client.expiry = original;
+    let received = client.call(Operation::Read, &[], &mut buffer);
+    assert_eq!(received.status, Status::Complete);
+    assert_eq!(received.count, 5);
+    assert_eq!(&buffer, b"ready");
 }
 
 fn retire(client: &mut Client) -> i32 {
@@ -365,6 +456,15 @@ fn plaintext(client: &mut Client, peer: &mut std::net::TcpStream, resolver: bool
         peer.write_all(part).unwrap();
         if client.wait(Operation::Ready).ready & 1 == 0 {
             return false;
+        }
+        if !resolver {
+            assert_eq!(client.sample(1).ready, 1);
+            assert_eq!(client.sample(3).ready, 3);
+            for mask in 0..8 {
+                let poll = client.sample(protocol::EXACT_POLL | mask);
+                assert_eq!(poll.ready, mask & 3);
+                assert_eq!(poll.status == Status::Pending, mask & 3 == 0);
+            }
         }
         let received = client.call(Operation::Read, &[], &mut buf);
         if received.status != Status::Complete || &buf[..received.count as usize] != part {

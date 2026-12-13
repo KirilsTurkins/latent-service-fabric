@@ -35,7 +35,7 @@ def response(packet: bytes, *, hostname: str = 'harbor.test', ttl_seconds: int =
 
 
 class Fixture:
-    def __init__(self, *, hostname: str = 'harbor.test', ttl_seconds: int = 1):
+    def __init__(self, *, hostname: str = 'harbor.test', ttl_seconds: int = 1, hold_first_reply=False):
         if not hostname.endswith('.test') or not 1 <= ttl_seconds <= 60:
             raise ValueError('DNS fixture name or TTL')
         self.hostname = hostname
@@ -45,6 +45,10 @@ class Fixture:
         self.socket.settimeout(0.2)
         self.address = '{}:{}'.format(*self.socket.getsockname())
         self.stopping = threading.Event()
+        self.received = threading.Event()
+        self.release = threading.Event()
+        if not hold_first_reply:
+            self.release.set()
         self.count = 0
         self.failed = False
         self.worker = threading.Thread(target=self._run, name='owned-harbor-dns')
@@ -58,6 +62,12 @@ class Fixture:
                     raise ValueError('DNS fixture work bound')
                 result = response(packet, hostname=self.hostname, ttl_seconds=self.ttl_seconds)
                 self.count += 1
+                if self.count == 1:
+                    self.received.set()
+                    if not self.release.wait(5):
+                        raise ValueError('DNS fixture reply was never released')
+                    if self.stopping.is_set():
+                        return
                 self.socket.sendto(result, peer)
             except socket.timeout:
                 continue
@@ -68,6 +78,7 @@ class Fixture:
 
     def close(self):
         self.stopping.set()
+        self.release.set()
         self.socket.close()
         self.worker.join(timeout=2)
         if self.worker.is_alive() or self.failed:

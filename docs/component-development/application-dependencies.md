@@ -216,6 +216,42 @@ and four requests were refused before I/O. The scoped and unscoped projects
 both exercised Ky, Wretch and a private library with the same resource.
 [Captured modules, signed results and earlier failed observations](../testing/evidence/typescript-private-npm-coordinates-2026-11-24.json)
 
+### Measure a signed dependency test
+
+Use an isolated Linux test node with tenant accounting enabled. The operator
+must be able to inspect node usage. Select one to sixteen distinct cases from
+the signed project in your disposable `test-` workspace.
+
+```powershell
+latent-dev --state-root $StateRoot dev test --workspace $Workspace --environment node --select dependency-output --measure-runtime
+```
+
+For the first invocation after each successful deployment, add
+`--test-select dependency-output --measure-runtime` to `dev up --watch`.
+For each measured case, `releaseObservation.samples` counts read-only
+checks after the call and `elapsedMicros` includes the management round
+trips. The helper can wait up to five seconds for deferred budget release.
+It preserves the original test result if the measurement is unavailable.
+
+The six language wrappers also accept `--measure-runtime` with `test` or
+`watch` and their ordinary `--select` option. Replace `dependency-output`
+with your own scenario ID. Portable and transactional tests do not support
+this option.
+
+Look up the case in `runtimeMeasurements`. An observed interval includes
+worker, queue and timer peaks, resource refusals, lifecycle events, guarded
+stack mappings and native bytes reserved and confirmed at peak. These
+overlapping measurements cannot be added to the activation's peak bytes.
+The client timer excludes the management calls. A first call can include
+compilation and loading. Compare it with the same test on the same deployment.
+
+The helper pins the client configuration and checks the published revision.
+An unavailable or busy starting sample prevents dispatch. After the call,
+an incomplete observation, overlapping work or an outstanding ledger marks
+the interval unavailable. The test retains its original result and the helper
+never repeats the invocation to obtain a sample. Leave the option off for
+ordinary tests or use `dev status --runtime` for tenant-only observations.
+
 ### Choose an HTTP client
 
 Select a client that uses the standard API supported by the capsule's runtime

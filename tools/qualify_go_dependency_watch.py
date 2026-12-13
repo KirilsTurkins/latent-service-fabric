@@ -382,6 +382,8 @@ def main() -> int:
         (location / 'worker-runtime.json').write_bytes(fixture.FIXTURE)
         write(location / 'scenarios.json', fixture.scenarios())
 
+        source_probe.add_plain_control(application)
+
     def review(label):
         candidate = root / (label + '-candidate.json')
         source_probe.review_for_watch(report, label, author, application, candidate, native_lock=True)
@@ -421,6 +423,7 @@ def main() -> int:
         watch_command = [python, '-I', '-B', go_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed,
             *[argument for identifier in fixture.SCENARIO_IDS for argument in ('--select', identifier)],
+            '--measure-runtime',
             '--frontend', frontend, '--frontend-sha256', digest(frontend), '--frontend-timeout', '1800']
         with (root / (label + '-watch.stdout')).open('xb') as stdout, (root / (label + '-watch.stderr')).open('xb') as stderr:
             watcher = subprocess.Popen([str(item) for item in watch_command], cwd=root, env=env,

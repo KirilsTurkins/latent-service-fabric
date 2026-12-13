@@ -2,6 +2,12 @@
 
 The shared implementation remains restricted to explicit development features.
 
+The [PR #2411 report](../testing/evidence/sdk-pr-2411-76aa171/README.md)
+retains 21 Linux guest cases, 191 provider tests, two signed TLS cases
+and eight signed socket controls. The Linux guest measures DNS and service
+leases separately. The [installed client jobs](../testing/evidence/sdk-pr-2411-76aa171/socket-clients.md)
+use the development node.
+
 The [booted x86 resolver and TLS run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49093322313/job/151014549972)
 used separate socket leases for DNS and the selected service. The DNS arena
 peaked at 5,472 bytes. The TLS arena peaked at 15,264 bytes for TLS 1.2 and
@@ -64,6 +70,42 @@ does not identify the kernel of a deployment. The
 and production host TLS gate remain open.
 
 ## Provider scope and historical evidence
+
+The Linux qualification socket carries the original connection expiry. Each
+read, write, flush and half-close can shorten that deadline. An authenticated
+request that reaches the socket after its own expiry consumes its sequence
+number and returns a timeout before transferring bytes. A later request can
+still read queued data. A request to extend the original expiry is refused.
+Close and retirement remain available after expiry. The booted test exercises
+both elapsed reads and writes, then exchanges data on the same connection.
+Once dispatch has begun, the provider still preserves uncertain write outcomes.
+
+On Linux, the protected socket path can sample read, write or both interests
+with a zero timeout. A busy factory reports exhaustion. An authenticated
+pending reply means the requested direction was empty at the sample. The
+booted TCP peer closes its write side and the guest samples read EOF together
+with continued writability. The protected path uses the original factory
+handle throughout. These are v1 readiness hints.
+
+The v2 companion uses a separate exact poll selector on the same protected
+TCP lease. It can request read, write and priority independently. Hangup and
+error are unconditional even with an empty request. A peer FIN leaves the
+write side usable. Before returning a protected v2 connection, the provider
+checks the selector on that lease. The caller's transfer buffer and deadline
+also follow immediate reads and writes into the factory. A busy factory
+cannot supply a would-block result on behalf of the socket.
+
+The kernel and native peer tests exercise all eight request masks. The
+installed node still uses its development transport.
+
+The opt-in IPv4 hostname lookup claims an opening slot before admission.
+DNS uses the same pooled socket reservation and resolver as a direct dial,
+including the protected exchange when a bank is present. A protected
+lookup must observe retirement of that resolver lease before returning
+the address. Cancellation leaves an unfinished lease in the provider's
+existing quarantine. A subsequent dial obtains its own slot and uses the
+original session, endpoint and unexpired address without a second lookup.
+The installed node does not select a protected bank.
 
 On Linux, the native host-TLS qualification provider accepts a zero-millisecond
 readiness observation on its admitted TCP socket. It first checks the TLS

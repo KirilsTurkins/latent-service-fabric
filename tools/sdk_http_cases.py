@@ -13,11 +13,54 @@ def component(identity):
     return {'sha256': digest(identity['sha256']), 'bytes': identity['bytes']}
 
 
-def observed(identity, cases):
+def peer_counts(peer, uncertain_calls):
+    """Keep actual peer activity separate from the caller's observed result."""
+    rows = peer['requests']
+    require(peer['schemaVersion'] == 'latent.standard-http.conformance.v1'
+            and peer['state'] == 'stopped' and peer['failure'] is None
+            and 0 < len(rows) <= 256 and len(peer['events']) <= 4096
+            and peer['openConnections'] == peer['listeningOrigins'] == 0
+            and peer['connectionBoundRejections'] == peer['rejectedRequests'] == 0
+            and len(rows) == peer['startedRequests'] == peer['acceptedConnections'],
+            'HTTP peer did not settle')
+    events = {index: [] for index in range(1, len(rows) + 1)}
+    for sequence, event in enumerate(peer['events'], 1):
+        require(event['sequence'] == sequence and event['request'] in events, 'HTTP peer event sequence')
+        events[event['request']].append(event['kind'])
+    writes = commits = redirects = targets = 0
+    committed_ids = []
+    for index, row in enumerate(rows, 1):
+        kinds = events[index]
+        require(row['request'] == index and row['state'] == 'closed'
+                and kinds[:3] == ['connection-accepted', 'request-started', 'request-complete']
+                and kinds[-1] == 'peer-connection-closed'
+                and all(kinds.count(kind) == 1 for kind in (*kinds[:3], kinds[-1])),
+                'HTTP request lifetime')
+        written = row['closeReason'] == 'response-write-complete'
+        committed = row['vector'] == 'commit-close'
+        require(kinds.count('response-write-complete') == int(written)
+                and kinds.count('mutation-committed') == int(committed)
+                and (not committed or (row['method'] == 'POST'
+                                       and row['closeReason'] == 'response-withheld-after-commit')),
+                'HTTP peer result differs from the event log')
+        if committed:
+            committed_ids.append(index)
+        writes += written
+        commits += committed
+        redirects += row['vector'] in ('redirect', 'redirect-denied')
+        targets += row['vector'] == 'redirect-target'
+    require(commits == peer['committedMutations'] == uncertain_calls
+            and writes == peer['completedResponseWrites'], 'HTTP peer repeated or lost a mutation or response')
+    return {'requests': len(rows), 'completedWrites': writes, 'committedMutations': commits,
+            'withheldResponseRequests': committed_ids, 'redirects': redirects, 'redirectTargets': targets}
+
+
+def observed(identity, cases, peer):
     require(isinstance(cases, list) and 0 < len(cases) <= 128 and
             all(isinstance(case, str) and 0 < len(case) <= 96 and case.isprintable() for case in cases),
             'missing HTTP case list')
-    return {'component': component(identity), 'cases': cases}
+    uncertain = sum(name == 'uncertain' or name.endswith('-uncertain') for name in cases)
+    return {'component': component(identity), 'cases': cases, 'peers': {'primary': peer_counts(peer, uncertain)}}
 
 
 def c(read, checkout):
@@ -37,7 +80,7 @@ def c(read, checkout):
         tail = ['early-close', 'sibling'] if name == 'libfetch' else ['file', 'glob']
         require(node['client'] == name and cases == ['normal', 'not-found', 'denied', *tail],
                 'C typed HTTP cases')
-        rows[name] = observed(node['component'], cases)
+        rows[name] = observed(node['component'], cases, node['peerShutdown'])
     return rows
 
 
@@ -138,8 +181,18 @@ def rust(read, checkout):
             'Rust sibling or drain evidence')
     clients = {entry['package']: digest(entry['archiveSha256']) for entry in result['clients']}
     require(set(clients) == {'waki', 'golem-wasi-http'}, 'missing Rust clients')
+    peers = {}
+    if 'peers' in witness:
+        for key in ('examples', 'foreign'):
+            peer = read('node/' + key + '-peer-final.json')
+            totals = peer_counts(peer, 0)
+            source = witness['peers'][key]
+            require(totals['requests'] == source['contacts'] and totals['completedWrites'] == source['completedWrites']
+                    and source['mutations'] == 0 and source['allClosed'] is True, 'Rust HTTP peer summary')
+            peers[key] = totals
     return {'worker': {'component': component(result['component']), 'archives': clients,
-                       'siblingProgress': True, 'unjoinedAtReturn': True, **worker_retirement(witness, read)}}
+                       'siblingProgress': True, 'unjoinedAtReturn': True, 'peers': peers,
+                       **worker_retirement(witness, read)}}
 
 
 def go(read, checkout):
@@ -152,7 +205,7 @@ def go(read, checkout):
     rows = {}
     for name, node, count in (('standard', standard, 33), ('adversarial', adversarial, 9)):
         require(node['suite'] == name and len(node['cases']) == count, 'Go HTTP suite')
-        rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
+        rows[name] = observed(node['artifact']['component.wasm'], node['cases'], node['peer'])
     build = second['build']
     artifacts = adversarial['artifact']
     require(second['componentCompilationPerformed'] is True and second['nativeCompilationPerformed'] is False
@@ -179,7 +232,7 @@ def go(read, checkout):
         require(node['suite'] == 'libraries' and node['binaries'] == standard['binaries']
                 and node['artifact']['component.wasm'] == variant['component'],
                 'Go HTTP library identity')
-        rows['libraries-' + str(index)] = observed(variant['component'], node['cases'])
+        rows['libraries-' + str(index)] = observed(variant['component'], node['cases'], node['peer'])
     return rows
 
 
@@ -192,7 +245,7 @@ def dotnet(read, checkout):
         require(result['requestApi'] == ('HttpClient.Send' if name == 'send' else 'HttpClient.SendAsync')
                 and {'json', 'alternate-denied', 'uncertain', 'fresh'} <= set(node['cases'])
                 and ('pre-cancelled' in node['cases']) == (name != 'async'), 'HttpClient method or cases')
-        rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
+        rows[name] = observed(node['artifact']['component.wasm'], node['cases'], node['peer'])
     return rows
 
 
@@ -206,20 +259,58 @@ def java(read, checkout):
         client = published[key]
         require(len(client['cases']) == 13 and {'uncertain', 'redirect', 'fresh'} <= set(client['cases']),
                 'Java HTTP factory cases')
-        rows[key] = observed(client['component'], client['cases'])
+        rows[key] = observed(client['component'], client['cases'], client['peer'])
     for variant in private['variants']:
         require(variant['originalsRemovedBeforeBuild'] is True and not variant['catalogueDataInputs']
                 and variant['defaultClientTransportInjected'] is False
                 and {'uncertain', 'redirect', 'private-handler-denied', 'fresh'} <= set(variant['cases']),
                 'Java HTTP outside capture')
-        rows['private-' + str(variant['ordinal'])] = observed(variant['component'], variant['cases'])
+        rows['private-' + str(variant['ordinal'])] = observed(variant['component'], variant['cases'], variant['peer'])
     require(len(rows) == 4, 'Java duplicate variant')
     return rows
 
 
-def typescript(read, checkout):
+def scheduler(read, fetch):
+    """Bind the two current scheduler programmes to the original Fetch node."""
+    row = passed(read('scheduler/qualification.json'), 'latent.typescript.signed-scheduler.v1')
+    require(row['native'] == fetch['nativeTuple'] and row['profile'] == fetch['runtimeProfile'],
+            'different scheduler products')
+    summary = {'compiler': {key: component(row['compiler'][key]) for key in
+                           ('engine', 'engineReceipt', 'splicer', 'splicerReceipt')}}
+    for name, count in (('lifecycle', 24), ('limits', 15)):
+        programme = row['programmes'][name]
+        evidence = passed(read(f'scheduler/{name}/node/qualification.json', programme['report']['sha256']))
+        require(len(evidence['cases']) == programme['calls'] == count
+                and evidence['artifact']['component'] == programme['component'], 'scheduler programme')
+        summary[name] = {'component': component(programme['component']), 'source': digest(programme['source']),
+                         'calls': count}
+        if name == 'lifecycle':
+            terminals = {case['name']: case['outcome']['terminal'] for case in evidence['cases']
+                         if case['outcome']['terminal'] is not None}
+            require(terminals == {'opaque-promise': 'guest-trap', 'callback-throw': 'guest-trap',
+                                  'unhandled-rejection': 'guest-trap', 'root-rejection': 'guest-trap',
+                                  'live-interval': 'deadline-exceeded'}, 'lifecycle terminals')
+            summary[name]['terminals'] = terminals
+        else:
+            profiles = ['task', 'queue', 'native', 'timer', 'memory']
+            require([item['name'] for item in evidence['profiles']] == profiles
+                    and [(case['profile'], case['phase']) for case in evidence['cases']] ==
+                    [(key, phase) for key in profiles for phase in ('bootstrap', 'boundary', 'fresh')],
+                    'scheduler recovery missing')
+            summary[name]['admitted'] = {item['name']: item['boundary']['admitted']
+                                         for item in evidence['profiles'][:-1]}
+            memory = evidence['profiles'][-1]['boundary']
+            summary[name]['memory'] = {key: memory[key] for key in
+                                       ('terminal', 'memoryBudget', 'bootstrapPeak', 'negativePeak')}
+    return summary
+
+
+def typescript(read, checkout, *, with_scheduler=False):
     result = passed(read('qualification.json'), 'latent.typescript.signed-fetch-subset.v1')
     node = passed(read('node/qualification.json', result['execution']['sha256']))
     require(node['signedExecution'] == node['providerExecution'] == 'passed'
             and result['cases'] == node['cases'], 'Fetch execution identity')
-    return {'fetch': observed(result['component'], result['cases'])}
+    profile = observed(result['component'], result['cases'], node['peer'])
+    if with_scheduler:
+        profile['scheduler'] = scheduler(read, result)
+    return {'fetch': profile}

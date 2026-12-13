@@ -26,6 +26,22 @@ from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, s
 from tools.rust_capsule_project import read_json
 
 
+def pending_lookup(dns, operator, deployment, peers):
+    """Keep the original A reply private until the authenticated node snapshot returns."""
+    try:
+        require(dns.received.wait(10) and dns.count == 1, 'named-ipv4-no-first-query')
+        node = operator.inspect(deployment)['nodeUsage']
+        keys = ('stream_occupied_slots', 'stream_owners', 'stream_opening_owners', 'stream_connections')
+        counts = {key: int(node['counters'][key]) for key in keys}
+        require(node['scope'] == 'node' and not node['unavailable']
+                and list(counts.values()) == [1, 1, 1, 0]
+                and int(node['streamQuarantinedConnections']) == 0
+                and not select.select(peers, [], [], 0)[0], 'named-ipv4-pending-opening')
+        return counts
+    finally:
+        dns.release.set()
+
+
 def copied_connections(listeners):
     seen = []
     for expected in (b'B', b'A'):
@@ -153,7 +169,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         # A copied reference has only the remainder of the cached DNS TTL.
         # Both names must stay usable across the two sequential connections.
         # The provider's named_ipv4 tests exercise expiry at the one-second TTL.
-        dns = DnsFixture(ttl_seconds=5)
+        dns = DnsFixture(ttl_seconds=5, hold_first_reply=suite == 'baseline')
         owners.callback(dns.close)
         mail_dns = DnsFixture(hostname='mail.test', ttl_seconds=5)
         owners.callback(mail_dns.close)
@@ -267,9 +283,11 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         else:
             observe('denied-before-dns', 'x', {'err': 'curl-error-6/http-0/'}, 0, dns_count=0)
             observe('ungranted-literal', 'e', {'err': 'curl-error-7'}, 0, dns_count=0)
-            with ThreadPoolExecutor(max_workers=1) as worker:
+            with ThreadPoolExecutor(max_workers=2) as worker:
+                pending = worker.submit(pending_lookup, dns, operator, target['name'], peers)
                 observe('unchanged-easy-dns', 'n', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=2,
                         peer=worker.submit(http_exchange, peers, hostname='harbor.test'))
+                cases[-1]['duringResolution'] = pending.result(timeout=5)
                 observe('unchanged-multi-static', 'q', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=0,
                         peer=worker.submit(http_exchange, peers, hostname='second.test'))
                 observe('budget-used-by-lookup', 'q', {'err': 'curl-error-7/http-0/'}, 1, budget=1, dns_count=0)

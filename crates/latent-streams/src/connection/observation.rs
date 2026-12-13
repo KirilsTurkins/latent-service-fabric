@@ -78,7 +78,7 @@ impl Flight {
     }
     fn sample(&self, cx: &mut Context<'_>, interest: Interest) -> Result<Events, StreamError> {
         match &self.waiter {
-            Waiter::Established(p) => p.socket.poll_now(interest),
+            Waiter::Established(p) => p.socket.poll_now(interest, self.deadline()),
             Waiter::Connecting(p) => Ok(Events {
                 connect_complete: p.sample(cx)?,
                 ..Events::default()

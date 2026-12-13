@@ -1,0 +1,25 @@
+--- a/net/core/factory-stream-operations.c
++++ b/net/core/factory-stream-operations.c
+@@ -84,4 +84,6 @@
+     if (op == LSF_STREAM_READY) {
+-        if (!interest || interest > 3)
++        /* 8..15 select a single exact TCP poll, including an empty mask. */
++        if ((!interest || interest > 3) &&
++            (purpose != LSF_STREAM_TCP || interest < 8 || interest > 15))
+             return 0;
+     } else if (interest)
+@@ -309,3 +311,14 @@
+     observed = READ_ONCE(context->socket->ops)->poll(file, context->socket, NULL);
++    if (interest & 8) {
++        /* Keep the ordinary READ/WRITE wake hints below unchanged.
++         * A poll must report HUP and ERR even with no requested events.
++         * RDHUP alone is not HUP: the peer can still receive data. */
++        if ((interest & 1) && (observed & EPOLLIN))
++            ready |= 1;
++        if ((interest & 2) && (observed & EPOLLOUT))
++            ready |= 2;
++        return ready | ((interest & 4) && (observed & EPOLLPRI) ? 4 : 0) |
++            (observed & EPOLLHUP ? 8 : 0) | (observed & EPOLLERR ? 16 : 0);
++    }
+     if ((interest & 1) && (observed & (EPOLLIN | EPOLLRDNORM | EPOLLRDHUP | EPOLLHUP | EPOLLERR)))
+         ready |= 1;

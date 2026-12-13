@@ -205,6 +205,11 @@ def markdown(report):
                       'after rotation. The replaced grant denied the old secret before another dial.', '',
                       f"Original certificate `{encrypted['previousCertificate']}`", '',
                       f"Replacement certificate `{encrypted['currentCertificate']}`"]
+            if 'liveRotation' in encrypted:
+                lines += ['', 'The peer switched trust from Ed25519 to ECDSA P-256 after receiving',
+                          'the original TLS 1.2 NOOP and before replying. The original session',
+                          'completed QUIT with its existing identity. The next handshake with that',
+                          'identity failed before the peer accepted an encrypted SMTP command.']
             if 'retiredHandshake' in encrypted:
                 journal = encrypted['retiredHandshake']
                 if journal['unknownOutcomes']:
@@ -212,6 +217,17 @@ def markdown(report):
                               f"Only close followed it, completing at sequence {journal['closeSequence']}."]
                 else:
                     lines += ['', 'The rejected handshake had no unresolved stream operations.']
+            if 'operatorAudit' in encrypted:
+                report = encrypted['operatorAudit']
+                attempts = sum(row['attempts'] for row in report['operations'].values())
+                lines += ['', f"The operator matched {attempts} stream attempts and their outcomes",
+                          f"against {report['pages']} tenant journal page(s) for the refused handshake."]
+            if 'foreignRecovery' in encrypted:
+                recovery = encrypted['foreignRecovery']
+                lines += ['', f"A second tenant completed {recovery['reusedStores']} calls on the same cell.",
+                          'It held no stream or secret grant. It read its own resource after each refusal,',
+                          'trapped after the retired certificate was rejected and read the resource again',
+                          'without contacting either peer.']
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

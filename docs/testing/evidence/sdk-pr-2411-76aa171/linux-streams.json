@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "latent.sdk.linux-provider.v1",
+  "head": "76aa171577677ebd0fa02299b7bc3d7bde5b4dc1",
+  "checkout": "0aadf89ce6372b15ac87ef011afe4f67854151b7",
+  "run": 49109943783,
+  "attempt": 1,
+  "status": "passed",
+  "productionQualified": false,
+  "job": 151067132171,
+  "samples": {
+    "provider": {
+      "stackResidentBytes": 4096,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 8,
+      "priorDnsFrees": 0
+    },
+    "provider-dns": {
+      "stackResidentBytes": 4096,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 12288,
+      "finalFrees": 12,
+      "priorDnsFrees": 0
+    },
+    "provider-cache": {
+      "stackResidentBytes": 32768,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 26,
+      "priorDnsFrees": 0
+    },
+    "provider-address-denied": {
+      "stackResidentBytes": 32768,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 12288,
+      "finalFrees": 18,
+      "priorDnsFrees": 0
+    },
+    "provider-alias": {
+      "stackResidentBytes": 32768,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 34,
+      "priorDnsFrees": 0
+    },
+    "provider-tls12": {
+      "stackResidentBytes": 57344,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 58,
+      "priorDnsFrees": 0
+    },
+    "provider-tls13": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 16048,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 56,
+      "priorDnsFrees": 0
+    },
+    "provider-wrong-name": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 10,
+      "priorDnsFrees": 0
+    },
+    "provider-untrusted": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16096,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 10,
+      "priorDnsFrees": 0
+    },
+    "provider-max-tls12": {
+      "stackResidentBytes": 86016,
+      "rootsPeakBytes": 16896,
+      "tlsPeakBytes": 100880,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 196,
+      "priorDnsFrees": 0
+    },
+    "provider-max-tls13": {
+      "stackResidentBytes": 81920,
+      "rootsPeakBytes": 16896,
+      "tlsPeakBytes": 100944,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 194,
+      "priorDnsFrees": 0
+    },
+    "provider-no-notify": {
+      "stackResidentBytes": 57344,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 56,
+      "priorDnsFrees": 0
+    },
+    "provider-partial": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 16048,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 54,
+      "priorDnsFrees": 0
+    },
+    "provider-cancel-before-connect": {
+      "stackResidentBytes": 4096,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 4,
+      "priorDnsFrees": 0
+    },
+    "provider-cancel-after-write": {
+      "stackResidentBytes": 4096,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 0,
+      "pendingBytes": 10240,
+      "finalFrees": 8,
+      "priorDnsFrees": 0
+    },
+    "provider-named-tls12": {
+      "stackResidentBytes": 57344,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 58,
+      "priorDnsFrees": 34
+    },
+    "provider-named-tls13": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 16048,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 56,
+      "priorDnsFrees": 34
+    },
+    "provider-alias-cert-denied": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 10,
+      "priorDnsFrees": 34
+    },
+    "provider-named-address-denied": {
+      "stackResidentBytes": 32768,
+      "rootsPeakBytes": 0,
+      "tlsPeakBytes": 0,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 12288,
+      "finalFrees": 18,
+      "priorDnsFrees": 0
+    },
+    "provider-cancel-tls12": {
+      "stackResidentBytes": 57344,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 15264,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 56,
+      "priorDnsFrees": 34
+    },
+    "provider-cancel-tls13": {
+      "stackResidentBytes": 61440,
+      "rootsPeakBytes": 16112,
+      "tlsPeakBytes": 16048,
+      "dnsPeakBytes": 5472,
+      "pendingBytes": 10240,
+      "finalFrees": 54,
+      "priorDnsFrees": 34
+    }
+  }
+}

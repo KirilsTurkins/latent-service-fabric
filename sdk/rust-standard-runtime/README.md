@@ -1,29 +1,39 @@
 # Rust standard runtime source port
 
-This directory contains the maintained source ports and compiler experiments
-for selected ordinary Rust standard-library paths. The owned sysroot and
-explicit standard-runtime selection below cover clocks and closed or bounded
-logging stdio; later sections describe entropy, TLS and threading work at their
-own source and qualification boundaries. It is not a complete Rust OS platform
-or an automatically selected executor.
+Select the owned thread profile for ordinary `std::thread`, supported
+synchronization, `futures::executor::ThreadPool` and invocation-local
+`futures_timer` calls. The compiler selects the platform implementations
+for the captured graph. Libraries use their normal constructors. Clock-only,
+HTTP and standard TCP projects have distinct build and admission requirements.
+See the [runtime matrix](../../docs/component-development/runtime-capabilities.md#rust)
+for the tested combinations.
 
-Current threading integration binds the owned sysroot to the exact compiler
-distribution and keeps the original ThreadPool retirement campaign separate
-from combined HTTP/thread graph diagnostics. The
+The [signed worker and timer measurements](../../docs/testing/evidence/sdk-pr-2409-c11b41d/README.md#rust-worker-and-timer-measurements)
+compare first, warm and no-worker calls, including native stack mappings.
+The [two-pool HTTP run](../../docs/testing/rust-owned-thread-source.md#two-default-threadpools-with-wasi-http)
+separately exercised sibling progress with pending headers. Compiler
+checkpoints cover specific loop forms. Use the
 [integration guide](../../docs/testing/rust-thread-development-integration.md)
-and [blocker review](../../docs/testing/rust-thread-integration-blockers.md)
-identify the authenticated component/compiler sources and remaining composed
-runtime proof. A WAC parser result, source-graph receipt or retained old native
-tuple cannot qualify the combined current host.
+and [earlier blocker review](../../docs/testing/rust-thread-integration-blockers.md)
+to distinguish the tested compiler and component inputs from earlier
+source-only trials.
 
 Create a project with `python tools/rust_capsule.py new my-service --runtime-profile rust-standard-owned-thread-v1`
 and build it with the matching prepared sysroot using `--standard-runtime`.
 The ordinary Cargo compiler checks the application, selected dependencies and binding inputs.
-After a successful link, the current builder reports the outstanding private executor and canonical ABI
-qualification in `compatibility-report.json`. The output directory retains the original Core module,
-the selected runtime receipt and the counts of linked private function imports in
-`rust-thread-linked-core.json`. The counts describe Core declarations. Execution and package
-admission require independent qualification. Earlier compiler errors appear in the normal build log.
+After linking, the builder keeps the original module in `raw-core.wasm`,
+the sysroot identity in `rust-standard-runtime.json` and the import counts
+in `rust-thread-linked-core.json`. It checks the linked application against
+the selected worker ABI before packaging it. A successful component build
+records the transformation in `rust-thread-component.json`. For unsupported
+combinations consult `compatibility-report.json` and the compiler log.
+
+The 64-bit worker profile requires matching contracts and node builds with
+`latent-component-threading/rust-thread-worker-u64-catalogue`. The node
+selects `rust-context40-sync-cooperative-v1` and the deployment needs its
+own activation and native thread grants. See the [build and execution
+guide](../../docs/testing/rust-owned-thread-source.md) for the signed
+controls, including the separate worker HTTP profile.
 
 The original clock PAL implements the `std::time` platform
 calls beneath ordinary `Instant::now` and `SystemTime::now`. It replaces

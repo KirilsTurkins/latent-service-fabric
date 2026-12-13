@@ -87,8 +87,9 @@ def collect(head, checkout):
     return summary, reports
 
 
-def ownership_table(dependencies_report):
-    """Show warm owner peaks with and without the outside dependency on the same runner."""
+def ownership_table(dependencies_report, *, first=False):
+    """Compare the same invocation position with and without the outside dependency."""
+    interval = 'first' if first else 'warm'
     rows = []
     for language in dependencies.LANGUAGES:
         row = dependencies_report.get('languages', {}).get(language, {})
@@ -96,10 +97,10 @@ def ownership_table(dependencies_report):
             continue
         for stage in ('initial', 'removed'):
             call = row['builds'][stage]['runtime']
-            if 'warmConsumption' not in call:
+            if interval + 'Consumption' not in call or first and 'firstOwnership' not in call:
                 continue
-            charge = call['warmConsumption']
-            measured = call.get('warmOwnership')
+            charge = call[interval + 'Consumption']
+            measured = call.get(interval + 'Ownership')
             if measured is None:
                 owners = ' | '.join(['n/a'] * 8)
             else:
@@ -111,13 +112,14 @@ def ownership_table(dependencies_report):
             peaks = ('n/a | n/a' if native is None else
                      f"{native['reservedPeakSumBytes']:,} | {native['confirmedPeakSumBytes']:,}")
             rows.append(f"| {language} | `{row['runtimeProfile']}` | {stage} | {charge['cpuFuel']:,} | "
-                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} | {peaks} |")
+                        f"{charge['peakMemoryBytes']:,} | {call[interval + 'RssBytes']:,} | {owners} | {peaks} |")
     if not rows:
         return []
-    return ['## Warm calls with and without the dependency', '',
+    title = 'First calls after deployment' if first else 'Warm calls'
+    return [f'## {title} with and without the dependency', '',
             'Each pair compares two builds. The removed build runs the plain application on the selected runtime.',
             'The work and component both change, so their difference does not isolate scheduler overhead.',
-            'Peak bytes come from the activation ledger. RSS covers the whole node after the call.',
+            'Peak bytes come from the activation ledger. RSS covers the node after the selected tests.',
             'The seven counts are per-call peaks. Stack bytes are guarded mappings created and released',
             'during the call. The last two columns show native reservation and confirmation peaks',
             'at final budget release. They overlap the ledger totals. Missing observations appear as n/a.', '',
@@ -126,9 +128,68 @@ def ownership_table(dependencies_report):
             *rows, '']
 
 
+def same_component_table(report):
+    rows = []
+    for language in dependencies.LANGUAGES:
+        result = report.get('languages', {}).get(language, {})
+        if result.get('status') != 'passed':
+            continue
+        for stage, build in result.get('builds', {}).items():
+            runtime = build['runtime']
+            if 'plainControl' not in runtime:
+                continue
+            plain = runtime['plainControl']
+            for name, usage, owners, elapsed in (
+                    ('warm', runtime['warmConsumption'], runtime.get('warmOwnership'), runtime['warmClientMicros']),
+                    ('plain', plain['consumption'], plain.get('ownership'), plain['clientMicros'])):
+                counts = 'n/a | n/a | n/a | n/a'
+                if owners:
+                    peaks = owners['peakSums']
+                    counts = (f"{peaks['tasks']} | {peaks['timers']} | {peaks['native_owners']} | "
+                              f"{owners['guardedStacks']['mappedBytes']:,}")
+                rows.append(f"| {language} | {stage} | `{build['component'][7:19]}` | {name} | "
+                            f"{elapsed/1000:.2f} | {usage['cpuFuel']:,} | {usage['peakMemoryBytes']:,} | {counts} |")
+    if not rows:
+        return []
+    return ['## Same-component controls', '',
+            'The warm call runs the selected workload. A fresh activation then returns a short string',
+            'without calling the library. Both use the same signed component, grants and node.',
+            'The runtime may still start internal workers. Each timing includes one CLI invocation.',
+            'The two calls do different work, so their difference includes application costs.', '',
+            '| Guest | Build | Component | Call | ms | Fuel | Peak bytes | Tasks | Timers | Native owners | Stack bytes |',
+            '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
+
+
+def retirement_table(report):
+    rows = []
+    for language in dependencies.LANGUAGES:
+        result = report.get('languages', {}).get(language, {})
+        if result.get('status') != 'passed':
+            continue
+        for stage, build in result.get('builds', {}).items():
+            costs = build['runtime']
+            tenant = costs.get('tenantAfterWarm')
+            first = costs.get('firstOwnership', {}).get('releaseObservation')
+            plain = costs.get('plainControl', {}).get('ownership', {}).get('releaseObservation')
+            if not any((first, plain, tenant)):
+                continue
+            cells = [f"{value['samples']} | {value['elapsedMicros']/1000:.2f}" if value else 'n/a | n/a'
+                     for value in (first, plain)]
+            idle = f"{tenant['observations']} | {tenant['outstandingLedgers']}" if tenant else 'n/a | n/a'
+            rows.append(f"| {language} | {stage} | {cells[0]} | {cells[1]} | {idle} |")
+    if not rows:
+        return []
+    return ['## Observing final budget release', '',
+            'The first and plain calls use read-only node queries after the invocation returns.',
+            'Each interval includes the queries and any wait for deferred release. The tenant check',
+            'runs separately after the initial warm call. An absent measurement appears as n/a.', '',
+            '| Guest | Build | First queries | First ms | Plain queries | Plain ms | Tenant queries | Outstanding ledgers |',
+            '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
+
+
 def source_tables(reports):
     """Render only completed measurements. Pending jobs stay in the status matrix."""
-    builds, clients, resolutions = [], [], []
+    builds, clients, resolutions, peers = [], [], [], []
     for language in dependencies.LANGUAGES:
         dep = reports.get('dependencies', {})
         row = dep.get('languages', {}).get(language, {})
@@ -161,6 +222,10 @@ def source_tables(reports):
                     coverage = "worker progress and drain"
                 clients.append(f"| [{language}]({http_job['jobUrl']}) | `{name}` | `{image['sha256'][7:19]}` | "
                                f"{image['bytes']:,} | {coverage} |")
+                for scope, totals in result.get('peers', {}).items():
+                    peers.append(f"| {language} | `{name}` | {scope} | {totals['requests']} | "
+                                 f"{totals['completedWrites']} | {totals['committedMutations']} | "
+                                 f"{totals['redirects']} | {totals['redirectTargets']} |")
     lines = []
     if resolutions:
         lines += ['## Dependency resolution and review', '',
@@ -176,13 +241,36 @@ def source_tables(reports):
                   '[the dependency report](dependencies.json).', '',
                   '| Guest | Change | Component | Bytes | Build | Cache hit | Deploy | First call | Warm call | Warm peak bytes |',
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *builds, '']
+    lines.extend(ownership_table(reports.get('dependencies', {}), first=True))
     lines.extend(ownership_table(reports.get('dependencies', {})))
+    lines.extend(same_component_table(reports.get('dependencies', {})))
+    lines.extend(retirement_table(reports.get('dependencies', {})))
     if clients:
         lines += ['## Signed HTTP programmes', '',
                   'A single call can make several requests. [The HTTP report](http.json) gives case names,',
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    scheduler = reports.get('http', {}).get('languages', {}).get('typescript', {}).get(
+        'observations', {}).get('fetch', {}).get('scheduler')
+    if scheduler:
+        limits = scheduler['limits']
+        admitted = limits['admitted']
+        memory = limits['memory']
+        lines += ['## Signed TypeScript scheduler', '',
+                  f"The Fetch node and engine ran {scheduler['lifecycle']['calls']} lifecycle calls "
+                  f"and {limits['calls']} limit calls. Each refusal was followed by a fresh invocation.",
+                  '', '| Tasks admitted | Queue entries | Native owners | Timers | Memory boundary peak |',
+                  '| ---: | ---: | ---: | ---: | ---: |',
+                  f"| {admitted['task']} | {admitted['queue']} | {admitted['native']} | "
+                  f"{admitted['timer']} | {int(memory['negativePeak']):,} bytes |", '']
+    if peers:
+        lines += ['## HTTP requests observed by the peer', '',
+                  'A peer can commit a POST and close before answering. The client then sees an uncertain outcome.',
+                  'Response writes count completed writes at the peer. They do not prove the client read the reply.',
+                  'A redirect target counts only when the peer saw a separate request for it.', '',
+                  '| Guest | Programme | Fixture | Requests | Response writes | Commits | Redirects | Target requests |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *peers, '']
     if reports.get('sockets', {}).get('complete') is True:
         lines += ['See [the signed socket clients](socket-clients.md) for grants, peer waits and retirement.', '']
     return lines

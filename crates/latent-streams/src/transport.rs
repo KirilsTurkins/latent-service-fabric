@@ -6,6 +6,7 @@ use crate::{error, StreamError, StreamErrorCode};
 use std::{
     io::{self, Read, Write},
     sync::{Arc, Mutex},
+    time::Instant,
 };
 use tokio::{io::Interest, net::TcpStream};
 
@@ -22,6 +23,15 @@ pub(crate) struct Readiness {
     write_closed: bool,
 }
 impl Readiness {
+    #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+    fn from_protected(bits: u32) -> Self {
+        Self {
+            readable: bits & 1 != 0,
+            writable: bits & 2 != 0,
+            read_closed: bits & 4 != 0,
+            write_closed: bits & 8 != 0,
+        }
+    }
     pub fn is_readable(&self) -> bool {
         self.readable
     }
@@ -41,7 +51,10 @@ enum Wire {
     Protected(Arc<crate::kernel::native::StreamSocket>),
 }
 impl Wire {
-    fn read(&self, bytes: &mut [u8]) -> Result<Option<usize>, StreamError> {
+    fn read(&self, bytes: &mut [u8], deadline: Instant) -> Result<Option<usize>, StreamError> {
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         match self {
             Self::Tcp(tcp) => match tcp.try_read(bytes) {
                 Ok(count) => Ok(Some(count)),
@@ -49,10 +62,13 @@ impl Wire {
                 Err(_) => Err(error(StreamErrorCode::IoFailed)),
             },
             #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            Self::Protected(socket) => socket.try_read(bytes),
+            Self::Protected(socket) => socket.try_read(bytes, Some(deadline)),
         }
     }
-    fn write(&self, bytes: &[u8]) -> Result<Option<usize>, StreamError> {
+    fn write(&self, bytes: &[u8], deadline: Instant) -> Result<Option<usize>, StreamError> {
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         match self {
             Self::Tcp(tcp) => match tcp.try_write(bytes) {
                 Ok(count) => Ok(Some(count)),
@@ -60,7 +76,7 @@ impl Wire {
                 Err(_) => Err(error(StreamErrorCode::IoFailed)),
             },
             #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            Self::Protected(socket) => socket.try_write(bytes),
+            Self::Protected(socket) => socket.try_write(bytes, Some(deadline)),
         }
     }
     fn io_result(
@@ -84,11 +100,21 @@ impl Wire {
             }
         }
     }
-    fn try_read(&self, bytes: &mut [u8], original: &mut Option<StreamError>) -> io::Result<usize> {
-        self.io_result(self.read(bytes), original)
+    fn try_read(
+        &self,
+        bytes: &mut [u8],
+        deadline: Instant,
+        original: &mut Option<StreamError>,
+    ) -> io::Result<usize> {
+        self.io_result(self.read(bytes, deadline), original)
     }
-    fn try_write(&self, bytes: &[u8], original: &mut Option<StreamError>) -> io::Result<usize> {
-        self.io_result(self.write(bytes), original)
+    fn try_write(
+        &self,
+        bytes: &[u8],
+        deadline: Instant,
+        original: &mut Option<StreamError>,
+    ) -> io::Result<usize> {
+        self.io_result(self.write(bytes, deadline), original)
     }
 }
 
@@ -100,16 +126,17 @@ struct TlsState {
 }
 struct SocketIo<'a> {
     tcp: &'a Wire,
+    deadline: Instant,
     original: &'a mut Option<StreamError>,
 }
 impl Read for SocketIo<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.tcp.try_read(bytes, self.original)
+        self.tcp.try_read(bytes, self.deadline, self.original)
     }
 }
 impl Write for SocketIo<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.tcp.try_write(bytes, self.original)
+        self.tcp.try_write(bytes, self.deadline, self.original)
     }
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
@@ -203,26 +230,22 @@ impl Transport {
                 })
             }
             #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            Wire::Protected(socket) => {
-                let bits = socket.ready(interest).await?;
-                Ok(Readiness {
-                    readable: bits & 1 != 0,
-                    writable: bits & 2 != 0,
-                    read_closed: bits & 4 != 0,
-                    write_closed: bits & 8 != 0,
-                })
-            }
+            Wire::Protected(socket) => socket.ready(interest).await.map(Readiness::from_protected),
         }
     }
     /// Sample the admitted TCP descriptor without reading or writing. For TLS,
     /// the caller checks already decrypted bytes and close-notify first.
     #[cfg(target_os = "linux")]
-    pub fn ready_now(&self, interest: Interest) -> io::Result<Option<Readiness>> {
+    pub fn ready_now(&self, interest: Interest) -> Result<Option<Readiness>, StreamError> {
         use rustix::event::{poll, PollFd, PollFlags, Timespec};
         let tcp = match &self.wire {
             Wire::Tcp(tcp) => tcp,
             #[cfg(any(test, feature = "development-outbound"))]
-            Wire::Protected(_) => return Err(io::ErrorKind::Unsupported.into()),
+            Wire::Protected(socket) => {
+                return socket
+                    .ready_now(interest)
+                    .map(|row| row.map(Readiness::from_protected))
+            }
         };
         let mut events = PollFlags::empty();
         if interest.is_readable() {
@@ -236,17 +259,18 @@ impl Transport {
             tv_sec: 0,
             tv_nsec: 0,
         };
-        let count = poll(&mut fds, Some(&immediate)).map_err(|_| io::ErrorKind::Other)?;
+        let count =
+            poll(&mut fds, Some(&immediate)).map_err(|_| error(StreamErrorCode::IoFailed))?;
         if count == 0 {
             return Ok(None);
         }
         let observed = fds[0].revents();
         if observed.intersects(PollFlags::ERR | PollFlags::NVAL) {
-            return Err(io::ErrorKind::Other.into());
+            return Err(error(StreamErrorCode::IoFailed));
         }
         if !observed.intersects(PollFlags::IN | PollFlags::OUT | PollFlags::RDHUP | PollFlags::HUP)
         {
-            return Err(io::ErrorKind::Other.into());
+            return Err(error(StreamErrorCode::IoFailed));
         }
         Ok(Some(Readiness {
             readable: observed.contains(PollFlags::IN),
@@ -257,8 +281,8 @@ impl Transport {
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub fn ready_now(&self, _interest: Interest) -> io::Result<Option<Readiness>> {
-        Err(io::ErrorKind::Unsupported.into())
+    pub fn ready_now(&self, _interest: Interest) -> Result<Option<Readiness>, StreamError> {
+        Err(error(StreamErrorCode::Unsupported))
     }
 
     pub async fn readable(&self) -> io::Result<()> {
@@ -267,14 +291,17 @@ impl Transport {
     pub async fn writable(&self) -> io::Result<()> {
         self.ready(Interest::WRITABLE).await.map(|_| ())
     }
-    pub fn shutdown_send(&self) -> Result<Option<()>, StreamError> {
+    pub fn shutdown_send(&self, deadline: Instant) -> Result<Option<()>, StreamError> {
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         match &self.wire {
             Wire::Tcp(tcp) => socket2::SockRef::from(tcp.as_ref())
                 .shutdown(std::net::Shutdown::Write)
                 .map(|()| Some(()))
                 .map_err(|_| error(StreamErrorCode::IoFailed)),
             #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            Wire::Protected(socket) => socket.shutdown_send(),
+            Wire::Protected(socket) => socket.shutdown_send(deadline),
         }
     }
     pub fn protected_owner(&self) -> bool {
@@ -325,11 +352,16 @@ impl Transport {
 
     // Flush only already accepted ciphertext. WouldBlock yields to this same
     // original socket; it never restarts a plaintext write or handshake.
-    fn flush(connection: &mut rustls::ClientConnection, tcp: &Wire) -> Result<(), StreamError> {
+    fn flush(
+        connection: &mut rustls::ClientConnection,
+        tcp: &Wire,
+        deadline: Instant,
+    ) -> Result<(), StreamError> {
         let mut original = None;
         let result = driver::flush(
             connection,
             &mut SocketIo {
+                deadline,
                 tcp,
                 original: &mut original,
             },
@@ -339,11 +371,14 @@ impl Transport {
         result.map_err(|_| fallback)
     }
 
-    pub fn handshake_step(&self) -> Result<Option<Interest>, StreamError> {
+    pub fn handshake_step(&self, deadline: Instant) -> Result<Option<Interest>, StreamError> {
         let Some(tls) = &self.tls else {
             return Ok(None);
         };
         let mut state = tls.lock().map_err(|_| failure())?;
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         let TlsState {
             connection,
             handshake,
@@ -353,6 +388,7 @@ impl Transport {
         let result = handshake.step(
             connection,
             &mut SocketIo {
+                deadline,
                 tcp: &self.wire,
                 original: &mut original,
             },
@@ -368,12 +404,21 @@ impl Transport {
         }
     }
 
-    pub fn try_read(&self, output: &mut [u8]) -> Result<Option<usize>, StreamError> {
+    pub fn try_read(
+        &self,
+        output: &mut [u8],
+        deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
         let Some(tls) = &self.tls else {
-            return self.wire.read(output);
+            return self.wire.read(output, deadline);
         };
         let mut state = tls.lock().map_err(|_| failure())?;
         let connection = &mut state.connection;
+        // Plaintext can already be buffered, so the wire may never see
+        // this deadline. Do not consume a byte after waiting for the lock.
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         if let Some(count) = crate::tls::plaintext(connection, output).map_err(|_| failure())? {
             return Ok(Some(count));
         }
@@ -381,6 +426,7 @@ impl Transport {
         let read = driver::receive(
             connection,
             &mut SocketIo {
+                deadline,
                 tcp: &self.wire,
                 original: &mut original,
             },
@@ -389,19 +435,27 @@ impl Transport {
         if read.map_err(|_| failure())?.is_none() {
             return Ok(None);
         }
-        Self::flush(connection, &self.wire)?;
+        Self::flush(connection, &self.wire, deadline)?;
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         crate::tls::plaintext(connection, output).map_err(|_| failure())
     }
 
-    pub fn try_write(&self, input: &[u8]) -> Result<Option<usize>, StreamError> {
+    pub fn try_write(&self, input: &[u8], deadline: Instant) -> Result<Option<usize>, StreamError> {
         let Some(tls) = &self.tls else {
-            return self.wire.write(input);
+            return self.wire.write(input, deadline);
         };
         let mut state = tls.lock().map_err(|_| failure())?;
         #[cfg(test)]
         let hold_test_flush = state.hold_test_flush;
         let connection = &mut state.connection;
-        Self::flush(connection, &self.wire)?;
+        Self::flush(connection, &self.wire, deadline)?;
+        // A previous record can have exhausted this call's deadline.
+        // Accepting fresh plaintext would create another physical owner.
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         let Some(count) = driver::accept(connection, input).map_err(|_| failure())? else {
             return Ok(None);
         };
@@ -414,14 +468,14 @@ impl Transport {
         }
         // Retain this accepted plaintext prefix even if ciphertext dispatch
         // subsequently fails. Returning acceptance is not remote completion.
-        if let Err(mut error) = Self::flush(connection, &self.wire) {
+        if let Err(mut error) = Self::flush(connection, &self.wire, deadline) {
             error.accepted_prefix_bytes = u32::try_from(count).expect("bounded input");
             return Err(error.uncertain(true));
         }
         Ok(Some(count))
     }
 
-    pub fn flush_pending(&self) -> Result<bool, StreamError> {
+    pub fn flush_pending(&self, deadline: Instant) -> Result<bool, StreamError> {
         let Some(tls) = &self.tls else {
             return Ok(true);
         };
@@ -430,7 +484,7 @@ impl Transport {
         if state.hold_test_flush {
             return Ok(!state.connection.wants_write());
         }
-        Self::flush(&mut state.connection, &self.wire)?;
+        Self::flush(&mut state.connection, &self.wire, deadline)?;
         Ok(!state.connection.wants_write())
     }
 
@@ -477,6 +531,93 @@ mod tests {
     use std::io::Read;
     use tokio::{io::AsyncWriteExt, net::TcpListener};
 
+    #[tokio::test]
+    async fn expired_dispatch_leaves_queued_input_and_send_direction_intact() {
+        use crate::StreamErrorCode;
+        use std::time::{Duration, Instant};
+        use tokio::io::AsyncReadExt;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (client, (mut peer, _)) = tokio::try_join!(
+            tokio::net::TcpStream::connect(listener.local_addr().unwrap()),
+            listener.accept()
+        )
+        .unwrap();
+        peer.write_all(b"Q").await.unwrap();
+        assert_eq!(client.peek(&mut [0]).await.unwrap(), 1);
+        let transport = super::Transport::tcp(client);
+        let expired = Instant::now();
+        let mut byte = [0];
+        #[cfg(target_os = "linux")]
+        {
+            use latent_capabilities::broker::network::nonblocking::{Events, Interest};
+
+            assert_eq!(
+                transport.read_now(&mut byte, expired).unwrap_err().code,
+                StreamErrorCode::Timeout
+            );
+            assert_eq!(
+                transport.write_now(b"X", expired).unwrap_err().code,
+                StreamErrorCode::Timeout
+            );
+            assert_eq!(
+                transport
+                    .poll_now(Interest::default(), expired)
+                    .unwrap_err()
+                    .code,
+                StreamErrorCode::Timeout
+            );
+            let deadline = Instant::now() + Duration::from_secs(5);
+            for mask in 0..8 {
+                let interest = Interest {
+                    readable: mask & 1 != 0,
+                    writable: mask & 2 != 0,
+                    priority: mask & 4 != 0,
+                };
+                assert_eq!(
+                    transport.poll_now(interest, deadline).unwrap(),
+                    Events {
+                        readable: interest.readable,
+                        writable: interest.writable,
+                        ..Events::default()
+                    }
+                );
+            }
+        }
+        assert_eq!(
+            transport.try_read(&mut byte, expired).unwrap_err().code,
+            StreamErrorCode::Timeout
+        );
+        assert_eq!(byte, [0]);
+        let failed = transport.try_write(b"X", expired).unwrap_err();
+        assert_eq!(failed.code, StreamErrorCode::Timeout);
+        assert!(!failed.may_have_applied);
+        assert_eq!(
+            transport.shutdown_send(expired).unwrap_err().code,
+            StreamErrorCode::Timeout
+        );
+        let future = Instant::now() + Duration::from_secs(5);
+        assert_eq!(transport.try_read(&mut byte, future).unwrap(), Some(1));
+        assert_eq!(byte, *b"Q");
+        transport.writable().await.unwrap();
+        assert_eq!(transport.try_write(b"R", future).unwrap(), Some(1));
+        assert_eq!(transport.shutdown_send(future).unwrap(), Some(()));
+        peer.read_exact(&mut byte).await.unwrap();
+        assert_eq!(byte, *b"R");
+        assert_eq!(peer.read(&mut byte).await.unwrap(), 0);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn protected_sample_keeps_peer_fin_separate_from_writable() {
+        let half_closed = super::Readiness::from_protected(7);
+        assert!(half_closed.is_readable() && half_closed.is_read_closed());
+        assert!(half_closed.is_writable() && !half_closed.is_write_closed());
+        let write_only = super::Readiness::from_protected(2);
+        assert!(!write_only.is_readable() && write_only.is_writable());
+        assert!(!write_only.is_read_closed() && !write_only.is_write_closed());
+    }
+
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn immediate_readiness_observes_peer_half_close_with_write_side_available() {
@@ -497,7 +638,16 @@ mod tests {
         assert!(!ready.is_write_closed());
 
         transport.ready(Interest::WRITABLE).await.unwrap();
-        assert_eq!(transport.wire.write(b"R").unwrap(), Some(1));
+        assert_eq!(
+            transport
+                .wire
+                .write(
+                    b"R",
+                    std::time::Instant::now() + std::time::Duration::from_secs(5)
+                )
+                .unwrap(),
+            Some(1)
+        );
         let mut reply = [0];
         peer.read_exact(&mut reply).await.unwrap();
         assert_eq!(reply, *b"R");
@@ -516,6 +666,7 @@ mod tests {
         let wire = Wire::Tcp(std::sync::Arc::new(client));
         let mut original = None;
         let mut limited = SocketIo {
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(5),
             tcp: &wire,
             original: &mut original,
         }
@@ -528,7 +679,15 @@ mod tests {
         assert_eq!(&second[..2], b"CD");
         assert_eq!(limited.limit(), 0);
         assert_eq!(limited.read(&mut second).unwrap(), 0);
-        assert_eq!(wire.try_read(&mut second, &mut None).unwrap(), 4);
+        assert_eq!(
+            wire.try_read(
+                &mut second,
+                std::time::Instant::now() + std::time::Duration::from_secs(5),
+                &mut None
+            )
+            .unwrap(),
+            4
+        );
         assert_eq!(&second, b"EFGH");
     }
 }

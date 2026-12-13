@@ -315,10 +315,6 @@ pub(crate) fn begin(
     {
         return Err(error(StreamErrorCode::Unsupported));
     }
-    #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-    if provider.inner.native_bank.is_some() {
-        return Err(error(StreamErrorCode::Unsupported));
-    }
     request.endpoint.validate()?;
     let destination = provider
         .inner

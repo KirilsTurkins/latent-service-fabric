@@ -6,6 +6,7 @@ use super::{
     stream_protocol as p,
 };
 use crate::{error, StreamError, StreamErrorCode};
+use latent_capabilities::broker::network::nonblocking::{Events, Interest as PollInterest};
 use latent_capabilities::broker::pools::{ProviderMetadata, StreamKernelOwnership};
 use std::{
     future::{poll_fn, Future},
@@ -33,13 +34,41 @@ pub(crate) struct Socket {
     peer: SocketAddr,
     scope: p::Scope,
     expiry: u64,
+    deadline: Instant,
     bank: Arc<Bank>,
     _metadata: ProviderMetadata,
 }
+// Derive the operation's absolute expiry from the original clock pair.
+// A delayed dispatch cannot restart its timeout or extend the socket lease.
+fn operation_expiry(
+    expiry: u64,
+    original: Instant,
+    operation: Option<Instant>,
+) -> Result<u64, StreamError> {
+    let Some(earlier) = operation.filter(|deadline| *deadline < original) else {
+        return Ok(expiry);
+    };
+    u64::try_from(original.duration_since(earlier).as_nanos())
+        .ok()
+        .and_then(|delta| expiry.checked_sub(delta))
+        .filter(|value| *value != 0)
+        .ok_or_else(|| error(StreamErrorCode::Timeout))
+}
+
 fn uncertain() -> StreamError {
     error(StreamErrorCode::Uncertain).uncertain(true)
 }
 fn failure(response: &p::Response, code: StreamErrorCode) -> StreamError {
+    if matches!(
+        code,
+        StreamErrorCode::ConnectFailed | StreamErrorCode::IoFailed
+    ) && response.status == p::Status::Failed
+        && !response.may_have_applied
+        && response.count == 0
+        && i32::try_from(response.errno) == Ok(rustix::io::Errno::TIMEDOUT.raw_os_error())
+    {
+        return error(StreamErrorCode::Timeout);
+    }
     let mut result = error(code).uncertain(response.may_have_applied);
     result.accepted_prefix_bytes = response.count;
     result
@@ -100,9 +129,8 @@ impl Socket {
         // Bootstrap READY has completed; each original operation has its OWN
         // immutable monotonic deadline. No bootstrap timeout is renewed here.
         let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
-        let remaining = original
-            .deadline()
-            .min(deadline)
+        let deadline = original.deadline().min(deadline);
+        let remaining = deadline
             .checked_duration_since(Instant::now())
             .ok_or_else(|| error(StreamErrorCode::Timeout))?;
         let base = u64::try_from(now.tv_sec)
@@ -130,6 +158,7 @@ impl Socket {
             peer,
             scope,
             expiry,
+            deadline,
             bank,
             _metadata: metadata,
         }))
@@ -142,7 +171,7 @@ impl Socket {
         address: [u8; 16],
         port: u32,
         interest: u32,
-        payload_bytes: u32,
+        deadline: Option<Instant>,
     ) -> Result<Option<p::Response>, StreamError> {
         let cleanup = matches!(operation, p::Operation::Close | p::Operation::Retired);
         if state.uncertain && !cleanup {
@@ -158,14 +187,20 @@ impl Socket {
             .identity
             .ok_or_else(|| error(StreamErrorCode::InvalidState))?;
         let sequence = state.sequence.checked_add(1).ok_or_else(uncertain)?;
+        let length = match &payload {
+            Payload::Read(output) => output.len(),
+            Payload::Write(input) => input.len(),
+            Payload::None => 0,
+        };
         let request = p::Request {
             operation,
             family: self.family,
             identity,
             sequence,
-            expiry_nanos: self.expiry,
+            expiry_nanos: operation_expiry(self.expiry, self.deadline, deadline)?,
             scope: &self.scope,
-            payload_bytes,
+            payload_bytes: u32::try_from(length)
+                .map_err(|_| error(StreamErrorCode::InvalidInput))?,
             address,
             port,
             purpose: if operation == p::Operation::DnsTcpFallback {
@@ -243,7 +278,7 @@ impl Socket {
             address,
             if first { u32::from(peer.port()) } else { 0 },
             0,
-            0,
+            None,
         )?
         else {
             return Ok(false);
@@ -296,7 +331,7 @@ impl Socket {
             [0; 16],
             0,
             0,
-            0,
+            None,
         )?
         else {
             return Ok(false);
@@ -316,7 +351,42 @@ impl Socket {
             .map(|state| state.phase == p::SocketPhase::Retired)
             .unwrap_or(false)
     }
-    pub fn try_read(&self, output: &mut [u8]) -> Result<Option<usize>, StreamError> {
+    pub fn try_read(
+        &self,
+        output: &mut [u8],
+        deadline: Option<Instant>,
+    ) -> Result<Option<usize>, StreamError> {
+        self.read_step(output, deadline, false)
+    }
+
+    pub fn read_now(
+        &self,
+        output: &mut [u8],
+        deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
+        self.read_step(output, Some(deadline), true)
+    }
+
+    fn operation_lock(
+        &self,
+        immediate: bool,
+    ) -> Result<std::sync::MutexGuard<'_, State>, StreamError> {
+        if immediate {
+            self.state.try_lock().map_err(crate::snapshot_lock_error)
+        } else {
+            Ok(self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner))
+        }
+    }
+
+    fn read_step(
+        &self,
+        output: &mut [u8],
+        deadline: Option<Instant>,
+        immediate: bool,
+    ) -> Result<Option<usize>, StreamError> {
         if output.is_empty() {
             return Ok(Some(0));
         }
@@ -324,11 +394,7 @@ impl Socket {
             .len()
             .min(latent_capabilities::broker::network::MAXIMUM_CHUNK_BYTES);
         let output = &mut output[..maximum]; // Same caller buffer; no copy/allocation.
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let len = u32::try_from(output.len()).map_err(|_| error(StreamErrorCode::InvalidInput))?;
+        let mut state = self.operation_lock(immediate)?;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Read,
@@ -336,9 +402,12 @@ impl Socket {
             [0; 16],
             0,
             0,
-            len,
+            deadline,
         )?
         else {
+            if immediate {
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             return Ok(None);
         };
         match response.status {
@@ -348,18 +417,31 @@ impl Socket {
             p::Status::Failed => Err(failure(&response, StreamErrorCode::IoFailed)),
         }
     }
-    pub fn try_write(&self, input: &[u8]) -> Result<Option<usize>, StreamError> {
+    pub fn try_write(
+        &self,
+        input: &[u8],
+        deadline: Option<Instant>,
+    ) -> Result<Option<usize>, StreamError> {
+        self.write_step(input, deadline, false)
+    }
+
+    pub fn write_now(&self, input: &[u8], deadline: Instant) -> Result<Option<usize>, StreamError> {
+        self.write_step(input, Some(deadline), true)
+    }
+
+    fn write_step(
+        &self,
+        input: &[u8],
+        deadline: Option<Instant>,
+        immediate: bool,
+    ) -> Result<Option<usize>, StreamError> {
         if input.is_empty() {
             return Ok(Some(0));
         }
         let input = &input[..input
             .len()
             .min(latent_capabilities::broker::network::MAXIMUM_CHUNK_BYTES)];
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let len = u32::try_from(input.len()).map_err(|_| error(StreamErrorCode::InvalidInput))?;
+        let mut state = self.operation_lock(immediate)?;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Write,
@@ -367,9 +449,12 @@ impl Socket {
             [0; 16],
             0,
             0,
-            len,
+            deadline,
         )?
         else {
+            if immediate {
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             return Ok(None);
         };
         match response.status {
@@ -382,7 +467,7 @@ impl Socket {
             _ => Err(failure(&response, StreamErrorCode::IoFailed)),
         }
     }
-    pub fn shutdown_send(&self) -> Result<Option<()>, StreamError> {
+    pub fn shutdown_send(&self, deadline: Instant) -> Result<Option<()>, StreamError> {
         let mut state = self
             .state
             .lock()
@@ -394,7 +479,7 @@ impl Socket {
             [0; 16],
             0,
             0,
-            0,
+            Some(deadline),
         )?
         else {
             return Ok(None); // Original bank busy; no syscall/sequence consumed.
@@ -404,12 +489,42 @@ impl Socket {
         }
         Ok(Some(()))
     }
-    pub fn readiness(&self, interest: Interest) -> Result<Option<u32>, StreamError> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    pub fn ready_now(&self, interest: Interest) -> Result<Option<u32>, StreamError> {
+        self.readiness(interest, true)
+    }
+
+    fn readiness(&self, interest: Interest, immediate: bool) -> Result<Option<u32>, StreamError> {
         let bits = u32::from(interest.is_readable()) | (u32::from(interest.is_writable()) << 1);
+        self.sample(bits, immediate, None)
+    }
+
+    pub fn poll_now(
+        &self,
+        interest: PollInterest,
+        deadline: Instant,
+    ) -> Result<Events, StreamError> {
+        let mask = p::EXACT_POLL
+            | u32::from(interest.readable)
+            | (u32::from(interest.writable) << 1)
+            | (u32::from(interest.priority) << 2);
+        let bits = self.sample(mask, true, Some(deadline))?.unwrap_or_default();
+        Ok(Events {
+            readable: bits & 1 != 0,
+            writable: bits & 2 != 0,
+            priority: bits & 4 != 0,
+            hangup: bits & 8 != 0,
+            error: bits & 16 != 0,
+            connect_complete: false,
+        })
+    }
+
+    fn sample(
+        &self,
+        bits: u32,
+        immediate: bool,
+        deadline: Option<Instant>,
+    ) -> Result<Option<u32>, StreamError> {
+        let mut state = self.operation_lock(immediate)?;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Ready,
@@ -417,9 +532,14 @@ impl Socket {
             [0; 16],
             0,
             bits,
-            0,
+            deadline,
         )?
         else {
+            // No exchange ran. Only an authenticated Pending response
+            // establishes an empty sample. A waiter may try again later.
+            if immediate {
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             return Ok(None);
         };
         match response.status {
@@ -438,7 +558,7 @@ impl Socket {
         tokio::pin!(notified);
         notified.as_mut().enable();
         poll_fn(|cx| {
-            match self.readiness(interest) {
+            match self.readiness(interest, false) {
                 Ok(Some(bits)) => return Poll::Ready(Ok(bits)),
                 Err(_) => return Poll::Ready(Err(io::ErrorKind::Other.into())),
                 Ok(None) => {}
@@ -481,7 +601,15 @@ impl Socket {
             return true;
         } // Never born.
         if state.phase == p::SocketPhase::Closing {
-            match self.query(state, p::Operation::Close, Payload::None, [0; 16], 0, 0, 0) {
+            match self.query(
+                state,
+                p::Operation::Close,
+                Payload::None,
+                [0; 16],
+                0,
+                0,
+                None,
+            ) {
                 Ok(Some(response)) if response.status == p::Status::Complete => {}
                 _ => return false,
             }
@@ -493,7 +621,7 @@ impl Socket {
             [0; 16],
             0,
             0,
-            0,
+            None,
         ), Ok(Some(response)) if response.status == p::Status::Complete)
     }
     pub fn maintenance(&self) {
@@ -507,11 +635,59 @@ impl Socket {
         if closing {
             self.retire_step();
         } else if let Some(interest) = self.interests.current() {
-            match self.readiness(interest) {
+            match self.readiness(interest, false) {
                 Ok(Some(bits)) => self.changed.signal(bits),
                 Ok(None) => {}
                 Err(_) => self.changed.close(),
             }
         }
     }
+}
+
+#[test]
+fn elapsed_operation_keeps_partial_or_uncertain_results_distinct() {
+    let mut reply = p::Response {
+        identity: p::Identity {
+            slot: 0,
+            generation: 1,
+            lease: 1,
+        },
+        status: p::Status::Failed,
+        errno: u32::try_from(rustix::io::Errno::TIMEDOUT.raw_os_error()).unwrap(),
+        count: 0,
+        ready: 0,
+        may_have_applied: false,
+    };
+    for code in [StreamErrorCode::IoFailed, StreamErrorCode::ConnectFailed] {
+        assert_eq!(failure(&reply, code), error(StreamErrorCode::Timeout));
+    }
+    let code = StreamErrorCode::Uncertain;
+    assert_eq!(failure(&reply, code), error(code));
+    let code = StreamErrorCode::IoFailed;
+    reply.may_have_applied = true;
+    assert_eq!(failure(&reply, code), error(code).uncertain(true));
+    reply.count = 3;
+    let partial = failure(&reply, code);
+    assert_eq!(partial.code, code);
+    assert_eq!(partial.accepted_prefix_bytes, 3);
+    assert!(partial.may_have_applied);
+}
+
+#[test]
+fn operation_expiry_uses_the_original_clock_pair() {
+    let start = Instant::now();
+    let lease = start + std::time::Duration::from_secs(3);
+    let earlier = start + std::time::Duration::from_secs(1);
+    let later = start + std::time::Duration::from_secs(4);
+    let expiry = 5_000_000_000;
+    assert_eq!(
+        operation_expiry(expiry, lease, Some(earlier)),
+        Ok(3_000_000_000)
+    );
+    assert_eq!(operation_expiry(expiry, lease, Some(later)), Ok(expiry));
+    assert_eq!(operation_expiry(expiry, lease, None), Ok(expiry));
+    assert_eq!(
+        operation_expiry(1, lease, Some(earlier)),
+        Err(error(StreamErrorCode::Timeout))
+    );
 }

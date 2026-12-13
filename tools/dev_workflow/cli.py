@@ -97,6 +97,9 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--tool-root", help="verified guest tool inventory directory")
             from .executable_approval import option
             option(command)
+        if name in {"up", "test"}:
+            command.add_argument("--measure-runtime", action="store_true",
+                                 help="measure 1 to 16 selected signed tests on an isolated node with operator access")
         if name == "up":
             command.add_argument("--watch", action="store_true")
             command.add_argument("--original-after-refused-upgrade", action="store_true",
@@ -149,11 +152,12 @@ def _build(workspace: Path, connection, source: Path, tool_root: str, *, editor_
 
 
 def watch(workspace: Path, connection, source: Path, tool_root: str, *, editor_diagnostics: bool = False,
-          check_session=lambda: None, test_selection=None, executable_approval=None) -> dict:
+          check_session=lambda: None, test_selection=None, executable_approval=None, measure_runtime=False) -> dict:
     from .watch import run
     approval = {'executable_approval': executable_approval} if executable_approval is not None else {}
     return run(workspace, connection, source, tool_root, build=_build, emit=emit,
-               editor_diagnostics=editor_diagnostics, check_session=check_session, test_selection=test_selection, **approval)
+               editor_diagnostics=editor_diagnostics, check_session=check_session, test_selection=test_selection,
+               measure_runtime=measure_runtime, **approval)
 
 
 def foreground_up(args, workspace: Path, connection) -> dict:
@@ -162,6 +166,9 @@ def foreground_up(args, workspace: Path, connection) -> dict:
     require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
     approval = getattr(args, 'executable_approval', None)
     original = getattr(args, "original_after_refused_upgrade", False)
+    if getattr(args, "measure_runtime", False):
+        require(args.watch and 1 <= len(args.test_select) <= 16,
+                "runtime-measurement-needs-focused-signed-tests")
     if original:
         require(not args.watch and args.project is None and args.tool_root is None and approval is None,
                 "original-runtime-recovery-requires-startup-only")
@@ -193,6 +200,7 @@ def foreground_up(args, workspace: Path, connection) -> dict:
             if args.watch:
                 return watch(workspace, connection, args.project, args.tool_root,
                              editor_diagnostics=args.editor_diagnostics, check_session=check, test_selection=args.test_select,
+                             measure_runtime=getattr(args, "measure_runtime", False),
                              **({'executable_approval': approval} if approval is not None else {}))
             while True:
                 cancellation.check()
@@ -261,6 +269,9 @@ def dispatch(args) -> dict:
         return wsl.recover(root, args.confirm_distribution)
     if args.command == "wsl-purge":
         return wsl.purge(root, args.confirm_distribution)
+    if args.command == "test" and getattr(args, "measure_runtime", False):
+        require(args.environment == "node" and not args.allow_transaction_commands and 1 <= len(args.select) <= 16,
+                "runtime-measurement-needs-focused-signed-tests")
     if args.command == "test" and args.allow_transaction_commands:
         require(args.environment == "node", "transaction-command-scenario-requires-node")
         require(args.workspace.startswith("test-") and args.select, "explicit-transaction-command-scenario-selection-required")
@@ -387,6 +398,8 @@ def dispatch(args) -> dict:
                 "mediaType": args.media_type, "input": base64.b64encode(paths.read(args.input.absolute().parent, args.input.name, 1048576)).decode()})
         if args.command == "test":
             inputs = {"environment": args.environment, "selection": args.select}
+            if getattr(args, "measure_runtime", False):
+                inputs["measureRuntime"] = True
             if args.allow_transaction_commands:
                 inputs["allowTransactionCommands"] = True
             return connection.call("test", inputs, timeout=315)

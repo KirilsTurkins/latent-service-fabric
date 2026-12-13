@@ -159,6 +159,7 @@
           "sdk/typescript-guest/probes/fetch-buffered-limits/**",
           "tools/tests/test_typescript_fetch_component.py",
           "tools/qualify_typescript_fetch_runtime.py",
+          "tools/qualify_typescript_scheduler.py",
           "tools/tests/test_typescript_fetch_runtime.py",
           "tools/check_typescript_abort_event_types.py",
           "tools/tests/test_typescript_application_dependencies.py",
@@ -322,6 +323,7 @@
           "sdk/typescript-guest/probes/fetch-buffered-limits/**",
           "tools/tests/test_typescript_fetch_component.py",
           "tools/qualify_typescript_fetch_runtime.py",
+          "tools/qualify_typescript_scheduler.py",
           "tools/tests/test_typescript_fetch_runtime.py",
           "tools/check_typescript_abort_event_types.py",
           "tools/tests/test_typescript_application_dependencies.py",
@@ -416,7 +418,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Track the shared source-verified stream operator client",
+  "reviewReason": "Exercise Promise lifetime and limit regressions when the current signed scheduler probe changes",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

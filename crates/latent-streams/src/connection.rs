@@ -892,6 +892,166 @@ pub(crate) async fn connect(
     Ok(handle)
 }
 
+impl SocketOwner {
+    async fn reserve(
+        inner: &Inner,
+        scope: &SharedStreamScope,
+        client: &Arc<ProviderClient<Socket>>,
+        call: &PoolCall,
+        ticket: &crate::connection_registry::OpeningTicket,
+        dns: bool,
+    ) -> Result<Self, StreamError> {
+        let reservation = client.reserve_connection_wait(call).await?;
+        let mut owned = SocketOwner {
+            reservation: Some(reservation),
+            value: Some(Socket {
+                stream: None,
+                _tls_native: None,
+                _tls_metadata: None,
+                _native: None,
+                _metadata: None,
+                _dns_native: None,
+                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+                _dns_transport: None,
+                _dns_metadata: None,
+                kernel_mode: inner.kernel_mode,
+                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+                protected_selected: inner.native_bank.is_some(),
+                #[cfg(not(all(
+                    target_os = "linux",
+                    any(test, feature = "development-outbound")
+                )))]
+                protected_selected: false,
+                _kernel_scope: scope.clone(),
+                _quarantined_connection: None,
+                _opening: Some(ticket.try_clone_custody()?),
+            }),
+            armed: false,
+        };
+        // Prepay DNS packet/socket ownership before the resolver can allocate its
+        // UDP/TCP state. Unknown final kernel retirement retains the same bundle;
+        // only the historical logical reference stops at owned-future destruction.
+        if dns {
+            owned.value()._dns_native = Some(SocketMemory::reserve(
+                scope,
+                call,
+                64 * 1024,
+                inner.kernel_mode,
+            )?);
+            owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
+        }
+        Ok(owned)
+    }
+
+    async fn resolve_dns(
+        &mut self,
+        inner: &Inner,
+        index: usize,
+        server: SocketAddr,
+        call: &PoolCall,
+        deadline: Instant,
+    ) -> Result<latent_network::dns::ResolvedAnswers, StreamError> {
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        let _ = server;
+
+        let resolver = inner.resolvers[index]
+            .as_ref()
+            .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
+        self.armed = true;
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        let protected = if let Some(bank) = &inner.native_bank {
+            let original = match self.value()._dns_native.take() {
+                Some(SocketMemory::Kernel(original)) => original,
+                _ => return Err(error(StreamErrorCode::Denied)),
+            };
+            let socket = crate::kernel::native::StreamSocket::prepare_dns(
+                Arc::clone(bank),
+                original,
+                server,
+                deadline,
+            )?;
+            // Original pool/quarantine owns this Arc BEFORE any constructor
+            // or UDP/TCP future. Cancellation never drops an entered loan.
+            self.value()._dns_transport = Some(Arc::clone(&socket));
+            let mut transport =
+                crate::kernel::native::StreamDnsExchange::new(Arc::clone(&socket), server);
+            let result = wait_current(
+                call.io(),
+                deadline,
+                resolver.resolve_with_expiry_using(deadline.into(), &mut || {}, &mut transport),
+            )
+            .await;
+            // Close ACK is not occupancy return. Both successful answers
+            // and failed queries keep this SAME admission until RETIRED.
+            socket.retire_step();
+            let retired = wait_current(
+                call.io(),
+                deadline,
+                std::future::poll_fn(|_| {
+                    if socket.retire_step() {
+                        std::task::Poll::Ready(())
+                    } else {
+                        std::task::Poll::Pending
+                    }
+                }),
+            )
+            .await;
+            // Preserve the original resolution/authority failure even if
+            // cleanup cannot finish; SocketOwner retains the SAME loan.
+            let protocol_may_have_applied = transport.may_have_applied();
+            let answers = result
+                .map_err(|authority| {
+                    // wait_current can fail its POST-future authority check.
+                    // Preserve that code, plus effects of actual earlier DNS IO.
+                    StreamError::from(authority).uncertain(protocol_may_have_applied)
+                })?
+                .map_err(|network| {
+                    transport.take_failure().map_or_else(
+                        || network_error(network).uncertain(protocol_may_have_applied),
+                        |mut native| {
+                            // Retain actual private native code/uncertainty. This
+                            // prefix counts DNS protocol bytes, NOT app plaintext.
+                            native.may_have_applied |=
+                                protocol_may_have_applied || native.accepted_prefix_bytes != 0;
+                            native.accepted_prefix_bytes = 0;
+                            native
+                        },
+                    )
+                })?;
+            retired.map_err(|authority| {
+                StreamError::from(authority).uncertain(protocol_may_have_applied)
+            })?;
+            drop(transport);
+            drop(self.value()._dns_transport.take());
+            Some(answers)
+        } else {
+            None
+        };
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        let protected: Option<latent_network::dns::ResolvedAnswers> = None;
+        let answers = match protected {
+            Some(answers) => answers,
+            None => {
+                let dns_memory = self
+                    .value()
+                    ._dns_native
+                    .as_mut()
+                    .expect("original DNS allowance");
+                wait_current(
+                    call.io(),
+                    deadline,
+                    resolver.resolve_with_expiry_observed(deadline.into(), &mut || {
+                        dns_memory.confirm()
+                    }),
+                )
+                .await?
+                .map_err(network_error)?
+            }
+        };
+        Ok(answers)
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one original reservation owns DNS, socket, TLS handshaking and retirement"
@@ -906,42 +1066,9 @@ async fn create_socket(
     opening: &attempt::Opening,
 ) -> Result<(PhysicalSocket, Instant), StreamError> {
     let destination = &inner.config.destinations[index];
-    let reservation = client.reserve_connection_wait(call).await?;
-    let mut owned = SocketOwner {
-        reservation: Some(reservation),
-        value: Some(Socket {
-            stream: None,
-            _tls_native: None,
-            _tls_metadata: None,
-            _native: None,
-            _metadata: None,
-            _dns_native: None,
-            #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            _dns_transport: None,
-            _dns_metadata: None,
-            kernel_mode: inner.kernel_mode,
-            #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            protected_selected: inner.native_bank.is_some(),
-            #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-            protected_selected: false,
-            _kernel_scope: scope.clone(),
-            _quarantined_connection: None,
-            _opening: Some(opening.ticket.try_clone_custody()?),
-        }),
-        armed: false,
-    };
-    // Prepay DNS packet/socket ownership before the resolver can allocate its
-    // UDP/TCP state. Unknown final kernel retirement retains the same bundle;
-    // only the historical logical reference stops at owned-future destruction.
-    if opening.pinned.is_none() && matches!(destination.resolution, StreamResolution::Dns { .. }) {
-        owned.value()._dns_native = Some(SocketMemory::reserve(
-            scope,
-            call,
-            64 * 1024,
-            inner.kernel_mode,
-        )?);
-        owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
-    }
+    let dns =
+        opening.pinned.is_none() && matches!(destination.resolution, StreamResolution::Dns { .. });
+    let mut owned = SocketOwner::reserve(inner, scope, client, call, &opening.ticket, dns).await?;
     if let Some(notice) = &opening.notice {
         owned.reserve_tcp(inner, scope, call)?;
         notice.admit(call, scope, &opening.ticket, deadline)?;
@@ -960,107 +1087,9 @@ async fn create_socket(
                 deadline,
             ),
             StreamResolution::Dns { server, .. } => {
-                #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-                let _ = server;
-
-                let resolver = inner.resolvers[index]
-                    .as_ref()
-                    .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
-                owned.armed = true;
-                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-                let protected = if let Some(bank) = &inner.native_bank {
-                    let original = match owned.value()._dns_native.take() {
-                        Some(SocketMemory::Kernel(original)) => original,
-                        _ => return Err(error(StreamErrorCode::Denied)),
-                    };
-                    let socket = crate::kernel::native::StreamSocket::prepare_dns(
-                        Arc::clone(bank),
-                        original,
-                        *server,
-                        deadline,
-                    )?;
-                    // Original pool/quarantine owns this Arc BEFORE any constructor
-                    // or UDP/TCP future. Cancellation never drops an entered loan.
-                    owned.value()._dns_transport = Some(Arc::clone(&socket));
-                    let mut transport =
-                        crate::kernel::native::StreamDnsExchange::new(Arc::clone(&socket), *server);
-                    let result = wait_current(
-                        call.io(),
-                        deadline,
-                        resolver.resolve_with_expiry_using(
-                            deadline.into(),
-                            &mut || {},
-                            &mut transport,
-                        ),
-                    )
-                    .await;
-                    // Close ACK is not occupancy return. Both successful answers
-                    // and failed queries keep this SAME admission until RETIRED.
-                    socket.retire_step();
-                    let retired = wait_current(
-                        call.io(),
-                        deadline,
-                        std::future::poll_fn(|_| {
-                            if socket.retire_step() {
-                                std::task::Poll::Ready(())
-                            } else {
-                                std::task::Poll::Pending
-                            }
-                        }),
-                    )
-                    .await;
-                    // Preserve the original resolution/authority failure even if
-                    // cleanup cannot finish; SocketOwner retains the SAME loan.
-                    let protocol_may_have_applied = transport.may_have_applied();
-                    let answers = result
-                        .map_err(|authority| {
-                            // wait_current can fail its POST-future authority check.
-                            // Preserve that code, plus effects of actual earlier DNS IO.
-                            StreamError::from(authority).uncertain(protocol_may_have_applied)
-                        })?
-                        .map_err(|network| {
-                            transport.take_failure().map_or_else(
-                                || network_error(network).uncertain(protocol_may_have_applied),
-                                |mut native| {
-                                    // Retain actual private native code/uncertainty. This
-                                    // prefix counts DNS protocol bytes, NOT app plaintext.
-                                    native.may_have_applied |= protocol_may_have_applied
-                                        || native.accepted_prefix_bytes != 0;
-                                    native.accepted_prefix_bytes = 0;
-                                    native
-                                },
-                            )
-                        })?;
-                    retired.map_err(|authority| {
-                        StreamError::from(authority).uncertain(protocol_may_have_applied)
-                    })?;
-                    drop(transport);
-                    drop(owned.value()._dns_transport.take());
-                    Some(answers)
-                } else {
-                    None
-                };
-                #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-                let protected: Option<latent_network::dns::ResolvedAnswers> = None;
-                let answers = match protected {
-                    Some(answers) => answers,
-                    None => {
-                        let dns_memory = owned
-                            .value()
-                            ._dns_native
-                            .as_mut()
-                            .expect("original DNS allowance");
-                        wait_current(
-                            call.io(),
-                            deadline,
-                            resolver.resolve_with_expiry_observed(deadline.into(), &mut || {
-                                dns_memory.confirm()
-                            }),
-                        )
-                        .await?
-                        .map_err(network_error)?
-                    }
-                };
+                let answers = owned
+                    .resolve_dns(inner, index, *server, call, deadline)
+                    .await?;
                 let first = answers
                     .answers
                     .iter()
@@ -1130,10 +1159,19 @@ async fn create_socket(
             socket.retire_step(); // One real cleanup attempt, never a refund proof.
             return Err(fault);
         }
+        if opening.notice.is_some() {
+            // Confirm the exact poll extension on this authenticated lease
+            // before returning a v2 handle. No alternate descriptor or dial.
+            recheck_io(call.io(), deadline.min(valid_until)).await?;
+            let events = socket.poll_now(Default::default(), deadline.min(valid_until))?;
+            if events.error || events.hangup {
+                return Err(error(StreamErrorCode::ConnectFailed));
+            }
+        }
         if transport.host_tls() {
             loop {
                 recheck_io(call.io(), deadline.min(valid_until)).await?;
-                let Some(interest) = transport.handshake_step()? else {
+                let Some(interest) = transport.handshake_step(deadline.min(valid_until))? else {
                     break;
                 };
                 wait_current(
@@ -1205,7 +1243,7 @@ async fn create_socket(
     if transport.host_tls() {
         loop {
             recheck_io(call.io(), deadline.min(valid_until)).await?;
-            let Some(interest) = transport.handshake_step()? else {
+            let Some(interest) = transport.handshake_step(deadline.min(valid_until))? else {
                 break;
             };
             wait_current(
@@ -1468,18 +1506,8 @@ impl ConnectionOwner {
             .state
             .lock()
             .map_err(|_| error(StreamErrorCode::Exhausted))?;
-        if timeout == Some(0) {
-            let immediate = cfg!(target_os = "linux")
-                && state.socket.as_mut().is_some_and(|physical| {
-                    physical
-                        .resource()
-                        .stream
-                        .as_ref()
-                        .is_some_and(|socket| !socket.protected_owner())
-                });
-            if !immediate {
-                return Err(error(StreamErrorCode::InvalidInput));
-            }
+        if timeout == Some(0) && !cfg!(target_os = "linux") {
+            return Err(error(StreamErrorCode::InvalidInput));
         }
         if state.closing {
             return Err(
@@ -1512,9 +1540,9 @@ impl ConnectionOwner {
                 .as_ref()
                 .expect("live socket transport"),
         );
-        let observation = direction == 2
-            && !socket.protected_owner()
-            && (!socket.host_tls() || timeout == Some(0));
+        // A shorter readiness window belongs to this observer. Expiring
+        // it must not abort the stream or replace its idle/root deadline.
+        let observation = direction == 2;
         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
         if !observation {
             if let Some(requested) = requested {
@@ -1988,9 +2016,13 @@ impl Handle {
                                 recheck_provider(call).await?;
                                 let destination = buffer.spare_mut()?;
                                 let result = if would_block.is_some() {
-                                    pending.socket.read_now(destination)
+                                    pending
+                                        .socket
+                                        .read_now(destination, pending.deadline.min(deadline))
                                 } else {
-                                    pending.socket.try_read(destination)
+                                    pending
+                                        .socket
+                                        .try_read(destination, pending.deadline.min(deadline))
                                 };
                                 match result {
                                     Ok(None) if would_block.is_some() => break Ok(None),
@@ -2169,9 +2201,15 @@ impl Handle {
                                 *possible = true;
                                 let transfer = || {
                                     if would_block.is_some() {
-                                        pending.socket.write_now(input.as_ref())
+                                        pending.socket.write_now(
+                                            input.as_ref(),
+                                            pending.deadline.min(deadline),
+                                        )
                                     } else {
-                                        pending.socket.try_write(input.as_ref())
+                                        pending.socket.try_write(
+                                            input.as_ref(),
+                                            pending.deadline.min(deadline),
+                                        )
                                     }
                                 };
                                 #[cfg(test)]
@@ -2209,7 +2247,10 @@ impl Handle {
                                         // No new write or retry occurs while waiting.
                                         loop {
                                             recheck_provider(call).await?;
-                                            if pending.socket.flush_pending()? {
+                                            if pending
+                                                .socket
+                                                .flush_pending(pending.deadline.min(deadline))?
+                                            {
                                                 break;
                                             }
                                             #[cfg(test)]
@@ -2381,10 +2422,13 @@ impl OutboundStream for Handle {
                     }
                     let call_deadline = call.deadline();
                     let lifetime = pending.deadline.min(call_deadline).min(connection.call.io().deadline());
+                    let mut sample_busy = false;
                     let result = if pending.observation_immediate {
                         async {
                             connection.original_call_current_wait(&pending, &mut call).await?;
-                            let ready = pending.socket.ready_now(selected).map_err(|_| error(StreamErrorCode::IoFailed))?;
+                            let ready = pending.socket.ready_now(selected).inspect_err(|failure| {
+                                sample_busy = failure.code == StreamErrorCode::Exhausted;
+                            })?;
                             connection.original_call_current_wait(&pending, &mut call).await?;
                             Ok(ready)
                         }.await
@@ -2419,6 +2463,10 @@ impl OutboundStream for Handle {
                             connection.complete_readiness_observation(pending, call, false).await?;
                             Err(error(StreamErrorCode::Timeout)
                                 .uncertain(connection.observe().application_write_attempted))
+                        }
+                        Err(failure) if sample_busy => {
+                            connection.complete_readiness_observation(pending, call, false).await?;
+                            Err(failure.uncertain(connection.observe().application_write_attempted))
                         }
                         Err(failure) => {
                             connection.abort(failure.code);
@@ -2476,7 +2524,10 @@ impl OutboundStream for Handle {
                                     // or later authority failure cannot prove
                                     // that the original FIN was not sent.
                                     send_flight.possible = true;
-                                    match pending.socket.shutdown_send() {
+                                    match pending
+                                        .socket
+                                        .shutdown_send(pending.deadline.min(call.deadline()))
+                                    {
                                         Ok(Some(())) => break Ok::<_, StreamError>(()),
                                         Ok(None) => send_flight.possible = false,
                                         Err(failure) => break Err(failure),

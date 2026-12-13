@@ -38,6 +38,11 @@ def overlay(source):
         destination = source / relative
         with original.open('rb') as src, destination.open('xb') as target:
             shutil.copyfileobj(src, target)
+    # Keep the dated factory object inputs intact. The bootable provider
+    # carries this protocol fix and archives the exact compiled source below.
+    for patch in ('stream-operation-deadlines.patch', 'stream-poll-events.patch'):
+        subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i', SUITE / patch],
+                       cwd=source, check=True, timeout=30)
 
 
 Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
@@ -167,6 +172,7 @@ def package(source, build, log, archive, *, machine='uml'):
                 (MATERIALS / 'admission.h', 'overlay/admission.h'),
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
                 *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
+                (source / 'net/core/factory-stream-operations.c', 'compiled/net/core/factory-stream-operations.c'),
                 (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
                 (PROTOCOL.with_name('dns_packets.rs'), PROTOCOL.with_name('dns_packets.rs').relative_to(ROOT).as_posix()),
                 (ROOT / 'crates/latent-network/src', 'crates/latent-network/src'),

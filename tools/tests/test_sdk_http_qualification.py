@@ -17,12 +17,67 @@ def workflow(**fields):
         **fields)).encode()
 
 
+def peer(committed=False):
+    kinds = ['connection-accepted', 'request-started', 'request-complete',
+             'mutation-committed' if committed else 'response-write-complete', 'peer-connection-closed']
+    return dict(schemaVersion='latent.standard-http.conformance.v1', state='stopped', failure=None,
+                openConnections=0, listeningOrigins=0, connectionBoundRejections=0, rejectedRequests=0,
+                startedRequests=1, acceptedConnections=1, completedResponseWrites=int(not committed),
+                committedMutations=int(committed), events=[dict(sequence=i, request=1, kind=kind)
+                                                         for i, kind in enumerate(kinds, 1)],
+                requests=[dict(request=1, state='closed', method='POST' if committed else 'GET',
+                               vector='commit-close' if committed else 'domain-json',
+                               closeReason='response-withheld-after-commit' if committed else 'response-write-complete')])
+
+
 class HttpReportTests(TestCase):
+    def test_scheduler_uses_same_node_and_needs_fresh_calls_after_refusals(self):
+        terminal = ('opaque-promise', 'callback-throw', 'unhandled-rejection', 'root-rejection')
+        outcomes = [(name, 'guest-trap') for name in terminal] + [('live-interval', 'deadline-exceeded')]
+        profiles = ['task', 'queue', 'native', 'timer', 'memory']
+        fixture = {'status': 'passed', 'schemaVersion': 'latent.typescript.signed-scheduler.v1',
+                   'profile': 'current', 'native': {'node': COMPONENT},
+                   'compiler': dict.fromkeys(('engine', 'engineReceipt', 'splicer', 'splicerReceipt'), COMPONENT),
+                   'programmes': {key: dict(component=COMPONENT, report=COMPONENT, calls=count,
+                                             source=COMPONENT['sha256'])
+                                  for key, count in (('limits', 15), ('lifecycle', 24))}}
+        limits = dict(status='passed', artifact=dict(component=COMPONENT),
+                      cases=[dict(profile=name, phase=phase) for name in profiles
+                             for phase in ('bootstrap', 'boundary', 'fresh')],
+                      profiles=[dict(name=name, boundary=dict(admitted=8)) for name in profiles])
+        limits['profiles'][-1]['boundary'] = dict(terminal='guest-trap', memoryBudget=128,
+                                                 bootstrapPeak=2, negativePeak=100)
+        lifecycle = dict(status='passed', artifact=dict(component=COMPONENT),
+                         cases=[dict(name=name, outcome=dict(terminal=code))
+                                for name, code in outcomes + [('fresh', None)] * 19])
+        reports = {'scheduler/qualification.json': fixture, 'scheduler/lifecycle/node/qualification.json': lifecycle,
+                   'scheduler/limits/node/qualification.json': limits}
+        fetch = dict(nativeTuple=fixture['native'], runtimeProfile='current')
+        self.assertEqual(cases.scheduler(reports.get, fetch)['limits']['admitted']['timer'], 8)
+        with self.assertRaisesRegex(ValueError, 'different scheduler products'):
+            cases.scheduler(reports.get, dict(fetch, nativeTuple={}))
+        limits['cases'][-1]['phase'] = 'bootstrap'
+        with self.assertRaisesRegex(ValueError, 'scheduler recovery missing'):
+            cases.scheduler(reports.get, fetch)
+
+    def test_lost_reply_is_one_commit_without_a_completed_response(self):
+        source = peer(True)
+        row = cases.peer_counts(source, 1)
+        self.assertEqual(row['withheldResponseRequests'], [1])
+        self.assertEqual(row['completedWrites'], 0)
+        with self.assertRaises(ValueError):
+            cases.peer_counts(source, 0)
+        for obj, change in [(source, dict(committedMutations=2)), (source, dict(openConnections=1)),
+                            (source['requests'][0], dict(method='GET')),
+                            (source['events'][3], dict(kind='response-write-complete'))]:
+            with patch.dict(obj, change), self.assertRaises(ValueError):
+                cases.peer_counts(source, 1)
+
     def test_go_second_build_retains_first_host_and_links_every_call(self):
         built = dict(COMPONENT, sha256='sha256:' + '4' * 64)
         main = 'tools/fixtures/go-http-adversarial/main.go'
         standard = {'status': 'passed', 'suite': 'standard', 'cases': [str(n) for n in range(33)],
-                    'sources': {'peer': COMPONENT}, 'binaries': {'latentd': COMPONENT},
+                    'sources': {'peer': COMPONENT}, 'binaries': {'latentd': COMPONENT}, 'peer': peer(),
                     'artifact': {'component.wasm': COMPONENT, 'bindings.json': COMPONENT}}
         calls = [{'name': str(n), 'revision': {'releaseDigest': built['sha256']}} for n in range(9)]
         adversarial = dict(standard, suite='adversarial', cases=[c['name'] for c in calls],
@@ -137,7 +192,7 @@ class HttpReportTests(TestCase):
         clients = []
         for name, tail in [('libfetch', ['early-close', 'sibling']), ('libucl', ['file', 'glob'])]:
             clients.append({'client': name, 'runtimeInputsDigest': COMPONENT['sha256'],
-                'node': {'status': 'passed', 'client': name, 'component': COMPONENT,
+                'node': {'status': 'passed', 'client': name, 'component': COMPONENT, 'peerShutdown': peer(),
                          'cases': [{'case': case} for case in ['normal', 'not-found', 'denied', *tail]]}})
         result = {'schemaVersion': 'latent.c.http-pair.qualification.v1', 'status': 'passed',
                   'source': {'head': CHECKOUT, 'tree': HEAD}, 'independentClientCount': 2,

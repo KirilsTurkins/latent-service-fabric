@@ -143,6 +143,7 @@ on:
       - 'sdk/typescript-guest/probes/fetch-buffered-limits/**'
       - 'tools/tests/test_typescript_fetch_component.py'
       - 'tools/qualify_typescript_fetch_runtime.py'
+      - 'tools/qualify_typescript_scheduler.py'
       - 'tools/tests/test_typescript_fetch_runtime.py'
       - 'tools/check_typescript_abort_event_types.py'
       - 'tools/tests/test_typescript_application_dependencies.py'
@@ -302,6 +303,7 @@ on:
       - 'sdk/typescript-guest/probes/fetch-buffered-limits/**'
       - 'tools/tests/test_typescript_fetch_component.py'
       - 'tools/qualify_typescript_fetch_runtime.py'
+      - 'tools/qualify_typescript_scheduler.py'
       - 'tools/tests/test_typescript_fetch_runtime.py'
       - 'tools/check_typescript_abort_event_types.py'
       - 'tools/tests/test_typescript_application_dependencies.py'
@@ -1085,9 +1087,6 @@ jobs:
       - name: Test captured npm selections and compiler isolation
         run: |
           LSF_REQUIRE_COMPILER_ISOLATION=1 python3 -m unittest tools.tests.test_typescript_application_dependencies tools.tests.test_captured_compiler_isolation
-      - name: Qualify captured projects, all SDK owners, enforced node and printed guide
-        run: |
-          python3 tools/qualify_typescript_capsules.py --standard-console --output "$RUNNER_TEMP/typescript-capsule-authoring" --tools "$RUNNER_TEMP/typescript-guest-tools"
       - name: Test controlled native npm lock authoring
         run: python3 -m unittest tools.tests.test_npm_lock_authoring
       - name: Test reviewed npm lifecycle and selected frontend
@@ -1095,9 +1094,29 @@ jobs:
           python3 -m unittest tools.tests.test_typescript_dependency_authoring tools.tests.test_guest_authoring_frontend
       - name: Test exact approved TypeScript generator containment and signed probes
         run: LSF_REQUIRE_COMPILER_ISOLATION=1 python3 -m unittest tools.tests.test_typescript_generator_authoring tools.tests.test_typescript_generator_fixture
+      - name: Qualify captured projects, all SDK owners, enforced node and printed guide
+        run: |
+          # Cargo serializes shared target writes. Each suite captures the five
+          # binaries in its own output before signing and running its own node.
+          python3 tools/qualify_typescript_capsules.py --standard-console --output "$RUNNER_TEMP/typescript-capsule-authoring" --tools "$RUNNER_TEMP/typescript-guest-tools" &
+          console_pid=$!
+          python3 tools/qualify_typescript_capsules.py --application-dependencies --approved-generator --output "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" &
+          dependency_pid=$!
+          status=0
+          wait "$console_pid" || status=$?
+          wait "$dependency_pid" || status=$?
+          exit "$status"
       - name: Qualify captured npm libraries and resource lookups
         run: |
-          python3 tools/qualify_typescript_capsules.py --application-dependencies --approved-generator --output "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools"
+          # Both full programmes above must report the same source and host build.
+          jq -es 'length == 2 and all(.[]; .status == "passed") and
+            .[0].sourceIdentityDigest == .[1].sourceIdentityDigest and
+            (.[0].binaries | length) == 5 and .[0].binaries == .[1].binaries and
+            .[0].standardConsole.signedExecution == "signed-admitted-component" and
+            .[1].applicationDependencies != null and
+            .[1].approvedGenerator.signedGeneratedResults.status == "passed"' \
+            "$RUNNER_TEMP/typescript-capsule-authoring/qualification.json" \
+            "$RUNNER_TEMP/typescript-capsule-dependencies/qualification.json"
       - name: Test fail-closed captured compiler refusal evidence
         run: python3 -m unittest tools.tests.test_typescript_dependency_refusals -v
       - name: Observe actual captured dynamic-loading and snapshot refusals
@@ -1316,6 +1335,15 @@ jobs:
             --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
             --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
             --output "$RUNNER_TEMP/typescript-signed-socket-pipes"
+      - name: Run signed Promise retirement and limit cases on the current Fetch engine
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        run: |
+          python3 tools/qualify_typescript_scheduler.py \
+            --tools "$RUNNER_TEMP/typescript-signed-fetch-tools" \
+            --engine "$RUNNER_TEMP/typescript-signed-fetch-engine" \
+            --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
+            --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
+            --output "$RUNNER_TEMP/typescript-signed-fetch/scheduler"
       - name: Retain the signed HTTP reports without the compiler workspace
         if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1324,6 +1352,8 @@ jobs:
           path: |
             ${{ runner.temp }}/typescript-signed-fetch/qualification.json
             ${{ runner.temp }}/typescript-signed-fetch/node/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json
           if-no-files-found: error
           retention-days: 7
       - name: Retain finite signed Fetch attempts and exact input identities
@@ -1338,6 +1368,10 @@ jobs:
             ${{ runner.temp }}/typescript-signed-fetch/build/component.wasm
             ${{ runner.temp }}/typescript-signed-fetch/node/*.json
             ${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/FAILED.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/build/BUILD-FAILED.json
             ${{ runner.temp }}/typescript-signed-mime/*.json
             ${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json
             ${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json

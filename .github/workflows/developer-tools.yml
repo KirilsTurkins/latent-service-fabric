@@ -194,7 +194,7 @@ jobs:
       - name: Exercise explicit bounded random fixture and denied consent
         run: python -m unittest tools.tests.test_dev_random_fixture
       - name: Exercise activation runtime fixture installation and explicit grants
-        run: python -m unittest tools.tests.test_dev_activation_fixture
+        run: python -m unittest tools.tests.test_dev_activation_fixture tools.tests.test_dev_runtime_measurement
       - name: Exercise owned Rust dependency watch fixture boundaries
         run: python -m unittest tools.tests.test_rust_dependency_watch
       - name: Exercise owned Go dependency watch fixture boundaries
