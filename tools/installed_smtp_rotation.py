@@ -139,7 +139,7 @@ def rotation_read_outcome(client, activation, start_millis, end_millis, *, prior
             'unknownOutcomes': allowed[pair]}
 
 
-def pending_rotation(client, node, config, node_binary, target, selector, peers, advance, output):
+def pending_rotation(client, node, config, node_binary, target, selector, peers, advance, output, operator, arguments):
     original = read_json(config)['providers']['outboundStreams']
     identity = original['identity']
     limits = original['configuration']['limits']
@@ -149,9 +149,21 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
     candidate = config.parent / 'rotation-candidate.json'
     write_json(record, {'formatVersion': 1, 'provider': {key: identity[key] for key in ('id', 'tenant', 'service')},
                         'expectedEpoch': 1, 'newEpoch': 2, 'limits': {**limits, 'absoluteTimeoutMillis': 4800}})
-    prepared = stream.prepare_rotation_configuration(config, record, candidate, node_binary, development_profile=True)
+    prepared = operator('prepare-rotation', '--node', node_binary, '--base-config', config,
+                        '--rotation-record', record, '--output', candidate, '--development-profile')
     require(prepared['executionPermission'] is False, 'installed-rotation-only-prepared')
+    inspection = {}
+
     def rotate():
+        scope = operator('inspect', *arguments, '--deployment', target['name'], '--tenant-only')
+        tenant = scope['tenantUsage']
+        counters = tenant['counters']
+        require(scope['nodeUsage'] is None and tenant['scope'] == 'tenant' and not tenant['unavailable']
+                and not any(key.startswith(('broker_', 'closed_', 'stream_')) for key in counters)
+                and int(counters['session_limit']) == int(counters['occupied_session_slots'])
+                == int(counters['runtime_roots']) == 1, 'installed-rotation-held-tenant-inspection')
+        inspection.update(scope=tenant['scope'], nodeUsage=scope['nodeUsage'],
+                          occupied=int(counters['occupied_session_slots']), roots=int(counters['runtime_roots']))
         os.replace(candidate, config)
         signal_control(node, signal.SIGHUP)
 
@@ -160,7 +172,7 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
         client, target, selector, peers, advance, output / 'held-peer.json', limits, key, rotate)
     status = control_result(node, client, 'reload', output)
     row = {**_interrupted_read(client, key, result, held, start_millis, 0),
-           'sourceEpoch': 1, 'replacementEpoch': status['configuredGeneration'],
+           'sourceEpoch': 1, 'replacementEpoch': status['configuredGeneration'], 'tenantInspection': inspection,
            'installedBindingGeneration': status['installedBindingGeneration'],
            'bindingPublicationPending': status['bindingPublicationPending'], 'bindingOutcome': status['outcome']}
     write_json(output / 'rotated-while-connected.json', row)

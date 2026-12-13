@@ -1,0 +1,202 @@
+"""Read the language-owned signed HTTP observations without exporting request data."""
+from tools.sdk_network_cases import digest, require
+
+
+def passed(row, schema=None):
+    require(row['status'] == 'passed' and (not schema or row['schemaVersion'] == schema),
+            'unexpected or unsuccessful HTTP observation')
+    return row
+
+
+def component(identity):
+    require(type(identity['bytes']) is int and identity['bytes'] > 0, 'missing component size')
+    return {'sha256': digest(identity['sha256']), 'bytes': identity['bytes']}
+
+
+def observed(identity, cases):
+    require(isinstance(cases, list) and 0 < len(cases) <= 128 and
+            all(isinstance(case, str) and 0 < len(case) <= 96 and case.isprintable() for case in cases),
+            'missing HTTP case list')
+    return {'component': component(identity), 'cases': cases}
+
+
+def c(read, checkout):
+    result = passed(read('qualified.json'), 'latent.c.http-pair.qualification.v1')
+    require(result['source']['head'] == checkout == result['nativeTuple']['sourceHead']
+            and result['source']['tree'] == result['nativeTuple']['sourceTree']
+            and result['independentClientCount'] == 2, 'C pair source or count')
+    clients = result['clients']
+    require([entry['client'] for entry in clients] == ['libfetch', 'libucl']
+            and len({digest(entry['runtimeInputsDigest']) for entry in clients}) == 1,
+            'C pair runtime identity')
+    rows = {}
+    for entry in clients:
+        node = passed(entry['node'])
+        name = entry['client']
+        cases = [row['case'] for row in node['cases']]
+        tail = ['early-close', 'sibling'] if name == 'libfetch' else ['file', 'glob']
+        require(node['client'] == name and cases == ['normal', 'not-found', 'denied', *tail],
+                'C typed HTTP cases')
+        rows[name] = observed(node['component'], cases)
+    return rows
+
+
+def worker_shutdown(observed, primary, read):
+    from tools.go_node_stop_probe import ZERO_FIELDS, interrupted, shutdown
+    from tools.phase2_operator_process import WorkflowError
+
+    retired = observed['shutdown']
+    terminal = observed['terminal']
+    require(observed['selectedRevision'] == primary and retired['clean'] is True and retired['reaped'] is True
+            and retired['zeroOwners'] == dict.fromkeys(ZERO_FIELDS, 0)
+            and retired['telemetryFlushed'] is True and retired['epochHelperJoined'] is True
+            and terminal['cancellationAcknowledgementInferred'] is False
+            and terminal['physicalRetirementSource'] == 'actual-node-shutdown-report',
+            'Rust live worker shutdown ownership')
+    if read is not None:
+        original = passed(read('node/rust-thread-http-live-stop.json', digest(observed['observation']['sha256'])))
+        try:
+            require(original['selectedRevision'] == primary and shutdown(original['nodeShutdown']) == retired
+                    and interrupted(original['invocation']) == terminal
+                    and original['activation'] == original['invocation']['activation'] == 'rust-thread-http-stop',
+                    'Rust live worker shutdown receipt')
+        except WorkflowError as error:
+            raise ValueError('Rust live worker shutdown report') from error
+        for stage in (original['pending'], original):
+            requests = stage['peer']['requests']
+            require(sorted(row['vector'] for row in requests) == ['partial-body', 'pending-headers'],
+                    'Rust live worker shutdown contact count')
+        require(original['peer']['openConnections'] == 0
+                and all(row['closeReason'] != 'peer-request-deadline' for row in original['peer']['requests']),
+                'Rust live worker shutdown peer retirement')
+    return {'liveStop': {'terminal': terminal, 'shutdown': retired}}
+
+
+def worker_retirement(witness, read=None):
+    if not any(key in witness for key in ('cancel', 'deadline', 'fresh')):
+        return {}
+    recovery = witness['foreignRecovery']
+    count = 20 if 'liveStop' in witness else 18
+    require(witness['acceptedPeerRequests'] == count and witness['foreignPeerRequests'] == 8
+            and set(recovery) == {'cancel', 'deadline'}, 'unexpected Rust HTTP contact count')
+    primary = witness['witness']['selectedRevision']
+    foreign = recovery['cancel']['selectedRevision']
+    # Route generations belong to the whole node. The second publication is
+    # deployed first without grants and then with grants. Neither deployment
+    # changes the primary's release, revision or publication.
+    initial = primary['routeGeneration']
+    require(isinstance(initial, str) and initial.isascii() and initial.isdecimal()
+            and len(initial) <= 20 and 0 < int(initial) < 2**64 - 2, 'Rust HTTP initial route')
+    updated = {**primary, 'routeGeneration': str(int(initial) + 2)}
+    require(primary['publicationId'] != foreign['publicationId']
+            and foreign['routeGeneration'] == updated['routeGeneration'], 'Rust HTTP foreign publication or route')
+    costs = {}
+    observations = {key: witness[key] for key in ('witness', 'cancel', 'drain', 'deadline', 'fresh')}
+    observations.update({'foreign-' + key: row for key, row in recovery.items()})
+    for key, row in observations.items():
+        passed(row)
+        if read is not None and key != 'witness':
+            name = key.replace('foreign-', 'foreign-recovery-after-')
+            original = read('node/rust-thread-http-' + name + '.json', digest(row['observation']['sha256']))
+            require(all(original[field] == value for field, value in row.items() if field != 'observation'),
+                    'Rust HTTP worker and summary differ')
+        call = row['invocation']
+        data = call['response']['data']
+        expected = foreign if key.startswith('foreign-') else primary if key == 'witness' else updated
+        require(row['selectedRevision'] == expected == data['resolvedRevision']
+                and data['resolvedRevision']['releaseDigest'] == witness['component']['sha256']
+                and data['consumption']['outboundRequests'] == (2 if key == 'cancel' else 4)
+                and row['unjoinedAtReturn'] is (key in ('cancel', 'deadline', 'drain'))
+                and call['processReaped'] is True and call['response']['outcomeKnown'] is True,
+                'Rust HTTP changed revision, owner or dispatch count')
+        if key in ('cancel', 'deadline'):
+            code = 'cancelled' if key == 'cancel' else 'deadline-exceeded'
+            require(row['interruption'] == {'kind': key, 'headersReleased': False, 'bodyReleased': key == 'deadline',
+                                            'cancellation': 'accepted' if key == 'cancel' else None}
+                    and call['exitCode'] == 4 and call['decoded'] is None and call['response']['error']['code'] == code
+                    and data['terminalState'] == code.replace('-', '_'), 'Rust HTTP interrupted worker result')
+        else:
+            require(call['exitCode'] == 0 and list(call['decoded'][0]) == ['ok'], 'Rust HTTP fresh result')
+        cost = row['runtimeCost']
+        stacks = cost['guardedStacks']
+        require(cost['reusableStores'] == 1 and cost['lifecycleRoots']['retired'] == 1
+                and 0 < stacks['mappings'] == stacks['unmaps'] and 0 < stacks['mappedBytes'] == stacks['unmappedBytes'],
+                'Rust HTTP worker physical retirement')
+        costs[key] = cost
+    stopped = worker_shutdown(witness['liveStop'], primary, read) if 'liveStop' in witness else {}
+    return {'runtimeCosts': costs, 'acceptedRequests': count, 'foreignRequests': 8,
+            'interrupted': ['cancelled', 'deadline-exceeded'], **stopped}
+
+
+def rust(read, checkout):
+    result = passed(read('qualified.json'))
+    witness = passed(read('node/witness.json', result['signedWitness']['sha256']))
+    require(result['formatVersion'] == 1 and witness['component'] == result['component']
+            and witness['actualSignedSiblingProgress'] is True
+            and passed(witness['drain'])['unjoinedAtReturn'] is True
+            and witness['drain']['applicationYieldInserted'] is False,
+            'Rust sibling or drain evidence')
+    clients = {entry['package']: digest(entry['archiveSha256']) for entry in result['clients']}
+    require(set(clients) == {'waki', 'golem-wasi-http'}, 'missing Rust clients')
+    return {'worker': {'component': component(result['component']), 'archives': clients,
+                       'siblingProgress': True, 'unjoinedAtReturn': True, **worker_retirement(witness, read)}}
+
+
+def go(read, checkout):
+    rows = {}
+    for name, folder, count in (('standard', 'go-standard-http-signed', 33),
+                                ('adversarial', 'go-http-adversarial', 9)):
+        node = passed(passed(read(folder + '/qualification.json'))['node'])
+        require(node['suite'] == name and len(node['cases']) == count, 'Go HTTP suite')
+        rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
+    require(rows['standard']['component'] == rows['adversarial']['component'], 'Go HTTP component drift')
+    libraries = passed(read('go-http-libraries/qualification.json'), 'latent.go.http-libraries.qualification.v1')
+    require(len(libraries['variants']) == 2, 'Go HTTP coordinate pair')
+    for index, variant in enumerate(libraries['variants']):
+        node = passed(variant['node'])
+        require(node['suite'] == 'libraries' and node['artifact']['component.wasm'] == variant['component'],
+                'Go HTTP library identity')
+        rows['libraries-' + str(index)] = observed(variant['component'], node['cases'])
+    return rows
+
+
+def dotnet(read, checkout):
+    rows = {}
+    for name, suffix in (('async', ''), ('send', '-send'), ('pre-cancelled', '-async-cancel')):
+        result = passed(read('dotnet-standard-http' + suffix + '/qualification.json'),
+                        'latent.dotnet.standard-http.build-qualification.v1')
+        node = passed(result['node'])
+        require(result['requestApi'] == ('HttpClient.Send' if name == 'send' else 'HttpClient.SendAsync')
+                and {'json', 'alternate-denied', 'uncertain', 'fresh'} <= set(node['cases'])
+                and ('pre-cancelled' in node['cases']) == (name != 'async'), 'HttpClient method or cases')
+        rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
+    return rows
+
+
+def java(read, checkout):
+    published = passed(read('java-published-http/qualification.json'), 'latent.java.published-http.qualification.v1')
+    private = passed(read('java-private-http/qualification.json'), 'latent.java.private-http.qualification.v1')
+    require(published['publishedClientInvocations'] == 26 and published['applicationTransportInjected'] is False
+            and len(private['variants']) == 2, 'Java client coverage')
+    rows = {}
+    for key in ('httpRequest', 'webb'):
+        client = published[key]
+        require(len(client['cases']) == 13 and {'uncertain', 'redirect', 'fresh'} <= set(client['cases']),
+                'Java HTTP factory cases')
+        rows[key] = observed(client['component'], client['cases'])
+    for variant in private['variants']:
+        require(variant['originalsRemovedBeforeBuild'] is True and not variant['catalogueDataInputs']
+                and variant['defaultClientTransportInjected'] is False
+                and {'uncertain', 'redirect', 'private-handler-denied', 'fresh'} <= set(variant['cases']),
+                'Java HTTP outside capture')
+        rows['private-' + str(variant['ordinal'])] = observed(variant['component'], variant['cases'])
+    require(len(rows) == 4, 'Java duplicate variant')
+    return rows
+
+
+def typescript(read, checkout):
+    result = passed(read('qualification.json'), 'latent.typescript.signed-fetch-subset.v1')
+    node = passed(read('node/qualification.json', result['execution']['sha256']))
+    require(node['signedExecution'] == node['providerExecution'] == 'passed'
+            and result['cases'] == node['cases'], 'Fetch execution identity')
+    return {'fetch': observed(result['component'], result['cases'])}

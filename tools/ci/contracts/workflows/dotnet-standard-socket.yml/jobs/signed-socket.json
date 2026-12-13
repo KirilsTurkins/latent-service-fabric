@@ -88,7 +88,7 @@
       },
       {
         "name": "Run stock .NET and signed MailKit over direct TLS and STARTTLS",
-        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2\"\ncurl --fail --location --retry 2 --max-time 120 \\\n  https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o \"$archive\"\npython3 -B tools/qualify_dotnet_guest_tls.py --output \"$RUNNER_TEMP/dotnet-guest-tls\" \\\n  --recovery-artifact \"$RUNNER_TEMP/dotnet-managed-socket/foreign-resource/authoring\" \\\n  --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" \\\n  --dotnet \"$(command -v dotnet)\" --guest-tls-source \"$archive\"\npython3 -B tools/qualify_dotnet_mailkit_tls.py --packages \"$RUNNER_TEMP/mailkit-packages\" --output \"$RUNNER_TEMP/dotnet-mailkit-tls\" \\\n  --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" \\\n  --dotnet \"$(command -v dotnet)\" --guest-tls-source \"$archive\"\n",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2\"\ncurl --fail --location --retry 2 --max-time 120 \\\n  https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o \"$archive\"\npython3 -B tools/qualify_dotnet_guest_tls.py --output \"$RUNNER_TEMP/dotnet-guest-tls\" \\\n  --recovery-artifact \"$RUNNER_TEMP/dotnet-managed-socket/foreign-resource/authoring\" \\\n  --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" \\\n  --dotnet \"$(command -v dotnet)\" --guest-tls-source \"$archive\"\npython3 -B tools/qualify_dotnet_mailkit_tls.py --packages \"$RUNNER_TEMP/mailkit-packages\" --output \"$RUNNER_TEMP/dotnet-mailkit-tls\" \\\n  --recovery-artifact \"$RUNNER_TEMP/dotnet-managed-socket/foreign-resource/authoring\" \\\n  --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" \\\n  --dotnet \"$(command -v dotnet)\" --guest-tls-source \"$archive\"\n",
         "shell": "bash"
       },
       {
@@ -107,7 +107,7 @@
   },
   "jobId": "signed-socket",
   "kind": "job",
-  "reviewReason": "Reuse the independently built .NET service after a TLS rejection and guest trap",
+  "reviewReason": "Verify the managed foreign tenant on the same nodes after MailKit certificate failures",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-standard-socket.yml"
 }

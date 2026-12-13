@@ -69,6 +69,14 @@ pub(super) fn explanation(
     }
     result
 }
+const LIFECYCLE_KEYS: [&str; 5] = [
+    "closed_runtime_draining_roots",
+    "closed_runtime_cancelling_roots",
+    "closed_runtime_stale_wake_roots",
+    "closed_runtime_retire_blocked_roots",
+    "closed_runtime_retired_roots",
+];
+
 const RUNTIME_KEYS: [&str; 7] = [
     "runtime_tasks",
     "runtime_executors",
@@ -184,6 +192,11 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
         result
             .counters
             .insert("broker_store_quarantine_reports".into(), quarantine);
+    }
+    if let Some(events) = value.closed_runtime_lifecycle {
+        for (name, count) in LIFECYCLE_KEYS.into_iter().zip(events) {
+            result.counters.insert(name.into(), count);
+        }
     }
     for (suffix, counts) in [
         ("refused_roots", value.closed_runtime_refusals),
@@ -343,6 +356,26 @@ fn stream_usage(
         ] {
             result.counters.insert(name.into(), count);
         }
+        // A running provider with no connections has not drained. Do not
+        // synthesize a positive result from occupancy or a missing registry.
+        if let (true, Some(drained)) = (usage.stopped, usage.tracked_owners_drained) {
+            if !drained
+                || (slots.occupied == 0
+                    && slots.retired == 0
+                    && usage.owners == 0
+                    && usage.connections == 0
+                    && usage.pending_operations == 0
+                    && usage.retained_chunks == 0
+                    && usage.live_accepted_write_bytes == 0
+                    && usage.live_delivered_read_bytes == 0
+                    && result.stream_quarantined_connections == Some(0)
+                    && result.stream_waiting_reads == Some(0))
+            {
+                result
+                    .counters
+                    .insert("stream_tracked_owners_drained".into(), u64::from(drained));
+            }
+        }
     }
     for (name, count) in [
         ("stream_configuration_epoch", usage.configuration_epoch),
@@ -383,6 +416,7 @@ mod tests {
             store_cleanup_reports: Some((u64::MAX, 1)),
             closed_runtime_refusals: Some([u64::MAX, 0, 0, 0, 2, 0, 0]),
             closed_runtime_peak_sums: Some([u64::MAX, 0, 0, 0, 4, 0, 8]),
+            closed_runtime_lifecycle: Some([7, 5, 3, 1, u64::MAX]),
             native_stacks: Some([2, 8192, 1, 4096]),
             runtime_roots: Some((0, [0; 7])),
             pools: Some(Default::default()),
@@ -422,7 +456,11 @@ mod tests {
         assert_eq!(full.counters["broker_stack_mapped_bytes"], 8192);
         assert_eq!(full.counters["broker_stack_unmaps"], 1);
         assert_eq!(full.counters["broker_stack_unmapped_bytes"], 4096);
-        assert!(full.counters.len() <= 102 && full.counters.capacity() <= 112);
+        assert_eq!(full.counters["closed_runtime_stale_wake_roots"], 3);
+        assert_eq!(full.counters["closed_runtime_retire_blocked_roots"], 1);
+        assert_eq!(full.counters["closed_runtime_retired_roots"], u64::MAX);
+        assert!(full.counters.len() <= 107 && full.counters.capacity() <= 112);
+        assert!(!full.counters.contains_key("stream_tracked_owners_drained"));
     }
 
     #[test]
@@ -434,6 +472,7 @@ mod tests {
             store_cleanup_reports: None,
             closed_runtime_refusals: None,
             closed_runtime_peak_sums: None,
+            closed_runtime_lifecycle: None,
             native_stacks: None,
             runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),
             pools: None,

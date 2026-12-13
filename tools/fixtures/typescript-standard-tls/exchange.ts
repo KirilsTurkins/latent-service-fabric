@@ -43,7 +43,9 @@ export function exchange(mode: string, host: string, peer: string, port: number)
         }
       });
       socket.on('error', (error: Error & {code?: string}) => {
-        if (error.code === 'ERR_TLS_CERT_ALTNAME_INVALID' || error.code === 'ERR_TLS_HANDSHAKE_FAILED')
+        if (error.code === 'ERR_TLS_CERT_ALTNAME_INVALID' || error.code === 'ERR_TLS_HANDSHAKE_FAILED' ||
+            error.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || error.code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' ||
+            error.code === 'CERT_SIGNATURE_FAILURE')
           result = 'TLS peer rejected';
         else reject(error);
       });

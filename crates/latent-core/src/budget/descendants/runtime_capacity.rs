@@ -1,13 +1,23 @@
 use super::ActivationBudget;
 use std::sync::{
-    atomic::{AtomicU32, Ordering},
-    OnceLock,
+    atomic::{AtomicU32, AtomicU64, Ordering},
+    Arc, OnceLock,
 };
 
 #[derive(Debug, Default)]
 pub(super) struct Capacity {
     limits: OnceLock<[u32; 7]>,
     slots: [SlotCounter; 7],
+    lifecycle: AtomicU32,
+    closed_counts: OnceLock<Arc<[AtomicU64; 5]>>,
+}
+
+// A single modification order splits events at session destruction. The
+// closing thread counts earlier bits, and each first later event counts itself.
+const SESSION_CLOSED: u32 = 1 << 31;
+
+fn increment(counter: &AtomicU64) {
+    let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1));
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +77,58 @@ impl Drop for PendingSlot<'_> {
 }
 
 impl ActivationBudget {
+    /// Once per root, including events in delegated budgets. The five flags
+    /// record drain entry, cancellation, stale wake rejection, retirement
+    /// blocked by owners, and completed retirement, respectively. They can
+    /// overlap and never authorize reuse or change capacity.
+    #[must_use]
+    pub fn root_runtime_lifecycle(&self) -> Option<[bool; 5]> {
+        let lineage = self.inner.lineage.get()?;
+        if lineage.parent.is_some() {
+            return None;
+        }
+        let capacity = &lineage.tree.runtime;
+        capacity.limits.get()?;
+        let bits = capacity.lifecycle.load(Ordering::Relaxed);
+        Some(std::array::from_fn(|i| bits & (1 << i) != 0))
+    }
+
+    /// Attach only the node counters. The last session reference can disappear
+    /// before the backend checks the original runtime after Store destruction.
+    /// No broker, session or application work is retained for reporting.
+    pub fn report_closed_runtime(&self, counts: &Arc<[AtomicU64; 5]>) {
+        let Some(lineage) = self.inner.lineage.get() else {
+            return;
+        };
+        let capacity = &lineage.tree.runtime;
+        if lineage.parent.is_some()
+            || capacity.limits.get().is_none()
+            || capacity.closed_counts.set(Arc::clone(counts)).is_err()
+        {
+            return;
+        }
+        let seen = capacity
+            .lifecycle
+            .fetch_or(SESSION_CLOSED, Ordering::Release);
+        for (index, counter) in counts.iter().enumerate() {
+            if seen & (1 << index) != 0 {
+                increment(counter);
+            }
+        }
+    }
+
+    pub(crate) fn observe_runtime_event(&self, event: crate::activation_runtime::RuntimeEvent) {
+        let capacity = self.runtime_capacity();
+        let index = event as usize;
+        let bit = 1 << index;
+        let previous = capacity.lifecycle.fetch_or(bit, Ordering::Acquire);
+        if previous & (SESSION_CLOSED | bit) == SESSION_CLOSED {
+            if let Some(counts) = capacity.closed_counts.get() {
+                increment(&counts[index]);
+            }
+        }
+    }
+
     /// Sample live reservations across a root and its descendants. A delegated
     /// budget shares this tree and must not contribute a second sample.
     /// The order is tasks, executors, queued work, waits, timers, results and

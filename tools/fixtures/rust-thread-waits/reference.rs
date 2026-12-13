@@ -4,6 +4,23 @@ use std::thread;
 
 fn main() {
     let argument = std::env::args().nth(1);
+    if let Some(kind @ ("worker-panic" | "drop-panic" | "detached-panic" | "detached-ok")) = argument.as_deref() {
+        // A native process may exit with detached threads. Join to observe the child itself.
+        println!("{}", application_dependency::worker_exit(kind, true));
+        return;
+    }
+    if let Some(kind @ ("single-stack" | "shared-stack")) = argument.as_deref() {
+        println!("{}", application_dependency::requested_stacks(kind == "shared-stack"));
+        return;
+    }
+    if let Some(kind @ ("single-heap" | "shared-heap")) = argument.as_deref() {
+        println!("{}", application_dependency::shared_heap(kind == "shared-heap"));
+        return;
+    }
+    if let Some(kind @ ("barrier" | "once-wait" | "channel-timeout")) = argument.as_deref() {
+        println!("{}", application_dependency::rendezvous(kind));
+        return;
+    }
     if argument.as_deref() == Some("handoff") {
         println!("{}", application_dependency::worker_handoff(false).unwrap());
         return;
@@ -17,7 +34,8 @@ fn main() {
         println!("{}", application_dependency::parked_capacity(bytes));
         return;
     }
-    if let Some(kind @ ("spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty" | "try-send-full")) = argument.as_deref() {
+    if let Some(kind @ ("spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty"
+        | "try-send-full" | "once-poll" | "once-lock-poll" | "lazy-lock-poll")) = argument.as_deref() {
         println!("{}", application_dependency::polling_workers(kind));
         return;
     }

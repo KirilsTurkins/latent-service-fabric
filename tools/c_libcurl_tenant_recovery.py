@@ -12,8 +12,8 @@ from tools.rust_capsule_project import canonical
 from tools.socket_client_tenant_recovery import ResourceService
 
 
-def build_resource(output, native, repository, installed):
-    project = c_capsule_project.create(output / 'recovery-project', 'greeting', threading_profile=threading.PROFILE)
+def build_resource(output, native, repository, installed, *, profile=threading.PROFILE):
+    project = c_capsule_project.create(output / 'recovery-project', 'greeting', threading_profile=profile)
     world = project / 'wit/world.wit'
     declaration = world.read_text(encoding='utf-8')
     require(declaration.count('greet: func(') == 1, 'curl-recovery-original-greeting-world')

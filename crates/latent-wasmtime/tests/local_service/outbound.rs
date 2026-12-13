@@ -23,9 +23,9 @@ use streams::replace_tenant_record;
 #[path = "outbound/conformance.rs"]
 mod conformance;
 #[path = "outbound/cross_tenant.rs"]
-mod cross_tenant;
+pub(crate) mod cross_tenant;
 
-fn configuration(port: u16) -> StreamProviderConfig {
+pub(crate) fn configuration(port: u16) -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
         named_ipv4: false,
@@ -109,7 +109,9 @@ async fn configured_with_configuration(
     .await
 }
 
-fn success(receipt: latent_node::ActivationReceipt) -> latent_activation::ActivationSuccess {
+pub(crate) fn success(
+    receipt: latent_node::ActivationReceipt,
+) -> latent_activation::ActivationSuccess {
     let ActivationOutcome::Succeeded(success) = receipt.outcome else {
         panic!("{:?}", receipt.outcome)
     };
@@ -146,7 +148,7 @@ async fn complete_peer(listener: &TcpListener) {
     socket.write_all(b"PONG").await.unwrap();
     socket.shutdown().await.unwrap();
 }
-async fn idle(f: &Fixture) {
+pub(crate) async fn idle(f: &Fixture) {
     f.idle().await;
     let owners = f.streams.as_ref().unwrap();
     assert_eq!(

@@ -88,6 +88,20 @@ def unwrap_tooling_gate(test, job):
     job['if'] = "${{ " + expression[len(PREFIX):-len(SUFFIX)] + " }}"
 
 
+def check_http_upload(test, step, language, uploader):
+    """Authenticate the extra SDK report separately from the original archives."""
+    roots = {'java': ('java-private-http', 'java-published-http'),
+             'go': ('go-standard-http-signed', 'go-http-adversarial', 'go-http-libraries')}
+    test.assertEqual(step, {
+        'name': 'Retain the signed HTTP reports without the compiler workspace',
+        'if': "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        'uses': uploader,
+        'with': {'name': 'sdk-http-' + language + '-${{ github.sha }}',
+                 'path': ''.join('${{ runner.temp }}/' + root + '/qualification.json\n' for root in roots[language]),
+                 'if-no-files-found': 'error', 'retention-days': 7},
+    })
+
+
 def restore_java_pre_tooling_view(test, workflow):
     # Authenticate and invert the development-push route before comparing a
     # historical pull-request-only workflow; do not relax its path filters.
@@ -95,6 +109,9 @@ def restore_java_pre_tooling_view(test, workflow):
     test.assertEqual(events.pop('push'), events['pull_request'])
     test.assertEqual(events['pull_request']['branches'], ['development'])
     jobs = workflow['jobs']
+    steps = jobs['compiler-component']['steps']
+    check_http_upload(test, steps[-2], 'java', steps[-1]['uses'])
+    steps.pop(-2)
     for name in ('compiler-component', 'dependency-ingestion', 'http-public-spi', 'public-fiber-assembly'):
         unwrap_tooling_gate(test, jobs[name])
     selector = jobs.pop('tooling-selection')

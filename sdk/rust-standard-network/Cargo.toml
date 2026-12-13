@@ -9,6 +9,7 @@ description = "Typed bridge for the Rust standard-library outbound TCP profile."
 
 [features]
 nonblocking = []
+named-ipv4 = ["nonblocking"]
 
 [lints.rust]
 unsafe_code = "deny"

@@ -1,4 +1,4 @@
-"""Build the optional owned-thread std against the compiler in the delivered SDK."""
+"""Build the optional owned std profiles against the compiler in the delivered SDK."""
 from pathlib import Path
 import tempfile
 import tomllib
@@ -7,6 +7,9 @@ from tools import rust_standard_logging_inputs as standard
 from tools.rust_capsule_project import checked_path, read_file, read_json
 
 DIRECTORY = 'sdk/rust-thread-runtime'
+TCP_DIRECTORY = 'sdk/rust-tcp-runtime'
+FACILITIES = (standard.CLOSED, standard.PROFILE, standard.ENTROPY, standard.LOGGING_ENTROPY)
+FACILITY_DIRECTORY = 'sdk/rust-standard-runtimes'
 
 
 def fetch_worker_registry(cargo, run):
@@ -40,7 +43,8 @@ def recipe():
     from tools import rust_standard_sysroot_build as sysroot
     return {'tools/dev_rust_thread_runtime.py', *standard.source_build_inputs(standard.THREAD),
             *sysroot.recipe(threads=True), *sysroot.recipe(threads=True, timers=True),
-            *sysroot.recipe(single_root=True)}
+            *sysroot.recipe(single_root=True), *standard.source_build_inputs(standard.TCP),
+            *sysroot.recipe(tcp=True)}
 
 
 def copy_member(prepared, destination):
@@ -59,6 +63,22 @@ def prepare(payload: Path, archive: Path) -> None:
     destination = payload / DIRECTORY
     prepare_member(compiler, archive, destination, timers=False)
     prepare_member(compiler, archive, destination / 'timers', timers=True)
+    prepare_standard(compiler, archive, payload / TCP_DIRECTORY, standard.TCP)
+    for profile in FACILITIES:
+        prepare_standard(compiler, archive, payload / FACILITY_DIRECTORY / profile, profile)
+
+
+def prepare_standard(compiler: Path, archive: Path, destination: Path, profile: str) -> None:
+    """TCP variants share a PAL. Each log and entropy combination has its own imports."""
+    from tools.rust_standard_sysroot_build import build
+    with tempfile.TemporaryDirectory(prefix='lsf-standard-runtime-') as name:
+        work = Path(name) / 'prepared'
+        build(archive, work, compiler.parent, tcp=standard.has_tcp(profile),
+              logging=standard.has_logging(profile), entropy=standard.has_entropy(profile))
+        member = standard.Prepared(work, compiler, profile)
+        copy_member(member, destination)
+        if standard.Prepared(destination, compiler, profile).raw != member.raw:
+            raise ValueError('rust-standard-distribution-changed')
 
 
 def prepare_member(compiler: Path, archive: Path, destination: Path, *, timers: bool) -> None:
@@ -79,6 +99,16 @@ def compiler_options(payload: Path, project: Path) -> dict:
     from tools.guest_dependency_inputs import application_root
     app = application_root(project, 'rust')
     profile = standard.selection(read_json(app / 'capsule-project.json'))
+    if profile in FACILITIES:
+        root = checked_path(payload / FACILITY_DIRECTORY / profile)
+        if not (root / 'std-sysroot-build.json').is_file():
+            raise ValueError('rust-standard-runtime-not-installed')
+        return {'standard_runtime': root}
+    if profile in standard.PREPARED and standard.has_tcp(profile):
+        root = checked_path(payload / TCP_DIRECTORY)
+        if not (root / 'std-sysroot-build.json').is_file():
+            raise ValueError('rust-tcp-runtime-not-installed')
+        return {'standard_runtime': root}
     if profile != standard.THREAD:
         return {}
     # The normal compiler checks both receipts and hashes the shipped

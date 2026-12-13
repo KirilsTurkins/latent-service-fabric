@@ -46,10 +46,8 @@ public static class SecureDelivery
                 tcp.Connect(IPAddress.Parse(address), port);
                 client.Connect(tcp.GetStream(), peerName, port, SecureSocketOptions.StartTls);
             }
-        } catch (SslHandshakeException error) {
-            if (peerName == "other.capsule.test") return "TLS peer rejected";
-            return "SMTP handshake failed: " + error.GetType().Name + ": " +
-                error.InnerException?.GetType().Name + ": " + error.InnerException?.Message;
+        } catch (SslHandshakeException) {
+            return "TLS peer rejected";
         }
         if (!client.IsSecure) throw new InvalidDataException("SMTP negotiated a plaintext session.");
         var response = client.Send(new SmtpSendRequest(message));

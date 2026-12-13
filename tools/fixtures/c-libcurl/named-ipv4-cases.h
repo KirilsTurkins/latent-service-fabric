@@ -100,7 +100,9 @@ static const char *named_copy_case(char mode, unsigned port) {
     if (first.sin_addr.s_addr != second.sin_addr.s_addr ||
         !memcmp(&first.__lsf_reference, &second.__lsf_reference, sizeof(first.__lsf_reference)))
         return "name-association";
-    if (copied_connect(&second, sizeof(second), 'B')) return "second-connect";
-    if (copied_connect(&first, sizeof(first), 'A')) return "first-connect";
+    int status = copied_connect(&second, sizeof(second), 'B');
+    if (status) return status == ETIMEDOUT ? "second-timeout" : "second-connect";
+    status = copied_connect(&first, sizeof(first), 'A');
+    if (status) return status == ETIMEDOUT ? "first-timeout" : "first-connect";
     return NULL;
 }

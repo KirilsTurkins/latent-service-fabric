@@ -20,7 +20,7 @@ if __package__ in (None, ''):
 from tools import go_outside_smtp, guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
-from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
+from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer, check_retired_root
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
 from tools.installed_smtp_rotation import (adopt_generation, control_result, original_stream_operations,
@@ -34,6 +34,7 @@ from tools.sdk_client_residency import connected_sample, idle_sample
 from tools.qualify_go_published_smtp import LIBRARIES, SMTP_VERSION
 from tools.rust_capsule_node import RecordingClient, configure, delete_all, deploy, finish_call, start_call
 from tools.rust_capsule_project import ROOT, fresh
+from tools.stream_operator_client import Operator, frontend_identity
 from tools.static_api.node import policy
 
 # These are the original limits of the signed v7 published SMTP runtime.
@@ -48,15 +49,11 @@ def file_digest(path):
 
 
 def operator(command, *args):
-    process = subprocess.run([sys.executable, '-B', '-m', 'tools.outbound_stream_operator', command,
-                              *map(str, args)], cwd=ROOT, capture_output=True, timeout=100)
-    response = json.loads(process.stdout if process.returncode == 0 else process.stderr)
-    require(process.returncode == 0 and response.get('status') == 'completed',
-            'installed-smtp-operator-' + command + '-' + str(response.get('code', 'failed')))
-    return response['result']
+    return Operator(None, None)(command, *args)
 
 
-def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False, foreign=False):
+def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False, foreign=False,
+                       control=None):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='go')
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
@@ -91,7 +88,11 @@ def node_configuration(directory, signed, node_binary, port, service, *, track_s
         'bindings': [{'name': 'smtp-stream', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
-    stream.prepare_configuration(base, record, prepared, node_binary, development_profile=True)
+    if control is None:
+        stream.prepare_configuration(base, record, prepared, node_binary, development_profile=True)
+    else:
+        control('prepare', '--node', node_binary, '--base-config', base, '--installation-record', record,
+                '--output', prepared, '--development-profile')
     return prepared, endpoint
 
 
@@ -175,7 +176,7 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
-        observe_current_provider=False, outside_module=None, guest_delivery=False, recovery=None):
+        observe_current_provider=False, outside_module=None, guest_delivery=False, recovery=None, frontend=None):
     require(recovery is None or guest_delivery, 'installed-smtp-recovery-needs-delivery')
     require(sum((guest_starttls, rotate_provider, observe_current_provider, guest_delivery)) <= 1,
             'installed-smtp-one-peer-scenario-per-node')
@@ -212,6 +213,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                  (('latent', cli), ('latentd', node_binary), ('capsule_authoring', signer))}, 'cases': []}
     with tempfile.TemporaryDirectory(prefix='installed-go-smtp-') as tmp, owned_cancellation() as cancellation, ExitStack() as owners:
         work = Path(tmp)
+        packaged = frontend_identity(frontend) if frontend is not None else None
+        operator = Operator(frontend, work)
         signed = work / 'signed'
         signing = (['fixture-sign-client-and-recovery', signed, artifact, recovery[0]] if recovery
                    else ['demo-sign', signed, artifact])
@@ -229,7 +232,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         peers = (allowed, alternate)
         node_dir = work / 'node'
         config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service,
-                                              track_sessions=rotate_provider, foreign=recovery is not None)
+                                              track_sessions=rotate_provider or outside_module is not None,
+                                              foreign=recovery is not None, control=operator)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
@@ -352,9 +356,18 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         if guest_delivery:
             tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
             for label, scenario, value in DELIVERIES:
+                if scenario == 'retired-root':
+                    report['guestTrustRotation'] = allowed.rotate(work / 'replacement-certificates')
+                if label == 'delivery-fresh':
+                    tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
                 allowed.next_delivery(scenario)
                 observe(label, allowed.port, [value], None, [1, 0], 6, tls)
                 session = report['cases'][-1]['peerSession']
+                if scenario == 'retired-root':
+                    check_retired_root(session)
+                    if foreign:
+                        foreign.check(peers, 'after-retired-root')
+                    continue
                 committed = scenario != 'refuse-recipient'
                 expected_digest = hashlib.sha256(MESSAGE).hexdigest() if committed else None
                 require(session['version'] == 'TLSv1.3' and session['noop']
@@ -391,7 +404,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         if rotate_provider:
             check_cleanup()
             descriptor, report['rotation'] = pending_rotation(
-                client, node, config, node_binary, target, selector, peers, step_peers, output)
+                client, node, config, node_binary, target, selector, peers, step_peers, output, operator, arguments)
             expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
             observe('stale-generation', allowed.port, None, 'permission-denied', [0, 0])
             adopt_generation(operator, arguments, specification, descriptor)
@@ -422,15 +435,22 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             require(file_digest(client.config) == owner, 'installed-restart-operator-profile')
             require(node.reported_identity == identity and node.owner.process.pid != stopped['nodeProcess']
                     and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
-            restored = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
-            require(not restored['unavailable'] and int(restored['streamQuarantinedConnections']) == 0
-                    and int(restored['counters']['runtime_roots']) == 0
-                    and all(int(restored['counters']['stream_' + key]) == 0
-                            for key in ('owners', 'connections', 'pending_operations')), 'installed-restart-empty')
+            idle = operator('inspect', *arguments, '--deployment', target['name'], '--capacity', '--wait-idle')
+            require(idle['outcome'] == 'stream-usage-idle' and 1 <= idle['observations'] <= 16
+                    and idle['executionPermission'] is False, 'installed-restart-operator-idle')
+            restored = idle['nodeUsage']
+            require(restored['unavailableCount'] == 0 and int(restored['streamQuarantinedConnections']) == 0
+                    and int(restored['runtime_roots']) == 0
+                    and all(int(restored['stream_' + key]) == 0
+                            for key in ('owners', 'connections', 'pending_operations', 'occupied_slots'))
+                    and int(restored['streamAvailableConnectionSlots']) == int(restored['stream_connection_limit']) > 0,
+                    'installed-restart-empty')
             stopped['readAudit'] = rotation_read_outcome(client, stopped['activation'], stopped['startedAt'],
                                                          stopped['endedAt'], prior_unknown=expected_unknown)
             expected_unknown += stopped['readAudit']['unknownOutcomes']
-            report['restart'] = {**stopped, 'newProcess': node.owner.process.pid, 'restoredEpoch': descriptor['configurationEpoch']}
+            report['restart'] = {**stopped, 'newProcess': node.owner.process.pid,
+                                 'restoredEpoch': descriptor['configurationEpoch'], 'capacity': restored,
+                                 'idleObservations': idle['observations']}
             observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])
             report['revocation'] = pending_revocation(
                 client, config, target, selector, peers, step_peers, output,
@@ -446,6 +466,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'installed-smtp-clean-stop')
+        if packaged is not None:
+            require(frontend_identity(frontend) == packaged, 'installed-smtp-operator-changed')
+            report.update(packagedOperator=packaged, operatorCommands=operator.commands)
         report.update(status='passed', publication=publication, streamOwners=0, quarantinedConnections=0,
                       acceptedConnections=allowed.attempts, alternateConnections=alternate.attempts,
                       deploymentDeleted=True, cleanShutdown=True)

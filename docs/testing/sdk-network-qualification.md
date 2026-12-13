@@ -1,12 +1,25 @@
 # Signed socket programmes across six SDKs
 
+For typed HTTP clients use the [separate HTTP report](sdk-http-qualification.md).
+An HTTP grant authorizes only the declared HTTP operations.
+
+The [13 December catalogue](../compatibility-catalogue/socket-clients-2026-12-13.md)
+and [machine-readable results](evidence/sdk-network-installed-2026-12-13.json)
+cover nine signed builds across all six languages on the head of
+[#2408](https://github.com/KirilsTurkins/latent-service-fabric/pull/2408).
+Each programme links to its original job. The observations describe the
+selected implementations and grants at that revision.
+
 The two Rust cleartext clients now exercise an activation timer before
 opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
 used one wait per invocation. Both clients rejected missing timer authority
 before contacting either peer. The collector reads the profile from the
 digest-checked socket composition and retains the wait ceiling alongside
-the refusal. Earlier numeric clients omit the timer observations. STARTTLS
-continues to use the separate wall clock and entropy profile.
+the refusal. Earlier numeric clients omit the timer observations. The
+catalogue's STARTTLS clients used the separate wall clock and entropy profile.
+A [second trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056748923)
+combined those grants with timers. It checked each missing grant before
+contact for both package coordinates.
 
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
@@ -139,3 +152,60 @@ Where the installed client ran an explicit `release prepare`, the report records
 The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
 
 The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
+
+## SMTP response limits
+
+The first Rust coordinate runs the same signed component on a separate
+loopback installation for the lettre 0.11.26 parser. Its 100,000-byte
+response limit exceeds the ordinary installation's 24,576-byte transfer
+limit. The parser installation reserves a 131,072-byte transfer allowance
+and grants 128 operations and 262,144 bytes per direction. The ordinary
+installation, application source and execution budget are unchanged.
+
+A complete 100,000-byte greeting must allow delivery. A line without a
+terminator at that size and two continuation lines that consume the whole
+allowance must report an oversized response. A shorter truncated greeting
+must report an incomplete response. The peer requires zero mail commands
+after each rejection. An independent tenant runs after every refusal and
+the original application then delivers again. The report separates guest
+memory and fuel for each case from node residency at the held final reply.
+
+## Certificate replacement controls
+
+The SSLSocket, SslStream and Node TLS clients use one loopback listener.
+Both stock and signed clients first complete direct TLS and STARTTLS, then
+reject a wrong hostname. For the fourth connection the server selects a
+certificate for the correct hostname issued by a different test CA. The client
+must reject it. The original chain must succeed on the fifth connection.
+The .NET client also enforces its leaf pin, so the result does not isolate a
+chain failure from a pin mismatch. Each failed signed handshake is followed
+by an independent tenant call, a trap and a fresh call on that installation.
+Java and .NET start a second installation for the issuer case. TypeScript
+keeps its separate journal per handshake.
+
+The `trustChallenge` field records the four public certificate digests and
+the leaf sequence for both runs. Earlier three-case reports cover wrong
+hostnames only. The Go STARTTLS client separately replaces its explicit
+guest trust root and verifies successful delivery under the new authority.
+
+## Synchronous and managed sessions
+
+Both .NET profiles occupy a broker session while waiting for the peer.
+The synchronous MailKit message uses no activation scheduler. The collector
+requires zero runtime roots, no new guarded stacks and no task or timer
+activity for this sample. The separate `dotnet-managed-tcp-v1` component
+reports its own digest and samples for queued and delayed flushes. Both
+hold a runtime root and a native owner. The delayed case also uses a timer.
+Each profile must return its session and report a reusable Store.
+
+## libcurl recovery on the same cell
+
+The [signed C run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49077449113)
+used separate installations for STARTTLS and HTTPS. On each, another tenant
+ran a C resource worker after five protocol outcomes and stream revocation.
+STARTTLS covered a missing offer, a refused upgrade, a different root, a
+wrong key pin and a lost final reply. HTTPS covered an HTTP error, truncated
+body, incomplete TLS shutdown, a callback refusal and a denied redirect.
+All 12 calls completed without contacting a peer. The worker had activation
+and native thread grants only. Its result cannot resolve the earlier
+delivery's uncertain outcome.

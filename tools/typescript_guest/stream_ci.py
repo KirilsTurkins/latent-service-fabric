@@ -27,6 +27,7 @@ SOCKET_PATHS = (
     'sdk/typescript-guest/runtime/tls.d.ts', 'sdk/typescript-guest/templates/tls-client.ts',
     'sdk/c-guest/ports/mbedtls/configure.cmake',
     'tools/qualify_stream_reachability.py', 'tools/sdk_resolution_cost.py', 'tools/sdk_network_residency.py',
+    'tools/stream_operator_client.py', 'tools/sdk_runtime_costs.py',
     'tools/stream_reachability_*.py',
     'tools/qualify_typescript_socket_pipes.py',
     'tools/qualify_typescript_nodemailer_streams.py',

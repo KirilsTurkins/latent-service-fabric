@@ -20,9 +20,14 @@
           "tools/go_smtp_tenant_recovery.py",
           "tools/go_resource_runtime_fixture.py",
           "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
           "tools/resource_runtime_node.py",
           "tools/installed_smtp_tls_peer.py",
           "tools/installed_smtp_rotation.py",
+          "tools/stream_operator_client.py",
+          "tools/outbound_stream_operator.py",
+          "tools/build_dev_frontend.py",
+          "tools/dev-frontend-linux.lock",
           "tools/qualify_go_outside_smtp.py",
           "tools/qualify_go_published_smtp.py",
           "tools/sdk_resolution_cost.py",
@@ -89,7 +94,7 @@
   "requiredJobs": [
     "runtime"
   ],
-  "reviewReason": "Select matching changes to both the ordinary mail profiles and the shared journal reader used by the post-DATA observation.",
+  "reviewReason": "Track the shared source-verified stream operator client",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }

@@ -165,6 +165,45 @@ def rust_socket_profile(composition, signed, rows, *, encrypted=False):
     return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
 
 
+def lettre_parser(result):
+    if 'parser' not in result and 'parserCases' not in result['stock']:
+        return {}
+    from tools.embedded_resource_fixture import EXPECTED
+    signed = result['parser']
+    native = by_case(result['stock']['parserCases'])
+    rows = by_case(signed['cases'])
+    profile = signed['parserProfile']
+    require(signed['component'] == result['signed']['component'] and signed['cleanShutdown']
+            and signed['allowedContacts'] == 5 and zero(signed['alternateContacts'])
+            and profile == {'transferBytes': 131072, 'grantBytesPerDirection': 262144, 'operations': 128},
+            'lettre parser profile or component mismatch')
+    expected = {'exact-limit': (100000, None), 'overlong-line': (100000, 'SMTP response too large'),
+                'aggregate-limit': (100000, 'SMTP response too large'),
+                'unterminated': (16401, 'incomplete response'), 'fresh-delivery': (27, None)}
+    require(list(native) == [name for name in rows if name in expected] == list(expected),
+            'lettre parser order')
+    costs = {}
+    foreign = {}
+    for name, (size, error) in expected.items():
+        row = rows[name]
+        peer = row['peer']
+        expected_value = {'err': 'response error: ' + error} if error else {'ok': '250'}
+        require(peer == native[name]['peer'] and peer['greetingBytes'] == size
+                and peer['confirmed'] is (error is None) and peer['deliveries'] == int(error is None)
+                and row['value'] == [native[name]['value']] == [expected_value]
+                and row['outboundRequests'] == 1 and zero(row['finalOwners']) and zero(row['quarantined'])
+                and row['cpuFuel'] > 0 and row['peakMemoryBytes'] > 0, 'lettre parser result or ownership')
+        if error:
+            require(peer['commands'] == [], 'SMTP command after failed greeting')
+            foreign['after-' + name] = EXPECTED['rust']['text']
+        costs[name] = {key: row[key] for key in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros')}
+    foreign['after-stream-revocation'] = EXPECTED['rust']['binary']
+    return {'responseLimits': {'profile': profile, 'invocationCosts': costs,
+                               'nodeResidency': residency.client('exact-limit', rows['exact-limit'],
+                                                                 signed['nodeExecutable']),
+                               'foreignRecovery': resource_recovery(signed, foreign, set())}}
+
+
 def rust(read):
     observations = []
     for name in ('first', 'renamed'):
@@ -183,6 +222,7 @@ def rust(read):
         composition = read(base + '/authoring/rust-wasi-socket-composition.json', result['composition']['sha256'])
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
                              **rust_socket_profile(composition, signed, rows),
+                             **lettre_parser(result),
                              **rust_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),
@@ -200,8 +240,37 @@ def go_lifecycle(read, variant, signed):
     if 'lifecycleDigest' not in variant:
         return {}
     lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
+    commands = {}
+    if 'packagedOperator' in signed or 'packagedOperator' in lifecycle:
+        expected = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
+                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        require(lifecycle.get('packagedOperator') == signed.get('packagedOperator')
+                and lifecycle.get('operatorCommands') == expected, 'Go operator rotation sequence')
+        commands['operatorCommands'] = expected
     rotation, restart = lifecycle['rotation'], lifecycle['restart']
+    if commands or 'tenantInspection' in rotation:
+        scope = rotation.get('tenantInspection')
+        require(scope == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
+                and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
+        commands['tenantInspection'] = scope
     stopped = restart['shutdown']
+    if 'capacity' in restart:
+        counts = restart['capacity']
+        slots = int(counts['stream_connection_limit'])
+        require(slots > 0 and int(counts['streamAvailableConnectionSlots']) == slots
+                and all(int(counts[field]) == 0 for field in ('stream_occupied_slots', 'stream_pending_operations',
+                    'stream_owners', 'stream_connections', 'runtime_roots', 'streamQuarantinedConnections',
+                    'unavailableCount')), 'Go restart capacity')
+        commands['restoredConnectionSlots'] = slots
+        if 'idleObservations' in restart:
+            samples = restart['idleObservations']
+            require(type(samples) is int and 1 <= samples <= 16
+                    and counts['stream_configuration_epoch'] == restart['restoredEpoch']
+                    and all(counts[field] == '0' for field in ('stream_stopped', 'stream_retained_chunks',
+                        'stream_retired_slots', 'stream_retired_generations', 'streamWaitingReads',
+                        'stream_live_accepted_write_bytes', 'stream_live_delivered_read_bytes')),
+                    'Go idle observation at the restored epoch')
+            commands['idleObservations'] = samples
     rows = by_case(lifecycle['cases'])
     # Startup descriptors serialize uint64 as decimal text. The rotation
     # control reports numeric epochs. Compare only canonical representations.
@@ -241,7 +310,7 @@ def go_lifecycle(read, variant, signed):
     return {'providerLifecycle': {'restoredEpoch': rotation['replacementEpoch'], 'shutdown': stopped,
             'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
             'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts'],
-            **revoked}}
+            **commands, **revoked}}
 
 
 def recovery_stacks(rows):
@@ -297,6 +366,8 @@ def rust_recovery(signed, *, encrypted=False):
     from tools.embedded_resource_fixture import EXPECTED
     values = EXPECTED['rust']
     expected = {'after-certificate-refusal': values['independent']} if encrypted else {}
+    if encrypted and 'issuerDigests' in signed:
+        expected['after-root-refusal'] = values['independent']
     expected.update({'after-lost-final-reply': values['text'], 'trap-before-fresh-delivery': None,
                      'after-stream-revocation': values['binary']})
     return {'foreignRecovery': resource_recovery(signed, expected, set())}
@@ -326,6 +397,8 @@ def go_recovery(signed):
     rows = by_case(recovery['cases'])
     order = ['after-missing-grant', 'after-http-only', 'after-alternate', 'after-recipient-refusal',
              'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation']
+    if 'guestTrustRotation' in signed:
+        order.insert(-1, 'after-retired-root')
     require(list(rows) == order and recovery['cellCapacity'] == 1 and recovery['withoutActivation'] == 'permission-denied'
             and component != signed['componentDigest'] and recovery['publication'] != signed['publication']
             and len(recovery['grants']) == 5 and {grant['capability'] for grant in recovery['grants']} == {
@@ -350,12 +423,21 @@ def go_recovery(signed):
             **recovery_stacks(rows)}}
 
 
-def go(read):
+def go(read, *, checkout=None):
     summary = read('outside/result.json')
     require(summary['status'] == 'passed', 'outside Go SMTP qualification failed')
     observations = []
     for name in ('original', 'renamed'):
         signed = read('outside/' + name + '-signed/result.json')
+        operator = {}
+        if 'packagedOperator' in signed:
+            frontend = signed['packagedOperator']
+            commands = signed['operatorCommands']
+            require(frontend['source'] == checkout and frontend['target'] == 'linux-x86_64'
+                    and type(frontend['fileCount']) is int and frontend['fileCount'] > 0
+                    and commands == ['prepare', 'grant', 'inspect', 'revoke'], 'Go operator package or commands')
+            operator['packagedOperator'] = {'build': digest(frontend['build']), 'source': checkout,
+                                            'executable': digest(frontend['executable']), 'commands': commands}
         rows = by_case(signed['cases'])
         granted, denied = rows['delivery-accepted'], rows['alternate']
         component = signed['componentDigest']
@@ -371,6 +453,7 @@ def go(read):
                 and summary['variants'][name]['authoringObservationDigest'] == compiler['authoringObservationDigest'],
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             **operator,
                              **go_lifecycle(read, summary['variants'][name], signed),
                              **go_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
@@ -381,6 +464,8 @@ def go(read):
                                                                    component, compiler['dependencyClosure']['lockDigest']),
                              'coordinate': summary['variants'][name]['library']['module'],
                              'sourceDigest': digest(compiler['sourceDigest'])})
+    require(observations[0].get('packagedOperator') == observations[1].get('packagedOperator'),
+            'different Go operator packages')
     return observations
 
 
@@ -404,6 +489,35 @@ def java(read):
              'profile': signed['profile']['profile'], 'sourceDigest': digest(signed['profile']['sourceDigest'])}]
 
 
+def managed_socket_costs(read, original):
+    managed = read('dotnet-managed-socket/qualification.json')
+    component = digest(managed['component'])
+    require(component != original['component'] and managed['nodeExecutable'] == original['nodeExecutable']
+            and managed['runtimeProfile'] == 'dotnet-managed-tcp-v1' and managed['cleanShutdown'] is True
+            and managed['missingGrant'] == managed['revokedGrant'] == 'permission-denied',
+            'unexpected managed socket identity or grants')
+    rows = by_case(managed['signed'])
+    samples = []
+    for key in ('flush-queued', 'flush-delayed'):
+        row = rows[key]
+        require(row['outboundRequests'] == 1 and zero(row['streamOwnersAfter']) and zero(row['quarantinedAfter']),
+                'managed flush did not retire')
+        sample = residency.client(key, row, managed['nodeExecutable'])
+        cost = sample['runtimeCost']
+        require(cost['pendingReservations']['native_owners'] > 0 and cost['pendingReservations']['tasks'] > 0
+                and (key != 'flush-delayed' or cost['peakSums']['timers'] > 0), 'managed flush missing worker')
+        samples.append(sample)
+    journal = {}
+    if 'journalCapacity' in managed:
+        capacity = managed['journalCapacity']
+        final = rows['fresh']['auditCounts']
+        require(capacity in (4096, 8192) and 0 < counter(final['audit_retained_records']) <= capacity
+                and zero(final['audit_unavailable_events']), 'managed audit unavailable at final connection')
+        journal['finalAudit'] = {'capacity': capacity, 'retained': counter(final['audit_retained_records']),
+                                 'droppedObservations': counter(final['audit_dropped_observations'])}
+    return {'component': component, 'profile': managed['runtimeProfile'], 'samples': samples, **journal}
+
+
 def dotnet(read):
     signed = read('dotnet-mailkit-host/qualification.json')
     rows = by_case(signed['signed'])
@@ -420,7 +534,7 @@ def dotnet(read):
                                            receipt=signed['preparation'])
     return [{**observation(component, rows, 'message-accepted', 'alternate', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(rows, 'message-accepted', 'alternate', 'fresh', memory_field='peakGuestBytes'),
-             'nodeResidency': residency.client('message-accepted', granted, signed.get('nodeExecutable')),
+             'nodeResidency': residency.client('message-accepted', granted, signed.get('nodeExecutable'), synchronous=True),
              **build(read, 'dotnet-mailkit-host/authoring', component, signed.get('componentBytes'),
                      legacy_size='componentBytes' not in signed and 'preparation' not in signed),
              'releasePreparation': original_preparation,
@@ -521,6 +635,8 @@ def typescript(read, checkout=None):
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
              **operator_recovery(signed, checkout),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
-             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component, signed.get('nativeBinaries', {}).get('latentd')),
+             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component,
+                                                   signed.get('nativeBinaries', {}).get('latentd'),
+                                                   signed.get('providerCapacity', {}).get('rounds')),
              **build(read, 'artifact', component, read_observation=True),
              'sourceResolution': source_resolution(read, 'artifact', signed, 'typescript', component), 'coordinate': signed['sourcePackage']}]

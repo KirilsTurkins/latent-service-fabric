@@ -191,7 +191,8 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None,
                 work = Path(temporary)
                 app, outside, graph, selection = application(work, rust_bin / 'cargo',
                         trust=tls['valid'] / 'ca.pem' if tls else None, timers=timers)
-                control = stock(work / 'stock', app, outside, selection['package'], rust_bin / 'cargo',
+                parser = tls is None and index == 0
+                control = stock(work / 'stock', app, outside, selection['package'], rust_bin / 'cargo', parser=parser,
                                 cache=tools / 'stock-cargo', target=tools / 'stock-target', tls=tls,
                                 diagnostics=destination / 'stock-commands')
                 outside.rename(work / 'retained-library')
@@ -206,6 +207,10 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None,
                 record = {'library': selection, 'stock': control, 'signed': signed,
                           'buildObservation': file_identity(artifact / 'build-observation.json'),
                           'composition': file_identity(artifact / 'rust-wasi-socket-composition.json')}
+                if parser:
+                    record['parser'] = run(artifact, native, destination / 'parser',
+                                           {'cases': control['parserCases']}, recovery_artifact=resource,
+                                           timers=timers, parser=True)
                 write_json(destination / 'result.json', record)
                 records.append(record)
     require(records[0]['library']['package'] != records[1]['library']['package']

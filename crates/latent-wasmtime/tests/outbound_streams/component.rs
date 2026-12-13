@@ -25,10 +25,11 @@ pub fn bytes_with_contract(port: u16, contract: &str) -> Vec<u8> {
     clippy::too_many_lines,
     reason = "Finite encoded guest instructions remain in canonical ABI execution order."
 )]
-pub fn bytes_with_encoding(
+pub fn bytes_with_transport(
     port: u16,
     contract: &str,
     encoding: Option<CanonicalOption>,
+    host_tls: bool,
 ) -> Vec<u8> {
     let mut component = Component::new();
     let spec = latent_core::PHASE3_HOST_ABI_V5.interface(CAP).unwrap();
@@ -59,7 +60,7 @@ pub fn bytes_with_encoding(
         });
     }
     component.section(&aliases);
-    component.section(&ModuleSection(&memory(port)));
+    component.section(&ModuleSection(&request_memory(port, host_tls)));
     let mut instances = InstanceSection::new();
     instances.instantiate(0, [] as [(&str, ModuleArg); 0]);
     component.section(&instances);
@@ -95,7 +96,7 @@ pub fn bytes_with_encoding(
     canonical.subtask_drop();
     canonical.waitable_set_drop();
     component.section(&canonical);
-    component.section(&ModuleSection(&caller()));
+    component.section(&ModuleSection(&caller(host_tls)));
     let mut instances = InstanceSection::new();
     let exports = OPS
         .into_iter()
@@ -150,7 +151,19 @@ pub(super) fn memory_type() -> MemoryType {
         page_size_log2: None,
     }
 }
+pub fn bytes_with_encoding(
+    port: u16,
+    contract: &str,
+    encoding: Option<CanonicalOption>,
+) -> Vec<u8> {
+    bytes_with_transport(port, contract, encoding, false)
+}
+
 pub(super) fn memory(port: u16) -> Module {
+    request_memory(port, false)
+}
+
+fn request_memory(port: u16, host_tls: bool) -> Module {
     let mut module = Module::new();
     let mut types = TypeSection::new();
     types.ty().function([ValType::I32; 4], [ValType::I32]);
@@ -205,11 +218,17 @@ pub(super) fn memory(port: u16) -> Module {
     code.function(&body);
     module.section(&code);
     let mut bytes = vec![0u8; 2048];
-    bytes[1024..1033].copy_from_slice(b"127.0.0.1");
+    let host: &[u8] = if host_tls {
+        b"stream.test"
+    } else {
+        b"127.0.0.1"
+    };
+    bytes[1024..1024 + host.len()].copy_from_slice(host);
     bytes[1040..1044].copy_from_slice(b"PING");
     bytes[128..132].copy_from_slice(&1024u32.to_le_bytes());
-    bytes[132..136].copy_from_slice(&9u32.to_le_bytes());
+    bytes[132..136].copy_from_slice(&u32::try_from(host.len()).unwrap().to_le_bytes());
     bytes[136..138].copy_from_slice(&port.to_le_bytes());
+    bytes[138] = u8::from(host_tls);
     bytes[164..168].copy_from_slice(&1040u32.to_le_bytes());
     bytes[168..172].copy_from_slice(&4u32.to_le_bytes());
     let mut data = DataSection::new();
@@ -290,7 +309,7 @@ fn mode(body: &mut Function, which: i32) {
     clippy::too_many_lines,
     reason = "finite encoded guest keeps canonical calls and owner drops in execution order"
 )]
-fn caller() -> Module {
+fn caller(host_tls: bool) -> Module {
     let mut module = Module::new();
     let mut types = TypeSection::new();
     for count in [2, 5, 2, 5] {
@@ -474,6 +493,36 @@ fn caller() -> Module {
     );
     call(&mut body, 7, [Instruction::LocalGet(2)]);
     require_ok(&mut body);
+    if host_tls {
+        // Keep the actual split reply inside the guest, before the next
+        // canonical call overwrites the result. A byte count alone cannot
+        // distinguish a fresh tenant's response from a previous payload.
+        instructions(
+            &mut body,
+            [
+                Instruction::LocalGet(3),
+                Instruction::I32Const(RESULT),
+                Instruction::I32Load(mem(8)),
+                Instruction::I32Add,
+                Instruction::I32Const(4),
+                Instruction::I32GtU,
+                Instruction::If(BlockType::Empty),
+                Instruction::Unreachable,
+                Instruction::End,
+                Instruction::I32Const(1056),
+                Instruction::LocalGet(3),
+                Instruction::I32Add,
+                Instruction::I32Const(RESULT),
+                Instruction::I32Load(mem(4)),
+                Instruction::I32Const(RESULT),
+                Instruction::I32Load(mem(8)),
+                Instruction::MemoryCopy {
+                    src_mem: 0,
+                    dst_mem: 0,
+                },
+            ],
+        );
+    }
     instructions(
         &mut body,
         [
@@ -515,6 +564,20 @@ fn caller() -> Module {
             Instruction::End,
         ],
     );
+    if host_tls {
+        instructions(
+            &mut body,
+            [
+                Instruction::I32Const(1056),
+                Instruction::I32Load(mem(0)),
+                Instruction::I32Const(i32::from_le_bytes(*b"PONG")),
+                Instruction::I32Ne,
+                Instruction::If(BlockType::Empty),
+                Instruction::Unreachable,
+                Instruction::End,
+            ],
+        );
+    }
     instructions(&mut body, [Instruction::LocalGet(3), Instruction::End]);
     let wait = wait_for_subtask(10);
     let mut code = CodeSection::new();

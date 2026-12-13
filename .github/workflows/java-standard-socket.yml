@@ -18,6 +18,7 @@ on:
       - 'tools/java_standard_socket_fixture.py'
       - 'tools/java_socket_tenant_recovery.py'
       - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/sdk_runtime_costs.py'
       - 'tools/java_resource_fixture.py'
       - 'tools/resource_tenant_node.py'
       - 'examples/java-resource-conformance/**'

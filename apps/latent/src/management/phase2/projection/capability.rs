@@ -137,11 +137,80 @@ impl Project for proto::CapabilityDescriptor {
     }
 }
 
+fn validate_stream_status(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    if let Some(&drained) = usage.counters.get("stream_tracked_owners_drained") {
+        if usage.scope != "node"
+            || drained > 1
+            || usage.counters.get("stream_stopped") != Some(&1)
+            || usage.stream_available_connection_slots != Some(0)
+            || !usage.counters.contains_key("stream_connection_limit")
+            || drained == 1
+                && (usage.stream_quarantined_connections != Some(0)
+                    || usage.stream_waiting_reads != Some(0)
+                    || [
+                        "stream_occupied_slots",
+                        "stream_retired_slots",
+                        "stream_owners",
+                        "stream_connections",
+                        "stream_pending_operations",
+                        "stream_retained_chunks",
+                        "stream_live_accepted_write_bytes",
+                        "stream_live_delivered_read_bytes",
+                    ]
+                    .iter()
+                    .any(|key| usage.counters.get(*key) != Some(&0)))
+        {
+            return Err(invalid_response());
+        }
+    }
+    if let Some(slots) = usage.stream_available_connection_slots {
+        if usage.scope != "node"
+            || usage
+                .counters
+                .get("stream_configuration_epoch")
+                .is_none_or(|epoch| *epoch == 0)
+            || !matches!(
+                (usage.counters.get("stream_stopped"), slots),
+                (Some(0), _) | (Some(1), 0)
+            )
+            || usage
+                .unavailable
+                .iter()
+                .any(|value| value == "outbound-streams-no-retained-observation")
+        {
+            return Err(invalid_response());
+        }
+    }
+    for (observed, limit) in [
+        (usage.stream_quarantined_connections, "stream_owners"),
+        (usage.stream_waiting_reads, "stream_pending_operations"),
+    ] {
+        let Some(count) = observed else { continue };
+        if usage.scope != "node"
+            || usage
+                .unavailable
+                .iter()
+                .any(|value| value == "outbound-streams-no-retained-observation")
+            || usage
+                .counters
+                .get(limit)
+                .is_none_or(|maximum| count > *maximum)
+            || usage
+                .counters
+                .get("stream_connections")
+                .is_none_or(|connections| count > *connections)
+        {
+            return Err(invalid_response());
+        }
+    }
+    Ok(())
+}
+
 impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 102
+            || self.counters.len() > 108
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -175,46 +244,7 @@ impl Project for proto::CapabilityResourceUsage {
             }
         }
         validate_stream_admission(self)?;
-        if let Some(slots) = self.stream_available_connection_slots {
-            if self.scope != "node"
-                || self
-                    .counters
-                    .get("stream_configuration_epoch")
-                    .is_none_or(|epoch| *epoch == 0)
-                || !matches!(
-                    (self.counters.get("stream_stopped"), slots),
-                    (Some(0), _) | (Some(1), 0)
-                )
-                || self
-                    .unavailable
-                    .iter()
-                    .any(|value| value == "outbound-streams-no-retained-observation")
-            {
-                return Err(invalid_response());
-            }
-        }
-        for (observed, limit) in [
-            (self.stream_quarantined_connections, "stream_owners"),
-            (self.stream_waiting_reads, "stream_pending_operations"),
-        ] {
-            let Some(count) = observed else { continue };
-            if self.scope != "node"
-                || self
-                    .unavailable
-                    .iter()
-                    .any(|value| value == "outbound-streams-no-retained-observation")
-                || self
-                    .counters
-                    .get(limit)
-                    .is_none_or(|maximum| count > *maximum)
-                || self
-                    .counters
-                    .get("stream_connections")
-                    .is_none_or(|connections| count > *connections)
-            {
-                return Err(invalid_response());
-            }
-        }
+        validate_stream_status(self)?;
         if self.scope == "tenant" {
             let expected = match (
                 self.counters.get("session_limit"),
@@ -286,6 +316,14 @@ fn validate_stream_admission(usage: &proto::CapabilityResourceUsage) -> Result<(
     }
     Ok(())
 }
+
+const LIFECYCLE_KEYS: [&str; 5] = [
+    "closed_runtime_draining_roots",
+    "closed_runtime_cancelling_roots",
+    "closed_runtime_stale_wake_roots",
+    "closed_runtime_retire_blocked_roots",
+    "closed_runtime_retired_roots",
+];
 
 const RUNTIME_KEYS: [&str; 7] = [
     "runtime_tasks",
@@ -360,6 +398,13 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
         (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
         _ => return Err(invalid_response()),
     }
+    let events = LIFECYCLE_KEYS
+        .iter()
+        .filter(|key| c.contains_key(**key))
+        .count();
+    if events != 0 && (events != LIFECYCLE_KEYS.len() || !c.contains_key("runtime_roots")) {
+        return Err(invalid_response());
+    }
     for suffix in ["_refused_roots", "_peak_sum"] {
         let closed = usage
             .counters
@@ -376,6 +421,9 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
 }
 
 fn usage_key(scope: &str, key: &str) -> bool {
+    if LIFECYCLE_KEYS.contains(&key) {
+        return scope == "node";
+    }
     if let Some(kind) = key.strip_prefix("closed_").and_then(|k| {
         k.strip_suffix("_refused_roots")
             .or_else(|| k.strip_suffix("_peak_sum"))
@@ -479,6 +527,7 @@ fn node_usage_key(key: &str) -> bool {
                 "configuration_epoch"
                     | "retired_generations"
                     | "stopped"
+                    | "tracked_owners_drained"
                     | "owners"
                     | "connections"
                     | "pending_operations"
@@ -633,7 +682,7 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{proto, usage_key, Project, Tree, RUNTIME_KEYS};
+    use super::{proto, usage_key, Project, Tree, LIFECYCLE_KEYS, RUNTIME_KEYS};
 
     #[test]
     fn closed_runtime_refusals_are_a_complete_operator_sample() {
@@ -669,6 +718,11 @@ mod tests {
             "tenant",
             "closed_runtime_native_owners_peak_sum"
         ));
+        for (index, key) in LIFECYCLE_KEYS.into_iter().enumerate() {
+            assert!(!usage_key("tenant", key));
+            usage.counters.insert(key.into(), u64::MAX);
+            assert_eq!(valid(&usage), index + 1 == LIFECYCLE_KEYS.len());
+        }
         usage.counters.remove("runtime_roots");
         assert!(!valid(&usage));
         assert!(!usage_key("tenant", "closed_runtime_tasks_refused_roots"));

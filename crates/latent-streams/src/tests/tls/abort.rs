@@ -125,6 +125,159 @@ async fn dropped_write_with_synthetically_held_tls_ciphertext_retains_original_o
 }
 
 #[tokio::test]
+async fn held_tls_write_denies_foreign_reuse_until_retirement() {
+    for (version, expected) in versions() {
+        let peer = Peer::with_versions(&[version]).await;
+        let mut config = peer.config();
+        config.limits.maximum_connections = 1;
+        config.limits.maximum_connections_per_tenant = 1;
+        let fixture = Fixture::for_tls_accounting(config);
+        let (second, foreign) = fixture.second_tenant();
+        let (first, original) = fixture.session(10000);
+        let baseline = original.native_session_bytes();
+        let foreign_baseline = foreign.native_session_bytes();
+        let slots = || fixture.provider.inner.connections.slot_counts().unwrap();
+        let (stream, mut server) = connect_peer(&peer, &fixture, &first, expected).await;
+        let write = stream.write(b"OLD".to_vec(), None).unwrap();
+        stream
+            .shutdown(StreamShutdown::Both)
+            .unwrap()
+            .await
+            .unwrap();
+        drop(stream);
+
+        // The accepted write owns the socket after the abort was acknowledged.
+        // Repeated admission failures must neither dial nor displace that owner.
+        for attempts in 1..=4 {
+            let refusal = fixture.provider.start(&second, request(&fixture));
+            assert_eq!(refusal.err().unwrap().code, StreamErrorCode::Exhausted);
+            assert_eq!(slots().capacity_refusals, attempts);
+            assert_eq!(slots().available, 0);
+            assert_eq!(fixture.provider.usage().unwrap().pending_operations, 1);
+            assert_eq!(fixture.pools.snapshot().unwrap().connections, 1);
+            assert!(original.budget.host_memory_bytes() > baseline);
+            assert_eq!(foreign.budget.host_memory_bytes(), foreign_baseline);
+        }
+        let mut contact = Box::pin(peer.listener.accept());
+        assert_pending(&mut contact).await;
+        drop(contact);
+        drop(write);
+        assert_aborted_wire(&mut server).await;
+        drop(server);
+        assert_eq!(slots().available, 1);
+        assert_eq!(original.budget.host_memory_bytes(), baseline);
+        drop(first);
+
+        let (fresh, mut server) = connect_peer(&peer, &fixture, &second, expected).await;
+        assert_eq!(fresh.inspect().accepted_write_bytes, 0);
+        assert_eq!(
+            fresh.write(b"NEW".to_vec(), None).unwrap().await.unwrap(),
+            3
+        );
+        let mut received = [0; 3];
+        server.read_exact(&mut received).await.unwrap();
+        assert_eq!(&received, b"NEW");
+        server.write_all(b"B").await.unwrap();
+        let chunk = fresh.read(1, None).unwrap().await.unwrap().unwrap();
+        assert_eq!(chunk.bytes(), b"B");
+        drop(chunk);
+        fresh.close().await.unwrap();
+        assert_eq!(slots().peak_occupied, 1);
+        assert_eq!(slots().available, 1);
+        assert_eq!(foreign.budget.host_memory_bytes(), foreign_baseline);
+        drop((server, second));
+        fixture.clean().await;
+        drop(fixture);
+        original.assert_native_settled();
+        foreign.assert_native_settled();
+    }
+}
+
+#[tokio::test]
+async fn retained_tls_plaintext_stays_charged_to_its_reader_across_foreign_reuse() {
+    for (version, expected, limit) in versions()
+        .into_iter()
+        .flat_map(|(v, e)| [(v, e, 1), (v, e, 2)])
+    {
+        let peer = Peer::with_versions(&[version]).await;
+        let mut config = peer.config();
+        config.limits.maximum_connections = limit;
+        config.limits.maximum_connections_per_tenant = 1;
+        let fixture = Fixture::for_tls_accounting(config);
+        let slots = || {
+            fixture
+                .provider
+                .inner
+                .connections
+                .slot_counts()
+                .unwrap()
+                .available
+        };
+        let (first, original) = fixture.session(10000);
+        let (second, foreign) = fixture.second_tenant();
+        let baseline = original.native_session_bytes();
+        let foreign_baseline = foreign.native_session_bytes();
+        let (stream, mut server) = connect_peer(&peer, &fixture, &first, expected).await;
+        server.write_all(b"A").await.unwrap();
+        let mut chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+        let mut copy = Some(chunk.copy_bytes().unwrap());
+        drop(chunk);
+        stream.close().await.unwrap();
+        drop(server);
+
+        // The socket has retired, but lowering still holds the first byte.
+        // Its slot and memory stay on the first ledger until the copy drops.
+        let held = original.budget.host_memory_bytes();
+        assert!(held > baseline);
+        let usage = fixture.provider.usage().unwrap();
+        assert_eq!(usage.connections, 0);
+        assert_eq!(usage.retained_chunks, 1);
+        assert_eq!(fixture.pools.snapshot().unwrap().running_requests, 1);
+        assert_eq!(slots(), limit - 1);
+        if limit == 1 {
+            let refusal = fixture.provider.start(&second, request(&fixture));
+            assert_eq!(refusal.err().unwrap().code, StreamErrorCode::Exhausted);
+            assert_eq!(foreign.budget.host_memory_bytes(), foreign_baseline);
+            let mut contact = Box::pin(peer.listener.accept());
+            assert_pending(&mut contact).await;
+            drop(contact);
+            assert_eq!(copy.take().unwrap().as_ref(), b"A");
+            assert_eq!(original.budget.host_memory_bytes(), baseline);
+            assert_eq!(slots(), 1);
+        }
+
+        let (fresh, mut server) = connect_peer(&peer, &fixture, &second, expected).await;
+        assert_eq!(fresh.inspect().delivered_read_bytes, 0);
+        server.write_all(b"B").await.unwrap();
+        let other = fresh.read(1, None).unwrap().await.unwrap().unwrap();
+        assert_eq!(other.bytes(), b"B");
+        assert_eq!(slots(), 0);
+        assert_eq!(fixture.provider.usage().unwrap().retained_chunks, limit);
+        let current = foreign.budget.host_memory_bytes();
+        assert!(current > foreign_baseline);
+
+        if let Some(copy) = copy {
+            assert_eq!(copy.as_ref(), b"A");
+            assert_eq!(original.budget.host_memory_bytes(), held);
+            drop(copy);
+        }
+        assert_eq!(original.budget.host_memory_bytes(), baseline);
+        assert_eq!(foreign.budget.host_memory_bytes(), current);
+        assert_eq!(fixture.provider.usage().unwrap().retained_chunks, 1);
+        drop(other);
+        fresh.close().await.unwrap();
+        assert_eq!(foreign.budget.host_memory_bytes(), foreign_baseline);
+        assert_eq!(fixture.provider.usage().unwrap().retained_chunks, 0);
+        assert_eq!(slots(), limit);
+        drop((server, first, second));
+        fixture.clean().await;
+        drop(fixture);
+        original.assert_native_settled();
+        foreign.assert_native_settled();
+    }
+}
+
+#[tokio::test]
 async fn abort_both_wakes_tls_waiters_and_retains_held_write() {
     for (version, expected) in versions() {
         for attempted in [false, true] {

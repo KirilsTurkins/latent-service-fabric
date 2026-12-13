@@ -10,8 +10,10 @@ from tools.phase2_operator_process import WorkflowError
 class RustThreadRuntimeTests(unittest.TestCase):
     def test_retired_peak_delta_separates_queued_roots_and_refuses_missing_cleanup(self):
         from tools.rust_thread_tenant_recovery import KINDS, retired_cost
+        from tools.sdk_runtime_costs import LIFECYCLE
         before = {'runtime_roots': '0', 'broker_reusable_session_slots': '128', 'broker_session_limit': '128',
                   'broker_store_reuse_reports': '4', 'broker_store_quarantine_reports': '0'}
+        before.update(dict.fromkeys(LIFECYCLE, '0'))
         for kind in KINDS:
             for suffix in ('_refused_roots', '_peak_sum'):
                 before['closed_runtime_' + kind + suffix] = '2'
@@ -195,12 +197,19 @@ class RustThreadRuntimeTests(unittest.TestCase):
 
     def test_explicit_rust_policy_keeps_four_imports_and_refuses_implicit_budget_or_layout(self):
         settings = {'workers': {'runtime': 1, 'control': 1},
+            'audit': {'records': 1024, 'diskBytes': 16777216},
             'cells': [{'capacity': 1, 'queueCapacity': 2, 'maximumMemoryBytes': 33554432}],
             'providers': {'bindings': [{'name': 'existing-http'}]}}
         capsule = {'imports': [{'contract': name, 'optional': False} for name in package.IMPORTS],
             'execution': {'threading': 'cooperative',
                 'limits': {'memoryBytes': 33554432, 'wallTimeLimitMillis': 5000}}}
         configured = node.configure(copy.deepcopy(settings), capsule)
+        self.assertEqual(configured['audit'], settings['audit'])
+        limits = {**node.LIMITS, 'timers': 0}
+        timer = node.configure(copy.deepcopy(settings), capsule, runtime_limits=limits)
+        self.assertEqual(timer['audit'], {'records': 4096, 'diskBytes': 67108864})
+        self.assertEqual(timer['providers']['activationRuntime']['limits'], limits)
+        self.assertEqual(timer['cells'], settings['cells'])
         self.assertEqual(configured['engine']['threadingProfile'], package.PROFILE)
         # Preserve all four original source declarations as evidence, while the
         # authenticated final component (and its least-authority policy) has three.

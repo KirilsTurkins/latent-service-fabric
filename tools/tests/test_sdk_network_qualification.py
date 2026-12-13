@@ -9,6 +9,91 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_lettre_greeting_limit_and_unchanged_application(self):
+        from tools.rust_wasi_smtp_peer import EXPECTED, PARSER_CASES, greeting
+        rows, native = [], []
+        for label, mode in PARSER_CASES:
+            accepted = 'ok' in EXPECTED[mode]
+            peer = dict(greetingBytes=len(greeting(mode)), confirmed=accepted, deliveries=int(accepted),
+                        commands=['EHLO'] if accepted else [])
+            native.append(dict(case=label, peer=peer, value=EXPECTED[mode]))
+            rows.append(dict(case=label, peer=peer, value=[EXPECTED[mode]], outboundRequests=1,
+                             finalOwners=0, quarantined=0, cpuFuel=1, peakMemoryBytes=8192, wallTimeMicros=2))
+        signed = dict(component='original', cases=rows, cleanShutdown=True, allowedContacts=5, alternateContacts=0,
+                      nodeExecutable='binary', parserProfile=dict(transferBytes=131072,
+                                                                  grantBytesPerDirection=262144, operations=128))
+        result = dict(stock=dict(parserCases=native), parser=signed, signed=dict(component='original'))
+        with patch.object(cases, 'resource_recovery', return_value={}) as recovery:
+            self.assertEqual(len(cases.lettre_parser(result)['responseLimits']['invocationCosts']), 5)
+            self.assertEqual(list(recovery.call_args.args[1]), ['after-overlong-line', 'after-aggregate-limit',
+                             'after-unterminated', 'after-stream-revocation'])
+            for record, change in [(signed, dict(component='different')), (rows[1], dict(outboundRequests=2)),
+                                   (rows[2]['peer'], dict(commands=['EHLO'])), (rows[3], dict(finalOwners=1)),
+                                   (rows[0]['peer'], dict(greetingBytes=99999))]:
+                with patch.dict(record, change), self.assertRaises(ValueError):
+                    cases.lettre_parser(result)
+
+    def test_lettre_refuses_new_issuer_then_delivers_under_original_root(self):
+        from tools.sdk_network_tls import lettre_exchange
+        denied = dict(upgradeRequested=True, authenticatedGreeting=False, dataCommitted=False)
+        accepted = dict(denied, contacts=1, negotiatedTls='TLSv1.2', authenticatedGreeting=True,
+                        dataCommitted=True, messageBytes=5, replyAfterCommit=True)
+        stock = {label: dict(peer=denied, value={'err': label}) for label in ('wrong-name', 'wrong-root')}
+        stock['restored'] = dict(peer=accepted, value={'ok': '250'})
+        rows = {k: dict(v, value=[v['value']]) for k, v in stock.items()}
+        roots = dict(valid='sha256:' + '0' * 64, alternate='sha256:' + '1' * 64)
+        signed = dict(issuerDigests=roots)
+        self.assertIn('wrong-root', lettre_exchange(signed, rows, stock, {})[0])
+        with self.assertRaises(ValueError):
+            lettre_exchange({}, rows, stock, {})
+        with self.assertRaises(ValueError):
+            lettre_exchange(signed, dict(reversed(list(rows.items()))), stock, {})
+        roots['alternate'] = roots['valid']
+        with self.assertRaises(ValueError):
+            lettre_exchange(signed, rows, stock, {})
+
+    def test_catalogue_costs_bind_the_same_build_and_show_missing_memory(self):
+        from tools import sdk_network_catalogue as catalogue
+        sha = 'sha256:' + '3' * 64
+        row = dict(component=sha, buildObservation=sha, node=sha, permitted='echo')
+        points = [dict(phase=name, rootRssBytes=value) for name, value in
+                  [('before', 1048576), ('connected', 2097152), ('after', None)]]
+        resident = dict(node={'executableSha256': sha}, case='held', checkpoints=points)
+        variant = dict(nodeResidency=resident, componentDigest=sha, permittedCase='echo', buildObservation=sha,
+                       invocationCosts={'echo': {'peakGuestBytes': 524288}},
+                       buildCosts=dict(componentBytes=262144, authoringSeconds=4.125))
+        self.assertIn('4.1 | 0.25 | 0.50 | held | 1.00 / 2.00 / —', catalogue.cost_row('c', row, variant))
+        self.assertEqual(list(catalogue.ownership_rows('c', row, resident)), [])
+        with self.assertRaisesRegex(ValueError, 'different build'):
+            catalogue.cost_row('c', row, dict(variant, componentDigest='sha256:' + '4' * 64))
+        points.reverse()
+        with self.assertRaisesRegex(ValueError, 'out of order'):
+            catalogue.cost_row('c', row, variant)
+
+    def test_retired_root_refuses_tls_before_mail_and_requires_the_new_root(self):
+        from tools.installed_smtp_tls_peer import check_retired_root
+        from tools.sdk_network_tls import go
+        from types import SimpleNamespace
+        rejected = dict(upgraded=True, handshakeRefused=True, phase='tls-handshake', version=None,
+                        noop=False, quit=False, acknowledged=False, committedBytes=0, committedDigest=None, failure=None)
+        check_retired_root(rejected)
+        for change in (dict(committedBytes=1), dict(noop=True), dict(version='TLSv1.3'), dict(failure='peer-eof')):
+            with self.assertRaises(ValueError):
+                check_retired_root({**rejected, **change})
+        valid = dict(transport='tcp', upgraded=True, version='TLSv1.3', acknowledged=True, committedBytes=1)
+        before, after = ('sha256:' + digit * 64 for digit in ('1', '2'))
+        rotation = dict(previousRoot=before, currentRoot=after)
+        runs = dict(cleanShutdown=True, streamOwners=0, quarantinedConnections=0, componentDigest=before,
+                    cases=[dict(case='delivery-accepted', peerSession=valid), dict(case='delivery-fresh', peerSession=valid),
+                           dict(case='delivery-retired-root', peerSession=rejected, peerContacts=[1, 0],
+                                value=['published-smtp-error'], consumption={'outboundRequests': 1})],
+                    guestTrustRotation=rotation)
+        reports = SimpleNamespace(read=lambda name: runs)
+        self.assertEqual(go(reports)[0]['verifiedRefusals'], ['retired-root'])
+        rotation['currentRoot'] = before
+        with self.assertRaises(ValueError):
+            go(reports)
+
     def test_catalogue_distinguishes_angus_jar_from_metadata_and_rejects_ambiguity(self):
         from tools import sdk_network_catalogue as catalogue
         sha = 'sha256:' + '3' * 64
@@ -33,6 +118,30 @@ class NetworkQualificationTests(unittest.TestCase):
         self.assertEqual(observed['originalDigest'], sha)
         with self.assertRaisesRegex(ValueError, 'different MailKit'):
             catalogue.package('dotnet', graph, {'packageDigest': 'sha256:' + '2' * 64})
+
+    def test_curl_encrypted_recovery_requires_both_suites_and_no_foreign_stream(self):
+        from tools.c_libcurl_named_ipv4 import RECOVERY_CASES
+        from tools.sdk_network_tls import curl_tls_recovery
+        record = dict(component={'sha256': 'sha256:' + '1' * 64})
+        self.assertEqual(curl_tls_recovery(record), {})
+        other = 'sha256:' + '2' * 64
+        grants = [{'capability': name} for name in ('latent:runtime/activation@0.1.0',
+                                                    'latent:runtime-native/threads@0.1.0')]
+        for key, suite in (('starttlsNode', 'starttls'), ('httpsResponseNode', 'https-responses')):
+            rows = [dict(case='after-' + name, exitCode=0, category='success', contacts=0,
+                         value=[{'ok': 'binary:00ff4180' if name == 'revocation' else 'fresh:1'}],
+                         resolvedRevision=dict(publicationId='foreign', releaseDigest=other),
+                         activeCells=0, queuedCalls=0, streamOwners=0, quarantinedConnections=0,
+                         consumption={'outboundRequests': 0}) for name in (*RECOVERY_CASES[suite], 'revocation')]
+            recovery = dict(cases=rows, component=other, publication='foreign', grants=grants,
+                            cellCapacity=1, withoutNativeStart=dict(code='permission-denied'))
+            record[key] = dict(component=record['component'], publication='primary', cleanShutdown=True,
+                               status='passed', cases=RECOVERY_CASES[suite], foreignRecovery=recovery)
+        self.assertEqual(len(curl_tls_recovery(record)['encryptedTenantRecovery']), 2)
+        with patch.dict(record, httpsResponseNode={}), self.assertRaises(ValueError):
+            curl_tls_recovery(record)
+        with patch.dict(rows[2], contacts=1), self.assertRaises(ValueError):
+            curl_tls_recovery(record)
 
     def test_foreign_resource_refuses_primary_identity_or_extra_grants(self):
         primary = 'sha256:' + 'a' * 64
@@ -119,6 +228,27 @@ class NetworkQualificationTests(unittest.TestCase):
             return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
 
         self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        capacity = dict.fromkeys(('stream_occupied_slots', 'stream_pending_operations', 'stream_owners',
+                                  'stream_connections', 'runtime_roots', 'streamQuarantinedConnections'), '0')
+        capacity.update(stream_connection_limit='4', streamAvailableConnectionSlots='4', unavailableCount=0)
+        with patch.dict(restart, capacity=capacity):
+            self.assertEqual(collect()['providerLifecycle']['restoredConnectionSlots'], 4)
+            for key, value in (('stream_owners', '1'), ('streamAvailableConnectionSlots', '3')):
+                with patch.dict(capacity, {key: value}), self.assertRaisesRegex(ValueError, 'restart capacity'):
+                    collect()
+        commands = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
+                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        inspection = {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
+        with patch.dict(signed, packagedOperator={'build': 'one'}), patch.dict(
+                receipt, packagedOperator={'build': 'one'}, operatorCommands=commands), patch.dict(
+                receipt['rotation'], tenantInspection=inspection):
+            self.assertEqual(collect()['providerLifecycle']['operatorCommands'], commands)
+            for field, value in (('scope', 'node'), ('nodeUsage', {}), ('occupied', 0), ('roots', True)):
+                with patch.dict(inspection, {field: value}), self.assertRaisesRegex(ValueError, 'held tenant'):
+                    collect()
+            receipt['operatorCommands'] = commands[:-1]
+            with self.assertRaisesRegex(ValueError, 'rotation sequence'):
+                collect()
         self.assertNotIn('revokedRead', collect()['providerLifecycle'])
         revoked = {**held, 'activation': 'smtp-revoked-while-connected', 'value': ['published-smtp-error'],
                    'exitCode': 0, 'errorCode': None, 'consumption': {'outboundRequests': 1}, 'heldGreetingBytes': 0}
@@ -293,6 +423,22 @@ class NetworkQualificationTests(unittest.TestCase):
                                dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
                                dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
         self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        from tools.sdk_network_tls import standard
+        leaf, other, root, changed = ['sha256:' + c * 64 for c in 'cdef']
+        trace = dict(trusted=dict(leaf=leaf, root=root), alternate=dict(leaf=other, root=changed),
+                     presented=[leaf, leaf, leaf, other, leaf] * 2)
+        allowed = ['TLSv1.3:pong', 'TLSv1.2:pong']
+        sequence = [*allowed, 'TLS peer rejected', 'TLS peer rejected', allowed[0]]
+        record = dict(component=primary, stockJdk=sequence, signedComponent=sequence, trustChallenge=trace,
+                      foreignRecovery=dict(recovery, peerConnections=10),
+                      untrustedPeerRecovery=dict(recovery, peerConnections=10))
+        from types import SimpleNamespace
+        def replay():
+            return standard(SimpleNamespace(read=lambda _: record), 'test', 'stockJdk', 'SSLSocket', allowed)
+        self.assertIn('same-host-untrusted-certificate', replay()['verifiedRefusals'])
+        trace['presented'][8] = leaf
+        with self.assertRaisesRegex(ValueError, 'alternate issuer'):
+            replay()
         measured = dict(recovery, cases=[dict(row, storeCleanupReports={'reuse': 1, 'quarantine': 0})
                                          for row in recovery['cases']])
         report = tls_recovery(measured, primary, 'SSLSocket')
@@ -310,6 +456,10 @@ class NetworkQualificationTests(unittest.TestCase):
         secure = dict(idle, case='secure-random-before-grant', exitCode=0, category='success')
         managed = {**recovery, 'cases': [secure, *recovery['cases']]}
         self.assertEqual(tls_recovery(managed, primary, 'SslStream')['foreignContacts'], 0)
+        smtp = dict(managed, peerConnections=10)
+        self.assertEqual(tls_recovery(smtp, primary, 'MailKit', 10)['foreignContacts'], 0)
+        with self.assertRaises(ValueError):
+            tls_recovery(dict(recovery, peerConnections=10), primary, 'MailKit', 10)
         for invalid, name in ((managed, 'SSLSocket'), (recovery, 'SslStream'), (managed, 'MailKit')):
             with self.assertRaises(ValueError):
                 tls_recovery(invalid, primary, name)

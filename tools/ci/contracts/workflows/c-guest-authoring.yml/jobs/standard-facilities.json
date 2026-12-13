@@ -6,7 +6,6 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "if": "github.ref == 'refs/heads/feat/sdk-690-c-libfetch-http-20261029' || github.ref == 'refs/heads/feat/sdk-690-c-libucl-http-20261029' || github.ref == 'refs/heads/feat/sdk-690-c-outside-capture-20261031'",
         "name": "Start the finite libfetch qualification clock",
         "run": "echo \"LSF_C_LIBFETCH_STARTED_NS=$(date +%s%N)\" >> \"$GITHUB_ENV\""
       },
@@ -71,6 +70,11 @@
         "run": "python3 -m unittest tools.tests.test_c_standard_facilities\npython3 -B tools/c_libfetch_stat_control.py\npython3 tools/qualify_c_standard_facilities.py --build-native --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-standard-facilities\"\n"
       },
       {
+        "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        "name": "Exercise libfetch and libucl with the verified current default products",
+        "run": "python3 tools/qualify_c_standard_facilities.py --libucl-http --native-directory \"$RUNNER_TEMP/c-standard-facilities/native-build/native\" --native-tuple \"$RUNNER_TEMP/c-standard-facilities/native-build/native/native-tuple.json\" --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-libucl-http\""
+      },
+      {
         "if": "github.ref != 'refs/heads/feat/sdk-690-c-libfetch-http-20261029' && github.ref != 'refs/heads/feat/sdk-690-c-libucl-http-20261029' && github.ref != 'refs/heads/feat/sdk-690-c-outside-capture-20261031'",
         "name": "Execute ordinary bounded stdio through the same frozen default products",
         "run": "python3 -m unittest tools.tests.test_c_standard_logging\npython3 -B tools/c_standard_logging_fixture_control.py --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --node \"$(command -v node)\" --output \"$RUNNER_TEMP/c-standard-logging-fixture\"\npython3 tools/qualify_c_standard_facilities.py --standard-logging --native-directory \"$RUNNER_TEMP/c-standard-facilities/native-build/native\" --native-tuple \"$RUNNER_TEMP/c-standard-facilities/native-build/native/native-tuple.json\" --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-standard-logging\"\n"
@@ -107,6 +111,17 @@
         "run": "python3 tools/qualify_c_standard_facilities.py --outside-capture --build-native --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-outside-capture\""
       },
       {
+        "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        "name": "Retain the signed HTTP reports without the compiler workspace",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "sdk-http-c-${{ github.sha }}",
+          "path": "${{ runner.temp }}/c-libucl-http/qualified.json\n",
+          "retention-days": 7
+        }
+      },
+      {
         "if": "always()",
         "name": "Retain bounded C standard runtime proof including failures",
         "uses": "actions/upload-artifact",
@@ -122,7 +137,7 @@
   },
   "jobId": "standard-facilities",
   "kind": "job",
-  "reviewReason": "Preserve the existing C qualification and add SDK feature-probe configuration controls. Run the actual signed logging source fixture against the bounded stdio adapter before signed qualification and retain its diagnostics.",
+  "reviewReason": "Reuse the existing signed c HTTP results in the six-language SDK report",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-guest-authoring.yml"
 }

@@ -23,7 +23,9 @@ def build_resource(directory, tools, native):
 
 
 def configure(settings):
-    settings['audit'].update(records=4096, diskBytes=67108864)
+    # The complete managed workload plus independent recovery exhausted the
+    # smaller profile during its last connection. Keep the 64 MiB disk cap.
+    settings['audit'].update(records=8192, diskBytes=67108864)
     require(len(settings['cells']) == 1 and settings['cells'][0]['capacity'] == 1
             and settings['cells'][0]['queueCapacity'] == 2, 'managed-recovery-one-cell')
     providers = settings['providers']
@@ -45,21 +47,32 @@ def configure(settings):
             'providerBinding': name + '-foreign-installed'})
 
 
-def configure_tls(settings):
-    """The SslStream client has clocks and entropy but no workers or logging."""
+def configure_tls(settings, *, activation):
+    """SslStream needs a foreign runtime. MailKit already has the two-tenant runtime."""
     providers = settings['providers']
-    existing = {row['contract'] for row in providers['bindings'] if row['tenant'] == 'foreign'}
-    require(existing == set(runtime.SCALARS) - {LOG} and 'activationRuntime' not in providers
-            and 'log' not in providers, 'sslstream-recovery-original-providers')
+    existing = [row['contract'] for row in providers['bindings'] if row['tenant'] == 'foreign']
+    expected = set(runtime.SCALARS) - {LOG}
+    if activation:
+        expected.add(ACTIVATION)
+        require(providers.get('activationRuntime', {}).get('limits') == runtime.LIMITS
+                and {'source': 'activation', 'identity': {'id': 'activation-foreign', 'tenant': 'foreign',
+                     'service': runtime.SERVICES['foreign'], 'epoch': 1}} in providers['scalarAliases'],
+                'mailkit-recovery-runtime-alias')
+    require(len(existing) == len(expected) and set(existing) == expected
+            and ('activationRuntime' in providers) == activation and 'log' not in providers,
+            'dotnet-tls-recovery-original-providers')
     for key, name, contract, service in (
             ('activationRuntime', 'activation', ACTIVATION, runtime.SERVICES['foreign']),
             ('log', 'log', LOG, 'foreign-runtime')):
+        if activation and contract == ACTIVATION:
+            continue
         identity = {'id': name + '-foreign', 'tenant': 'foreign', 'service': service, 'epoch': 1}
         providers[key] = {'identity': identity}
         providers['bindings'].append({'name': identity['id'], 'tenant': 'foreign',
             'consumerService': 'my-greeting', 'providerService': service, 'contract': contract,
             'providerBinding': identity['id'] + '-installed'})
-    providers['activationRuntime']['limits'] = dict(runtime.LIMITS)
+    if not activation:
+        providers['activationRuntime']['limits'] = dict(runtime.LIMITS)
 
 
 class ManagedResource(ResourceService):

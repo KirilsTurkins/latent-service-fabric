@@ -248,7 +248,7 @@ impl TimerWait {
         // orders it with closure of the original ledger and its ancestors.
         if !publication.commit_while_open() {
             schedule.next = Some(self.requested);
-            state.phase = RuntimePhase::Cancelling;
+            self.inner.runtime.inner.start_cancelling(&mut state);
             return Err(error(PlatformErrorCode::Cancelled, "runtime-cancelled"));
         }
         #[cfg(test)]

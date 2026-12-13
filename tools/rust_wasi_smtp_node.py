@@ -26,7 +26,7 @@ from tools.java_http_release_preparation import prepare
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_standard_tcp_node import clock_and_seed_grants, installed, stream_operator
-from tools.rust_wasi_smtp_peer import CASES, TLS_CASES, TLS_MESSAGE, exchange
+from tools.rust_wasi_smtp_peer import CASES, PARSER_CASES, TLS_CASES, TLS_MESSAGE, exchange, issuer_digests
 
 
 def lost_journal(client, invocation):
@@ -80,7 +80,9 @@ def timer_provider(settings, service):
         'contract': ACTIVATION, 'providerBinding': 'smtp-timers-installed'})
 
 
-def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None, recovery_artifact=None, timers=False):
+def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None, recovery_artifact=None, timers=False,
+        parser=False):
+    require(not parser or (tls_materials is None and recovery_artifact is not None), 'rust-smtp-parser-installation')
     output.mkdir(mode=0o700)
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
@@ -103,8 +105,13 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
-        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True,
+        # A separate installation isolates lettre's 100,000-byte response boundary
+        # from the ordinary route's smaller transfer and authority limits.
+        parser_limits = {'maximum_transfer_bytes': 131072} if parser else {}
+        parser_grant = {'byte_ceiling': 262144, 'operation_ceiling': 128} if parser else {}
+        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True, **parser_limits,
                            clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None,
+                           track_sessions=tls_materials is None,
                            configure_secondary=(lambda settings: timer_provider(settings, service)) if timers else None,
                            extra_credentials=[socket_client_tenant_recovery.credential()] if recovery_artifact else [])
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
@@ -130,7 +137,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             grants['activation'] = install_policy(client, provider, 'smtp-timers-installed', 'rust-smtp-timers',
                 publication, {'kind': 'clock'}, ['wait-for'], timer_ceiling, service=service)
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
-                                   'rust-smtp-destination', nonblocking=True)
+                                   'rust-smtp-destination', nonblocking=True, **parser_grant)
         target = deploy(client, artifact / 'deployment.json', publication, grants=list(grants.values()))
 
         recovery = None
@@ -196,7 +203,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         invoke('alternate-port', endpoints[1])
         unknown = 0
         if tls_materials is None:
-            cases = [(label, mode, (exchange, peers, mode)) for label, mode in CASES]
+            cases = [(label, mode, (exchange, peers, mode)) for label, mode in (PARSER_CASES if parser else CASES)]
         else:
             cases = [(label, mode, (starttls_peer, peers, mode, version, tls_materials[material]))
                      for label, mode, version, material in TLS_CASES]
@@ -204,12 +211,14 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             for (label, disposition, arguments), native_row in zip(cases, stock['cases'], strict=True):
                 require(label == native_row['case'], 'rust-smtp-original-case-order')
                 peer_settings = {'greeting': b'EHLO [127.0.0.1]', 'message': TLS_MESSAGE} if tls_materials else {}
-                gate = ReplyGate() if label == 'accepted' and probe is not None else None
+                gate = ReplyGate() if label in ('accepted', 'exact-limit') and probe is not None else None
                 if gate is not None:
                     peer_settings['gate'] = gate
                 pending = pool.submit(*arguments, **peer_settings)
                 row = invoke(label, endpoints[0], reference=native_row, pending=pending, gate=gate)
-                if disposition in ('lost', 'response-lost'):
+                if parser and disposition in ('overlong', 'aggregate', 'partial'):
+                    recovery.observe(peers, 'after-' + label, 'text', RESOURCE_VALUES['rust']['text'])
+                elif disposition in ('lost', 'response-lost'):
                     details = lost_journal(client, row)
                     rows[-1]['journal'] = details
                     unknown = details['unknownOutcomes']
@@ -217,10 +226,17 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                         recovery.observe(peers, 'after-lost-final-reply', 'text', RESOURCE_VALUES['rust']['text'])
                         recovery.observe(peers, 'trap-before-fresh-delivery', 'trap', None)
                 elif disposition == 'trust-refused' and recovery is not None:
-                    recovery.observe(peers, 'after-certificate-refusal', 'independent', RESOURCE_VALUES['rust']['independent'])
+                    name = 'after-root-refusal' if label == 'wrong-root' else 'after-certificate-refusal'
+                    recovery.observe(peers, name, 'independent', RESOURCE_VALUES['rust']['independent'])
         operator.revoke()
         invoke('revoked', endpoints[0], before_guest=True)
         details = {}
+        if parser:
+            details['parserProfile'] = {'transferBytes': parser_limits['maximum_transfer_bytes'],
+                                        'grantBytesPerDirection': parser_grant['byte_ceiling'],
+                                        'operations': parser_grant['operation_ceiling']}
+        if tls_materials is not None:
+            details['issuerDigests'] = issuer_digests(tls_materials)
         if timers:
             details['waitForCeiling'] = timer_ceiling
         if recovery is not None:

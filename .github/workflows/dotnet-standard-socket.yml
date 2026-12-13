@@ -33,6 +33,7 @@ on:
       - 'tools/dotnet_managed_socket_workload.py'
       - 'tools/dotnet_socket_tenant_recovery.py'
       - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/sdk_runtime_costs.py'
       - 'tools/dotnet_resource_runtime_fixture.py'
       - 'tools/dotnet_resource_runtime_node.py'
       - 'tools/dotnet_task_runtime_probe.py'
@@ -77,6 +78,7 @@ on:
       - 'tools/dotnet_managed_socket_workload.py'
       - 'tools/dotnet_socket_tenant_recovery.py'
       - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/sdk_runtime_costs.py'
       - 'tools/dotnet_resource_runtime_fixture.py'
       - 'tools/dotnet_resource_runtime_node.py'
       - 'tools/dotnet_task_runtime_probe.py'
@@ -201,6 +203,7 @@ jobs:
             --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools" \
             --dotnet "$(command -v dotnet)" --guest-tls-source "$archive"
           python3 -B tools/qualify_dotnet_mailkit_tls.py --packages "$RUNNER_TEMP/mailkit-packages" --output "$RUNNER_TEMP/dotnet-mailkit-tls" \
+            --recovery-artifact "$RUNNER_TEMP/dotnet-managed-socket/foreign-resource/authoring" \
             --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools" \
             --dotnet "$(command -v dotnet)" --guest-tls-source "$archive"
       - name: Retain the component identity, compiler selection and signed outcomes

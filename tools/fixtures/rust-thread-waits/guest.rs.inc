@@ -1,12 +1,21 @@
+    if matches!(name.as_str(), "worker-panic" | "drop-panic" | "detached-panic" | "detached-ok") {
+        return Ok(application_dependency::worker_exit(&name, !name.starts_with("detached-")));
+    }
+    if matches!(name.as_str(), "single-stack" | "shared-stack") {
+        return Ok(application_dependency::requested_stacks(name == "shared-stack"));
+    }
+    if matches!(name.as_str(), "single-heap" | "shared-heap") {
+        return Ok(application_dependency::shared_heap(name == "shared-heap"));
+    }
+    if matches!(name.as_str(), "barrier" | "once-wait" | "channel-timeout") {
+        return Ok(application_dependency::rendezvous(&name));
+    }
     if matches!(name.as_str(), "handoff" | "trap-with-worker") {
         return application_dependency::worker_handoff(name == "trap-with-worker");
     }
     if matches!(name.as_str(), "child-mutex" | "child-write" | "child-read") {
         application_dependency::worker_owned_probe(&name);
         return Ok(format!("{name}: child-owned guard released"));
-    }
-    if matches!(name.as_str(), "spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty" | "try-send-full") {
-        return Ok(application_dependency::polling_workers(&name));
     }
     if name == "sequential-starts" {
         return Ok(application_dependency::sequential_worker_starts());

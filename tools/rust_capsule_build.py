@@ -792,8 +792,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             if standard.has_entropy(runtime_profile) and 'latent:random/random@0.1.0' not in surface['imports']:
                 raise ValueError('standard entropy requires explicit original-world RANDOM declaration')
             if standard.has_tcp(runtime_profile):
-                from tools.rust_standard_tcp import CAPABILITY, NONBLOCKING
-                if runtime_profile in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS} and NONBLOCKING not in surface['imports']:
+                from tools.rust_standard_tcp import CAPABILITY, NAMED, NONBLOCKING
+                if runtime_profile == standard.TCP_NAMED and NAMED not in surface['imports']:
+                    raise ValueError('standard named TCP requires the explicit address declaration')
+                if runtime_profile != standard.TCP and NONBLOCKING not in surface['imports']:
                     raise ValueError('standard nonblocking TCP requires the explicit companion declaration')
                 if CAPABILITY not in surface['imports']:
                     raise ValueError('standard TCP requires an explicit network streams declaration')

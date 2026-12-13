@@ -66,7 +66,15 @@ def record_tls_failure(client, row, peer, output):
     write_json(output / 'controls' / (row['activation'] + '-diagnostics.json'), report)
 
 
-def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=None) -> dict:
+RECOVERY_CASES = {
+    'starttls': ('starttls-not-offered', 'starttls-refused', 'starttls-wrong-root',
+                 'starttls-wrong-pin', 'starttls-reply-lost'),
+    'https-responses': ('https-http-error', 'https-truncated-body', 'https-truncated-tls',
+                        'https-callback-refusal', 'https-redirect-denied'),
+}
+
+
+def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=None, recovery_artifact=None) -> dict:
     primary = named_node(artifact, native, output, tls_materials=tls_materials, suite='baseline')
     if tls_materials is None:
         return primary
@@ -76,7 +84,8 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
                        ('https-pool', 'httpsPoolNode'), ('https-cookies', 'httpsCookieNode')):
         destination = output / suite
         destination.mkdir(mode=0o700)
-        selected = named_node(artifact, native, destination, tls_materials=tls_materials, suite=suite)
+        selected = named_node(artifact, native, destination, tls_materials=tls_materials, suite=suite,
+                              recovery_artifact=recovery_artifact if suite in RECOVERY_CASES else None)
         require(primary['component'] == selected['component']
                 and primary['compilerObservation'] == selected['compilerObservation']
                 and primary['cleanShutdown'] and selected['cleanShutdown'], 'named-curl-identical-admitted-component')
@@ -89,12 +98,15 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
         primary[key] = {field: selected[field] for field in ('component', 'publication', 'packagingObservation',
                                                               'audit', 'cleanShutdown')}
         primary[key]['cases'] = [row['case'] for row in verified]
+        if 'foreignRecovery' in selected:
+            primary[key]['foreignRecovery'] = selected['foreignRecovery']
+            primary[key]['status'] = selected['status']
         primary[key]['grantControls'] = [row for row in selected['cases'] if row['case'] in controls]
     return primary
 
 
 
-def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, suite: str) -> dict:
+def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, suite: str, recovery_artifact=None) -> dict:
     two_hosts = suite in ('https-responses', 'https-pool', 'https-cookies')
     require((suite in ('baseline', 'starttls') or two_hosts) and (suite == 'baseline' or tls_materials),
             'named-curl-installed-suite')
@@ -108,10 +120,12 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='lsf-named-curl-')))
         cancellation = owners.enter_context(owned_cancellation())
         signed = work / 'signed'
-        subprocess.run([native / 'capsule_authoring', 'demo-sign-neutral-resources', signed, artifact], check=True,
-                       capture_output=True, timeout=60)
-        release = signed_inputs(signed, component['sha256'])
-        service = release['service']
+        paired = recovery_artifact is not None
+        require(not paired or suite in RECOVERY_CASES, 'named-curl-recovery-suite')
+        signing = (['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact] if paired
+                   else ['demo-sign-neutral-resources', signed, artifact])
+        subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=60)
+        service = authority.SERVICE if paired else signed_inputs(signed, component['sha256'])['service']
         package = signed / manifest['metadata']['name']
         source = read_json(package / 'deployment.json')
         packaging_identity = file_identity(package / 'build-observation.json')
@@ -120,29 +134,36 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         original_inventory = {row['name']: row for row in original['materials'] if row['name'] != 'package-inputs'}
         derived_inventory = {row['name']: row for row in derived['materials']}
         original_identity = file_identity(artifact / 'build-observation.json')
-        require(derived['source'] == original['source'] and derived['parameters'] == original['parameters']
-                and derived['componentDigest'] == component['sha256']
-                and all(derived_inventory.get(name) == row for name, row in original_inventory.items())
-                and derived_inventory['resource-original-build-observation']['digest'] == original_identity['sha256']
-                and derived_inventory['resource-neutral-derivation']['size'] > 0,
-                'named-ipv4-preserved-original-compiler-and-scoped-packaging')
+        if paired:
+            require(source == manifest and source['spec']['service'] == service and derived == original,
+                    'named-ipv4-original-client-and-independent-resource')
+        else:
+            require(derived['source'] == original['source'] and derived['parameters'] == original['parameters']
+                    and derived['componentDigest'] == component['sha256']
+                    and all(derived_inventory.get(name) == row for name, row in original_inventory.items())
+                    and derived_inventory['resource-original-build-observation']['digest'] == original_identity['sha256']
+                    and derived_inventory['resource-neutral-derivation']['size'] > 0,
+                    'named-ipv4-preserved-original-compiler-and-scoped-packaging')
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=4)) for _ in range(2)]
         port = peers[0].getsockname()[1]
         endpoints = [{'host': name, 'port': port, 'transport': 'tcp'}
                      for name in ('harbor.test', 'second.test', 'denied.test', '127.0.0.1', 'mail.test')]
         if two_hosts:
             endpoints.append({'host': 'redirect.test', 'port': port, 'transport': 'tcp'})
-        dns = DnsFixture()
+        # A copied reference has only the remainder of the cached DNS TTL.
+        # Both names must stay usable across the two sequential connections.
+        # The provider's named_ipv4 tests exercise expiry at the one-second TTL.
+        dns = DnsFixture(ttl_seconds=5)
         owners.callback(dns.close)
         mail_dns = DnsFixture(hostname='mail.test', ttl_seconds=5)
         owners.callback(mail_dns.close)
-        resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': 1}
+        resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': dns.ttl_seconds}
         directory = work / 'node'
         config = authority.configuration(directory, signed, native / 'latentd', endpoints[0],
             nonblocking=True, additional_endpoints=endpoints[1:],
             named_resolvers={'harbor.test': resolver, 'denied.test': resolver,
                              'mail.test': {'kind': 'dns', 'server': mail_dns.address, 'maximumTtlSeconds': 5}},
-            consumer_service=service,
+            consumer_service=service, recovery_runtime=paired,
             threading_profile=threading.LARGE_LIBRARY_PROFILE if tls_materials else threading.PROFILE,
             extra_credentials=[{'tenant': 'foreign', 'role': 'operator', 'subject': SUBJECTS['foreign'],
                                 'token': FOREIGN_TOKEN}])
@@ -150,7 +171,6 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
                                  evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', directory, config, 'examples', 0)
         owners.callback(node.close)
-        foreign = client_for_foreign(client, node, work / 'foreign', output / 'foreign-controls')
         def publish_tenant(operator, tenant):
             published = operator.call('release', 'publish-package', package / 'package', '--evidence',
                 package / 'evidence/index.json', '--operation-id', 'named-curl-publish-' + tenant,
@@ -158,20 +178,27 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
             require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                     'named-ipv4-signed-release-' + tenant)
             path = operator.directory / 'scoped-deployment.json'
-            write_json(path, scoped_deployment(source, tenant))
+            write_json(path, source if paired else scoped_deployment(source, tenant))
             return published['data']['operation']['publication']['id'], path
 
         publication, manifest_path = publish_tenant(client, 'examples')
-        foreign_publication, foreign_manifest = publish_tenant(foreign, 'foreign')
-        require(publication != foreign_publication, 'named-ipv4-independent-publications')
-        preparations = {
-            'examples': prepare(client, publication, 'examples', component['sha256'], output),
-            'foreign': prepare(foreign, foreign_publication, 'foreign', component['sha256'], output),
-        }
-        foreign_target = deploy(foreign, foreign_manifest, foreign_publication)
-        descriptors = {entry['capability']: entry for entry in node.startup_record['providers']}
+        preparations = {'examples': prepare(client, publication, 'examples', component['sha256'], output)}
+        descriptors = {entry['capability']: entry for entry in node.startup_record['providers']
+                       if entry['tenant'] == 'examples'}
         grants = authority.runtime_grants(client, node, descriptors, publication, service=service)
         target = deploy(client, manifest_path, publication, grants=grants)
+        recovery = None
+        if paired:
+            from tools.c_libcurl_tenant_recovery import RecoveryService
+            recovery = RecoveryService(client, node, work, output, signed, recovery_artifact,
+                                       {'component': component['sha256'], 'publication': publication})
+            foreign_publication = recovery.target['publication']
+        else:
+            foreign = client_for_foreign(client, node, work / 'foreign', output / 'foreign-controls')
+            foreign_publication, foreign_manifest = publish_tenant(foreign, 'foreign')
+            preparations['foreign'] = prepare(foreign, foreign_publication, 'foreign', component['sha256'], output)
+            foreign_target = deploy(foreign, foreign_manifest, foreign_publication)
+        require(publication != foreign_publication, 'named-ipv4-independent-publications')
 
         def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None, suffix='', audit=None):
             before = dns.count + mail_dns.count
@@ -184,7 +211,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
             else:
                 revision = selected_revision(client, target)
                 matched = row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
-                if not matched and peer is not None and (suite != 'baseline' or label.startswith('https-')):
+                if not matched and peer is not None:
                     record_tls_failure(client, row, peer, output)
                 require(matched
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256'],
@@ -207,6 +234,8 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
                           'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
             if audit is not None:
                 cases[-1]['streamAudit'] = audit(client, row, seen)
+            if recovery is not None and label in RECOVERY_CASES[suite]:
+                recovery.observe(peers, 'after-' + label, 'fresh', 'fresh:1')
 
         label_prefix = '' if suite == 'baseline' else suite + '-'
         observe(label_prefix + 'missing-grant', 'n', None, 0, dns_count=0)
@@ -297,13 +326,21 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         observe(label_prefix + 'revoked', 'n', None, 0, dns_count=0)
         unknown = sum(case.get('streamAudit', {}).get('unknownOutcomes', 0) for case in cases)
         audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
-        delete_all(foreign, [foreign_target['name']])
+        extra = {}
+        if recovery is None:
+            delete_all(foreign, [foreign_target['name']])
+        else:
+            recovery.observe(peers, 'after-revocation', 'binary', 'binary:00ff4180')
+            result = recovery.finish()
+            require([row['case'] for row in result['cases']] ==
+                    ['after-' + key for key in (*RECOVERY_CASES[suite], 'revocation')], 'named-curl-recovery-order')
+            extra['foreignRecovery'] = result
         delete_all(client, [target['name']])
         audit = audit_usage(client)
         require(0 < audit['audit_retained_records'] < audit['maximumRecords']
                 and audit['audit_reserved_records'] == 0, 'named-curl-original-audit-capacity')
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'named-ipv4-clean-shutdown')
-    return {'status': 'passed', 'component': component, 'publication': publication, 'foreignPublication': foreign_publication,
+    return {'status': 'passed', **extra, 'component': component, 'publication': publication, 'foreignPublication': foreign_publication,
             'preparations': preparations, 'compilerObservation': original_identity, 'packagingObservation': packaging_identity,
             'audit': audit, 'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0, 'cleanShutdown': True}

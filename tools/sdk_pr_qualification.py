@@ -1,0 +1,106 @@
+"""Collect the existing dependency, HTTP and socket reports for one SDK pull request."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+if __package__ in ('', None):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import sdk_dependency_qualification as dependencies
+from tools import sdk_http_qualification as http
+from tools import sdk_network_catalogue as catalogue
+from tools import sdk_network_qualification as sockets
+from tools.sdk_network_cases import require
+
+
+def discover(head):
+    require(re.fullmatch('[a-f0-9]{40}', head), 'expected a PR head commit')
+    route = f'runs?head_sha={head}&event=pull_request&per_page=100'
+    response = json.loads(sockets.api(route, 4 * 1024**2))
+    owners = {'developer-tools', *http.OWNERS, *sockets.OWNERS}
+    selected = {}
+    for run in sockets.collection(response, 'workflow_runs'):
+        owner = Path(run['path']).stem
+        if owner not in owners:
+            continue
+        require(run['path'] == f'.github/workflows/{owner}.yml' and run['event'] == 'pull_request'
+                and run['repository']['full_name'] == sockets.REPOSITORY and run['head_sha'] == head
+                and type(run['id']) is int and run['id'] > 0, 'unexpected PR workflow')
+        require(owner not in selected, f'ambiguous PR workflow {owner}')
+        selected[owner] = run['id']
+    return selected
+
+
+def matrix(head, checkout, reports):
+    require(('sockets' not in reports or reports['sockets']['commit'] == head) and all(
+        reports[key]['head'] == head and reports[key]['checkout'] == checkout
+        for key in ('dependencies', 'http') if key in reports), 'mixed SDK source revisions')
+    require(all(set(report['languages']) <= set(dependencies.LANGUAGES) for report in reports.values()),
+            'unknown SDK language')
+    languages = {language: {name: reports[name]['languages'].get(language, {'status': 'not-run'})['status']
+                            if name in reports else 'not-run'
+                            for name in ('dependencies', 'http', 'sockets')}
+                 for language in dependencies.LANGUAGES}
+    passed = all(value == 'passed' for row in languages.values() for value in row.values())
+    return {'schemaVersion': 'latent.sdk.pull-request.v1', 'repository': sockets.REPOSITORY,
+            'head': head, 'checkout': checkout, 'languages': languages,
+            'sourceSuitesPassed': passed and all(report['complete'] is True for report in reports.values()),
+            'packagedInstallation': 'not-assessed', 'productionProvider': 'not-assessed'}
+
+
+def collect(head, checkout):
+    require(re.fullmatch('[a-f0-9]{40}', checkout), 'expected a PR integration checkout')
+    runs = discover(head)
+
+    def selected(owners):
+        return [runs[name] for name in owners if name in runs]
+
+    reports = {}
+    if 'developer-tools' in runs:
+        reports['dependencies'] = dependencies.collect(runs['developer-tools'], checkout)
+    if ids := selected(http.OWNERS):
+        reports['http'] = http.collect(head, checkout, ids)
+    if ids := selected(sockets.OWNERS):
+        reports['sockets'] = sockets.collect(head, ids, catalogue=True)
+    return matrix(head, checkout, reports), reports
+
+
+def save(directory, summary, reports):
+    directory.mkdir()
+    for name, result in reports.items():
+        data = (json.dumps(result, indent=2) + '\n').encode()
+        (directory / (name + '.json')).write_bytes(data)
+    if reports.get('sockets', {}).get('complete') is True:
+        (directory / 'socket-clients.md').write_text(catalogue.markdown(reports['sockets']), encoding='utf-8')
+    lines = ['# SDK source workflow results', '', f"Pull request head `{summary['head']}`",
+             '', f"Integration checkout `{summary['checkout']}`", '',
+             '| Guest | Dependencies | Typed HTTP | Sockets |', '| --- | --- | --- | --- |']
+    for language, row in summary['languages'].items():
+        cells = [f'[{value}]({key}.json)' if key in reports else value for key, value in row.items()]
+        lines.append('| ' + ' | '.join([language, *cells]) + ' |')
+    lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
+                  'Packaged installations and production provider readiness require separate qualification.', ''])
+    (directory / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
+    (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--head', required=True)
+    parser.add_argument('--checkout', required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    require(not args.output.exists(), 'select a fresh report directory')
+    summary, reports = collect(args.head, args.checkout)
+    save(args.output, summary, reports)
+    for language, row in summary['languages'].items():
+        print(language, *row.values())
+    return 0 if summary['sourceSuitesPassed'] else 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

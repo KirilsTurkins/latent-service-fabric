@@ -18,6 +18,7 @@ from tools import java_socket_tenant_recovery as recovery
 from tools import java_standard_socket_fixture as fixture
 from tools import outbound_stream_operator as stream
 from tools import resource_tenant_node as tenants
+from tools.sdk_runtime_costs import snapshot as runtime_snapshot
 from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
@@ -86,9 +87,9 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 name = name.removeprefix('examples/')
             recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True, activation=activation)
     if managed_recovery:
-        require(language == 'dotnet' and tls_peer is not None and not activation, 'sslstream-recovery-client')
+        require(language == 'dotnet' and tls_peer is not None, 'dotnet-tls-recovery-client')
         from tools.dotnet_socket_tenant_recovery import configure_tls
-        configure_tls(settings)
+        configure_tls(settings, activation=activation)
     if any(entry['tenant'] == 'foreign' for entry in settings['credentials']):
         settings['providers']['maximumSessionsPerTenant'] = 1
     if worker_capacity is not None:
@@ -179,7 +180,11 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
         allowed.duplex_written.clear()
         allowed.duplex_release.clear()
     cost_before = recovery.process_metrics(probe) if cost_case and probe is not None else None
-    provider_before = recovery.provider_cost(tenants.provider_idle(client, target)) if cost_case else None
+    if cost_case:
+        before = tenants.provider_idle(client, target)
+        provider_before = recovery.provider_cost(before)
+        if cost_before is not None:
+            cost_before['runtimeCounters'] = runtime_snapshot(before)
     started = time.monotonic_ns() if cost_case else None
     if duplex_gate or case == 'mail-read-close':
         process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
@@ -195,6 +200,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                     if probe is not None:
                         overlap['nodeProcessTree'] = recovery.process_metrics(probe)
                         if held_cost:
+                            overlap['nodeProcessTree']['runtimeCounters'] = runtime_snapshot(usage)
                             overlap['provider'] = recovery.provider_cost(usage)
                     if case == 'duplex':
                         overlap['writerByteReceived'] = 46
@@ -267,7 +273,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                 'java-scheduler-cost-real-observation-' + case)
         size = 256 * 1024 if case == 'mail-cost-gc-scheduled' else 32 * 1024
         observation['cost'] = {'retainedApplicationBytes': size, 'clientElapsedNanos': elapsed,
-                               'before': cost_before, 'after': recovery.process_metrics(probe),
+                               'before': cost_before,
+                               'after': {**recovery.process_metrics(probe), 'runtimeCounters': runtime_snapshot(usage)},
                                'providerBefore': provider_before, 'providerAfter': recovery.provider_cost(usage)}
         if heap is not None:
             observation['cost']['managedHeap'] = heap

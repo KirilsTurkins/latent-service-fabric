@@ -68,6 +68,8 @@ def configure(directory, releases, peers, credentials, *, profile=PROFILE):
     value.setdefault('engine', {})['threadingProfile'] = profile
     value['cache']['sourceBytes'] = 128 * 1024 * 1024
     providers = value['providers']
+    if profile == WORKER_PROFILE:
+        providers['maximumSessionsPerTenant'] = 1
     activation = providers['activationRuntime']
     activation['nativeThreads'] = True
     activation['limits'] = {**http.RUNTIME_LIMITS, 'nativeOwners': COMBINED_NATIVE_OWNERS}
@@ -76,26 +78,35 @@ def configure(directory, releases, peers, credentials, *, profile=PROFILE):
         'contract': NATIVE, 'providerBinding': 'native-examples-installed'})
     require(len(providers['bindings']) == 7 and value['cache']['sourceBytes'] == 128 * 1024 * 1024,
             'rust-combined-original-ledger-and-four-explicit-bindings')
+    if profile == WORKER_PROFILE:
+        providers['scalarAliases'].append({'source': activation['identity']['id'], 'nativeThreadsOnly': True,
+            'identity': {'tenant': 'foreign', 'service': 'worker-foreign', 'id': 'native-foreign', 'epoch': 1}})
+        providers['bindings'].append({'name': 'native-foreign', 'tenant': 'foreign',
+            'consumerService': http.SERVICE, 'providerService': 'worker-foreign', 'contract': NATIVE,
+            'providerBinding': 'native-foreign-installed'})
     path.write_text(json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
     return path
 
 
-def grant(client, node, publication, peer):
+def grant(client, node, publication, peer, *, tenant='examples'):
     # Both activation and native registrations have the same provider id;
     # match the capability too, and authenticate all descriptors before writes.
+    require(tenant in http.TENANTS, 'rust-combined-tenant')
     selected = []
-    for identity, capability, operations, profile, kind in PROVIDERS:
+    for original, capability, operations, profile, kind in PROVIDERS:
+        identity = original
+        if tenant == 'foreign':
+            identity = {NATIVE: 'native-foreign', http.HTTP: 'http-foreign'}.get(capability, identity + '-foreign')
         rows = [row for row in node.startup_record['providers']
                 if row['id'] == identity and row['capability'] == capability]
-        require(len(rows) == 1 and rows[0]['tenant'] == 'examples'
+        require(len(rows) == 1 and rows[0]['tenant'] == tenant
                 and rows[0]['profile'] == profile and rows[0]['configurationEpoch'] == '1',
                 'rust-combined-exact-provider-descriptor')
-        selected.append((rows[0], capability, operations, profile, kind))
+        name = 'native' if capability == NATIVE else original
+        selected.append((rows[0], capability, operations, profile, kind, name + '-' + tenant))
     result = []
-    for descriptor, capability, operations, profile, kind in selected:
-        identity = 'native' if capability == NATIVE else descriptor['id']
-        name = identity + '-examples'
-        policy(client, 'provider-binding', name + '-installed', {'formatVersion': 1, 'tenant': 'examples',
+    for descriptor, capability, operations, profile, kind, name in selected:
+        policy(client, 'provider-binding', name + '-installed', {'formatVersion': 1, 'tenant': tenant,
             'capability': capability, 'providerProfile': profile,
             'configurationDigest': descriptor['configurationDigest'], 'configurationEpoch': 1,
             'restriction': {'operations': [] if kind == 'http' else operations}})
@@ -106,9 +117,9 @@ def grant(client, node, publication, peer):
         else:
             resources = {'kind': kind}
             ceiling = {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768, 'wallTimeMillis': 5000}
-        policy(client, 'policy', name + '-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
+        policy(client, 'policy', name + '-allow', {'formatVersion': 1, 'tenant': tenant, 'rules': [{
             'id': 'ordinary-combined', 'effect': 'allow',
-            'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+            'principals': [{'kind': 'administrator', 'subject': http.SUBJECTS[tenant]}],
             'services': [http.SERVICE], 'publications': [publication], 'capability': capability,
             'operations': operations, 'resources': resources, 'ceiling': ceiling}]})
         result.append({'capability': capability, 'policy': name + '-allow'})
@@ -182,6 +193,34 @@ def check_exchanges(vectors, count):
         require(vectors[start:start + 4] in (['pending-headers', 'partial-body', 'domain-json', 'domain-json'],
                                              ['partial-body', 'pending-headers', 'domain-json', 'domain-json']),
                 'rust-combined-only-four-expected-peer-vectors')
+
+
+def install_foreign(client, node, work, output, source, component, publication, peer):
+    from tools.java_http_release_preparation import prepare
+    other = http.client_for_foreign(client, node, work / 'foreign', output / 'foreign-controls')
+    published = other.call('release', 'publish-package', source / 'package',
+                           '--evidence', source / 'evidence/index.json', '--operation-id', 'worker-publish-foreign',
+                           '--expected-generation', '0')
+    second = published['data']['operation']['publication']['id']
+    require(published['outcomeKnown'] is True and published['data']['release']['digest'] == component
+            and second != publication, 'rust-combined-foreign-publication')
+    prepared = prepare(other, second, 'foreign', component, output)
+    manifest = other.directory / 'deployment.json'
+    write_json(manifest, http.deployment(read_json(source / 'deployment.json'), 'foreign'))
+    target = deploy(other, manifest, second)
+    grants = grant(other, node, second, peer, tenant='foreign')
+    target = deploy(other, manifest, second, generation=str(target['generation']), grants=grants)
+    return other, target, prepared
+
+
+def recorded_call(output, case, *args, **kwargs):
+    """Keep the original gated observations in the workflow's per-call files."""
+    row = invoke(*args, **kwargs)
+    path = output / ('rust-thread-http-' + case + '.json')
+    write_json(path, row)
+    fields = ('status', 'component', 'selectedRevision', 'invocation', 'independentPools',
+              'applicationYieldInserted', 'unjoinedAtReturn', 'runtimeCost', 'interruption')
+    return {**{key: row[key] for key in fields if key in row}, 'observation': file_identity(path)}
 
 
 def signed_programme(artifact, native, output, component, projection, profile):
@@ -264,13 +303,60 @@ def signed_programme(artifact, native, output, component, projection, profile):
                 'retirement': http.retire(client, probe, target, output, 'native-denied', population=1)}
             target = deploy(client, manifest, publication, generation=str(target['generation']), grants=grants)
             stage = 'actual-signed-held-http-sibling-programme'
-            record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'])
+            record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'],
+                                       measure=profile == WORKER_PROFILE)
             if profile == WORKER_PROFILE:
-                stage = 'signed-accepted-worker-drain'
-                directory = output / 'drain'
-                directory.mkdir()
-                record['drain'] = invoke(client, node, target, peers['examples'], probe, directory,
-                                         component['sha256'], drain=True)
+                stage = 'node-stop-with-both-worker-pools-pending'
+                stopped = invoke(client, node, target, peers['examples'], probe, fresh(output / 'live-stop'),
+                                 component['sha256'], drain=True, interruption='stop')
+                details = output / 'rust-thread-http-live-stop.json'
+                write_json(details, stopped)
+                require(stopped['selectedRevision'] == record['witness']['selectedRevision'],
+                        'rust-combined-live-stop-original-publication')
+                record['liveStop'] = {'observation': file_identity(details), 'terminal': stopped['terminal'],
+                                      'shutdown': stopped['shutdown'], 'selectedRevision': stopped['selectedRevision']}
+                stage = 'restart-same-worker-publication'
+                from tools.installed_smtp_rotation import pin_restart_endpoint
+                pin_restart_endpoint(config, node.startup_record['endpoint'])
+                record['restartConfigurationIdentity'] = file_identity(config)
+                # The protected store keeps its clock lease across process exit.
+                # Keep the original listeners draining throughout that interval.
+                resume = time.monotonic() + 5
+                while time.monotonic() < resume:
+                    cancellation.check()
+                    for peer in peers.values():
+                        peer.poll(.01)
+                previous = node
+                node = connect(client, native['latentd'], work / 'node', config, 'examples', 2)
+                cleanup.callback(node.close)
+                require(node.reported_identity == previous.reported_identity
+                        and node.startup_record['endpoint'] == previous.startup_record['endpoint']
+                        and node.owner.process.pid != stopped['nodeShutdown']['processId'],
+                        'rust-worker-http-restart-node-identity')
+                probe = Probe(node, before['latentd'])
+                record['restart'] = node.startup_record
+                record['repreparation'] = prepare(client, publication, 'examples', component['sha256'],
+                                                  fresh(output / 'reprepare'))
+                stage = 'independent-worker-publication'
+                other, second, record['foreignPreparation'] = install_foreign(
+                    client, node, work, output, source, component['sha256'], publication, peers['foreign'])
+                record['foreignRecovery'] = {}
+                for case in ('cancel', 'drain', 'deadline', 'fresh'):
+                    stage = 'signed-accepted-worker-' + case
+                    directory = fresh(output / case)
+                    record[case] = recorded_call(output, case, client, node, target, peers['examples'], probe, directory,
+                                          component['sha256'], drain=case != 'fresh', fresh=case == 'fresh',
+                                          interruption=case if case in ('cancel', 'deadline') else None, measure=True,
+                                          population=2)
+                    if case in ('cancel', 'deadline'):
+                        stage = 'foreign-recovery-after-' + case
+                        quiet = peers['examples'].observation()
+                        record['foreignRecovery'][case] = recorded_call(output, stage,
+                            other, node, second, peers['foreign'], probe, fresh(output / stage), component['sha256'],
+                            measure=True, population=2, recovery=case)
+                        peers['examples'].poll(0)
+                        require_zero_contact(quiet, peers['examples'].observation())
+                delete_all(other, [second['name']])
             stage = 'physical-retirement-and-node-shutdown'
             delete_all(client, [target['name']])
             record['afterDelete'] = sample(client, probe, 'rust-combined-after-delete', 0)
@@ -286,8 +372,17 @@ def signed_programme(artifact, native, output, component, projection, profile):
                             for secret in protected), 'rust-combined-no-peer-secret-retained')
                 vectors = [row.get('vector') for row in observed['requests']]
                 if tenant == 'examples':
-                    check_exchanges(vectors, 2 if profile == WORKER_PROFILE else 1)
+                    if profile == WORKER_PROFILE:
+                        require(len(vectors) == 20 and all(sorted(vectors[index:index+2]) ==
+                                ['partial-body', 'pending-headers'] for index in (4, 6)),
+                                'rust-combined-both-pools-stopped-or-cancelled-before-release')
+                        check_exchanges(vectors[:4] + vectors[8:], 4)
+                    else:
+                        check_exchanges(vectors, 1)
                     record['acceptedPeerRequests'] = len(vectors)
+                elif profile == WORKER_PROFILE:
+                    check_exchanges(vectors, 2)
+                    record['foreignPeerRequests'] = len(vectors)
                 else:
                     require(vectors == [], 'rust-combined-foreign-peer-not-contacted')
                 record['peers'][tenant] = http.check_peer_final(observed, vectors)
@@ -299,7 +394,9 @@ def signed_programme(artifact, native, output, component, projection, profile):
         record.update(status='passed', actualSignedSiblingProgress=True, commands=commands.records)
         write_json(output / 'witness.json', record)
         return record
-    except BaseException:
+    except BaseException as error:
+        if hasattr(error, 'startup_failure'):
+            record['startupFailure'] = error.startup_failure
         record.update(status='failed', stage=stage, qualification=False, commands=commands.records)
         try:
             write_json(output / 'FAILED.json', record)

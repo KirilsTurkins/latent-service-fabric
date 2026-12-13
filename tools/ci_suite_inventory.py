@@ -320,13 +320,21 @@ def workspace(root: Path) -> dict[str, Package]:
                                 codec_wasmtime.verify(root)
                                 authenticated_wasmtime = True
                             continue
-                        if directory not in directories and name == "latent-streams" and alias == "rustls":
+                        if directory not in directories and alias == "rustls" and name in {
+                                "latent-streams", "latent-streams-coupled"}:
                             # This reviewed third-party dependency is intentionally
                             # outside workspace test targets, never an unknown path.
                             from tools import host_stream_tls_provider as bounded_tls
 
                             require(directory == root / bounded_tls.PROVIDER,
                                     "unregistered-path-dependency")
+                            if name == "latent-streams-coupled":
+                                # The test executable compiles the original provider
+                                # modules. Bind both its source and dependency selection.
+                                require(kind == "dev-dependencies"
+                                        and value == documents["latent-streams"][1]["dependencies"]["rustls"],
+                                        "mismatched-tls-test-dependency")
+                                dependencies.add("latent-streams")
                             bounded_tls.verify(root)
                             continue
                         require(directory in directories, "unregistered-path-dependency")

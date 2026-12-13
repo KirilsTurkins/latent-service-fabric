@@ -7,20 +7,22 @@ def client(name, component, exchanges, refusals):
             'verifiedRefusals': refusals}
 
 
-def tls_recovery(value, primary, name):
+def tls_recovery(value, primary, name, connections=6):
     rows = by_case(value['cases'])
     order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
-    require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS recovery profile')
+    require(name in ('SSLSocket', 'SslStream', 'MailKit', 'node:tls'), 'unexpected TLS recovery profile')
     if name == 'node:tls':
         require(value['withoutGrants'] == 'permission-denied' and len(value['grants']) == 3
                 and {grant['capability'] for grant in value['grants']} ==
                 {'latent:runtime/activation@0.1.0', 'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0'},
                 'unexpected TypeScript recovery grants')
-    if name == 'SslStream':
+    if name in ('SslStream', 'MailKit'):
         order.insert(0, 'secure-random-before-grant')
+    if name == 'MailKit':
+        require(connections == 10, 'MailKit requires both certificate challenges')
     component = digest(value['component'])
     require(component != primary and value['cellCapacity'] == 1 and value['cleanShutdown'] is True
-            and value['peerConnections'] == 6 and list(rows) == order,
+            and value['peerConnections'] == connections and list(rows) == order,
             'incomplete TLS tenant recovery')
     for phase in order:
         row = rows[phase]
@@ -30,7 +32,7 @@ def tls_recovery(value, primary, name):
                 and (row['exitCode'] == 4 and row['terminalState'] == 'guest_trap' if trapped else
                      row['exitCode'] == 0 and row['category'] == 'success'),
                 'TLS tenant recovery failed')
-    result = {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
+    result = {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': connections,
               'foreignContacts': 0, 'cleanShutdown': True}
     if any('storeCleanupReports' in row for row in rows.values()):
         cleanup = {phase: rows[phase].get('storeCleanupReports') for phase in order}
@@ -44,9 +46,25 @@ def tls_recovery(value, primary, name):
 def standard(reports, path, stock, name, accepted):
     record = reports.read(path)
     expected = [*accepted, 'TLS peer rejected']
+    challenge = record.get('trustChallenge')
+    if challenge is not None:
+        require(name in ('SSLSocket', 'SslStream', 'MailKit', 'node:tls'), 'unexpected TLS trust profile')
+        original, alternate = challenge['trusted'], challenge['alternate']
+        leaf, other = digest(original['leaf']), digest(alternate['leaf'])
+        require(len({leaf, other, digest(original['root']), digest(alternate['root'])}) == 4
+                and challenge['presented'] == [leaf, leaf, leaf, other, leaf] * 2,
+                'TLS alternate issuer sequence')
+        expected.extend(['TLS peer rejected', accepted[0]])
     require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
     result = client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
-    if 'foreignRecovery' in record:
+    if challenge is not None:
+        result['verifiedRefusals'].append('same-host-untrusted-certificate')
+        result['trustChallenge'] = challenge
+        for key in ('foreignRecovery', 'untrustedPeerRecovery'):
+            result[key] = tls_recovery(record[key], result['componentDigest'], name, 2 * len(expected))
+        require(result['foreignRecovery']['componentDigest'] == result['untrustedPeerRecovery']['componentDigest'],
+                'different TLS recovery components')
+    elif 'foreignRecovery' in record:
         result['foreignRecovery'] = tls_recovery(record['foreignRecovery'], result['componentDigest'], name)
     if 'nodeStorage' in record:
         storage = record['nodeStorage']
@@ -71,6 +89,31 @@ def smtp_upgrade(signed, stock, versions, refusals):
                 and list(row['value'][0]) == ['err'], 'rejected SMTP peer accepted application data')
 
 
+def curl_tls_recovery(record):
+    from tools.sdk_network_cases import resource_recovery
+    expected = {
+        'starttlsNode': ('starttls-not-offered', 'starttls-refused', 'starttls-wrong-root',
+                         'starttls-wrong-pin', 'starttls-reply-lost'),
+        'httpsResponseNode': ('https-http-error', 'https-truncated-body', 'https-truncated-tls',
+                              'https-callback-refusal', 'https-redirect-denied'),
+    }
+    if not any('foreignRecovery' in record.get(key, {}) for key in expected):
+        return {}
+    grants = {'latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0'}
+    observed = {}
+    for key, labels in expected.items():
+        node = record.get(key, {})
+        require('foreignRecovery' in node and node['component'] == record['component']
+                and tuple(label for label in node['cases'] if label in labels) == labels
+                and node['foreignRecovery']['withoutNativeStart']['code'] == 'permission-denied',
+                'missing encrypted curl tenant control')
+        cases = {'after-' + label: 'fresh:1' for label in labels}
+        cases['after-revocation'] = 'binary:00ff4180'
+        observed[key] = resource_recovery(node, cases, grants)
+    require(len({row['componentDigest'] for row in observed.values()}) == 1, 'different curl recovery components')
+    return {'encryptedTenantRecovery': observed}
+
+
 def c(reports):
     record = reports.read('c-libcurl-guest-https/qualification.json')
     node = record.get('starttlsNode')
@@ -84,7 +127,30 @@ def c(reports):
             and all(zero(rows[k]['streamOwnersAfter']) and zero(rows[k]['quarantinedConnectionsAfter']) for k in relevant),
             'libcurl STARTTLS owner retirement')
     smtp_upgrade(rows, by_case(record['nativeStarttlsReference']['cases']), versions, refusals)
-    return [client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())}, list(refusals.values()))]
+    return [{**client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())},
+                      list(refusals.values())), **curl_tls_recovery(record)}]
+
+
+def lettre_exchange(signed, rows, stock, versions):
+    refusals = ['wrong-hostname']
+    failed = ['wrong-name']
+    delivered = versions.copy()
+    extra = {}
+    if 'issuerDigests' in signed or any(key in rows or key in stock for key in ('wrong-root', 'restored')):
+        roots = signed.get('issuerDigests', {})
+        require(set(roots) == {'valid', 'alternate'} and digest(roots['valid']) != digest(roots['alternate']),
+                'lettre STARTTLS issuers')
+        require('wrong-root' in rows and 'restored' in rows and 'wrong-root' in stock and 'restored' in stock
+                and list(rows).index('wrong-root') + 1 == list(rows).index('restored')
+                and list(stock).index('wrong-root') + 1 == list(stock).index('restored')
+                and rows['wrong-root']['value'] == [stock['wrong-root']['value']],
+                'lettre STARTTLS issuer recovery')
+        extra['issuerDigests'] = roots
+        failed.append('wrong-root')
+        refusals.append('wrong-root')
+        delivered['restored'] = 'TLSv1.2'
+    smtp_upgrade(rows, stock, delivered, failed)
+    return refusals, extra
 
 
 def rust(reports):
@@ -100,9 +166,10 @@ def rust(reports):
         require(signed['status'] == 'passed' and signed['cleanShutdown'] is True
                 and all(zero(row['finalOwners']) and zero(row['quarantined']) for row in rows.values()),
                 'lettre STARTTLS owner retirement')
-        smtp_upgrade(rows, by_case(record['stock']['cases']), versions, ['wrong-name'])
+        refused, exchange = lettre_exchange(signed, rows, by_case(record['stock']['cases']), versions)
         clients.append({**client('lettre', signed['component']['sha256'], {'starttls': list(versions.values())},
-                                  ['wrong-hostname']), **rust_socket_profile(composition, signed, rows, encrypted=True),
+                                  refused), **exchange,
+                        **rust_socket_profile(composition, signed, rows, encrypted=True),
                         **rust_recovery(signed, encrypted=True)})
     return clients
 
@@ -120,7 +187,20 @@ def go(reports):
             require(peer == stock[label]['peerSession'] and peer['transport'] == 'tcp' and peer['upgraded'] is True
                     and peer['version'] == 'TLSv1.3' and peer['acknowledged'] is True and peer['committedBytes'] > 0,
                     'Go SMTP upgrade did not deliver over TLS')
-        clients.append(client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, []))
+        observed = client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, [])
+        if 'guestTrustRotation' in record or 'delivery-retired-root' in rows:
+            from tools.installed_smtp_tls_peer import check_retired_root
+            rotation = record['guestTrustRotation']
+            previous, current = digest(rotation['previousRoot']), digest(rotation['currentRoot'])
+            retired = rows['delivery-retired-root']
+            require(previous != current and retired['value'] == ['published-smtp-error']
+                    and retired['peerContacts'] == [1, 0] and retired['consumption']['outboundRequests'] == 1
+                    and retired['peerSession'] == stock['delivery-retired-root']['peerSession'],
+                    'Go SMTP retired trust root')
+            check_retired_root(retired['peerSession'])
+            observed['verifiedRefusals'].append('retired-root')
+            observed['guestTrustRotation'] = {'previousRoot': previous, 'currentRoot': current}
+        clients.append(observed)
     return clients
 
 

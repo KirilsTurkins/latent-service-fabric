@@ -1,10 +1,12 @@
 """Observe the unmodified SMTP client on native and signed sockets with one local peer."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import hashlib
 import os
 import select
 import shutil
 import socket
+import ssl
 import subprocess
 
 from tools.build_observation import build_environment
@@ -14,16 +16,38 @@ from tools.rust_capsule_project import fresh
 
 CASES = (('accepted', 'accepted'), ('recipient-refused', 'rejected'),
          ('lost-final-reply', 'lost'), ('fresh-delivery', 'accepted'))
+# lettre 0.11.26 bounds the whole response, including continuation lines.
+RESPONSE_BYTES = 100_000
+PARSER_CASES = (('exact-limit', 'exact'), ('overlong-line', 'overlong'),
+                ('aggregate-limit', 'aggregate'), ('unterminated', 'partial'),
+                ('fresh-delivery', 'accepted'))
 TLS_MESSAGE = b'Subject: ordinary client\r\n\r\nmessage\r\n'
 TLS_CASES = (
     ('tls12', 'accepted', '2', 'valid'), ('tls13', 'accepted', '3', 'valid'),
     ('not-offered', 'not-offered', '3', 'valid'), ('refused', 'refused', '3', 'valid'),
-    ('wrong-name', 'trust-refused', '3', 'wrong'), ('lost-after-data', 'response-lost', '3', 'valid'),
+    ('wrong-name', 'trust-refused', '3', 'wrong'),
+    ('wrong-root', 'trust-refused', '2', 'alternate'), ('restored', 'accepted', '2', 'valid'),
+    ('lost-after-data', 'response-lost', '3', 'valid'),
     ('fresh', 'accepted', '3', 'valid'),
 )
 
 EXPECTED = {'accepted': {'ok': '250'}, 'rejected': {'err': 'permanent error (550): recipient refused'},
-            'lost': {'err': 'response error: incomplete response'}}
+            'lost': {'err': 'response error: incomplete response'}, 'exact': {'ok': '250'},
+            'partial': {'err': 'response error: incomplete response'},
+            'overlong': {'err': 'response error: SMTP response too large'},
+            'aggregate': {'err': 'response error: SMTP response too large'}}
+
+
+def greeting(disposition):
+    if disposition == 'aggregate':
+        return (b'220-' + b'a' * 49994 + b'\r\n') * 2
+    if disposition == 'overlong':
+        return b'220 ' + b'a' * (RESPONSE_BYTES - 4)
+    if disposition == 'partial':
+        return b'220-' + b'a' * 16380 + b'\r\n220 incomplete\r'
+    if disposition == 'exact':
+        return b'220 ' + b'a' * (RESPONSE_BYTES - 6) + b'\r\n'
+    return b'220 mx.example.test ESMTP\r\n'
 
 
 def exchange(peers, disposition, *, gate=None):
@@ -38,7 +62,12 @@ def exchange(peers, disposition, *, gate=None):
             require(wire.readline(512) == text.encode('ascii') + b'\r\n', 'rust-smtp-command-' + text[:20])
             commands.append(text)
 
-        connection.sendall(b'220 mx.example.test ESMTP\r\n')
+        banner = greeting(disposition)
+        connection.sendall(banner)
+        if disposition in ('overlong', 'aggregate', 'partial'):
+            connection.shutdown(socket.SHUT_WR)
+            require(wire.read(1) == b'', 'rust-smtp-rejected-greeting-contact')
+            return {'commands': [], 'deliveries': 0, 'confirmed': False, 'greetingBytes': len(banner)}
         expect('EHLO [127.0.0.1]')
         connection.sendall(b'250 mx.example.test\r\n')
         expect('MAIL FROM:<sender@example.test>')
@@ -52,7 +81,7 @@ def exchange(peers, disposition, *, gate=None):
             connection.sendall(b'354 send DATA\r\n')
             for line in ('Subject: ordinary client', '', '...message', '.'):
                 expect(line)
-            if disposition == 'accepted':
+            if disposition in ('accepted', 'exact'):
                 if gate is not None:
                     gate.hold_reply()
                 connection.sendall(b'250 enqueued\r\n')
@@ -60,7 +89,7 @@ def exchange(peers, disposition, *, gate=None):
             expect('QUIT')
             connection.sendall(b'221 closing\r\n')
     return {'commands': commands, 'deliveries': int(disposition != 'rejected'),
-            'confirmed': disposition == 'accepted'}
+            'confirmed': disposition in ('accepted', 'exact'), 'greetingBytes': len(banner)}
 
 
 def stock_tls_cases(binary, materials):
@@ -77,24 +106,41 @@ def stock_tls_cases(binary, materials):
                     and peer['dataCommitted'] == (mode in ('accepted', 'response-lost'))
                     and peer['replyAfterCommit'] == (mode == 'accepted')
                     and not select.select([listener], [], [], 0.1)[0], 'rust-starttls-stock-result-' + label)
-            if mode == 'trust-refused':
+            if label == 'wrong-name':
                 require('not valid for name "mail.sdk.test"' in value, 'rust-starttls-certificate-identity')
+            elif label == 'wrong-root':
+                # Both fixture roots have the same subject. A verifier that tries
+                # the trusted key for the replacement leaf reports BadSignature.
+                require(any('invalid peer certificate: ' + reason in value
+                            for reason in ('BadSignature', 'UnknownIssuer')), 'rust-starttls-certificate-issuer')
             rows.append({'case': label, 'value': {kind: value}, 'peer': peer})
     return rows
 
 
 def tls_materials(directory):
     from tools.run_oci_registry_tests import tls_certificates
-    valid, wrong = directory / 'valid', directory / 'wrong'
+    valid, wrong, alternate = directory / 'valid', directory / 'wrong', directory / 'alternate'
     valid.mkdir(mode=0o700)
     wrong.mkdir(mode=0o700)
+    alternate.mkdir(mode=0o700)
     tls_certificates(valid, dns_names=('mail.sdk.test',))
     tls_certificates(wrong, dns_names=('wrong.sdk.test',), authority=valid)
-    return {'valid': valid, 'wrong': wrong}
+    tls_certificates(alternate, dns_names=('mail.sdk.test',))
+    return {'valid': valid, 'wrong': wrong, 'alternate': alternate}
+
+
+def issuer_digests(materials):
+    def fingerprint(name):
+        pem = (materials[name] / 'ca.pem').read_text(encoding='ascii')
+        return 'sha256:' + hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+
+    roots = {key: fingerprint(key) for key in ('valid', 'alternate')}
+    require(roots['valid'] != roots['alternate'], 'rust-starttls-distinct-roots')
+    return roots
 
 
 def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *,
-          cache: Path, target: Path, tls=None, diagnostics: Path | None = None):
+          cache: Path, target: Path, tls=None, diagnostics: Path | None = None, parser=False):
     from tools.rust_capsule_build import Commands
 
     work.mkdir(mode=0o700)
@@ -131,7 +177,7 @@ def stock(work: Path, application: Path, outside: Path, package: str, cargo: Pat
     else:
         rows = []
         with socket.create_server(('127.0.0.1', 0), backlog=3) as sock, ThreadPoolExecutor(max_workers=1) as pool:
-            for label, disposition in CASES:
+            for label, disposition in (CASES + PARSER_CASES if parser else CASES):
                 pending = pool.submit(exchange, [sock], disposition)
                 result = subprocess.run([binary, str(sock.getsockname()[1])], capture_output=True, timeout=12, check=True)
                 kind, _, message = result.stdout.decode('utf-8').strip().partition(':')
@@ -140,4 +186,5 @@ def stock(work: Path, application: Path, outside: Path, package: str, cargo: Pat
                 require(not select.select([sock], [], [], 0.1)[0], 'rust-smtp-stock-no-reconnect')
                 rows.append({'case': label, 'value': {kind: message}, 'peer': peer})
     return {'lock': file_identity(project / 'Cargo.lock'), 'source': file_identity(outside / 'src/lib.rs'),
-            'binary': file_identity(binary), 'cases': rows}
+            'binary': file_identity(binary), 'cases': rows[:len(CASES)] if parser else rows,
+            **({'parserCases': rows[len(CASES):]} if parser else {})}

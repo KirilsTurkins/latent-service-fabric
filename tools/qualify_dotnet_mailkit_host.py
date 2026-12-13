@@ -256,6 +256,24 @@ def stock_exchange(dotnet, binary):
     return dict(results['buffered'], entryPoints=results)
 
 
+def audit_counts(node_usage):
+    return {key: int(node_usage['counters'][key]) for key in
+            ('audit_retained_records', 'audit_dropped_observations', 'audit_unavailable_events')}
+
+
+def managed_failure(future):
+    if future is None or not future.done():
+        return 'pending'
+    error = future.exception()
+    if not error:
+        return 'finished'
+    if str(error) in ('managed-socket-timer-contact', 'managed-socket-start', 'managed-socket-callback',
+                      'managed-socket-task-resumed', 'managed-socket-single-callback-eof') or re.fullmatch(
+            r'managed-socket-finite-cancellation-ms-[0-9]{1,9}', str(error)):
+        return str(error)
+    return 'timeout' if isinstance(error, TimeoutError) else 'failed'
+
+
 def run(artifact, native, output, stock, *, managed=False, recovery_artifact=None):
     if recovery_artifact is not None and not managed:
         raise ValueError('The resource recovery workload requires the managed TCP profile')
@@ -282,8 +300,10 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         configure_receiver(peers[0], write_pressure=not managed)
         endpoints = [{'host': '127.0.0.1', 'port': peer.getsockname()[1], 'transport': 'tcp'} for peer in peers]
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
-                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed,
+                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed, track_sessions=True,
                            configure_secondary=recovery.configure if recovery_artifact else None)
+        if managed:
+            journal_capacity = read_json(config)['audit']['records']
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -379,6 +399,10 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                 category += '-peer-' + ('pending' if not future.done() else
                                                         'failed' if future.exception() else 'finished')
                             try:
+                                if managed:
+                                    snapshot = usage(client, target, idle=False)['nodeUsage']
+                                    print('Managed peer', managed_failure(future),
+                                          json.dumps(audit_counts(snapshot)), flush=True)
                                 journal = original_stream_operations(client, key, started_millis,
                                                                      time.time_ns() // 1_000_000, page_size=64)
                                 print('MailKit final operations', json.dumps(journal['events'][-6:]), flush=True)
@@ -410,6 +434,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             rows.append({'case': label, 'value': row['decoded'], 'commands': commands, 'outboundRequests': consumption['outboundRequests'],
                          'cpuFuel': int(consumption['cpuFuel']), 'peakGuestBytes': int(consumption['peakMemoryBytes']),
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
+            if managed:
+                rows[-1]['auditCounts'] = audit_counts(current)
             if measurement is not None:
                 rows[-1]['nodeProcessTree'] = measurement
             if label in ('deadline', 'write-deadline', 'apm') or label in MESSAGES or managed and label in managed_socket.MODES:
@@ -466,7 +492,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         result['foreignRecovery'] = foreign
     if managed:
         result.update(missingActivationGrant='permission-denied', memoryRefusal=memory_refusal, runtimeProfile=MANAGED_SOCKET_PROFILE,
-                      surface=sorted(declarations))
+                      surface=sorted(declarations), journalCapacity=journal_capacity)
     return result
 
 

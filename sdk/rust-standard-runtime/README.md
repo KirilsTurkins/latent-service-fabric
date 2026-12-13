@@ -110,6 +110,20 @@ buffers in order. `Write::write_vectored` gathers a prefix of the supplied
 Advance the slices by the returned byte count before retrying. Empty vectors
 transfer zero bytes. A pending nonblocking read leaves the buffers untouched.
 
+`TcpStream::peek` returns the next available prefix. The first call uses the
+normal provider read and charges those bytes immediately. The stream retains
+up to 16 KiB in guest memory. Further peeks return the unread prefix without
+requesting more bytes until an ordinary or vectored read consumes it. Clones
+share the prefix, including after the original handle is dropped. A pending
+nonblocking peek returns `WouldBlock`. The last handle releases the buffer.
+
+`shutdown(Shutdown::Both)` requests a local abort through the granted
+`shutdown` operation. After success all clones discard any peeked prefix,
+return EOF on reads and reject nonempty writes with `BrokenPipe`. The last
+handle still releases the connection resource. To keep receiving replies,
+use `Shutdown::Write` to send FIN. Receive-only shutdown is unsupported.
+Neither operation confirms remote delivery.
+
 Stock Rust and both signed socket profiles exchanged 16,403 bytes across
 unequal slices and a cloned handle. The signed clients each used two writes
 and left the last three bytes of the receive buffer untouched at EOF.
@@ -120,7 +134,7 @@ from the signed stream job and a fresh output directory. It captures an external
 builds offline, and runs its original source on both stock Rust and the signed node. The signed cases
 cover missing and revoked grants, an alternate endpoint, send half-close, fragmented reads, a 16,403-byte
 echo, a read timeout and a fresh call. Linux returned `WouldBlock` at its receive timeout and the
-component returned `TimedOut`. The open Rust work includes hostname resolution, reactor readiness,
+component returned `TimedOut`. The open Rust work includes general hostname resolution, reactor readiness,
 TLS and composition with the owned-thread profile. [Signed observations](../../docs/testing/evidence/rust-standard-tcp-2026-12-05.json)
 
 The unchanged external crate also set socket options through cloned handles,
@@ -129,6 +143,30 @@ The stock and signed clients both received `pong`. A separate exchange closed
 on the final drop. Each exchange used one connection, two writes and one close
 in the signed provider journal.
 [Stock and signed cloned-handle results](../../docs/testing/evidence/rust-tcp-cloned-handles-2026-12-05.json)
+
+## Named IPv4 TCP
+
+Select `rust-standard-tcp-named-ipv4-v1` with the matching rebuilt TCP sysroot
+for one hostname lookup and one connection attempt per Store. Enable
+`nonblocking` and `namedIpv4` on the installed provider and grant
+`resolve-ipv4` and `connect` for the same hostname, port and TCP transport.
+Ordinary `TcpStream::connect(("harbor.test", port))` performs both operations.
+Budget two outbound requests. Each operation is subject to the original grant.
+
+An application can also copy the IPv4 result of `ToSocketAddrs` and connect
+to that exact endpoint. Rust's `SocketAddr` has no grant field. The bridge
+retains a single immutable host reference, and all copies of the address
+share the one attempt. A matching numeric value after resolution has the
+same meaning as a copy. No numeric fallback, second mapping or retry exists.
+The host validates the original reference at connect. A changed port or
+address fails, and `connect_timeout` reports `Unsupported` because the named
+operation cannot narrow the deadline. The numeric profiles still refuse
+hostname resolution. WASI Preview 2's lookup omits the required port.
+
+The only new Rust ABI symbol accepts a borrowed UTF-8 name and a port, and
+returns an owned socket address or I/O error. The bridge never saves the
+borrow. The std caller and bridge use the same pinned compiler. The new
+WIT world includes the existing nonblocking world plus the address interface.
 
 ## Nonblocking TCP
 

@@ -283,6 +283,31 @@ class SourceTraversalTests(unittest.TestCase):
         validator.ERRORS.clear()
         validator.WARNINGS.clear()
 
+    def test_signed_streams_requires_the_test_only_source_and_feature(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "Cargo.toml").write_text(
+                '[workspace]\nmembers = ["crates/latent-streams-coupled"]\n', encoding="utf-8")
+            member = root / "crates/latent-streams-coupled"
+            member.mkdir(parents=True)
+            manifest = ('[package]\nname = "latent-streams-coupled"\npublish = false\n'
+                        '[[test]]\nname = "signed_host_tls"\npath = "../latent-streams/src/signed.rs"\n'
+                        'required-features = ["signed-host-tls"]\n')
+            cargo = member / "Cargo.toml"
+            cargo.write_text(manifest, encoding="utf-8")
+            source = root / "crates/latent-streams/src/signed.rs"
+            with patch.object(validator, "ROOT", root):
+                validator.validate_workspace()
+                self.assertIn("workspace member source missing", validator.ERRORS.pop())
+                source.parent.mkdir(parents=True)
+                source.touch()
+                validator.validate_workspace()
+                self.assertEqual(validator.ERRORS, [])
+                for changed in (manifest.replace("signed-host-tls", "other"), manifest + "[lib]\n"):
+                    cargo.write_text(changed, encoding="utf-8")
+                    validator.validate_workspace()
+                    self.assertIn("expected only the signed host TLS test target", validator.ERRORS.pop())
+
     def test_tool_binary_and_library_sources_are_checked(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

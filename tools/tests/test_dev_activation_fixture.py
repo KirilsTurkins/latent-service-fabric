@@ -89,7 +89,9 @@ class ActivationFixtureTests(unittest.TestCase):
         config, selected = node_test_profile.configuration(self.base, self.app, self.fixtures)
         self.assertEqual(list(selected), ["activationRuntime"])
         self.assertNotIn("providers", self.base)
-        self.assertEqual(set(config["providers"]), {"formatVersion", "activationRuntime", "bindings"})
+        self.assertEqual(set(config["providers"]), {"formatVersion", "activationRuntime", "bindings",
+                                                   "maximumSessionsPerTenant"})
+        self.assertEqual(config["providers"]["maximumSessionsPerTenant"], 128)
         provider = config["providers"]["activationRuntime"]
         self.assertEqual(provider["limits"], self.limits)
         self.assertNotIn("nativeThreads", provider)

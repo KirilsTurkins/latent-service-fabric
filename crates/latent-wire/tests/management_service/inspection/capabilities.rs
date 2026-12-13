@@ -187,6 +187,7 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
     assert_eq!(node.counters["stream_owners"], 0);
     assert_eq!(node.stream_quarantined_connections, Some(0));
     assert_eq!(node.counters["stream_stopped"], 0);
+    assert!(!node.counters.contains_key("stream_tracked_owners_drained"));
     assert_eq!(
         node.counters["stream_connection_limit"],
         owner.status().unwrap().maximum_connections as u64
@@ -227,6 +228,7 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
         .node_usage
         .unwrap();
     assert_eq!(stopped.counters["stream_stopped"], 1);
+    assert_eq!(stopped.counters["stream_tracked_owners_drained"], 1);
     assert_eq!(stopped.counters["stream_maintenance_owners"], 0);
     assert_eq!(stopped.counters["stream_connections"], 0);
     assert_eq!(stopped.stream_quarantined_connections, Some(0));

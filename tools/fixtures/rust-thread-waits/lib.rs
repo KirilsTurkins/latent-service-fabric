@@ -7,6 +7,161 @@ use std::time::{Duration, Instant};
 
 thread_local! { static LOCAL: Cell<u32> = const { Cell::new(0) }; }
 
+/// The application can discard its JoinHandle. The host still owns the worker.
+pub fn worker_exit(kind: &str, observe_join: bool) -> String {
+    struct Finish(bool);
+    impl Drop for Finish {
+        fn drop(&mut self) {
+            if self.0 {
+                panic!("worker destructor failed");
+            }
+        }
+    }
+
+    let in_drop = kind == "drop-panic";
+    let in_body = matches!(kind, "worker-panic" | "detached-panic");
+    let (release, gate) = mpsc::channel::<()>();
+    let (started, ready) = mpsc::sync_channel(0);
+    let worker = thread::spawn(move || {
+        let _finish = Finish(in_drop);
+        started.send(()).unwrap();
+        assert!(gate.recv().is_err());
+        if in_body {
+            panic!("accepted worker failed");
+        }
+        42
+    });
+    ready.recv().unwrap();
+    if observe_join {
+        drop(release);
+        match worker.join() {
+            Ok(value) => format!("joined={value}"),
+            Err(_) => "observed worker panic".into(),
+        }
+    } else {
+        drop(worker);
+        // The sender is destroyed on return, after the handle is gone.
+        "handle dropped".into()
+    }
+}
+
+pub fn rendezvous(kind: &str) -> String {
+    use std::sync::{Barrier, OnceLock};
+
+    match kind {
+        "barrier" => {
+            let barrier = Barrier::new(3);
+            let leaders = [const { AtomicUsize::new(0) }; 16];
+            let participate = || {
+                for round in &leaders {
+                    if barrier.wait().is_leader() {
+                        round.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            };
+            thread::scope(|scope| {
+                scope.spawn(participate);
+                scope.spawn(participate);
+                participate();
+            });
+            assert!(leaders.iter().all(|count| count.load(Ordering::Relaxed) == 1));
+            "16 generations, one leader each".into()
+        }
+        "once-wait" => {
+            let value = OnceLock::<String>::new();
+            let (entered, ready) = mpsc::channel();
+            thread::scope(|scope| {
+                let reader = || {
+                    assert!(value.get().is_none());
+                    entered.send(()).unwrap();
+                    value.wait().clone()
+                };
+                let first = scope.spawn(reader);
+                let second = scope.spawn(reader);
+                ready.recv().unwrap();
+                ready.recv().unwrap();
+                value.set("published".into()).unwrap();
+                assert_eq!(value.set("second".into()).unwrap_err(), "second");
+                format!("{}:{}", first.join().unwrap(), second.join().unwrap())
+            })
+        }
+        "channel-timeout" => {
+            let (send, receive) = mpsc::sync_channel(0);
+            let (start, go) = mpsc::channel();
+            let worker = thread::spawn(move || {
+                go.recv().unwrap();
+                send.send(42).unwrap();
+            });
+            let wait = Duration::from_millis(8);
+            let before = Instant::now();
+            assert_eq!(receive.recv_timeout(wait), Err(mpsc::RecvTimeoutError::Timeout));
+            assert!(before.elapsed() >= wait);
+            start.send(()).unwrap();
+            let value = receive.recv_timeout(Duration::from_secs(1)).unwrap();
+            worker.join().unwrap();
+            assert_eq!(receive.recv_timeout(wait), Err(mpsc::RecvTimeoutError::Disconnected));
+            format!("timeout, received {value}, disconnected")
+        }
+        _ => panic!("unexpected rendezvous"),
+    }
+}
+
+/// The first allocation stays live across the second worker's allocation.
+/// The rendezvous also keeps the compiler from eliminating either buffer.
+pub fn shared_heap(pair: bool) -> String {
+    fn allocate() -> Vec<u8> {
+        let mut pages = vec![0_u8; 16 * 1024 * 1024];
+        for byte in pages.iter_mut().step_by(4096) {
+            *byte = 1;
+        }
+        std::hint::black_box(pages)
+    }
+
+    fn checksum(pages: &[u8]) -> usize {
+        pages.iter().step_by(4096).map(|&v| usize::from(v)).sum()
+    }
+
+    let (ready, entered) = mpsc::sync_channel(0);
+    let (release, held) = mpsc::sync_channel(0);
+    let first = thread::spawn(move || {
+        let buffer = allocate();
+        ready.send(()).unwrap();
+        held.recv().unwrap();
+        checksum(&buffer)
+    });
+    entered.recv().unwrap();
+    let other = if pair {
+        thread::spawn(|| checksum(&allocate())).join().unwrap()
+    } else {
+        0
+    };
+    release.send(()).unwrap();
+    format!("touched 4KiB blocks={}", first.join().unwrap() + other)
+}
+
+/// The first stack remains live while Builder requests another one. Neither
+/// worker needs a large heap allocation. A stock process can start both.
+pub fn requested_stacks(pair: bool) -> String {
+    let builder = || thread::Builder::new().stack_size(16 * 1024 * 1024);
+    let (ready, entered) = mpsc::sync_channel(0);
+    let (release, held) = mpsc::sync_channel(0);
+    let first = builder()
+        .spawn(move || {
+            ready.send(()).unwrap();
+            held.recv().unwrap();
+            1
+        })
+        .unwrap();
+    entered.recv().unwrap();
+    let other = if pair {
+        builder().spawn(|| 1).unwrap().join().unwrap()
+    } else {
+        0
+    };
+    release.send(()).unwrap();
+    format!("joined 16MiB stacks={}", first.join().unwrap() + other)
+}
+
 pub fn worker_handoff(trap: bool) -> Result<String, String> {
     let (ready, entered) = mpsc::channel();
     let (release, held) = mpsc::channel();
@@ -302,6 +457,62 @@ pub fn sequential_worker_starts() -> String {
     format!("joined={joined}, refused=none")
 }
 
+/// The initializer and observer both poll without spin hints, waits or yields.
+/// Hold initialization open until the observer sees the in-progress state.
+fn publication(kind: &str) {
+    use std::sync::{LazyLock, Once, OnceLock};
+
+    fn until(ready: impl Fn() -> bool) {
+        for _ in 0..10_000_000 {
+            if ready() {
+                return;
+            }
+        }
+        panic!("publisher did not resume");
+    }
+
+    let started = Once::new();
+    let release = Once::new();
+    let calls = AtomicUsize::new(0);
+    let initialize = || {
+        assert_eq!(calls.fetch_add(1, Ordering::Relaxed), 0);
+        started.call_once(|| {});
+        until(|| release.is_completed());
+        String::from("published")
+    };
+    let once = Once::new();
+    let cell = OnceLock::new();
+    let lazy = LazyLock::new(initialize);
+    let published = || match kind {
+        "once-poll" => once.is_completed(),
+        "once-lock-poll" => cell.get().is_some(),
+        "lazy-lock-poll" => LazyLock::get(&lazy).is_some(),
+        _ => unreachable!(),
+    };
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| match kind {
+            "once-poll" => once.call_once(|| drop(initialize())),
+            "once-lock-poll" => assert_eq!(cell.get_or_init(initialize), "published"),
+            "lazy-lock-poll" => assert_eq!(LazyLock::force(&lazy), "published"),
+            _ => unreachable!(),
+        });
+        until(|| started.is_completed());
+        for _ in 0..128 {
+            assert!(!published());
+        }
+        release.call_once(|| {});
+        until(published);
+        match kind {
+            "once-poll" => once.call_once(|| panic!("duplicate initializer")),
+            "once-lock-poll" => assert_eq!(cell.get().unwrap(), "published"),
+            "lazy-lock-poll" => assert_eq!(LazyLock::get(&lazy).unwrap(), "published"),
+            _ => unreachable!(),
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        worker.join().unwrap();
+    });
+}
+
 /// Exercise completed std operations in an ordinary dependency. The atomics
 /// publish progress only. None of the loops calls a scheduler API.
 pub fn polling_workers(kind: &str) -> String {
@@ -321,6 +532,7 @@ pub fn polling_workers(kind: &str) -> String {
 
     let observed = AtomicUsize::new(0);
     match kind {
+        "once-poll" | "once-lock-poll" | "lazy-lock-poll" => publication(kind),
         "join-poll" | "scoped-join-poll" => {
             let (send, receive) = mpsc::channel::<usize>();
             let poll = |finished: &dyn Fn() -> bool| {

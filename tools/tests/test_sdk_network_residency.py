@@ -38,6 +38,64 @@ class ClientResidencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'span OS scan'):
             verify(dict(measurement, providerAfterSample=idle))
 
+        from tools.sdk_runtime_costs import FIELDS, snapshot
+        initial = dict.fromkeys(FIELDS, '0')
+        initial.update(broker_session_limit='128', broker_reusable_session_slots='128', broker_store_reuse_reports='4')
+        baseline = snapshot({'counters': initial, 'unavailable': False})
+        held = dict(baseline, runtime_roots=1, broker_reusable_session_slots=127, runtime_native_owners=1,
+                    broker_stack_maps=1, broker_stack_mapped_bytes=4096)
+        settled = dict(baseline, broker_store_reuse_reports=5, closed_runtime_native_owners_peak_sum=1,
+                       closed_runtime_retired_roots=1, closed_runtime_draining_roots=1,
+                       broker_stack_maps=1, broker_stack_mapped_bytes=4096, broker_stack_unmaps=1,
+                       broker_stack_unmapped_bytes=4096)
+        for key, counters in zip(('before', 'pendingRead', 'after'), (baseline, held, settled)):
+            measurement[key]['runtimeCounters'] = counters
+        cost = verify(measurement)['runtimeCost']
+        self.assertEqual((cost['pendingMappedBytes'], cost['guardedStacks']['unmappedBytes']), (4096, 4096))
+        self.assertEqual(cost['pendingReservations']['native_owners'], 1)
+        self.assertEqual(cost['lifecycleRoots']['retired'], 1)
+        from tools.sdk_runtime_costs import isolated_call
+        from tools.sdk_network_catalogue import ownership_rows
+        from tools.phase2_operator_process import WorkflowError
+        plain = dict(baseline, broker_reusable_session_slots=127)
+        done = dict(baseline, broker_store_reuse_reports=5)
+        self.assertEqual(isolated_call(baseline, plain, done, synchronous=True)['pendingRuntimeRoots'], 0)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, plain, done)
+        for invalid in (baseline, held, dict(plain, runtime_timers=1)):
+            with self.assertRaises(WorkflowError):
+                isolated_call(baseline, invalid, done, synchronous=True)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, plain, settled, synchronous=True)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, held, dict(settled, closed_runtime_retired_roots=2))
+        from tools.sdk_runtime_costs import LIFECYCLE
+        old = [{key: value for key, value in row.items() if key not in LIFECYCLE}
+               for row in (baseline, held, settled)]
+        self.assertNotIn('lifecycleRoots', isolated_call(*old))
+        with self.assertRaises(WorkflowError):
+            isolated_call(old[0], held, old[2])
+        second = dict(settled, broker_store_reuse_reports=6, closed_runtime_timers_peak_sum=1)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, held, second)
+        pair = isolated_call(baseline, held, second, competing_refusal=True)
+        rounds = list(ownership_rows('typescript', {'component': executable},
+                                     {'case': 'parked', 'runtimeCostWithRefusal': [pair, pair]}))
+        self.assertEqual(len(rounds), 2)
+        self.assertIn('parked + refusal 2 | 4,096 | 4,096 | 1 | 1 | 2', rounds[-1])
+        for phase, key, value in (('pendingRead', 'runtime_roots', 2), ('pendingRead', 'broker_store_reuse_reports', 5),
+                                  ('pendingRead', 'broker_reusable_session_slots', 128),
+                                  ('pendingRead', 'runtime_native_owners', 2), ('after', 'broker_stack_unmaps', 0),
+                                  ('after', 'broker_store_quarantine_reports', 1), ('after', 'runtime_timers', True)):
+            with self.subTest(phase=phase, key=key):
+                changed = copy.deepcopy(measurement)
+                changed[phase]['runtimeCounters'][key] = value
+                with self.assertRaises(ValueError):
+                    verify(changed)
+        del measurement['after']['runtimeCounters']
+        with self.assertRaisesRegex(ValueError, 'incomplete runtime samples'):
+            verify(measurement)
+
     def test_process_metrics_keep_the_root_distinct_from_its_process_group(self):
         identity = {'processId': 12, 'startTimeTicks': '22', 'executableSha256': 'sha256:' + '3' * 64}
         root = {'processId': 12, 'rssBytes': 4096, 'highWaterRssBytes': 5120,

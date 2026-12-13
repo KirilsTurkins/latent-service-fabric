@@ -1,0 +1,129 @@
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from tools import sdk_http_qualification as http
+from tools import sdk_http_cases as cases
+
+HEAD = 'a' * 40
+CHECKOUT = 'b' * 40
+COMPONENT = {'sha256': 'sha256:' + '3' * 64, 'bytes': 65536}
+
+
+def workflow(**fields):
+    return json.dumps(dict({'id': 42, 'head_sha': HEAD, 'event': 'pull_request',
+        'repository': {'full_name': http.actions.REPOSITORY}, 'status': 'completed', 'conclusion': 'success',
+        'run_attempt': 2, 'html_url': 'https://example.invalid', 'path': '.github/workflows/go-guest.yml'},
+        **fields)).encode()
+
+
+class HttpReportTests(TestCase):
+    def test_worker_stop_needs_shutdown_and_physical_peer_closure_even_when_rpc_is_lost(self):
+        from tools.go_node_stop_probe import ZERO_FIELDS, interrupted, shutdown
+        primary = dict(releaseDigest=COMPONENT['sha256'], publicationId='original')
+        report = dict.fromkeys(ZERO_FIELDS, 0)
+        report.update(clean=True, epochHelperJoined=True, telemetryFlushed=True)
+        node = dict(reaped=True, record=dict(event='stopped', clean=True, report=report))
+        call = dict(processReaped=True, activation='rust-thread-http-stop', exitCode=5, decoded=None,
+                    response=dict(outcomeKnown=False, error=dict(code='rpc-failed')))
+        requests = [dict(vector=vector, closeReason='closed') for vector in ('partial-body', 'pending-headers')]
+        peer = dict(requests=requests, openConnections=0)
+        original = dict(status='passed', selectedRevision=primary, nodeShutdown=node, invocation=call,
+                        activation=call['activation'], peer=peer, pending=dict(peer=dict(requests=requests)))
+        summary = dict(selectedRevision=primary, terminal=interrupted(call), shutdown=shutdown(node),
+                       observation=COMPONENT)
+
+        def read(path, digest):
+            self.assertEqual((path, digest), ('node/rust-thread-http-live-stop.json', COMPONENT['sha256']))
+            return original
+
+        result = cases.worker_shutdown(summary, primary, read)
+        self.assertIs(result['liveStop']['terminal']['outcomeKnown'], False)
+        for record, change in [(report, dict(liveStores=1)), (node, dict(reaped=False)),
+                               (requests[0], dict(closeReason='peer-request-deadline')),
+                               (peer, dict(openConnections=1)), (call, dict(exitCode=0))]:
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                cases.worker_shutdown(summary, primary, read)
+
+    def test_interrupted_workers_need_physical_retirement_and_the_original_failure(self):
+        from copy import deepcopy
+        revision = dict(releaseDigest=COMPONENT['sha256'], publicationId='original', routeGeneration='6')
+        witness = dict(acceptedPeerRequests=18, foreignPeerRequests=8, component=COMPONENT)
+        for name in ('witness', 'cancel', 'drain', 'deadline', 'fresh'):
+            code = {'cancel': 'cancelled', 'deadline': 'deadline-exceeded'}.get(name)
+            data = dict(resolvedRevision=revision, consumption=dict(outboundRequests=2 if name == 'cancel' else 4))
+            response = dict(outcomeKnown=True, data=data)
+            costs = dict(reusableStores=1, lifecycleRoots=dict(retired=1),
+                         guardedStacks=dict(mappings=3, unmaps=3, mappedBytes=600, unmappedBytes=600))
+            row = witness[name] = dict(status='passed', selectedRevision=revision, runtimeCost=costs,
+                                      unjoinedAtReturn=name in ('cancel', 'deadline', 'drain'),
+                                      invocation=dict(response=response, processReaped=True, exitCode=4 if code else 0,
+                                                      decoded=None if code else [{'ok': 'value'}]))
+            if code:
+                row['interruption'] = dict(kind=name, headersReleased=False, bodyReleased=name == 'deadline',
+                                           cancellation='accepted' if name == 'cancel' else None)
+                response['error'] = dict(code=code)
+                data['terminalState'] = code.replace('-', '_')
+        witness['foreignRecovery'] = {key: deepcopy(witness['fresh']) for key in ('cancel', 'deadline')}
+        first = witness['witness']
+        first['selectedRevision'] = dict(revision, routeGeneration='4')
+        first['invocation']['response']['data']['resolvedRevision'] = first['selectedRevision']
+        for row in witness['foreignRecovery'].values():
+            row['selectedRevision']['publicationId'] = 'other'
+        self.assertEqual(len(cases.worker_retirement(witness)['runtimeCosts']), 7)
+        for record, change in [(revision, dict(publicationId='other')),
+                               (revision, dict(routeGeneration='5')),
+                               (first['selectedRevision'], dict(routeGeneration='6')),
+                               (witness['deadline']['interruption'], dict(headersReleased=True)),
+                               (witness['cancel']['invocation'], dict(decoded=[{'ok': 'queued'}])),
+                               (costs['guardedStacks'], dict(unmaps=2))]:
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                cases.worker_retirement(witness)
+
+    def test_partial_runs_remain_distinct(self):
+        for run, conclusion, expected in (
+                (workflow(status='in_progress'), None, 'in-progress'),
+                (workflow(conclusion='failure'), 'failure', 'workflow-failed'),
+                (workflow(), 'skipped', 'not-run'),
+                (workflow(), 'success', 'report-not-produced')):
+            job = {'id': 7, 'html_url': 'https://example.invalid', 'conclusion': conclusion, 'steps': []}
+            with self.subTest(expected=expected), patch.object(http.actions, 'api', return_value=run), \
+                    patch.object(http.actions, 'completed_job', return_value=job):
+                result = http.collect(HEAD, CHECKOUT, [42])
+                self.assertFalse(result['complete'])
+                self.assertEqual(result['languages']['go']['status'], expected)
+                self.assertEqual(result['languages']['rust']['status'], 'not-run')
+
+    def test_wrong_head_dispatch_checkout_and_duplicate_owner(self):
+        for run, ids in ((workflow(head_sha=CHECKOUT), [42]), (workflow(event='workflow_dispatch'), [42]),
+                         (workflow(), [42, 42])):
+            with patch.object(http.actions, 'api', return_value=run), self.assertRaises(ValueError):
+                http.collect(HEAD, CHECKOUT, ids)
+
+    def test_c_pair_must_share_checkout_and_runtime(self):
+        clients = []
+        for name, tail in [('libfetch', ['early-close', 'sibling']), ('libucl', ['file', 'glob'])]:
+            clients.append({'client': name, 'runtimeInputsDigest': COMPONENT['sha256'],
+                'node': {'status': 'passed', 'client': name, 'component': COMPONENT,
+                         'cases': [{'case': case} for case in ['normal', 'not-found', 'denied', *tail]]}})
+        result = {'schemaVersion': 'latent.c.http-pair.qualification.v1', 'status': 'passed',
+                  'source': {'head': CHECKOUT, 'tree': HEAD}, 'independentClientCount': 2,
+                  'nativeTuple': {'sourceHead': CHECKOUT, 'sourceTree': HEAD}, 'clients': clients}
+        self.assertEqual(len(cases.c(lambda _: result, CHECKOUT)), 2)
+        with self.assertRaises(ValueError):
+            cases.c(lambda _: result, HEAD)
+        clients[1]['runtimeInputsDigest'] = 'sha256:' + '4' * 64
+        with self.assertRaises(ValueError):
+            cases.c(lambda _: result, CHECKOUT)
+
+    def test_two_pools_must_drain_unjoined_worker(self):
+        data = {'qualified.json': {'status': 'passed', 'formatVersion': 1, 'signedWitness': COMPONENT,
+                'component': COMPONENT, 'clients': [{'package': name, 'archiveSha256': COMPONENT['sha256']}
+                                                  for name in ('waki', 'golem-wasi-http')]},
+                'node/witness.json': {'status': 'passed', 'actualSignedSiblingProgress': True,
+                'component': COMPONENT, 'drain': {'status': 'passed', 'unjoinedAtReturn': True,
+                                                 'applicationYieldInserted': False}}}
+        self.assertTrue(cases.rust(data.get, CHECKOUT)['worker']['siblingProgress'])
+        data['node/witness.json']['drain']['unjoinedAtReturn'] = False
+        with self.assertRaises(ValueError):
+            cases.rust(data.get, CHECKOUT)

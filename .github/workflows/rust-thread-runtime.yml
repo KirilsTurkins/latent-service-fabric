@@ -19,6 +19,8 @@ on:
       - 'sdk/rust-standard-runtime/thread_runtime.rs'
       - 'crates/latent-component-threading/src/rust_catalogue/guard-progress-v1/**'
       - 'tools/rust_thread_runtime_node.py'
+      - 'tools/sdk_runtime_costs.py'
+      - 'tools/rust_thread_tenant_recovery.py'
       - 'tools/rust_owned_thread_fixture.py'
       - 'tools/rust_standard_timer_profile.py'
       - 'tools/rust_timer_object_origin.py'
@@ -193,12 +195,18 @@ jobs:
           path: |
             ${{ runner.temp }}/rust-normal-package/qualified.json
             ${{ runner.temp }}/rust-normal-package/FAILED.json
+            ${{ runner.temp }}/rust-normal-package/authoring-commands/logs/*-ordinary-offline-build.stderr.txt
+            ${{ runner.temp }}/rust-normal-package/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-normal-package/application-build/rust-thread-linked-core.json
+            ${{ runner.temp }}/rust-normal-package/application-build/logs/*-rust-thread-*.stderr.txt
             ${{ runner.temp }}/rust-normal-package/application-build/BUILD-COMPLETE.json
             ${{ runner.temp }}/rust-normal-package/application-build/rust-thread-component.json
             ${{ runner.temp }}/rust-normal-package/application-build/compatibility-inspection.json
             ${{ runner.temp }}/rust-normal-package/node/qualified.json
             ${{ runner.temp }}/rust-normal-package/node/invocation-*.json
             ${{ runner.temp }}/rust-normal-package/node/retirement-*.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/logs/*-rust-thread-*.stderr.txt
             ${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-COMPLETE.json
             ${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-object-origin.json
             ${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-native-source.json

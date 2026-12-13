@@ -36,6 +36,17 @@ and let the worker acquire it. The standalone node retired all eleven
 invocations and returned its cell to service.
 [Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
 
+The owned-thread build counts an incomplete public `Once::is_completed`,
+`OnceLock::get` or `LazyLock::get` toward that same turn. Rust still checks
+completion and performs the acquire fence before exposing an initialized value.
+The scheduling point follows a negative observation, before accessing any
+payload. Internal state checks during mutation and destruction bypass the
+public hook. In the waits project the initializer holds publication open
+while its sibling observes 128 incomplete reads. The sibling releases the
+initializer and polls through completion before joining it. Neither side
+uses spin hints or explicit yields. This covers those standard operations
+and does not provide preemption for arbitrary atomic or computation loops.
+
 The owned-thread build also recognizes `std::hint::spin_loop` and completed
 empty or full public channel probes. A captured crate alternated 16 turns per
 thread using only atomic loads, stores and the standard processor hint. Separate

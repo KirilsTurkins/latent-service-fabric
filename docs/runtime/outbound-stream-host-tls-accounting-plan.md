@@ -125,10 +125,18 @@ prove complete allocator, native-stack or kernel bounds; production refusal and
 ## Native provider allocation profiles
 
 The Linux provider job uses Heaptrack 1.5.0 and zstd on the same test
-executable that completed the full ownership suite. It records four separate
+executable that completed the full ownership suite. It records five separate
 processes for ordinary exchange, the maximum TLS 1.2 and 1.3 chains, hostname
-denial and cancellation while the transport retains a write. The maximum case
+denial, cancellation while the transport retains a write and cross-tenant
+reuse after retirement. The maximum case
 must still report the original socket bounds for both protocol versions.
+
+The reuse case limits the provider to one connection. An accepted write stays
+alive through local abort and handle drop. Four calls from another tenant
+must fail before contact while the original allocation stays charged.
+Releasing the write must return the slot and the original budget. A new
+handshake on the same endpoint then carries only the second tenant's data.
+This case uses the private accounting fixture for both TLS versions.
 
 Each format-3 recording must identify the exact test command, end with complete
 tables and contain both transport and trust configuration allocations. Replay
@@ -151,6 +159,37 @@ samples. Each group returned to zero in every sample. The largest whole-process
 peak was 409,548 bytes. These peaks were sampled independently.
 
 ## Functional and coupled proof
+
+The [signed component run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49072994208)
+used a private Linux test binary with the bounded TLS provider and ordinary
+deployment and broker checks. For each of TLS 1.3 and 1.2, two tenants shared
+a node. The first exchanged four bytes and then trapped on a separate call
+immediately after connecting. The second exchanged four bytes and rejected
+a new certificate for the same name on the same listener. After the failed
+dial the listener observed no reconnect for the provider's initial backoff.
+The first tenant then succeeded in a fresh Store. Each series used five Stores.
+
+The [extended run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49074081296)
+adds two Stores per version. The first call receives one byte and waits.
+A foreign cancellation fails, the owner cancels, and the test checks that
+the Store and provider owners have retired. The old peer attempts a late
+reply while the other tenant has an open connection. The guest compares the
+assembled response with `PONG` so a stale four-byte response cannot pass.
+
+Run this test with `cargo test --locked -p latent-streams-coupled --features
+signed-host-tls --test signed_host_tls signed_host_tls::` on Linux x86-64.
+The private target shares the provider source. Its installer exists only
+in test builds. This checks signed calls and tenant recovery, leaving the
+production constructor and the kernel accounting gate unchanged.
+
+Two reuse cases distinguish the lifetime of a socket from the lifetime of
+decrypted data. An outstanding write keeps the single connection slot occupied
+after local abort. A retained plaintext copy keeps the original reader's slot
+and memory charged after the socket has closed. With one slot a second tenant
+must be refused before dialing until the copy drops. With two slots the
+second tenant must reach a fresh connection, receive a different byte and keep
+its charge unchanged when the first copy drops. Both cases run on TLS 1.2
+and 1.3 with separate Heaptrack traces for the write and read scenarios.
 
 First compile the actual bounded provider and retain exact Cargo/source identity.
 Then run owned real-peer positive/refusal and maximum-valid/hostile controls

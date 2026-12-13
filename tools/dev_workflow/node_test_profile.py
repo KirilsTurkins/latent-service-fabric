@@ -109,6 +109,10 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
                 value["providers"][name] = {"identity": {"id": name, "tenant": descriptor["tenant"],
                     "service": provider_service, "epoch": 1}}
             if name == "activationRuntime":
+                # This disposable profile has a single tenant. Match the
+                # broker-wide 128 slots to expose per-root observations without
+                # changing the admission ceiling or granting another provider.
+                value["providers"]["maximumSessionsPerTenant"] = 128
                 value["providers"][name]["limits"] = dict(fixtures[name])
                 if "nativeThreads" in selected:
                     value["providers"][name]["nativeThreads"] = True

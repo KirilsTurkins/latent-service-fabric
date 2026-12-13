@@ -65,11 +65,13 @@ def compare(former, renamed):
         require(former['library'][key] != renamed['library'][key], 'outside-SMTP-independent-' + key)
 
 
-def qualify(native, output, reviewed_project=None, *, reference_go=None):
+def qualify(native, output, reviewed_project=None, *, reference_go=None, frontend=None):
     reference_go = reference_go or shutil.which('go')
     require(reference_go is not None, 'outside-SMTP-stock-Go-missing')
     reference_go = Path(reference_go).resolve(strict=True)
     native = native.resolve(strict=True)
+    if frontend is not None:
+        frontend = frontend.absolute()
     output = fresh(output.resolve())
     reviewed = None
     if reviewed_project is not None:
@@ -95,13 +97,14 @@ def qualify(native, output, reviewed_project=None, *, reference_go=None):
             recovery = build(output, native, reference_go)
         signed = standalone.run(fixture, native / 'latent', native / 'latentd', native / 'capsule_authoring',
                                 output / (label + '-signed'), outside_module=module, guest_delivery=True,
-                                recovery=recovery)
+                                recovery=recovery, frontend=frontend)
         results[label] = observation(compiled, signed, stock)
         if label == 'original':
             # Use the same signed input and the original compiler output for the
             # provider lifecycle. A separate node keeps TLS peer counts distinct.
             lifecycle = standalone.run(fixture, native / 'latent', native / 'latentd', native / 'capsule_authoring',
-                                       output / 'lifecycle-signed', outside_module=module, rotate_provider=True)
+                                       output / 'lifecycle-signed', outside_module=module, rotate_provider=True,
+                                       frontend=frontend)
             require(lifecycle['compile'] == compiled and lifecycle['nativeBinaries'] == signed['nativeBinaries']
                     and lifecycle['componentDigest'] == signed['componentDigest'], 'outside-SMTP-lifecycle-inputs')
             results[label]['lifecycleDigest'] = standalone.file_digest(output / 'lifecycle-signed/result.json')
@@ -113,9 +116,11 @@ def qualify(native, output, reviewed_project=None, *, reference_go=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--native', type=Path, required=True)
+    parser.add_argument('--frontend', type=Path, help='Linux developer frontend for all operator commands')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--reference-go', type=Path, help='stock compiler from the authenticated Go archive')
     parser.add_argument('--reviewed-project', type=Path, help='use the verified download closure of the published client')
     args = parser.parse_args()
-    for label, result in qualify(args.native, args.output, args.reviewed_project, reference_go=args.reference_go).items():
+    for label, result in qualify(args.native, args.output, args.reviewed_project, reference_go=args.reference_go,
+                                 frontend=args.frontend).items():
         print(label, result['component'], len(result['cases']))

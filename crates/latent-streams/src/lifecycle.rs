@@ -301,6 +301,12 @@ impl StreamLifecycle {
         if id.is_empty() || id.len() > 128 {
             return Err(StreamError::new(StreamErrorCode::InvalidInput));
         }
+        #[cfg(test)]
+        if crate::SIGNED_TLS_FIXTURE && config.destinations.iter().any(|d| d.tls.is_some()) {
+            let current =
+                StreamProvider::install_tls_for_accounting_reference(pools, id, epoch, 0, config)?;
+            return Self::from_installed_for_qualification(id, current);
+        }
         let current = StreamProvider::install_for_qualification(pools, id, epoch, 0, config)?;
         Self::from_installed_for_qualification(id, current)
     }
@@ -637,6 +643,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 configuration_epoch: status.configuration_epoch,
                 retired_generations: status.retired_generations,
                 stopped: status.stopped,
+                tracked_owners_drained: status.stopped.then(|| status.tracked_owners_drained()),
                 owners: status.usage.owners,
                 connections: status.usage.connections,
                 quarantined_connections: Some(status.quarantined_connections),

@@ -157,7 +157,9 @@ def inspect_run(run, commit, *, catalogue=False):
         observations, encrypted = {}, {}
         for reader in readers:
             read = reports.read_programme('java-standard-socket', 'node/mail/result.json') if reader is cases.java else reports.read
-            variants = reader(read, checkout=commit) if reader is cases.typescript else reader(read)
+            variants = reader(read, checkout=commit) if reader in (cases.typescript, cases.go) else reader(read)
+            if reader is cases.dotnet and 'runtimeCost' in (variants[0]['nodeResidency'] or {}):
+                variants[0]['managedSocket'] = cases.managed_socket_costs(read, read('dotnet-mailkit-host/qualification.json'))
             if len(variants) > 1:
                 cases.require(len({v['coordinate'] for v in variants}) == len(variants),
                               'outside library coordinates did not vary')

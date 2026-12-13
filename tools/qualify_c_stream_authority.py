@@ -39,7 +39,8 @@ SERVICE = 'examples/my-greeting'
 
 
 def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=(),
-                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=(), threading_profile=THREADING, recovery_runtime=False):
+                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=(), threading_profile=THREADING,
+                  recovery_runtime=False, track_sessions=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -66,9 +67,10 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
         if binding['consumerService'] == SERVICE:
             binding['consumerService'] = consumer_service
     settings['credentials'].extend(extra_credentials)
+    if recovery_runtime or track_sessions:
+        providers['maximumSessionsPerTenant'] = 1
     if recovery_runtime:
         from tools.c_libcurl_tenant_recovery import configure as configure_recovery
-        providers['maximumSessionsPerTenant'] = 1
         configure_recovery(settings)
     write_json(base, settings)
     write_json(record, {

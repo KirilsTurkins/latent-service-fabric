@@ -7,7 +7,7 @@ import tempfile
 from tools.build_process import run_bounded
 from tools.go_native_reference import native_environment
 from tools.guest_dependency_inputs import capture_source
-from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
+from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer, check_retired_root
 from tools.owned_test_process import run_owned_async
 from tools.phase2_operator_process import require, write_json
 from tools.phase3_resource_identity import file_identity
@@ -57,6 +57,12 @@ async def deliver(binary, environment, peer):
     write_json(settings, {'address': '127.0.0.1:' + str(peer.port), 'serverName': peer.server_name,
                           'rootPEM': peer.root_pem})
     for label, scenario, expected in DELIVERIES:
+        if scenario == 'retired-root':
+            peer.rotate(binary.parent / 'replacement-certificates')
+        if label == 'delivery-fresh':
+            settings = binary.parent / 'new-peer.json'
+            write_json(settings, {'address': '127.0.0.1:' + str(peer.port), 'serverName': peer.server_name,
+                                  'rootPEM': peer.root_pem})
         peer.next_delivery(scenario)
         before = peer.attempts
         process = await run_owned_async([str(binary), str(settings)], cwd=binary.parent, env=environment,
@@ -68,12 +74,15 @@ async def deliver(binary, environment, peer):
                 and peer.attempts == before + 1 and not (peer.expired or peer.rejected),
                 'go-stock-original-delivery-' + label)
         session = dict(peer.sessions[-1])
+        rows.append({'case': label, 'value': [expected], 'connections': peer.attempts - before, 'peerSession': session})
+        if scenario == 'retired-root':
+            check_retired_root(session)
+            continue
         committed = scenario != 'refuse-recipient'
         require(session['version'] == 'TLSv1.3' and session['noop']
                 and session['committedBytes'] == (len(MESSAGE) if committed else 0)
                 and session['quit'] == session['acknowledged'] == (scenario == 'accept'),
                 'go-stock-committed-delivery-' + label)
-        rows.append({'case': label, 'value': [expected], 'connections': peer.attempts - before, 'peerSession': session})
     return rows
 
 

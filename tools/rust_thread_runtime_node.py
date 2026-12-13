@@ -62,6 +62,11 @@ def configure(settings, capsule, *, service='examples/' + SERVICE, runtime_limit
             and settings['cells'][0]['maximumMemoryBytes'] >= 32 * 1024 * 1024,
             'rust-thread-original-one-cell-envelope')
     settings.setdefault('engine', {})['threadingProfile'] = PROFILE
+    if runtime_limits is not None:
+        # The timer matrix can retain over 1,024 observations before the
+        # two deployment deletions. Use the existing developer test journal
+        # so a fast writer cannot consume the last mutation slot.
+        settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024)
     providers = settings['providers']
     require(len(providers['bindings']) == 1
             and not any(name in providers for name in ('activationRuntime', 'clockMonotonic', 'clockWall')),
@@ -155,6 +160,20 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     return _execute(artifact, native, output, component, projection, SERVICE, CASES)
 
 
+EXIT_CASES = tuple(case for kind in ('worker-panic', 'drop-panic', 'detached-panic') for case in (
+    (kind, kind, 4, 'unreachable-code'),
+    ('detached-ok', 'foreign-after-' + kind, 0, 'handle dropped'),
+    ('detached-ok', 'original-after-' + kind, 0, 'handle dropped')))
+HEAP_CASES = (('single-heap', 'worker-heap-baseline', 0, 'touched 4KiB blocks=4096'),
+              ('shared-heap', 'worker-heap-exhaustion', 4, 'memory-exhausted'),
+              ('single-heap', 'foreign-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'),
+              ('single-heap', 'original-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'))
+STACK_CASES = (('single-stack', 'worker-stack-baseline', 0, 'joined 16MiB stacks=1'),
+               ('shared-stack', 'worker-stack-exhaustion', 4, 'memory-exhausted'),
+               ('single-stack', 'foreign-after-stack-exhaustion', 0, 'joined 16MiB stacks=1'),
+               ('single-stack', 'original-after-stack-exhaustion', 0, 'joined 16MiB stacks=1'))
+
+
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                scoped_result: str | None = None, guard_progress: str | None = None,
                contended_probes: dict | None = None, parked_capacity: dict | None = None,
@@ -191,6 +210,7 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
                   ('park-held', 'park-held', 0, parked_capacity['park-held']),
                   ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
+        cases += HEAP_CASES + STACK_CASES + EXIT_CASES
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
@@ -201,7 +221,8 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   ('trap-with-worker', 'foreign-trap', 4, 'unreachable-code'),
                   ('handoff', 'original-after-trap', 0, 'root=71, worker=93, initial=0'))
     return _execute(artifact, native, output, component, projection, name, cases, runtime_limits=runtime_limits,
-                    tenant_recovery=scoped_result is not None)
+                    tenant_recovery=any(key.startswith('foreign-') for _, key, _, _ in cases),
+                    compare_workers=scoped_result is not None)
 
 
 def matches_invocation(row, code, result):
@@ -216,6 +237,10 @@ def matches_invocation(row, code, result):
     if code == 4:
         response = row['response']
         error = response.get('error') or {}
+        if result == 'memory-exhausted':
+            return (row['decoded'] is None and response['category'] == 'platform-failure'
+                    and error.get('code') == 'resource-exhausted' and error.get('details') == [
+                        {'kind': 'activation.memory-exhausted', 'fields': {'dimension': 'memory-bytes'}}])
         return (row['decoded'] is None and response['category'] == 'platform-failure'
                 and response['data']['terminalState'] == 'guest_trap' and error.get('code') == 'guest-trap'
                 and [item['fields'] for item in error.get('details', [])
@@ -224,7 +249,7 @@ def matches_invocation(row, code, result):
 
 
 def _execute(artifact, native, output, component, projection, service, cases, *, runtime_limits=None,
-             tenant_recovery=False):
+             tenant_recovery=False, compare_workers=False):
     before = {name: file_identity(path) for name, path in native.items()}
     commands = Commands(ROOT, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=300, command_seconds=60)
@@ -305,6 +330,10 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 matched = matches_invocation(row, code, result)
                 if not matched:
                     from tools.capsule_invocation_diagnostics import capture
+                    if tenant_recovery:
+                        settled = idle(caller, selected)['counters']
+                        record['unexpectedCallCost'] = recovery.retired_cost(
+                            counters, settled, grouped=argument == 'park-held')
                     capture(caller, row)
                 require(matched, 'rust-thread-exact-original-default-pool-or-error-result')
                 consumption = row['response']['data']['consumption']
@@ -329,7 +358,12 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                         'retiredNodeRssBytes': metrics['rssBytes'], 'retiredNodeThreads': metrics['threads']}
                 if argument in ('park-empty', 'park-held', 'park-fresh'):
                     record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
-                if code == 4:
+                if argument in ('single-heap', 'shared-heap', 'single-stack', 'shared-stack'):
+                    require(integer(consumption['peakMemoryBytes']) >= 16 * 1024 * 1024,
+                            'rust-worker-first-allocation-charged')
+                if result == 'memory-exhausted':
+                    record['programme'][-1]['exhaustedDimension'] = 'memory-bytes'
+                elif code == 4:
                     record['programme'][-1]['guestTrapKind'] = result
             parked = {row['argument']: row['peakMemoryBytes'] for row in record['programme'] if 'peakMemoryBytes' in row}
             if parked:
@@ -339,7 +373,8 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                         'rust-parked-capture-charged-to-original-memory')
             if tenant_recovery:
                 write_json(output / 'worker-costs.json', record['programme'])
-                recovery.compare_workers(record['programme'])
+                if compare_workers:
+                    recovery.compare_workers(record['programme'])
                 delete_all(other, [foreign['name']])
                 other.node = None
                 record['tenantRecovery']['cliCalls'] = other.calls

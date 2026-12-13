@@ -42,6 +42,9 @@ pub struct NodeUsage {
     /// Sum of each retired root's high water mark per reservation kind.
     /// A delta isolates a peak only when exactly one root retired.
     pub closed_runtime_peak_sums: Option<[u64; 7]>,
+    /// Roots observing each event by final session release, in the order
+    /// returned by ActivationBudget::root_runtime_lifecycle.
+    pub closed_runtime_lifecycle: Option<[u64; 5]>,
     /// Guarded stack mappings, mapped bytes, successful unmaps and unmapped bytes.
     pub native_stacks: Option<[u64; 4]>,
     /// Live, profiled session roots and their seven tree-wide owner counts.
@@ -141,6 +144,12 @@ impl ActivationCapabilityBroker {
             closed_runtime_refusals: runtime.as_ref().map(|_| {
                 self.inner
                     .closed_runtime_refusals
+                    .each_ref()
+                    .map(|count| count.load(Ordering::Relaxed))
+            }),
+            closed_runtime_lifecycle: runtime.as_ref().map(|_| {
+                self.inner
+                    .closed_runtime_lifecycle
                     .each_ref()
                     .map(|count| count.load(Ordering::Relaxed))
             }),

@@ -2249,6 +2249,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "latent-streams-coupled"
+version = "0.1.0-alpha.5"
+dependencies = [
+ "base64 0.23.1",
+ "hickory-proto",
+ "latent-activation",
+ "latent-admission",
+ "latent-artifacts",
+ "latent-audit",
+ "latent-blobs",
+ "latent-capabilities",
+ "latent-component-bindings",
+ "latent-control-store",
+ "latent-core",
+ "latent-executor",
+ "latent-http",
+ "latent-ingress",
+ "latent-manifest",
+ "latent-nats",
+ "latent-network",
+ "latent-node",
+ "latent-packaging",
+ "latent-policy",
+ "latent-protected-files",
+ "latent-routing",
+ "latent-rustls-outbound",
+ "latent-scheduler",
+ "latent-secrets",
+ "latent-signing",
+ "latent-stream-factory-native",
+ "latent-telemetry",
+ "latent-vault",
+ "latent-wasmtime",
+ "pin-project-lite",
+ "rcgen",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "socket2",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "wasm-encoder 0.263.0",
+ "wasmparser 0.263.0",
+ "wit-parser 0.263.0",
+]
+
+[[package]]
 name = "latent-telemetry"
 version = "0.1.0-alpha.5"
 dependencies = [
