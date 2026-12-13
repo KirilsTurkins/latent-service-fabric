@@ -13,6 +13,26 @@ DIRECTORY = 'sdk/rust-socket-runtimes'
 TARGET_C = 'sdk/rust-socket-target-c'
 
 
+def build_sources(directory: Path, tools: dict[str, Path]) -> dict[str, Path]:
+    """Build the maintained profiles from one compiler, lock and private Cargo cache."""
+    from tools import rust_wasi_socket as socket
+    from tools.dotnet_guest import composer
+    directory.mkdir(mode=0o700)
+    cache = directory / 'cargo-home'
+    cache.mkdir(mode=0o700)
+    wac = directory / 'wac'
+    wac.write_bytes(composer.download())
+    # prepare checks the pinned composer size and digest before it can run.
+    # All variants use the same Cargo.lock. Only the first needs a fetch.
+    paths = []
+    for profile in sorted(standard.WASI_SOCKETS):
+        destination = directory / profile
+        socket.prepare(destination, cargo=tools['cargo'], rustc=tools['rustc'], wasm=tools['wasm-tools'],
+                       wac=wac, cargo_home=cache, fetch=not paths, profile=profile)
+        paths.append(destination)
+    return sources(paths)
+
+
 def sources(paths: list[Path]) -> dict[str, Path]:
     result = {}
     for path in paths:

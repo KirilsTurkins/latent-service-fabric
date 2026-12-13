@@ -23,6 +23,30 @@ class ComponentTargetTests(unittest.TestCase):
         self.project = project.create(self.root / 'application', 'greeting')
         self.files = project.snapshot(self.project)
 
+    def test_assembled_sdk_shares_one_locked_fetch_and_contains_each_profile(self):
+        from tools import dev_tool_distribution as distribution
+        from tools.dotnet_guest import composer
+        builds = []
+
+        def prepare(destination, **options):
+            builds.append(options)
+            destination.mkdir()
+            (destination / 'INSTALL-COMPLETE.json').write_text(json.dumps({'profile': options['profile']}))
+
+        tools = {name: Path(name) for name in ('cargo', 'rustc', 'wasm-tools')}
+        with patch.object(composer, 'download', return_value=b'composer') as download, \
+                patch.object(socket_runtime, 'prepare', side_effect=prepare):
+            providers = installed.build_sources(self.root / 'prepared', tools)
+        download.assert_called_once_with()
+        self.assertEqual(set(providers), runtime.WASI_SOCKETS)
+        self.assertEqual([row['fetch'] for row in builds], [True] + [False] * (len(providers) - 1))
+        self.assertEqual(len({row['cargo_home'] for row in builds}), 1)
+        payload = self.root / 'payload'
+        distribution.recipe(payload, 'rust', rust_socket_profiles=tuple(providers), rust_thread_runtime=True)
+        for profile in providers:
+            for name in runtime.source_build_inputs(profile):
+                self.assertEqual((payload / 'recipe' / name).read_bytes(), (project.ROOT / name).read_bytes())
+
     def test_installed_socket_provider_follows_the_declared_project_profile(self):
         payload = self.root / 'payload'
         cache = self.root / 'cache'
