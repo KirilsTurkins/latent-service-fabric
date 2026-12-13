@@ -55,6 +55,8 @@ class WatchInputs(unittest.TestCase):
         self.assertIn(b'value + 40', headers[0].read_bytes())
         self.assertIn(b'thrd_create(', headers[0].read_bytes())
         self.assertIn(b'thrd_join(', headers[0].read_bytes())
+        self.assertEqual(headers[0].read_bytes().count(b'cnd_wait('), 2)
+        self.assertNotIn(b'thrd_yield(', headers[0].read_bytes())
         self.assertNotIn(b'latent_', choice.sources[0].read_bytes())
         closure.check_unchanged()
 

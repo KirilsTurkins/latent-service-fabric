@@ -67,20 +67,49 @@ def application_source(*, removed=False):
 
 def child_header(increment):
     return ('''#include <threads.h>
+#include <stdlib.h>
 static _Thread_local int child_local = 7;
+struct exchange {
+    mtx_t lock;
+    cnd_t changed;
+    int step, value;
+};
+static void check_sync(int status) {
+    if (status != thrd_success) abort();
+}
 static int child_compute(void *input) {
-    if (child_local != 7) return -1;
+    struct exchange *shared = input;
+    if (child_local != 7) abort();
     child_local = 19;
-    int value = *(int *)input;
-    thrd_yield();
+    check_sync(mtx_lock(&shared->lock));
+    shared->step = 1;
+    check_sync(cnd_signal(&shared->changed));
+    while (shared->step != 2)
+        check_sync(cnd_wait(&shared->changed, &shared->lock));
+    int value = shared->value;
+    check_sync(mtx_unlock(&shared->lock));
+    if (child_local != 19) abort();
     return value + ''' + str(increment) + ''';
 }
 static inline int child_add(int value) {
+    struct exchange shared = {0};
     thrd_t worker;
     int answer = -1;
     child_local = 13;
-    if (thrd_create(&worker, child_compute, &value) != thrd_success) return -1;
-    if (thrd_join(worker, &answer) != thrd_success || child_local != 13) return -1;
+    check_sync(mtx_init(&shared.lock, mtx_plain));
+    check_sync(cnd_init(&shared.changed));
+    check_sync(mtx_lock(&shared.lock));
+    check_sync(thrd_create(&worker, child_compute, &shared));
+    while (shared.step != 1)
+        check_sync(cnd_wait(&shared.changed, &shared.lock));
+    shared.value = value;
+    shared.step = 2;
+    check_sync(cnd_signal(&shared.changed));
+    check_sync(mtx_unlock(&shared.lock));
+    check_sync(thrd_join(worker, &answer));
+    cnd_destroy(&shared.changed);
+    mtx_destroy(&shared.lock);
+    if (child_local != 13) return -1;
     return answer;
 }
 ''').encode()
