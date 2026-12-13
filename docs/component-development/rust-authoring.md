@@ -363,6 +363,13 @@ development provider must enable both companion interfaces and authorize the
 same host and port for both operations. See the [one-attempt and address-copy
 limits](../../sdk/rust-standard-runtime/README.md#named-ipv4-tcp).
 
+The Linux developer tool builder prepares this sysroot from the same
+`--rust-thread-source` archive used for the worker profiles. The installed
+compiler selects `sdk/rust-tcp-runtime` for the numeric, nonblocking and named
+TCP projects. Project features choose the bridge. The tool checks the original
+compiler identity, receipt and libraries before linking. A missing TCP receipt
+stops the build.
+
 ### Timer waits without a socket
 
 For code that calls `std::thread::sleep` before connecting or between requests,

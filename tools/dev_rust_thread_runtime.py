@@ -1,4 +1,4 @@
-"""Build the optional owned-thread std against the compiler in the delivered SDK."""
+"""Build the optional owned std profiles against the compiler in the delivered SDK."""
 from pathlib import Path
 import tempfile
 import tomllib
@@ -7,6 +7,7 @@ from tools import rust_standard_logging_inputs as standard
 from tools.rust_capsule_project import checked_path, read_file, read_json
 
 DIRECTORY = 'sdk/rust-thread-runtime'
+TCP_DIRECTORY = 'sdk/rust-tcp-runtime'
 
 
 def fetch_worker_registry(cargo, run):
@@ -40,7 +41,8 @@ def recipe():
     from tools import rust_standard_sysroot_build as sysroot
     return {'tools/dev_rust_thread_runtime.py', *standard.source_build_inputs(standard.THREAD),
             *sysroot.recipe(threads=True), *sysroot.recipe(threads=True, timers=True),
-            *sysroot.recipe(single_root=True)}
+            *sysroot.recipe(single_root=True), *standard.source_build_inputs(standard.TCP),
+            *sysroot.recipe(tcp=True)}
 
 
 def copy_member(prepared, destination):
@@ -59,6 +61,19 @@ def prepare(payload: Path, archive: Path) -> None:
     destination = payload / DIRECTORY
     prepare_member(compiler, archive, destination, timers=False)
     prepare_member(compiler, archive, destination / 'timers', timers=True)
+    prepare_tcp(compiler, archive, payload / TCP_DIRECTORY)
+
+
+def prepare_tcp(compiler: Path, archive: Path, destination: Path) -> None:
+    """The same std PAL calls the project-selected numeric or named bridge."""
+    from tools.rust_standard_sysroot_build import build
+    with tempfile.TemporaryDirectory(prefix='lsf-tcp-runtime-') as name:
+        work = Path(name) / 'prepared'
+        build(archive, work, compiler.parent, tcp=True)
+        tcp = standard.Prepared(work, compiler, standard.TCP)
+        copy_member(tcp, destination)
+        if standard.Prepared(destination, compiler, standard.TCP).raw != tcp.raw:
+            raise ValueError('rust-tcp-distribution-changed')
 
 
 def prepare_member(compiler: Path, archive: Path, destination: Path, *, timers: bool) -> None:
@@ -79,6 +94,11 @@ def compiler_options(payload: Path, project: Path) -> dict:
     from tools.guest_dependency_inputs import application_root
     app = application_root(project, 'rust')
     profile = standard.selection(read_json(app / 'capsule-project.json'))
+    if profile in standard.PREPARED and standard.has_tcp(profile):
+        root = checked_path(payload / TCP_DIRECTORY)
+        if not (root / 'std-sysroot-build.json').is_file():
+            raise ValueError('rust-tcp-runtime-not-installed')
+        return {'standard_runtime': root}
     if profile != standard.THREAD:
         return {}
     # The normal compiler checks both receipts and hashes the shipped

@@ -46,9 +46,25 @@ class ComponentTargetTests(unittest.TestCase):
                             rust_socket_target_c=True)
         for module in ('rust_wasi_cc', 'dev_managed_tools'):
             self.assertTrue((payload / 'recipe/tools' / (module + '.py')).is_file())
-        for profile in providers:
+        for profile in (*providers, runtime.TCP_NAMED):
             for name in runtime.source_build_inputs(profile):
                 self.assertEqual((payload / 'recipe' / name).read_bytes(), (project.ROOT / name).read_bytes())
+
+    def test_installed_rebuilt_tcp_shares_only_the_sysroot_across_bridge_profiles(self):
+        from tools import dev_rust_thread_runtime as built
+        payload = self.root / 'payload'
+        root = payload / built.TCP_DIRECTORY
+        root.mkdir(parents=True)
+        for profile in (runtime.TCP, runtime.TCP_NONBLOCKING, runtime.TCP_NAMED):
+            app = project.create(self.root / profile, 'greeting', runtime_profile=profile)
+            with self.assertRaisesRegex(ValueError, 'rust-tcp-runtime-not-installed'):
+                built.compiler_options(payload, app)
+            receipt = root / 'std-sysroot-build.json'
+            receipt.write_text('{}')
+            self.assertEqual(built.compiler_options(payload, app), {'standard_runtime': root.resolve()})
+            receipt.unlink()
+        wasi = project.create(self.root / 'wasi', 'greeting', runtime_profile=runtime.WASI_TCP)
+        self.assertEqual(built.compiler_options(payload, wasi), {})
 
     def test_installed_socket_target_c_uses_shared_pin_and_unpacks_only_for_build_scripts(self):
         from tools import dev_managed_distribution as managed

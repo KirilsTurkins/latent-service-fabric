@@ -145,11 +145,11 @@ def _producer(working, attempt, descriptor):
         project_inputs = observed.files.get('capsule-project.json')
         config = decode(project_inputs, MAX_METADATA) if project_inputs else {}
         profile = config.get('runtimeProfile')
-        if profile in {'rust-wasi-p2-tcp-v1', 'rust-wasi-p2-tcp-wall-entropy-v1',
-                       'rust-wasi-p2-tcp-timers-v1', 'rust-wasi-p2-tcp-wall-entropy-timers-v1'}:
+        if isinstance(profile, str) and profile.startswith(('rust-wasi-p2-tcp-', 'rust-standard-tcp-')):
             from tools import rust_standard_logging_inputs as standard
+            require(standard.has_tcp(profile), 'executable-request-rust-tcp-profile')
             names.update(standard.source_build_inputs(profile))
-            if 'tools/rust_wasi_cc.py' in recipe:
+            if profile in standard.WASI_SOCKETS and 'tools/rust_wasi_cc.py' in recipe:
                 names.add('tools/rust_wasi_cc.py')
         members(recipe, names)
     else:
