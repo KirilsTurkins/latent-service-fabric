@@ -195,6 +195,65 @@ def rust(read, checkout):
                        **worker_retirement(witness, read)}}
 
 
+def go_programmes():
+    from tools import qualify_go_synchronization as go
+
+    sync = [('ordinary', run, mode, 'success') for run in range(3) for mode in go.ORDINARY_MODES]
+    sync.extend((name, 0, mode, outcome) for name, mode, outcome in go.EXTRA)
+    modes = ('case', 'iteration', 'mode', 'outcome')
+    return {
+        'admission': (go.ADMISSION_CASE, 8, ('case', 'tenant', 'outcome'), go.ADMISSION_ROWS),
+        'queued': (go.QUEUED_CASE, 20, ('case', 'tenant', 'index', 'outcome'), go.QUEUED_ROWS),
+        'managed-timers': (go.MANAGED_TIMER_CASE, 43, modes, go.MANAGED_TIMER_ROWS),
+        'synchronization': (go.CASE, 33, modes, sync),
+    }
+
+
+def go_runtime(read, checkout):
+    """Use the signed programmes already executed alongside Go HTTP."""
+    primary = 'go-component-activation-v5'
+    negative = 'go-component-activation-v1'
+    sources = None
+    results = {}
+    for name, (case, calls, fields, expected) in go_programmes().items():
+        report = read(f'go-{name}-result/receipt.json')
+        inputs = report['compilerInputsBefore']
+        profiles = {primary, negative} if name == 'synchronization' else {primary}
+        if sources is None:
+            sources = report['sourceBefore']
+        require(report['schemaVersion'] == f'lsf.go-{name}-reference.v1' and report['case'] == case
+                and report['sourceRevision'] == checkout and sources
+                and report['sourceBefore'] == report['sourceAfter'] == sources
+                and inputs == report['compilerInputsAfter'] and set(inputs) == profiles
+                and report['signedInvocations'] == calls, 'Go runtime source or campaign drift')
+        rows = report['signedCases']
+        require(len(rows) == len(expected) and all(row.keys() == set(fields) and all(
+            type(row[field]) is type(value) and row[field] == value
+            for field, value in zip(fields, values, strict=True))
+            for row, values in zip(rows, expected, strict=True)), 'Go runtime outcomes')
+        components = {}
+        for profile in profiles:
+            material = inputs[profile]
+            require(material['profile'] == profile, 'Go runtime profile')
+            components[profile] = {key: digest(material[key]) for key in
+                                   ('sourceDigest', 'componentDigest', 'bindingDigest')}
+        results[name] = dict(case=case, invocations=calls, observations=rows, components=components)
+        if name in ('admission', 'queued'):
+            require(report['tenantsShareManagerBackendAndCell'] is True and report['physicalCells'] == 1
+                    and report['admissionRefusals'] == report['foreignCancellationControls'] == 2,
+                    'Go shared cell controls')
+        if name == 'queued':
+            require(report['nodeQueueCeiling'] == 8 and report['observedMaximumQueued'] == 7
+                    and components == results['admission']['components'], 'Go original queue owner')
+            results[name]['maximumQueued'] = report['observedMaximumQueued']
+        if name == 'managed-timers':
+            require(report['timerCeiling'] == 2, 'Go timer ceiling')
+        if name == 'synchronization':
+            require(components[primary]['componentDigest'] != components[negative]['componentDigest'],
+                    'Go checkpoint control used the same component')
+    return results
+
+
 def go(read, checkout):
     # The second suite reuses the first node, but replaces main.go and
     # compiles its own signed component. Bind it to the original report.

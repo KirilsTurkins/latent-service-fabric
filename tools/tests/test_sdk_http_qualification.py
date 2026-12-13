@@ -31,6 +31,42 @@ def peer(committed=False):
 
 
 class HttpReportTests(TestCase):
+    def test_signed_go_runtime_keeps_calls_and_admission_observations_distinct(self):
+        primary = 'go-component-activation-v5'
+        control = 'go-component-activation-v1'
+
+        def material(profile, letter):
+            return dict(profile=profile, componentDigest='sha256:' + letter * 64,
+                        sourceDigest=COMPONENT['sha256'], bindingDigest=COMPONENT['sha256'])
+
+        reports = {}
+        for name, (case, calls, fields, outcomes) in cases.go_programmes().items():
+            inputs = {primary: material(primary, 'a')}
+            if name == 'synchronization':
+                inputs[control] = material(control, 'b')
+            reports[f'go-{name}-result/receipt.json'] = dict(
+                schemaVersion=f'lsf.go-{name}-reference.v1', sourceRevision=CHECKOUT, case=case,
+                sourceBefore={'input': HEAD}, sourceAfter={'input': HEAD}, compilerInputsBefore=inputs,
+                compilerInputsAfter=inputs, signedInvocations=calls, nodeQueueCeiling=8,
+                signedCases=[dict(zip(fields, row, strict=True)) for row in outcomes],
+                tenantsShareManagerBackendAndCell=True, physicalCells=1, admissionRefusals=2,
+                foreignCancellationControls=2, observedMaximumQueued=7, timerCeiling=2)
+        measured = cases.go_runtime(reports.__getitem__, CHECKOUT)
+        self.assertEqual(sum(row['invocations'] for row in measured.values()), 104)
+        self.assertEqual(len(measured['queued']['observations']), 34)
+        queue = reports['go-queued-result/receipt.json']
+        altered = {primary: material(primary, 'c')}
+        for change in (dict(sourceRevision=HEAD), dict(physicalCells=2), dict(signedInvocations=34),
+                       dict(compilerInputsBefore=altered, compilerInputsAfter=altered),
+                       dict(signedCases=queue['signedCases'][:-1])):
+            with self.assertRaises(ValueError):
+                cases.go_runtime(lambda key: dict(queue, **change) if key.startswith('go-queued-')
+                                 else reports[key], CHECKOUT)
+        sync = reports['go-synchronization-result/receipt.json']
+        sync['compilerInputsBefore'][control] = material(control, 'a')
+        with self.assertRaises(ValueError):
+            cases.go_runtime(reports.__getitem__, CHECKOUT)
+
     def test_scheduler_uses_same_node_and_needs_fresh_calls_after_refusals(self):
         terminal = ('opaque-promise', 'callback-throw', 'unhandled-rejection', 'root-rejection')
         outcomes = [(name, 'guest-trap') for name in terminal] + [('live-interval', 'deadline-exceeded')]

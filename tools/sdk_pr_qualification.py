@@ -277,6 +277,18 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    go = reports.get('http', {}).get('languages', {}).get('go', {})
+    if 'goRuntime' in go:
+        runs = go['goRuntime']
+        lines += ['## Signed Go scheduler', '',
+                  f"[The Go job]({go['jobUrl']}) ran the v5 programmes and a v1 control without checkpoints.",
+                  'Admission and queue tests share one cell across two tenants.',
+                  f"The queue reached {runs['queued']['maximumQueued']} entries. The timer limit was two.",
+                  'The [original outcomes](http.json) distinguish calls from observations of one call.', '',
+                  '| Programme | Signed calls | Observations |', '| --- | ---: | ---: |']
+        for name, programme in runs.items():
+            lines.append(f"| {name} | {programme['invocations']} | {len(programme['observations'])} |")
+        lines.append('')
     scheduler = reports.get('http', {}).get('languages', {}).get('typescript', {}).get(
         'observations', {}).get('fetch', {}).get('scheduler')
     if scheduler:

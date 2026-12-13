@@ -41,8 +41,11 @@ def observations(run, job, reader, checkout):
             result = reader(reports.read, checkout, with_scheduler=True)
         else:
             result = reader(reports.read, checkout)
+        extra = {}
+        if reader is cases.go and any(path.endswith('-result/receipt.json') for path in reports.members):
+            extra['goRuntime'] = cases.go_runtime(reports.read, checkout)
     return {'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
-            'members': reports.read_digests, 'observations': result}
+            'members': reports.read_digests, 'observations': result, **extra}
 
 
 def collect(head, checkout, runs):
