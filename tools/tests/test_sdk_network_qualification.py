@@ -9,6 +9,38 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_go_foreign_resource_is_independent_and_reusable_after_the_trap(self):
+        from tools import go_smtp_tenant_recovery as recovery, resource_runtime_node as runtime
+        from tools.guest_runtime_grants import configure
+        settings = {'cells': [{'capacity': 1}], 'credentials': [], 'audit': {},
+                    'providers': {'bindings': [], 'maximumSessionsPerTenant': 1,
+                                  'activationRuntime': {'identity': {'id': 'activation'}}}}
+        configure(settings, ['greeting'], 'go')
+        recovery.configure(settings)
+        bindings = [row for row in settings['providers']['bindings'] if row['tenant'] == 'foreign']
+        self.assertEqual(len(bindings), 5)
+        self.assertEqual({row['consumerService'] for row in bindings}, {runtime.SERVICE})
+        component = 'sha256:' + '3' * 64
+        def result(phase):
+            mode = 'clear' if phase == 'after-recipient-refusal' else 'fresh'
+            return {'case': phase, 'category': 'success', 'exitCode': 0, 'consumption': {'outboundRequests': 0},
+                    'value': [{'ok': 'resource-go|' + mode + '=00ff80410d0a|empty=0|fresh=1'}],
+                    'activeCells': 0, 'queuedCalls': 0, 'contacts': 0, 'streamOwners': 0, 'quarantinedConnections': 0,
+                    'resolvedRevision': {'releaseDigest': component, 'publicationId': 'foreign'},
+                    'storeCleanupReports': {'reuse': 1, 'quarantine': 0}}
+        rows = [result(key) for key in ('after-missing-grant', 'after-http-only', 'after-alternate',
+                'after-recipient-refusal', 'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation')]
+        rows[5].update(exitCode=4, terminalState='guest_trap', category='platform-failure', value=None)
+        receipt = {'publication': 'original', 'componentDigest': 'sha256:' + '1' * 64,
+                   'foreignRecovery': {'publication': 'foreign', 'component': component, 'cases': rows,
+                       'cellCapacity': 1, 'withoutActivation': 'permission-denied', 'resourceLock': 'sha256:' + '2' * 64,
+                       'grants': [{'capability': row['contract']} for row in bindings]}}
+        self.assertEqual(cases.go_recovery(receipt)['foreignRecovery']['reusedStores'], 8)
+        for field, value in (('contacts', 1), ('streamOwners', 1), ('value', []),
+                             ('storeCleanupReports', {'reuse': 0, 'quarantine': 1})):
+            with self.subTest(field=field), patch.dict(rows[6], {field: value}), self.assertRaises(ValueError):
+                cases.go_recovery(receipt)
+
     def test_go_recovery_requires_original_ownership_and_fresh_contact(self):
         held = {'peerContacts': [1, 0], 'originalPeerEof': True, 'observedOwners': 2, 'observedConnections': 1,
                 'observedPendingOperations': 1, 'pendingRuntime': {'roots': 1}, 'readAudit': {'reason': 'mutation-uncertain'}}

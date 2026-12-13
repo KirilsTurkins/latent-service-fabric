@@ -231,6 +231,37 @@ def go_lifecycle(read, variant, signed):
             'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts']}}
 
 
+def go_recovery(signed):
+    if 'foreignRecovery' not in signed:
+        return {}
+    recovery = signed['foreignRecovery']
+    component = digest(recovery['component'])
+    rows = by_case(recovery['cases'])
+    order = ['after-missing-grant', 'after-http-only', 'after-alternate', 'after-recipient-refusal',
+             'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation']
+    require(list(rows) == order and recovery['cellCapacity'] == 1 and recovery['withoutActivation'] == 'permission-denied'
+            and component != signed['componentDigest'] and recovery['publication'] != signed['publication']
+            and len(recovery['grants']) == 5 and {grant['capability'] for grant in recovery['grants']} == {
+                'latent:runtime/activation@0.1.0', 'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0',
+                'latent:log/log@0.1.0', 'latent:random/random@0.1.0'}, 'Go SMTP recovery isolation')
+    for phase, row in rows.items():
+        mode = 'clear' if phase == 'after-recipient-refusal' else 'fresh'
+        require(row['resolvedRevision']['releaseDigest'] == component
+                and row['resolvedRevision']['publicationId'] == recovery['publication']
+                and all(zero(row[key]) for key in ('contacts', 'activeCells', 'queuedCalls', 'streamOwners',
+                                                   'quarantinedConnections'))
+                and zero(row['consumption']['outboundRequests'])
+                and row['storeCleanupReports'] == {'reuse': 1, 'quarantine': 0}, 'Go SMTP recovery retirement')
+        if phase == 'trap-after-lost-reply':
+            require(row['exitCode'] == 4 and row['terminalState'] == 'guest_trap', 'Go SMTP recovery trap')
+        else:
+            require(row['exitCode'] == 0 and row['category'] == 'success'
+                    and row['value'] == [{'ok': 'resource-go|' + mode + '=00ff80410d0a|empty=0|fresh=1'}],
+                    'Go SMTP fresh tenant lost its resource')
+    return {'foreignRecovery': {'componentDigest': component, 'resourceLock': digest(recovery['resourceLock']),
+            'cases': order, 'reusedStores': len(rows), 'foreignContacts': 0, 'cellCapacity': 1}}
+
+
 def go(read):
     summary = read('outside/result.json')
     require(summary['status'] == 'passed', 'outside Go SMTP qualification failed')
@@ -253,6 +284,7 @@ def go(read):
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
                              **go_lifecycle(read, summary['variants'][name], signed),
+                             **go_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'nodeResidency': residency.client('delivery-accepted', granted, signed.get('nativeBinaries', {}).get('latentd')),
                              'buildObservation': digest(compiler['authoringObservationDigest']),
