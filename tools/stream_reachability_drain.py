@@ -39,12 +39,17 @@ def node_usage(client, target, *, sampling=False):
 def tenant_sessions(observed, occupied):
     tenant = observed["tenantUsage"]
     counters = tenant["counters"]
+    node = observed["nodeUsage"]["counters"]
+    limit = int(node["broker_session_limit"])
+    reusable = int(node["broker_reusable_session_slots"])
     require(not tenant["unavailable"] and counters["session_limit"] == "2"
             and int(counters["occupied_session_slots"]) == occupied
             and int(counters["sessions"]) == occupied
-            and observed["nodeUsage"]["counters"]["broker_tenant_session_refusals"] == "0",
+            and node["broker_tenant_session_refusals"] == "0"
+            and limit == 128 and reusable == limit - occupied,
             "stream-tenant-session-occupancy")
-    return {"limit": 2, "occupied": occupied, "brokerRefusals": 0}
+    return {"limit": 2, "occupied": occupied, "brokerRefusals": 0,
+            "nodeLimit": limit, "reusableNodeSlots": reusable}
 
 
 def start_journal(client, accepted_since=None):

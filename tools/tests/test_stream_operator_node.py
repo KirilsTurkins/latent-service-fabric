@@ -164,6 +164,7 @@ class DrainAuditCursor(unittest.TestCase):
         def before_signal(*args):
             if args[:2] == ('capability', 'list'):
                 usage['counters']['broker_tenant_session_refusals'] = '0'
+                usage['counters'].update(broker_session_limit='128', broker_reusable_session_slots='127')
                 tenant = {'unavailable': [], 'counters': {'sessions': '1', 'session_limit': '2',
                                                          'occupied_session_slots': '1'}}
                 return {'data': {'nodeUsage': next(observations), 'tenantUsage': tenant}}
@@ -178,7 +179,8 @@ class DrainAuditCursor(unittest.TestCase):
         client = SimpleNamespace(call=before_signal)
         snapshot, observed, sessions = drain.snapshot_pending_stream(
             client, SimpleNamespace(call=before_signal), {'name': 'guest'}, process, float('inf'))
-        self.assertEqual(sessions, {'limit': 2, 'occupied': 1, 'brokerRefusals': 0})
+        self.assertEqual(sessions, {'limit': 2, 'occupied': 1, 'brokerRefusals': 0,
+                                    'nodeLimit': 128, 'reusableNodeSlots': 127})
         self.assertEqual(observed, usage)
         self.assertEqual(len(calls), 1)
 

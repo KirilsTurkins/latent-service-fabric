@@ -155,6 +155,8 @@ def while_parked(client, target, probe, argument, secondary, revision):
                 'rust-worker-tenant-reservations')
         refused = {key: int(tenant[key + '_refused_roots']) for key in peaks}
         require(all(count in (0, 1) for count in refused.values()), 'rust-worker-tenant-refusal-count')
+        held_slots = int(counters['broker_reusable_session_slots'])
+        require(held_slots + 1 == int(counters['broker_session_limit']), 'rust-worker-occupied-node-slot')
         measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
@@ -168,4 +170,8 @@ def while_parked(client, target, probe, argument, secondary, revision):
         require(cleanup == {'reuse': 3 if argument == 'park-held' else 1, 'quarantine': 0}
                 and settled['runtime_roots'] == '0', 'rust-worker-post-store-decisions')
         measurement['storeCleanupReports'] = cleanup
+        available = int(settled['broker_reusable_session_slots'])
+        require(available == int(settled['broker_session_limit']) == held_slots + 1,
+                'rust-worker-post-store-capacity')
+        measurement['reusableSessionSlots'] = {'parked': held_slots, 'retired': available}
         return row, measurement

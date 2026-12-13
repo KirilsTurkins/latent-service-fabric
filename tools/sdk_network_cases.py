@@ -353,10 +353,14 @@ def operator_recovery(signed, checkout):
             and int(denied['consumption']['cpuFuel']) > 0, 'tenant refusal differs from guest call')
     sessions = {}
     if 'tenantSessions' in pressure:
-        require(pressure['tenantSessions'] == {
+        expected = {
             'held': {'limit': 2, 'occupied': 1, 'brokerRefusals': 0},
             'retired': {'limit': 2, 'occupied': 0, 'brokerRefusals': 0},
-        }, 'tenant session counts differ from provider pressure')
+        }
+        if 'nodeLimit' in pressure['tenantSessions']['held']:
+            expected['held'].update(nodeLimit=128, reusableNodeSlots=127)
+            expected['retired'].update(nodeLimit=128, reusableNodeSlots=128)
+        require(pressure['tenantSessions'] == expected, 'tenant session counts differ from provider pressure')
         sessions['tenantSessions'] = pressure['tenantSessions']
     return {'operatorRecovery': {**sessions, 'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
                                  'tenantRefusals': registry['tenantConnectionRefusals'],
