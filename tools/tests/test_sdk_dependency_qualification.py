@@ -29,9 +29,28 @@ class PackagedInstallationTests(unittest.TestCase):
         result = packaged.windows(report, self.source, qualification.LANGUAGES)
         self.assertNotIn('private', json.dumps(result))
         self.assertEqual(len(result['applications']), 6)
+        self.assertEqual(result['outsideRustProject'], {'status': 'not-run'})
         apps['go']['portable']['results'] = []
         with self.assertRaises(ValueError):
             packaged.windows(report, self.source, qualification.LANGUAGES)
+
+    def test_wsl_outside_application_requires_its_own_component_and_snapshot(self):
+        item = self.app()
+        old = 'sha256:' + '3' * 64
+        transfer = dict.fromkeys(('recipe', 'snapshot', 'objects', 'platformLock', 'lock'), self.digest)
+        item.update(profile={'admission': 'trusted-local'}, authoredSource={'app/sdk-lock.json': self.digest},
+                    build={'recipe': old, 'artifacts': {'component': old}})
+        outside = item['outsideProject'] = dict(
+            passed=True, greeting='From local crates, Ada!', shutdown=dict(reaped=True),
+            tests=dict(passed=True, results=item['tests']['results'] * 3),
+            transfer=dict(transfer, artifacts=2, bytes=123), deployment=dict(componentDigest=self.digest),
+            build=dict(source=self.digest, recipe=self.digest, artifacts=dict(component=self.digest)))
+        result = packaged.outside_project(item, self.source)
+        self.assertEqual((result['status'], result['nodeCases']), ('passed', 3))
+        for name, field in (('build', 'source'), ('deployment', 'componentDigest'), ('transfer', 'platformLock')):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                packaged.outside_project({**item, 'outsideProject': {
+                    **outside, name: {**outside[name], field: old}}}, self.source)
 
     def test_linux_separates_offline_graph_transfer_and_execution(self):
         backends = {name: dict(application=self.app(), passed=True) for name in ('linux', 'ssh')}

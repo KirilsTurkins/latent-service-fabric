@@ -19,6 +19,47 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_wsl_authoring_returns_only_known_edits_and_verified_objects(self):
+        import base64
+        from tools.dev_packaged_dependencies import restore_edits
+        from tools.dev_packaged_rust_graph import EDITS
+        raw = b'private application dependency'
+        key = hashlib.sha256(raw).hexdigest()
+        name = f'dependency-inputs/objects/{key[:2]}/{key[2:]}'
+        files = dict.fromkeys(EDITS, base64.b64encode(raw).decode())
+        author = self.root / 'author'
+        for invalid in ('../outside', 'app/.env', 'app/sdk-lock.json', 'app/src/lib.rs',
+                        name.replace(key[2:], '0' * 62)):
+            with self.subTest(path=invalid), self.assertRaises(ProbeFailure):
+                restore_edits(author, {**files, invalid: files['app/Cargo.lock']})
+            self.assertFalse(author.exists())
+        restore_edits(author, {**files, name: files['app/Cargo.lock']})
+        self.assertEqual((author / name).read_bytes(), raw)
+
+    def test_wsl_relocated_build_must_match_review_before_start_or_deploy(self):
+        from unittest.mock import Mock, patch
+        from tools.dev_packaged_dependencies import run_wsl
+        api = Mock()
+        record = {'recipe': 'reviewed', 'snapshot': 'copy'}
+        item = {'workspace': 'test-packaged-rust-newcomer',
+                'build': {'recipe': 'template', 'artifacts': {'component': 'hello'}}}
+        build = {'recipe': 'reviewed', 'source': 'copy', 'artifacts': {'component': 'outside'}}
+        responses = [{'code': 'workspace-recipe-trust-required'}, {'trustedRecipe': 'reviewed'}]
+        for changed in ({'recipe': 'old'}, {'source': 'different'}):
+            api.call.side_effect = [*responses, {**build, **changed}]
+            with self.assertRaisesRegex(ProbeFailure, 'outside-project-build-drift'):
+                run_wsl(api, item, self.root, record)
+            api.start.assert_not_called()
+        selected = {'componentDigest': 'outside'}
+        api.call.side_effect = [*responses, build, selected, {'passed': True, 'results': [
+            {'status': 'passed', 'category': value} for value in ('success', 'success', 'declared-error')]}]
+        with patch('tools.dev_packaged_newcomer.greeting') as greet:
+            run_wsl(api, item, self.root, record)
+            greet.assert_called_once_with(api, {'workspace': item['workspace'], 'project': str(self.root)},
+                                          'From local crates, Ada!', selected)
+        api.down.assert_called_once_with(item['workspace'])
+        self.assertTrue(item['outsideProject']['passed'])
+
     def test_disconnected_authoring_checks_publisher_and_stale_review_before_reporting(self):
         from unittest.mock import Mock, patch
         from tools import dev_packaged_dependencies as offline

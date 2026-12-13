@@ -62,8 +62,10 @@ def diagnostics_finished(process, *, after):
 
 def campaign(api, config, helper_sha):
     if __package__:
+        from .dev_packaged_dependencies import stage_wsl, run_wsl
         from .dev_packaged_windows import prepare, preserved_source
     else:
+        from dev_packaged_dependencies import stage_wsl, run_wsl
         from dev_packaged_windows import prepare, preserved_source
     guide = reviewed_guide(config)
     item = prepare(api, config, 'rust', 9, helper_sha, newcomer_project=True)
@@ -74,6 +76,7 @@ def campaign(api, config, helper_sha):
         'credentialsAuthoredByUser': False, 'runtimeCompiled': False, 'events': []}
     process = None
     try:
+        outside, capture = stage_wsl(api, item)
         report['startup'] = api.start(name)
         report['doctor'] = api.call('doctor', '--workspace', name)
         selected = report['deployment'] = api.call('deploy', '--workspace', name, timeout=180)
@@ -148,6 +151,7 @@ def campaign(api, config, helper_sha):
         item['guest'] = observe(api, item, 'audit')
         item['authoredSource'] = {relative: digest(root / relative) for relative in item['authoredSource']}
         item['authoredSource']['.vscode/tasks.json'] = digest(root / '.vscode/tasks.json')
+        run_wsl(api, item, outside, capture)
         item['purge'] = api.call('purge', '--workspace', name, '--confirm-workspace', name, timeout=120)
         item['preservedAuthorSource'] = preserved_source(item)
         report['passed'] = True
