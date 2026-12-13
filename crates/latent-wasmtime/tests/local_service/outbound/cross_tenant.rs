@@ -28,7 +28,9 @@ async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
     let mut fixture =
         configured_two_tenants(root.path(), listener.local_addr().unwrap().port()).await;
     let before = fixture.backend.resource_snapshot().stores_created;
-    for (round, mode) in [1, 4, 5, 6, 2].into_iter().enumerate() {
+    // Scenario 8 is also a negative control. The first Store receives
+    // LEFT and must trap, the next receives PONG and must return four.
+    for (round, mode) in [1, 4, 5, 6, 7, 8, 2].into_iter().enumerate() {
         let run = async {
             let mut first = request(&fixture, "tenant-a", &format!("failed-a-{mode}"), mode);
             if mode == 2 {
@@ -49,7 +51,8 @@ async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
                         original.write_all(b"P").await.unwrap();
                         physical_closure(&mut original).await;
                     } else {
-                        original.write_all(b"PONG").await.unwrap();
+                        // Equal length, different contents from tenant B's reply.
+                        original.write_all(b"LEFT").await.unwrap();
                         original.shutdown().await.unwrap();
                         physical_closure(&mut original).await;
                     }
@@ -79,7 +82,7 @@ async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
                 other => panic!("unexpected failure case {mode}: {other:?}"),
             }
             idle(&fixture).await;
-            let fresh = request(&fixture, "tenant-b", &format!("fresh-b-{mode}"), 0);
+            let fresh = request(&fixture, "tenant-b", &format!("fresh-b-{mode}"), 8);
             let (receipt, ()) = tokio::join!(
                 fixture.manager.start(fresh).unwrap(),
                 super::complete_peer(&listener)
@@ -154,7 +157,7 @@ async fn queue_pressure(fixture: &Fixture, listener: &TcpListener) {
     let mut queued = Box::pin(
         fixture
             .manager
-            .start(request(fixture, "tenant-b", "waiting", 0))
+            .start(request(fixture, "tenant-b", "waiting", 8))
             .unwrap(),
     );
     let pressure = async {
@@ -267,7 +270,7 @@ async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity
         );
     }
     if capacity == 2 {
-        let other = request(fixture, "tenant-b", "independent-tenant", 0);
+        let other = request(fixture, "tenant-b", "independent-tenant", 8);
         let exchange = async {
             let (receipt, ()) = tokio::join!(
                 fixture.manager.start(other).unwrap(),
@@ -294,7 +297,7 @@ async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity
     assert_eq!(failure(held.await).code, PlatformErrorCode::Cancelled);
     physical_closure(&mut original).await;
     idle(fixture).await;
-    let fresh = request(fixture, "tenant-b", "after-pressure", 0);
+    let fresh = request(fixture, "tenant-b", "after-pressure", 8);
     let (receipt, ()) = tokio::join!(
         fixture.manager.start(fresh).unwrap(),
         super::complete_peer(listener)

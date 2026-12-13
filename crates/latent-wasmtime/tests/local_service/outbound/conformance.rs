@@ -62,7 +62,7 @@ async fn fresh(fixture: &Fixture, listener: &TcpListener, id: &str) {
 // The paired fixture defaults to tenant B. Exercise A's own publication
 // on the same cell, in addition to the original same-tenant recovery call.
 async fn fresh_other(fixture: &Fixture, listener: &TcpListener, id: &str) {
-    let attempt = request(fixture, "tenant-a", id, 0);
+    let attempt = request(fixture, "tenant-a", id, 8);
     tokio::time::timeout(Duration::from_secs(10), async {
         let (receipt, ()) = tokio::join!(
             fixture.manager.start(attempt).unwrap(),
