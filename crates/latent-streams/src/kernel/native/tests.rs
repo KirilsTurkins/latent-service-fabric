@@ -8,6 +8,468 @@ use std::{
     time::Duration,
 };
 
+// The fd pair controls lost replies, not the kernel trust decision. It supplies
+// no observer file and cannot establish a successful root return.
+async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
+    use std::os::{fd::OwnedFd, unix::net::UnixStream};
+
+    let (physical, peer) = UnixStream::pair().unwrap();
+    physical.set_nonblocking(true).unwrap();
+    peer.set_nonblocking(true).unwrap();
+    let fixture = attach_bank(config(), File::from(OwnedFd::from(physical))).await;
+    (fixture, peer)
+}
+
+async fn attach_bank(config: crate::StreamProviderConfig, file: File) -> Fixture {
+    attach_fixture(Fixture::for_kernel_accounting(config), file).await
+}
+
+async fn attach_fixture(mut fixture: Fixture, file: File) -> Fixture {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let observer = retirement::Owner::reserve_node(&fixture.pools, deadline).unwrap();
+    let owner = start_initialized_with(
+        Arc::clone(&fixture.pools),
+        &fixture.provider.inner.installed,
+        deadline,
+        Some(observer),
+        BankReturn::ReclaimFixedBank,
+        move || Ok(file),
+        |_, _| Ok(Some(ReadyExpiry(123))),
+    )
+    .await
+    .unwrap();
+    let bank = StreamBank::from_ready(owner)
+        .map_err(|(failure, _)| failure)
+        .unwrap();
+    Arc::get_mut(&mut fixture.provider.inner)
+        .unwrap()
+        .native_bank = Some(bank);
+    fixture
+}
+
+// The static KUnit binary receives the test kernel's loopback factory as
+// stdin after dropping privileges. Normal test builds run the same session
+// against the development TCP transport as a control.
+#[tokio::test]
+async fn broker_session_retires_loopback_transport() {
+    use std::os::fd::AsFd;
+
+    let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = config();
+    config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    let fixture = if boot {
+        let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        attach_bank(config, File::from(file)).await
+    } else {
+        Fixture::new(config)
+    };
+    broker_handoff(fixture, listener, None, boot).await
+}
+
+#[cfg(target_arch = "x86_64")]
+#[tokio::test]
+async fn broker_session_retires_encrypted_transport() {
+    use std::os::fd::AsFd;
+
+    let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
+    let peer = crate::peer::Peer::new().await;
+    let config = peer.config();
+    let fixture = if boot {
+        let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        attach_fixture(Fixture::for_kernel_tls(config), File::from(file)).await
+    } else {
+        Fixture::for_tls_accounting(config)
+    };
+    broker_handoff(fixture, peer.listener, Some(peer.acceptor), boot).await
+}
+
+async fn broker_handoff(
+    fixture: Fixture,
+    listener: tokio::net::TcpListener,
+    acceptor: Option<tokio_rustls::TlsAcceptor>,
+    boot: bool,
+) {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+    trait PeerIo: AsyncRead + AsyncWrite + Unpin {}
+    impl<T: AsyncRead + AsyncWrite + Unpin> PeerIo for T {}
+
+    let lifecycle = Arc::new(
+        crate::StreamLifecycle::from_installed_for_qualification(
+            "streams",
+            fixture.provider.clone(),
+        )
+        .unwrap(),
+    );
+    let maintenance = lifecycle.maintenance().unwrap();
+    let stop = maintenance.stop_handle();
+    let driver = tokio::spawn(maintenance.run());
+    for cancelled in [true, false] {
+        let (session, control) = if cancelled {
+            fixture.session(8000)
+        } else {
+            fixture.second_tenant()
+        };
+        let initial = stable_snapshot(&fixture.pools).await;
+        let baseline = control.budget.host_memory_bytes();
+        let request = StreamConnectRequest {
+            endpoint: fixture.provider.inner.config.destinations[0]
+                .endpoint
+                .clone(),
+            timeout_millis: None,
+        };
+        let connect = lifecycle.start(&session, request).unwrap();
+        let accept = async {
+            let (socket, _) = listener.accept().await.unwrap();
+            let peer: Box<dyn PeerIo> = match &acceptor {
+                Some(tls) => Box::new(tls.accept(socket).await.unwrap()),
+                None => Box::new(socket),
+            };
+            peer
+        };
+        let (result, mut peer) = tokio::join!(connect, accept);
+        let stream = result.unwrap();
+        let charged = control.budget.host_memory_bytes() - baseline;
+        let minimum = if acceptor.is_some() { 256 } else { 96 };
+        assert!(charged >= minimum * 1024);
+        let message = if cancelled { b"HOLD" } else { b"PING" };
+        assert_eq!(
+            stream.write(message.to_vec(), None).unwrap().await.unwrap(),
+            4
+        );
+        let mut input = [0; 4];
+        peer.read_exact(&mut input).await.unwrap();
+        assert_eq!(&input, message);
+        if cancelled {
+            use std::{
+                future::{poll_fn, Future},
+                pin::Pin,
+                task::Poll,
+            };
+            peer.write_all(b"X").await.unwrap();
+            let chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+            assert_eq!(chunk.bytes(), b"X");
+            drop(chunk);
+            let mut read = stream.read(4, None).unwrap();
+            while fixture.provider.usage().unwrap().waiting_reads == 0 {
+                assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
+                    .await
+                    .is_pending());
+                tokio::task::yield_now().await;
+            }
+            if boot {
+                refuse_logical_rotation(&lifecycle, &fixture);
+                assert_eq!(lifecycle.status().unwrap().usage.waiting_reads, 1);
+            }
+            control.probe.0.store(true, Ordering::Release);
+            assert!(control.budget.host_memory_bytes() >= baseline + charged);
+            peer.shutdown().await.unwrap();
+            assert_eq!(read.await.err().unwrap().code, StreamErrorCode::Cancelled);
+        } else {
+            for part in [b"PO", b"NG"] {
+                peer.write_all(part).await.unwrap();
+                let chunk = stream.read(4, None).unwrap().await.unwrap().unwrap();
+                assert_eq!(chunk.bytes(), part);
+            }
+            peer.shutdown().await.unwrap();
+            assert!(stream.read(1, None).unwrap().await.unwrap().is_none());
+        }
+        drop(peer);
+        drop(stream);
+        // The test consumer holds a kernel reference until the first pending
+        // retirement response. Maintenance must consume the later final free.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                assert!(!driver.is_finished());
+                if control.budget.host_memory_bytes() == baseline
+                    && stable_snapshot(&fixture.pools).await.connections == initial.connections
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("original socket and activation charge returned");
+        let status = lifecycle.status().unwrap();
+        assert_eq!(status.usage.connections, 0);
+        assert_eq!(status.maintenance_owners, 1);
+        assert_eq!(status.occupied_connection_slots, 0);
+        drop(session);
+        if boot {
+            if cancelled {
+                println!("LSFCANCEL {baseline} {charged}");
+            } else {
+                println!("LSFBUDGET {baseline} {charged}");
+            }
+        }
+    }
+    lifecycle.retire();
+    stop.stop();
+    if boot {
+        // Per-socket releases are observed above. The test image supplies
+        // no root observer. The bank must still be billed and visible to
+        // the node when its original worker relinquishes the descriptor.
+        let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while bank.pending_handoff() {
+                assert!(!driver.is_finished());
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("bank handoff at shutdown");
+        let status = lifecycle.drain(Instant::now()).await.unwrap();
+        assert!(!status.tracked_owners_drained());
+        assert_eq!(status.maintenance_owners, 1);
+        assert_eq!(status.quarantined_connections, 1);
+        assert_eq!(status.usage.owners, 1);
+        assert_eq!(status.occupied_connection_slots, 0);
+        println!(
+            "LSFBANK {} {}",
+            status.quarantined_connections, status.maintenance_owners
+        );
+    }
+    drop(lifecycle);
+    drop(stop);
+    tokio::time::timeout(Duration::from_secs(2), driver)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    if !boot {
+        fixture.clean().await;
+    }
+}
+
+#[tokio::test]
+async fn logical_rotation_cannot_replace_a_kernel_accounted_provider() {
+    use latent_capabilities::broker::network::OutboundStreamInvoker;
+
+    let (fixture, _peer) = descriptor_bank().await;
+    let lifecycle = crate::StreamLifecycle::from_installed_for_qualification(
+        "streams",
+        fixture.provider.clone(),
+    )
+    .unwrap();
+    refuse_logical_rotation(&lifecycle, &fixture);
+    let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+    assert!(bank.accepting());
+    assert!(lifecycle.status().unwrap().available_connection_slots > 0);
+    bank.request_stop(None);
+    refuse_logical_rotation(&lifecycle, &fixture);
+    assert!(!bank.accepting());
+    for service in [&fixture.provider as &dyn OutboundStreamInvoker, &lifecycle] {
+        let inspection = service.inspect_node_usage().unwrap().unwrap();
+        assert_eq!(inspection.available_connection_slots, Some(0));
+    }
+}
+
+fn refuse_logical_rotation(lifecycle: &crate::StreamLifecycle, fixture: &Fixture) {
+    let before = lifecycle.status().unwrap();
+    let epoch = before.configuration_epoch;
+    let mut next = fixture.provider.inner.config.clone();
+    next.limits.maximum_connections = 1;
+    for result in [
+        lifecycle.rotate(epoch, epoch + 1, next.clone()),
+        lifecycle.rotate_tls_for_accounting_reference(epoch, epoch + 1, next),
+    ] {
+        assert_eq!(result.err().unwrap().code, StreamErrorCode::Unsupported);
+    }
+    let after = lifecycle.status().unwrap();
+    assert_eq!(after.configuration_digest, before.configuration_digest);
+    assert_eq!(after.configuration_epoch, epoch);
+    assert_eq!(after.retired_generations, 0);
+    assert_eq!(
+        after.occupied_connection_slots,
+        before.occupied_connection_slots
+    );
+    assert!(!after.current_generation_retired);
+}
+
+#[tokio::test]
+async fn stop_handle_drives_bank_handoff_and_retains_unproved_quarantine() {
+    use std::io::{Read, Write};
+
+    for explicit_drain in [false, true] {
+        let (fixture, mut peer) = descriptor_bank().await;
+        let lifecycle = Arc::new(
+            crate::StreamLifecycle::from_installed_for_qualification(
+                "streams",
+                fixture.provider.clone(),
+            )
+            .unwrap(),
+        );
+        let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+        let driver = lifecycle.maintenance().unwrap();
+        let stop = driver.stop_handle();
+        peer.write_all(&frame(CLOSED, 123)).unwrap();
+        if explicit_drain {
+            lifecycle.retire();
+        }
+        stop.stop();
+        let mut running = Box::pin(driver.run());
+        let handoff = async {
+            loop {
+                let status = lifecycle.status().unwrap();
+                if status.stopped && !bank.pending_handoff() && status.quarantined_connections == 1
+                {
+                    assert_eq!(status.usage.owners, 1);
+                    assert_eq!(status.maintenance_owners, 1);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        tokio::select! {
+            result = &mut running => panic!("early driver exit: {result:?}"),
+            result = tokio::time::timeout(Duration::from_secs(5), handoff) => result.unwrap(),
+        }
+        let mut close = [0; FRAME_BYTES];
+        peer.read_exact(&mut close).unwrap();
+        assert_eq!(close, frame(CLOSE, 123));
+        assert_eq!(peer.read(&mut close).unwrap(), 0);
+        // The driver retains only a weak node reference between scans.
+        drop(lifecycle);
+        tokio::time::timeout(Duration::from_secs(1), running)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fixture.provider.usage().unwrap().connections, 1);
+    }
+}
+
+#[tokio::test]
+async fn idle_bank_hands_off_once_and_does_not_refund_on_close_ack() {
+    use std::io::{Read, Write};
+
+    let (fixture, mut peer) = descriptor_bank().await;
+    let initial = stable_snapshot(&fixture.pools).await;
+    peer.write_all(&frame(CLOSED, 123)).unwrap();
+    fixture.provider.retire_before(Some(Instant::now()));
+    assert!(!fixture.provider.closed_and_empty_for_pruning());
+    assert_eq!(fixture.provider.usage().unwrap().owners, 1);
+    for _ in 0..2 {
+        fixture.provider.retire();
+        fixture.provider.maintenance_step(Instant::now());
+    }
+    wait_for_handoff(&fixture).await;
+    let mut close = [0; FRAME_BYTES];
+    peer.read_exact(&mut close).unwrap();
+    assert_eq!(close, frame(CLOSE, 123));
+    assert_eq!(peer.read(&mut close).unwrap(), 0);
+    let retained = stable_snapshot(&fixture.pools).await;
+    assert_eq!(retained.connections, initial.connections);
+    assert_eq!(retained.failed_cleanup, initial.failed_cleanup + 1);
+    assert_eq!(fixture.provider.usage().unwrap().connections, 1);
+}
+
+async fn wait_for_handoff(fixture: &Fixture) {
+    let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while bank.pending_handoff() {
+            fixture.provider.maintenance_step(Instant::now());
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("original worker returned the connection to quarantine");
+}
+
+async fn interrupted_bank(after_create: bool) {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use std::io::{Read, Write};
+
+    let (fixture, mut peer) = descriptor_bank().await;
+    let (session, control) = fixture.session(5000);
+    let request = || StreamConnectRequest {
+        endpoint: fixture.provider.inner.config.destinations[0]
+            .endpoint
+            .clone(),
+        timeout_millis: None,
+    };
+    let initial = stable_snapshot(&fixture.pools).await;
+    if after_create {
+        // The socket has an identity before the second exchange fails.
+        let mut reply = [0; stream_protocol::RESPONSE_BYTES];
+        for (at, word) in [
+            (0, 0x4c53_5354_u32),
+            (4, 1),
+            (8, 1),
+            (24, 1),
+            (32, 1),
+            (40, 1),
+            (60, 4),
+        ] {
+            reply[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        peer.write_all(&reply).unwrap();
+    }
+    peer.write_all(&[0; 7]).unwrap();
+    peer.shutdown(std::net::Shutdown::Write).unwrap();
+    let lost = fixture
+        .provider
+        .start(&session, request())
+        .unwrap()
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(lost.code, StreamErrorCode::Uncertain);
+    assert!(lost.may_have_applied);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
+    let retained = stable_snapshot(&fixture.pools).await;
+    assert_eq!(retained.connections, initial.connections + 1);
+    assert_eq!(retained.failed_cleanup, initial.failed_cleanup + 1);
+    let refused = fixture.provider.start(&session, request()).err().unwrap();
+    assert_eq!(
+        fixture
+            .provider
+            .inspect_node_usage()
+            .unwrap()
+            .unwrap()
+            .available_connection_slots,
+        Some(0)
+    );
+    assert_eq!(refused.code, StreamErrorCode::Revoked);
+    assert!(!refused.may_have_applied);
+    fixture.provider.maintenance_step(Instant::now());
+    assert!(fixture.provider.usage().unwrap().retired);
+    wait_for_handoff(&fixture).await;
+    assert_eq!(fixture.provider.usage().unwrap().connections, 2);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
+    assert_eq!(
+        stable_snapshot(&fixture.pools).await.connections,
+        retained.connections
+    );
+
+    let mut first = [0; stream_protocol::REQUEST_BYTES];
+    peer.read_exact(&mut first).unwrap();
+    assert_eq!(&first[8..12], &1_u32.to_le_bytes());
+    if after_create {
+        let mut second = [0; stream_protocol::REQUEST_BYTES];
+        peer.read_exact(&mut second).unwrap();
+        assert_eq!(&second[8..12], &2_u32.to_le_bytes());
+        assert_eq!(&second[40..48], &2_u64.to_le_bytes());
+        assert_eq!(&first[64..128], &second[64..128]);
+        assert_eq!(&second[128..132], &[127, 0, 0, 1]);
+    }
+    // Both the original socket and the bank are still charged. The
+    // descriptor is gone without sending CLOSE on a desynchronized file.
+    let snapshot = stable_snapshot(&fixture.pools).await;
+    assert_eq!(snapshot.failed_cleanup, retained.failed_cleanup + 1);
+    assert_eq!(snapshot.connections, retained.connections);
+    assert_eq!(peer.read(&mut first).unwrap(), 0);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
+}
+
+#[tokio::test]
+async fn lost_factory_reply_stops_new_dials_and_keeps_original_charges() {
+    interrupted_bank(false).await;
+    interrupted_bank(true).await;
+}
+
 fn descriptor(file: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }

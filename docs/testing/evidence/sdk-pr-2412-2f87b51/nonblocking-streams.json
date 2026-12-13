@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "latent.sdk.stream-provider.v1",
+  "head": "2f87b519a036d232a3ff429834984749da5ca4fa",
+  "checkout": "a9283782bf783155ea5426805bc181ad92e05172",
+  "owner": "nonblocking-streams",
+  "run": 49123725376,
+  "attempt": 1,
+  "productionQualified": false,
+  "status": "passed",
+  "signedCases": [
+    "cancelling_a_suspended_canonical_read_closes_socket_before_reuse",
+    "canonical_guest_reads_partial_chunks_eof_and_reuses_no_authenticated_socket",
+    "dormant_stream_deployments_create_no_activation_or_socket_owners",
+    "non_utf8_canonical_stream_encoding_is_rejected_before_any_store",
+    "revoking_a_policy_during_canonical_read_closes_the_real_socket",
+    "signed_nonblocking_companion_uses_one_original_connection_and_retires_every_owner",
+    "stream_package_preserves_exact_owned_resources_and_async_signatures",
+    "traps_wrong_kind_stale_resources_and_oversized_write_retire_actual_owners"
+  ],
+  "observations": [
+    {
+      "hostMemoryBytesAfterCleanup": 0,
+      "liveConnections": 0,
+      "outboundRequests": 1,
+      "scenario": 0,
+      "value": 4
+    },
+    {
+      "hostMemoryBytesAfterCleanup": 0,
+      "liveConnections": 0,
+      "outboundRequests": 1,
+      "scenario": 1,
+      "value": 1
+    },
+    {
+      "hostMemoryBytesAfterCleanup": 0,
+      "liveConnections": 0,
+      "outboundRequests": 0,
+      "scenario": 2,
+      "value": 2
+    }
+  ],
+  "job": 151110629108,
+  "artifact": 16680226738,
+  "digest": "sha256:2824df23572a09f20f524f9ee0420dd80c3a05262fb1dd655e7ac86c1c4f573f"
+}

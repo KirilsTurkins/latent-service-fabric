@@ -40,11 +40,56 @@ python tools/sdk_pr_qualification.py --head "$head" --checkout "$checkout" --out
 Open `sdk-results/README.md` for the table or read `summary.json` in a
 script. Exit code 2 means the table has gaps or a workflow did not pass.
 Exit code 0 requires all 18 cells and their workflows to pass, plus the
-Rust thread workflow when selected. Socket and Rust thread jobs test the PR
+selected supplemental jobs. Socket and Rust thread jobs test the PR
 head directly. The other jobs test the integration checkout.
 Ambiguous runs and mixed revisions stop collection. The table covers
 source workflows only. Packaged installation and production provider
 qualification remain separate.
+
+Add `--require-runtime` for the six signed scheduling campaigns. The
+`signedRuntime` table in `summary.json` tracks these independently of the
+18 cells. Rust runs the worker and timer jobs. The C job also runs pthread
+and C11 workers on its HTTP products. Go contributes its admission, queue,
+timer and synchronization results. Java contributes four TeaVM programmes.
+The .NET workflow must supply both ordinary Task and published-library runs.
+TypeScript uses the Fetch engine for the Promise lifecycle and limit cases.
+Older HTTP reports without a campaign show `not-run` and return exit code 2
+when this option is set. The command reads the existing artifacts and starts
+no builds.
+
+The [PR #2412 results](evidence/sdk-pr-2412-2f87b51/README.md) include all
+18 source cells. They also include the Rust workers and timers, 37 ordinary
+.NET calls, four published .NET calls and 39 TypeScript scheduler calls.
+The C, Go and Java campaigns were absent from the compact runtime reports
+on that revision.
+
+## Installed candidates
+
+After an independently approved [packaged schedule](../../.github/workflows/developer-packaged-qualification.yml)
+has run on Windows and Linux, collect its observations before the artifacts
+expire. Use the same developer tools candidate run and source commit that
+the schedule selected.
+
+```sh
+python tools/sdk_dependency_qualification.py --run "$developer_run" \
+  --checkout "$candidate_commit" --packaged-run "$schedule_run" \
+  --output installed-results.json
+```
+
+The command downloads reports only. It cannot grant approval, provision
+a host or install software. The `packagedInstallation` section names both
+candidate builds and the conductor commit. A missing, pending or failed
+platform keeps the command from reporting success. Each result includes the
+job and artifact identifiers when available.
+
+On Windows the six applications run on WSL and then on the native portable
+host after distribution removal. Linux exercises Rust on a disconnected
+Ubuntu container and a separate SSH backend. The Rust graph transfer checks
+offline relocation and rejection of a stale lock. The disconnected container
+does not build the relocated graph. The original source-build flags remain
+unchanged because separate jobs produced the installed observations.
+
+## Reading the source measurements
 
 When available, the first-call and warm-call tables use the same seven owner
 categories and native memory counters. The first interval surrounds the

@@ -19,6 +19,26 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_six_signed_programmes_are_independent_of_http_success(self):
+        reports = results()
+        self.assertEqual(sdk.runtime_matrix(reports), dict.fromkeys(sdk.dependencies.LANGUAGES, 'not-run'))
+        jobs = reports['http']['languages']
+        for language in ('c', 'java', 'go'):
+            jobs[language][language + 'Runtime'] = {'observed': True}
+        jobs['typescript']['observations'] = {'fetch': {'scheduler': {'observed': True}}}
+        jobs['dotnet']['dotnetRuntime'] = dict.fromkeys(sdk.http.runtime.DOTNET, {'observed': True})
+        reports['rust-runtime'] = {'status': 'passed'}
+        summary = dict(sourceSuitesPassed=True, signedRuntime=sdk.runtime_matrix(reports))
+        self.assertTrue(sdk.selected_passed(summary, reports, require_runtime=True))
+        jobs['dotnet']['dotnetRuntime'].popitem()
+        jobs['go']['status'] = 'workflow-failed'
+        del jobs['typescript']['observations']['fetch']['scheduler']
+        summary['signedRuntime'] = sdk.runtime_matrix(reports)
+        self.assertEqual(summary['signedRuntime']['dotnet'], 'not-run')
+        self.assertEqual(summary['signedRuntime']['typescript'], 'not-run')
+        self.assertEqual(summary['signedRuntime']['go'], 'workflow-failed')
+        self.assertFalse(sdk.selected_passed(summary, reports, require_runtime=True))
+
     def test_signed_nonblocking_companion_keeps_attempts_and_physical_release(self):
         source = sdk.sdk_stream_provider
         rows = [dict(scenario=i, value=value, outboundRequests=int(i != 2), liveConnections=0,
@@ -39,6 +59,22 @@ class PullRequestQualification(unittest.TestCase):
         tests.pop()
         with self.assertRaises(ValueError):
             source.companion(log(rows))
+
+    def test_signed_node_coverage_is_separate_from_host_tls(self):
+        src = sdk.sdk_stream_provider
+
+        def log(names):
+            return ('\n'.join(f'test {name} ... ok' for name in names) +
+                    f'\ntest result: ok. {len(names)} passed; 0 failed; 0 ignored; 0 measured; 75 filtered out;').encode()
+
+        names = src.TLS | src.NODE
+        self.assertEqual(src.signed_cases(log(names)),
+                         {'signedCases': sorted(src.TLS), 'signedNodeCases': sorted(src.NODE)})
+        for missing in names:
+            with self.assertRaises(ValueError):
+                src.signed_cases(log(names - {missing}), require_node=False)
+        with self.assertRaises(ValueError):
+            src.signed_cases(log(src.TLS))
 
     def test_provider_reference_requires_original_source_and_all_storage_released(self):
         src = sdk.sdk_stream_provider
@@ -99,6 +135,31 @@ class PullRequestQualification(unittest.TestCase):
         last.update(case=boot.REUSE, stackResidentBytes=4096, pendingBytes=4096, finalFrees=5)
         measured = boot.samples(encode(rows + rounds + [last]))
         self.assertEqual(measured[boot.REUSE]['generations'], rounds)
+        broker = dict(brokerBaselineBytes=4096, chargedBytes=131072, pendingBytes=8192, finalFrees=8)
+        observed = boot.samples(encode(rows + rounds + [last, broker]))
+        self.assertEqual(observed[boot.BROKER], broker)
+        cancelled = dict(cancelledBaselineBytes=4096, chargedBytes=131072, pendingBytes=8192, finalFrees=7)
+        pair = boot.samples(encode(rows + rounds + [last, cancelled, broker]))
+        self.assertEqual(pair[boot.CANCELLED], cancelled)
+        encrypted = [dict({boot.BASELINES[key]: 4200}, chargedBytes=393216, pendingBytes=9216, finalFrees=18)
+                     for key in (boot.TLS_CANCELLED, boot.TLS_BROKER)]
+        plain = rows + rounds + [last, cancelled, broker]
+        both = boot.samples(encode(plain + encrypted))
+        lines = boot.markdown(dict(samples=both, status='passed', run=1, job=2))
+        self.assertIn('| Fresh tenant | 4,200 | 393,216 | 9,216 | 18 |', lines)
+        for bad in (encrypted[:1], encrypted[1:], encrypted[::-1],
+                    [encrypted[0], dict(encrypted[1], chargedBytes=98304)]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(plain + bad))
+        for bad in ([cancelled], [broker, cancelled], [cancelled, cancelled, broker]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(rows + rounds + [last] + bad))
+        report = dict(samples=observed, status='passed', run=1, job=2)
+        self.assertIn('131,072 bytes while connected', '\n'.join(boot.markdown(report)))
+        for bad in ([broker], rounds + [last, broker, broker], rounds + [last, dict(broker, pendingBytes=0)],
+                    rounds + [last, dict(broker, chargedBytes=65536)], rounds + [last, dict(broker, finalFrees=False)]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(rows + bad))
         self.assertIn('| 4 | 12 | 4,096 | 5 |', boot.markdown(dict(samples=measured, status='passed', run=1, job=2)))
         for bad in (rounds, [last], rounds[1:] + [last], rounds + [dict(last, finalFrees=4)],
                     rounds[:3] + [dict(rounds[-1], ownerGeneration=11), last],
@@ -190,7 +251,9 @@ class PullRequestQualification(unittest.TestCase):
             directory = Path(root) / 'sdk'
             sdk.save(directory, summary, reports)
             table = (directory / 'README.md').read_text(encoding='utf-8')
-            self.assertEqual(table.count('not-run'), 18)
+            source, runtimes = table.split('## Signed runtime campaigns')
+            self.assertEqual(source.count('not-run'), 18)
+            self.assertEqual(runtimes.count('not-run'), 6)
             self.assertNotIn('.json)', table)
             self.assertEqual(json.loads((directory / 'summary.json').read_text()), summary)
 

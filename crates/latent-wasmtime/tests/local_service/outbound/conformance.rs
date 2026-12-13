@@ -1,5 +1,6 @@
 //! Shared signed-node negatives. The encoded guest is deliberately not credited
 //! as an ordinary language client, protocol parser or kernel final-free probe.
+use super::cross_tenant::{configured_pair, configured_two_tenants, request};
 use super::{configured, failure, idle, physical_closure, success};
 use crate::fixture::Fixture;
 use latent_activation::ActivationOutcome;
@@ -58,6 +59,22 @@ async fn fresh(fixture: &Fixture, listener: &TcpListener, id: &str) {
     idle(fixture).await;
 }
 
+// The paired fixture defaults to tenant B. Exercise A's own publication
+// on the same cell, in addition to the original same-tenant recovery call.
+async fn fresh_other(fixture: &Fixture, listener: &TcpListener, id: &str) {
+    let attempt = request(fixture, "tenant-a", id, 0);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (receipt, ()) = tokio::join!(
+            fixture.manager.start(attempt).unwrap(),
+            super::complete_peer(listener)
+        );
+        success(receipt);
+        idle(fixture).await;
+    })
+    .await
+    .expect("fresh tenant must receive its own reply and retire");
+}
+
 #[tokio::test]
 async fn signed_terminal_trap_retires_socket_and_store_before_cell_reuse() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -82,7 +99,7 @@ async fn signed_stream_output_budget_exhaustion_keeps_fresh_call_independent() {
     // Separate input and output ceilings: PING fits the input ceiling, while
     // five response bytes exceed this connection's four-byte output ceiling.
     config.limits.maximum_transfer_bytes = 4;
-    let mut fixture = super::configured_with_configuration(root.path(), port, config).await;
+    let mut fixture = configured_pair(root.path(), config).await;
     // The exact four-byte boundary must work before the over-limit case; a
     // generic resource refusal cannot satisfy the negative by itself.
     success(
@@ -117,6 +134,7 @@ async fn signed_stream_output_budget_exhaustion_keeps_fresh_call_independent() {
     idle(&fixture).await;
 
     // A fresh activation gets its own unchanged four-byte stream allowance.
+    fresh_other(&fixture, &listener, "other-after-output-budget").await;
     let receipt = exchange(
         &fixture,
         &listener,
@@ -135,7 +153,7 @@ async fn signed_stream_output_budget_exhaustion_keeps_fresh_call_independent() {
     assert_eq!(result.consumption.outbound_requests, 1);
     drop(result);
     idle(&fixture).await;
-    assert_eq!(fixture.backend.resource_snapshot().stores_created, 3);
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, 4);
     fixture.streams.take().unwrap().shutdown().await;
 }
 
@@ -172,7 +190,8 @@ async fn signed_wrong_kind_chunk_and_consumed_handle_traps_retire_original_owner
 async fn signed_reset_is_a_stream_error_and_fresh_work_succeeds() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut fixture = configured(root.path(), listener.local_addr().unwrap().port()).await;
+    let mut fixture =
+        configured_two_tenants(root.path(), listener.local_addr().unwrap().port()).await;
     let invocation = fixture
         .manager
         .start(fixture.request("signed-peer-reset", 0))
@@ -206,8 +225,9 @@ async fn signed_reset_is_a_stream_error_and_fresh_work_succeeds() {
     assert_eq!(result.consumption.outbound_requests, 1);
     drop(result);
     idle(&fixture).await;
+    fresh_other(&fixture, &listener, "other-after-peer-reset").await;
     fresh(&fixture, &listener, "fresh-after-peer-reset").await;
-    assert_eq!(fixture.backend.resource_snapshot().stores_created, 2);
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, 3);
     fixture.streams.take().unwrap().shutdown().await;
 }
 
@@ -237,7 +257,8 @@ async fn signed_oversized_write_is_rejected_without_payload_and_fresh_work_succe
 async fn signed_partial_frames_and_eof_do_not_invent_bytes_or_reuse_stream_state() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut fixture = configured(root.path(), listener.local_addr().unwrap().port()).await;
+    let mut fixture =
+        configured_two_tenants(root.path(), listener.local_addr().unwrap().port()).await;
     for reply in [
         b"".as_slice(),
         b"P".as_slice(),
@@ -262,6 +283,12 @@ async fn signed_partial_frames_and_eof_do_not_invent_bytes_or_reuse_stream_state
         assert_eq!(result.consumption.outbound_requests, 1);
         drop(result);
         idle(&fixture).await;
+        fresh_other(
+            &fixture,
+            &listener,
+            &format!("other-after-partial-{}", reply.len()),
+        )
+        .await;
         fresh(
             &fixture,
             &listener,
@@ -269,7 +296,7 @@ async fn signed_partial_frames_and_eof_do_not_invent_bytes_or_reuse_stream_state
         )
         .await;
     }
-    assert_eq!(fixture.backend.resource_snapshot().stores_created, 8);
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, 12);
     fixture.streams.take().unwrap().shutdown().await;
 }
 
@@ -277,7 +304,8 @@ async fn signed_partial_frames_and_eof_do_not_invent_bytes_or_reuse_stream_state
 async fn signed_lost_reply_preserves_peer_mutation_without_implicit_replay() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut fixture = configured(root.path(), listener.local_addr().unwrap().port()).await;
+    let mut fixture =
+        configured_two_tenants(root.path(), listener.local_addr().unwrap().port()).await;
     let (accepted, accepted_rx) = tokio::sync::oneshot::channel();
     let (first_idle, first_idle_rx) = tokio::sync::oneshot::channel();
     let (checked, checked_rx) = tokio::sync::oneshot::channel();
@@ -356,7 +384,7 @@ async fn signed_lost_reply_preserves_peer_mutation_without_implicit_replay() {
         assert_eq!(
             fixture
                 .manager
-                .cancel_for(&TenantId("tenant-a".into()), &id, "lost-reply-cancel")
+                .cancel_for(&TenantId("tenant-b".into()), &id, "lost-reply-cancel")
                 .unwrap(),
             CancelDisposition::Accepted
         );
@@ -376,7 +404,7 @@ async fn signed_lost_reply_preserves_peer_mutation_without_implicit_replay() {
         success(
             fixture
                 .manager
-                .start(fixture.request("fresh-after-lost-reply", 0))
+                .start(request(&fixture, "tenant-a", "other-after-lost-reply", 0))
                 .unwrap()
                 .await,
         );
@@ -391,5 +419,7 @@ async fn signed_lost_reply_preserves_peer_mutation_without_implicit_replay() {
     .await
     .expect("lost-reply calls and original peer must complete");
     assert_eq!(fixture.backend.resource_snapshot().stores_created, 2);
+    fresh(&fixture, &listener, "fresh-after-lost-reply").await;
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, 3);
     fixture.streams.take().unwrap().shutdown().await;
 }

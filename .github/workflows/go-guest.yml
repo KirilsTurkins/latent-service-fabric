@@ -626,6 +626,10 @@ jobs:
             ${{ runner.temp }}/go-standard-http-signed/qualification.json
             ${{ runner.temp }}/go-http-adversarial/qualification.json
             ${{ runner.temp }}/go-http-libraries/qualification.json
+            ${{ runner.temp }}/go-admission-result/receipt.json
+            ${{ runner.temp }}/go-queued-result/receipt.json
+            ${{ runner.temp }}/go-managed-timers-result/receipt.json
+            ${{ runner.temp }}/go-synchronization-result/receipt.json
           if-no-files-found: error
           retention-days: 7
       - name: Retain successful and failed upstream observations

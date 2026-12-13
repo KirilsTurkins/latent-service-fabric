@@ -18,13 +18,217 @@ use tokio::{
     net::TcpListener,
 };
 
-async fn configured_two_tenants(root: &std::path::Path, port: u16) -> Fixture {
+// Sign two independent publications and alternate tenants on the same cell.
+// Failure may leave the original peer with bytes, but no later tenant may
+// receive them or inherit the failed Store's budget, handles or session.
+#[tokio::test]
+async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut fixture =
+        configured_two_tenants(root.path(), listener.local_addr().unwrap().port()).await;
+    let before = fixture.backend.resource_snapshot().stores_created;
+    for (round, mode) in [1, 4, 5, 6, 2].into_iter().enumerate() {
+        let run = async {
+            let mut first = request(&fixture, "tenant-a", &format!("failed-a-{mode}"), mode);
+            if mode == 2 {
+                // Both the 2s idle cap and the peer watchdog exceed this root.
+                // The peer never completes its partial reply.
+                first.budget.wall_time_limit_millis = Some(1000);
+            }
+            let invocation = fixture.manager.start(first).unwrap();
+            let peer = async {
+                let (mut original, _) = listener.accept().await.unwrap();
+                if matches!(mode, 1 | 4) {
+                    physical_closure(&mut original).await;
+                } else {
+                    let mut ping = [0; 4];
+                    original.read_exact(&mut ping).await.unwrap();
+                    assert_eq!(&ping, b"PING");
+                    if mode == 2 {
+                        original.write_all(b"P").await.unwrap();
+                        physical_closure(&mut original).await;
+                    } else {
+                        original.write_all(b"PONG").await.unwrap();
+                        original.shutdown().await.unwrap();
+                        physical_closure(&mut original).await;
+                    }
+                }
+            };
+            let (receipt, ()) = tokio::join!(invocation, peer);
+            match receipt.outcome {
+                ActivationOutcome::Succeeded(result) if mode == 4 => {
+                    // Oversized guest input returns the typed invalid-input discriminant.
+                    assert_eq!(
+                        serde_json::from_slice::<Vec<u32>>(&result.output).unwrap(),
+                        [0]
+                    );
+                    assert_eq!(result.consumption.outbound_requests, 1);
+                }
+                ActivationOutcome::Failed {
+                    error, consumption, ..
+                } if mode != 4 => {
+                    let expected = if mode == 2 {
+                        PlatformErrorCode::DeadlineExceeded
+                    } else {
+                        PlatformErrorCode::GuestTrap
+                    };
+                    assert_eq!(error.code, expected);
+                    assert_eq!(consumption.outbound_requests, 1);
+                }
+                other => panic!("unexpected failure case {mode}: {other:?}"),
+            }
+            idle(&fixture).await;
+            let fresh = request(&fixture, "tenant-b", &format!("fresh-b-{mode}"), 0);
+            let (receipt, ()) = tokio::join!(
+                fixture.manager.start(fresh).unwrap(),
+                super::complete_peer(&listener)
+            );
+            success(receipt);
+            idle(&fixture).await;
+        };
+        tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("both tenants and original peers must complete");
+        let snapshot = fixture.backend.resource_snapshot();
+        assert_eq!(snapshot.live_stores, 0);
+        assert_eq!(snapshot.stores_created - before, (round as u64 + 1) * 2);
+    }
+    fixture.streams.take().unwrap().shutdown().await;
+}
+
+// A second cell lets the competing Store run while the first one waits on
+// the peer. Neither the cell limit nor the admission queue should reject it.
+#[tokio::test]
+async fn signed_connection_limits_distinguish_tenant_and_provider_pressure() {
+    for capacity in [1, 2] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let mut config = configuration(listener.local_addr().unwrap().port());
+        config.limits.maximum_connections = capacity;
+        config.limits.maximum_connections_per_tenant = 1;
+        let mut fixture = pair_with_cells(root.path(), config, 2).await;
+        tokio::time::timeout(
+            Duration::from_secs(12),
+            connection_pressure(&fixture, &listener, capacity),
+        )
+        .await
+        .expect("signed pressure and recovery must finish");
+        fixture.streams.take().unwrap().shutdown().await;
+    }
+}
+
+async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity: usize) {
+    let lifecycle = &fixture.streams.as_ref().unwrap().lifecycle;
+    let id = ActivationId("held-tenant-stream".into());
+    let mut held = Box::pin(
+        fixture
+            .manager
+            .start(request(fixture, "tenant-a", &id.0, 2))
+            .unwrap(),
+    );
+    let barrier = async {
+        let (mut original, _) = listener.accept().await.unwrap();
+        let mut input = [0; 4];
+        original.read_exact(&mut input).await.unwrap();
+        assert_eq!(&input, b"PING");
+        original
+    };
+    let mut original = tokio::select! {
+        receipt = &mut held => panic!("held call finished early: {:?}", receipt.outcome),
+        peer = barrier => peer,
+    };
+    let contender = if capacity == 1 {
+        "tenant-b"
+    } else {
+        "tenant-a"
+    };
+    for round in 1..=3 {
+        let denied = request(fixture, contender, &format!("pressure-{round}"), 0);
+        let receipt = tokio::select! {
+            receipt = &mut held => panic!("replaced original owner: {:?}", receipt.outcome),
+            _ = listener.accept() => panic!("over-limit dial reached the peer"),
+            result = fixture.manager.start(denied).unwrap() => result,
+        };
+        let ActivationOutcome::Succeeded(result) = receipt.outcome else {
+            panic!(
+                "expected catchable connect exhaustion, got {:?}",
+                receipt.outcome
+            );
+        };
+        // Guest encodes connect errors as 1000 + the WIT discriminant.
+        assert_eq!(
+            serde_json::from_slice::<Vec<u32>>(&result.output).unwrap(),
+            [1005]
+        );
+        let status = lifecycle.status().unwrap();
+        assert_eq!(status.occupied_connection_slots, 1);
+        assert_eq!(status.peak_occupied_connection_slots, 1);
+        assert_eq!(
+            status.connection_capacity_refusals,
+            if capacity == 1 { round } else { 0 }
+        );
+        assert_eq!(
+            status.tenant_connection_refusals,
+            if capacity == 2 { round } else { 0 }
+        );
+    }
+    if capacity == 2 {
+        let other = request(fixture, "tenant-b", "independent-tenant", 0);
+        let exchange = async {
+            let (receipt, ()) = tokio::join!(
+                fixture.manager.start(other).unwrap(),
+                super::complete_peer(listener)
+            );
+            success(receipt);
+        };
+        tokio::select! {
+            receipt = &mut held => panic!("lost held owner: {:?}", receipt.outcome),
+            () = exchange => {}
+        }
+        assert_eq!(
+            lifecycle.status().unwrap().peak_occupied_connection_slots,
+            2
+        );
+    }
+    assert_eq!(
+        fixture
+            .manager
+            .cancel_for(&TenantId("tenant-a".into()), &id, "pressure-complete")
+            .unwrap(),
+        CancelDisposition::Accepted
+    );
+    assert_eq!(failure(held.await).code, PlatformErrorCode::Cancelled);
+    physical_closure(&mut original).await;
+    idle(fixture).await;
+    let fresh = request(fixture, "tenant-b", "after-pressure", 0);
+    let (receipt, ()) = tokio::join!(
+        fixture.manager.start(fresh).unwrap(),
+        super::complete_peer(listener)
+    );
+    success(receipt);
+    idle(fixture).await;
+    assert_eq!(
+        fixture.backend.resource_snapshot().stores_created,
+        if capacity == 2 { 6 } else { 5 }
+    );
+}
+
+pub(super) async fn configured_two_tenants(root: &std::path::Path, port: u16) -> Fixture {
     configured_pair(root, configuration(port)).await
 }
 
 pub(crate) async fn configured_pair(
     root: &std::path::Path,
     config: latent_streams::StreamProviderConfig,
+) -> Fixture {
+    pair_with_cells(root, config, 1).await
+}
+
+async fn pair_with_cells(
+    root: &std::path::Path,
+    config: latent_streams::StreamProviderConfig,
+    cells: u32,
 ) -> Fixture {
     let endpoint = &config.destinations[0].endpoint;
     let caller = packages::outbound_streams(component::bytes_with_transport(
@@ -56,6 +260,7 @@ pub(crate) async fn configured_pair(
         source.extend_from_slice(include_bytes!("owners.rs"));
         source.extend_from_slice(include_bytes!("../outbound.rs"));
         source.extend_from_slice(include_bytes!("cross_tenant.rs"));
+        source.extend_from_slice(include_bytes!("conformance.rs"));
         source.extend_from_slice(include_bytes!(
             "../../../../../wit/platform/network/package.wit"
         ));
@@ -102,7 +307,7 @@ pub(crate) async fn configured_pair(
         assert_eq!(eligibility.publication(), &reference.id);
         catalog.fetch_publication(reference).unwrap();
     }
-    Fixture::with_two_tenant_outbound_streams((catalog, caller, callee), config).await
+    Fixture::with_two_tenant_outbound_streams((catalog, caller, callee), config, cells).await
 }
 
 pub(crate) fn request(

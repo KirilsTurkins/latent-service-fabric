@@ -93,6 +93,9 @@ class Reports:
         return lambda name, *args: self.read(directory + '/' + name, *args)
 
     def read(self, name, expected_digest=None):
+        return decode_json(self.read_bytes(name, expected_digest))
+
+    def read_bytes(self, name, expected_digest=None):
         row = self.members.get(name)
         limit = MAX_LOCK if name.endswith('/application-dependencies.json') else MAX_MEMBER
         cases.require(row is not None and 0 < row.file_size <= limit, 'missing or excessive member ' + name)
@@ -103,7 +106,7 @@ class Reports:
         if expected_digest is not None:
             cases.require(identity == cases.digest(expected_digest), 'original record digest differs for ' + name)
         self.read_digests[name] = identity
-        return decode_json(data)
+        return data
 
 
 def completed_job(run, job_name):

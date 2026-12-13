@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from tools import sdk_http_qualification as http
 from tools import sdk_http_cases as cases
+from tools import sdk_managed_runtime as runtime
 
 HEAD = 'a' * 40
 CHECKOUT = 'b' * 40
@@ -31,6 +32,125 @@ def peer(committed=False):
 
 
 class HttpReportTests(TestCase):
+    def test_c_workers_share_native_products_and_require_fresh_calls(self):
+        from tools.c_guest.threading import IMPORTS, PROFILE
+        from tools.c_thread_runtime_fixture import LIMITS
+        native = dict.fromkeys(range(5), COMPONENT)
+        calls = []
+        for index, label in enumerate(['authority-0', 'authority-1', *runtime.C_WORKERS]):
+            key = 'c-thread-' + label
+            fault = index < 2 or label in ('root-trap', 'callback-trap', 'cancel', 'deadline')
+            row = dict(activation=key, exitCode=4 if fault else 3 if label == 'application-error' else 0,
+                       retirement=dict(activation=key, physicalOwnersAfter=0, activeProviderCountersAfter=0))
+            if index < 2:
+                row['missingCapability'] = IMPORTS[index]
+            calls.append(row)
+        workers = dict(native=native, component=COMPONENT, source=COMPONENT['sha256'], profile=PROFILE,
+                       limits=LIMITS, cleanShutdown=True, calls=calls)
+        result = dict(clients=[dict(node=dict(native=native)) for _ in range(2)], threadRuntime=workers)
+        self.assertEqual(len(runtime.c_workers(result)['calls']), 20)
+        for record, change in ((workers, dict(native={})), (workers, dict(calls=calls[:-1])),
+                               (calls[-1]['retirement'], dict(physicalOwnersAfter=1))):
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                runtime.c_workers(result)
+
+    def test_published_dotnet_tasks_require_matching_release_and_idle_cells(self):
+        release = COMPONENT['sha256']
+        qualification = dict(schemaVersion='latent.dotnet.published-tasks.qualification.v1', status='passed',
+                             source={'head': CHECKOUT}, component=COMPONENT, workflow=COMPONENT,
+                             profile='dotnet-stackful-task-wait-v1', invocations=4,
+                             httpAuthorityAdded=False, applicationSchedulerReplacement=False)
+        capacity = dict(observationAvailable=True, active=0, queueDepth=0, quarantined=0)
+        revision = dict(releaseDigest=release)
+        data = dict(resolvedRevision=revision, consumption=dict(cpuFuel='5', peakMemoryBytes='64', wallTimeMicros='2'))
+        rows = []
+        for mode in ('legacy', 'modern', 'error', 'cancel'):
+            call = dict(processReaped=True, activation=mode, exitCode=0, response=dict(category='success', data=data))
+            retired = dict(phase=mode + '-retired', inventory=dict(queueDepth='0', cellCapacity=[capacity]))
+            rows.append(dict(mode=mode, invocation=call, retirement=retired))
+        denied = dict(exitCode=4, response={'outcomeKnown': True}, processReaped=True)
+        node = dict(status='passed', nodeShutdown=dict(reaped=True, record={'clean': True}),
+                    dotnetTaskRuntimeAuthority={'denied': denied}, dotnetPublishedTasks=dict(status='passed', cases=rows),
+                    invocations=[row['invocation'] for row in rows])
+
+        def observe():
+            with patch.object(http.actions, 'Reports') as reader:
+                reader.read.side_effect = [qualification, node]
+                result = runtime.dotnet_tasks(reader, CHECKOUT, 'dotnet-published-tasks')
+                reader.read.assert_called_with('dotnet-published-tasks/node/workflow.json', release)
+                return result
+
+        self.assertEqual(len(observe()['calls']), 4)
+        for record, change in ((capacity, dict(active=1)), (capacity, dict(quarantined=1)),
+                               (denied, dict(exitCode=0)), (revision, dict(releaseDigest=HEAD)),
+                               (node['nodeShutdown'], dict(reaped=False))):
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                observe()
+
+    def test_java_workers_require_matching_signed_logs_and_all_iterations(self):
+        builds, logs = {}, {}
+        for index, (folder, (fixture, case)) in enumerate(runtime.JAVA_WORKERS.items()):
+            profile = ('teavm-activation-fibers-io-v1' if fixture in ('fiber-io', 'worker-libraries')
+                       else 'teavm-activation-fibers-v1')
+            builds[f'java-{folder}/FIBERS-COMPILE.json'] = dict(
+                profile=profile, fixture=fixture, sourceDigest=COMPONENT['sha256'],
+                componentDigest='sha256:' + str(index) * 64, status='component-built-unqualified',
+                nodeExecution='not-run')
+            rows = [f'{profile} iteration={i} mode={j} consumption=BudgetConsumption '
+                    '{ cpu_fuel: 10, peak_memory_bytes: 20, wall_time_micros: 30, ... }'
+                    for i in range(3) for j in range(4)]
+            logs[f'java-{folder}/signed-runtime.log'] = '\n'.join([
+                *rows, f'test runtime::signed_java_{case} ... ok',
+                'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out;']).encode()
+        with patch.object(http.actions, 'Reports') as reader:
+            reader.read.side_effect = builds.__getitem__
+            reader.read_bytes.side_effect = logs.__getitem__
+            report = runtime.java_workers(reader)
+            self.assertEqual(len(report['timers']['calls']), 12)
+            key = 'java-standard-timers/signed-runtime.log'
+            original = logs[key]
+            for other in (original.replace(b'iteration=2', b'iteration=1'), original.split(b'\n', 1)[1],
+                          logs['java-activation-fibers/signed-runtime.log'], original.replace(b'1 passed', b'0 passed')):
+                logs[key] = other
+                with self.assertRaises(ValueError):
+                    runtime.java_workers(reader)
+
+    def test_signed_go_runtime_keeps_calls_and_admission_observations_distinct(self):
+        primary = 'go-component-activation-v5'
+        control = 'go-component-activation-v1'
+
+        def material(profile, letter):
+            return dict(profile=profile, componentDigest='sha256:' + letter * 64,
+                        sourceDigest=COMPONENT['sha256'], bindingDigest=COMPONENT['sha256'])
+
+        reports = {}
+        for name, (case, calls, fields, outcomes) in runtime.go_programmes().items():
+            inputs = {primary: material(primary, 'a')}
+            if name == 'synchronization':
+                inputs[control] = material(control, 'b')
+            reports[f'go-{name}-result/receipt.json'] = dict(
+                schemaVersion=f'lsf.go-{name}-reference.v1', sourceRevision=CHECKOUT, case=case,
+                sourceBefore={'input': HEAD}, sourceAfter={'input': HEAD}, compilerInputsBefore=inputs,
+                compilerInputsAfter=inputs, signedInvocations=calls, nodeQueueCeiling=8,
+                signedCases=[dict(zip(fields, row, strict=True)) for row in outcomes],
+                tenantsShareManagerBackendAndCell=True, physicalCells=1, admissionRefusals=2,
+                foreignCancellationControls=2, observedMaximumQueued=7, timerCeiling=2)
+        measured = runtime.go_runtime(reports.__getitem__, CHECKOUT)
+        self.assertEqual(sum(row['invocations'] for row in measured.values()), 104)
+        self.assertEqual(len(measured['queued']['observations']), 34)
+        queue = reports['go-queued-result/receipt.json']
+        altered = {primary: material(primary, 'c')}
+        for change in (dict(sourceRevision=HEAD), dict(physicalCells=2), dict(signedInvocations=34),
+                       dict(compilerInputsBefore=altered, compilerInputsAfter=altered),
+                       dict(signedCases=queue['signedCases'][:-1])):
+            with self.assertRaises(ValueError):
+                runtime.go_runtime(lambda key: dict(queue, **change) if key.startswith('go-queued-')
+                                 else reports[key], CHECKOUT)
+        sync = reports['go-synchronization-result/receipt.json']
+        sync['compilerInputsBefore'][control] = material(control, 'a')
+        with self.assertRaises(ValueError):
+            runtime.go_runtime(reports.__getitem__, CHECKOUT)
+
     def test_scheduler_uses_same_node_and_needs_fresh_calls_after_refusals(self):
         terminal = ('opaque-promise', 'callback-throw', 'unhandled-rejection', 'root-rejection')
         outcomes = [(name, 'guest-trap') for name in terminal] + [('live-interval', 'deadline-exceeded')]

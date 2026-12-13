@@ -92,12 +92,21 @@ def check_http_upload(test, step, language, uploader):
     """Authenticate the extra SDK report separately from the original archives."""
     roots = {'java': ('java-private-http', 'java-published-http'),
              'go': ('go-standard-http-signed', 'go-http-adversarial', 'go-http-libraries')}
+    reports = [root + '/qualification.json' for root in roots[language]]
+    if language == 'java':
+        reports.extend(root + '/' + name
+                       for root in ('java-activation-fibers', 'java-fiber-io',
+                                    'java-worker-libraries', 'java-standard-timers')
+                       for name in ('FIBERS-COMPILE.json', 'signed-runtime.log'))
+    else:
+        reports.extend('go-' + group + '-result/receipt.json'
+                       for group in ('admission', 'queued', 'managed-timers', 'synchronization'))
     test.assertEqual(step, {
         'name': 'Retain the signed HTTP reports without the compiler workspace',
         'if': "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
         'uses': uploader,
         'with': {'name': 'sdk-http-' + language + '-${{ github.sha }}',
-                 'path': ''.join('${{ runner.temp }}/' + root + '/qualification.json\n' for root in roots[language]),
+                 'path': ''.join('${{ runner.temp }}/' + report + '\n' for report in reports),
                  'if-no-files-found': 'error', 'retention-days': 7},
     })
 

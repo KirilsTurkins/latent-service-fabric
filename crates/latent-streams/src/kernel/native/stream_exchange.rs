@@ -8,7 +8,7 @@ use std::{
     io,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, TryLockError,
+        Arc, Mutex, OnceLock, TryLockError,
     },
     time::Instant,
 };
@@ -35,7 +35,9 @@ struct State {
 pub(crate) struct Bank {
     // Actual file/constructor/bank charges drop before this adapter's metadata.
     owner: Mutex<State>,
-    stopped: AtomicBool,
+    stop_deadline: OnceLock<Instant>,
+    cleanup: OnceLock<Mutex<Option<StreamKernelCloseJob>>>,
+    handed_off: AtomicBool,
     uncertain: AtomicBool,
     _metadata: ProviderMetadata,
 }
@@ -72,7 +74,9 @@ impl Bank {
                 owner: Some(owner),
                 next_lease: 0,
             }),
-            stopped: AtomicBool::new(false),
+            stop_deadline: OnceLock::new(),
+            cleanup: OnceLock::new(),
+            handed_off: AtomicBool::new(false),
             uncertain: AtomicBool::new(false),
             _metadata: metadata,
         }))
@@ -83,7 +87,7 @@ impl Bank {
     /// poisons the entire shared exchange; no other socket can consume it.
     /// There is no await, caller callback, write_all/read_exact or retry here.
     fn entered_allowed(&self, cleanup: bool) -> Result<(), Failure> {
-        if (!cleanup && self.stopped.load(Ordering::Acquire))
+        if (!cleanup && self.stop_deadline.get().is_some())
             || self.uncertain.load(Ordering::Acquire)
         {
             Err(Failure::Stopped)
@@ -194,12 +198,20 @@ impl Bank {
         let Some(connection) = owner.connection.as_mut() else {
             return Err(Failure::Stopped);
         };
-        let Some(file) = connection.resource().descriptor.as_mut() else {
+        let resource = connection.resource();
+        let Some(file) = resource.descriptor.as_mut() else {
             return Err(Failure::Stopped);
         };
+        // The bootstrap expiry authorizes one final factory CLOSE. A short
+        // reply or unwind can leave the file mid-frame. In that case even
+        // NativeOwner::drop must only discard the fd on the cleanup worker.
+        let expiry = resource.bootstrap.take();
         let result = request.exchange(file, &wire, input, output);
         match result {
-            Ok(response) => Ok(response),
+            Ok(response) => {
+                resource.bootstrap = expiry;
+                Ok(response)
+            }
             Err(fault) => {
                 // No inline destruction/refund. The same NativeOwner and all
                 // original context borrowers remain alive after uncertainty.
@@ -209,27 +221,62 @@ impl Bank {
         }
     }
 
-    pub fn request_stop(&self) {
-        self.stopped.store(true, Ordering::Release);
+    pub(crate) fn accepting(&self) -> bool {
+        self.entered_allowed(false).is_ok()
     }
 
-    /// Existing maintenance drives this once, after original operation tails
-    /// have retired or been quarantined. Busy retains custody for its next
-    /// bounded turn. The original cleanup job/ACK/Root-return owner is reused.
-    pub fn begin_stop(&self, deadline: Instant) -> Result<Option<StreamKernelCloseJob>, Failure> {
-        self.request_stop();
+    pub fn request_stop(&self, deadline: Option<Instant>) {
+        // Anchor the observation window to the first stop. A delayed or
+        // contended maintenance pass must never renew it.
+        let limit = Instant::now() + super::retirement::MAX_WAIT;
+        let _ = self
+            .stop_deadline
+            .set(deadline.map_or(limit, |d| d.min(limit)));
+    }
+
+    pub fn pending_handoff(&self) -> bool {
+        self.stop_deadline.get().is_some() && !self.handed_off.load(Ordering::Acquire)
+    }
+
+    /// Cleanup still uses the original paid queue. Once framing is lost no
+    /// socket can use the exchange, including for CLOSE or retirement queries.
+    /// Such sockets remain quarantined even after the descriptor is gone.
+    pub fn maintain_stop(&self, drained: bool) {
+        let Some(&deadline) = self.stop_deadline.get() else {
+            return;
+        };
+        if let Some(cleanup) = self.cleanup.get() {
+            // Poll the original channel at most once per turn. Its receipt
+            // and billing are dropped outside the descriptor lock.
+            if let Ok(mut slot) = cleanup.try_lock() {
+                if let Some(job) = slot.take() {
+                    match job.try_discard() {
+                        Err(pending) => *slot = Some(pending),
+                        Ok(()) => self.handed_off.store(true, Ordering::Release),
+                    }
+                }
+            }
+            return;
+        }
+        if !drained && !self.uncertain.load(Ordering::Acquire) {
+            return;
+        }
         let mut slot = match self.owner.try_lock() {
             Ok(slot) => slot,
-            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::WouldBlock) => return,
             Err(TryLockError::Poisoned(slot)) => slot.into_inner(),
         };
         let Some(owner) = slot.owner.take() else {
-            return Err(Failure::Stopped);
+            return;
         };
         drop(slot); // Original cleanup/admission/Drop occurs outside bank mutex.
-        owner
-            .close_before(deadline)
-            .map(Some)
-            .map_err(|_| Failure::Stopped)
+                    // Refused admission quarantines this same owner. A successful handoff
+                    // leaves the observation and any bank refund to the physical worker.
+        match owner.close_before(deadline) {
+            Ok(job) => {
+                let _ = self.cleanup.set(Mutex::new(Some(job)));
+            }
+            Err(_) => self.handed_off.store(true, Ordering::Release),
+        }
     }
 }

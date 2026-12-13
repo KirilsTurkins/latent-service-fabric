@@ -36,6 +36,20 @@ def node_usage(client, target, *, sampling=False):
     return observed["nodeUsage"] if observed else None
 
 
+class PendingReadSampler:
+    """Observe one already running call. The caller owns the original deadline and peer gate."""
+    def __init__(self):
+        self.lost = 0
+
+    def sample(self, client, target):
+        client.cancellation.check()
+        observed = capability_usage(client, target, sampling=True)
+        if observed is None:
+            self.lost += 1
+            require(self.lost <= 2, "stream-memory-usage-transport")
+        return observed
+
+
 def tenant_sessions(observed, occupied):
     tenant = observed["tenantUsage"]
     counters = tenant["counters"]

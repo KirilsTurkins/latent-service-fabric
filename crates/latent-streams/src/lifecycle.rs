@@ -250,28 +250,45 @@ impl StreamLifecycle {
         self.maintenance_claimed.store(false, Ordering::Release);
     }
 
-    pub(crate) fn maintenance_step(&self, now: Instant) -> Result<bool, StreamError> {
+    pub(crate) fn maintenance_step(
+        &self,
+        now: Instant,
+        stop_requested: bool,
+    ) -> Result<bool, StreamError> {
         // Maintenance can close a connection and wake its waiters. Retain the
         // bounded original provider generations, but release the lifecycle
         // lock before driving their callbacks or destroying any owners.
-        let (current, retired, stopped) = {
-            let state = match self.state.try_lock() {
+        let (current, retired, stopped, begin_stop) = {
+            let mut state = match self.state.try_lock() {
                 Ok(state) => state,
                 Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
                 Err(std::sync::TryLockError::Poisoned(_)) => return Err(unavailable()),
             };
-            (state.current.clone(), state.retired.clone(), state.stopped)
+            #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+            let protected = state.current.inner.native_bank.is_some()
+                || state
+                    .retired
+                    .iter()
+                    .flatten()
+                    .any(|p| p.inner.native_bank.is_some());
+            #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+            let protected = false;
+            if (state.stopped || stop_requested) && !protected {
+                return Ok(true);
+            }
+            // A stop handle can race explicit drain. Fence publication under
+            // the same lock as rotation, then release it before any callbacks.
+            let begin_stop = stop_requested && !state.stopped;
+            state.stopped |= stop_requested;
+            (
+                state.current.clone(),
+                state.retired.clone(),
+                state.stopped,
+                begin_stop,
+            )
         };
-        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-        let protected = current.inner.native_bank.is_some()
-            || retired
-                .iter()
-                .flatten()
-                .any(|p| p.inner.native_bank.is_some());
-        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-        let protected = false;
-        if stopped && !protected {
-            return Ok(true); // Original unselected maintenance behavior.
+        if begin_stop {
+            Self::retire_generations(&current, &retired, None);
         }
         current.maintenance_step(now);
         for provider in retired.iter().flatten() {
@@ -390,6 +407,13 @@ impl StreamLifecycle {
             || new_epoch <= expected_epoch
         {
             return Err(unavailable());
+        }
+        // Both existing rotation installers use logical socket ownership.
+        // A physical owner needs a separately admitted replacement bank.
+        // Refuse before pruning or publishing a replacement epoch, even
+        // when the current bank has stopped accepting new connections.
+        if state.current.inner.kernel_mode.retains_unproved() {
+            return Err(StreamError::new(StreamErrorCode::Unsupported));
         }
         for (retired, removed) in state.retired.iter_mut().zip(&mut removed) {
             if retired
@@ -524,7 +548,10 @@ impl StreamLifecycle {
             peak_occupied_connection_slots: slots.peak_occupied,
             connection_capacity_refusals: slots.capacity_refusals,
             tenant_connection_refusals: slots.tenant_refusals,
-            available_connection_slots: if stopped || current_generation_retired {
+            available_connection_slots: if stopped
+                || current_generation_retired
+                || current.check_opening().is_err()
+            {
                 0
             } else {
                 slots.available
@@ -539,6 +566,10 @@ impl StreamLifecycle {
         })
     }
     pub fn retire(&self) {
+        self.retire_before(None);
+    }
+
+    fn retire_before(&self, deadline: Option<Instant>) {
         let (current, retired) = {
             let mut state = self
                 .state
@@ -547,19 +578,29 @@ impl StreamLifecycle {
             state.stopped = true;
             (state.current.clone(), state.retired.clone())
         };
+        Self::retire_generations(&current, &retired, deadline);
+    }
+
+    fn retire_generations(
+        current: &StreamProvider,
+        retired: &[Option<StreamProvider>; MAX_RETIRED],
+        deadline: Option<Instant>,
+    ) {
         // Abort can wake arbitrary waiters; no lifecycle lock is held here.
         // A panic in one generation must not skip the other original owners.
         let mut first_panic = None;
-        crate::provider::attempt_retirement(&mut first_panic, || current.retire());
+        crate::provider::attempt_retirement(&mut first_panic, || current.retire_before(deadline));
         for retired in retired.iter().flatten() {
-            crate::provider::attempt_retirement(&mut first_panic, || retired.retire());
+            crate::provider::attempt_retirement(&mut first_panic, || {
+                retired.retire_before(deadline)
+            });
         }
         crate::provider::finish_retirement(first_panic);
     }
     /// No cleanup task is spawned. A bounded waiter observes actual retained
     /// owners; timeout returns outstanding/quarantined work without refund.
     pub async fn drain(&self, deadline: Instant) -> Result<StreamStatus, StreamError> {
-        self.retire();
+        self.retire_before(Some(deadline));
         loop {
             match self.observe_status() {
                 Ok(status) if status.tracked_owners_drained() || Instant::now() >= deadline => {

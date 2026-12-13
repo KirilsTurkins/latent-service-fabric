@@ -31,6 +31,8 @@
           "crates/latent-component-threading/src/rust_catalogue/guard-progress-v1/**",
           "tools/rust_thread_runtime_node.py",
           "tools/sdk_runtime_costs.py",
+          "tools/sdk_pr_qualification.py",
+          "tools/sdk_rust_runtime.py",
           "tools/rust_thread_tenant_recovery.py",
           "tools/rust_owned_thread_fixture.py",
           "tools/rust_standard_timer_profile.py",

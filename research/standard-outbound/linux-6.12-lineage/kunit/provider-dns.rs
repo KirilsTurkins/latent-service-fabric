@@ -1,4 +1,4 @@
-use super::{heap, Client, Operation, Purpose, Status};
+use super::{heap, Client, Operation, Status};
 use latent_network::{dns::Resolver, AddressPolicy, NetworkError};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -132,7 +132,6 @@ impl packets::DnsIo for Loopback<'_> {
     fn fallback(&mut self) -> Result<bool, NetworkError> {
         drop(self.udp.take().unwrap());
         let owner = self.client.key;
-        self.client.purpose = Purpose::DnsTcp;
         assert_eq!(
             self.client.control(Operation::DnsTcpFallback),
             Status::Complete

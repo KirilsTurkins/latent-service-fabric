@@ -154,6 +154,10 @@ impl Fixture {
     pub fn for_tls_accounting(config: StreamProviderConfig) -> Self {
         Self::with_installer(config, StreamProvider::install_tls_for_accounting_reference)
     }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub fn for_kernel_tls(config: StreamProviderConfig) -> Self {
+        Self::with_installer(config, StreamProvider::install_kernel_tls_reference)
+    }
     fn with_installer(
         config: StreamProviderConfig,
         install: crate::provider::ProviderInstaller,

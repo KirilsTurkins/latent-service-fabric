@@ -148,7 +148,7 @@ def markdown(report):
              'The linked job supplies the runtime measurements and peer outcomes.', '',
              '| Guest | Published client | Runtime profile | Permitted case | Denied case | Component |',
              '| --- | --- | --- | --- | --- | --- |']
-    costs, ownership, memory = [], [], []
+    costs, ownership, memory, preparations = [], [], [], []
     for language in CLIENTS:
         programme = report['programmes'][report['languages'][language]['workflow']]
         rows = programme['socketCatalogue'][language]
@@ -159,6 +159,10 @@ def markdown(report):
                     'catalogue identity changed')
             package_id = row['package']['coordinate'] + ' ' + row['package']['version']
             costs.append(cost_row(language, row, variant))
+            setup = variant.get('releasePreparation')
+            if setup:
+                preparations.append(f"| {language} | `{row['component'][7:19]}` | {setup['lifecycleGeneration']} | "
+                                    f"{setup['elapsedNanos'] / 1_000_000:,.2f} |")
             session = variant['nodeResidency'].get('sessionMemory')
             if session:
                 values = ('busy | busy | busy | busy' if 'unavailable' in session else
@@ -171,6 +175,13 @@ def markdown(report):
             job = programme.get('jobsByLanguage', {}).get(language, programme)
             lines.append(f"| {language} | [{package_id}]({job['jobUrl']}) | `{row['profile']}` | "
                          f"{row['permitted']} | {row['denied']} | `{row['component'][7:19]}` |")
+    if preparations:
+        lines += ['', '## Preparing installed releases', '',
+                  'The CLI prepared each listed publication before deployment. This interval includes',
+                  'process startup and the prepare RPC. The node still requires execution grants.',
+                  'Components without a recorded preparation are omitted.', '',
+                  '| Guest | Component | Lifecycle generation | Prepare (ms) |', '| --- | --- | ---: | ---: |',
+                  *preparations]
     lines += ['', '## Build and memory observations', '',
               'Authoring time is in seconds. Sizes are in MiB. The guest peak belongs to the permitted case above.',
               'RSS covers the entire node process before, during and after the indicated peer wait.',

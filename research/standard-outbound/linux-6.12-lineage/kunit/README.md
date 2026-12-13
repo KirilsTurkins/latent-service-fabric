@@ -27,6 +27,33 @@ The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free
 
 ## Provider exchanges in the test kernel
 
+The broker case runs the statically linked stream test binary under UID 65534.
+It publishes the test service, opens a sealed session and uses its activation
+budget and provider pool for a loopback connection. The kernel admits the
+session's original scope before socket allocation. The first tenant cancels
+a pending read after a partial response. Its loan must be returned before
+the second tenant can reuse the same slot with a fresh scope and generation.
+The second peer sends a split response followed by EOF. The encrypted case
+repeats both sessions with the host TLS accounting implementation, a fresh
+test root, hostname verification and a separate handshake for each tenant.
+It checks the TLS reservation in addition to the socket lifetime.
+The kernel holds a reference until the first
+pending retirement response. Maintenance must return the activation and pool
+to their starting values for each session. The test reports the activation
+reservation and the kernel's outstanding bytes separately.
+
+The node maintenance task drives both retirements. After the last slot is
+free the test retires the lifecycle and requests driver shutdown. This
+kernel accepts the bank handoff but has no final root observer. The broker
+must report `LSFBANK 1 1` with zero occupied connection slots, one retained
+bank and one maintenance owner. Reporting a fully drained node would refund
+an unproved reservation. The driver exits once the test drops the lifecycle.
+The installed node still refuses this experimental kernel profile.
+
+The boot harness supplies the factory descriptor and bootstrap state. It
+does not attest the image or qualify reclamation of the whole factory bank.
+The same session test on a regular host uses the development TCP transport.
+
 The provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
 as a static library for the unprivileged client. It uses the same vectored file I/O and
 reply decoder as the provider. The kernel builds `factory-stream-operations.c` with

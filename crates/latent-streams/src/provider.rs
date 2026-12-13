@@ -456,6 +456,27 @@ impl StreamProvider {
         )
     }
 
+    // Test-only combination for the loopback image. Both the TLS allowance
+    // and the kernel lease must be retained for their respective lifetimes.
+    #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) fn install_kernel_tls_reference(
+        pools: Arc<ProviderPools>,
+        logical_id: &str,
+        epoch: u64,
+        expected_epoch: u64,
+        config: StreamProviderConfig,
+    ) -> Result<Self, StreamError> {
+        Self::install_with_modes(
+            pools,
+            logical_id,
+            epoch,
+            expected_epoch,
+            config,
+            TlsInstallMode::AccountingReference,
+            crate::kernel::Mode::RetainUnproved,
+        )
+    }
+
     /// Explicit nonproduction logical-library reference. FD/future destruction
     /// here is not final kernel retirement and grants no accounting qualification.
     /// Removing this feature gate requires the architecture/security and actual
@@ -734,6 +755,18 @@ impl StreamProvider {
     /// Admission retirement and physical abort are separate. The latter does
     /// not release charges held by a pending operation or retained chunk.
     pub fn retire(&self) {
+        self.retire_before(None);
+    }
+
+    pub(crate) fn retire_before(&self, deadline: Option<Instant>) {
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        let _ = deadline;
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if let Some(bank) = &self.inner.native_bank {
+            // Block new exchanges before walking the registry. Original
+            // CLOSE/RETIRED exchanges still belong to their physical owners.
+            bank.request_stop(deadline);
+        }
         self.inner.installed.retire();
         // Close registration and capture all original owners atomically. A
         // pre-admitted connect cannot publish after this snapshot, and a
@@ -770,6 +803,19 @@ impl StreamProvider {
     }
 
     pub(crate) fn closed_and_empty_for_pruning(&self) -> bool {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if self
+            .inner
+            .native_bank
+            .as_ref()
+            .is_some_and(|bank| bank.pending_handoff())
+        {
+            return false;
+        }
+        self.connections_drained()
+    }
+
+    fn connections_drained(&self) -> bool {
         self.inner.connections.closed_and_empty()
             && self.inner.installed.quarantined_connections() == 0
     }
@@ -818,6 +864,10 @@ impl StreamProvider {
                 result.delivered_read_bytes += usage.delivered_read_bytes;
             }
         }
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if let Some(bank) = &self.inner.native_bank {
+            result.owners += usize::from(bank.pending_handoff());
+        }
         let quarantined = self.inner.installed.quarantined_connections();
         result.owners += quarantined;
         result.connections += quarantined;
@@ -826,9 +876,12 @@ impl StreamProvider {
 
     pub(crate) fn maintenance_step(&self, now: Instant) {
         // Same existing paid maintenance turn, including failed predials that
-        // have not entered the32-slot Connection registry. No new executor.
+        // have not entered the 32-slot connection registry. No new executor.
         #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-        if self.inner.native_bank.is_some() {
+        if let Some(bank) = &self.inner.native_bank {
+            if !bank.accepting() && !self.inner.installed.is_retired() {
+                self.retire();
+            }
             self.inner
                 .pools
                 .maintain_stream_quarantine(&self.inner.installed, now);
@@ -840,6 +893,12 @@ impl StreamProvider {
             };
             if let Some(connection) = connection {
                 connection.maintenance_step(now);
+            }
+        }
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if let Some(bank) = &self.inner.native_bank {
+            if bank.pending_handoff() {
+                bank.maintain_stop(self.connections_drained());
             }
         }
     }
@@ -913,7 +972,13 @@ impl OutboundStreamInvoker for StreamProvider {
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
                 waiting_reads: Some(usage.waiting_reads),
-                available_connection_slots: Some(if usage.retired { 0 } else { slots.available }),
+                available_connection_slots: Some(
+                    if usage.retired || self.check_opening().is_err() {
+                        0
+                    } else {
+                        slots.available
+                    },
+                ),
                 admission: Some(latent_capabilities::broker::network::StreamAdmissionUsage {
                     maximum: self.inner.config.limits.maximum_connections,
                     occupied: slots.occupied,
@@ -949,6 +1014,21 @@ impl OutboundStreamInvoker for StreamProvider {
     }
 }
 impl StreamProvider {
+    // Admission can race a lost reply. The serialized exchange performs the
+    // final check again. After loss, no fresh DNS or TCP slot should be spent.
+    pub(crate) fn check_opening(&self) -> Result<(), StreamError> {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if self
+            .inner
+            .native_bank
+            .as_ref()
+            .is_some_and(|bank| !bank.accepting())
+        {
+            return Err(error(StreamErrorCode::Revoked));
+        }
+        Ok(())
+    }
+
     pub(crate) fn start_opening(
         &self,
         session: &CapabilitySession,
@@ -982,6 +1062,7 @@ impl StreamProvider {
         }
         // Claim the existing fixed registry row before creating any admission,
         // future or physical owner. Retirement closes this same gate.
+        self.check_opening()?;
         let opening = self
             .inner
             .connections

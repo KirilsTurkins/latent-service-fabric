@@ -323,16 +323,28 @@ def main():
     mode.add_argument('--sample', nargs=3, action='append', metavar=('LANGUAGE', 'RUN', 'CHECKOUT'),
                       help='Compare separate builds without claiming a common source or six-language pass')
     parser.add_argument('--checkout')
+    parser.add_argument('--packaged-run', type=int,
+                        help='Also collect a completed Windows and Linux candidate installation schedule')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if bool(args.checkout) != (args.run is not None):
         parser.error('--checkout is required only with --run')
+    if args.packaged_run is not None and args.run is None:
+        parser.error('--packaged-run requires --run and --checkout')
     result = compare(args.sample) if args.sample else collect(args.run, args.checkout)
+    if args.packaged_run is not None:
+        from tools import sdk_packaged_installation
+        result['packagedInstallation'] = sdk_packaged_installation.collect(args.packaged_run, result)
     with args.output.open('x', encoding='utf-8') as output:
         json.dump(result, output, indent=2)
         output.write('\n')
     for language, row in result['languages'].items():
         print(language, row['status'])
+    if 'packagedInstallation' in result:
+        for platform, row in result['packagedInstallation']['platforms'].items():
+            print(platform, row['status'])
+        if not result['packagedInstallation']['passed']:
+            return 2
     return 0 if result.get('complete', result.get('samplesPassed')) else 2
 
 
