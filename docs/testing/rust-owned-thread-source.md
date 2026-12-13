@@ -72,6 +72,11 @@ behind a caller. The ticket counter wraps from `usize::MAX` to zero, and
 each worker must observe the previous holder's update before releasing
 its own ticket. A separate integer lock uses weak compare-exchange.
 
+The [signed run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49096854975)
+executed 45 worker calls and 43 polling and buffered-output calls. It repeated
+each new lock under a different tenant and again under the original one.
+All six lock results matched the native executable.
+
 The [compiler pass](../../tools/rust_atomic_loops.py) records the source byte
 offset, atomic type, ordering and recipe digest for each insertion. Capture
 retains the original source and any vendor checksum alongside the derived

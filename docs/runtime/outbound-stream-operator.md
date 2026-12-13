@@ -253,6 +253,13 @@ to the binding or any policy revision between samples stops the wait with
 replacement plan separately before starting another drain check. A current
 plan can have busy or quarantined connections.
 
+The [installed SMTP rotation](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49096322496)
+observed epoch 1 before reload. The original plan then failed with
+`stream-operator-plan-revision-changed`. After adoption the operator reported
+`stream-operator-no-owned-plan` until the replacement grant was applied.
+The published epoch 2 passed inspection and the restarted node passed both
+the current-plan and idle checks.
+
 Use `inspect --capacity --wait-idle` with node inspection rights after a restart
 or after adopting a rotation. It reads up to 16 snapshots with a quarter-second
 pause between busy results, under the command's existing 90-second deadline.

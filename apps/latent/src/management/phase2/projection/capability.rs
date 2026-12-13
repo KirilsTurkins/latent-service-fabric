@@ -898,17 +898,17 @@ mod tests {
             assert!(usage_key("node", key));
             usage.counters.insert(key.into(), value);
             assert_eq!(
-                validate_broker_counters(&usage).is_ok(),
+                super::validate_broker_counters(&usage).is_ok(),
                 usage.counters.len() == 4
             );
         }
         usage.counters.insert("broker_memory_released".into(), 3);
-        assert!(validate_broker_counters(&usage).is_err());
+        assert!(super::validate_broker_counters(&usage).is_err());
         usage.counters.insert("broker_memory_released".into(), 2);
         usage
             .counters
             .insert("broker_native_reserved_peak_sum".into(), 4095);
-        assert!(validate_broker_counters(&usage).is_err());
+        assert!(super::validate_broker_counters(&usage).is_err());
     }
 
     #[test]
