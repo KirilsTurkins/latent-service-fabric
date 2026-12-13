@@ -880,7 +880,8 @@ def capacity_summary(inspection):
     tenant = scoped("tenantUsage", "tenant", ("session_limit", "occupied_session_slots", "runtime_roots",
                                               "retired_sessions_with_resources"))
     node = scoped("nodeUsage", "node", (
-        "stream_configuration_epoch", "stream_stopped", "stream_connection_limit", "stream_occupied_slots",
+        "stream_configuration_epoch", "stream_stopped", "stream_tracked_owners_drained",
+        "stream_connection_limit", "stream_occupied_slots",
         "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",
         "stream_retired_generations", "stream_owners", "stream_connections", "stream_pending_operations",
         "stream_retained_chunks", "stream_maintenance_owners", "broker_session_limit",

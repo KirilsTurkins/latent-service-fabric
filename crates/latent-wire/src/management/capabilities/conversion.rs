@@ -356,6 +356,26 @@ fn stream_usage(
         ] {
             result.counters.insert(name.into(), count);
         }
+        // A running provider with no connections has not drained. Do not
+        // synthesize a positive result from occupancy or a missing registry.
+        if let (true, Some(drained)) = (usage.stopped, usage.tracked_owners_drained) {
+            if !drained
+                || (slots.occupied == 0
+                    && slots.retired == 0
+                    && usage.owners == 0
+                    && usage.connections == 0
+                    && usage.pending_operations == 0
+                    && usage.retained_chunks == 0
+                    && usage.live_accepted_write_bytes == 0
+                    && usage.live_delivered_read_bytes == 0
+                    && result.stream_quarantined_connections == Some(0)
+                    && result.stream_waiting_reads == Some(0))
+            {
+                result
+                    .counters
+                    .insert("stream_tracked_owners_drained".into(), u64::from(drained));
+            }
+        }
     }
     for (name, count) in [
         ("stream_configuration_epoch", usage.configuration_epoch),
@@ -440,6 +460,7 @@ mod tests {
         assert_eq!(full.counters["closed_runtime_retire_blocked_roots"], 1);
         assert_eq!(full.counters["closed_runtime_retired_roots"], u64::MAX);
         assert!(full.counters.len() <= 107 && full.counters.capacity() <= 112);
+        assert!(!full.counters.contains_key("stream_tracked_owners_drained"));
     }
 
     #[test]

@@ -131,6 +131,8 @@ pub struct StreamNodeUsage {
     pub configuration_epoch: u64,
     pub retired_generations: usize,
     pub stopped: bool,
+    /// Only a stopped lifecycle owner can observe registry closure and retirement.
+    pub tracked_owners_drained: Option<bool>,
     pub owners: usize,
     pub connections: usize,
     /// Retained quarantines already included in owners and connections.

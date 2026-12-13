@@ -255,6 +255,7 @@ def drain_pending_read(client, reader, node, config, provider, target, template,
     require(not after["unavailable"] and after.get("streamWaitingReads") == "0"
             and after.get("streamAvailableConnectionSlots") == "0"
             and int(counters["stream_configuration_epoch"]) == epoch
+            and counters.get("stream_tracked_owners_drained") == "1"
             and int(counters["stream_stopped"]) == 1 and int(after["streamQuarantinedConnections"]) == 0
             and all(int(counters["stream_" + key]) == 0 for key in
                     ("owners", "connections", "pending_operations", "retained_chunks", "maintenance_owners")),

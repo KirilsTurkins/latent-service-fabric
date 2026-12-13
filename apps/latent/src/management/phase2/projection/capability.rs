@@ -141,7 +141,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 107
+            || self.counters.len() > 108
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -175,6 +175,31 @@ impl Project for proto::CapabilityResourceUsage {
             }
         }
         validate_stream_admission(self)?;
+        if let Some(&drained) = self.counters.get("stream_tracked_owners_drained") {
+            if self.scope != "node"
+                || drained > 1
+                || self.counters.get("stream_stopped") != Some(&1)
+                || self.stream_available_connection_slots != Some(0)
+                || !self.counters.contains_key("stream_connection_limit")
+                || drained == 1
+                    && (self.stream_quarantined_connections != Some(0)
+                        || self.stream_waiting_reads != Some(0)
+                        || [
+                            "stream_occupied_slots",
+                            "stream_retired_slots",
+                            "stream_owners",
+                            "stream_connections",
+                            "stream_pending_operations",
+                            "stream_retained_chunks",
+                            "stream_live_accepted_write_bytes",
+                            "stream_live_delivered_read_bytes",
+                        ]
+                        .iter()
+                        .any(|key| self.counters.get(*key) != Some(&0)))
+            {
+                return Err(invalid_response());
+            }
+        }
         if let Some(slots) = self.stream_available_connection_slots {
             if self.scope != "node"
                 || self
@@ -497,6 +522,7 @@ fn node_usage_key(key: &str) -> bool {
                 "configuration_epoch"
                     | "retired_generations"
                     | "stopped"
+                    | "tracked_owners_drained"
                     | "owners"
                     | "connections"
                     | "pending_operations"

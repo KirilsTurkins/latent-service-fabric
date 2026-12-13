@@ -251,6 +251,35 @@ fn stream_usage_preserves_quarantine_and_unavailable_observations() {
         ("stream_tenant_refusals".into(), u64::MAX),
     ]);
     projection::checked(&admission, 8192).unwrap();
+    let mut drain = admission.clone();
+    let marker = "stream_tracked_owners_drained";
+    drain.counters.insert(marker.into(), 0);
+    assert!(projection::checked(&drain, 8192).is_err());
+    drain.counters.insert("stream_stopped".into(), 1);
+    drain.stream_available_connection_slots = Some(0);
+    projection::checked(&drain, 8192).unwrap();
+    drain.counters.insert(marker.into(), 1);
+    assert!(projection::checked(&drain, 8192).is_err());
+    for key in [
+        "stream_occupied_slots",
+        "stream_retired_slots",
+        "stream_owners",
+        "stream_connections",
+        "stream_pending_operations",
+        "stream_retained_chunks",
+        "stream_live_accepted_write_bytes",
+        "stream_live_delivered_read_bytes",
+    ] {
+        drain.counters.insert(key.into(), 0);
+    }
+    drain.stream_quarantined_connections = Some(0);
+    drain.stream_waiting_reads = Some(0);
+    projection::checked(&drain, 8192).unwrap();
+    drain.stream_quarantined_connections = None;
+    assert!(projection::checked(&drain, 8192).is_err());
+    drain.stream_quarantined_connections = Some(0);
+    drain.counters.insert(marker.into(), 2);
+    assert!(projection::checked(&drain, 8192).is_err());
     assert_eq!(
         admission.clone().project()["counters"]["stream_tenant_refusals"],
         u64::MAX.to_string()

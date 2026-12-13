@@ -643,6 +643,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 configuration_epoch: status.configuration_epoch,
                 retired_generations: status.retired_generations,
                 stopped: status.stopped,
+                tracked_owners_drained: status.stopped.then(|| status.tracked_owners_drained()),
                 owners: status.usage.owners,
                 connections: status.usage.connections,
                 quarantined_connections: Some(status.quarantined_connections),

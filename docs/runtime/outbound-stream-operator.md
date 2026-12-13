@@ -219,6 +219,16 @@ with a node-operator credential to include node-wide usage and quarantine counts
 
 Add `--capacity` to either inspection command to print only the session and
 stream counts. This view omits publication, tenant and endpoint identifiers.
+
+After stopping stream admission, look for `stream_tracked_owners_drained`
+in the node counts. A value of `"1"` means the lifecycle owner observed the
+current generation retired, its registries closed and all tracked connections,
+pending operations, chunks, quarantines and slots released across generations.
+A value of `"0"` means drain is incomplete. A running provider or an older
+node can omit this observation, shown as null in the capacity view. An idle
+provider with zero connections can still accept work. Check maintenance
+owners separately. This marker cannot establish kernel memory retirement.
+
 For example, compare `streamAvailableConnectionSlots`, `stream_retired_slots`,
 `stream_pending_operations` and `streamQuarantinedConnections` during rotation.
 The node reports these as decimal strings. A null count means that measurement
