@@ -9,6 +9,20 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_foreign_resource_refuses_primary_identity_or_extra_grants(self):
+        primary = 'sha256:' + 'a' * 64
+        other = 'sha256:' + 'b' * 64
+        row = dict(case='fresh', exitCode=0, category='success', value=[{'ok': 'test'}], contacts=0,
+                   resolvedRevision={'publicationId': 'other', 'releaseDigest': other}, activeCells=0, queuedCalls=0,
+                   streamOwners=0, quarantinedConnections=0, consumption={'outboundRequests': 0})
+        recovery = dict(cases=[row], component=other, publication='other', grants=[], cellCapacity=1)
+        signed = dict(status='passed', cleanShutdown=True, component={'sha256': primary}, foreignRecovery=recovery)
+        self.assertEqual(cases.resource_recovery(signed, {'fresh': 'test'}, set())['componentDigest'], other)
+        for field, value in (('component', primary), ('publication', 'different'),
+                             ('grants', [{'capability': 'stream'}])):
+            with self.subTest(field=field), patch.dict(recovery, {field: value}), self.assertRaises(ValueError):
+                cases.resource_recovery(signed, {'fresh': 'test'}, set())
+
     def test_stack_recovery_distinguishes_unused_from_missing_or_partially_released(self):
         from tools.socket_client_tenant_recovery import guarded_stacks
         from tools.phase2_operator_process import WorkflowError

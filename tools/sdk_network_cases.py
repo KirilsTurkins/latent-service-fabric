@@ -182,6 +182,7 @@ def rust(read):
         composition = read(base + '/authoring/rust-wasi-socket-composition.json', result['composition']['sha256'])
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
                              **rust_socket_profile(composition, signed, rows),
+                             **rust_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),
                              **build(read, base + '/authoring', component, signed['component']['bytes']),
@@ -254,6 +255,66 @@ def recovery_stacks(rows):
                 and bool(values['mappings']) == bool(values['mappedBytes']), 'unreleased recovery stack')
         observed[phase] = values
     return {'guardedStacks': observed}
+
+
+def resource_recovery(signed, expected, grants):
+    recovery = signed['foreignRecovery']
+    component = digest(recovery['component'])
+    rows = by_case(recovery['cases'])
+    require(signed['status'] == 'passed' and signed['cleanShutdown'] is True
+            and component != digest(signed['component']['sha256']) and recovery['cellCapacity'] == 1
+            and recovery['publication'] != signed.get('publication') and list(rows) == list(expected)
+            and len(recovery['grants']) == len(grants)
+            and {grant['capability'] for grant in recovery['grants']} == grants,
+            'foreign resource identity, authority or order differs')
+    cleanup = {}
+    for phase, value in expected.items():
+        row = rows[phase]
+        pin = row['resolvedRevision']
+        require(pin['publicationId'] == recovery['publication'] and pin['releaseDigest'] == component
+                and all(zero(row[key]) for key in ('contacts', 'activeCells', 'queuedCalls', 'streamOwners',
+                                                   'quarantinedConnections'))
+                and zero(row['consumption']['outboundRequests']), 'foreign resource dispatch or ownership')
+        if value is None:
+            require(row['exitCode'] == 4 and row['terminalState'] == 'guest_trap', 'foreign resource trap')
+        else:
+            require(row['exitCode'] == 0 and row['category'] == 'success' and row['value'] == [{'ok': value}],
+                    'foreign resource value')
+        if 'storeCleanupReports' in row:
+            sample = row['storeCleanupReports']
+            require(zero(sample['quarantine']) and counter(sample['reuse']) in ((1,) if grants else (0, 1)),
+                    'foreign resource Store cleanup')
+            cleanup[phase] = sample
+    require(not cleanup or len(cleanup) == len(rows), 'incomplete foreign Store observations')
+    return {'componentDigest': component, 'cases': list(rows), 'cellCapacity': 1, 'foreignContacts': 0,
+            **({'storeCleanupReports': cleanup} if cleanup else {}), **recovery_stacks(rows)}
+
+
+def rust_recovery(signed, *, encrypted=False):
+    if 'foreignRecovery' not in signed:
+        return {}
+    from tools.embedded_resource_fixture import EXPECTED
+    values = EXPECTED['rust']
+    expected = {'after-certificate-refusal': values['independent']} if encrypted else {}
+    expected.update({'after-lost-final-reply': values['text'], 'trap-before-fresh-delivery': None,
+                     'after-stream-revocation': values['binary']})
+    return {'foreignRecovery': resource_recovery(signed, expected, set())}
+
+
+def curl_recovery(reports):
+    path = 'c-libcurl-authority/qualification.json'
+    if path not in reports.members:
+        return {}
+    signed = reports.read(path)
+    if 'foreignRecovery' not in signed:
+        return {}
+    expected = {'foreign-after-cancelled-post': 'fresh:1', 'foreign-resource-trap': None,
+                'foreign-after-request-revocation': 'binary:00ff4180', 'foreign-after-copy-8mib': 'fresh:1',
+                'foreign-after-copy-18mib': 'fresh:1', 'foreign-after-receive-refusal': 'fresh:1',
+                'foreign-after-pending-error-root': 'fresh:1', 'foreign-after-stream-revocation': 'binary:00ff4180'}
+    grants = {'latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0'}
+    return {'libcurlRecovery': {'clientDigest': digest(signed['component']['sha256']),
+                                'foreignRecovery': resource_recovery(signed, expected, grants)}}
 
 
 def go_recovery(signed):

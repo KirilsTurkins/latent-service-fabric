@@ -1,5 +1,5 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, zero
+from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, rust_recovery, zero
 
 
 def client(name, component, exchanges, refusals):
@@ -98,8 +98,8 @@ def rust(reports):
                 and all(zero(row['finalOwners']) and zero(row['quarantined']) for row in rows.values()),
                 'lettre STARTTLS owner retirement')
         smtp_upgrade(rows, by_case(record['stock']['cases']), versions, ['wrong-name'])
-        clients.append(client('lettre', signed['component']['sha256'], {'starttls': list(versions.values())},
-                              ['wrong-hostname']))
+        clients.append({**client('lettre', signed['component']['sha256'], {'starttls': list(versions.values())},
+                                  ['wrong-hostname']), **rust_recovery(signed, encrypted=True)})
     return clients
 
 

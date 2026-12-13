@@ -42,6 +42,14 @@ Both idle samples must balance. A zero delta means that no guarded stack was
 mapped for a session on this broker during that interval. Older reports without
 the counters omit the field. Process residency is measured separately.
 
+The [signed C and Rust run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49051066277)
+includes eight foreign resource calls across the two libcurl installations.
+The collector stores them in `libcurlRecovery` under the C workflow with
+the libcurl component digest. Each lettre variant reports three recovery
+calls for cleartext SMTP and four for STARTTLS, including a fresh resource
+read after certificate refusal. The collector checks the second publication,
+its own component digest and its exact grants for each programme.
+
 The Java TLS job reuses the resource component built for the mail client.
 After the signed JSSE client rejects the peer name, a separately authorized
 tenant reads two resource streams, traps on purpose and reads a binary
