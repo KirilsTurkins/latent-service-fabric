@@ -70,16 +70,16 @@ pub fn callee(answer: i32) -> PackageBundle {
     )
 }
 
-pub fn nested_capacity_pair() -> (PackageBundle, PackageBundle) {
+pub fn nested_capacity_pair(parent_kind: i32, child_kind: i32) -> (PackageBundle, PackageBundle) {
     let parent = build(
-        "caller", component::nested_capacity::bytes(true),
+        "caller", component::nested_capacity::bytes(true, parent_kind),
         "package tests:caller@1.0.0; interface api { run: async func(which: u32) -> u32; } world service { import latent:service/invoke@0.1.0; import latent:runtime/activation@0.1.0; export api; }",
         component::CALLER,
         vec![function("run", true, vec![json!({"name":"which","value_type":"U32","documentation":null})], json!("U32"))],
         &[latent_capabilities::broker::SERVICE_INVOCATION_CAPABILITY, ACTIVATION],
     );
     let child = build(
-        "local", component::nested_capacity::bytes(false),
+        "local", component::nested_capacity::bytes(false, child_kind),
         "package tests:local@1.0.0; interface api { answer: func() -> u32; } world service { import latent:runtime/activation@0.1.0; export api; }",
         component::CALLEE,
         vec![function("answer",false,vec![],json!("U32"))],

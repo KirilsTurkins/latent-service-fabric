@@ -144,13 +144,24 @@ impl ActivationBudget {
     /// The peak includes provisional reservations and lasts only for this tree.
     #[must_use]
     pub fn root_runtime_samples(&self) -> Option<[(u32, u32, bool); 7]> {
+        self.root_runtime_pressure()
+            .map(|samples| samples.map(|(used, peak, refused, _)| (used, peak, refused)))
+    }
+
+    /// Pair each root sample with its immutable tree ceiling. The ceiling
+    /// includes all delegated Stores, even those with smaller local limits.
+    #[must_use]
+    pub fn root_runtime_pressure(&self) -> Option<[(u32, u32, bool, u32); 7]> {
         let lineage = self.inner.lineage.get()?;
         if lineage.parent.is_some() {
             return None;
         }
         let capacity = &lineage.tree.runtime;
-        capacity.limits.get()?;
-        Some(std::array::from_fn(|i| capacity.slots[i].sample()))
+        let limits = capacity.limits.get()?;
+        Some(std::array::from_fn(|i| {
+            let (used, peak, refused) = capacity.slots[i].sample();
+            (used, peak, refused, limits[i])
+        }))
     }
 
     fn runtime_capacity(&self) -> &Capacity {

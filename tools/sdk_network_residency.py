@@ -3,7 +3,7 @@ import re
 
 from tools.dev_workflow.common import integer, require, sha
 from tools.phase2_operator_process import WorkflowError
-from tools.sdk_runtime_costs import isolated_call
+from tools.sdk_runtime_costs import SESSION_BYTES, isolated_call
 
 
 ROLLUP = ('rssBytes', 'pssBytes', 'privateCleanBytes', 'privateDirtyBytes', 'sharedCleanBytes', 'sharedDirtyBytes')
@@ -13,6 +13,13 @@ GROUP = ('rssBytes', 'highWaterRssBytes', 'threads', 'handles', 'tcpConnections'
 def nanos(value):
     require(isinstance(value, str) and re.fullmatch(r'[1-9][0-9]{0,19}', value), 'invalid process sample timestamp')
     return integer(int(value), 1, 2**64 - 1)
+
+
+def checked_memory(memory, context):
+    require(type(memory) is dict and set(memory) == set(SESSION_BYTES)
+            and all(type(value) is int and 0 <= value < 2**64 for value in memory.values())
+            and memory['session_native_confirmed_bytes'] <= memory['session_native_reserved_bytes'], context)
+    return memory
 
 
 def report(case, samples, executable, provider, *, synchronous=False):
@@ -49,6 +56,13 @@ def report(case, samples, executable, provider, *, synchronous=False):
                             'processGroup': group, 'rootRssBytes': rss, 'rootHighWaterRssBytes': peak,
                             'rootRollup': rollup})
     result = {'case': case, 'node': node, 'checkpoints': checkpoints, 'connectedProvider': provider}
+    for phase, row in samples:
+        if 'sessionMemory' in row:
+            require(phase in ('connected', 'parked'), 'unexpected held session phase')
+            memory = row['sessionMemory']
+            if memory != {'unavailable': 'accounting-busy'}:
+                checked_memory(memory, 'invalid held session memory')
+            result['sessionMemory'] = memory
     if any('runtimeCounters' in row for _, row in samples):
         require(len(samples) == 3 and all('runtimeCounters' in row for _, row in samples), 'incomplete runtime samples')
         try:
@@ -106,7 +120,8 @@ def typescript(measured, component, executable, rounds=None):
         expected = int(point['phase'] == 'parked')
         require(point['waitingReads'] == point['counters']['stream_connections'] == expected and point['quarantined'] == 0,
                 'npm provider and operating system samples differ')
-        samples.append((point['phase'], {**point['processGroup'], 'node': point['node'],
+        session = {'sessionMemory': point['sessionMemory']} if 'sessionMemory' in point else {}
+        samples.append((point['phase'], {**point['processGroup'], **session, 'node': point['node'],
                         'beganMonotonicNanos': point['beginNanos'], 'finishedMonotonicNanos': point['endNanos'],
                         'rootRssBytes': point['rootRssBytes'], 'rootHighWaterRssBytes': point['rootHighWaterRssBytes'],
                         'rootRollup': point['rootRollup']}))

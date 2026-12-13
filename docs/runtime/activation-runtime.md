@@ -155,6 +155,20 @@ Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.
 
+### Identifying a full activation
+
+Tenant inspection reports `_limit_sum` and `_full_roots` for all seven
+runtime counters. For example, two roots with two task slots each can hold
+three tasks between them. The tenant sees three tasks, a limit sum of four
+and one full root. Only the other root has room to register another task.
+A zero ceiling counts as full even before any refusal. A past refusal stays
+visible after the last task settles, while the full count falls immediately.
+
+Each root includes its descendants exactly once. A child may have a smaller
+local ceiling. Session closure, cancellation and cell availability can also
+prevent admission. Older nodes omit these fields and the operator shows
+unknown values. The shared node view omits tenant ceilings.
+
 ## Timers
 
 Relative waits use monotonic nanoseconds. Absolute wall waits sample wall and
@@ -209,6 +223,17 @@ to settle. Root deadline and a tight CPU loop remain contained. Each case checks
 physical Store/host/instance, broker and activation capacity reclamation before
 fresh admission. Revoking a declared import also rejects a fresh activation even
 when that path would not actually call the import.
+
+The nested admission cases configure one slot for each of the seven runtime
+limits and use two execution cells. While a parent holds the last slot, the
+child must see resource exhaustion for that kind. Settling the parent owner
+before calling the child must restore admission on the same node. A managed
+idle worker competes with a task in both directions. A queued item, wait or
+native owner must still allow the child to use a different resource.
+
+Tenant inspection also reads the delegated budget without waiting for a
+settlement lock. If the child accounting is busy, the operator receives an
+unavailable result. A ledger with delegation disabled is counted separately.
 
 The fixture compares the lazy path with a real registered owner, verifies that
 native accounting raises the same original peak, and verifies failed native

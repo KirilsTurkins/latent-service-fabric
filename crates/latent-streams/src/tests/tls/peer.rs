@@ -19,6 +19,13 @@ impl Peer {
     pub(super) async fn with_versions(
         versions: &[&'static rustls::SupportedProtocolVersion],
     ) -> Self {
+        Self::with_tickets(versions, 0).await
+    }
+
+    pub(super) async fn with_tickets(
+        versions: &[&'static rustls::SupportedProtocolVersion],
+        tickets: usize,
+    ) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let certified = rcgen::generate_simple_self_signed(vec!["stream.test".into()]).unwrap();
         let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
@@ -32,7 +39,7 @@ impl Peer {
         .with_no_client_auth()
         .with_single_cert(vec![certified.cert.der().clone()], key)
         .unwrap();
-        server.send_tls13_tickets = 0;
+        server.send_tls13_tickets = tickets;
         let directory = tempfile::tempdir().unwrap();
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let path = directory.path().join("root.der");

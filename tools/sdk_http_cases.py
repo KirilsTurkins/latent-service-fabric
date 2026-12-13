@@ -143,18 +143,41 @@ def rust(read, checkout):
 
 
 def go(read, checkout):
+    # The second suite reuses the first node, but replaces main.go and
+    # compiles its own signed component. Bind it to the original report.
+    second = passed(read('go-http-adversarial/qualification.json'), 'latent.go.http-adversarial.qualification.v1')
+    first = passed(read('go-standard-http-signed/qualification.json', second['precedingQualification']['sha256']),
+                   'latent.go.standard-http.build-qualification.v1')
+    standard, adversarial = passed(first['node']), passed(second['node'])
     rows = {}
-    for name, folder, count in (('standard', 'go-standard-http-signed', 33),
-                                ('adversarial', 'go-http-adversarial', 9)):
-        node = passed(passed(read(folder + '/qualification.json'))['node'])
+    for name, node, count in (('standard', standard, 33), ('adversarial', adversarial, 9)):
         require(node['suite'] == name and len(node['cases']) == count, 'Go HTTP suite')
         rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
-    require(rows['standard']['component'] == rows['adversarial']['component'], 'Go HTTP component drift')
+    build = second['build']
+    artifacts = adversarial['artifact']
+    require(second['componentCompilationPerformed'] is True and second['nativeCompilationPerformed'] is False
+            and build['packageAssembled'] is True and standard['binaries'] == adversarial['binaries']
+            and standard['artifact']['bindings.json'] == artifacts['bindings.json']
+            and rows['standard']['component']['sha256'] != build['componentDigest']
+            and all(build[key] == digest(artifacts[file]['sha256']) for key, file in (
+                ('sourceDigest', 'source-inputs.json'), ('componentDigest', 'component.wasm'),
+                ('observationDigest', 'build-observation.json'))), 'Go HTTP component drift')
+    main = 'tools/fixtures/go-http-adversarial/main.go'
+    require(main in second['materials'] and all(adversarial['sources'].get(path) == identity
+            for group in (standard['sources'], second['materials']) for path, identity in group.items()),
+            'Go HTTP source drift')
+    calls = adversarial['adversarialCases']
+    require([call['name'] for call in calls] == adversarial['cases']
+            and all(call['revision']['releaseDigest'] == build['componentDigest'] for call in calls),
+            'Go HTTP signed revision drift')
+    rows['adversarial'].update(standardReport=second['precedingQualification']['sha256'],
+                               source=build['sourceDigest'], entryPoint=digest(second['materials'][main]['sha256']))
     libraries = passed(read('go-http-libraries/qualification.json'), 'latent.go.http-libraries.qualification.v1')
     require(len(libraries['variants']) == 2, 'Go HTTP coordinate pair')
     for index, variant in enumerate(libraries['variants']):
         node = passed(variant['node'])
-        require(node['suite'] == 'libraries' and node['artifact']['component.wasm'] == variant['component'],
+        require(node['suite'] == 'libraries' and node['binaries'] == standard['binaries']
+                and node['artifact']['component.wasm'] == variant['component'],
                 'Go HTTP library identity')
         rows['libraries-' + str(index)] = observed(variant['component'], node['cases'])
     return rows

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "latent.sdk.pull-request.v1",
+  "repository": "KirilsTurkins/latent-service-fabric",
+  "head": "c11b41d52f923403112ce059122ecf185a278787",
+  "checkout": "50367e7b5b048e7a5e2f82c01a72f982a4ca0312",
+  "languages": {
+    "c": {
+      "dependencies": "passed",
+      "http": "passed",
+      "sockets": "passed"
+    },
+    "dotnet": {
+      "dependencies": "passed",
+      "http": "passed",
+      "sockets": "passed"
+    },
+    "go": {
+      "dependencies": "passed",
+      "http": "passed",
+      "sockets": "passed"
+    },
+    "java": {
+      "dependencies": "passed",
+      "http": "passed",
+      "sockets": "passed"
+    },
+    "rust": {
+      "dependencies": "passed",
+      "http": "passed",
+      "sockets": "passed"
+    },
+    "typescript": {
+      "dependencies": "passed",
+      "http": "passed",
+      "sockets": "passed"
+    }
+  },
+  "sourceSuitesPassed": true,
+  "packagedInstallation": "not-assessed",
+  "productionProvider": "not-assessed",
+  "rustThreadRuntime": "passed"
+}

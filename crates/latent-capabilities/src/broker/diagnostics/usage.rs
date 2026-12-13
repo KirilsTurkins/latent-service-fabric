@@ -11,12 +11,21 @@ pub struct TenantUsage {
     /// Occupancy includes retained owners, even after the session core retired.
     pub occupied_session_slots: usize,
     pub session_limit: Option<usize>,
+    /// Sum of direct charges on live session ledgers, only when every sample succeeded.
+    pub session_memory: Option<latent_core::budget::SessionMemoryUsage>,
     /// Counts only roots owned by this tenant. Descendants share their root.
     pub runtime_roots: usize,
     pub runtime_reservations: [u64; 7],
+    /// Independent root limits. Unused slots cannot move between trees.
+    pub runtime_limit_sums: [u64; 7],
+    /// Roots at their ceiling, including profiles that disable a bucket.
+    pub runtime_full_roots: [u64; 7],
     /// Largest per-root high-water mark, never a sum of unrelated peaks.
     pub runtime_max_root_peaks: [u32; 7],
     pub runtime_refused_roots: [u64; 7],
+    /// Roots still in this tenant's registry that have observed each lifecycle
+    /// event. These flags overlap and disappear with the final session core.
+    pub runtime_lifecycle: [u64; 5],
     pub retired_sessions_with_resources: usize,
     pub handles: usize,
     pub calls: usize,
@@ -68,6 +77,11 @@ impl ActivationCapabilityBroker {
         let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
         let mut total = TenantUsage {
             session_limit: self.inner.limits.maximum_sessions_per_tenant,
+            session_memory: self
+                .inner
+                .limits
+                .maximum_sessions_per_tenant
+                .map(|_| Default::default()),
             occupied_session_slots: entries.iter().filter(|entry| entry.held_by(tenant)).count(),
             ..Default::default()
         };
@@ -93,9 +107,20 @@ impl ActivationCapabilityBroker {
             if let Some(core) = entry.core.upgrade() {
                 total.sessions += 1;
                 if total.session_limit.is_some() {
-                    if let Some(samples) = core.budget.root_runtime_samples() {
+                    total.session_memory = total
+                        .session_memory
+                        .and_then(|sum| sum.checked_add(core.budget.try_session_memory()?));
+                    if let Some(samples) = core.budget.root_runtime_pressure() {
                         total.runtime_roots += 1;
-                        for (i, (current, peak, refused)) in samples.into_iter().enumerate() {
+                        if let Some(events) = core.budget.root_runtime_lifecycle() {
+                            for (count, seen) in total.runtime_lifecycle.iter_mut().zip(events) {
+                                *count += u64::from(seen);
+                            }
+                        }
+                        for (i, (current, peak, refused, limit)) in samples.into_iter().enumerate()
+                        {
+                            total.runtime_limit_sums[i] += u64::from(limit);
+                            total.runtime_full_roots[i] += u64::from(current == limit);
                             total.runtime_reservations[i] += u64::from(current);
                             total.runtime_refused_roots[i] += u64::from(refused);
                             total.runtime_max_root_peaks[i] =
@@ -103,7 +128,7 @@ impl ActivationCapabilityBroker {
                         }
                     }
                 }
-                if let Ok(snapshot) = core.budget.descendant_snapshot() {
+                if let Some(snapshot) = core.budget.try_descendant_snapshot().map_err(|_| busy())? {
                     total.live_children += snapshot.live_children;
                     total.delegated_memory_bytes = total
                         .delegated_memory_bytes

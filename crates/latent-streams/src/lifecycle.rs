@@ -456,6 +456,7 @@ impl StreamLifecycle {
             let (u, quarantined) = provider.usage_with_quarantine()?;
             quarantined_connections = sum_quarantined(quarantined_connections, quarantined)?;
             usage.owners += u.owners;
+            usage.opening_owners += u.opening_owners;
             usage.connections += u.connections;
             usage.pending_operations += u.pending_operations;
             usage.waiting_reads += u.waiting_reads;
@@ -645,6 +646,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 stopped: status.stopped,
                 tracked_owners_drained: status.stopped.then(|| status.tracked_owners_drained()),
                 owners: status.usage.owners,
+                opening_owners: Some(status.usage.opening_owners),
                 connections: status.usage.connections,
                 quarantined_connections: Some(status.quarantined_connections),
                 pending_operations: status.usage.pending_operations,

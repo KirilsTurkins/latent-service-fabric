@@ -18,6 +18,39 @@ def workflow(**fields):
 
 
 class HttpReportTests(TestCase):
+    def test_go_second_build_retains_first_host_and_links_every_call(self):
+        built = dict(COMPONENT, sha256='sha256:' + '4' * 64)
+        main = 'tools/fixtures/go-http-adversarial/main.go'
+        standard = {'status': 'passed', 'suite': 'standard', 'cases': [str(n) for n in range(33)],
+                    'sources': {'peer': COMPONENT}, 'binaries': {'latentd': COMPONENT},
+                    'artifact': {'component.wasm': COMPONENT, 'bindings.json': COMPONENT}}
+        calls = [{'name': str(n), 'revision': {'releaseDigest': built['sha256']}} for n in range(9)]
+        adversarial = dict(standard, suite='adversarial', cases=[c['name'] for c in calls],
+                           adversarialCases=calls, sources={**standard['sources'], main: built},
+                           artifact={'component.wasm': built, 'bindings.json': COMPONENT,
+                                     'source-inputs.json': built, 'build-observation.json': COMPONENT})
+        build = {'packageAssembled': True, 'sourceDigest': built['sha256'], 'componentDigest': built['sha256'],
+                 'observationDigest': COMPONENT['sha256']}
+        def read(name, expected=None):
+            if name.startswith('go-standard'):
+                self.assertEqual(expected, COMPONENT['sha256'])
+                return {'status': 'passed', 'schemaVersion': 'latent.go.standard-http.build-qualification.v1',
+                        'node': standard}
+            if name.startswith('go-http-adversarial'):
+                return {'status': 'passed', 'schemaVersion': 'latent.go.http-adversarial.qualification.v1',
+                        'componentCompilationPerformed': True, 'nativeCompilationPerformed': False,
+                        'build': build, 'node': adversarial, 'materials': {main: built},
+                        'precedingQualification': COMPONENT}
+            return {'status': 'passed', 'schemaVersion': 'latent.go.http-libraries.qualification.v1',
+                    'variants': [{'component': COMPONENT, 'node': dict(standard, suite='libraries')}] * 2}
+        self.assertEqual(cases.go(read, CHECKOUT)['adversarial']['component'], built)
+        for obj, key, wrong in ((calls[3]['revision'], 'releaseDigest', COMPONENT['sha256']),
+                                (build, 'componentDigest', COMPONENT['sha256']),
+                                (adversarial, 'binaries', {'latentd': built}),
+                                (adversarial['sources'], main, COMPONENT)):
+            with patch.dict(obj, {key: wrong}), self.assertRaisesRegex(ValueError, 'drift'):
+                cases.go(read, CHECKOUT)
+
     def test_worker_stop_needs_shutdown_and_physical_peer_closure_even_when_rpc_is_lost(self):
         from tools.go_node_stop_probe import ZERO_FIELDS, interrupted, shutdown
         primary = dict(releaseDigest=COMPONENT['sha256'], publicationId='original')

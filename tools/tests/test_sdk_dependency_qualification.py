@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +23,39 @@ class DependencyCampaignTests(unittest.TestCase):
     def project(self):
         return qualification.project('go', self.report, self.commit)
 
+    def test_resolution_measures_original_commands_and_checks_the_accepted_bytes(self):
+        from tools import dev_node_application_probe as probe
+        from tools.application_dependencies import LOCK
+        from tools.dev_workflow.common import DevError, digest
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            app = root / 'application'
+            app.mkdir()
+            candidate = root / 'candidate.json'
+            raw = b'{"revision":7}'
+            candidate.write_bytes(raw)
+            (app / LOCK).write_bytes(raw)
+            calls = []
+
+            def author(label, *args):
+                calls.append((label, *args))
+
+            for native in (True, False):
+                calls.clear()
+                steps = (['native-lock'] if native else []) + ['resolve', 'review', 'offline-status']
+                with patch.object(probe.time, 'monotonic_ns', side_effect=range(0, 8000, 1000)):
+                    probe.review_for_watch(self.report, 'updated', author, app, candidate, native_lock=native)
+                self.assertEqual([row[0] for row in calls], ['updated-' + s for s in steps])
+                self.assertEqual(calls[-2][-2:], ('--expect', digest(raw)))
+                row = self.report['resolutionCosts']['updated']
+                self.assertEqual(row['lockBytes'], len(raw))
+                self.assertEqual('nativeLockMicros' in row, native)
+                self.assertEqual(row['resolveMicros'], 1)
+            (app / LOCK).write_bytes(raw + b' ')
+            with self.assertRaises(DevError):
+                probe.review_for_watch(self.report, 'removed', author, app, candidate, native_lock=False)
+            self.assertNotIn('removed', self.report['resolutionCosts'])
+
     def test_progress_requires_all_three_verified_hits_from_the_same_frontend_source(self):
         self.assertEqual(self.project()['status'], 'signed-builds')
         self.report['offlineTransfer'] = {'lock': self.sha, 'objects': self.sha, 'snapshot': self.sha,
@@ -41,6 +76,18 @@ class DependencyCampaignTests(unittest.TestCase):
         self.assertEqual(value['status'], 'passed')
         self.assertNotIn('/tmp/', json.dumps(value))
         self.assertEqual(value['builds']['updated']['runtime'], runtime)
+        measured = dict(lock=self.sha, lockBytes=87, nativeLockMicros=1111, resolveMicros=42,
+                        reviewMicros=51, offlineMicros=73)
+        for stage in qualification.STAGES:
+            self.report['buildCosts'][stage]['resolution'] = dict(measured)
+        self.assertEqual(self.project()['builds']['updated']['resolution'], measured)
+        with patch.dict(self.report['buildCosts']['initial']['resolution'], lock='sha256:' + '3' * 64):
+            with self.assertRaisesRegex(ValueError, 'reviewed lock'):
+                self.project()
+        with patch.dict(self.report['buildCosts']['removed']):
+            del self.report['buildCosts']['removed']['resolution']
+            with self.assertRaisesRegex(ValueError, 'reviewed lock'):
+                self.project()
         from tools.sdk_runtime_costs import FIELDS
         start = dict.fromkeys(FIELDS, 0)
         start.update(broker_session_limit=128, broker_reusable_session_slots=128)

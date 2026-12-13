@@ -518,6 +518,40 @@ independent scalar thread-local values across the waits. Cold, warm and
 post-error invocations returned the same result and physically retired.
 [Signed worker and native-library results](../testing/evidence/rust-timed-workers-2026-12-05.json)
 
+### Progress while a dependency polls an atomic
+
+The `rust-standard-owned-thread-v1` compiler recognizes small polling
+functions in captured Cargo libraries. For example, a dependency can wait
+for a sibling to publish a sequence number using ordinary Rust.
+
+```rust
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub fn wait(counter: &AtomicUsize, sequence: usize) {
+    while counter.load(Ordering::Acquire) != sequence {}
+}
+```
+
+The compiler adds a scheduling opportunity inside the loop after the
+comparison. It preserves the load and its ordering. The same rule handles
+Boolean loads, contended swaps and failed strong or weak compare-exchanges.
+A successful lock acquisition exits without an inserted wait. For a lock
+that reads the flag before retrying, both loops can give a sibling a turn.
+
+Check `selection.runtimeAtomicLoops` in the reviewed dependency transformation
+for the recipe digest and byte offsets in the original source. Offline builds
+replay the transformation from those bytes. The [signed worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49087564089)
+exercised the [six functions](../../tools/fixtures/rust-thread-waits/condition.rs)
+across two tenants.
+
+Only complete modules containing the supported imports and functions
+qualify. Modules with general loop bodies keep their source. The compiler
+also skips nonstandard library roots, procedural macros, build scripts,
+shadowed standard library paths and crates with unsafe source. For other
+loops, fuel or deadline exhaustion can terminate the activation without
+giving another worker a turn. Prefer a channel or condition variable when
+a worker can wait for an explicit notification.
+
 ### Worker exit and panics
 
 Dropping a `JoinHandle` lets the caller proceed while the activation still

@@ -7,7 +7,7 @@ from tools.phase2_operator_process import read_json, require, write_json
 from tools.qualify_resource_tenants import client_for_foreign
 from tools.rust_capsule_node import NODE_ID, call, deploy, finish_call, sample, start_call
 from tools.socket_client_tenant_recovery import credential
-from tools.sdk_runtime_costs import KINDS, retired_cost as runtime_cost
+from tools.sdk_runtime_costs import KINDS, retired_cost as runtime_cost, session_memory
 
 
 def retired_cost(before, after, *, grouped=False):
@@ -179,6 +179,15 @@ def while_parked(client, target, probe, argument, secondary, revision):
         held_slots = int(counters['broker_reusable_session_slots'])
         require(held_slots + 1 == int(counters['broker_session_limit']), 'rust-worker-occupied-node-slot')
         measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
+        limits = {key: int(tenant[key + '_limit_sum']) for key in peaks}
+        require(0 < sum(limits.values()) <= 8192 and all(
+            peak <= limits[key] and int(tenant[key + '_full_roots']) == int(int(tenant[key]) == limits[key])
+            for key, peak in peaks.items()), 'rust-worker-tenant-root-pressure')
+        measurement['tenantRootLimits'] = limits
+        memory = session_memory(tenant)
+        require(memory['session_native_confirmed_bytes'] > 0 and memory['session_runtime_peak_sum_bytes'] > 0,
+                'rust-worker-parked-session-memory')
+        measurement['sessionMemory'] = memory
         live = int(counters['broker_stack_maps']) - int(counters['broker_stack_unmaps'])
         mapped = int(counters['broker_stack_mapped_bytes']) - int(counters['broker_stack_unmapped_bytes'])
         require(live > 0 and mapped > 0, 'rust-worker-no-live-stack-during-park')

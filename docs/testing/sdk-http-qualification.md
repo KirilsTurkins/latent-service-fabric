@@ -1,5 +1,12 @@
 # Collect signed HTTP results across six SDKs
 
+The [results from PR #2409](evidence/sdk-pr-2409-c11b41d/README.md)
+compare all six SDKs across dependency changes, HTTP requests and socket
+clients. The TypeScript dependency row uses the synchronous profile. The
+Fetch application and its asynchronous tasks run in a separate component.
+The [Rust runtime report](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
+also includes the two default executor pools and the timer capacity cases.
+
 Use the GitHub CLI with read access to the repository. Supply the pull
 request head and the actual checkout from its build jobs. GitHub builds
 the merge commit in these jobs, so the two hashes can differ. The report
@@ -14,11 +21,48 @@ python tools/sdk_pr_qualification.py --head "$head" --checkout "$checkout" --out
 
 Open `sdk-results/README.md` for the table or read `summary.json` in a
 script. Exit code 2 means the table has gaps or a workflow did not pass.
-Exit code 0 requires all 18 cells and their workflows to pass. Socket jobs
-test the PR head directly. The other jobs test the integration checkout.
+Exit code 0 requires all 18 cells and their workflows to pass, plus the
+Rust thread workflow when selected. Socket and Rust thread jobs test the PR
+head directly. The other jobs test the integration checkout.
 Ambiguous runs and mixed revisions stop collection. The table covers
 source workflows only. Packaged installation and production provider
 qualification remain separate.
+
+The dependency table separates cold authoring, verified cache reuse,
+deployment, first invocation and warm invocation. For jobs with resolution
+timings, the preceding table shows the time spent creating a native lock
+where applicable, resolving inputs, reviewing the candidate and checking
+the installed lock offline. Each measurement includes the original CLI
+process. The six guests use local fixtures, so these numbers do not estimate
+public registry latency. Each stage records its own reviewed lock size and
+SHA-256. The initial digest must match the one transferred to the offline
+workspace. Earlier archives omit these measurements.
+
+When the PR runs the Rust thread workflow, `rust-runtime.json` compares the
+first and second pool call with a warm greeting on the same component.
+The timer report preserves two node runs for each timer application.
+Client time includes dispatch, execution and return. The first call can
+also include cold preparation. The greeting uses different application code,
+so subtracting the two timings cannot isolate scheduler overhead.
+The report keeps component sizes, sysroot and compiler observations,
+guarded stack mappings, fuel, guest peaks, process memory after retirement,
+parked samples, resource refusals and recovery. The polling component
+retains the original native results and individual guest costs. A missing
+broker counter in a single-tenant run stays unreported.
+
+The buffered output cases use an ordinary Rust `BufWriter` over a local
+short writer. After all eight bytes have reached the writer, its flush
+waits for the caller to drop the join handle and leave scope. The native
+control joins instead so it can observe success and the late panic directly.
+On the node, both tenants must see a guest trap on the failed flush. A
+successful call in the other tenant follows each trap. Each call retains
+its own memory, fuel and retirement counters. These cases cover worker
+draining and make no claim about delivery to a remote peer.
+
+The Go adversarial suite builds a second component with a different
+`main.go`. It reuses the standard suite's native tools and SDK bindings.
+The report verifies the digest of the preceding qualification and checks
+each of the nine deployed revisions against the second component.
 
 To collect only HTTP results, specify each workflow run explicitly.
 

@@ -9,6 +9,17 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RotationReadAuditTests(unittest.TestCase):
+    def test_tenant_memory_requires_an_available_coherent_sample(self):
+        from tools.sdk_runtime_costs import session_memory, SESSION_BYTES
+        counters = dict.fromkeys(SESSION_BYTES, '0')
+        counters.update(session_memory_available='1', session_native_reserved_bytes='2048',
+                        session_native_confirmed_bytes='1024')
+        self.assertEqual(session_memory(counters)['session_native_confirmed_bytes'], 1024)
+        for field, value in (('session_memory_available', '0'), ('session_runtime_peak_sum_bytes', '01'),
+                             ('session_native_reserved_bytes', '511'), ('session_pending_growth_bytes', str(2**64))):
+            with self.assertRaisesRegex(WorkflowError, 'session-memory'):
+                session_memory({**counters, field: value})
+
     def test_pending_stream_requires_the_original_tenant_runtime_root(self):
         counts = {'runtime_roots': '1', 'session_limit': '1', 'occupied_session_slots': '1'}
         for kind in ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners'):

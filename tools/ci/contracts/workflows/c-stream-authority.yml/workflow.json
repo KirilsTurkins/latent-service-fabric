@@ -133,9 +133,10 @@
     }
   },
   "requiredJobs": [
+    "native",
     "signed-authority"
   ],
-  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
+  "reviewReason": "Run the C and Rust stream programmes concurrently against one host build",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

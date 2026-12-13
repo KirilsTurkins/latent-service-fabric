@@ -165,6 +165,20 @@ def rust_socket_profile(composition, signed, rows, *, encrypted=False):
     return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
 
 
+def greeting_samples(row, size, executable):
+    raw = row.get('nodeProcessTree', {})
+    prefix = raw.get('parserPrefix')
+    require(raw.get('peerAccepted') is True and isinstance(prefix, dict) and set(prefix) == {'before', 'after'},
+            'missing held greeting observations')
+    for sample in prefix.values():
+        require(sample['deliveredBytes'] == size - 1 and zero(sample['writtenBytes']),
+                'unexpected greeting prefix or early command')
+        residency.checked_memory(sample['sessionMemory'], 'held greeting session memory')
+    tree = residency.client(row['case'], row, executable)
+    require(tree and tree.get('runtimeCost'), 'missing held greeting runtime')
+    return {'prefix': prefix, 'nodeResidency': tree}
+
+
 def lettre_parser(result):
     if 'parser' not in result and 'parserCases' not in result['stock']:
         return {}
@@ -184,6 +198,9 @@ def lettre_parser(result):
             'lettre parser order')
     costs = {}
     foreign = {}
+    samples = {}
+    measured = signed.get('greetingPrefixSamples', False)
+    require(type(measured) is bool, 'lettre parser measurement marker')
     for name, (size, error) in expected.items():
         row = rows[name]
         peer = row['peer']
@@ -197,10 +214,15 @@ def lettre_parser(result):
             require(peer['commands'] == [], 'SMTP command after failed greeting')
             foreign['after-' + name] = EXPECTED['rust']['text']
         costs[name] = {key: row[key] for key in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros')}
+        if measured:
+            samples[name] = greeting_samples(row, size, signed['nodeExecutable'])
+        else:
+            require('parserPrefix' not in row.get('nodeProcessTree', {}), 'unmarked greeting observations')
     foreign['after-stream-revocation'] = EXPECTED['rust']['binary']
     return {'responseLimits': {'profile': profile, 'invocationCosts': costs,
-                               'nodeResidency': residency.client('exact-limit', rows['exact-limit'],
-                                                                 signed['nodeExecutable']),
+                               **({'greetingSamples': samples} if measured else {
+                                   'nodeResidency': residency.client('exact-limit', rows['exact-limit'],
+                                                                     signed['nodeExecutable'])}),
                                'foreignRecovery': resource_recovery(signed, foreign, set())}}
 
 
@@ -250,8 +272,11 @@ def go_lifecycle(read, variant, signed):
     rotation, restart = lifecycle['rotation'], lifecycle['restart']
     if commands or 'tenantInspection' in rotation:
         scope = rotation.get('tenantInspection')
-        require(scope == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
+        require(type(scope) is dict and {k: v for k, v in scope.items() if k != 'sessionMemory'}
+                == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
                 and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
+        if 'sessionMemory' in scope:
+            residency.checked_memory(scope['sessionMemory'], 'Go held tenant memory')
         commands['tenantInspection'] = scope
     stopped = restart['shutdown']
     if 'capacity' in restart:

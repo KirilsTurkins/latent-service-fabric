@@ -87,6 +87,14 @@ collector selects the upload created during the successful job attempt. It
 rejects missing, expired or ambiguous results and checks the source commit,
 workflow run, size and digest before reading the report.
 
+The C and Rust jobs run concurrently after one native build. They use the
+same five executables transferred by artifact ID within the workflow run.
+Both verify the build's digest before execution and recheck all five files
+after teardown. The report retains each job, archive and member digest
+under `jobsByLanguage`. It checks that both manifests match and that the
+process samples identify the shared node. Earlier combined archives still
+use their original single-job record.
+
 | Guest | Installed client | Workflow | Observations selected from the original signed programme |
 | --- | --- | --- | --- |
 | C | hiredis | `c-stream-authority.yml` | Two outside library coordinates, a Redis ECHO reply, denied alternate port, fresh call and zero remaining stream owners |
@@ -168,7 +176,13 @@ allowance must report an oversized response. A shorter truncated greeting
 must report an incomplete response. The peer requires zero mail commands
 after each rejection. An independent tenant runs after every refusal and
 the original application then delivers again. The report separates guest
-memory and fuel for each case from node residency at the held final reply.
+memory and fuel for each case from node residency. The peer holds back the
+last byte of each greeting. The provider must report every preceding byte
+delivered and zero bytes written by the client on both sides of the process
+sample. The two tenant observations keep native reservations, confirmations,
+runtime high-water marks and pending growth separate. The short greeting on
+the fresh delivery supplies a comparison under the same grant. Earlier
+reports measured the held final reply only on the exact-limit delivery.
 
 ## Certificate replacement controls
 
@@ -187,6 +201,17 @@ The `trustChallenge` field records the four public certificate digests and
 the leaf sequence for both runs. Earlier three-case reports cover wrong
 hostnames only. The Go STARTTLS client separately replaces its explicit
 guest trust root and verifies successful delivery under the new authority.
+
+## Reading the tenant memory table
+
+The six clients use the same tenant counters while their peer holds a reply.
+The signed service must occupy the only active session in that tenant.
+The table pairs the broker reading with the process sample for that wait.
+The native reservation covers the confirmed live allocations. The runtime
+peak sum records each session's high-water mark. Pending growth is capacity
+held during a growth request. Adding the columns would count some bytes twice.
+A busy ledger has no byte reading. Older reports without these counters
+keep their original process measurements.
 
 ## Synchronous and managed sessions
 

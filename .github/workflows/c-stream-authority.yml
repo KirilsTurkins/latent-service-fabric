@@ -117,8 +117,73 @@ concurrency:
   group: c-stream-authority-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 jobs:
+  native:
+    name: Build the shared stream node and guest tools
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      PYTHONDONTWRITEBYTECODE: '1'
+    outputs:
+      artifact: ${{ steps.transfer.outputs.artifact-id }}
+      identity: ${{ steps.native.outputs.identity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-targets: true
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-all-crates: false
+          cache-on-failure: false
+          save-if: false
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes protobuf-compiler pkg-config libssl-dev
+      - name: Build this checkout's CLI, signer, packagers and installed stream node
+        id: native
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p latent-packaging -p latent-policy -p latent -p latentd \
+            --features latentd/development-outbound-streams,latentd/development-c-library-verification \
+            --example capsule_contracts --example package --example capsule_authoring --bin latent --bin latentd
+          mkdir -m 700 "$RUNNER_TEMP/c-stream-native"
+          cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/c-stream-native/"
+          cd "$RUNNER_TEMP/c-stream-native"
+          identity=$(sha256sum capsule_authoring capsule_contracts latent latentd package | sha256sum | cut -d' ' -f1)
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      - name: Transfer the five unsigned build products within this run
+        id: transfer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stream-host-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c-stream-native/
+          retention-days: 1
+          if-no-files-found: error
   signed-authority:
-    name: Signed C standard sockets and canonical stream grants
+    name: ${{ matrix.job }}
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: c
+            job: Signed C standard sockets and canonical stream grants
+            archive: c-stream-authority
+          - language: rust
+            job: Signed Rust standard sockets and SMTP
+            archive: rust-stream-authority
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -135,17 +200,29 @@ jobs:
         with:
           python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Restore this run's node and tools
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          prefix-key: lsf-ci-dependencies-v2
-          shared-key: host-correctness
-          key: ubuntu-24.04
-          cache-targets: true
-          cache-bin: false
-          cache-workspace-crates: false
-          cache-all-crates: false
-          cache-on-failure: false
-          save-if: false
+          artifact-ids: ${{ needs.native.outputs.artifact }}
+          path: ${{ runner.temp }}/c-stream-native
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify the shared executable set before either language runs
+        id: native
+        env:
+          EXPECTED: ${{ needs.native.outputs.identity }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/c-stream-native"
+          chmod 700 .
+          [[ $(find . -mindepth 1 -maxdepth 1 | wc -l) == 5 ]]
+          for file in capsule_authoring capsule_contracts latent latentd package; do
+            [[ -f "$file" && ! -L "$file" ]]
+          done
+          sha256sum capsule_authoring capsule_contracts latent latentd package > "$RUNNER_TEMP/stream-host.sha256"
+          [[ $(sha256sum "$RUNNER_TEMP/stream-host.sha256" | cut -d' ' -f1) == "$EXPECTED" ]]
+          chmod 700 capsule_authoring capsule_contracts latent latentd package
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: '0.16.0'
@@ -175,17 +252,8 @@ jobs:
           fi
           python3 -B tools/install_guest_bindgen.py "$RUNNER_TEMP/c-stream-bindgen"
           echo "$RUNNER_TEMP/c-stream-bindgen" >> "$GITHUB_PATH"
-      - name: Build this checkout's CLI, signer, packagers and installed stream node
-        id: native
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo build --locked -p latent-packaging -p latent-policy -p latent -p latentd \
-            --features latentd/development-outbound-streams,latentd/development-c-library-verification \
-            --example capsule_contracts --example package --example capsule_authoring --bin latent --bin latentd
-          mkdir -m 700 "$RUNNER_TEMP/c-stream-native"
-          cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/c-stream-native/"
       - name: Compare published libcurl HTTP, SMTP and authenticated guest HTTPS on the installed node
+        if: matrix.language == 'c'
         shell: bash
         run: |
           set -euo pipefail
@@ -207,6 +275,7 @@ jobs:
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-libcurl-guest-https"
       - name: Compare stock and signed hiredis clients on the installed stream node
+        if: matrix.language == 'c'
         shell: bash
         run: |
           set -euo pipefail
@@ -218,6 +287,7 @@ jobs:
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-hiredis"
       - name: Compare two captured neon HTTP clients on the installed stream node
+        if: matrix.language == 'c'
         shell: bash
         run: |
           set -euo pipefail
@@ -229,6 +299,7 @@ jobs:
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-neon"
       - name: Build the ordinary C application and run both policy interfaces on the installed node
+        if: matrix.language == 'c'
         shell: bash
         run: |
           set -euo pipefail
@@ -236,6 +307,7 @@ jobs:
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-stream-authority"
       - name: Run the opt-in ordinary C nonblocking client against a controlled TCP peer
+        if: matrix.language == 'c'
         shell: bash
         run: |
           set -euo pipefail
@@ -243,6 +315,7 @@ jobs:
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-nonblocking-stream-authority"
       - name: Qualify ordinary Rust TCP and released lettre on the same installed stream node
+        if: matrix.language == 'rust'
         shell: bash
         run: |
           set -euo pipefail
@@ -254,6 +327,7 @@ jobs:
             --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/rust-wasi-smtp"
       - name: Qualify required Rust STARTTLS with the original WASI SDK C compiler
+        if: matrix.language == 'rust'
         shell: bash
         run: |
           set -euo pipefail
@@ -266,14 +340,22 @@ jobs:
           python3 -B tools/qualify_rust_wasi_smtp.py --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
             --activation-timers --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" --output "$RUNNER_TEMP/rust-wasi-starttls"
+      - name: Recheck installed executables after client teardown
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/c-stream-native"
+          sha256sum --check --strict "$RUNNER_TEMP/stream-host.sha256"
       - name: Retain the stream packages and signed policy observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: c-stream-authority-${{ github.event.pull_request.head.sha || github.sha }}
+          name: ${{ matrix.archive }}-${{ github.event.pull_request.head.sha || github.sha }}
           retention-days: 7
           if-no-files-found: warn
           path: |
+            ${{ runner.temp }}/stream-host.sha256
             ${{ runner.temp }}/rust-standard-tcp/qualified.json
             ${{ runner.temp }}/rust-wasi-starttls/*/signed/examples-preparation.json
             ${{ runner.temp }}/rust-wasi-smtp/*/signed/examples-preparation.json

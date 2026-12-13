@@ -111,7 +111,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         parser_grant = {'byte_ceiling': 262144, 'operation_ceiling': 128} if parser else {}
         config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True, **parser_limits,
                            clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None,
-                           track_sessions=tls_materials is None,
+                           track_sessions=True,
                            configure_secondary=(lambda settings: timer_provider(settings, service)) if timers else None,
                            extra_credentials=[socket_client_tenant_recovery.credential()] if recovery_artifact else [])
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
@@ -211,7 +211,9 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             for (label, disposition, arguments), native_row in zip(cases, stock['cases'], strict=True):
                 require(label == native_row['case'], 'rust-smtp-original-case-order')
                 peer_settings = {'greeting': b'EHLO [127.0.0.1]', 'message': TLS_MESSAGE} if tls_materials else {}
-                gate = ReplyGate() if label in ('accepted', 'exact-limit') and probe is not None else None
+                gate = ReplyGate() if label == 'accepted' and probe is not None else None
+                if parser:
+                    gate = ReplyGate(prefix_bytes=native_row['peer']['greetingBytes'] - 1)
                 if gate is not None:
                     peer_settings['gate'] = gate
                 pending = pool.submit(*arguments, **peer_settings)
@@ -232,6 +234,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         invoke('revoked', endpoints[0], before_guest=True)
         details = {}
         if parser:
+            details['greetingPrefixSamples'] = True
             details['parserProfile'] = {'transferBytes': parser_limits['maximum_transfer_bytes'],
                                         'grantBytesPerDirection': parser_grant['byte_ceiling'],
                                         'operations': parser_grant['operation_ceiling']}

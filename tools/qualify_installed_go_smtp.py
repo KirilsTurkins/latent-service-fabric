@@ -403,6 +403,15 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         expected_unknown = 0
         if rotate_provider:
             check_cleanup()
+            def current_plan(epoch):
+                summary = operator('inspect', *arguments, '--deployment', target['name'],
+                                   '--capacity', '--require-current')
+                observed = summary['nodeUsage']['stream_configuration_epoch']
+                require(summary['ownedPlanCurrent'] is True and summary['executionPermission'] is False
+                        and observed == str(epoch), 'installed-stream-owned-plan')
+                return observed
+
+            report['currentPlanEpochs'] = [current_plan(1)]
             descriptor, report['rotation'] = pending_rotation(
                 client, node, config, node_binary, target, selector, peers, step_peers, output, operator, arguments)
             expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
@@ -414,6 +423,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             published = control_result(node, client, 'publish-bindings', output)
             require(published['provider'] == descriptor, 'installed-rotation-published-original-descriptor')
             observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
+            report['currentPlanEpochs'].append(current_plan(2))
             after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
             require(not after['unavailable'] and int(after['counters']['stream_owners']) == 0
                     and int(after['counters']['runtime_roots']) == 0

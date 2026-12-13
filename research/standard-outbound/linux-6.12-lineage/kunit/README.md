@@ -60,6 +60,16 @@ retirement to check the kernel response independently of the local state.
   peer buffers and Tokio runtime. Both owners must drain. The static guest
   selects the locked getrandom library's Linux syscall backend because its
   initramfs contains no dynamic loader or device nodes.
+* The named TLS cases start with a UDP query for `lookup.sdk.test`, follow
+  the truncated reply over TCP and resolve a CNAME to `edge.sdk.test`.
+  The original hostname stays in the TLS verifier. The application opens
+  a separate connection to the selected address under the original scope
+  and absolute expiry. A new lease requires the DNS context to have returned
+  its prepaid allocation and completed the final retirement poll. Both
+  TLS versions exchange application data. A trusted certificate valid only
+  for the alias must fail. An answer for a different loopback address must
+  leave the application listener untouched and allocate no TLS context.
+  Only the controlled peer at `127.0.0.1` is permitted in these four tests.
 * `userspace_provider_tls12_retires` and `userspace_provider_tls13_retires`
   negotiate the specified version over the provider connection, transfer 5,000
   application bytes across the client's 4,096-byte fragment boundary, read the

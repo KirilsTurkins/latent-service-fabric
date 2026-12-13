@@ -19,6 +19,83 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_linux_provider_observations_keep_resolver_retirement_separate(self):
+        boot = sdk.sdk_linux_streams
+        rows = []
+        for case in boot.CASES:
+            row = dict.fromkeys(boot.FIELDS, 1)
+            row.update(case=case, priorDnsFrees=int(case in boot.NAMED))
+            if case == 'provider-named-address-denied':
+                row.update(rootsPeakBytes=0, tlsPeakBytes=0)
+            rows.append(row)
+
+        def encode(selected):
+            return b'\n'.join(b'2026-12-13T09:00:00Z ' + json.dumps(row).encode() for row in selected)
+
+        results = boot.samples(encode(rows))
+        self.assertEqual(len(results), 19)
+        self.assertIn('provider-named-tls13', '\n'.join(boot.markdown({'samples': results, 'status': 'passed',
+                                                                        'run': 1, 'job': 2})))
+        for bad in (rows[1:], rows + rows[:1], rows[:-1] + [dict(rows[-1], tlsPeakBytes=1)],
+                    rows[:-2] + [dict(rows[-2], priorDnsFrees=0), rows[-1]]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(bad))
+
+    def test_supplemental_runtime_uses_head_and_integration_artifact_name(self):
+        run = {'path': '.github/workflows/rust-thread-runtime.yml', 'event': 'pull_request',
+               'id': 42, 'head_sha': HEAD, 'repository': {'full_name': sdk.sockets.REPOSITORY}}
+        selected = self.discover([run])
+        report = {'url': 'https://example.org/run', 'status': 'in-progress'}
+        with patch.object(sdk, 'discover', return_value=selected), \
+                patch.object(sdk.sdk_rust_runtime, 'collect', return_value=report) as collect:
+            summary, reports = sdk.collect(HEAD, CHECKOUT)
+        collect.assert_called_once_with(42, HEAD, CHECKOUT)
+        self.assertEqual(summary['rustThreadRuntime'], 'in-progress')
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / 'sdk'
+            sdk.save(directory, summary, reports)
+            self.assertEqual(json.loads((directory / 'rust-runtime.json').read_bytes()), report)
+            self.assertIn('Workflow status in-progress', (directory / 'README.md').read_text(encoding='utf-8'))
+
+    def test_detached_flush_must_fail_visibly_before_foreign_reuse(self):
+        names = ['flush-baseline', 'flush-interrupted', 'foreign-after-flush',
+                 'foreign-flush-interrupted', 'original-after-flush']
+        root = {'nativeTimedWaitReference': {'bufferedOutput': {
+            'flush-ok': 'flushed=8', 'flush-error': 'observed flush panic'}}, 'polling': {'bufferedOutput': names}}
+        calls = [{'activation': key, 'tenant': 'foreign' if key.startswith('foreign-') else 'examples',
+                  'argument': 'flush-error' if 'interrupted' in key else 'flush-ok',
+                  'typedResult': None if 'interrupted' in key else [{'ok': 'flush pending'}],
+                  'physicalRetirementObserved': True, 'cost': {'lifecycleRoots': {'retired': 1}}} for key in names]
+        def read(path):
+            return {'exitCode': 4, 'response': {'data': {'terminalState': 'guest_trap'},
+                    'error': {'code': 'guest-trap'}}} if 'interrupted' in path else {'exitCode': 0}
+        check = sdk.sdk_rust_runtime.buffered_output
+        self.assertEqual(check(read, root, calls), names)
+        with self.assertRaisesRegex(ValueError, 'failure lost'):
+            check(lambda _: {'exitCode': 0}, root, calls)
+        with self.assertRaisesRegex(ValueError, 'sequence'):
+            check(read, root, calls[:-1])
+        calls[-1]['physicalRetirementObserved'] = False
+        with self.assertRaisesRegex(ValueError, 'not retired'):
+            check(read, root, calls)
+
+    def test_worker_comparison_rejects_leaked_stacks_or_busy_baseline(self):
+        runtime = sdk.sdk_rust_runtime
+        def call(name, count):
+            peaks = dict.fromkeys(runtime.KINDS, 0)
+            peaks.update(native_owners=1, executors=count)
+            return {'activation': name, 'physicalRetirementObserved': True, 'cost': {
+                'reusableStores': 1, 'lifecycleRoots': {'retired': 1}, 'peakSums': peaks,
+                'refusedRoots': dict.fromkeys(runtime.KINDS, 0),
+                'guardedStacks': {'mappings': 1, 'unmaps': 1, 'mappedBytes': 100, 'unmappedBytes': 100}}}
+        calls = [call('pools-cold', 2), call('pools-hot', 2), call('after-error', 0)]
+        self.assertEqual(runtime.compare(calls)['noWorkers'], calls[2]['cost'])
+        with self.assertRaisesRegex(ValueError, 'baseline'):
+            runtime.compare(calls[:2] + [call('after-error', 1)])
+        calls[0]['cost']['guardedStacks']['unmaps'] = 0
+        with self.assertRaisesRegex(ValueError, 'retirement'):
+            runtime.compare(calls)
+
     def discover(self, rows):
         response = json.dumps({'total_count': len(rows), 'workflow_runs': rows})
         with patch.object(sdk.sockets, 'api', return_value=response):
@@ -45,6 +122,43 @@ class PullRequestQualification(unittest.TestCase):
             self.assertEqual(table.count('not-run'), 18)
             self.assertNotIn('.json)', table)
             self.assertEqual(json.loads((directory / 'summary.json').read_text()), summary)
+
+    def test_tables_keep_unreported_peaks_distinct_from_zero_and_skip_pending_jobs(self):
+        image = 'sha256:' + '7' * 64
+        record = {'component': image, 'fresh': {'elapsedMicros': 2000, 'componentBytes': 4096},
+                  'reused': {'elapsedMicros': 100}, 'runtime': {
+                      'deployMicros': 5000, 'firstClientMicros': 12000, 'warmClientMicros': 250}}
+        builds = dict.fromkeys(('initial', 'updated', 'removed'), record)
+        builds['updated'] = dict(record, runtime=dict(record['runtime'], warmConsumption={'peakMemoryBytes': 0}))
+        dep = {'run': 3, 'languages': {'rust': {'job': 4, 'status': 'passed', 'builds': builds},
+                                       'java': {'status': 'in-progress'}}}
+        worker = {'component': {'sha256': image, 'bytes': 4096}, 'runtimeCosts': {'a': {}, 'b': {}}}
+        http = {'languages': {'rust': {'status': 'passed', 'jobUrl': 'https://example.invalid',
+                                       'observations': {'worker': worker}}}}
+        text = '\n'.join(sdk.source_tables({'dependencies': dep, 'http': http}))
+        self.assertEqual(text.count('unreported'), 2)
+        self.assertEqual(text.count('/actions/runs/3/job/4'), 3)
+        record['resolution'] = dict(lock=image, lockBytes=127, nativeLockMicros=2120,
+                                    resolveMicros=2090, reviewMicros=5120, offlineMicros=790)
+        table = '\n'.join(sdk.source_tables({'dependencies': dep}))
+        self.assertIn('127 | 2.12 | 2.09 | 5.12 | 0.79 |', table)
+        self.assertIn('12.00 | 0.25 | 0 |', text)
+        self.assertIn('2 worker calls', text)
+        self.assertNotIn('socket-clients.md', text)
+        self.assertNotIn('java', text)
+
+    def test_no_dependency_keeps_the_runtime_and_missing_owner_counts_stay_unknown(self):
+        from tools.sdk_runtime_costs import KINDS
+        plain = {'warmRssBytes': 100000, 'warmConsumption': {'peakMemoryBytes': 8192, 'cpuFuel': 99}}
+        worker = dict(plain, warmOwnership={'peakSums': dict.fromkeys(KINDS, 2),
+                                           'guardedStacks': {'mappedBytes': 4096}})
+        builds = {'initial': {'runtime': worker}, 'removed': {'runtime': plain}}
+        row = {'builds': builds, 'status': 'passed', 'runtimeProfile': 'a-profile'}
+        table = sdk.ownership_table({'languages': {'rust': row, 'c': {'status': 'in-progress'}}})
+        self.assertIn('rust | `a-profile` | initial | 99 | 8,192 | 100,000 | 2 |', table[-3])
+        self.assertTrue(table[-3].endswith('4,096 |'))
+        self.assertEqual(table[-2].count('n/a'), 8)
+        self.assertIn('removed', table[-2])
 
     def test_only_complete_source_workflows_pass(self):
         reports = results()

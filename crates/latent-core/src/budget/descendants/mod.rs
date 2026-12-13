@@ -342,15 +342,37 @@ impl ActivationBudget {
     }
     pub fn descendant_snapshot(&self) -> Result<DescendantBudgetSnapshot, PlatformError> {
         let lineage = self.inner.lineage.get().ok_or_else(denied)?;
-        let state = self.lock_state();
-        Ok(DescendantBudgetSnapshot {
+        Ok(self.descendant_usage(lineage, &self.lock_state()))
+    }
+
+    /// Management inspection must not wait behind child admission or settlement.
+    /// Only ledgers without delegation return an absent snapshot.
+    pub fn try_descendant_snapshot(
+        &self,
+    ) -> Result<Option<DescendantBudgetSnapshot>, PlatformError> {
+        let Some(lineage) = self.inner.lineage.get() else {
+            return Ok(None);
+        };
+        let state =
+            self.inner.state.try_lock().map_err(|_| {
+                failure(PlatformErrorCode::Unavailable, "descendant-accounting-busy")
+            })?;
+        Ok(Some(self.descendant_usage(lineage, &state)))
+    }
+
+    fn descendant_usage(
+        &self,
+        lineage: &Lineage,
+        state: &AccountingState,
+    ) -> DescendantBudgetSnapshot {
+        DescendantBudgetSnapshot {
             depth: lineage.depth,
             live_descendants: lineage.tree.live.load(Ordering::Acquire),
             live_children: lineage.live_children.load(Ordering::Acquire),
             reserved_memory_bytes: state.child_reserved_memory,
             live_observed_child_memory_bytes: state.child_observed_memory,
             closed: self.inner.closed.load(Ordering::Acquire),
-        })
+        }
     }
     fn check_delegation(&self, now: Instant) -> Result<(), PlatformError> {
         if self.descendant_is_cancelled() {

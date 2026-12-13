@@ -44,7 +44,7 @@ fn service_call(builder: &mut ComponentBuilder, service: u32, storage: u32, mem:
     )
 }
 
-pub(crate) fn bytes(parent: bool) -> Vec<u8> {
+pub(crate) fn bytes(parent: bool, kind: i32) -> Vec<u8> {
     let mut builder = ComponentBuilder::default();
     let service = parent.then(|| {
         interface(
@@ -72,7 +72,7 @@ pub(crate) fn bytes(parent: bool) -> Vec<u8> {
             ModuleArg::Instance(service_call(&mut builder, id, storage, mem)),
         ));
     }
-    let module = builder.core_module(None, &wrapper(parent));
+    let module = builder.core_module(None, &wrapper(parent, kind));
     let instance = builder.core_instantiate(None, module, args);
     let (contract, name) = if parent {
         (CALLER, "run")
@@ -92,7 +92,7 @@ pub(crate) fn bytes(parent: bool) -> Vec<u8> {
     builder.finish()
 }
 
-fn wrapper(parent: bool) -> Module {
+fn wrapper(parent: bool, kind: i32) -> Module {
     use ValType::{I32, I64};
     let mut module = Module::new();
     let mut types = TypeSection::new();
@@ -120,12 +120,12 @@ fn wrapper(parent: bool) -> Module {
     );
     module.section(&exports);
     let mut code = CodeSection::new();
-    code.function(&entry(parent));
+    code.function(&entry(parent, kind));
     module.section(&code);
     module
 }
 
-fn entry(parent: bool) -> Function {
+fn entry(parent: bool, kind: i32) -> Function {
     use Instruction::{
         Call, End, I32Const, I32Eqz, I32Load8U, I32Ne, I64Const, I64Load, If, LocalGet, Return,
         Unreachable,
@@ -140,7 +140,7 @@ fn entry(parent: bool) -> Function {
         body.instruction(&op);
     };
     for op in [
-        I32Const(0),
+        I32Const(kind),
         I32Const(0),
         I64Const(0),
         I64Const(0),

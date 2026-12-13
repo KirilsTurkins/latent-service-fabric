@@ -60,6 +60,168 @@ mod signed_host_tls {
 
     use super::peer::Peer;
 
+    // Prove the same listener can resume a standard client before checking
+    // the provider. Keep all resumable state confined to the control client.
+    async fn resumable_peer(version: &'static rustls::SupportedProtocolVersion) -> Peer {
+        use rustls::pki_types::{CertificateDer, ServerName};
+        use rustls::HandshakeKind::{Full, Resumed};
+        use std::sync::Arc;
+        let peer = Peer::with_tickets(&[version], 2).await;
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(
+                std::fs::read(&peer.root.file).unwrap(),
+            ))
+            .unwrap();
+        let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[version])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        config.resumption = rustls::client::Resumption::in_memory_sessions(1);
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        for expected in [Full, Resumed] {
+            let client = async {
+                let socket = tokio::net::TcpStream::connect(peer.listener.local_addr().unwrap())
+                    .await
+                    .unwrap();
+                let name = ServerName::try_from("stream.test").unwrap();
+                let mut stream = connector.connect(name, socket).await.unwrap();
+                // Reading application data also consumes preceding TLS 1.3 tickets.
+                assert_eq!(stream.read_u8().await.unwrap(), 42);
+                assert_eq!(stream.get_ref().1.handshake_kind(), Some(expected));
+                stream.write_u8(43).await.unwrap();
+                stream.flush().await.unwrap();
+            };
+            let server = async {
+                let (socket, _) = peer.listener.accept().await.unwrap();
+                let mut stream = peer.acceptor.accept(socket).await.unwrap();
+                assert_eq!(stream.get_ref().1.handshake_kind(), Some(expected));
+                stream.write_u8(42).await.unwrap();
+                stream.flush().await.unwrap();
+                assert_eq!(stream.read_u8().await.unwrap(), 43);
+            };
+            tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(client, server)
+            })
+            .await
+            .expect("TLS resumption control stalled");
+        }
+        peer
+    }
+
+    fn assert_fresh(server: &rustls::ServerConnection) {
+        assert!(
+            matches!(
+                server.handshake_kind(),
+                Some(
+                    rustls::HandshakeKind::Full | rustls::HandshakeKind::FullWithHelloRetryRequest
+                )
+            ),
+            "a signed activation must perform its own handshake"
+        );
+    }
+
+    async fn cancel_opening(peer: &Peer, node: &crate::fixture::Fixture) {
+        let lifecycle = &node.streams.as_ref().unwrap().lifecycle;
+        let id = ActivationId("cancel-opening".into());
+        let mut call = Box::pin(
+            node.manager
+                .start(request(node, "tenant-a", &id.0, 2))
+                .unwrap(),
+        );
+        // Parse the actual ClientHello but don't send the server flight yet.
+        // No connection handle has been returned to the calling guest.
+        let hello = tokio::select! {
+            receipt = &mut call => panic!("early terminal result: {:?}", receipt.outcome),
+            hello = async {
+                let (socket, _) = peer.listener.accept().await.unwrap();
+                tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket)
+                    .await.unwrap()
+            } => hello,
+        };
+        assert_eq!(hello.client_hello().server_name(), Some("stream.test"));
+        let held = lifecycle.status().unwrap();
+        assert_eq!(held.occupied_connection_slots, 1);
+        assert_eq!(held.available_connection_slots, 0);
+        assert_eq!(held.usage.opening_owners, 1);
+        assert_eq!(held.usage.owners, 1);
+        assert_eq!(held.usage.connections, 0);
+        assert_eq!(held.usage.accepted_write_bytes, 0);
+        assert_eq!(held.usage.delivered_read_bytes, 0);
+        assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+        for (tenant, expected) in [
+            ("tenant-b", CancelDisposition::NotFound),
+            ("tenant-a", CancelDisposition::Accepted),
+        ] {
+            assert_eq!(
+                node.manager
+                    .cancel_for(&TenantId(tenant.into()), &id, "handshake")
+                    .unwrap(),
+                expected
+            );
+        }
+        let ActivationOutcome::Failed { error, .. } = call.await.outcome else {
+            panic!("cancelled handshake succeeded")
+        };
+        assert_eq!(error.code, PlatformErrorCode::Cancelled);
+        outbound::idle(node).await;
+        let released = lifecycle.status().unwrap();
+        assert_eq!(released.usage.opening_owners, 0);
+        assert_eq!(released.available_connection_slots, 1);
+        assert_eq!(released.occupied_connection_slots, 0);
+        assert!(tokio::time::timeout(
+            ProviderPoolLimits::default().initial_backoff,
+            peer.listener.accept()
+        )
+        .await
+        .is_err());
+
+        let fresh = node
+            .manager
+            .start(request(node, "tenant-b", "after-opening", 2))
+            .unwrap();
+        let recover = async {
+            let (socket, _) = peer.listener.accept().await.unwrap();
+            let mut stream = peer.acceptor.accept(socket).await.unwrap();
+            assert_fresh(stream.get_ref().1);
+            let mut input = [0; 4];
+            stream.read_exact(&mut input).await.unwrap();
+            assert_eq!(&input, b"PING");
+            // Resume the stale server flight only while the new Store is live.
+            assert!(hello
+                .into_stream(peer.acceptor.config().clone())
+                .await
+                .is_err());
+            assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+            stream.write_all(b"PONG").await.unwrap();
+            stream.shutdown().await.unwrap();
+        };
+        let (receipt, ()) = tokio::join!(fresh, recover);
+        outbound::success(receipt);
+        outbound::idle(node).await;
+        assert_eq!(node.backend.resource_snapshot().stores_created, 2);
+    }
+
+    #[tokio::test]
+    async fn signed_tls_cancel_before_handle_releases_only_the_original_opening() {
+        for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
+            let peer = resumable_peer(version).await;
+            let root = tempfile::tempdir().unwrap();
+            let mut config = peer.config();
+            config.limits.maximum_connections = 1;
+            config.limits.maximum_connections_per_tenant = 1;
+            config.limits.maximum_connections_per_activation = 1;
+            let mut node = configured_pair(root.path(), config).await;
+            tokio::time::timeout(Duration::from_secs(10), cancel_opening(&peer, &node))
+                .await
+                .expect("cancelled opening or fresh connection stalled");
+            node.streams.take().unwrap().shutdown().await;
+        }
+    }
+
     async fn interrupted_read(
         node: &crate::fixture::Fixture,
         peer: &Peer,
@@ -68,6 +230,7 @@ mod signed_host_tls {
         let accept_ping = || async {
             let (socket, _) = peer.listener.accept().await.unwrap();
             let mut stream = peer.acceptor.accept(socket).await.unwrap();
+            assert_fresh(stream.get_ref().1);
             let mut input = [0; 4];
             stream.read_exact(&mut input).await.unwrap();
             assert_eq!(&input, b"PING");
@@ -194,13 +357,18 @@ mod signed_host_tls {
         assert_eq!(owners.pools.snapshot().unwrap().connections, 1);
     }
 
-    async fn recover_trust(node: &crate::fixture::Fixture, peer: &Peer, next: &Peer) {
-        interrupted_read(node, peer, Some(next)).await;
+    async fn adopt_trust(
+        node: &crate::fixture::Fixture,
+        peer: &Peer,
+        trusted: &Peer,
+        refused: &Peer,
+        epoch: u64,
+    ) {
         let owners = node.streams.as_ref().unwrap();
         let stores = node.backend.resource_snapshot().stores_created;
         let stale = node
             .manager
-            .start(request(node, "tenant-b", "stale-tls-binding", 2))
+            .start(request(node, "tenant-b", &format!("stale-tls-{epoch}"), 2))
             .unwrap()
             .await;
         let ActivationOutcome::Failed { error, .. } = stale.outcome else {
@@ -210,14 +378,41 @@ mod signed_host_tls {
         assert_eq!(node.backend.resource_snapshot().stores_created, stores);
         outbound::idle(node).await;
         owners.adopt_rotation(node).await;
-        for (tenant, id) in [
-            ("tenant-b", "foreign-new-trust"),
-            ("tenant-a", "primary-new-trust"),
-        ] {
-            let call = node.manager.start(request(node, tenant, id, 2)).unwrap();
+        // One public name and listener throughout. Reject the old certificate even
+        // when the original root file is back on disk before a new installation.
+        let call = node
+            .manager
+            .start(request(node, "tenant-a", &format!("old-root-{epoch}"), 2))
+            .unwrap();
+        let reject = async {
+            let (socket, _) = peer.listener.accept().await.unwrap();
+            assert!(refused.acceptor.accept(socket).await.is_err());
+        };
+        let (receipt, ()) = tokio::join!(call, reject);
+        let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+            panic!("expected typed trust refusal in epoch {epoch}")
+        };
+        assert_eq!(
+            serde_json::from_slice::<Vec<u32>>(&success.output).unwrap(),
+            [1007]
+        );
+        assert_eq!(success.consumption.outbound_requests, 1);
+        outbound::idle(node).await;
+        assert!(tokio::time::timeout(
+            ProviderPoolLimits::default().initial_backoff,
+            peer.listener.accept()
+        )
+        .await
+        .is_err());
+        for (tenant, id) in [("tenant-b", "foreign"), ("tenant-a", "primary")] {
+            let call = node
+                .manager
+                .start(request(node, tenant, &format!("{id}-tls-{epoch}"), 2))
+                .unwrap();
             let serve = async {
                 let (socket, _) = peer.listener.accept().await.unwrap();
-                let mut stream = next.acceptor.accept(socket).await.unwrap();
+                let mut stream = trusted.acceptor.accept(socket).await.unwrap();
+                assert_fresh(stream.get_ref().1);
                 let mut request = [0; 4];
                 stream.read_exact(&mut request).await.unwrap();
                 assert_eq!(&request, b"PING");
@@ -228,15 +423,39 @@ mod signed_host_tls {
             outbound::success(receipt);
             outbound::idle(node).await;
         }
-        assert_eq!(owners.lifecycle.status().unwrap().configuration_epoch, 2);
+        assert_eq!(
+            owners.lifecycle.status().unwrap().configuration_epoch,
+            epoch
+        );
+        assert_eq!(node.backend.resource_snapshot().stores_created, stores + 3);
+    }
+
+    async fn recover_trust(node: &crate::fixture::Fixture, peer: &Peer, next: &Peer) {
+        let original = std::fs::read(&peer.root.file).unwrap();
+        interrupted_read(node, peer, Some(next)).await;
+        let lifecycle = &node.streams.as_ref().unwrap().lifecycle;
+        std::fs::write(&peer.root.file, original).unwrap();
+        // Reinstalling the former content must still compare the active epoch.
+        for (expected, proposed) in [(1, 3), (2, 1), (2, 2)] {
+            let result =
+                lifecycle.rotate_tls_for_accounting_reference(expected, proposed, peer.config());
+            assert_eq!(result.err().unwrap().code, crate::StreamErrorCode::Revoked);
+            assert_eq!(lifecycle.status().unwrap().configuration_epoch, 2);
+        }
+        adopt_trust(node, peer, next, peer, 2).await;
+        let restored = lifecycle
+            .rotate_tls_for_accounting_reference(2, 3, peer.config())
+            .unwrap();
+        assert_eq!(restored.configuration_epoch(), 3);
+        adopt_trust(node, peer, peer, next, 3).await;
     }
 
     #[tokio::test]
     async fn signed_tls_handshake_trap_and_recovery() {
         for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
-            let peer = Peer::with_versions(&[version]).await;
+            let peer = resumable_peer(version).await;
             let root = tempfile::tempdir().unwrap();
-            let other = Peer::with_versions(&[version]).await;
+            let other = resumable_peer(version).await;
             let mut node = configured_pair(root.path(), peer.config()).await;
             for (tenant, id, mode, wrong_root) in [
                 ("tenant-a", "signed-tls-open", 2, false),
@@ -257,6 +476,7 @@ mod signed_host_tls {
                         return;
                     }
                     let mut stream = peer.acceptor.accept(socket).await.unwrap();
+                    assert_fresh(stream.get_ref().1);
                     assert_eq!(stream.get_ref().1.protocol_version(), Some(version.version));
                     let mut bytes = [0; 4];
                     if mode == 1 {
@@ -327,7 +547,7 @@ mod signed_host_tls {
             tokio::time::timeout(Duration::from_secs(10), recover_trust(&node, &peer, &other))
                 .await
                 .expect("signed live trust rotation stalled");
-            assert_eq!(node.backend.resource_snapshot().stores_created, 10);
+            assert_eq!(node.backend.resource_snapshot().stores_created, 14);
             node.streams.take().unwrap().shutdown().await;
         }
     }

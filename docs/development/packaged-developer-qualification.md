@@ -173,6 +173,13 @@ separate file per provider group using `kind: real-provider` and the file's
 digest. It must list each required capability in `execution.grants`.
 Installing the providers leaves grants unchanged.
 
+In the current C dependency watch, the outside header uses a C11 mutex and a
+condition variable to pass the input to its worker. The caller holds the lock
+at thread creation and waits for the worker to announce that it has started.
+The worker then waits for the input. Both participants check thread-local
+state after waking. The library uses no explicit yield. Removing it also
+removes the rendezvous while preserving the original runtime limits.
+
 The [C11 signed watch run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49024886873)
 used an outside library whose transitive header starts and joins a C11 worker
 and checks thread-local isolation. It declares an asynchronous public greeting

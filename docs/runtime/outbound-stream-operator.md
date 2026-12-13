@@ -217,8 +217,38 @@ This requests the deployment and its tenant usage through the tenant-scoped
 capability RPC. The response contains `nodeUsage: null`. Omit `--tenant-only`
 with a node-operator credential to include node-wide usage and quarantine counts.
 
-Add `--capacity` to either inspection command to print only the session and
-stream counts. This view omits publication, tenant and endpoint identifiers.
+Add `--capacity` to either inspection command for a counts-only view.
+It omits publication, tenant and endpoint identifiers. Missing readings
+appear as `null`.
+
+With tenant session accounting enabled, `--tenant-only --capacity` shows
+the current reservation, largest single-root peak and number of roots
+that saw a refusal for each runtime resource. The five `session_*_roots`
+counts record drain, cancellation, stale wake rejection, blocked retirement
+and completed retirement for roots still held by this tenant's sessions.
+One root can appear in several counts. Dropping its last session reference
+removes it from this view. Only node operators can inspect the cumulative
+`closed_runtime_*` counters across tenants. Neither view changes admission.
+
+The session memory fields cover direct charges on live session ledgers.
+Confirmed native allocations are part of reserved native capacity. Keep
+delegated envelopes separate from direct charges on child sessions.
+When `session_memory_available` is zero, the ledger could not supply a
+complete observation. The byte fields then have no value.
+
+Use `inspect --capacity --require-current` before a planned rotation and again
+after adopting the new provider, applying the grant and publishing the binding.
+It requires the original operator state directory and node inspection rights.
+The installed plan must identify the same publication, binding revision,
+allow-policy revision and provider configuration digest as the retained records.
+The running provider and the plan must report the recorded epoch. A pending
+operation, a retained deny, a stopped provider or incomplete observations fail
+the check. Ordinary inspection remains available to diagnose mismatches.
+
+The result contains capacity counters and `ownedPlanCurrent: true`. It grants
+no execution permission and cannot reserve the generation against a concurrent
+change. With `--wait-idle`, each sample must also pass this check. A current
+plan can have busy or quarantined connections.
 
 Use `inspect --capacity --wait-idle` with node inspection rights after a restart
 or after adopting a rotation. It reads up to 16 snapshots with a quarter-second
@@ -323,6 +353,7 @@ no table, leave these observations unknown.
 | --- | --- |
 | `stream_connection_limit` | Maximum slots in the current generation |
 | `stream_occupied_slots` | Slots held now, including pending opens and cleanup |
+| `stream_opening_owners` | While running, opening reservations observed without a live connection object across current and retired generations. Already included in `stream_owners` |
 | `stream_peak_slots` | Highest occupancy in this generation |
 | `stream_retired_slots` | Slots still held in earlier generations |
 | `stream_capacity_refusals` | Attempts refused because the current table was full |

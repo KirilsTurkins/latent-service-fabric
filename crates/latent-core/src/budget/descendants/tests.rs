@@ -77,6 +77,29 @@ pub(super) fn accept(pending: ChildBudgetDelegation, sample: ClockSample) -> Chi
 }
 
 #[test]
+fn nested_usage_is_unavailable_during_settlement_and_recovers() {
+    let (parent, _, sample) = root(DelegationLimits::default());
+    let read = || parent.try_descendant_snapshot().unwrap().unwrap();
+    let before = read();
+    let child = accept(
+        reserve(&parent, &request(100, 400, 0), sample).unwrap(),
+        sample,
+    );
+    child.accounting().observe_peak_memory(160).unwrap();
+    let live = read();
+    assert_eq!(live.live_children, 1);
+    assert_eq!(live.reserved_memory_bytes, 400);
+    assert_eq!(live.live_observed_child_memory_bytes, 160);
+    parent.with_test_accounting_lock(|| {
+        assert!(parent.try_descendant_snapshot().is_err());
+        assert_eq!(parent.try_session_memory(), None);
+    });
+    assert_eq!(read(), live);
+    let _ = child.finish(None, sample.monotonic());
+    assert_eq!(read(), before);
+}
+
+#[test]
 fn pending_native_growth_and_children_share_one_memory_ceiling() {
     let (parent, _, sample) = root(DelegationLimits::default());
     parent.observe_peak_memory(100).unwrap();

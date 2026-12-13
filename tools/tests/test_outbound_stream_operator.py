@@ -883,25 +883,71 @@ class StreamOperator(unittest.TestCase):
         sample = self.client.inspection
         sample["tenantUsage"]["counters"] = {"session_limit": "4", "occupied_session_slots": "1"}
         sample["nodeUsage"]["counters"] = {"stream_owners": "2", "stream_pending_operations": "0",
+                                            "stream_opening_owners": "1",
                                             "stream_retired_slots": "1", "extra": "private"}
         sample["nodeUsage"]["streamAvailableConnectionSlots"] = "0"
         summary = stream.capacity_summary(operator.inspect("mail-deployment"))
         self.assertEqual(set(summary), {"nodeUsage", "tenantUsage", "executionPermission"})
         self.assertFalse(summary["executionPermission"])
+        self.assertEqual(summary["nodeUsage"]["stream_opening_owners"], "1")
         self.assertEqual(summary["nodeUsage"]["streamAvailableConnectionSlots"], "0")
         self.assertEqual(summary["nodeUsage"]["stream_retired_slots"], "1")
         self.assertIsNone(summary["nodeUsage"]["streamQuarantinedConnections"])
         self.assertEqual(summary["nodeUsage"]["unavailableCount"], 1)
         self.assertNotIn("private", json.dumps(summary))
+        self.assertIsNone(summary["tenantUsage"]["session_retire_blocked_roots"])
+        sample["tenantUsage"]["counters"].update(session_retire_blocked_roots="1", live_children="2",
+            runtime_timers_refused_roots="1", runtime_tasks_max_root_peak="6", closed_runtime_retired_roots="99")
+        sample["nodeUsage"]["counters"].update(closed_runtime_retired_roots="5")
+        both = stream.capacity_summary(sample)
+        self.assertEqual(both["nodeUsage"]["closed_runtime_retired_roots"], "5")
+        self.assertNotIn("session_retire_blocked_roots", both["nodeUsage"])
         sample["nodeUsage"] = None
         scoped = stream.capacity_summary(operator.inspect("mail-deployment", tenant_only=True))
         self.assertIsNone(scoped["nodeUsage"])
         self.assertEqual(scoped["tenantUsage"]["occupied_session_slots"], "1")
+        self.assertEqual(scoped["tenantUsage"]["live_children"], "2")
+        self.assertEqual(scoped["tenantUsage"]["session_retire_blocked_roots"], "1")
+        self.assertEqual(scoped["tenantUsage"]["runtime_tasks_max_root_peak"], "6")
+        self.assertEqual(scoped["tenantUsage"]["runtime_timers_refused_roots"], "1")
+        self.assertNotIn("closed_runtime_retired_roots", scoped["tenantUsage"])
         self.assertNotIn("stream_owners", scoped["tenantUsage"])
+        self.assertNotIn("stream_opening_owners", scoped["tenantUsage"])
         for invalid in ("-1", "00", str(2**64), True, 1, None):
             with self.subTest(value=invalid), self.assertRaisesRegex(DevError, "invalid-counter"):
                 sample["tenantUsage"]["counters"]["session_limit"] = invalid
                 stream.capacity_summary(sample)
+
+    def test_current_plan_requires_live_binding_policy_provider_and_complete_page(self):
+        operator = self.operator()
+        check = lambda: operator.inspect("mail-deployment", require_current=True)
+        with self.assertRaisesRegex(DevError, "no-owned-plan"):
+            check()
+        operator.grant()
+        page = self.client.inspection
+        node = page["nodeUsage"]
+        node.update(unavailable=[], counters={"stream_configuration_epoch": "1", "stream_stopped": "0"})
+        plan = page["capabilities"][0]["inspection"]
+        records = operator._records()
+        for key, stamp in (("provider-binding:stream-installed", plan["providerBinding"]),
+                           ("policy:stream-allow", plan["policies"][0])):
+            stamp["digest"] = records[key]["receipt"]["contentDigest"]
+        self.assertIs(check()["executionPermission"], False)
+        with self.assertRaisesRegex(DevError, "requires-node"):
+            operator.inspect("mail-deployment", tenant_only=True, require_current=True)
+        for row, name, changed in (
+                (page, "nextPageToken", "another"), (page, "capabilities", []),
+                (plan, "state", "policy-changed"), (plan, "policies", []),
+                (plan["policies"][0], "revision", "2"), (plan["providerBinding"], "digest", "changed"),
+                (plan, "providerConfigurationDigest", "sha256:" + "f" * 64),
+                (plan, "providerConfigurationEpoch", "2"), (node, "unavailable", ["missing"]),
+                (node["counters"], "stream_configuration_epoch", "2"), (node["counters"], "stream_stopped", "1")):
+            with self.subTest(field=name), patch.dict(row, {name: changed}), self.assertRaisesRegex(
+                    DevError, "plan-(unavailable|revision-changed|provider-changed)"):
+                check()
+        operator.revoke()
+        with self.assertRaisesRegex(DevError, "no-owned-plan"):
+            check()
 
     def test_bounded_wait_rechecks_held_bytes_quarantine_epoch_and_revision(self):
         from unittest.mock import Mock

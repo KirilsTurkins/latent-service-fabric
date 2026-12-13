@@ -824,10 +824,47 @@ class StreamOperator:
                         "outcome": "client-token-adopted-original-operation-pending"}
             return {"executionPermission": False, "outcome": "client-token-adopted-original-grants-retained"}
 
-    def inspect(self, deployment, *, tenant_only=False):
+    def _plan_stamps(self):
+        require(self.journal.read()["pending"] is None, "stream-operator-unsettled-plan")
+        records = self._records()
+        stamps = []
+        for kind, name, document in (("provider-binding", "bindingId", self._binding()),
+                                     ("policy", "policyId", self._policy("allow"))):
+            identifier = self.owner[name]
+            row = records.get(kind + ":" + identifier)
+            require(isinstance(row, dict) and isinstance(row.get("receipt"), dict)
+                    and encode(row.get("document")) == encode(document), "stream-operator-no-owned-plan")
+            receipt = row["receipt"]
+            require(receipt.get("tenant") == self.owner["tenant"] and receipt.get("recordKind") == kind
+                    and receipt.get("id") == identifier and receipt.get("revoked") is False
+                    and isinstance(receipt.get("generation"), str) and isinstance(receipt.get("contentDigest"), str),
+                    "stream-operator-no-owned-plan")
+            stamps.append({"id": identifier, "revision": receipt["generation"], "digest": receipt["contentDigest"]})
+        return stamps
+
+    def _check_current(self, value, stamps):
+        require(self._plan_stamps() == stamps, "stream-operator-plan-changed")
+        require(value.get("state") == "compiled-plan" and value.get("nextPageToken") is None
+                and len(value["capabilities"]) == 1, "stream-operator-plan-unavailable")
+        plan = value["capabilities"][0]["inspection"]
+        binding, policy = stamps
+        policies = plan.get("policies")
+        require(plan.get("state") == "configured-current" and plan.get("providerBinding") == binding
+                and isinstance(policies, list) and policy in policies, "stream-operator-plan-revision-changed")
+        provider = self.owner["provider"]
+        node = capacity_summary(value)["nodeUsage"]
+        require(plan.get("providerConfigurationDigest") == provider["configurationDigest"]
+                and plan.get("providerConfigurationEpoch") == provider["configurationEpoch"]
+                and node is not None and node["unavailableCount"] == 0 and node["stream_stopped"] == "0"
+                and node["stream_configuration_epoch"] == provider["configurationEpoch"],
+                "stream-operator-plan-provider-changed")
+
+    def inspect(self, deployment, *, tenant_only=False, require_current=False):
         _token(deployment)
+        require(not (tenant_only and require_current), "stream-operator-current-requires-node-capacity")
         with state.lock(self.root, "stream-operator.lock"):
             self._owned()
+            stamps = self._plan_stamps() if require_current else None
             usage = () if tenant_only else ("--include-node-usage",)
             result = self.client.call("capability", "list", "--deployment", deployment,
                 "--provider", PROFILE, "--contract-prefix", CAPABILITY, *usage, "--page-size", "1")
@@ -851,6 +888,8 @@ class StreamOperator:
                             and isinstance(entry.get("inspection"), dict)
                             and entry["inspection"].get("providerProfile") == PROFILE
                             for entry in capabilities), "stream-operator-inspection-scope-changed")
+            if require_current:
+                self._check_current(value, stamps)
             return value
 
 
@@ -878,20 +917,32 @@ def capacity_summary(inspection):
                 result[name] = count(usage, name)
         return result
 
-    tenant = scoped("tenantUsage", "tenant", ("session_limit", "occupied_session_slots", "runtime_roots",
-                                              "retired_sessions_with_resources"))
+    events = ("draining", "cancelling", "stale_wake", "retire_blocked", "retired")
+    resources = ("tasks", "executors", "queued_work", "waits", "timers", "results", "native_owners")
+    tenant = scoped("tenantUsage", "tenant", (
+        "session_limit", "occupied_session_slots", "runtime_roots", "retired_sessions_with_resources",
+        "sessions", "live_children", "delegated_memory_bytes", "ledgers_without_delegation",
+        *(f"session_{event}_roots" for event in events),
+        *(f"runtime_{resource}{suffix}" for resource in resources
+          for suffix in ("", "_max_root_peak", "_refused_roots", "_limit_sum", "_full_roots")),
+        "session_memory_available", "session_native_reserved_bytes", "session_native_confirmed_bytes",
+        "session_runtime_peak_sum_bytes", "session_pending_growth_bytes"))
     node = scoped("nodeUsage", "node", (
         "stream_configuration_epoch", "stream_stopped", "stream_tracked_owners_drained",
         "stream_connection_limit", "stream_occupied_slots",
         "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",
-        "stream_retired_generations", "stream_owners", "stream_connections", "stream_pending_operations",
+        "stream_retired_generations", "stream_owners", "stream_opening_owners", "stream_connections",
+        "stream_pending_operations",
         "stream_live_accepted_write_bytes", "stream_live_delivered_read_bytes",
         "stream_retained_chunks", "stream_maintenance_owners", "broker_session_limit",
-        "broker_reusable_session_slots", "runtime_roots"))
+        "broker_reusable_session_slots", "runtime_roots",
+        "broker_store_reuse_reports", "broker_store_quarantine_reports",
+        *(f"closed_runtime_{event}_roots" for event in events),
+        *(f"closed_runtime_{resource}_refused_roots" for resource in resources)))
     return {"tenantUsage": tenant, "nodeUsage": node, "executionPermission": False}
 
 
-def wait_idle(operator, deployment, cancellation):
+def wait_idle(operator, deployment, cancellation, *, require_current=False):
     """Wait for one idle provider snapshot. Never hold the journal lock while waiting."""
     empty = ("stream_owners", "stream_connections", "stream_pending_operations", "stream_retained_chunks",
              "stream_occupied_slots", "stream_retired_slots", "stream_retired_generations",
@@ -901,7 +952,7 @@ def wait_idle(operator, deployment, cancellation):
     revision = None
     for attempt in range(1, 17):
         cancellation.check()
-        inspection = operator.inspect(deployment)
+        inspection = operator.inspect(deployment, require_current=require_current)
         if revision is None:
             revision = inspection["revision"]
         require(inspection["revision"] == revision, "stream-operator-revision-changed")
@@ -915,7 +966,7 @@ def wait_idle(operator, deployment, cancellation):
         require(all(node[name] is not None for name in (*empty, "streamAvailableConnectionSlots",
                                                       "stream_connection_limit"))
                 and int(node["stream_connection_limit"]) > 0, "stream-operator-incomplete-capacity")
-        if (all(node[name] == "0" for name in empty)
+        if (all(node[name] == "0" for name in empty) and node["stream_opening_owners"] in (None, "0")
                 and node["streamAvailableConnectionSlots"] == node["stream_connection_limit"]):
             return {**result, "outcome": "stream-usage-idle", "observations": attempt}
         if attempt < 16:
@@ -943,6 +994,8 @@ def main(argv=None):
                         help="inspect only session and stream capacity, without deployment or policy identifiers")
     parser.add_argument("--wait-idle", action="store_true",
                         help="inspect --capacity only, wait for the running provider to have no tracked stream work")
+    parser.add_argument("--require-current", action="store_true",
+                        help="inspect --capacity only, compare live provider and plan against owned grant receipts")
     parser.add_argument("--provider-record", type=Path)
     parser.add_argument("--replacement-client-config", type=Path)
     parser.add_argument("--preserve-pending", action="store_true",
@@ -964,6 +1017,8 @@ def main(argv=None):
         require(not args.capacity or args.command == "inspect", "stream-operator-capacity-only-for-inspection")
         require(not args.wait_idle or args.capacity and not args.tenant_only,
                 "stream-operator-wait-requires-node-capacity")
+        require(not args.require_current or args.capacity and not args.tenant_only,
+                "stream-operator-current-requires-node-capacity")
         preparing = args.command in {"prepare", "prepare-rotation"}
         rotating = args.command == "prepare-rotation"
         policy_arguments = (args.cli, args.client_config, args.state_dir, args.specification)
@@ -1004,9 +1059,10 @@ def main(argv=None):
                 if key not in {"bindingId", "policyId"}}, binding_id=specification["bindingId"],
                 policy_id=specification["policyId"])
             if args.wait_idle:
-                result = wait_idle(operator, args.deployment, cancellation)
+                result = wait_idle(operator, args.deployment, cancellation, require_current=args.require_current)
             elif args.command == "inspect":
-                result = operator.inspect(args.deployment, tenant_only=args.tenant_only)
+                result = operator.inspect(args.deployment, tenant_only=args.tenant_only,
+                                          require_current=args.require_current)
                 if args.capacity:
                     result = capacity_summary(result)
             elif args.command == "adopt":
@@ -1017,6 +1073,8 @@ def main(argv=None):
                 result = operator.adopt_client(replacement, preserve_pending=args.preserve_pending)
             else:
                 result = getattr(operator, args.command)()
+        if args.require_current:
+            result["ownedPlanCurrent"] = True
         print(json.dumps({"schemaVersion": "latent.outbound-stream.operator.result.v1",
                          "command": args.command, "status": "completed", "result": result}))
         return 0

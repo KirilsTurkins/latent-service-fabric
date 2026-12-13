@@ -138,6 +138,18 @@ impl Project for proto::CapabilityDescriptor {
 }
 
 fn validate_stream_status(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    if let Some(&count) = usage.counters.get("stream_opening_owners") {
+        let unconnected = usage
+            .counters
+            .get("stream_owners")
+            .and_then(|owners| owners.checked_sub(*usage.counters.get("stream_connections")?));
+        if usage.scope != "node"
+            || usage.counters.get("stream_stopped") != Some(&0)
+            || unconnected.is_none_or(|limit| count > limit)
+        {
+            return Err(invalid_response());
+        }
+    }
     if let Some(&drained) = usage.counters.get("stream_tracked_owners_drained") {
         if usage.scope != "node"
             || drained > 1
@@ -255,7 +267,8 @@ impl Project for proto::CapabilityResourceUsage {
                 _ => return Err(invalid_response()),
             };
             let runtime = tenant_runtime_fields(&self.counters)?;
-            if self.counters.len() != expected + runtime
+            let memory = tenant_memory_fields(&self.counters)?;
+            if self.counters.len() != expected + runtime + memory
                 || !self.unavailable.is_empty()
                 || self.stream_quarantined_connections.is_some()
             {
@@ -317,6 +330,14 @@ fn validate_stream_admission(usage: &proto::CapabilityResourceUsage) -> Result<(
     Ok(())
 }
 
+const SESSION_EVENTS: [&str; 5] = [
+    "session_draining_roots",
+    "session_cancelling_roots",
+    "session_stale_wake_roots",
+    "session_retire_blocked_roots",
+    "session_retired_roots",
+];
+
 const LIFECYCLE_KEYS: [&str; 5] = [
     "closed_runtime_draining_roots",
     "closed_runtime_cancelling_roots",
@@ -334,6 +355,36 @@ const RUNTIME_KEYS: [&str; 7] = [
     "runtime_results",
     "runtime_native_owners",
 ];
+
+const SESSION_BYTES: [&str; 4] = [
+    "session_native_reserved_bytes",
+    "session_native_confirmed_bytes",
+    "session_runtime_peak_sum_bytes",
+    "session_pending_growth_bytes",
+];
+
+fn tenant_memory_fields(
+    counters: &std::collections::HashMap<String, u64>,
+) -> Result<usize, Failure> {
+    let fields = SESSION_BYTES
+        .iter()
+        .filter(|&&key| counters.contains_key(key))
+        .count();
+    // Older nodes omit the entire group. A busy ledger reports only availability.
+    match counters.get("session_memory_available") {
+        None if fields == 0 => Ok(0),
+        _ if !counters.contains_key("session_limit") => Err(invalid_response()),
+        Some(0) if fields == 0 => Ok(1),
+        Some(1)
+            if fields == SESSION_BYTES.len()
+                && counters["session_native_confirmed_bytes"]
+                    <= counters["session_native_reserved_bytes"] =>
+        {
+            Ok(1 + fields)
+        }
+        _ => Err(invalid_response()),
+    }
+}
 
 fn tenant_runtime_fields(
     counters: &std::collections::HashMap<String, u64>,
@@ -374,7 +425,58 @@ fn tenant_runtime_fields(
     if sum > 8192 * roots || (refusals != 0 && refusals != RUNTIME_KEYS.len()) {
         return Err(invalid_response());
     }
-    Ok(1 + 2 * RUNTIME_KEYS.len() + refusals)
+    let mut events = 0;
+    for key in SESSION_EVENTS {
+        if let Some(&count) = counters.get(key) {
+            if count > roots {
+                return Err(invalid_response());
+            }
+            events += 1;
+        }
+    }
+    if events != 0 && events != SESSION_EVENTS.len() {
+        return Err(invalid_response());
+    }
+    let pressure = tenant_pressure_fields(counters, roots)?;
+    Ok(1 + 2 * RUNTIME_KEYS.len() + refusals + events + pressure)
+}
+
+fn tenant_pressure_fields(
+    counters: &std::collections::HashMap<String, u64>,
+    roots: u64,
+) -> Result<usize, Failure> {
+    let mut fields = 0;
+    let mut limits = 0;
+    for key in RUNTIME_KEYS {
+        let pair = (
+            counters.get(&format!("{key}_limit_sum")),
+            counters.get(&format!("{key}_full_roots")),
+        );
+        let (limit, full) = match pair {
+            (None, None) => continue,
+            (Some(&limit), Some(&full)) => (limit, full),
+            _ => return Err(invalid_response()),
+        };
+        let current = counters[key];
+        let peak = counters[&format!("{key}_max_root_peak")];
+        // Every non-full tree leaves at least one unused slot in this bucket.
+        if limit > roots * 8192
+            || full > roots
+            || limit < peak
+            || limit < current
+            || limit - current < roots - full
+            || (full == roots && limit != current)
+        {
+            return Err(invalid_response());
+        }
+        fields += 2;
+        limits += limit;
+    }
+    if fields != 0 && (fields != 2 * RUNTIME_KEYS.len() || limits < roots || limits > roots * 8192)
+    {
+        return Err(invalid_response());
+    }
+    Ok(fields)
 }
 
 fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
@@ -421,6 +523,9 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
 }
 
 fn usage_key(scope: &str, key: &str) -> bool {
+    if SESSION_EVENTS.contains(&key) {
+        return scope == "tenant";
+    }
     if LIFECYCLE_KEYS.contains(&key) {
         return scope == "node";
     }
@@ -436,25 +541,29 @@ fn usage_key(scope: &str, key: &str) -> bool {
             || (scope == "tenant"
                 && key
                     .strip_suffix("_max_root_peak")
+                    .or_else(|| key.strip_suffix("_full_roots"))
+                    .or_else(|| key.strip_suffix("_limit_sum"))
                     .or_else(|| key.strip_suffix("_refused_roots"))
                     .is_some_and(|base| RUNTIME_KEYS.contains(&base)));
     }
     if scope == "tenant" {
-        return matches!(
-            key,
-            "sessions"
-                | "retired_sessions_with_resources"
-                | "session_limit"
-                | "occupied_session_slots"
-                | "handles"
-                | "calls"
-                | "waiting"
-                | "results"
-                | "reserved_buffer_bytes"
-                | "live_children"
-                | "delegated_memory_bytes"
-                | "ledgers_without_delegation"
-        );
+        return SESSION_BYTES.contains(&key)
+            || matches!(
+                key,
+                "sessions"
+                    | "session_memory_available"
+                    | "retired_sessions_with_resources"
+                    | "session_limit"
+                    | "occupied_session_slots"
+                    | "handles"
+                    | "calls"
+                    | "waiting"
+                    | "results"
+                    | "reserved_buffer_bytes"
+                    | "live_children"
+                    | "delegated_memory_bytes"
+                    | "ledgers_without_delegation"
+            );
     }
     node_usage_key(key)
 }
@@ -529,6 +638,7 @@ fn node_usage_key(key: &str) -> bool {
                     | "stopped"
                     | "tracked_owners_drained"
                     | "owners"
+                    | "opening_owners"
                     | "connections"
                     | "pending_operations"
                     | "retained_chunks"
@@ -682,7 +792,9 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{proto, usage_key, Project, Tree, LIFECYCLE_KEYS, RUNTIME_KEYS};
+    use super::{
+        proto, usage_key, validate_stream_status, Project, Tree, LIFECYCLE_KEYS, RUNTIME_KEYS,
+    };
 
     #[test]
     fn closed_runtime_refusals_are_a_complete_operator_sample() {
@@ -788,6 +900,30 @@ mod tests {
     }
 
     #[test]
+    fn stream_openings_are_disjoint_from_connections_and_node_only() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let name = "stream_opening_owners";
+        usage.counters.insert("stream_stopped".into(), 0);
+        assert!(usage_key("node", name));
+        assert!(!usage_key("tenant", name));
+        usage.counters.insert(name.into(), 1);
+        assert!(validate_stream_status(&usage).is_err());
+        usage.counters.insert("stream_owners".into(), 3);
+        usage.counters.insert("stream_connections".into(), 2);
+        assert!(validate_stream_status(&usage).is_ok());
+        usage.counters.insert("stream_stopped".into(), 1);
+        assert!(validate_stream_status(&usage).is_err());
+        usage.counters.insert("stream_stopped".into(), 0);
+        usage.counters.insert(name.into(), 2);
+        assert!(validate_stream_status(&usage).is_err());
+        usage.counters.insert("stream_connections".into(), 4);
+        assert!(validate_stream_status(&usage).is_err());
+    }
+
+    #[test]
     fn operator_session_capacity_is_paired_and_cannot_exceed_the_node_limit() {
         let mut usage = proto::CapabilityResourceUsage {
             scope: "node".into(),
@@ -813,8 +949,7 @@ mod tests {
         assert!(!usage_key("tenant", "broker_reusable_session_slots"));
     }
 
-    #[test]
-    fn tenant_session_counters_are_optional_but_paired_and_bounded() {
+    fn tenant_base() -> proto::CapabilityResourceUsage {
         let mut usage = proto::CapabilityResourceUsage {
             scope: "tenant".into(),
             ..Default::default()
@@ -833,18 +968,54 @@ mod tests {
         ] {
             usage.counters.insert(key.into(), 0);
         }
-        let valid = |row: &proto::CapabilityResourceUsage| {
-            row.validate(&mut Tree {
-                nodes: 100,
-                bytes: 65_536,
-            })
-            .is_ok()
-        };
+        usage
+    }
+
+    fn valid(row: &proto::CapabilityResourceUsage) -> bool {
+        row.validate(&mut Tree {
+            nodes: 100,
+            bytes: 65_536,
+        })
+        .is_ok()
+    }
+
+    #[test]
+    fn tenant_session_counters_are_optional_but_paired_and_bounded() {
+        let mut usage = tenant_base();
         assert!(valid(&usage));
         usage.counters.insert("session_limit".into(), 1);
         assert!(!valid(&usage));
         usage.counters.insert("occupied_session_slots".into(), 1);
         assert!(valid(&usage));
+        let mut sample = usage.clone();
+        let memory = "session_memory_available";
+        sample.counters.insert(memory.into(), 0);
+        assert!(valid(&sample));
+        sample.counters.insert(memory.into(), 1);
+        assert!(!valid(&sample));
+        for key in super::SESSION_BYTES {
+            sample.counters.insert(key.into(), 8);
+        }
+        assert!(valid(&sample));
+        sample
+            .counters
+            .insert("session_native_confirmed_bytes".into(), 9);
+        assert!(!valid(&sample));
+        sample
+            .counters
+            .insert("session_native_reserved_bytes".into(), 10);
+        assert!(valid(&sample));
+        sample.counters.insert(memory.into(), 0);
+        assert!(!valid(&sample));
+        sample.counters.remove(memory);
+        assert!(!valid(&sample));
+        assert!(!super::usage_key("node", memory));
+    }
+
+    fn tenant_root() -> proto::CapabilityResourceUsage {
+        let mut usage = tenant_base();
+        usage.counters.insert("session_limit".into(), 1);
+        usage.counters.insert("occupied_session_slots".into(), 1);
         usage.counters.insert("sessions".into(), 1);
         usage.counters.insert("runtime_roots".into(), 1);
         assert!(!valid(&usage));
@@ -858,6 +1029,50 @@ mod tests {
             .counters
             .insert("runtime_tasks_max_root_peak".into(), 2);
         assert!(valid(&usage));
+        usage
+    }
+
+    #[test]
+    fn tenant_saturation_requires_complete_and_consistent_limits() {
+        let mut pressure = tenant_root();
+        for name in super::RUNTIME_KEYS {
+            pressure.counters.insert(format!("{name}_limit_sum"), 0);
+            pressure.counters.insert(format!("{name}_full_roots"), 1);
+        }
+        assert!(!valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_limit_sum".into(), 2);
+        assert!(!valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_full_roots".into(), 0);
+        assert!(valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_limit_sum".into(), u64::MAX);
+        assert!(!valid(&pressure));
+        pressure
+            .counters
+            .insert("runtime_tasks_limit_sum".into(), 2);
+        pressure.counters.remove("runtime_waits_full_roots");
+        assert!(!valid(&pressure));
+        assert!(!super::usage_key("node", "runtime_tasks_limit_sum"));
+    }
+
+    #[test]
+    fn tenant_events_and_refusals_are_scoped_to_live_roots() {
+        let mut usage = tenant_root();
+        let mut events = usage.clone();
+        for (index, key) in super::SESSION_EVENTS.into_iter().enumerate() {
+            assert!(!super::usage_key("node", key));
+            events.counters.insert(key.into(), 1);
+            assert_eq!(valid(&events), index + 1 == super::SESSION_EVENTS.len());
+        }
+        events.counters.insert("session_draining_roots".into(), 2);
+        assert!(!valid(&events));
+        events.counters.remove("runtime_roots");
+        assert!(!valid(&events));
         usage
             .counters
             .insert("runtime_timers_refused_roots".into(), 1);

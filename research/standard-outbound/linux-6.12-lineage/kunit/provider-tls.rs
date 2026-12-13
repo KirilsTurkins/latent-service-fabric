@@ -165,7 +165,12 @@ fn setup(
             roots,
         );
     }
-    let identity = rcgen::generate_simple_self_signed(vec!["stream.test".into()]).unwrap();
+    let subject = match mode {
+        15 | 16 => super::dns::HOST,
+        17 => "edge.sdk.test",
+        _ => "stream.test",
+    };
+    let identity = rcgen::generate_simple_self_signed(vec![subject.into()]).unwrap();
     let cert = identity.cert.der().clone();
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(identity.signing_key.serialize_der());
     let mut policy = rustls::ServerConfig::builder_with_provider(Arc::new(
@@ -220,7 +225,7 @@ fn unclean_end(link: &mut Link<'_>, client: &mut rustls::ClientConnection, trunc
 
 pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> bool {
     peer.set_nodelay(true).unwrap();
-    let protocol = if matches!(mode, 2 | 6 | 8) {
+    let protocol = if matches!(mode, 2 | 6 | 8 | 15) {
         &rustls::version::TLS12
     } else {
         &rustls::version::TLS13
@@ -264,10 +269,10 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
             std::fs::remove_file(path).unwrap();
         }
     });
-    let name = if mode == 4 {
-        "other.test"
-    } else {
-        "stream.test"
+    let name = match mode {
+        4 => "other.test",
+        15..=17 => super::dns::HOST,
+        _ => "stream.test",
     };
     let mut client = client_profile::connect(config, name.try_into().unwrap()).unwrap();
     let mut handshake = driver::Handshake::default();
@@ -293,7 +298,7 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
                     && matches!(
                         (mode, failure),
                         (
-                            4,
+                            4 | 17,
                             Error::InvalidCertificate(
                                 CertificateError::NotValidForName
                                     | CertificateError::NotValidForNameContext { .. }
@@ -308,7 +313,7 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
         }
     }
     if !complete
-        || matches!(mode, 4 | 5)
+        || matches!(mode, 4 | 5 | 17)
         || link.server.is_handshaking()
         || client.is_handshaking()
         || client.protocol_version() != Some(protocol.version)

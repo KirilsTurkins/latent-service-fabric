@@ -154,6 +154,24 @@ root's flag. Repeated refusals count once and the flag survives slot release.
 A zero timer limit can produce a refusal while the timer peak remains zero.
 These observations make no promises about future admission or physical memory.
 
+With the same tenant limit, `session_memory_available` is one when the broker
+could sample every live session ledger for that tenant. A busy ledger or an
+overflow sets it to zero and omits the four byte counters. Older nodes omit
+the availability flag too. The operator's `inspect --capacity --tenant-only`
+view returns null for missing counts.
+
+| Counter | What it measures across this tenant's live sessions |
+| --- | --- |
+| `session_native_reserved_bytes` | Native capacity held, including allocation preparations |
+| `session_native_confirmed_bytes` | The portion of that capacity confirmed by its owner |
+| `session_runtime_peak_sum_bytes` | Sum of each live session's own runtime memory high-water mark |
+| `session_pending_growth_bytes` | Additional runtime growth reserved above those marks |
+
+These are direct charges. Parent delegation and propagated child observations
+are excluded. A closed session can disappear before its native owners finish
+retiring. Use the broker, provider and stack retirement counters as well.
+The sum of peaks can span different instants and does not measure process RSS.
+
 The node operator can also compare `closed_runtime_tasks_refused_roots`,
 `closed_runtime_timers_refused_roots` and the corresponding five other
 owner counters before and after a workload. Each counts closed root sessions
