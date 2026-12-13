@@ -1,0 +1,97 @@
+"""Capture, replay and exclusion controls for the owned Rust loop pass."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools import application_dependencies as deps, rust_atomic_loops as loops
+from tools.application_dependency_store import tree_identity
+from tools.build_snapshot import canonical, digest
+from tools.dev_workflow.common import DevError
+
+MODULE = b'''use std::sync::atomic::{AtomicU32, Ordering};
+pub(crate) fn until(counter: &AtomicU32, goal: u32) {
+    while counter.load(Ordering::Acquire) < goal {}
+}
+'''
+FILES = {'src/lib.rs': b'mod progress;\n', 'src/progress.rs': MODULE,
+         'Cargo.toml': b'[package]\nname="sequence"\nversion="1.0.0"\nedition="2021"\n'}
+ROW = {'id': 'sequence', 'role': 'application', 'format': 'directory',
+       'mount': 'dependencies/sequence', 'source': {'path': 'original'},
+       'dependencies': [], 'metadata': {'ecosystem': 'cargo', 'package': 'sequence'}}
+
+
+def identity(files):
+    return tree_identity([{'path': name, 'digest': digest(raw), 'size': len(raw)}
+                          for name, raw in sorted(files.items())])
+
+
+class AtomicLoops(unittest.TestCase):
+    def test_only_taken_edges_and_order_is_preserved(self):
+        for order in (b'Relaxed', b'Acquire', b'SeqCst'):
+            source = MODULE.replace(b'Acquire', order)
+            after, sites = loops.module(source)
+            self.assertEqual(after.replace(loops.TURN, b''), source)
+            self.assertEqual(after.count(loops.TURN), 1)
+            self.assertEqual(sites, [{'offset': source.index(b'{}') + 1,
+                                     'type': 'AtomicU32', 'order': order.decode()}])
+        boolean = b'fn poll(v: &::std::sync::atomic::AtomicBool) { while !v.load(std::sync::atomic::Ordering::SeqCst) {} }'
+        self.assertIn(loops.TURN, loops.module(boolean)[0])
+
+    def test_non_leaf_unsafe_and_macro_contexts_are_left_alone(self):
+        for raw in (b'unsafe ' + MODULE, b'macro_rules! x { ' + MODULE + b' }',
+                    b'/*' + MODULE + b'*/', b'const TEXT: &str = r#"' + MODULE + b'"#;',
+                    MODULE.replace(b'{}', b'{ do_work(); }'), MODULE.replace(b'Acquire', b'Release'),
+                    MODULE.replace(b'counter.load', b'something.load'), MODULE + b'impl Drop for X {}',
+                    MODULE.replace(b'&AtomicU32', b'&MyAtomic'), MODULE.replace(b'goal: u32', b'goal: UserType'),
+                    MODULE.replace(b'while', b'let _guard = guard(); while'), MODULE[:46]):
+            self.assertIsNone(loops.module(raw), raw)
+        for root in (b'#![no_std]', b'include_str!("progress.rs")', b'unsafe fn example() {}'):
+            self.assertEqual(loops.lower(ROW, {**FILES, 'src/lib.rs': root}), ({}, None))
+        self.assertEqual(loops.lower({**ROW, 'role': 'build-tool'}, FILES), ({}, None))
+
+    def test_registry_checksum_changes_only_for_selected_module(self):
+        checksum = {'package': '2' * 64, 'files': {path: digest(raw)[7:] for path, raw in FILES.items()}}
+        row = {**ROW, 'metadata': {**ROW['metadata'], 'vendorChecksum': {'package': checksum['package']}}}
+        files = {**FILES, '.cargo-checksum.json': canonical(checksum)}
+        changes, _ = loops.lower(row, files)
+        checksum['files']['src/progress.rs'] = digest(changes['src/progress.rs'])[7:]
+        self.assertEqual(json.loads(changes['.cargo-checksum.json']), checksum)
+        with self.assertRaisesRegex(DevError, 'vendor-input'):
+            loops.lower(row, {**files, 'src/lib.rs': b'mod other;'})
+
+    def test_replay_from_original_store_binds_sites_and_result(self):
+        changes, material = loops.lower(ROW, FILES)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder, files in [('original', FILES), ('derived', changes)]:
+                for path, raw in files.items():
+                    target = root / folder / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(raw)
+            transform = {'id': 'loop-pass', 'artifact': ROW['id'], 'inputDigest': identity(FILES),
+                         'outputDigest': identity({**FILES, **changes}), 'tool': {'name': 'compiler'},
+                         'selection': {loops.KEY: material},
+                         'files': [{'source': 'derived/' + path, 'path': path,
+                                    'inputDigest': digest(FILES[path]), 'outputDigest': digest(raw)}
+                                   for path, raw in changes.items()]}
+            manifest = {'formatVersion': 1, 'language': 'rust', 'selection': {'profile': 'worker'},
+                        'nativeLocks': [], 'artifacts': [ROW], 'transformations': [transform]}
+            (root / deps.MANIFEST).write_bytes(canonical(manifest))
+            (root / deps.LOCK).write_bytes(canonical(deps.capture(root)))
+            verified = deps.verify_inputs(root, 'rust')
+            loops.verify(verified, True)
+            with self.assertRaisesRegex(DevError, 'profile'):
+                loops.verify(verified, False)
+            recorded = verified.lock['transformations'][0]['selection'][loops.KEY]
+            recorded['sites']['src/progress.rs'][0]['offset'] += 1
+            with self.assertRaisesRegex(DevError, 'recipe'):
+                loops.verify(verified, True)
+            recorded['sites']['src/progress.rs'][0]['offset'] -= 1
+            for item in verified.lock['artifacts'][0]['files']:
+                if item['path'].endswith('.rs'):
+                    before = item['digest']
+                    item['digest'] = digest(b'changed')
+                    with self.assertRaisesRegex(DevError, 'output'):
+                        loops.verify(verified, True)
+                    item['digest'] = before

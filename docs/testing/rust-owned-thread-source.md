@@ -47,6 +47,32 @@ initializer and polls through completion before joining it. Neither side
 uses spin hints or explicit yields. This covers those standard operations
 and does not provide preemption for arbitrary atomic or computation loops.
 
+The owned-thread Cargo profile also lowers a finite set of synchronized
+loops in application dependencies. A complete leaf module must consist of
+standard atomic imports and safe free functions whose only operation is
+an empty `while` loop on a borrowed atomic. The test may load a flag or
+compare an integer to a scalar parameter. A successful comparison exits
+without a turn. A taken back edge reaches the same 64-probe scheduling
+point as the standard spin hint. Acquire, relaxed and sequentially consistent
+loads retain their original ordering. The pass never splits a read-modify-write.
+
+The [compiler pass](../../tools/rust_atomic_loops.py) records the source byte
+offset, atomic type, ordering and recipe digest for each insertion. Capture
+retains the original source and any vendor checksum alongside the derived
+input. The offline build repeats the pass and checks the resulting files
+before compiling. The pass skips packages with unsafe or no-std source,
+build scripts as executable inputs, and modules with guards, callbacks,
+macros or other work. Each source module is limited to 64 KiB and each
+dependency to 64 sites. Other loops retain their original implementation.
+
+The waits application builds two separately signed components from the same
+captured crate and sysroot to stay within the callback verifier's function
+limit. Its polling component runs an eight-round release/acquire handshake
+in both directions. The original dependency has no yields, spin hints or
+runtime references in either wait function. Native Rust runs the original
+source. The signed case checks the published data on every round and waits
+for the worker to join before the node checks physical retirement.
+
 The owned-thread build also recognizes `std::hint::spin_loop` and completed
 empty or full public channel probes. A captured crate alternated 16 turns per
 thread using only atomic loads, stores and the standard processor hint. Separate

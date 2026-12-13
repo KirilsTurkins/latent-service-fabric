@@ -187,6 +187,8 @@ def verify(verified, selected):
             checksum = json.loads(changes['.cargo-checksum.json'])
             checksum['files']['Cargo.toml'] = actual['Cargo.toml'][7:]
             changes['.cargo-checksum.json'] = canonical(checksum) + b'\n'
+        expected = {**files, **changes}
         require(set(changes) <= {item['path'] for item in transform['changes']} <= {*changes, 'Cargo.toml'}
-                and all(actual[path] == digest(raw) for path, raw in changes.items()),
+                and actual.keys() == expected.keys()
+                and all(actual[path] == digest(raw) for path, raw in expected.items() if path != 'Cargo.toml'),
                 'rust-atomic-loops-output')

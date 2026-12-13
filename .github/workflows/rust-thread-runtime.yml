@@ -11,6 +11,9 @@ on:
       - 'tools/fixtures/rust-thread-waits/**'
       - 'tools/rust_standard_thread_profile.py'
       - 'tools/rust_standard_polling_profile.py'
+      - 'tools/rust_atomic_loops.py'
+      - 'tools/tests/test_rust_atomic_loops.py'
+      - 'tools/rust_application_dependencies.py'
       - 'sdk/rust-standard-runtime/polling_hint.rs'
       - 'sdk/rust-standard-runtime/channel_progress.rs.inc'
       - 'tools/rust_standard_sysroot_build.py'
@@ -42,6 +45,9 @@ on:
       - 'tools/fixtures/rust-thread-waits/**'
       - 'tools/rust_standard_thread_profile.py'
       - 'tools/rust_standard_polling_profile.py'
+      - 'tools/rust_atomic_loops.py'
+      - 'tools/tests/test_rust_atomic_loops.py'
+      - 'tools/rust_application_dependencies.py'
       - 'sdk/rust-standard-runtime/polling_hint.rs'
       - 'sdk/rust-standard-runtime/channel_progress.rs.inc'
       - 'tools/rust_standard_sysroot_build.py'
@@ -97,7 +103,7 @@ jobs:
       - name: Install locked Python dependencies and check finite replay and policy refusals
         run: |
           python3 -m pip install --requirement tools/requirements.lock
-          python3 -B -m unittest tools.tests.test_rust_thread_runtime -v
+          python3 -B -m unittest tools.tests.test_rust_thread_runtime tools.tests.test_rust_atomic_loops -v
       - name: Authenticate five exact native products and the complete 200-control origin
         env:
           GH_TOKEN: ${{ github.token }}
