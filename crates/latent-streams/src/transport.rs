@@ -548,6 +548,42 @@ mod tests {
         let transport = super::Transport::tcp(client);
         let expired = Instant::now();
         let mut byte = [0];
+        #[cfg(target_os = "linux")]
+        {
+            use latent_capabilities::broker::network::nonblocking::{Events, Interest};
+
+            assert_eq!(
+                transport.read_now(&mut byte, expired).unwrap_err().code,
+                StreamErrorCode::Timeout
+            );
+            assert_eq!(
+                transport.write_now(b"X", expired).unwrap_err().code,
+                StreamErrorCode::Timeout
+            );
+            assert_eq!(
+                transport
+                    .poll_now(Interest::default(), expired)
+                    .unwrap_err()
+                    .code,
+                StreamErrorCode::Timeout
+            );
+            let deadline = Instant::now() + Duration::from_secs(5);
+            for mask in 0..8 {
+                let interest = Interest {
+                    readable: mask & 1 != 0,
+                    writable: mask & 2 != 0,
+                    priority: mask & 4 != 0,
+                };
+                assert_eq!(
+                    transport.poll_now(interest, deadline).unwrap(),
+                    Events {
+                        readable: interest.readable,
+                        writable: interest.writable,
+                        ..Events::default()
+                    }
+                );
+            }
+        }
         assert_eq!(
             transport.try_read(&mut byte, expired).unwrap_err().code,
             StreamErrorCode::Timeout

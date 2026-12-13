@@ -79,7 +79,20 @@ with a zero timeout. A busy factory reports exhaustion. An authenticated
 pending reply means the requested direction was empty at the sample. The
 booted TCP peer closes its write side and the guest samples read EOF together
 with continued writability. The protected path uses the original factory
-handle throughout. These are v1 readiness hints, separate from v2 poll events.
+handle throughout. These are v1 readiness hints.
+
+The v2 companion uses a separate exact poll selector on the same protected
+TCP lease. It can request read, write and priority independently. Hangup and
+error are unconditional even with an empty request. A peer FIN leaves the
+write side usable. Before returning a protected v2 connection, the provider
+checks the selector on that lease. The caller's transfer buffer and deadline
+also follow immediate reads and writes into the factory. A busy factory
+cannot supply a would-block result on behalf of the socket.
+
+The kernel and native peer tests exercise all eight request masks. The
+installed node still uses its development transport. These tests do not
+enable protected bank installation or the separate IPv4 hostname ABI on
+that bank.
 
 On Linux, the native host-TLS qualification provider accepts a zero-millisecond
 readiness observation on its admitted TCP socket. It first checks the TLS

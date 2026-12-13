@@ -846,17 +846,19 @@ impl StreamProvider {
 }
 impl OutboundStreamInvoker for StreamProvider {
     fn supports_nonblocking(&self) -> bool {
-        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-        {
-            self.inner.native_bank.is_none()
-        }
-        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-        {
-            false
-        }
+        cfg!(all(
+            target_os = "linux",
+            any(test, feature = "development-outbound")
+        ))
     }
 
     fn supports_named_ipv4(&self) -> bool {
+        // The separate address-copy ABI still requires the installed
+        // resolver path. A protected stream must never switch resolvers.
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if self.inner.native_bank.is_some() {
+            return false;
+        }
         self.inner.config.named_ipv4
             && self.supports_nonblocking()
             && !self.inner.kernel_mode.retains_unproved()

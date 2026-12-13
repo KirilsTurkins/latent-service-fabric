@@ -1130,6 +1130,15 @@ async fn create_socket(
             socket.retire_step(); // One real cleanup attempt, never a refund proof.
             return Err(fault);
         }
+        if opening.notice.is_some() {
+            // Confirm the exact poll extension on this authenticated lease
+            // before returning a v2 handle. No alternate descriptor or dial.
+            recheck_io(call.io(), deadline.min(valid_until)).await?;
+            let events = socket.poll_now(Default::default(), deadline.min(valid_until))?;
+            if events.error || events.hangup {
+                return Err(error(StreamErrorCode::ConnectFailed));
+            }
+        }
         if transport.host_tls() {
             loop {
                 recheck_io(call.io(), deadline.min(valid_until)).await?;
@@ -1978,7 +1987,9 @@ impl Handle {
                                 recheck_provider(call).await?;
                                 let destination = buffer.spare_mut()?;
                                 let result = if would_block.is_some() {
-                                    pending.socket.read_now(destination)
+                                    pending
+                                        .socket
+                                        .read_now(destination, pending.deadline.min(deadline))
                                 } else {
                                     pending
                                         .socket
@@ -2161,7 +2172,10 @@ impl Handle {
                                 *possible = true;
                                 let transfer = || {
                                     if would_block.is_some() {
-                                        pending.socket.write_now(input.as_ref())
+                                        pending.socket.write_now(
+                                            input.as_ref(),
+                                            pending.deadline.min(deadline),
+                                        )
                                     } else {
                                         pending.socket.try_write(
                                             input.as_ref(),

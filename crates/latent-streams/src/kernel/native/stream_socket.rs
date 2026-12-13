@@ -6,6 +6,7 @@ use super::{
     stream_protocol as p,
 };
 use crate::{error, StreamError, StreamErrorCode};
+use latent_capabilities::broker::network::nonblocking::{Events, Interest as PollInterest};
 use latent_capabilities::broker::pools::{ProviderMetadata, StreamKernelOwnership};
 use std::{
     future::{poll_fn, Future},
@@ -355,6 +356,37 @@ impl Socket {
         output: &mut [u8],
         deadline: Option<Instant>,
     ) -> Result<Option<usize>, StreamError> {
+        self.read_step(output, deadline, false)
+    }
+
+    pub fn read_now(
+        &self,
+        output: &mut [u8],
+        deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
+        self.read_step(output, Some(deadline), true)
+    }
+
+    fn operation_lock(
+        &self,
+        immediate: bool,
+    ) -> Result<std::sync::MutexGuard<'_, State>, StreamError> {
+        if immediate {
+            self.state.try_lock().map_err(crate::snapshot_lock_error)
+        } else {
+            Ok(self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner))
+        }
+    }
+
+    fn read_step(
+        &self,
+        output: &mut [u8],
+        deadline: Option<Instant>,
+        immediate: bool,
+    ) -> Result<Option<usize>, StreamError> {
         if output.is_empty() {
             return Ok(Some(0));
         }
@@ -362,10 +394,7 @@ impl Socket {
             .len()
             .min(latent_capabilities::broker::network::MAXIMUM_CHUNK_BYTES);
         let output = &mut output[..maximum]; // Same caller buffer; no copy/allocation.
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.operation_lock(immediate)?;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Read,
@@ -376,6 +405,9 @@ impl Socket {
             deadline,
         )?
         else {
+            if immediate {
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             return Ok(None);
         };
         match response.status {
@@ -390,16 +422,26 @@ impl Socket {
         input: &[u8],
         deadline: Option<Instant>,
     ) -> Result<Option<usize>, StreamError> {
+        self.write_step(input, deadline, false)
+    }
+
+    pub fn write_now(&self, input: &[u8], deadline: Instant) -> Result<Option<usize>, StreamError> {
+        self.write_step(input, Some(deadline), true)
+    }
+
+    fn write_step(
+        &self,
+        input: &[u8],
+        deadline: Option<Instant>,
+        immediate: bool,
+    ) -> Result<Option<usize>, StreamError> {
         if input.is_empty() {
             return Ok(Some(0));
         }
         let input = &input[..input
             .len()
             .min(latent_capabilities::broker::network::MAXIMUM_CHUNK_BYTES)];
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.operation_lock(immediate)?;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Write,
@@ -410,6 +452,9 @@ impl Socket {
             deadline,
         )?
         else {
+            if immediate {
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             return Ok(None);
         };
         match response.status {
@@ -449,14 +494,37 @@ impl Socket {
     }
 
     fn readiness(&self, interest: Interest, immediate: bool) -> Result<Option<u32>, StreamError> {
-        let mut state = if immediate {
-            self.state.try_lock().map_err(crate::snapshot_lock_error)?
-        } else {
-            self.state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
         let bits = u32::from(interest.is_readable()) | (u32::from(interest.is_writable()) << 1);
+        self.sample(bits, immediate, None)
+    }
+
+    pub fn poll_now(
+        &self,
+        interest: PollInterest,
+        deadline: Instant,
+    ) -> Result<Events, StreamError> {
+        let mask = p::EXACT_POLL
+            | u32::from(interest.readable)
+            | (u32::from(interest.writable) << 1)
+            | (u32::from(interest.priority) << 2);
+        let bits = self.sample(mask, true, Some(deadline))?.unwrap_or_default();
+        Ok(Events {
+            readable: bits & 1 != 0,
+            writable: bits & 2 != 0,
+            priority: bits & 4 != 0,
+            hangup: bits & 8 != 0,
+            error: bits & 16 != 0,
+            connect_complete: false,
+        })
+    }
+
+    fn sample(
+        &self,
+        bits: u32,
+        immediate: bool,
+        deadline: Option<Instant>,
+    ) -> Result<Option<u32>, StreamError> {
+        let mut state = self.operation_lock(immediate)?;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Ready,
@@ -464,7 +532,7 @@ impl Socket {
             [0; 16],
             0,
             bits,
-            None,
+            deadline,
         )?
         else {
             // No exchange ran. Only an authenticated Pending response
