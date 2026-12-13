@@ -1133,7 +1133,7 @@ async fn create_socket(
         if transport.host_tls() {
             loop {
                 recheck_io(call.io(), deadline.min(valid_until)).await?;
-                let Some(interest) = transport.handshake_step()? else {
+                let Some(interest) = transport.handshake_step(deadline.min(valid_until))? else {
                     break;
                 };
                 wait_current(
@@ -1205,7 +1205,7 @@ async fn create_socket(
     if transport.host_tls() {
         loop {
             recheck_io(call.io(), deadline.min(valid_until)).await?;
-            let Some(interest) = transport.handshake_step()? else {
+            let Some(interest) = transport.handshake_step(deadline.min(valid_until))? else {
                 break;
             };
             wait_current(
@@ -1990,7 +1990,9 @@ impl Handle {
                                 let result = if would_block.is_some() {
                                     pending.socket.read_now(destination)
                                 } else {
-                                    pending.socket.try_read(destination)
+                                    pending
+                                        .socket
+                                        .try_read(destination, pending.deadline.min(deadline))
                                 };
                                 match result {
                                     Ok(None) if would_block.is_some() => break Ok(None),
@@ -2171,7 +2173,10 @@ impl Handle {
                                     if would_block.is_some() {
                                         pending.socket.write_now(input.as_ref())
                                     } else {
-                                        pending.socket.try_write(input.as_ref())
+                                        pending.socket.try_write(
+                                            input.as_ref(),
+                                            pending.deadline.min(deadline),
+                                        )
                                     }
                                 };
                                 #[cfg(test)]
@@ -2209,7 +2214,10 @@ impl Handle {
                                         // No new write or retry occurs while waiting.
                                         loop {
                                             recheck_provider(call).await?;
-                                            if pending.socket.flush_pending()? {
+                                            if pending
+                                                .socket
+                                                .flush_pending(pending.deadline.min(deadline))?
+                                            {
                                                 break;
                                             }
                                             #[cfg(test)]
@@ -2476,7 +2484,10 @@ impl OutboundStream for Handle {
                                     // or later authority failure cannot prove
                                     // that the original FIN was not sent.
                                     send_flight.possible = true;
-                                    match pending.socket.shutdown_send() {
+                                    match pending
+                                        .socket
+                                        .shutdown_send(pending.deadline.min(call.deadline()))
+                                    {
                                         Ok(Some(())) => break Ok::<_, StreamError>(()),
                                         Ok(None) => send_flight.possible = false,
                                         Err(failure) => break Err(failure),
