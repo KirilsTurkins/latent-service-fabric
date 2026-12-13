@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from tools import sdk_http_qualification as http
 from tools import sdk_http_cases as cases
+from tools import sdk_managed_runtime as runtime
 
 HEAD = 'a' * 40
 CHECKOUT = 'b' * 40
@@ -31,9 +32,42 @@ def peer(committed=False):
 
 
 class HttpReportTests(TestCase):
+    def test_published_dotnet_tasks_require_matching_release_and_idle_cells(self):
+        release = COMPONENT['sha256']
+        qualification = dict(schemaVersion='latent.dotnet.published-tasks.qualification.v1', status='passed',
+                             source={'head': CHECKOUT}, component=COMPONENT, workflow=COMPONENT,
+                             profile='dotnet-stackful-task-wait-v1', invocations=4,
+                             httpAuthorityAdded=False, applicationSchedulerReplacement=False)
+        capacity = dict(observationAvailable=True, active=0, queueDepth=0, quarantined=0)
+        revision = dict(releaseDigest=release)
+        data = dict(resolvedRevision=revision, consumption=dict(cpuFuel='5', peakMemoryBytes='64', wallTimeMicros='2'))
+        rows = []
+        for mode in ('legacy', 'modern', 'error', 'cancel'):
+            call = dict(processReaped=True, activation=mode, exitCode=0, response=dict(category='success', data=data))
+            retired = dict(phase=mode + '-retired', inventory=dict(queueDepth='0', cellCapacity=[capacity]))
+            rows.append(dict(mode=mode, invocation=call, retirement=retired))
+        denied = dict(exitCode=4, response={'outcomeKnown': True}, processReaped=True)
+        node = dict(status='passed', nodeShutdown=dict(reaped=True, record={'clean': True}),
+                    dotnetTaskRuntimeAuthority={'denied': denied}, dotnetPublishedTasks=dict(status='passed', cases=rows),
+                    invocations=[row['invocation'] for row in rows])
+
+        def observe():
+            with patch.object(http.actions, 'Reports') as reader:
+                reader.read.side_effect = [qualification, node]
+                result = runtime.dotnet_tasks(reader, CHECKOUT, 'dotnet-published-tasks')
+                reader.read.assert_called_with('dotnet-published-tasks/node/workflow.json', release)
+                return result
+
+        self.assertEqual(len(observe()['calls']), 4)
+        for record, change in ((capacity, dict(active=1)), (capacity, dict(quarantined=1)),
+                               (denied, dict(exitCode=0)), (revision, dict(releaseDigest=HEAD)),
+                               (node['nodeShutdown'], dict(reaped=False))):
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                observe()
+
     def test_java_workers_require_matching_signed_logs_and_all_iterations(self):
         builds, logs = {}, {}
-        for index, (folder, (fixture, case)) in enumerate(cases.JAVA_WORKERS.items()):
+        for index, (folder, (fixture, case)) in enumerate(runtime.JAVA_WORKERS.items()):
             profile = ('teavm-activation-fibers-io-v1' if fixture in ('fiber-io', 'worker-libraries')
                        else 'teavm-activation-fibers-v1')
             builds[f'java-{folder}/FIBERS-COMPILE.json'] = dict(
@@ -49,7 +83,7 @@ class HttpReportTests(TestCase):
         with patch.object(http.actions, 'Reports') as reader:
             reader.read.side_effect = builds.__getitem__
             reader.read_bytes.side_effect = logs.__getitem__
-            report = cases.java_workers(reader)
+            report = runtime.java_workers(reader)
             self.assertEqual(len(report['timers']['calls']), 12)
             key = 'java-standard-timers/signed-runtime.log'
             original = logs[key]
@@ -57,7 +91,7 @@ class HttpReportTests(TestCase):
                           logs['java-activation-fibers/signed-runtime.log'], original.replace(b'1 passed', b'0 passed')):
                 logs[key] = other
                 with self.assertRaises(ValueError):
-                    cases.java_workers(reader)
+                    runtime.java_workers(reader)
 
     def test_signed_go_runtime_keeps_calls_and_admission_observations_distinct(self):
         primary = 'go-component-activation-v5'
@@ -68,7 +102,7 @@ class HttpReportTests(TestCase):
                         sourceDigest=COMPONENT['sha256'], bindingDigest=COMPONENT['sha256'])
 
         reports = {}
-        for name, (case, calls, fields, outcomes) in cases.go_programmes().items():
+        for name, (case, calls, fields, outcomes) in runtime.go_programmes().items():
             inputs = {primary: material(primary, 'a')}
             if name == 'synchronization':
                 inputs[control] = material(control, 'b')
@@ -79,7 +113,7 @@ class HttpReportTests(TestCase):
                 signedCases=[dict(zip(fields, row, strict=True)) for row in outcomes],
                 tenantsShareManagerBackendAndCell=True, physicalCells=1, admissionRefusals=2,
                 foreignCancellationControls=2, observedMaximumQueued=7, timerCeiling=2)
-        measured = cases.go_runtime(reports.__getitem__, CHECKOUT)
+        measured = runtime.go_runtime(reports.__getitem__, CHECKOUT)
         self.assertEqual(sum(row['invocations'] for row in measured.values()), 104)
         self.assertEqual(len(measured['queued']['observations']), 34)
         queue = reports['go-queued-result/receipt.json']
@@ -88,12 +122,12 @@ class HttpReportTests(TestCase):
                        dict(compilerInputsBefore=altered, compilerInputsAfter=altered),
                        dict(signedCases=queue['signedCases'][:-1])):
             with self.assertRaises(ValueError):
-                cases.go_runtime(lambda key: dict(queue, **change) if key.startswith('go-queued-')
+                runtime.go_runtime(lambda key: dict(queue, **change) if key.startswith('go-queued-')
                                  else reports[key], CHECKOUT)
         sync = reports['go-synchronization-result/receipt.json']
         sync['compilerInputsBefore'][control] = material(control, 'a')
         with self.assertRaises(ValueError):
-            cases.go_runtime(reports.__getitem__, CHECKOUT)
+            runtime.go_runtime(reports.__getitem__, CHECKOUT)
 
     def test_scheduler_uses_same_node_and_needs_fresh_calls_after_refusals(self):
         terminal = ('opaque-promise', 'callback-throw', 'unhandled-rejection', 'root-rejection')

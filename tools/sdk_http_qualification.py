@@ -13,6 +13,7 @@ if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import sdk_http_cases as cases, sdk_network_qualification as actions
+from tools import sdk_managed_runtime as runtime
 from tools.sdk_network_cases import digest, require
 
 OWNERS = {
@@ -25,16 +26,38 @@ OWNERS = {
 }
 
 
-def observations(run, job, reader, checkout):
+def download(run, job, prefix, artifacts, checkout):
     actions.source_checkout(actions.api(f"jobs/{job['id']}/logs", 32 * 1024**2), checkout)
-    prefix = 'rust-worker-http' if reader is cases.rust else 'sdk-http-' + reader.__name__
-    archive_list = json.loads(actions.api(f"runs/{run['id']}/artifacts?per_page=100"))
-    artifact = actions.signed_artifact(actions.collection(archive_list, 'artifacts'),
-                                       prefix + '-' + checkout, job, run['head_sha'])
+    artifact = actions.signed_artifact(artifacts, prefix + '-' + checkout, job, run['head_sha'])
     size = artifact['size_in_bytes']
     require(0 < size <= 8 * 1024**2, 'HTTP report archive too large')
     data = actions.api(f"artifacts/{artifact['id']}/zip", size)
     require(len(data) == size and actions.sha(data) == digest(artifact['digest']), 'HTTP archive integrity')
+    return artifact, data
+
+
+def managed_tasks(run, artifacts, checkout):
+    results = {}
+    for owner, (name, _, _) in runtime.DOTNET.items():
+        job = actions.completed_job(run, name)
+        if not job or job['conclusion'] == 'skipped':
+            continue
+        require(job['conclusion'] == 'success' and job['run_attempt'] == run['run_attempt'],
+                'unexpected .NET task job')
+        artifact, data = download(run, job, owner, artifacts, checkout)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            reports = actions.Reports(archive)
+            results[owner] = {**runtime.dotnet_tasks(reports, checkout, owner),
+                              'job': job['id'], 'jobUrl': job['html_url'], 'artifact': artifact['id'],
+                              'archiveDigest': artifact['digest'], 'members': reports.read_digests}
+    return results
+
+
+def observations(run, job, reader, checkout):
+    prefix = 'rust-worker-http' if reader is cases.rust else 'sdk-http-' + reader.__name__
+    archive_list = json.loads(actions.api(f"runs/{run['id']}/artifacts?per_page=100"))
+    artifacts = actions.collection(archive_list, 'artifacts')
+    artifact, data = download(run, job, prefix, artifacts, checkout)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         reports = actions.Reports(archive)
         if reader is cases.typescript and any(path.startswith('scheduler/') for path in reports.members):
@@ -44,9 +67,11 @@ def observations(run, job, reader, checkout):
         extra = {}
         if reader is cases.java and any(path.endswith(('FIBERS-COMPILE.json', 'signed-runtime.log'))
                                         for path in reports.members):
-            extra['javaRuntime'] = cases.java_workers(reports)
+            extra['javaRuntime'] = runtime.java_workers(reports)
         if reader is cases.go and any(path.endswith('-result/receipt.json') for path in reports.members):
-            extra['goRuntime'] = cases.go_runtime(reports.read, checkout)
+            extra['goRuntime'] = runtime.go_runtime(reports.read, checkout)
+    if reader is cases.dotnet:
+        extra['dotnetRuntime'] = managed_tasks(run, artifacts, checkout)
     return {'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
             'members': reports.read_digests, 'observations': result, **extra}
 

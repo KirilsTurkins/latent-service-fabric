@@ -277,6 +277,21 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    dotnet = reports.get('http', {}).get('languages', {}).get('dotnet', {}).get('dotnetRuntime')
+    if dotnet is not None:
+        lines += ['## Signed .NET tasks', '',
+                  'The task jobs check the denied runtime grant, inspect cells after every task call',
+                  'and observe a clean node stop. The [call table](http.json) keeps expected root faults distinct.', '']
+        for owner in http.runtime.DOTNET:
+            if owner not in dotnet:
+                lines.append(f'- {owner} did not run.')
+                continue
+            result = dotnet[owner]
+            calls = result['calls']
+            faults = sum(row['outcome'] == 'platform-failure' for row in calls)
+            lines.append(f"- [{owner}]({result['jobUrl']}) ran {len(calls)} task calls with "
+                         f"{faults} expected root failures and zero active or quarantined cells after each call.")
+        lines.append('')
     java = reports.get('http', {}).get('languages', {}).get('java', {})
     if 'javaRuntime' in java:
         lines += ['## Signed Java workers', '',
