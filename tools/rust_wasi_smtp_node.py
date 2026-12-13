@@ -124,9 +124,11 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             provider = next(row for row in node.startup_record['providers'] if row['id'] == 'smtp-timers')
             require(provider['capability'] == ACTIVATION and provider['profile'] == 'activation-owned-v1',
                     'rust-smtp-activation-profile')
+            # One ordinary sleep per invocation. LocalCall::Task reserves 128
+            # bytes for lowering, even though wait-for returns no user data.
+            timer_ceiling = {'operations': 1, 'inputBytes': 0, 'outputBytes': 128, 'wallTimeMillis': 5000}
             grants['activation'] = install_policy(client, provider, 'smtp-timers-installed', 'rust-smtp-timers',
-                publication, {'kind': 'clock'}, ['wait-for'],
-                {'operations': 4, 'inputBytes': 0, 'outputBytes': 32, 'wallTimeMillis': 5000}, service=service)
+                publication, {'kind': 'clock'}, ['wait-for'], timer_ceiling, service=service)
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'rust-smtp-destination', nonblocking=True)
         target = deploy(client, artifact / 'deployment.json', publication, grants=list(grants.values()))
@@ -219,6 +221,8 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         operator.revoke()
         invoke('revoked', endpoints[0], before_guest=True)
         details = {}
+        if timers:
+            details['waitForCeiling'] = timer_ceiling
         if recovery is not None:
             recovery.observe(peers, 'after-stream-revocation', 'binary', RESOURCE_VALUES['rust']['binary'])
             details['foreignRecovery'] = recovery.finish()
