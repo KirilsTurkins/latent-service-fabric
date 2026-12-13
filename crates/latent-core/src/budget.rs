@@ -18,6 +18,7 @@ mod profile;
 mod reservation_group;
 mod runtime_memory;
 mod runtime_usage;
+mod tenant_ledgers;
 pub use descendants::{
     BudgetCancellationProbe, ChildBudgetDelegation, ChildBudgetOwner, DelegationLimits,
     DescendantBudgetSnapshot, DescendantCancellation, OwnedCancellationFuture,
@@ -27,6 +28,7 @@ pub use host_memory::{HostMemoryReservation, RetiredMemoryMetrics, SessionMemory
 pub use profile::BudgetProfile;
 pub use reservation_group::BudgetReservationGroup;
 pub use runtime_memory::RuntimeMemoryReservation;
+pub use tenant_ledgers::TenantLedgers;
 
 pub use incoming::IncomingDeadline;
 
@@ -789,6 +791,8 @@ struct ActivationBudgetInner {
     deadline: EffectiveDeadline,
     started_at: Instant,
     state: Mutex<AccountingState>,
+    // Drop the observation marker after the accounting state and its owners.
+    tenant_ledger: std::sync::OnceLock<Arc<()>>,
 }
 
 // Serializes runtime publication with the *same* original ledger's finalization.
@@ -854,6 +858,7 @@ impl ActivationBudget {
                 closed: std::sync::atomic::AtomicBool::new(false),
                 lineage: std::sync::OnceLock::new(),
                 retired_memory: std::sync::OnceLock::new(),
+                tenant_ledger: std::sync::OnceLock::new(),
                 granted: grant.budget,
                 deadline: grant.deadline,
                 started_at,

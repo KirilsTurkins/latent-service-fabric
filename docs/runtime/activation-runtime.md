@@ -187,12 +187,22 @@ the node. A changed deployment, a stopped node or missing tenant accounting
 returns an error. Ordinary `status` still shows the workspace lifecycle.
 
 After a test, add `--wait-idle` to wait for one observation with no tenant
-sessions, occupied slots, live children, delegated bytes, runtime owners or
-retained session memory. The helper samples at most 16 times, 250 ms apart,
+sessions, occupied slots, live children, delegated bytes, runtime owners,
+outstanding ledgers or retained session memory. It samples at most 16 times, 250 ms apart,
 with a 12-second management deadline. A busy tenant, missing idle memory
 counters or changed deployment fails the check. The result includes the
 observation count. It covers the whole tenant at that instant. It neither
 blocks new admissions nor measures provider sockets after session retirement.
+
+The tenant counter `outstanding_ledgers` appears as `outstandingLedgers` in
+workspace status. It counts original activation budgets from session admission
+through final release, including ordinary budget references and native owners
+left after Store destruction. A retained budget may have zero native bytes.
+The node preallocates one marker slot per configured session, shared by
+ledgers with the same tenant digest. If late owners span more distinct tenants
+than available slots, the count is unavailable until all untracked ledgers
+drop. Admission continues under the existing limits. Older nodes can also
+omit this count. In both cases `--wait-idle` refuses to certify idle.
 
 The runtime view shows session occupancy, delegated memory and all seven
 resource groups. `memory` is null when the ledger cannot be sampled. Counts

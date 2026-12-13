@@ -454,6 +454,33 @@ mod tests {
     }
 
     #[test]
+    fn tenant_ledgers_follow_late_native_owners_and_recover_after_overflow() {
+        let mut ledgers = crate::budget::TenantLedgers::new(1);
+        let first = budget();
+        let sibling = budget();
+        let foreign = budget();
+        let held = first.reserve_host_memory(100).unwrap();
+        ledgers.track([1; 32], &first);
+        ledgers.track([1; 32], &first.clone());
+        ledgers.track([1; 32], &sibling);
+        assert_eq!(ledgers.outstanding([1; 32]), Some(2));
+        assert_eq!(ledgers.outstanding([2; 32]), Some(0));
+        drop((first, sibling));
+        assert_eq!(ledgers.outstanding([1; 32]), Some(1));
+        ledgers.track([2; 32], &foreign);
+        drop(held);
+        assert_eq!(ledgers.outstanding([1; 32]), None);
+        assert_eq!(ledgers.outstanding([2; 32]), None);
+        let fresh = budget();
+        ledgers.track([2; 32], &fresh);
+        drop(foreign);
+        assert_eq!(ledgers.outstanding([1; 32]), Some(0));
+        assert_eq!(ledgers.outstanding([2; 32]), Some(1));
+        drop(fresh);
+        assert_eq!(ledgers.outstanding([2; 32]), Some(0));
+    }
+
+    #[test]
     fn retired_memory_waits_for_the_last_physical_owner() {
         let metrics = Arc::new(RetiredMemoryMetrics::default());
         let budget = budget();

@@ -8,6 +8,9 @@ use std::sync::atomic::Ordering;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TenantUsage {
     pub sessions: usize,
+    /// Includes original ledgers retained after the session core disappears.
+    /// Absent if disabled or the bounded index could not attribute every owner.
+    pub outstanding_ledgers: Option<usize>,
     /// Occupancy includes retained owners, even after the session core retired.
     pub occupied_session_slots: usize,
     pub session_limit: Option<usize>,
@@ -77,8 +80,18 @@ impl ActivationCapabilityBroker {
             self.inner.limits.maximum_sessions
                 * std::mem::size_of::<crate::broker::session::RegistryEntry>(),
         )?;
-        let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
+        let registry = self.inner.sessions.try_lock().map_err(|_| busy())?;
+        let outstanding_ledgers = if let Some(ledgers) = &self.inner.tenant_ledgers {
+            use sha2::{Digest, Sha256};
+            let key = Sha256::digest(tenant.0.as_bytes()).into();
+            ledgers.try_lock().map_err(|_| busy())?.outstanding(key)
+        } else {
+            None
+        };
+        let entries = registry.clone();
+        drop(registry);
         let mut total = TenantUsage {
+            outstanding_ledgers,
             session_limit: self.inner.limits.maximum_sessions_per_tenant,
             session_memory: self
                 .inner

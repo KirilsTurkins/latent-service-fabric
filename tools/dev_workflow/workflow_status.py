@@ -31,6 +31,9 @@ def runtime_usage(root: Path, cli, *, wait_idle=False) -> dict:
 
 
 def _idle(sample):
+    require(sample["outstandingLedgers"] is not None, "runtime-status-tenant-ledgers-unavailable")
+    if sample["outstandingLedgers"] != "0":
+        return False
     if any(sample[key] != "0" for key in ("sessions", "occupiedSessionSlots", "roots",
                                            "liveChildren", "delegatedBytes", "retiredWithResources")):
         return False
@@ -71,6 +74,7 @@ def runtime_counters(counters):
         return count(key) if key in counters else None
 
     result = {"scope": "tenant", "executionPermission": False,
+              "outstandingLedgers": optional("outstanding_ledgers"),
               "sessions": count("sessions"), "occupiedSessionSlots": count("occupied_session_slots"),
               "sessionLimit": count("session_limit"), "roots": count("runtime_roots"),
               "retiredWithResources": count("retired_sessions_with_resources"),

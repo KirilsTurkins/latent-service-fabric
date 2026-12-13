@@ -211,6 +211,7 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
             require(tenant['scope'] == 'tenant' and tenant['executionPermission'] is False
                     and tenant['outcome'] == 'tenant-sessions-idle' and 1 <= tenant['observations'] <= 16
                     and tenant['sessions'] == tenant['occupiedSessionSlots'] == tenant['roots'] == '0'
+                    and tenant['outstandingLedgers'] == '0'
                     and len(tenant['resources']) == 7 and all(
                         item['held'] == item['fullRoots'] == '0' for item in tenant['resources'].values()),
                     'watch-runtime-status-not-retired')

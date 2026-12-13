@@ -262,7 +262,7 @@ class OwnedCommands(unittest.TestCase):
         from unittest.mock import Mock
         from tools.dev_workflow import workflow_status as status, cli
         self.assertTrue(cli.parser().parse_args(["dev", "status", "--workspace", "app", "--runtime"]).runtime)
-        counters = dict.fromkeys(("sessions", "occupied_session_slots", "runtime_roots"), "1")
+        counters = dict.fromkeys(("sessions", "occupied_session_slots", "runtime_roots", "outstanding_ledgers"), "1")
         counters.update(session_limit="4", live_children="0", delegated_memory_bytes="0",
                         retired_sessions_with_resources="0",
                         session_memory_available="0", foreign_payload="private")
@@ -297,6 +297,13 @@ class OwnedCommands(unittest.TestCase):
                 done = status.runtime_usage(root, client, wait_idle=True)
                 self.assertEqual((done["outcome"], done["observations"]), ("tenant-sessions-idle", 2))
                 pause.side_effect = None
+                counters["outstanding_ledgers"] = "1"
+                with self.assertRaisesRegex(common.DevError, "still-busy"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                del counters["outstanding_ledgers"]
+                with self.assertRaisesRegex(common.DevError, "ledgers-unavailable"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                counters.update(empty)
                 counters["occupied_session_slots"] = "1"
                 with self.assertRaisesRegex(common.DevError, "still-busy"):
                     status.runtime_usage(root, client, wait_idle=True)

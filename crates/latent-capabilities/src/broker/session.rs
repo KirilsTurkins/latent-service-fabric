@@ -694,6 +694,12 @@ impl ActivationCapabilityBroker {
         }
         let core = core_backing.allocate(core);
         core.check()?;
+        // Registration and observation both take the registry lock first.
+        if let Some(ledgers) = &self.inner.tenant_ledgers {
+            use sha2::{Digest, Sha256};
+            let key = Sha256::digest(core.stats.tenant.0.as_bytes()).into();
+            ledgers.try_lock().map_err(|_| busy())?.track(key, budget);
+        }
         sessions[index] = RegistryEntry {
             core: core.downgrade(),
             stats: core.stats.downgrade(),

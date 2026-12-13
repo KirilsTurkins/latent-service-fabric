@@ -129,6 +129,11 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
     };
     if let Some(limit) = value.session_limit {
         result.counters.insert("session_limit".into(), limit as u64);
+        if let Some(count) = value.outstanding_ledgers {
+            result
+                .counters
+                .insert("outstanding_ledgers".into(), count as u64);
+        }
         result.counters.insert(
             "session_memory_available".into(),
             u64::from(value.session_memory.is_some()),
@@ -484,7 +489,9 @@ mod tests {
         assert_eq!(busy.counters["session_memory_available"], 0);
         assert!(!busy.counters.contains_key("session_native_reserved_bytes"));
         usage.session_memory = Some(Default::default());
+        usage.outstanding_ledgers = Some(2);
         let idle = tenant_usage(usage);
+        assert_eq!(idle.counters["outstanding_ledgers"], 2);
         assert_eq!(idle.counters["session_memory_available"], 1);
         assert_eq!(idle.counters["session_native_confirmed_bytes"], 0);
         assert_eq!(idle.counters["session_runtime_peak_sum_bytes"], 0);

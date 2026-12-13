@@ -563,6 +563,7 @@ fn usage_key(scope: &str, key: &str) -> bool {
                 key,
                 "sessions"
                     | "session_memory_available"
+                    | "outstanding_ledgers"
                     | "retired_sessions_with_resources"
                     | "session_limit"
                     | "occupied_session_slots"
