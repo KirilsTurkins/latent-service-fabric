@@ -162,10 +162,11 @@ peak was 409,548 bytes. These peaks were sampled independently.
 
 Two reuse cases distinguish the lifetime of a socket from the lifetime of
 decrypted data. An outstanding write keeps the single connection slot occupied
-after local abort. A retained plaintext copy keeps the original reader's memory
-charged after the socket has closed. In the latter case a second tenant must
-be able to open a fresh connection, receive a different byte and keep its
-memory charge unchanged when the first copy drops. Both cases run on TLS 1.2
+after local abort. A retained plaintext copy keeps the original reader's slot
+and memory charged after the socket has closed. With one slot a second tenant
+must be refused before dialing until the copy drops. With two slots the
+second tenant must reach a fresh connection, receive a different byte and keep
+its charge unchanged when the first copy drops. Both cases run on TLS 1.2
 and 1.3 with separate Heaptrack traces for the write and read scenarios.
 
 First compile the actual bounded provider and retain exact Cargo/source identity.
