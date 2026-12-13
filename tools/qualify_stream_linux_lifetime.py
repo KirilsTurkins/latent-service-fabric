@@ -55,8 +55,8 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
 
 def provider_libraries(target, broker):
     target = target.resolve()
-    # This statically linked initramfs has neither dynamically resolved libc
-    # symbols nor /dev/urandom. Use the actual Linux RNG for DNS query IDs.
+    # This statically linked initramfs has no dynamically resolved libc
+    # symbols. Use the actual Linux RNG for DNS query IDs.
     env = dict(os.environ, CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0')
     if 'CARGO_ENCODED_RUSTFLAGS' in env:
         env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(filter(None, (
@@ -116,7 +116,14 @@ def userspace_initramfs(directory):
                     str(SUITE / 'userspace-client.c'), str(library), '-lpthread', '-ldl', '-lm',
                     '-o', str(executable)], check=True, timeout=60)
     executable.chmod(0o755)
-    return root
+    # The policy ledger reads /dev/urandom directly. Let the kernel build
+    # its normal random device into this image without requiring host mknod.
+    manifest_path = root.parent / 'userspace-initramfs.list'
+    with manifest_path.open('x', encoding='utf-8') as output:
+        output.write('dir /dev 0755 0 0\nnod /dev/urandom 0444 0 0 c 1 9\n')
+        for binary in (executable, root / 'lsf-broker'):
+            output.write(f'file /{binary.name} {binary.resolve()} 0755 0 0\n')
+    return manifest_path
 
 
 def kernel(build, machine):

@@ -309,9 +309,18 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     factory.actor = file;
     err = run_client(mode, file, report);
     factory.actor = NULL;
-    if (broker_case && err)
+    if (broker_case && err) {
+        const char *location = strstr(broker_report, "panicked at ");
+
         kunit_info(test, "Broker client stopped with code %d, admitted %d, pending %d, returned %d",
                    err, broker_admitted, loan.pending, loan.returned);
+        if (location) {
+            size_t length = strcspn(location, "\r\n");
+
+            if (length < 180 && strstr(location, ".rs:"))
+                kunit_info(test, "Broker test %.*s", (int)length, location);
+        }
+    }
     KUNIT_ASSERT_EQ(test, err, 0);
     counts = snapshot();
     KUNIT_EXPECT_TRUE(test, counts.drained);
