@@ -1,20 +1,22 @@
 # Rust standard runtime source port
 
-This directory contains the maintained source ports and compiler experiments
-for selected ordinary Rust standard-library paths. The owned sysroot and
-explicit standard-runtime selection below cover clocks and closed or bounded
-logging stdio; later sections describe entropy, TLS and threading work at their
-own source and qualification boundaries. It is not a complete Rust OS platform
-or an automatically selected executor.
+Select the owned thread profile for ordinary `std::thread`, supported
+synchronization, `futures::executor::ThreadPool` and invocation-local
+`futures_timer` calls. The compiler selects the platform implementations
+for the captured graph. Libraries use their normal constructors. Clock-only,
+HTTP and standard TCP projects have distinct build and admission requirements.
+See the [runtime matrix](../../docs/component-development/runtime-capabilities.md#rust)
+for the tested combinations.
 
-Current threading integration binds the owned sysroot to the exact compiler
-distribution and keeps the original ThreadPool retirement campaign separate
-from combined HTTP/thread graph diagnostics. The
+The [signed worker and timer measurements](../../docs/testing/evidence/sdk-pr-2409-c11b41d/README.md#rust-worker-and-timer-measurements)
+compare first, warm and no-worker calls, including native stack mappings.
+The [two-pool HTTP run](../../docs/testing/rust-owned-thread-source.md#two-default-threadpools-with-wasi-http)
+separately exercised sibling progress with pending headers. Compiler
+checkpoints cover specific loop forms. Use the
 [integration guide](../../docs/testing/rust-thread-development-integration.md)
-and [blocker review](../../docs/testing/rust-thread-integration-blockers.md)
-identify the authenticated component/compiler sources and remaining composed
-runtime proof. A WAC parser result, source-graph receipt or retained old native
-tuple cannot qualify the combined current host.
+and [earlier blocker review](../../docs/testing/rust-thread-integration-blockers.md)
+to distinguish the tested compiler and component inputs from earlier
+source-only trials.
 
 Create a project with `python tools/rust_capsule.py new my-service --runtime-profile rust-standard-owned-thread-v1`
 and build it with the matching prepared sysroot using `--standard-runtime`.

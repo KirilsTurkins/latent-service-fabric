@@ -315,20 +315,37 @@
     {
       "language": "rust",
       "api": "std::thread, synchronization and executor progress",
-      "status": "proposed",
+      "status": "qualified-finite-programme",
       "ownerIssue": 743,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "50367e7b5b048e7a5e2f82c01a72f982a4ca0312",
       "sources": {
-        "tools/qualify_c_context_lowering.py": {
-          "sha256": "sha256:97275ac340ee064218b6f3e2d3a48011be90c6b9c3667b4e1dc2068893aa6105",
-          "bytes": 11076
+        "sdk/rust-standard-runtime/thread_start.rs": {
+          "sha256": "sha256:0ebbf1d20176723b40af1f4b60e7601e4facccf5120faadfe0efdc8ff932092b",
+          "bytes": 1898
+        },
+        "sdk/rust-standard-runtime/thread_runtime.rs": {
+          "sha256": "sha256:24cd53541e6d6f4431e89a8d6100dc3fa4552a770a986c45bb668fe52eb228fb",
+          "bytes": 17697
+        },
+        "sdk/rust-standard-runtime/thread_tls.rs": {
+          "sha256": "sha256:93598b39d22e46ef83f83cef754627ae05a0da86bee0d152b9baae75e1263dd6",
+          "bytes": 36355
+        },
+        "sdk/rust-standard-runtime/thread_wait.rs": {
+          "sha256": "sha256:9b10ebe5171a1a8e657d37888213ee74527562fb0c05116cefcc4f0013e3c1f5",
+          "bytes": 8835
+        },
+        "sdk/rust-standard-runtime/futures_thread_pool.rs": {
+          "sha256": "sha256:2fa4a07991cbcafaf84f2b9ff6393815e2aa39446d02f41ce63de173b5d4681d",
+          "bytes": 19787
         }
       },
       "evidence": [
+        "docs/testing/evidence/sdk-pr-2409-c11b41d/rust-runtime.json",
         "docs/testing/evidence/rust-owned-canonical-children-2026-10-16.json"
       ],
-      "finiteBounds": "Owned canonical-child and compiled-core experiments retain their original finite bounds.",
-      "remaining": "Mechanisms are not a selected complete std::thread/executor port; ordinary start/join, TLS, CPU fairness and physical costs remain required."
+      "finiteBounds": "One signed worker programme ran 45 calls and a separate polling programme ran 14. Two futures 0.3.31 default executors reached five tasks and eight native owners on the warm call. Two outside timer packages each ran 33 calls including seven resource limits and fresh tenant recovery.",
+      "remaining": "Only the selected sysroot, compiler checkpoints, synchronization and executor APIs were exercised. General preemption, Tokio and Rayon are outside this profile. Standard TCP and HTTP use separate recipes."
     },
     {
       "language": "rust",
