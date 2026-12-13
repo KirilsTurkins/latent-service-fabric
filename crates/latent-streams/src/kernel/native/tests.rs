@@ -63,60 +63,95 @@ async fn broker_session_retires_loopback_transport() {
     } else {
         Fixture::new(config)
     };
-    let (session, control) = fixture.session(8000);
-    let initial = stable_snapshot(&fixture.pools).await;
-    let baseline = control.budget.host_memory_bytes();
-    let request = StreamConnectRequest {
-        endpoint: fixture.provider.inner.config.destinations[0]
-            .endpoint
-            .clone(),
-        timeout_millis: None,
-    };
-    let stream = fixture
-        .provider
-        .start(&session, request)
-        .unwrap()
-        .await
-        .unwrap();
-    let (mut peer, _) = listener.accept().await.unwrap();
-    let charged = control.budget.host_memory_bytes() - baseline;
-    assert!(charged >= 96 * 1024);
-    assert_eq!(
-        stream.write(b"PING".to_vec(), None).unwrap().await.unwrap(),
-        4
-    );
-    let mut input = [0; 4];
-    peer.read_exact(&mut input).await.unwrap();
-    assert_eq!(&input, b"PING");
-    for part in [b"PO", b"NG"] {
-        peer.write_all(part).await.unwrap();
-        let chunk = stream.read(4, None).unwrap().await.unwrap().unwrap();
-        assert_eq!(chunk.bytes(), part);
-    }
-    peer.shutdown().await.unwrap();
-    assert!(stream.read(1, None).unwrap().await.unwrap().is_none());
-    drop(peer);
-    drop(stream);
-    // The test consumer holds a kernel reference until the first pending
-    // retirement response. Maintenance must consume the later final free.
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            fixture.provider.maintenance_step(Instant::now());
-            if control.budget.host_memory_bytes() == baseline
-                && stable_snapshot(&fixture.pools).await.connections == initial.connections
-            {
-                break;
+    for cancelled in [true, false] {
+        let (session, control) = if cancelled {
+            fixture.session(8000)
+        } else {
+            fixture.second_tenant()
+        };
+        let initial = stable_snapshot(&fixture.pools).await;
+        let baseline = control.budget.host_memory_bytes();
+        let request = StreamConnectRequest {
+            endpoint: fixture.provider.inner.config.destinations[0]
+                .endpoint
+                .clone(),
+            timeout_millis: None,
+        };
+        let stream = fixture
+            .provider
+            .start(&session, request)
+            .unwrap()
+            .await
+            .unwrap();
+        let (mut peer, _) = listener.accept().await.unwrap();
+        let charged = control.budget.host_memory_bytes() - baseline;
+        assert!(charged >= 96 * 1024);
+        let message = if cancelled { b"HOLD" } else { b"PING" };
+        assert_eq!(
+            stream.write(message.to_vec(), None).unwrap().await.unwrap(),
+            4
+        );
+        let mut input = [0; 4];
+        peer.read_exact(&mut input).await.unwrap();
+        assert_eq!(&input, message);
+        if cancelled {
+            use std::{
+                future::{poll_fn, Future},
+                pin::Pin,
+                task::Poll,
+            };
+            peer.write_all(b"X").await.unwrap();
+            let chunk = stream.read(1, None).unwrap().await.unwrap().unwrap();
+            assert_eq!(chunk.bytes(), b"X");
+            drop(chunk);
+            let mut read = stream.read(4, None).unwrap();
+            while fixture.provider.usage().unwrap().waiting_reads == 0 {
+                assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
+                    .await
+                    .is_pending());
+                tokio::task::yield_now().await;
             }
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            control.probe.0.store(true, Ordering::Release);
+            assert!(control.budget.host_memory_bytes() >= baseline + charged);
+            peer.shutdown().await.unwrap();
+            assert_eq!(read.await.err().unwrap().code, StreamErrorCode::Cancelled);
+        } else {
+            for part in [b"PO", b"NG"] {
+                peer.write_all(part).await.unwrap();
+                let chunk = stream.read(4, None).unwrap().await.unwrap().unwrap();
+                assert_eq!(chunk.bytes(), part);
+            }
+            peer.shutdown().await.unwrap();
+            assert!(stream.read(1, None).unwrap().await.unwrap().is_none());
         }
-    })
-    .await
-    .expect("original socket and activation charge returned");
-    assert_eq!(fixture.provider.usage().unwrap().connections, 0);
-    drop(session);
-    if boot {
-        println!("LSFBUDGET {baseline} {charged}");
-    } else {
+        drop(peer);
+        drop(stream);
+        // The test consumer holds a kernel reference until the first pending
+        // retirement response. Maintenance must consume the later final free.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                fixture.provider.maintenance_step(Instant::now());
+                if control.budget.host_memory_bytes() == baseline
+                    && stable_snapshot(&fixture.pools).await.connections == initial.connections
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("original socket and activation charge returned");
+        assert_eq!(fixture.provider.usage().unwrap().connections, 0);
+        drop(session);
+        if boot {
+            if cancelled {
+                println!("LSFCANCEL {baseline} {charged}");
+            } else {
+                println!("LSFBUDGET {baseline} {charged}");
+            }
+        }
+    }
+    if !boot {
         fixture.clean().await;
     }
 }

@@ -21,9 +21,12 @@ static struct loopback_device {
 } loopback_device;
 
 static DEFINE_MUTEX(factory_lock);
-/* Only the dedicated broker case receives its original scope from a
- * sealed session. Admit exactly one owner before entering socket creation. */
+/* Only the dedicated broker case receives its scope from a sealed
+ * session. The next tenant can enter after the original final free. */
 static bool broker_case, broker_admitted;
+static struct lsf_scope first_broker_scope;
+static u64 first_broker_generation, first_broker_bytes;
+static unsigned int first_broker_frees;
 static char broker_report[2048];
 static DEFINE_SPINLOCK(pool_lock);
 static struct {
@@ -92,8 +95,11 @@ static int loopback_create(struct net *net, int family, int type, int protocol,
         (context->key.slot >= 2) != (udp || fallback))
         return -EPERM;
     if (broker_case) {
+        struct lsf_scope scope = factory.pool.contexts[0].scope;
+
         if (broker_admitted || !tcp || fallback || context->key.slot ||
-            !begin_scoped_owner(factory.pool.contexts[0].scope, LSF_TCP_BYTES))
+            (first_broker_generation && lsf_scope_equal(first_broker_scope, scope)) ||
+            !begin_scoped_owner(scope, LSF_TCP_BYTES))
             return -EPERM;
         broker_admitted = true;
     }
@@ -223,6 +229,25 @@ static ssize_t loopback_read_iter(struct kiocb *iocb, struct iov_iter *to)
     ssize_t result = lsf_factory_stream_read_iter(iocb, to);
     unsigned int id = admission.scope.identity[7];
 
+    if (result > 0 && broker_case && !first_broker_generation &&
+        le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
+        le32_to_cpu(factory.stream_response.status) == LSF_STREAM_COMPLETE) {
+        struct counts final = snapshot();
+
+        if (!broker_admitted || !loan.pending_bytes || !loan.returned || loan.retained ||
+            loan.file || loan.previous || loan.key.generation != 1 || factory.last_lease != 1 ||
+            factory.pool.contexts[0].generation || !factory.contexts[0].stream.retired ||
+            !final.drained || final.live || final.bytes || !final.frees || final.refused_sends)
+            return -EIO;
+        first_broker_generation = owner.generation;
+        first_broker_scope = admission.scope;
+        first_broker_frees = final.frees;
+        first_broker_bytes = loan.pending_bytes;
+        memset(&loan, 0, sizeof(loan));
+        broker_admitted = false;
+        return result;
+    }
+
     if (result > 0 && !broker_case && id >= 41 && id <= 44 &&
         le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
         le32_to_cpu(factory.stream_response.status) == LSF_STREAM_COMPLETE && !record_recycle(id))
@@ -286,6 +311,8 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     memset(recycled, 0, sizeof(recycled));
     broker_case = generation == 45;
     broker_admitted = false;
+    first_broker_generation = 0;
+    memset(broker_report, 0, sizeof(broker_report));
     if (!broker_case)
         KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, (resolver || named) ? LSF_DNS_BYTES : LSF_TCP_BYTES));
     rtnl_lock();
@@ -344,7 +371,7 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
                        recycled[i].pending_bytes, recycled[i].frees);
         }
     } else {
-        KUNIT_EXPECT_EQ(test, factory.pool.next_generation, named ? 5ULL : 3ULL);
+        KUNIT_EXPECT_EQ(test, factory.pool.next_generation, (named || broker_case) ? 5ULL : 3ULL);
     }
     KUNIT_EXPECT_EQ(test, dns_final.drained, named);
     if (named)
@@ -354,8 +381,17 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_EQ(test, factory.uncertain | factory.inflight | factory.reply_pending, 0U);
     if (broker_case) {
         const char *line = strstr(broker_report, "LSFBUDGET ");
+        const char *cancel = strstr(broker_report, "LSFCANCEL ");
         unsigned long long baseline, charged;
 
+        KUNIT_ASSERT_GT(test, first_broker_generation, 0ULL);
+        KUNIT_ASSERT_GT(test, owner.generation, first_broker_generation);
+        KUNIT_ASSERT_EQ(test, factory.last_lease, 2ULL);
+        KUNIT_ASSERT_EQ(test, loan.key.generation, 3ULL);
+        KUNIT_ASSERT_NOT_NULL(test, cancel);
+        KUNIT_ASSERT_EQ(test, sscanf(cancel, "LSFCANCEL %llu %llu", &baseline, &charged), 2);
+        KUNIT_ASSERT_GE(test, charged, 98304ULL);
+        kunit_info(test, "LSFCANCEL %llu %llu %llu %u", baseline, charged, first_broker_bytes, first_broker_frees);
         KUNIT_ASSERT_TRUE(test, broker_admitted);
         KUNIT_ASSERT_NOT_NULL(test, line);
         KUNIT_ASSERT_EQ(test, sscanf(line, "LSFBUDGET %llu %llu", &baseline, &charged), 2);

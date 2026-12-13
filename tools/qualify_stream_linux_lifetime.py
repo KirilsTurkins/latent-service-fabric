@@ -178,6 +178,9 @@ def run(source, build, log, jobs, *, machine='uml'):
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
     if machine != 'q35':
+        cancelled, = re.findall(r'LSFCANCEL (\d{1,10}) (\d{1,10}) (\d{1,10}) (\d{1,10})\b', serial)
+        print(json.dumps(dict(zip(('cancelledBaselineBytes', 'chargedBytes', 'pendingBytes', 'finalFrees'),
+                                  map(int, cancelled), strict=True))))
         broker, = re.findall(r'LSFBROKER (\d{1,10}) (\d{1,10}) (\d{1,10}) (\d{1,10})\b', serial)
         print(json.dumps(dict(zip(('brokerBaselineBytes', 'chargedBytes', 'pendingBytes', 'finalFrees'),
                                   map(int, broker), strict=True))))
