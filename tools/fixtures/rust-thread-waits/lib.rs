@@ -101,6 +101,29 @@ pub fn shared_heap(pair: bool) -> String {
     format!("touched 4KiB blocks={}", first.join().unwrap() + other)
 }
 
+/// The first stack remains live while Builder requests another one. Neither
+/// worker needs a large heap allocation. A stock process can start both.
+pub fn requested_stacks(pair: bool) -> String {
+    let builder = || thread::Builder::new().stack_size(16 * 1024 * 1024);
+    let (ready, entered) = mpsc::sync_channel(0);
+    let (release, held) = mpsc::sync_channel(0);
+    let first = builder()
+        .spawn(move || {
+            ready.send(()).unwrap();
+            held.recv().unwrap();
+            1
+        })
+        .unwrap();
+    entered.recv().unwrap();
+    let other = if pair {
+        builder().spawn(|| 1).unwrap().join().unwrap()
+    } else {
+        0
+    };
+    release.send(()).unwrap();
+    format!("joined 16MiB stacks={}", first.join().unwrap() + other)
+}
+
 pub fn worker_handoff(trap: bool) -> Result<String, String> {
     let (ready, entered) = mpsc::channel();
     let (release, held) = mpsc::channel();

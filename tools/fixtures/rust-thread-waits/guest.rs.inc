@@ -1,3 +1,6 @@
+    if matches!(name.as_str(), "single-stack" | "shared-stack") {
+        return Ok(application_dependency::requested_stacks(name == "shared-stack"));
+    }
     if matches!(name.as_str(), "single-heap" | "shared-heap") {
         return Ok(application_dependency::shared_heap(name == "shared-heap"));
     }
