@@ -60,7 +60,7 @@ def snapshot(usage):
     return {key: int(usage['counters'][key]) for key in FIELDS}
 
 
-def isolated_call(before, held, after, *, competing_refusal=False):
+def isolated_call(before, held, after, *, competing_refusal=False, synchronous=False):
     """Sample one held reply and, if requested, a competing refused call after the scan."""
     samples = before, held, after
     require(all(isinstance(row, dict) for row in samples), 'sdk-runtime-invalid-sample')
@@ -76,13 +76,18 @@ def isolated_call(before, held, after, *, competing_refusal=False):
             'sdk-runtime-overlapping-call')
     limit = held['broker_session_limit']
     require(0 < limit == before['broker_session_limit'] == after['broker_session_limit']
-            and held['runtime_roots'] == 1 and held['broker_reusable_session_slots'] == limit - 1,
+            and held['runtime_roots'] == (0 if synchronous else 1)
+            and held['broker_reusable_session_slots'] == limit - 1,
             'sdk-runtime-session-not-held')
     # Only profiles that use the native stack allocator have mappings. An
     # empty observation never implies zero resident or guest stack bytes.
     cost = retired_cost(before, after, roots=2 if competing_refusal else 1, require_stacks=False,
                         include_lifecycle=events)
     live = {name: held['runtime_' + name] for name in KINDS}
+    if synchronous:
+        require(not competing_refusal and not any(live.values())
+                and all(before[key] == after[key] for key in (*STACKS, *CLOSED, *LIFECYCLE) if key not in omitted),
+                'sdk-runtime-unexpected-synchronous-work')
     require(all(not before['runtime_' + k] and not after['runtime_' + k]
                 and live[k] <= cost['peakSums'][k] for k in KINDS), 'sdk-runtime-live-reservations')
     maps = held['broker_stack_maps'] - held['broker_stack_unmaps']
@@ -90,4 +95,4 @@ def isolated_call(before, held, after, *, competing_refusal=False):
     require(0 <= maps <= cost['guardedStacks']['mappings'] and 0 <= size <= cost['guardedStacks']['mappedBytes']
             and bool(maps) == bool(size), 'sdk-runtime-live-mappings')
     return {**cost, 'pendingReservations': live, 'pendingMappings': maps, 'pendingMappedBytes': size,
-            'sessionLimit': limit, 'reusableSlotsWhilePending': limit - 1}
+            'sessionLimit': limit, 'reusableSlotsWhilePending': limit - 1, 'pendingRuntimeRoots': held['runtime_roots']}

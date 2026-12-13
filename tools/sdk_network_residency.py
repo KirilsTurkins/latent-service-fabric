@@ -15,7 +15,7 @@ def nanos(value):
     return integer(int(value), 1, 2**64 - 1)
 
 
-def report(case, samples, executable, provider):
+def report(case, samples, executable, provider, *, synchronous=False):
     require(all('node' in row for _, row in samples), 'resident samples lost their process identity')
     node = samples[0][1]['node']
     require(sha(node['executableSha256']) == sha(executable), 'sampled node differs from installed executable')
@@ -52,13 +52,13 @@ def report(case, samples, executable, provider):
     if any('runtimeCounters' in row for _, row in samples):
         require(len(samples) == 3 and all('runtimeCounters' in row for _, row in samples), 'incomplete runtime samples')
         try:
-            result['runtimeCost'] = isolated_call(*(row['runtimeCounters'] for _, row in samples))
+            result['runtimeCost'] = isolated_call(*(row['runtimeCounters'] for _, row in samples), synchronous=synchronous)
         except WorkflowError as error:
             raise ValueError(str(error)) from error
     return result
 
 
-def client(case, row, executable):
+def client(case, row, executable, *, synchronous=False):
     if 'nodeProcessTree' not in row:
         return None
     raw = row['nodeProcessTree']
@@ -75,7 +75,7 @@ def client(case, row, executable):
     for key in ('before', 'after'):
         for name in ('providerBeforeSample', 'providerAfterSample'):
             require(raw[key][name] == dict.fromkeys(before, 0), 'stream remained active during idle process sample')
-    return report(case, samples, executable, {'beforeSample': before, 'afterSample': after})
+    return report(case, samples, executable, {'beforeSample': before, 'afterSample': after}, synchronous=synchronous)
 
 
 def java(rows, executable):

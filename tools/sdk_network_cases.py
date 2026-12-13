@@ -449,6 +449,27 @@ def java(read):
              'profile': signed['profile']['profile'], 'sourceDigest': digest(signed['profile']['sourceDigest'])}]
 
 
+def managed_socket_costs(read, original):
+    managed = read('dotnet-managed-socket/qualification.json')
+    component = digest(managed['component'])
+    require(component != original['component'] and managed['nodeExecutable'] == original['nodeExecutable']
+            and managed['runtimeProfile'] == 'dotnet-managed-tcp-v1' and managed['cleanShutdown'] is True
+            and managed['missingGrant'] == managed['revokedGrant'] == 'permission-denied',
+            'unexpected managed socket identity or grants')
+    rows = by_case(managed['signed'])
+    samples = []
+    for key in ('flush-queued', 'flush-delayed'):
+        row = rows[key]
+        require(row['outboundRequests'] == 1 and zero(row['streamOwnersAfter']) and zero(row['quarantinedAfter']),
+                'managed flush did not retire')
+        sample = residency.client(key, row, managed['nodeExecutable'])
+        cost = sample['runtimeCost']
+        require(cost['pendingReservations']['native_owners'] > 0 and cost['pendingReservations']['tasks'] > 0
+                and (key != 'flush-delayed' or cost['peakSums']['timers'] > 0), 'managed flush missing worker')
+        samples.append(sample)
+    return {'component': component, 'profile': managed['runtimeProfile'], 'samples': samples}
+
+
 def dotnet(read):
     signed = read('dotnet-mailkit-host/qualification.json')
     rows = by_case(signed['signed'])
@@ -465,7 +486,7 @@ def dotnet(read):
                                            receipt=signed['preparation'])
     return [{**observation(component, rows, 'message-accepted', 'alternate', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(rows, 'message-accepted', 'alternate', 'fresh', memory_field='peakGuestBytes'),
-             'nodeResidency': residency.client('message-accepted', granted, signed.get('nodeExecutable')),
+             'nodeResidency': residency.client('message-accepted', granted, signed.get('nodeExecutable'), synchronous=True),
              **build(read, 'dotnet-mailkit-host/authoring', component, signed.get('componentBytes'),
                      legacy_size='componentBytes' not in signed and 'preparation' not in signed),
              'releasePreparation': original_preparation,

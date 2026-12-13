@@ -156,6 +156,9 @@ def markdown(report):
             package_id = row['package']['coordinate'] + ' ' + row['package']['version']
             costs.append(cost_row(language, row, variant))
             ownership.extend(ownership_rows(language, row, variant['nodeResidency']))
+            if 'managedSocket' in variant:
+                for sample in variant['managedSocket']['samples']:
+                    ownership.extend(ownership_rows(language, variant['managedSocket'], sample))
             lines.append(f"| {language} | [{package_id}]({programme['jobUrl']}) | `{row['profile']}` | "
                          f"{row['permitted']} | {row['denied']} | `{row['component'][7:19]}` |")
     lines += ['', '## Build and memory observations', '',

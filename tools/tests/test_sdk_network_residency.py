@@ -57,6 +57,16 @@ class ClientResidencyTests(unittest.TestCase):
         from tools.sdk_runtime_costs import isolated_call
         from tools.sdk_network_catalogue import ownership_rows
         from tools.phase2_operator_process import WorkflowError
+        plain = dict(baseline, broker_reusable_session_slots=127)
+        done = dict(baseline, broker_store_reuse_reports=5)
+        self.assertEqual(isolated_call(baseline, plain, done, synchronous=True)['pendingRuntimeRoots'], 0)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, plain, done)
+        for invalid in (baseline, held, dict(plain, runtime_timers=1)):
+            with self.assertRaises(WorkflowError):
+                isolated_call(baseline, invalid, done, synchronous=True)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, plain, settled, synchronous=True)
         with self.assertRaises(WorkflowError):
             isolated_call(baseline, held, dict(settled, closed_runtime_retired_roots=2))
         from tools.sdk_runtime_costs import LIFECYCLE
