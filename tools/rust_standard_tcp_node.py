@@ -238,7 +238,10 @@ def run(artifact, native, output, *, nonblocking=False, named=False):
             observed = peer.result(timeout=8) if peer else None
             if named:
                 queries = dns.count - queries
-                require(queries == (2 if charge else 0), 'rust-named-dns-' + label)
+                # The first success must query both families. The provider can
+                # reuse that answer for its TTL, but still charges each lookup.
+                allowed_queries = (2,) if label == 'echo' else (0, 2) if charge else (0,)
+                require(not dns.failed and queries in allowed_queries, 'rust-named-dns-' + label)
             require(int(use['outboundRequests']) == (int(peer is not None) if charge is None else charge)
                     and not select.select(peers, [], [], 0.1)[0], 'rust-tcp-contact-and-charge-' + label)
             usage = c_thread_runtime_node.usage(client, target, idle=True)['nodeUsage']
@@ -254,11 +257,12 @@ def run(artifact, native, output, *, nonblocking=False, named=False):
         audit_cleanup_ready(client)
         if named:
             observe('unresolved-literal', 'literal', endpoints[0], {'err': 'PermissionDenied'})
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                observe('echo', 'echo', endpoints[0], {'ok': 'pong'}, executor, charge=2)
             for mode, error in [('other-port', 'PermissionDenied'), ('other-address', 'PermissionDenied'),
                                 ('timeout', 'Unsupported')]:
                 observe(mode, mode, endpoints[0], {'err': error}, charge=1)
             with ThreadPoolExecutor(max_workers=1) as executor:
-                observe('echo', 'echo', endpoints[0], {'ok': 'pong'}, executor, charge=2)
                 observe('copy', 'copy', endpoints[0], {'ok': 'pong'}, executor, charge=2)
             unknown = 0
         else:
