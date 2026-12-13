@@ -75,7 +75,27 @@ def retain_refused_call(client, node, peer, process, output: Path, deadline):
         pass
 
 
-def invoke(client, node, target, peer, probe, output: Path, component_digest: str, *, drain=False):
+def check_terminal(row, activation, selected, drain, interruption):
+    response = row['response']
+    require(row['activation'] == activation and row['processReaped'] is True
+            and response['outcomeKnown'] is True and response['requestDispatched'] is True
+            and response['data']['resolvedRevision'] == selected, 'rust-thread-http-exact-call')
+    if interruption is None:
+        require(row['exitCode'] == 0 and row['decoded'] == [{'ok': 'queued' if drain else EXPECTED}],
+                'rust-thread-http-exact-ordinary-client-result')
+    else:
+        code = {'cancel': 'cancelled', 'deadline': 'deadline-exceeded'}[interruption]
+        require(row['exitCode'] == 4 and row['decoded'] is None and response['category'] == 'platform-failure'
+                and response['error']['code'] == code and response['data']['terminalState'] == code.replace('-', '_'),
+                'rust-thread-http-exact-interruption')
+
+
+def invoke(client, node, target, peer, probe, output: Path, component_digest: str, *, drain=False,
+           interruption=None, fresh=False, measure=False):
+    from tools.sdk_runtime_costs import retired_cost
+    require(interruption in (None, 'cancel', 'deadline') and (interruption is None or drain and not fresh),
+            'rust-thread-http-interruption-profile')
+    baseline = usage(client, target)['nodeUsage']['counters'] if measure else None
     budget = target['budget']
     require(budget['outboundRequests'] == 8 and budget['memoryBytes'] == 16_777_216
             and budget['cpuFuel'] == 1_000_000_000 and budget['wallTimeLimitMillis'] == 5000,
@@ -89,8 +109,10 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
     origin = peer.origin()
     endpoint = f"{origin['scheme']}://{origin['host']}:{origin['port']}"
     prefix = 'thread-drain|' if drain else 'thread-http|'
-    process = start_call(client, target, 'greeting', 'greet', [prefix + endpoint],
-                         'rust-thread-http-drain' if drain else 'rust-thread-http-sibling')
+    label = interruption or ('fresh' if fresh else 'drain' if drain else 'sibling')
+    activation = 'rust-thread-http-' + label
+    process = start_call(client, target, 'greeting', 'greet', [prefix + endpoint], activation)
+    cancellation = None
     body_released = original_released = False
     pending = causal = None
     try:
@@ -102,12 +124,20 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
             peer.poll(.005)
             observed = current(peer.observation(), offset)
             gates = [gate for gate in peer.gates() if gate.request > offset]
-            if not original_released:
+            if causal is None and cancellation is None:
                 step = decision_with_failure_evidence(observed, gates, output, body_released=body_released)
                 if step is not None and step['action'] == 'release-sibling-body':
                     require(not body_released, 'rust-thread-http-duplicate-body-release')
                     pending = {'peer': observed, 'owner': active_owner(client, probe, target)}
                     write_json(output / 'rust-thread-http-pending.json', pending)
+                    if interruption == 'cancel':
+                        cancellation = client.call('activation', 'cancel', activation,
+                                                   '--reason', 'Both Rust HTTP pools pending')
+                        require(cancellation['outcomeKnown'] is True
+                                and cancellation['data']['activationId'] == activation
+                                and cancellation['data']['disposition'] == 'accepted',
+                                'rust-thread-http-cancellation-not-accepted')
+                        continue
                     peer.release(step['gate'])
                     body_released = True
                 elif step is not None and step['action'] == 'release-original-headers':
@@ -117,8 +147,9 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
                     causal['peer'] = observed
                     causal['owner'] = active_owner(client, probe, target)
                     write_json(output / 'rust-thread-http-sibling-before-release.json', causal)
-                    peer.release(step['gate'])
-                    original_released = True
+                    if interruption is None:
+                        peer.release(step['gate'])
+                        original_released = True
         row = finish_call(client, process)
         write_json(output / 'rust-thread-http-terminal.json', row)
     except WorkflowError:
@@ -126,15 +157,13 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
         raise
     finally:
         process.close()
-    require(body_released and original_released and pending is not None and causal is not None,
-            'rust-thread-http-positive-sibling-order-missing')
-    require(row['processReaped'] is True and row['exitCode'] == 0
-            and row['response']['outcomeKnown'] is True and row['response']['requestDispatched'] is True
-            and row['response']['data']['resolvedRevision'] == selected
-            and row['decoded'] == [{'ok': 'queued' if drain else EXPECTED}],
-            'rust-thread-http-exact-ordinary-client-result')
+    require(pending is not None and original_released == (interruption is None)
+            and body_released == (interruption != 'cancel') and (causal is not None) == body_released
+            and (cancellation is not None) == (interruption == 'cancel'), 'rust-thread-http-release-order')
+    check_terminal(row, activation, selected, drain, interruption)
     consumed = row['response']['data']['consumption']
-    require(unsigned(consumed['outboundRequests']) == 4
+    require(unsigned(consumed['outboundRequests']) == (2 if cancellation else 4)
+            and unsigned(consumed['effectCount']) == 0
             and 0 < unsigned(consumed['cpuFuel']) <= budget['cpuFuel']
             and 0 < unsigned(consumed['peakMemoryBytes']) <= budget['memoryBytes'],
             'rust-thread-http-original-budget-consumption')
@@ -152,5 +181,13 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
               'invocation': row, 'pending': pending, 'siblingBeforeOriginalRelease': causal,
               'retired': retired, 'providerUsage': counters, 'peer': current(peer.observation(), offset),
               'independentPools': 2, 'applicationYieldInserted': False, 'unjoinedAtReturn': drain}
+    if measure:
+        result['runtimeCost'] = retired_cost(baseline, counters['nodeUsage']['counters'])
+    if interruption is not None:
+        result['interruption'] = {'kind': interruption, 'headersReleased': original_released,
+                                  'bodyReleased': body_released,
+                                  'cancellation': cancellation['data']['disposition'] if cancellation else None}
+        require(all(request['closeReason'] != 'peer-request-deadline' for request in result['peer']['requests']),
+                'rust-thread-http-peer-watchdog')
     write_json(output / 'rust-thread-http-sibling.json', result)
     return result

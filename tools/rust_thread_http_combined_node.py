@@ -68,6 +68,8 @@ def configure(directory, releases, peers, credentials, *, profile=PROFILE):
     value.setdefault('engine', {})['threadingProfile'] = profile
     value['cache']['sourceBytes'] = 128 * 1024 * 1024
     providers = value['providers']
+    if profile == WORKER_PROFILE:
+        providers['maximumSessionsPerTenant'] = 1
     activation = providers['activationRuntime']
     activation['nativeThreads'] = True
     activation['limits'] = {**http.RUNTIME_LIMITS, 'nativeOwners': COMBINED_NATIVE_OWNERS}
@@ -264,13 +266,15 @@ def signed_programme(artifact, native, output, component, projection, profile):
                 'retirement': http.retire(client, probe, target, output, 'native-denied', population=1)}
             target = deploy(client, manifest, publication, generation=str(target['generation']), grants=grants)
             stage = 'actual-signed-held-http-sibling-programme'
-            record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'])
+            record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'],
+                                       measure=profile == WORKER_PROFILE)
             if profile == WORKER_PROFILE:
-                stage = 'signed-accepted-worker-drain'
-                directory = output / 'drain'
-                directory.mkdir()
-                record['drain'] = invoke(client, node, target, peers['examples'], probe, directory,
-                                         component['sha256'], drain=True)
+                for case in ('cancel', 'drain', 'deadline', 'fresh'):
+                    stage = 'signed-accepted-worker-' + case
+                    directory = fresh(output / case)
+                    record[case] = invoke(client, node, target, peers['examples'], probe, directory,
+                                          component['sha256'], drain=case != 'fresh', fresh=case == 'fresh',
+                                          interruption=case if case in ('cancel', 'deadline') else None, measure=True)
             stage = 'physical-retirement-and-node-shutdown'
             delete_all(client, [target['name']])
             record['afterDelete'] = sample(client, probe, 'rust-combined-after-delete', 0)
@@ -286,7 +290,12 @@ def signed_programme(artifact, native, output, component, projection, profile):
                             for secret in protected), 'rust-combined-no-peer-secret-retained')
                 vectors = [row.get('vector') for row in observed['requests']]
                 if tenant == 'examples':
-                    check_exchanges(vectors, 2 if profile == WORKER_PROFILE else 1)
+                    if profile == WORKER_PROFILE:
+                        require(len(vectors) == 18 and sorted(vectors[4:6]) == ['partial-body', 'pending-headers'],
+                                'rust-combined-both-pools-cancelled-before-release')
+                        check_exchanges(vectors[:4] + vectors[6:], 4)
+                    else:
+                        check_exchanges(vectors, 1)
                     record['acceptedPeerRequests'] = len(vectors)
                 else:
                     require(vectors == [], 'rust-combined-foreign-peer-not-contacted')

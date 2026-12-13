@@ -85,9 +85,10 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
             stage = 'signed-node'
             node = run_normal(package, native, output / 'node')
             require(node['status'] == 'passed' and node['actualSignedSiblingProgress']
-                    and node['acceptedPeerRequests'] == 8 and node['witness']['independentPools'] == 2
+                    and node['acceptedPeerRequests'] == 18 and node['witness']['independentPools'] == 2
                     and node['drain']['unjoinedAtReturn'] and node['drain']['status'] == 'passed'
-                    and node['drain']['selectedRevision'] == node['witness']['selectedRevision'],
+                    and all(node[key]['selectedRevision'] == node['witness']['selectedRevision']
+                            for key in ('cancel', 'drain', 'deadline', 'fresh')),
                     'rust-worker-http-original-sibling-progress')
             record = {'formatVersion': 1, 'status': 'passed', 'host': host, 'sysroot': runtime['identity'],
                       'component': node['component'], 'project': node['compilerProjection'],
