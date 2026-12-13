@@ -16,6 +16,8 @@ on:
       - 'crates/vendor/rustls-outbound/**'
       - 'tools/qualify_host_stream_tls_parser.py'
       - 'tools/qualify_host_stream_tls_provider.py'
+      - 'tools/sdk_stream_provider.py'
+      - 'crates/latent-capabilities/src/broker/tests/transaction_imports/network_plans.rs'
       - 'tools/tests/test_host_stream_tls*.py'
       - 'crates/latent-streams/**'
       - 'crates/latent-streams-coupled/**'
@@ -40,6 +42,8 @@ on:
       - 'crates/vendor/rustls-outbound/**'
       - 'tools/qualify_host_stream_tls_parser.py'
       - 'tools/qualify_host_stream_tls_provider.py'
+      - 'tools/sdk_stream_provider.py'
+      - 'crates/latent-capabilities/src/broker/tests/transaction_imports/network_plans.rs'
       - 'tools/tests/test_host_stream_tls*.py'
       - 'crates/latent-streams/**'
       - 'crates/latent-streams-coupled/**'
@@ -147,9 +151,11 @@ jobs:
           cargo test --locked -p latent-streams-coupled --features signed-host-tls --test signed_host_tls -- --test-threads=1 \
             signed_host_tls:: outbound:: \
             | tee "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
-          grep -Fqx 'test signed_host_tls::signed_tls_handshake_trap_and_recovery ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
-          grep -Fqx 'test signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
-          grep -Fqx 'test outbound::cross_tenant::signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
+          log="$RUNNER_TEMP/host-tls-provider-reference"
+          python3 -c 'from pathlib import Path; import sys; from tools.sdk_stream_provider import signed_cases; signed_cases(Path(sys.argv[1]).read_bytes())' "$log/signed-component.log"
+          case_name='broker::tests::transaction_imports::network_plans::only_stateless_sessions_admit_immediate_network_provider_plans'
+          cargo test --locked -p latent-capabilities --lib "$case_name" -- --exact | tee "$log/network-policy.log"
+          grep -Fqx "test $case_name ... ok" "$log/network-policy.log"
       - name: Retain bounded source-bound provider evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -159,6 +165,7 @@ jobs:
             ${{ runner.temp }}/host-tls-provider-reference/receipt.json
             ${{ runner.temp }}/host-tls-provider-reference/established-socket-buffers.stdout.log
             ${{ runner.temp }}/host-tls-provider-reference/signed-component.log
+            ${{ runner.temp }}/host-tls-provider-reference/network-policy.log
             ${{ runner.temp }}/host-tls-provider-reference/cargo.stdout.log
             ${{ runner.temp }}/host-tls-provider-reference/cargo.stderr.log
             ${{ runner.temp }}/host-tls-provider-reference/tests.stdout.log

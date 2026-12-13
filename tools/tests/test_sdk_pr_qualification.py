@@ -40,6 +40,22 @@ class PullRequestQualification(unittest.TestCase):
         with self.assertRaises(ValueError):
             source.companion(log(rows))
 
+    def test_signed_node_coverage_is_separate_from_host_tls(self):
+        src = sdk.sdk_stream_provider
+
+        def log(names):
+            return ('\n'.join(f'test {name} ... ok' for name in names) +
+                    f'\ntest result: ok. {len(names)} passed; 0 failed; 0 ignored; 0 measured; 75 filtered out;').encode()
+
+        names = src.TLS | src.NODE
+        self.assertEqual(src.signed_cases(log(names)),
+                         {'signedCases': sorted(src.TLS), 'signedNodeCases': sorted(src.NODE)})
+        for missing in names:
+            with self.assertRaises(ValueError):
+                src.signed_cases(log(names - {missing}), require_node=False)
+        with self.assertRaises(ValueError):
+            src.signed_cases(log(src.TLS))
+
     def test_provider_reference_requires_original_source_and_all_storage_released(self):
         src = sdk.sdk_stream_provider
         signed = ('\n'.join(f'test {case} ... ok' for case in src.TLS) +
