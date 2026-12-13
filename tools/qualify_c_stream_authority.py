@@ -68,6 +68,7 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
     settings['credentials'].extend(extra_credentials)
     if recovery_runtime:
         from tools.c_libcurl_tenant_recovery import configure as configure_recovery
+        providers['maximumSessionsPerTenant'] = 1
         configure_recovery(settings)
     write_json(base, settings)
     write_json(record, {
