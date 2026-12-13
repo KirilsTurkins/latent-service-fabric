@@ -2,6 +2,13 @@
 
 The shared implementation remains restricted to explicit development features.
 
+The [PR #2413 report](../testing/evidence/sdk-pr-2413-c510e97/README.md#shared-stream-provider-tests)
+links the 206 provider cases, 15 signed node cases, two signed TLS cases
+and eight nonblocking and standard socket tests to their jobs. The
+[Linux results](../testing/evidence/sdk-pr-2413-c510e97/linux-streams.json)
+record the booted TCP and TLS sessions separately from the
+[installed applications](../testing/evidence/sdk-pr-2413-c510e97/socket-clients.md).
+
 The [PR #2412 results](../testing/evidence/sdk-pr-2412-2f87b51/README.md)
 record 198 provider tests, two signed TLS cases, eight signed socket tests
 and [six installed language clients](../testing/evidence/sdk-pr-2412-2f87b51/socket-clients.md).

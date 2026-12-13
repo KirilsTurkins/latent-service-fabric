@@ -175,7 +175,7 @@ def markdown(reports):
                     f"The maximum-chain transport peaked at {amount:,} bytes and released all tracked bytes.")
             if report.get('signedNodeCases'):
                 text += (f" The same binary passed {len(report['signedNodeCases'])} signed node cases, including "
-                         "fresh work under a second tenant after five failures.")
+                         "fresh work under a second tenant after resource errors, a trap and root expiry.")
             if POLICY in report.get('brokerCases', []):
                 text += " The broker admitted stateless network plans and denied them in strict transactions."
         else:

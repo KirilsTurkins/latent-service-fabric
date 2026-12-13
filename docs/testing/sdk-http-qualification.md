@@ -1,5 +1,12 @@
 # Collect signed HTTP results across six SDKs
 
+The [PR #2413 results](evidence/sdk-pr-2413-c510e97/README.md) include all
+18 dependency, HTTP and socket entries and six signed runtime campaigns.
+The report uses the PR head for socket jobs and the integration checkout
+for HTTP and dependency jobs. Its candidate table covers 18 additional
+outside-project builds at a separate revision. It leaves installations
+unassessed until the clean-host workflow runs.
+
 The [PR #2411 report](evidence/sdk-pr-2411-76aa171/README.md) includes
 all six dependency, HTTP and socket programmes, the Rust worker and timer
 measurements, and three shared provider and Linux reports. Five dependency
