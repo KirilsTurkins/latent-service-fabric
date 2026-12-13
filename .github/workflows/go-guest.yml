@@ -617,6 +617,17 @@ jobs:
         # Last native command: this target is diagnostic-only afterwards and
         # the existing Rust cache has save-if:false. No acceptance reuses it.
         run: python3 tools/diagnose_go_entry_frames.py --diagnostic "$RUNNER_TEMP/go-entry-differential" --native-qualification "$RUNNER_TEMP/go-capsule-authoring" --output "$RUNNER_TEMP/go-entry-private-frames"
+      - name: Retain the signed HTTP reports without the compiler workspace
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-http-go-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/go-standard-http-signed/qualification.json
+            ${{ runner.temp }}/go-http-adversarial/qualification.json
+            ${{ runner.temp }}/go-http-libraries/qualification.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain successful and failed upstream observations
         id: upstream_observations
         if: always()

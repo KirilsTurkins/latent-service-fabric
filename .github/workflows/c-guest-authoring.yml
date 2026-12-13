@@ -385,6 +385,15 @@ jobs:
           python3 tools/qualify_c_standard_facilities.py --outside-capture --build-native
           --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)"
           --wasm-tools "$(command -v wasm-tools)" --output "$RUNNER_TEMP/c-outside-capture"
+      - name: Retain the signed HTTP reports without the compiler workspace
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-http-c-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/c-libucl-http/qualified.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain bounded C standard runtime proof including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

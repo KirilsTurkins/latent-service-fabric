@@ -111,6 +111,17 @@
         "run": "python3 tools/qualify_c_standard_facilities.py --outside-capture --build-native --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-outside-capture\""
       },
       {
+        "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        "name": "Retain the signed HTTP reports without the compiler workspace",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "sdk-http-c-${{ github.sha }}",
+          "path": "${{ runner.temp }}/c-libucl-http/qualified.json\n",
+          "retention-days": 7
+        }
+      },
+      {
         "if": "always()",
         "name": "Retain bounded C standard runtime proof including failures",
         "uses": "actions/upload-artifact",
@@ -126,7 +137,7 @@
   },
   "jobId": "standard-facilities",
   "kind": "job",
-  "reviewReason": "Qualify libfetch and libucl with the ordinary runtime already built on the runner",
+  "reviewReason": "Reuse the existing signed c HTTP results in the six-language SDK report",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-guest-authoring.yml"
 }

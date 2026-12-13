@@ -1,5 +1,8 @@
 # Signed socket programmes across six SDKs
 
+For typed HTTP clients use the [separate HTTP report](sdk-http-qualification.md).
+An HTTP grant authorizes only the declared HTTP operations.
+
 The two Rust cleartext clients now exercise an activation timer before
 opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
 used one wait per invocation. Both clients rejected missing timer authority
