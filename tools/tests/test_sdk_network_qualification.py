@@ -576,10 +576,18 @@ class NetworkQualificationTests(unittest.TestCase):
         report = collect(result)['smtpTransport']
         self.assertIs(report['encrypted'], False)
         self.assertIs(report['delivery'], False)
+        delivery = {**result, 'jdk25': {**result['jdk25'], 'result': 'delivered'},
+                    'signedComponent': ['permission-denied', 'delivered']}
+        with self.assertRaisesRegex(ValueError, 'SMTP connection'):
+            collect(delivery)
+        delivery['dialogue'] = ['EHLO client.example.test', 'NOOP', 'MAIL FROM:<sender@example.test>',
+                                'RCPT TO:<receiver@example.test>', 'DATA', 'message-accepted', 'QUIT']
+        self.assertIs(collect(delivery)['smtpTransport']['delivery'], True)
         for change in (tls[0]['componentDigest'], raw[0]['componentDigest']):
             with self.assertRaisesRegex(ValueError, 'SMTP connection'):
                 collect(dict(result, component=change))
-        for mutation in ({'dialogue': ['QUIT']}, {'signedComponent': ['connected']}, {'jdk25': {'jars': {}}},
+        for mutation in ({'dialogue': ['QUIT']}, {'signedComponent': ['connected']},
+                         {'jdk25': {'result': 'connected', 'jars': {}}},
                          {'deniedContacts': 1}, {'deniedContacts': False}):
             with self.assertRaisesRegex(ValueError, 'SMTP connection'):
                 collect({**result, **mutation})

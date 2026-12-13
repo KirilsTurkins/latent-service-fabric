@@ -337,20 +337,25 @@ def java_smtp(reports, encrypted, raw):
     from tools.qualify_java_angus_reader import JARS
     result = reports.read(path)
     component = digest(result['component'])
+    delivered = result['jdk25']['result'] == 'delivered'
+    dialogue = ['EHLO client.example.test', 'NOOP']
+    if delivered:
+        dialogue += ['MAIL FROM:<sender@example.test>', 'RCPT TO:<receiver@example.test>', 'DATA', 'message-accepted']
+    dialogue.append('QUIT')
     require(len(encrypted) == len(raw) == 1
             and component not in {encrypted[0]['componentDigest'], raw[0]['componentDigest']}
             and result['transport'] == 'org.eclipse.angus.mail.smtp.SMTPTransport'
             and result['protocol'] == 'SMTP over TCP'
-            and result['dialogue'] == ['EHLO client.example.test', 'NOOP', 'QUIT']
+            and result['dialogue'] == dialogue
             and result['jdk25']['jars'] == {key: 'sha256:' + value for key, value in JARS.items()}
-            and result['jdk25']['result'] == 'connected'
-            and result['signedComponent'] == ['permission-denied', 'connected']
+            and result['jdk25']['result'] in ('connected', 'delivered')
+            and result['signedComponent'] == ['permission-denied', result['jdk25']['result']]
             and type(result['deniedContacts']) is int and result['deniedContacts'] == 0,
             'Java SMTP connection mismatch')
     return {'smtpTransport': {'client': result['transport'], 'componentDigest': component,
                               'jars': result['jdk25']['jars'], 'dialogue': result['dialogue'],
                               'deniedContacts': result['deniedContacts'], 'transport': 'tcp',
-                              'encrypted': False, 'delivery': False}}
+                              'encrypted': False, 'delivery': delivered}}
 
 
 def mail_delivery(reports, encrypted):

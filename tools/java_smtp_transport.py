@@ -20,19 +20,30 @@ from tools.rust_capsule_node import call
 from tools.rust_capsule_project import ROOT, fresh
 
 FIXTURE = ROOT / 'tools/fixtures/java-angus-socket'
-DIALOGUE = ('EHLO client.example.test', 'NOOP', 'QUIT')
+DIALOGUE = ('EHLO client.example.test', 'NOOP', 'MAIL FROM:<sender@example.test>',
+            'RCPT TO:<receiver@example.test>', 'DATA', 'message-accepted', 'QUIT')
+MESSAGE = (b'From: sender@example.test\r\nTo: receiver@example.test\r\n'
+           b'Subject: Guest mail\r\nMessage-ID: <guest@example.test>\r\n'
+           b'Content-Type: text/plain; charset=us-ascii\r\n\r\nHello\r\n..dot\r\n.\r\n')
 
 
 class GreetingPeer(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(8)
         self.wfile.write(b'220 mx.test ESMTP\r\n')
-        for command, response in zip(DIALOGUE, (b'250 mx.test', b'250 OK', b'221 Bye')):
-            actual = self.rfile.readline(512)
-            if actual != command.encode('ascii') + b'\r\n':
+        for command in DIALOGUE:
+            if command == 'message-accepted':
+                actual = self.rfile.read(len(MESSAGE))
+                expected = MESSAGE
+            else:
+                actual = self.rfile.readline(512)
+                expected = command.encode('ascii') + b'\r\n'
+            if actual != expected:
                 self.server.exchanges.append('unexpected-command')
                 return
             self.server.exchanges.append(command)
+            response = {'EHLO client.example.test': b'250 mx.test', 'DATA': b'354 body',
+                        'QUIT': b'221 Bye'}.get(command, b'250 OK')
             self.wfile.write(response + b'\r\n')
 
 
@@ -66,7 +77,7 @@ def run(args, work: Path, cert: Path, output: Path):
                           deadline_seconds=40, command_seconds=30)
         value = runner.run('stock-smtp', args.jdk / 'bin/java', '-cp', str(classes) + os.pathsep + cp,
                            'dev.latent.app.OutsideMail', str(port)).decode().strip()
-        require(value == 'connected', 'java-stock-smtp')
+        require(value == 'delivered', 'java-stock-smtp')
         return {'result': value, 'jars': {key: value['digest'] for key, value in jars.items()}}
 
     with shared.loopback(GreetingPeer) as (alternate, denied):
@@ -80,7 +91,7 @@ def run(args, work: Path, cert: Path, output: Path):
 
         result = shared.execute(artifact, args.native, work, output / 'node', language='java',
             reference_name='jdk25', reference=stock, invoke=signed, hostname=True, connect_host='127.0.0.1',
-            cases=(('smtp-denied', 'mx.test', 'permission-denied'), ('smtp-connect', 'mx.test', 'connected')),
+            cases=(('smtp-denied', 'mx.test', 'permission-denied'), ('smtp-send', 'mx.test', 'delivered')),
             peer_factory=peer, expected_exchanges=DIALOGUE)
     require(denied.accepted == 0 and not denied, 'java-smtp-contact-before-authorization')
     write_json(output / 'result.json', {**result, 'protocol': 'SMTP over TCP', 'dialogue': list(DIALOGUE),

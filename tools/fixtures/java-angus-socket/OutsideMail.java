@@ -19,7 +19,14 @@ public final class OutsideMail {
         try (Transport transport = new SMTPTransport(session, null)) {
             transport.connect("127.0.0.1", port, null, null);
             if (!transport.isConnected()) throw new IllegalStateException("lost SMTP connection");
-            return "connected";
+            String text = "From: sender@example.test\r\nTo: receiver@example.test\r\n"
+                    + "Subject: Guest mail\r\nMessage-ID: <guest@example.test>\r\n"
+                    + "Content-Type: text/plain; charset=us-ascii\r\n\r\nHello\r\n.dot\r\n";
+            var message = new jakarta.mail.internet.MimeMessage(session, new java.io.ByteArrayInputStream(
+                    text.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+            transport.sendMessage(message, new jakarta.mail.Address[] {
+                    new jakarta.mail.internet.InternetAddress("receiver@example.test") });
+            return "delivered";
         }
     }
 

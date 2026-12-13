@@ -438,7 +438,9 @@ class Compiler:
         (project / "gradle.properties").write_text(
             "org.gradle.java.installations.auto-detect=false\n"
             "org.gradle.java.installations.auto-download=false\n"
-            "org.gradle.java.installations.fromEnv=JAVA_HOME\n", encoding="utf-8")
+            "org.gradle.java.installations.fromEnv=JAVA_HOME\n"
+            + ("org.gradle.jvmargs=-Xmx1024m -XX:MaxMetaspaceSize=384m\n" if managed_services else ""),
+            encoding="utf-8")
         java_root = project / "src/main/java"
         shutil.copytree(self.sdk / "runtime/dev", java_root / "dev")
         for folder in ('facilities/dev', 'facilities/compiler/dev'):

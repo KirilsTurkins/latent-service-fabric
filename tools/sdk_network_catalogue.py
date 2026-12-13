@@ -211,8 +211,12 @@ def markdown(report):
         lines += ['', '## Java SMTP connection', '',
                   'An ungranted port returned a catchable denial with no peer contact. The next invocation succeeded.',
                   f"The stock JDK and signed component `{transport['componentDigest']}` each opened one TCP connection.",
-                  f"The public `{transport['client']}` exchanged EHLO, NOOP and QUIT with a loopback peer.",
-                  'This case covers session setup and shutdown. Message delivery and TLS are outside this exchange.']
+                  f"The public `{transport['client']}` exchanged EHLO, NOOP and QUIT with a loopback peer."]
+        if transport['delivery']:
+            lines += ['The local peer accepted one fixed message per connection, including the escaped leading dot.',
+                      'The transport used cleartext TCP without credentials. The peer has no relay.']
+        else:
+            lines += ['This case covers session setup and shutdown. Message delivery and TLS are outside this exchange.']
     go = report['programmes'][report['languages']['go']['workflow']]
     for encrypted in go.get('guestTls', {}).get('go', []):
         if 'mutualStarttls' in encrypted['exchanges']:

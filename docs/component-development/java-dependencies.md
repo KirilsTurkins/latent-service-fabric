@@ -289,9 +289,11 @@ managed code with the existing loop checkpoints.
 
 The [SMTP example](../../tools/fixtures/java-angus-socket/OutsideMail.java)
 uses `Session.getInstance(properties)` and the public Angus `SMTPTransport`
-constructor. It checks a connection, requests a liveness response and closes
-the session. The loopback peer expects EHLO, NOOP and QUIT. The example uses
-plain TCP without credentials or message delivery. Its TLS-capable project
+constructor. It checks a connection, requests a liveness response, sends one
+fixed MIME message and closes the session. The loopback peer checks the
+envelope and exact message bytes, including a line beginning with a dot. The
+example uses plain TCP without credentials and the peer cannot relay mail.
+Its TLS-capable project
 allows the library's optional TLS code to link. The existing JSSE exchanges
 exercise peer verification separately.
 
@@ -299,7 +301,9 @@ This profile recognizes marker annotations on captured public service providers.
 Arbitrary reflective construction, dynamic method calls and custom key or trust
 providers are unavailable. The reflective factory `session.getTransport("smtp")`
 cannot instantiate a class by name in this profile. System entropy
-requires the declared random capability and a grant.
+requires the declared random capability and a grant. The build uses a 1 GiB
+Gradle heap for TeaVM's larger class graph. This does not change the guest
+heap or invocation limit.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node

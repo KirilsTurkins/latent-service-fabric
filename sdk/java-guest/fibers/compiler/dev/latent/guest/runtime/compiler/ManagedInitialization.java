@@ -19,6 +19,9 @@ final class ManagedInitialization {
     private final Map<String, List<String>> selected = new HashMap<>();
 
     ManagedInitialization() {
+        // The pinned timezone rules derive their horizon through Calendar, which can
+        // invoke managed methods. Run the original computation on the same gate.
+        selected.put("org.teavm.classlib.impl.tz.DateTimeZoneBuilder$RuleSet", List.of());
         var stream = getClass().getClassLoader().getResourceAsStream("META-INF/latent/service-initializers");
         if (stream == null) throw new IllegalStateException("missing managed initializer index");
         try (var in = new java.io.BufferedReader(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8))) {
