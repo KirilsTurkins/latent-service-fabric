@@ -35,6 +35,27 @@ checkout. Keep that checkout separate from your application directory.
    fallback as `unsupported-reached` and verifies a fresh invocation after an
    uncaught call.
 
+### Use a reviewed copy on another machine
+
+When your application has a `latent.project.json` descriptor, run
+`latent-dev dev dependencies --project ./greeting` in the development
+frontend. Check the returned lock digest and snapshot against the project
+you reviewed. The lock selects the dependency graph. The snapshot also
+identifies your handler, resource declarations and other selected build
+inputs. Editing a handler can change only the snapshot.
+
+Use the [offline copy and build commands](../development/packaged-developer-qualification.md#move-a-reviewed-application-to-an-offline-build-directory)
+to carry those values through the transfer. Give the recipient the reviewed
+digests separately from the copy. A matching snapshot does not confer recipe
+trust, permission to run a compiler extension or a network grant.
+
+| Reported error | What to check |
+| --- | --- |
+| `dependency-lock-identity-mismatch` | Compare the installed lock with the one you reviewed before copying. |
+| `dependency-artifact-integrity` | Restore the original captured bytes or resolve and review the changed input. |
+| `project-snapshot-identity-mismatch` | Compare the selected project files, descriptor and resource manifest with the reviewed revision. |
+| `workspace-recipe-trust-required` | Review the recipe in this workspace before trusting it for the new path. |
+
 ### Exercise the library on a node
 
 Start with the language walkthrough above and put a call to your dependency in
