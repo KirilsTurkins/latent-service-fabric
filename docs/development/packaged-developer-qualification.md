@@ -14,6 +14,44 @@ latent-dev dev dependencies --project ./greeting --expect-lock "$REVIEWED_LOCK" 
 latent-dev dev dependencies --project ./offline-greeting --expect-lock "$REVIEWED_LOCK"
 ```
 
+With the installed Linux Rust tools, use `--offline-sdk` on `add`,
+`update`, `remove`, `lock` and `resolve` for local libraries and crates
+already shipped with the SDK. Each command copies the inventoried index
+and archives into a fresh private Cargo home and sets Cargo's offline
+mode. A missing crate fails resolution. Use the ordinary explicit fetch
+workflow for other registry or Git sources. For example, with `TOOLS`
+set to the authenticated installation directory, run
+
+```sh
+rust_capsule() { "$TOOLS/sdk/bin/python" -I -B "$TOOLS/recipe/tools/rust_capsule.py" "$@"; }
+rust_capsule add ./greeting phrase --version 0.1.0 --path ./libraries/phrase --offline-sdk
+rust_capsule lock ./greeting --offline-sdk
+rust_capsule resolve ./greeting --candidate ./candidate.json --offline-sdk
+```
+
+Compiler bundles built with `--rust-thread-source` include the locked
+`futures-executor` 0.3.31 archive and its thread-pool dependencies.
+The builder checks the executor against the runtime port and verifies the
+checksum of every archive against the platform and worker locks. The Rust
+worker workflow uses `--offline-sdk` for all three reviewed revisions.
+This keeps authoring offline even when adding a registry dependency.
+The compiler still needs its separate Linux isolation namespace.
+
+Inspect the candidate, then run `rust_capsule review-lock ./greeting
+--candidate ./candidate.json --expect "$REVIEWED_CANDIDATE"` with its
+reviewed SHA-256 digest. The disconnected Ubuntu schedule exercises this
+path with two local crates and an embedded text resource. It moves the
+originals aside, verifies the copied graph, and refuses a second copy
+using an incorrect review digest. Its `separateOfflineAuthoring` entry
+reports transfer only. Both container workspaces build the original
+greeting because nested compiler mounts are outside the container profile.
+
+The [Linux compiler run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49037287883)
+built and signed the transferred two-crate example with the compiler
+namespace enabled. The installed-CLI transfer covered 135 artifacts and
+100,774,143 bytes. The local node and its clients exited cleanly.
+This run used tools assembled from source in CI and had no publisher approval.
+
 Use the reviewed `sha256:` digest of `latent.dependencies.lock.json` for
 `REVIEWED_LOCK`. Compare `snapshot` on both machines to check the application
 source as well. The destination must be new, outside the project, with an
@@ -26,6 +64,212 @@ outside the build selection, installed tools, workspace trust and execution
 approval stay behind. Provision the matching compiler and review the recipe
 in the destination workspace before building. This command neither resolves
 packages nor executes a build.
+
+The six language watch workflows use the same command after removing the
+original outside libraries. They keep the authored project aside and use
+the transferred files for the first signed build, dependency update and
+removal. Each public report records the lock, snapshot, recipe, captured
+object identity and byte count under `offlineTransfer`. Before the first
+build, the controller must reject both an incorrect review digest and a
+one-byte change to a captured library file. The probe restores the original
+object and compares the entire transfer result before proceeding. New
+reports include both rejection codes in `offlineTransfer.refusals`.
+The Linux jobs run
+the packaged `latent-dev` executable for transfer, trust, builds, watch,
+testing and shutdown. An observer copies the watch event stream to a
+private file so the test can wait for deployment before editing sources.
+It forwards arguments and the executable's output and exit status unchanged.
+
+The `packagedFrontend` receipt identifies the build manifest, executable,
+source commit and installed file count and size. Each job checks the
+frontend inventory and requires the same clean source revision and helper
+digest as its test node. These are source-built candidates. Publisher
+authentication and clean-host installation are evaluated separately.
+
+After review and trust, watch compares the synchronized snapshot with
+the source pinned by a disposable signed test workspace. A different
+source reports `signed-test-build-changed-use-new-workspace` before
+starting the compiler. Start a fresh test workspace for that revision.
+Manual builds remain available. Deployment still verifies the original
+build attempt, component, signing inventory and expiration.
+
+The `dev build` result and each watch deployment include a
+`buildObservation`. Its `elapsedMicros` measures helper work from project
+validation through final artifact checks, excluding source transfer and
+deployment. `compileMicros` measures the compiler recipe and is zero on a
+verified cache hit. `componentBytes` is the output component size and
+`snapshotBytes` is the source snapshot size. These measurements stay
+outside the signed inputs and build cache key.
+
+For each initial, updated and removed dependency selection, `buildCosts`
+pairs the first build and the subsequent watch cache hit using the build
+key, source, recipe and component digests.
+The nested `runtime` sample times the first deploy request and the first
+and repeated signed greeting through the invocation client. Each call
+includes client start, RPC and reap. The repeat uses a new activation on
+the same revision with identical input and output. For projects with
+multiple checks the first memory sample follows the whole initial suite.
+The signed test report also records `consumption` on each scenario result
+when the node supplies it. The dependency collector retains the first and warm calls' CPU fuel,
+peak charged memory and execution time in microseconds. Both greetings must
+complete without a child call or outbound request. These are activation
+ledger values. Compare them separately from the whole process measurements.
+The Linux supervisor reports current and peak RSS and thread count for its
+node process at both boundaries. This includes shared pages and runtime
+infrastructure. It cannot isolate guest allocations, measure compiler RSS
+or establish a process-wide cold start from a single deployment.
+
+Collect the six language jobs from one Developer tools run with GitHub CLI
+access to its Actions artifacts. For a pull request, select the merge
+checkout tested by Actions. Its SHA appears in the C and TypeScript watch
+artifact names.
+
+```sh
+python tools/sdk_dependency_qualification.py --run "$RUN_ID" --checkout "$CHECKOUT_SHA" --output workflows.json
+```
+
+Exit code 2 leaves a partial report. Each language shows its last completed
+level or its job status. A complete report requires all 18 signed deployments,
+matching shutdowns, offline transfers, packaged frontends and measured
+builds. It covers this developer workflow only. It does not confer trust on
+a release or cover the separate networking and runtime tests.
+
+### Run a dependency with active workers
+
+The Go watch test uses the installed `go_capsule.py new` command with
+`--runtime-profile go-component-activation-v3` before it captures dependencies.
+The child module starts a goroutine and waits for two ticker events. The
+caller must exchange a value with that worker and observe channel closure.
+The .NET test declares an async export and the activation, wall clock and
+random imports alongside the template's monotonic clock. The outside NuGet
+package starts a task behind a gate and reads the embedded resource after a
+delay. Both tests remove the package for the final signed deployment.
+
+To select these providers on a disposable test node, pass an explicit file
+to `dev prepare-test --consent-test-fixtures --admission signed-fixture --fixtures`.
+This example adds a live wall clock and bounded workers to the .NET template.
+
+```json
+{
+  "runtimeClocks": ["clockWall"],
+  "activationRuntime": {
+    "tasks": 8, "executors": 2, "queuedWork": 8, "waits": 16,
+    "timers": 8, "results": 8, "nativeOwners": 8
+  },
+  "random": {"maximumOperations": 16, "maximumOutputBytes": 4096}
+}
+```
+
+Select `clockMonotonic`, `clockWall` or both under `runtimeClocks`. A fixed
+`clock` fixture conflicts with this selection. Each scenario references a
+separate file per provider group using `kind: real-provider` and the file's
+digest. It must list each required capability in `execution.grants`.
+Installing the providers leaves grants unchanged.
+
+The [C11 signed watch run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49024886873)
+used an outside library whose transitive header starts and joins a C11 worker
+and checks thread-local isolation. It declares an asynchronous public greeting
+in WIT and retains the synchronous C entry point. The initial, updated and
+removed builds all used 32 MiB, one billion fuel units and five seconds per
+invocation. All three nodes shut down cleanly.
+
+For native worker tests, select `nativeThreadProfile` alongside
+`activationRuntime` in the same fixture file. Use
+`c-context144-sync-cooperative-v1` for C or `rust-context40-sync-cooperative-v1`
+for Rust. Assign a positive `nativeOwners` limit and grant
+`latent:runtime-native/threads@0.1.0` separately. The interfaces share
+the original activation budget.
+
+### Package the TypeScript Promise runtime
+
+The TypeScript guest workflow builds the import engine and source splicer.
+Its `typescript-runtime-inputs-<commit>` artifact contains the paired receipts,
+engine, splicer and original license notices. Use the same source revision
+to build the developer tools. In the developer tools workflow, supply
+`typescript_runtime_run` with the successful TypeScript guest run ID to
+package that runtime and exercise the Promise workload. The producer
+must be a push or manual run in this repository at the same commit.
+To assemble the same input directory locally
+from the two original build directories, run
+
+```sh
+python tools/build_typescript_runtime_bundle.py \
+  --engine "$IMPORT_ENGINE" --splicer "$SOURCE_SPLICER" --output "$RUNTIME"
+python tools/build_dev_guest_tools.py --language typescript --node-tests \
+  --python-prefix "$PYTHON_PREFIX" --typescript-runtime-inputs "$RUNTIME" --output "$TOOLS"
+```
+
+The installer checks the payload against the SDK sources, the runtime WIT
+and the splicer digest bound into the engine receipt. A synchronous project
+keeps its existing compiler selection. For the asynchronous dependency
+workload, pass `--promises` to `tools/run_typescript_dependency_watch_ci.py`.
+The [first signed attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49028676893)
+trapped with the generic eight-task, eight-native-owner fixture. The packaged
+run now records the existing [TypeScript scheduling limits](../testing/typescript-runtime-semantics.md)
+of 16 tasks, two executors, 16 queued entries, eight waits, eight timers,
+eight results and 64 native owners. The project fuel and memory limits stay fixed.
+It selects `spidermonkey-activation-promises-clocks-imports-v1`, changes
+the public greeting to an async function, and requests both live clocks
+and the activation runtime. A transitive package queues a microtask,
+waits for two interval callbacks, and cancels its interval and timeout.
+Package assembly alone makes no claim about execution or API coverage.
+
+### Compare independent worker runs
+
+The [six runtime samples](../testing/evidence/sdk-dependencies-runtime-samples-2026-12-12.json)
+cover 18 signed deployments from six separate checkouts. Each run installed,
+updated and removed a dependency. The [Rust run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49034368937)
+exercised child sleep, thread-local storage and join in one invocation and two
+worker pools communicating over a channel in another. The C library created
+and joined a C11 thread. The Go library used a ticker and an unbuffered
+channel. The .NET library awaited a delayed task before reading its resource.
+These jobs used compiler bundles assembled in CI. The clean-host installation
+and publisher checks below require separate release inputs.
+
+The [Java worker](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49029852864)
+and [TypeScript Promise](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49030237752)
+runs also recorded fuel and memory for first and warm calls. The Java
+dependency started and joined a sleeping child with its own thread-local
+state. The TypeScript package used the interval and microtask path above.
+Both returned the expected values and stopped cleanly on each deployment.
+
+To compare separate uploads, repeat `--sample` with the language, workflow
+run and checkout commit. Each row keeps its own component, compiler inputs,
+source and run status. The command lists missing languages and returns a
+nonzero status if a selected sample fails. Use `--run` with `--checkout` for
+the single-source six-language result.
+
+```sh
+python tools/sdk_dependency_qualification.py \
+  --sample java 49029852864 9cb3ca2fe9ffffc1eb37ce5416132db8a1c82b01 \
+  --sample typescript 49030237752 c5800fcce592f7808fde5d9c44396538e2104588 \
+  --output worker-samples.json
+```
+
+In the initial deployment, TypeScript used 13,480,356 fuel units on each
+invocation. The client measured 28,183,496 µs on first use and 114,415 µs
+on the warm call. Java used 5,162,472 units on each call and took 4,149,641
+and 45,275 µs respectively. These are individual samples. Client time
+includes the request and response. The report lists guest consumption,
+node RSS and configured owner limits separately where available.
+
+### Six-language run on 12 December 2026
+
+The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)
+completed all 18 signed deployments across the initial, updated and removed
+dependency states. The [full report](../testing/evidence/sdk-dependencies-six-guests-2026-12-12.json)
+records the tested merge commit and individual jobs. These are single observations
+from the initial state on hosted runners. The cached column measures the whole
+repeated build command, including checks before reuse.
+
+| Guest | Component bytes | Fresh compile (s) | Cached build (s) | First call (ms) | Warm call (ms) | Warm peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C | 865359 | 54.51 | 1.50 | 86.23 | 25.86 | 98.5 |
+| .NET | 1903798 | 79.23 | 2.72 | 4286.26 | 54.23 | 188.7 |
+| Go | 2540459 | 19.73 | 2.13 | 6499.44 | 47.58 | 161.6 |
+| Java | 543862 | 45.34 | 2.64 | 772.17 | 24.92 | 114.6 |
+| Rust | 23958 | 98.33 | 56.27 | 94.84 | 14.13 | 98.1 |
+| TypeScript | 11328540 | 22.64 | 2.81 | 31550.85 | 24.14 | 458.2 |
 
 ## Adding an outside library to the packaged greeting
 

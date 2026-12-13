@@ -243,12 +243,17 @@ def run_prepared(prepared: list, unsupported: dict, environment: str, adapter, i
         for name in ("transactionView", "transactionCommand"):
             if name in result.get("data", {}):
                 results[-1][name] = result["data"][name]
-        if environment == "node" and not matched:
+        if environment == "node" and (not matched or identity.get("testSigning")):
             try:
                 from .node_diagnostics import original_result
-                consumption = original_result(result).get("consumption")
+                diagnostic = original_result(result)
+                consumption = diagnostic.get("consumption")
                 if consumption:
                     results[-1]["consumption"] = consumption
+                if not matched:
+                    for field in ("guestTrapCode", "guestTrapKind", "guestRuntimePhase"):
+                        if field in diagnostic:
+                            results[-1][field] = diagnostic[field]
             except Exception:
                 pass  # Diagnostic collection cannot replace the original outcome.
         admission_reason = _admission_reason(result)

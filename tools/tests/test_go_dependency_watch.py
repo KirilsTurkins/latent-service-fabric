@@ -123,11 +123,17 @@ class FreshActivationEvidence(unittest.TestCase):
         validate(value, 'node')
         self.assertEqual([row['id'] for row in value['scenarios']], list(fixture.SCENARIO_IDS))
         self.assertEqual(len(value['scenarios']), 2)
-        self.assertEqual(set(fixture.RUNTIME_GRANTS), {row[0] for row in profiles('go').values()})
+        import json
+        from tools.dev_workflow import activation_fixture, node_fixtures
+        self.assertEqual(set(fixture.RUNTIME_GRANTS),
+                         {row[0] for row in profiles('go').values()} | {activation_fixture.CAPABILITY})
+        self.assertEqual(node_fixtures.validate(json.loads(fixture.FIXTURE)),
+                         {'activationRuntime': fixture.OWNERS})
         for row in value['scenarios']:
             self.assertIs(row['required'], True)
             self.assertEqual(row['execution'], {'grants': list(fixture.RUNTIME_GRANTS)})
             self.assertEqual(row['requires'], ['fresh-state', 'clock', 'random'])
+            self.assertEqual(row['fixtures'][0]['identity'], fixture.digest(fixture.FIXTURE))
             self.assertEqual(row['nodeTimeoutMillis'], 120000)
         first, second = value['scenarios']
         self.assertEqual({k: v for k, v in first.items() if k != 'id'},
@@ -199,6 +205,7 @@ class FrontendRuntime(unittest.TestCase):
             root = Path(temporary)
             helper = root / 'helper.pyz'
             with zipfile.ZipFile(helper, 'w') as archive:
+                archive.writestr('__main__.py', 'from tools.dev_workflow.cli import main\nraise SystemExit(main())\n')
                 archive.writestr('tools/__init__.py', '')
                 archive.writestr('tools/dev_workflow/__init__.py', '')
                 archive.writestr('tools/dev_workflow/cli.py',
@@ -209,10 +216,10 @@ class FrontendRuntime(unittest.TestCase):
                     '"noBytecode":sys.dont_write_bytecode,"cachePrefix":sys.pycache_prefix}))\n'
                     ' return 0\n')
             frontend, events = root / 'frontend.py', root / 'events.jsonl'
+            from tools.dev_node_application_probe import watch_observer
             python = Path(sys.executable)
-            args = SimpleNamespace(helper=helper,
-                helper_sha256='sha256:' + hashlib.sha256(helper.read_bytes()).hexdigest())
-            qualifier.write_frontend(frontend, python, args, events)
+            watch_observer(frontend, python, [python, '-IB', helper],
+                           'sha256:' + hashlib.sha256(python.read_bytes()).hexdigest(), events)
             header = frontend.read_text().splitlines()[0]
             self.assertTrue(header.startswith('#!' + str(python)))
             argument = header[len('#!' + str(python)):].strip()

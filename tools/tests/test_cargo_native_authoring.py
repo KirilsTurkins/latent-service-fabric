@@ -17,6 +17,68 @@ from tools.tests import test_rust_dependency_authoring as fixture
 
 
 class CargoResolverSelection(unittest.TestCase):
+    def test_worker_cache_fetches_only_the_locked_runtime_executor(self):
+        from tools import dev_rust_thread_runtime as runtime, rust_standard_thread_profile as profile
+        commands = []
+
+        def capture(label, cargo, *args):
+            manifest = args[-1]
+            self.assertEqual(args[:-1], ('fetch', '--locked', '--manifest-path'))
+            self.assertEqual(tomllib.loads(manifest.read_text())['dependencies'], {
+                profile.EXECUTOR: {'version': '=' + profile.EXECUTOR_VERSION, 'features': ['thread-pool']}})
+            commands.append((label, cargo, manifest.with_name('Cargo.lock').read_bytes()))
+
+        packages = runtime.fetch_worker_registry('installed-cargo', capture)
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][:2], ('worker-dependencies', 'installed-cargo'))
+        self.assertEqual(packages, tomllib.loads(commands[0][2].decode())['package'])
+        with patch.object(profile, 'EXECUTOR_ARCHIVE_SHA256', '0' * 64):
+            with self.assertRaisesRegex(ValueError, 'worker-registry-executor-identity'):
+                runtime.fetch_worker_registry('installed-cargo', capture)
+        self.assertEqual(len(commands), 1)
+
+    def test_offline_sdk_stages_only_inventoried_registry_files_without_tokens(self):
+        from tools.dev_tool_distribution import compiler_inventory
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            payload = root / 'installed'
+            cargo = payload / 'sdk/rust/bin/cargo'
+            index = payload / 'sdk/registry/index/upstream/config.json'
+            archive = payload / 'sdk/registry/cache/upstream/example-1.crate'
+            for path in (cargo, index, archive):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'original')
+            compiler_inventory(payload, 'a' * 40, 'rust')
+            (archive.parent / 'extra.crate').touch()
+            with (patch.object(locking.native, 'ROOT', payload / 'recipe'),
+                  patch.dict(os.environ, {'CARGO_REGISTRIES_CRATES_IO_TOKEN': 'not-forwarded'})):
+                env, certificate = locking.native.fetch_environment(
+                    root, {'toolchain': {'channel': '1.97.1'}}, cargo, {}, None, offline_sdk=True)
+                self.assertIsNone(certificate)
+                self.assertEqual(env['CARGO_NET_OFFLINE'], 'true')
+                self.assertNotIn('CARGO_REGISTRIES_CRATES_IO_TOKEN', env)
+                home = Path(env['CARGO_HOME'])
+                self.assertEqual((home / archive.relative_to(payload / 'sdk')).read_bytes(), b'original')
+                self.assertFalse(list(home.rglob('extra.crate')))
+                archive.write_bytes(b'modified')
+                with self.assertRaisesRegex(DependencyError, 'cargo-offline-registry-input-changed'):
+                    locking.native.stage_sdk_registry(root / 'second', cargo)
+                with self.assertRaisesRegex(DependencyError, 'cargo-offline-installed-sdk-required'):
+                    locking.native.stage_sdk_registry(root / 'third', root / 'unrelated-cargo')
+
+    def test_offline_sdk_rejects_external_source_options_before_running_cargo(self):
+        with self.assertRaisesRegex(DependencyError, 'cargo-offline-sdk-cannot-use-external-sources'):
+            locking.author(Path('unused'), 'add', registry='external', offline_sdk=True)
+        for operation in ('lock', 'resolve', 'remove', 'add', 'update'):
+            argv = [operation, 'app', '--offline-sdk']
+            if operation == 'resolve':
+                argv.extend(['--candidate', 'candidate.json'])
+            if operation in ('add', 'remove', 'update'):
+                argv.append('outside')
+            if operation in ('add', 'update'):
+                argv.extend(['--version', '0.1.0'])
+            self.assertTrue(rust_capsule.parser().parse_args(argv).offline_sdk)
+
     def test_installed_recipe_uses_its_own_cargo_without_rustup(self):
         with tempfile.TemporaryDirectory() as temporary:
             payload = Path(temporary).resolve() / 'Rust tools'

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ MATERIALS = ROOT / 'research/standard-outbound/linux-6.12-lineage'
 SUITE = MATERIALS / 'kunit'
 PROTOCOL = ROOT / 'crates/latent-streams/src/kernel/native/stream_protocol.rs'
 TLS_PROFILE = ROOT / 'crates/latent-streams/src/tls/client_profile.rs'
+TLS_IDENTITY = ROOT / 'crates/latent-streams/src/tests/maximum_tls.rs'
 FACTORY = ('prepaid.h', 'stream-operation-private.h', 'factory-stream-operations.c')
 
 
@@ -46,26 +48,41 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
               '-device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58')
 
 
-def tls_libraries(target):
+def provider_libraries(target):
     target = target.resolve()
+    # This statically linked initramfs has neither dynamically resolved libc
+    # symbols nor /dev/urandom. Use the actual Linux RNG for DNS query IDs.
+    env = dict(os.environ, CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0')
+    if 'CARGO_ENCODED_RUSTFLAGS' in env:
+        env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(filter(None, (
+            env['CARGO_ENCODED_RUSTFLAGS'], '--cfg=getrandom_backend="linux_raw"')))
+    else:
+        env['RUSTFLAGS'] = (env.get('RUSTFLAGS', '') + ' --cfg=getrandom_backend="linux_raw"').strip()
     build = subprocess.run(['cargo', 'build', '--locked', '--tests', '--message-format=json-render-diagnostics',
                             '--target-dir', str(target), '-p', 'latent-streams'],
                            cwd=ROOT, check=True, stdout=subprocess.PIPE, timeout=600,
-                           env={**os.environ, 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_TEST_DEBUG': '0'})
+                           env=env)
     libraries = {}
     for line in build.stdout.splitlines():
         event = json.loads(line)
-        if event['reason'] != 'compiler-artifact' or event['target']['name'] not in ('rustls', 'rcgen'):
+        if event['reason'] != 'compiler-artifact' or event['target']['name'] not in (
+                'rustls', 'rcgen', 'tokio', 'latent_network', 'latent_protected_files', 'latent_core', 'sha2'):
             continue
         name = event['target']['name']
+        if name == 'sha2' and not event['package_id'].endswith('sha2@0.11.3'):
+            continue
         if name == 'rustls' and 'latent-rustls-outbound' not in event['package_id']:
             continue
         library, = [Path(path) for path in event['filenames'] if path.endswith('.rlib')]
         if name in libraries or library.parent != target / 'debug/deps':
-            raise ValueError('unexpected TLS dependency output')
+            raise ValueError('unexpected provider dependency output')
         libraries[name] = library
     return ['-L', f'dependency={target / "debug/deps"}', '--extern', f'rustls={libraries["rustls"]}',
-            '--extern', f'rcgen={libraries["rcgen"]}']
+            '--extern', f'rcgen={libraries["rcgen"]}', '--extern', f'tokio={libraries["tokio"]}',
+            '--extern', f'latent_network={libraries["latent_network"]}',
+            '--extern', f'latent_core={libraries["latent_core"]}',
+            '--extern', f'latent_protected_files={libraries["latent_protected_files"]}',
+            '--extern', f'sha2={libraries["sha2"]}']
 
 
 def userspace_initramfs(directory):
@@ -73,7 +90,7 @@ def userspace_initramfs(directory):
     executable = root / 'lsf-stream-client'
     library = root.parent / 'liblsf_provider.a'
     subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort', '-O',
-                    *tls_libraries(root.parent / 'client-target'),
+                    *provider_libraries(root.parent / 'client-target'),
                     str(SUITE / 'provider-client.rs'), '-o', str(library)], cwd=ROOT, check=True, timeout=300)
     subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-s',
                     str(SUITE / 'userspace-client.c'), str(library), '-lpthread', '-ldl', '-lm',
@@ -119,11 +136,21 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_dns_reply_outlives_file',)
         cases += ('userspace_provider_retires_after_final_free',)
         cases += ('userspace_provider_dns_fallback_shares_owner',)
+        cases += ('userspace_provider_dns_cache', 'userspace_provider_dns_address_denied',
+                  'userspace_provider_dns_alias')
         cases += ('userspace_provider_tls12_retires', 'userspace_provider_tls13_retires',
-                  'userspace_provider_tls_name_denied')
+                  'userspace_provider_tls_name_denied', 'userspace_provider_tls_issuer_denied')
+        cases += ('userspace_provider_tls12_maximum_chain', 'userspace_provider_tls13_maximum_chain')
+        cases += ('userspace_provider_tls12_missing_notify', 'userspace_provider_tls13_partial_record')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
+    if machine != 'q35':
+        for line in serial.splitlines():
+            match = re.search(r'LSFMEM (provider[a-z0-9-]{0,32}) (\d{1,8}) (\d{1,8}) (\d{1,8}) (\d{1,8})', line)
+            if match:
+                print(json.dumps(dict(zip(('case', 'stackResidentBytes', 'rootsPeakBytes', 'tlsPeakBytes',
+                                           'dnsPeakBytes'), (match[1], *map(int, match.groups()[1:])), strict=True))))
     return kernel(build, machine)
 
 
@@ -136,9 +163,17 @@ def package(source, build, log, archive, *, machine='uml'):
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
                 *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
                 (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
+                (PROTOCOL.with_name('dns_packets.rs'), PROTOCOL.with_name('dns_packets.rs').relative_to(ROOT).as_posix()),
+                (ROOT / 'crates/latent-network/src', 'crates/latent-network/src'),
+                (SUITE / 'provider-dns.rs', (SUITE / 'provider-dns.rs').relative_to(ROOT).as_posix()),
                 (TLS_PROFILE, TLS_PROFILE.relative_to(ROOT).as_posix()),
+                (TLS_PROFILE.with_name('trust.rs'), TLS_PROFILE.with_name('trust.rs').relative_to(ROOT).as_posix()),
+                (ROOT / 'crates/latent-protected-files/src', 'crates/latent-protected-files/src'),
+                (TLS_PROFILE.with_name('driver.rs'), TLS_PROFILE.with_name('driver.rs').relative_to(ROOT).as_posix()),
+                (TLS_IDENTITY, TLS_IDENTITY.relative_to(ROOT).as_posix()),
                 (ROOT / 'Cargo.lock', 'Cargo.lock'),
                 (SUITE / 'provider-tls.rs', (SUITE / 'provider-tls.rs').relative_to(ROOT).as_posix()),
+                (SUITE / 'provider-heap.rs', (SUITE / 'provider-heap.rs').relative_to(ROOT).as_posix()),
                 (SUITE / 'provider-client.rs', (SUITE / 'provider-client.rs').relative_to(ROOT).as_posix()),
                 (ROOT / 'rust-toolchain.toml', 'rust-toolchain.toml'),
                 (MATERIALS / 'maintained-source-6.12.113.json', 'overlay/maintained-source-6.12.113.json')):

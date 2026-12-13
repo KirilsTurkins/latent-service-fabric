@@ -1,0 +1,219 @@
+"""Collect the six installed dependency workflows without rebuilding a guest."""
+import argparse
+import io
+import json
+import math
+from pathlib import Path
+import re
+import sys
+import zipfile
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import sdk_network_qualification as actions
+from tools.sdk_network_cases import digest, require
+
+LANGUAGES = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
+STAGES = ('initial', 'updated', 'removed')
+MAX_ARCHIVE = 8 * 1024 * 1024
+PROFILES = {
+    'c': ('c-context144-sync-cooperative-v1',),
+    'dotnet': ('runtime-managed',),
+    'go': ('go-component-activation-v3',),
+    'java': ('teavm-activation-fibers-v1',),
+    'rust': ('rust-standard-owned-thread-v1',),
+    'typescript': ('spidermonkey-public-sync-v1', 'spidermonkey-activation-promises-clocks-imports-v1'),
+}
+CAPACITIES = ('tasks', 'executors', 'queuedWork', 'waits', 'timers', 'results', 'nativeOwners')
+
+
+def number(value, minimum=0):
+    require(type(value) is int and minimum <= value <= 2 ** 53 - 1, 'invalid measurement')
+    return value
+
+
+def build_cost(value):
+    measured = {key: number(value[key]) for key in ('elapsedMicros', 'compileMicros', 'snapshotBytes', 'componentBytes')}
+    require(measured['compileMicros'] <= measured['elapsedMicros'] and measured['componentBytes'] > 0,
+            'invalid build timing or size')
+    return measured
+
+
+def runtime_selection(language, report):
+    worker = report.get('workerProfile')
+    selection = report.get('runtimeProfile')
+    if worker is not None:
+        require(language in ('c', 'rust') and not selection and isinstance(worker, dict), 'ambiguous worker profile')
+        selection = worker['profile']
+    limits = report.get('runtimeLimits')
+    # Older uploads have no profile or only a selected compiler. Do not
+    # manufacture missing runtime settings from the current fixture.
+    if selection is None and limits is None:
+        return {}
+    require(selection in PROFILES[language], 'unexpected dependency runtime profile')
+    result = {'runtimeProfile': selection}
+    if limits is not None:
+        require(isinstance(limits, dict) and set(limits) == set(CAPACITIES)
+                and selection != 'spidermonkey-public-sync-v1', 'unexpected activation limits')
+        result['runtimeLimits'] = {key: number(limits[key], 1) for key in CAPACITIES}
+    return result
+
+
+def project(language, report, checkout):
+    require(report['schemaVersion'] == f'latent.{language}.dependency-watch-qualification.v1'
+            and report['passed'] is True and report['phase'] == 'complete'
+            and report['admission'] == 'explicit-signed-fixture-per-reviewed-build'
+            and report['sourceCandidate'] is True and report['publisherAuthenticated'] is False
+            and report['cleanHost'] is False and report['originalInputsRemovedBeforeCompile'] is True,
+            'unrecognized signed dependency run')
+    require(report['deploymentCount'] == len(STAGES) and
+            [row['id'] for row in report['stages'] if row['passed'] is True] == list(STAGES)
+            and len(report['stages']) == len(STAGES) == len(report['shutdowns'])
+            and [row['id'] for row in report['shutdowns'] if row['cleanShutdown'] is True
+                 and row['reaped'] is True and row['state'] == 'stopped' and row['watchExitCode'] == 0] == list(STAGES),
+            'incomplete deployment or shutdown')
+    seconds = report['durationSeconds']
+    require(type(seconds) in (float, int) and math.isfinite(seconds) and 0 < seconds <= 5400,
+            'invalid dependency workflow duration')
+    result = {'status': 'signed-builds', 'durationSeconds': seconds,
+              **runtime_selection(language, report),
+              **{name: digest(report[name]) for name in ('helper', 'sourceProbe', 'qualifier')}}
+    transfer = report.get('offlineTransfer')
+    if not transfer:
+        return result
+    result.update(status='offline-builds', transfer={
+        **{name: digest(transfer[name]) for name in ('lock', 'objects', 'snapshot', 'recipe')},
+        'bytes': number(transfer['bytes'], 1), 'artifacts': number(transfer['artifacts'], 1)})
+    if 'refusals' in transfer:
+        require(transfer['refusals'] == ['dependency-lock-identity-mismatch', 'dependency-artifact-integrity'],
+                'offline transfer refusal mismatch')
+        result['transfer']['refusals'] = transfer['refusals']
+    frontend = report.get('packagedFrontend')
+    if not frontend:
+        return result
+    require(frontend['sourceCommit'] == checkout, 'frontend checkout mismatch')
+    result['frontend'] = {'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
+                          'files': number(frontend['files'], 2), 'bytes': number(frontend['bytes'], 1)}
+    if not report.get('buildCosts'):
+        result['status'] = 'packaged-builds'
+        return result
+    costs = {}
+    for stage in STAGES:
+        value = report['buildCosts'][stage]
+        item = {key: digest(value[key]) for key in ('source', 'recipe', 'buildKey', 'component')}
+        fresh, reused = build_cost(value['fresh']), build_cost(value['reused'])
+        require(reused['compileMicros'] == 0 and fresh['componentBytes'] == reused['componentBytes']
+                and fresh['snapshotBytes'] == reused['snapshotBytes'], 'cache hit differs from initial build')
+        runtime = {name: number(value['runtime'][name], 1) for name in (
+            'deployMicros', 'firstClientMicros', 'warmClientMicros',
+            'firstRssBytes', 'firstPeakRssBytes', 'firstThreads', 'warmRssBytes', 'warmPeakRssBytes', 'warmThreads')}
+        require(all(runtime[key + 'PeakRssBytes'] >= runtime[key + 'RssBytes'] for key in ('first', 'warm')),
+                'node peak below current resident set')
+        if any(key in value['runtime'] for key in ('firstConsumption', 'warmConsumption')):
+            for key in ('firstConsumption', 'warmConsumption'):
+                sample = value['runtime'].get(key)
+                require(isinstance(sample, dict), 'incomplete first and warm consumption')
+                runtime[key] = {field: number(sample[field], int(field in ('cpuFuel', 'peakMemoryBytes')))
+                                for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests')}
+                require(runtime[key]['outboundRequests'] == runtime[key]['childCalls'] == 0,
+                        'unexpected dependency invocation dispatch')
+        costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
+    require(all(costs['initial'][key] == transfer[field] for key, field in (('source', 'snapshot'), ('recipe', 'recipe')))
+            and len({row['buildKey'] for row in costs.values()}) == 3, 'reviewed build identities differ')
+    measured = [stage for stage, item in costs.items() if 'firstConsumption' in item['runtime']]
+    require(not measured or len(measured) == len(STAGES), 'incomplete deployment measurements')
+    result.update(status='passed', builds=costs)
+    return result
+
+
+def inspect(language, run, job, artifacts, checkout):
+    prefix = language + '-dependency-watch-'
+    suffix = checkout if language in ('c', 'typescript') else f"{run['id']}-{job['run_attempt']}"
+    artifact = actions.signed_artifact(artifacts, prefix + suffix, job, run['head_sha'])
+    require(0 < artifact['size_in_bytes'] <= MAX_ARCHIVE, 'dependency archive exceeds limit')
+    data = actions.api(f"artifacts/{artifact['id']}/zip", MAX_ARCHIVE)
+    require(len(data) == artifact['size_in_bytes'] and actions.sha(data) == digest(artifact['digest']),
+            'dependency archive digest mismatch')
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        reports = actions.Reports(archive)
+        row = reports.read('public-qualification.json')
+        if not row.get('packagedFrontend'):
+            actions.source_checkout(actions.api(f"jobs/{job['id']}/logs", actions.MAX_ARCHIVE), checkout)
+        result = project(language, row, checkout)
+    return {**result, 'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
+            'receipt': reports.read_digests['public-qualification.json']}
+
+
+def collect(run_id, checkout, *, selected=LANGUAGES):
+    require(re.fullmatch('[a-f0-9]{40}', checkout), 'expected a checkout commit')
+    run = json.loads(actions.api(f'runs/{run_id}'))
+    require(run['id'] == run_id and run['repository']['full_name'] == actions.REPOSITORY
+            and run['path'] == '.github/workflows/developer-tools.yml'
+            and run['event'] in ('pull_request', 'workflow_dispatch', 'push'), 'unexpected workflow')
+    jobs = actions.collection(json.loads(actions.api(f'runs/{run_id}/jobs?filter=latest&per_page=100')), 'jobs')
+    artifacts = actions.collection(json.loads(actions.api(f'runs/{run_id}/artifacts?per_page=100')), 'artifacts')
+    languages = {}
+    for language in selected:
+        name = f'Guest tool bundle and maintained application builds ({language})'
+        matches = [job for job in jobs if job['name'] == name]
+        if not matches:
+            languages[language] = {'status': 'not-run'}
+            continue
+        job = actions.only(matches, 'ambiguous language job')
+        require(job['run_id'] == run_id, 'unexpected job owner')
+        item = {'job': job['id'], 'attempt': job['run_attempt']}
+        if job['status'] != 'completed':
+            item['status'] = 'in-progress'
+        elif job['conclusion'] != 'success':
+            item['status'] = job['conclusion']
+        else:
+            item.update(inspect(language, run, job, artifacts, checkout))
+        languages[language] = item
+    for field in ('helper', 'sourceProbe'):
+        require(len({row[field] for row in languages.values() if field in row}) <= 1, 'mixed controller inputs')
+    complete = (run['conclusion'] == 'success' and set(languages) == set(LANGUAGES)
+                and all(row['status'] == 'passed' for row in languages.values()))
+    return {'schemaVersion': 'latent.sdk.dependency-workflows.v1', 'checkout': checkout, 'head': run['head_sha'],
+            'run': run_id, 'workflowConclusion': run['conclusion'], 'languages': languages, 'complete': complete,
+            'publisherAuthenticated': False, 'cleanHost': False}
+
+
+def compare(samples):
+    """Keep distinct checkouts and original outcomes visible in a focused comparison."""
+    names = [name for name, _, _ in samples]
+    require(len(names) == len(set(names)) and set(names) <= set(LANGUAGES), 'duplicate or unknown language')
+    languages = {}
+    for name, run_id, checkout in samples:
+        run = collect(number(int(run_id), 1), checkout, selected=(name,))
+        languages[name] = {key: run[key] for key in ('checkout', 'head', 'run', 'workflowConclusion')}
+        languages[name].update(run['languages'][name])
+    return {'schemaVersion': 'latent.sdk.dependency-samples.v1', 'repository': actions.REPOSITORY,
+            'languages': languages, 'missing': sorted(set(LANGUAGES) - set(names)),
+            'publisherAuthenticated': False, 'cleanHost': False,
+            'samplesPassed': bool(samples) and all(row['status'] == 'passed' and row['workflowConclusion'] == 'success'
+                                                   for row in languages.values())}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--run', type=int)
+    mode.add_argument('--sample', nargs=3, action='append', metavar=('LANGUAGE', 'RUN', 'CHECKOUT'),
+                      help='Compare separate builds without claiming a common source or six-language pass')
+    parser.add_argument('--checkout')
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    if bool(args.checkout) != (args.run is not None):
+        parser.error('--checkout is required only with --run')
+    result = compare(args.sample) if args.sample else collect(args.run, args.checkout)
+    with args.output.open('x', encoding='utf-8') as output:
+        json.dump(result, output, indent=2)
+        output.write('\n')
+    for language, row in result['languages'].items():
+        print(language, row['status'])
+    return 0 if result.get('complete', result.get('samplesPassed')) else 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

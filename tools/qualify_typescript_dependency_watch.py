@@ -35,7 +35,14 @@ def write(path: Path, value) -> None:
     path.write_text(json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
-def write_dependency_tests(application: Path, expected: str) -> None:
+PROMISE_PROFILE = 'spidermonkey-activation-promises-clocks-imports-v1'
+# The isolated qualifier receives only the shipped controller and fixture.
+# Keep the selection identical to typescript_standard_clock_probe.OWNER_LIMITS.
+PROMISE_LIMITS = {'tasks': 16, 'executors': 2, 'queuedWork': 16, 'waits': 8,
+                  'timers': 8, 'results': 8, 'nativeOwners': 64}
+
+
+def write_dependency_tests(application: Path, expected: str, *, promises=False) -> None:
     from tools.dev_workflow import paths, scenarios
     from tools.dev_workflow.common import MAX_DOCUMENT, decode
     original = scenarios.validate(decode(paths.read(application, 'tests/scenarios.json', MAX_DOCUMENT)), 'node')
@@ -49,6 +56,18 @@ def write_dependency_tests(application: Path, expected: str) -> None:
     require(len(timeouts) == 1, 'maintained-node-timeout-ambiguous')
     node_timeout = timeouts.pop()
     location = application / 'tests'
+    fixtures, execution = [], {}
+    if promises:
+        providers = {'runtimeClocks': ['clockMonotonic', 'clockWall'],
+                     'activationRuntime': PROMISE_LIMITS}
+        write(location / 'promise-runtime.json', providers)
+        for key, name in (('runtimeClocks', 'promise-clocks'), ('activationRuntime', 'promise-workers')):
+            path = location / (name + '.json')
+            write(path, {key: providers[key]})
+            fixtures.append({'id': name, 'kind': 'real-provider', 'identity': digest(path),
+                             'configuration': 'tests/' + path.name})
+        execution = {'execution': {'grants': ['latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0',
+                                               'latent:runtime/activation@0.1.0']}}
     (location / 'library-input.json').write_bytes(b'["SDK"]')
     (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
     write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
@@ -56,8 +75,8 @@ def write_dependency_tests(application: Path, expected: str) -> None:
         'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
         'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
         'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
-        'requires': [], 'timeoutMillis': 5000, 'nodeTimeoutMillis': node_timeout,
-        'required': True, 'fixtures': []}]})
+        'requires': ['clock'] if promises else [], 'timeoutMillis': 5000, 'nodeTimeoutMillis': node_timeout,
+        'required': True, 'fixtures': fixtures, **execution}]})
 
 
 def public_failed_test_report(value):
@@ -131,24 +150,6 @@ class ShutdownOnce:
         return operation()
 
 
-def write_frontend(frontend, python, args, events):
-    frontend.write_text('#!' + str(python) + ' -IB' + '''
-import hashlib,io,pathlib,sys
-p=pathlib.Path(''' + repr(str(args.helper)) + ''')
-assert 'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()==''' + repr(args.helper_sha256) + '''
-class Tee(io.RawIOBase):
-    def writable(self): return True
-    def write(self,raw):
-        with open(''' + repr(str(events)) + ''','ab',buffering=0) as out: out.write(raw)
-        sys.__stdout__.buffer.write(raw); sys.__stdout__.buffer.flush()
-        return len(raw)
-sys.stdout=io.TextIOWrapper(Tee(),encoding='utf-8',write_through=True)
-sys.path.insert(0,str(p))
-from tools.dev_workflow.cli import main
-raise SystemExit(main())
-''', encoding='utf-8')
-
-
 def unpack_resolver(installed: Path, destination: Path, descriptor: dict):
     """Use the installed recipe owner after its normal delivered inventory check."""
     from tools.dev_workflow import paths, tool_inventory
@@ -187,6 +188,7 @@ def main() -> int:
     parser.add_argument('--source-node', required=True, type=Path)
     parser.add_argument('--fixture-source', required=True, type=Path)
     parser.add_argument('--fixture-sha256', required=True)
+    parser.add_argument('--promises', action='store_true')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     require(sys.platform == 'linux' and os.geteuid() != 0, 'unprivileged-linux-required')
@@ -250,7 +252,7 @@ def main() -> int:
         return command(label, [python, '-I', '-B', typescript_cli, *arguments, *native])
 
     def front(label, operation, *arguments):
-        return command(label, [frontend, '--state-root', controller, 'dev', operation,
+        return command(label, [packaged, '--state-root', controller, 'dev', operation,
                                '--workspace', workspace_name, *arguments])
 
     def observed():
@@ -276,7 +278,7 @@ def main() -> int:
         raise ValueError('watch-event-deadline-' + label)
 
     def tests(expected):
-        write_dependency_tests(application, expected)
+        write_dependency_tests(application, expected, promises=args.promises)
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -289,7 +291,11 @@ def main() -> int:
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
+        if tested.get('passed') is not True:
+            report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
         check_post_deploy_test(tested, report, label)
+        source_probe.observe_reuse(report, label, deployed['build'])
+        source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)
@@ -306,9 +312,11 @@ def main() -> int:
                 'explicit-source-node-workspace-mismatch')
         source_probe.stage_runtime(node_root, args.source_node)
         front(label + '-trust', 'trust', '--project', application)
-        front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              *(['--fixtures', application / 'tests/promise-runtime.json'] if args.promises else []))
         offset = len(observed())
         watch_command = [python, '-I', '-B', typescript_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
@@ -327,11 +335,6 @@ def main() -> int:
         report.setdefault('shutdowns', []).append({'id': label, 'result': stopped, 'watchExitCode': watcher.returncode})
 
     try:
-        # No controller or recipe is imported from a checkout. The explicit
-        # wrapper verifies the helper and delegates to its unchanged CLI.
-        write_frontend(frontend, python, args, events)
-        frontend.chmod(0o700)
-        report['frontend'] = digest(frontend)
         template_entry = decode((installed / 'templates.json').read_bytes())['templates']['greeting']
         template_root = installed / template_entry['path']
         descriptor = decode((template_root / 'template.json').read_bytes())
@@ -343,18 +346,28 @@ def main() -> int:
         for selected in (resolver_node, resolver_npm):
             fixed_inputs[str(selected)] = digest(selected)
         project.scaffold(template_root, application, descriptor, template_entry['identity'])
-        inputs = fixture.create(application)
+        if args.promises:
+            source_probe.select_runtime(author, application, PROMISE_PROFILE)
+            world = application / 'app/wit/world.wit'
+            raw = world.read_bytes()
+            require(raw.count(b'greet: func(') == 1, 'maintained-synchronous-greeting-required')
+            world.write_bytes(raw.replace(b'greet: func(', b'greet: async func('))
+        inputs = fixture.create(application, promises=args.promises)
         report['outsideInputs'] = inputs['inputDigests']
         sdk_lock = application / 'app/sdk-lock.json'
         sdk_identity = digest(sdk_lock)
         author('add-closed-graph', 'add', application, fixture.PRIMARY, '--path', inputs['primary'])
         capsule = application / 'app/src/main.ts'
-        capsule.write_text(fixture.application_source(), encoding='utf-8')
+        capsule.write_text(fixture.application_source(promises=args.promises), encoding='utf-8')
         tests('42/SDK/captured watch data')
         review('initial')
         fixture.remove_original(inputs, 'child')
         fixture.remove_original(inputs, 'primary')
         report['originalInputsRemovedBeforeCompile'] = True
+        packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
+        source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
+        report['observer'] = digest(frontend)
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, packaged, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),
@@ -383,7 +396,7 @@ def main() -> int:
         offset, denied = await_event(offset, lambda value: value.get('event') == 'edit-failed', 'unreviewed-remove', 30)
         require(denied['uncertain'] is False, 'unreviewed-remove-must-be-certain')
         report['removeBeforeReview'] = denied
-        capsule.write_text(fixture.application_source(removed=True), encoding='utf-8')
+        capsule.write_text(fixture.application_source(removed=True, promises=args.promises), encoding='utf-8')
         tests('removed/SDK')
         review('removed')
         offset, denied = await_event(offset, lambda value: value.get('code') == 'workspace-recipe-trust-required',
@@ -442,9 +455,14 @@ def main() -> int:
             'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
+            runtimeProfile=PROMISE_PROFILE if args.promises else 'spidermonkey-public-sync-v1',
+            runtimeLimits=PROMISE_LIMITS if args.promises else None,
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
+            offlineTransfer=report.get('offlineTransfer'),
+            packagedFrontend=report.get('packagedFrontend'),
+            buildCosts=report.get('buildCosts'),
             deploymentCount=len(report['stages']),
             shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                         'state': row['result']['state'], 'reaped': row['result']['reaped'],
@@ -454,6 +472,8 @@ def main() -> int:
             public['failure'] = report['failure']
         if 'postDeployTestFailure' in report:
             public['postDeployTestFailure'] = report['postDeployTestFailure']
+        if 'testFailure' in report:
+            public['testFailure'] = report['testFailure']
         write(root / 'public-qualification.json', public)
 
 

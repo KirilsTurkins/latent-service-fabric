@@ -1,41 +1,47 @@
-//! DNS packets on the SAME original paid protected context. No ambient socket,
-//! resolver, new task, timer, FD, destination or retry after uncertain effects.
+//! Keep the exact provider cause and progress on the admitted DNS owner.
+//! The generic packet driver never sees an ambient socket or creates a task.
 use super::stream_socket::Socket;
 use crate::{StreamError, StreamErrorCode};
-use latent_network::{
-    dns::{decode, PacketExchange},
-    NetworkError,
-};
-use std::{future::poll_fn, net::SocketAddr, sync::Arc, task::Poll};
+use latent_network::NetworkError;
+use std::{net::SocketAddr, sync::Arc};
 
-pub(crate) struct Exchange {
+#[path = "dns_packets.rs"]
+mod packets;
+
+pub(crate) struct NativeIo {
     socket: Arc<Socket>,
-    server: SocketAddr,
-    tcp: bool,
     fault: Option<StreamError>,
     protocol_progress: bool,
 }
+
+pub(crate) type Exchange = packets::Framed<NativeIo>;
+
 impl Exchange {
     pub fn new(socket: Arc<Socket>, server: SocketAddr) -> Self {
-        Self {
-            socket,
+        Self::bind(
+            NativeIo {
+                socket,
+                fault: None,
+                protocol_progress: false,
+            },
             server,
-            tcp: false,
-            fault: None,
-            protocol_progress: false,
-        }
+        )
     }
     /// Private typed cause for the outer original connection. DNS protocol/
     /// framing byte prefixes never become application plaintext acceptance.
     pub fn take_failure(&mut self) -> Option<StreamError> {
-        self.fault.take()
+        self.io.fault.take()
     }
     pub fn may_have_applied(&self) -> bool {
-        self.protocol_progress
+        self.io.protocol_progress
             || self
+                .io
                 .fault
                 .is_some_and(|fault| fault.may_have_applied || fault.accepted_prefix_bytes != 0)
     }
+}
+
+impl NativeIo {
     fn failed(&mut self, fault: StreamError) -> NetworkError {
         if self.fault.is_none() {
             self.fault = Some(fault);
@@ -48,98 +54,34 @@ impl Exchange {
             _ => NetworkError::DnsFailed,
         }
     }
-    async fn send(&mut self, bytes: &[u8], datagram: bool) -> Result<(), NetworkError> {
-        let mut accepted = 0;
-        while accepted < bytes.len() {
-            let count = poll_fn(|_| match self.socket.try_write(&bytes[accepted..]) {
-                Ok(Some(n)) => Poll::Ready(Ok(n)),
-                Ok(None) => Poll::Pending,
-                Err(fault) => Poll::Ready(Err(self.failed(fault))),
-            })
-            .await?;
-            self.protocol_progress |= count != 0;
-            if count == 0 || count > bytes.len() - accepted || (datagram && count != bytes.len()) {
-                return Err(NetworkError::DnsFailed);
-            }
-            // TCP resumes only the confirmed original suffix. An uncertain
-            // native result is Err above, never a replay of its prefix.
-            accepted += count;
-        }
-        Ok(())
-    }
-    async fn receive(&mut self, output: &mut [u8]) -> Result<usize, NetworkError> {
-        poll_fn(|_| match self.socket.try_read(output) {
-            Ok(Some(n)) if n <= output.len() => Poll::Ready(Ok(n)),
-            Ok(Some(_)) => Poll::Ready(Err(NetworkError::DnsFailed)),
-            Ok(None) => Poll::Pending,
-            Err(fault) => Poll::Ready(Err(self.failed(fault))),
-        })
-        .await
-    }
-    async fn exact(&mut self, output: &mut [u8]) -> Result<(), NetworkError> {
-        let mut filled = 0;
-        while filled < output.len() {
-            let count = self.receive(&mut output[filled..]).await?;
-            if count == 0 {
-                return Err(NetworkError::DnsFailed);
-            }
-            filled += count;
-        }
-        Ok(())
-    }
-    async fn tcp_packet(&mut self, packet: &[u8]) -> Result<Vec<u8>, NetworkError> {
-        let connected = self.socket.connect(self.server).await;
-        connected.map_err(|fault| self.failed(fault))?;
-        self.send(&(packet.len() as u16).to_be_bytes(), false)
-            .await?;
-        self.send(packet, false).await?;
-        let mut prefix = [0; 2];
-        self.exact(&mut prefix).await?;
-        let count = usize::from(u16::from_be_bytes(prefix));
-        if !(12..=4096).contains(&count) {
-            return Err(NetworkError::DnsFailed);
-        }
-        let mut bytes = vec![0; count];
-        self.exact(&mut bytes).await?;
-        Ok(bytes)
-    }
 }
-impl PacketExchange for Exchange {
-    async fn exchange<'a>(
-        &'a mut self,
-        server: SocketAddr,
-        packet: &'a [u8],
-        _allocated: &'a mut (dyn FnMut() + Send),
-    ) -> Result<Vec<u8>, NetworkError> {
-        if server != self.server || !(12..=512).contains(&packet.len()) {
-            return Err(NetworkError::DnsFailed);
-        }
-        let connected = self.socket.connect(self.server).await;
-        connected.map_err(|fault| self.failed(fault))?;
-        if self.tcp {
-            return self.tcp_packet(packet).await;
-        }
-        self.send(packet, true).await?;
-        // One extra byte detects an oversized datagram without accepting a
-        // silently truncated DNS reply as the original bounded message.
-        let mut bytes = vec![0; 4097];
-        let count = self.receive(&mut bytes).await?;
-        bytes.truncate(count);
-        decode::preflight(&bytes)?;
-        if bytes[..2] != packet[..2] || bytes[2] & 0xf8 != 0x80 {
-            return Err(NetworkError::DnsFailed);
-        }
-        if bytes[2] & 2 == 0 {
-            return Ok(bytes);
-        }
-        drop(bytes); // Same funded scratch, no simultaneous response buffers.
-        poll_fn(|_| match self.socket.dns_tcp_fallback() {
-            Ok(true) => Poll::Ready(Ok(())),
-            Ok(false) => Poll::Pending,
-            Err(fault) => Poll::Ready(Err(self.failed(fault))),
-        })
-        .await?;
-        self.tcp = true;
-        self.tcp_packet(packet).await
+
+impl packets::DnsIo for NativeIo {
+    async fn connect(&mut self, server: SocketAddr) -> Result<(), NetworkError> {
+        self.socket
+            .connect(server)
+            .await
+            .map_err(|fault| self.failed(fault))
+    }
+
+    fn try_write(&mut self, input: &[u8]) -> Result<Option<usize>, NetworkError> {
+        let written = self
+            .socket
+            .try_write(input)
+            .map_err(|fault| self.failed(fault))?;
+        self.protocol_progress |= written.is_some_and(|count| count != 0);
+        Ok(written)
+    }
+
+    fn try_read(&mut self, output: &mut [u8]) -> Result<Option<usize>, NetworkError> {
+        self.socket
+            .try_read(output)
+            .map_err(|fault| self.failed(fault))
+    }
+
+    fn fallback(&mut self) -> Result<bool, NetworkError> {
+        self.socket
+            .dns_tcp_fallback()
+            .map_err(|fault| self.failed(fault))
     }
 }

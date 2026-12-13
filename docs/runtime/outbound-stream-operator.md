@@ -256,7 +256,8 @@ an older protocol; absence is not zero. An inconsistent custom observation is
 omitted without changing the original totals. An observed zero is `"0"`.
 The local `stream-control` status also reports `quarantinedConnections`.
 
-The local report shows `maximumConnections` and `maximumConnectionsPerActivation`
+The local report shows `maximumConnections`, `maximumConnectionsPerTenant`
+and `maximumConnectionsPerActivation`
 for the current configuration epoch. Compare `occupiedConnectionSlots` to the
 first limit. A pending open counts even before it dials, and a slot still held
 for cleanup counts until the registry can reuse it. `retiredConnectionSlots`
@@ -267,11 +268,37 @@ cannot guarantee admission under session, tenant or node limits.
 `availableConnectionSlots` drops to zero when admission stops. Check
 `peakOccupiedConnectionSlots` to see short bursts between inspections.
 The peak includes provisional slots while the remaining checks run.
+`tenantConnectionRefusals` counts refused openings when the caller's tenant
+has reached its cap and another slot is still available. A tenant can
+therefore receive an exhaustion error while global availability is positive.
+The provider uses the sealed session tenant across all destinations. Its
+identifier never appears in the status. The counter saturates and starts
+over on rotation. Old owners remain subject to shared pool limits.
+
 `connectionCapacityRefusals` counts opening attempts that found the registry
 full. A refusal by an activation limit, a closed provider or a destination
 rule does not increment it. The counter saturates at the largest unsigned
 64-bit value. Both measurements start over on rotation. Neither reports
 successful dials or application requests.
+
+On a node that exposes its admission table, authenticated inspection with
+node usage includes six counters alongside `streamAvailableConnectionSlots`.
+Tenant-only inspection omits the entire group. If an older provider supplies
+no table, leave these observations unknown.
+
+| Counter | Meaning |
+| --- | --- |
+| `stream_connection_limit` | Maximum slots in the current generation |
+| `stream_occupied_slots` | Slots held now, including pending opens and cleanup |
+| `stream_peak_slots` | Highest occupancy in this generation |
+| `stream_retired_slots` | Slots still held in earlier generations |
+| `stream_capacity_refusals` | Attempts refused because the current table was full |
+| `stream_tenant_refusals` | Attempts refused at a tenant limit while capacity remained |
+
+Availability can fall below the limit minus occupancy during shutdown or
+when opening sequence numbers run out. An idle table can still show earlier
+refusals. Read the counters with `stream_configuration_epoch` before comparing
+two samples.
 
 Each mutation records its original intent and operation identity in protected
 state before dispatch. The exact encoded policy travels as the existing private
@@ -544,6 +571,17 @@ remains recorded. Four bounded reads of the same sealed frontend archive reduced
 the complete program to 100.3 seconds without raising its 240-second budget.
 This observation starts no node or provider, invokes no socket, and establishes
 neither installation nor readiness.
+
+The signed TypeScript client workflow builds a Linux x86-64 developer frontend
+from its checkout. Passing `--frontend <build-directory>` to
+`tools/qualify_stream_reachability.py` selects this build for every operator
+command in both installations. The runner compares the source commit and
+redistributed file inventory, runs the binary outside the checkout with an
+empty search directory, then checks the inventory again. A missing command
+or failed invocation stops the run. The report retains the build and binary
+digests and the ordered command names, without the management credentials.
+This tests local packaging against a development node. Distribution signing
+and production enablement have separate requirements.
 
 Host TLS credential rotation, actual signed standard-library workflows, and the
 complete operator acceptance matrix remain separate required observations for

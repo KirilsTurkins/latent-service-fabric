@@ -90,19 +90,37 @@ class NetworkQualificationTests(unittest.TestCase):
                 qualification.inspect_run(run, commit)
         self.assertEqual(read.call_count, 3)
 
+    def test_mail_receipt_requires_separate_component_and_marks_cleartext(self):
+        from tools import sdk_network_tls
+        path = 'tls/node/smtp/result.json'
+        accepted = ['250 2.0.0 accepted']
+        with io.BytesIO() as data:
+            with zipfile.ZipFile(data, 'w') as archive:
+                archive.writestr(path, json.dumps({'component': 'sha256:' + 'a' * 64, 'stockNode': accepted,
+                                                   'signedComponent': accepted}))
+            with zipfile.ZipFile(data) as archive:
+                reports = qualification.Reports(archive)
+                tls = [{'client': 'node:tls', 'componentDigest': 'sha256:' + 'b' * 64}]
+                self.assertIs(sdk_network_tls.mail_delivery(reports, tls)['smtpDelivery']['encrypted'], False)
+                tls[0]['componentDigest'] = 'sha256:' + 'a' * 64
+                with self.assertRaisesRegex(ValueError, 'mail delivery mismatch'):
+                    sdk_network_tls.mail_delivery(reports, tls)
+
     def test_tls_reports_require_the_stock_and_signed_certificate_refusal(self):
         from tools import sdk_network_tls
         path = 'tls/node/result.json'
         accepted = ['TLSv1.3:pong', 'TLSv1.2:pong', 'TLS peer rejected']
-        for last in ('TLS peer rejected', 'TLSv1.3:pong'):
-            with self.subTest(last=last), io.BytesIO() as data:
+        volatile = {'nodeStorage': {'kind': 'volatile-linux-shm', 'durabilityQualified': False}}
+        for last, metadata in ((accepted[-1], {}), (accepted[-1], volatile), ('TLSv1.3:pong', volatile)):
+            with self.subTest(last=last, metadata=metadata), io.BytesIO() as data:
                 with zipfile.ZipFile(data, 'w') as archive:
                     archive.writestr(path, json.dumps({'component': 'sha256:' + 'a' * 64, 'stockNode': accepted,
-                                                       'signedComponent': [*accepted[:2], last]}))
+                                                       'signedComponent': [*accepted[:2], last], **metadata}))
                 with zipfile.ZipFile(data) as archive:
                     reports = qualification.Reports(archive)
                     if last == accepted[-1]:
                         client, = sdk_network_tls.observations('typescript', reports)
+                        self.assertEqual(client.get('nodeStorage'), metadata.get('nodeStorage'))
                         self.assertEqual(client['exchanges'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']})
                         self.assertEqual(client['verifiedRefusals'], ['wrong-hostname'])
                         self.assertIn(path, reports.read_digests)
@@ -111,6 +129,34 @@ class NetworkQualificationTests(unittest.TestCase):
                             sdk_network_tls.observations('typescript', reports)
 
     def test_java_reports_keep_the_original_paths_in_both_upload_layouts(self):
+        from tools.sdk_network_tls import tls_recovery
+        primary = 'sha256:' + 'a' * 64
+        idle = dict(contacts=0, activeCells=0, queuedCalls=0, streamOwners=0, quarantinedConnections=0)
+        recovery = dict(component='sha256:' + 'b' * 64, cellCapacity=1, cleanShutdown=True, peerConnections=6,
+                        cases=[dict(idle, case='after-tls-rejection', exitCode=0, category='success'),
+                               dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
+                               dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
+        self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        js = dict(recovery, withoutGrants='permission-denied', grants=[{'capability': name} for name in (
+            'latent:runtime/activation@0.1.0', 'latent:clock/wall@0.1.0', 'latent:clock/monotonic@0.1.0')])
+        self.assertEqual(tls_recovery(js, primary, 'node:tls')['foreignContacts'], 0)
+        for invalid in (dict(js, withoutGrants='guest-trap'),
+                        dict(js, grants=[*js['grants'][:2], {'capability': 'latent:network/streams@0.1.0'}])):
+            with self.assertRaisesRegex(ValueError, 'grants'):
+                tls_recovery(invalid, primary, 'node:tls')
+        secure = dict(idle, case='secure-random-before-grant', exitCode=0, category='success')
+        managed = {**recovery, 'cases': [secure, *recovery['cases']]}
+        self.assertEqual(tls_recovery(managed, primary, 'SslStream')['foreignContacts'], 0)
+        for invalid, name in ((managed, 'SSLSocket'), (recovery, 'SslStream'), (managed, 'MailKit')):
+            with self.assertRaises(ValueError):
+                tls_recovery(invalid, primary, name)
+        for change in (dict(component=primary), dict(peerConnections=7), dict(cleanShutdown=False),
+                       dict(cases=recovery['cases'][1:]), dict(cases=list(reversed(recovery['cases'])))):
+            with self.assertRaises(ValueError):
+                tls_recovery({**recovery, **change}, primary, 'SSLSocket')
+        for key in idle:
+            with patch.dict(recovery['cases'][2], {key: 1}), self.assertRaises(ValueError):
+                tls_recovery(recovery, primary, 'SSLSocket')
         for prefixes in ([''], ['java-standard-socket/'], ['', 'java-standard-socket/']):
             with self.subTest(prefixes=prefixes), io.BytesIO() as data:
                 with zipfile.ZipFile(data, 'w') as archive:
@@ -245,6 +291,50 @@ class NetworkQualificationTests(unittest.TestCase):
         for seconds in (-1, float('inf'), float('nan'), False, '0.125'):
             with self.assertRaisesRegex(ValueError, 'build duration'):
                 cases.build_costs(65536, seconds)
+
+    def test_packaged_operator_matches_the_provider_and_original_signed_calls(self):
+        source = 'b' * 40
+        sha = 'sha256:' + 'd' * 64
+        points = [{'node': 'original', 'availableConnectionSlots': n} for n in (1, 1, 0, 1)]
+        refusals = [{'activation': activation, 'reachable': False, 'peerContacts': 0, 'availableConnectionSlots': 0,
+                     'consumption': {'cpuFuel': '10', 'outboundRequests': '0'}} for activation in ('second', 'third')]
+        drain = {'maximumConnections': 1, 'peakOccupiedConnectionSlots': 1, 'connectionCapacityRefusals': 2,
+                 'outcome': 'retirement-unconfirmed', 'availableConnectionSlots': 0, 'occupiedConnectionSlots': 0,
+                 'retiredConnectionSlots': 0, 'quarantinedConnections': 0}
+        capacity = {'operatorCommands': ['prepare', 'grant', 'inspect', 'revoke'], 'maximumConnections': 1,
+                    'afterRecovery': dict(points[-1]), 'executionCells': 2, 'heldActivation': 'first',
+                    'freshActivation': 'fourth', 'freshPeerContacts': 1, 'refusals': refusals, 'drain': drain}
+        capacity['rounds'] = []
+        for refusal, activation in zip(refusals, ('earlier', 'first')):
+            refusal['heldActivation'] = activation
+            capacity['rounds'].append({'held': {'activation': activation, 'reachable': True, 'peerContacts': 1},
+                                       'parked': dict(points[2]), 'retired': dict(points[3])})
+        signed = {'operatorCommands': ['prepare', 'grant', 'inspect', 'adopt-client', 'inspect', 'revoke'],
+                  'packagedOperator': {'source': source, 'target': 'linux-x86_64', 'fileCount': 154,
+                                       'build': sha, 'executable': sha}, 'providerCapacity': capacity,
+                  'resourceMeasurements': {'checkpoints': points, 'parkedInvocation': capacity['rounds'][-1]['held']}}
+        tenant = dict(refusals[0], availableConnectionSlots=1)
+        registry = dict(drain, maximumConnections=2, maximumConnectionsPerTenant=1, tenantConnectionRefusals=1,
+                        connectionCapacityRefusals=0)
+        signed['drain'] = {'tenantRefusal': tenant, 'held': {'activation': 'first'},
+                           'control': {'control': {'stream': registry}}}
+        recovery = cases.operator_recovery(signed, source)['operatorRecovery']
+        self.assertEqual(recovery['refusals'], 2)
+        self.assertEqual(recovery['tenantRefusals'], 1)
+        self.assertEqual(recovery['slotsAvailableAtTenantLimit'], 1)
+        with self.assertRaisesRegex(ValueError, 'checkout'):
+            cases.operator_recovery(signed, 'c' * 40)
+        for row, key, wrong in ((refusals[0], 'peerContacts', 1), (drain, 'connectionCapacityRefusals', 1),
+                                (refusals[1], 'heldActivation', 'earlier'),
+                                (capacity['rounds'][0]['retired'], 'availableConnectionSlots', 0),
+                                (registry, 'tenantConnectionRefusals', 0), (registry, 'connectionCapacityRefusals', 1),
+                                (tenant, 'availableConnectionSlots', 0), (tenant, 'activation', 'first'),
+                                (capacity, 'freshActivation', 'first'), (capacity['afterRecovery'], 'node', 'other')):
+            with self.subTest(key=key):
+                original, row[key] = row[key], wrong
+                with self.assertRaises(ValueError):
+                    cases.operator_recovery(signed, source)
+                row[key] = original
 
     def test_package_identity_and_original_peer_observations_are_required(self):
         component = 'sha256:' + '1' * 64

@@ -53,6 +53,9 @@ class RustDependencyWatchFixture(unittest.TestCase):
         for source in (selected, removed):
             self.assertIn('path:"wit",world:"service"', source)
             self.assertIn('CALLS.fetch_add', source)
+            self.assertEqual(source.count('futures_executor::ThreadPool::new()'), 2)
+            self.assertLess(source.index('super::greet(name)'), source.index('ThreadPool::new()'))
+            self.assertIn('ordinary-default-pools:{answer}', source)
             self.assertNotIn('unsafe', source)
 
     def test_uncertain_shutdown_is_never_replayed_and_original_failure_is_preserved(self):
@@ -161,6 +164,7 @@ class FrontendRuntime(unittest.TestCase):
             root = Path(temporary)
             helper = root / 'helper.pyz'
             with zipfile.ZipFile(helper, 'w') as archive:
+                archive.writestr('__main__.py', 'from tools.dev_workflow.cli import main\nraise SystemExit(main())\n')
                 archive.writestr('tools/__init__.py', '')
                 archive.writestr('tools/dev_workflow/__init__.py', '')
                 archive.writestr('tools/dev_workflow/cli.py',
@@ -171,10 +175,10 @@ class FrontendRuntime(unittest.TestCase):
                     '"noBytecode":sys.dont_write_bytecode,"cachePrefix":sys.pycache_prefix}))\n'
                     ' return 0\n')
             frontend, events = root / 'frontend.py', root / 'events.jsonl'
+            from tools.dev_node_application_probe import watch_observer
             python = Path(sys.executable)
-            args = SimpleNamespace(helper=helper,
-                helper_sha256='sha256:' + hashlib.sha256(helper.read_bytes()).hexdigest())
-            qualifier.write_frontend(frontend, python, args, events)
+            watch_observer(frontend, python, [python, '-IB', helper],
+                           'sha256:' + hashlib.sha256(python.read_bytes()).hexdigest(), events)
             header = frontend.read_text().splitlines()[0]
             self.assertTrue(header.startswith('#!' + str(python)))
             argument = header[len('#!' + str(python)):].strip()
@@ -384,10 +388,11 @@ class PublicBuildFailures(unittest.TestCase):
                          else stages).update(selected)
         root = Path(__file__).resolve().parents[2]
         actual = set()
-        for name in ('tools/rust_capsule_build.py', 'tools/guest_compatibility_build.py'):
+        for name in ('tools/rust_capsule_build.py', 'tools/guest_compatibility_build.py',
+                     'tools/rust_owned_thread_component.py'):
             actual.update(node.value for node in ast.walk(ast.parse((root / name).read_text()))
                           if isinstance(node, ast.Constant) and isinstance(node.value, str))
-        self.assertEqual((len(reasons), len(commands), len(stages)), (7, 11, 10))
+        self.assertEqual((len(reasons), len(commands), len(stages)), (7, 13, 10))
         self.assertLessEqual(reasons | commands | stages, actual)
 
     def test_observer_and_metadata_errors_preserve_original_qualification_failure(self):
@@ -841,10 +846,10 @@ class RustWatchReviewBoundary(unittest.TestCase):
         gates = {
             'updateBeforeReview': ('source', 'dependency-native-lock-drift'),
             'updateBeforeTrust': ('build', 'workspace-recipe-trust-required'),
-            'updateBeforeNewSignedWorkspace': ('deploy', 'signed-test-build-changed-use-new-workspace'),
+            'updateBeforeNewSignedWorkspace': ('build', 'signed-test-build-changed-use-new-workspace'),
             'removeBeforeReview': ('source', 'dependency-native-lock-drift'),
             'removeBeforeTrust': ('build', 'workspace-recipe-trust-required'),
-            'removeBeforeNewSignedWorkspace': ('deploy', 'signed-test-build-changed-use-new-workspace')}
+            'removeBeforeNewSignedWorkspace': ('build', 'signed-test-build-changed-use-new-workspace')}
         raw = {name: {'event': 'edit-failed', 'phase': phase, 'code': code, 'uncertain': False,
                       'source': 'a' * 64, 'diagnostics': '/private/token-secret',
                       'currentDeployment': {'credential': 'token-secret'}}
@@ -871,9 +876,9 @@ class RustWatchReviewBoundary(unittest.TestCase):
         self.assertEqual(public_gate_observations({'updateBeforeTrust': event}), {})
         signed = {**event, 'phase': 'build', 'code': 'signed-test-build-changed-use-new-workspace'}
         for name in ('updateBeforeNewSignedWorkspace', 'removeBeforeNewSignedWorkspace'):
-            self.assertEqual(public_gate_observations({name: signed}), {})
+            self.assertEqual(public_gate_observations({name: signed}), {name: signed})
             deployed = {**signed, 'phase': 'deploy'}
-            self.assertEqual(public_gate_observations({name: deployed}), {name: deployed})
+            self.assertEqual(public_gate_observations({name: deployed}), {})
 
 
 class RustWatchCommandDeadline(unittest.TestCase):
@@ -918,6 +923,13 @@ class RustWatchCommandDeadline(unittest.TestCase):
         def scaffold(template_root, application, metadata, identity):
             (application / 'app/src').mkdir(parents=True)
             (application / 'app/sdk-lock.json').write_text('{}')
+            (application / 'app/capsule-project.json').write_text('{"limits":{}}')
+            # The first simulated command is now the delivered runtime selection.
+            generated = application.parent / 'threaded-greeting'
+            (generated / 'src').mkdir(parents=True)
+            (generated / 'sdk-lock.json').write_text('{}')
+            (generated / 'capsule-project.json').write_text(json.dumps({
+                'limits': {}, 'runtimeProfile': fixture.PROFILE, 'target': 'wasm32-unknown-unknown'}))
             (application / 'tests').mkdir()
         times = itertools.chain([0], itertools.repeat(now))
         for selected in (patch.object(sys, 'argv', argv), patch.object(sys, 'path', list(sys.path)),
@@ -1045,9 +1057,9 @@ class RustWatchProgressTiming(unittest.TestCase):
             self.assertEqual(result['elapsedMillis'], 2399000)
             self.assertEqual((result['completedCommands'], result['completedDeployments']), (1, 0))
             self.assertEqual(result['commandTimings'], [{
-                'labelSha256': hashlib.sha256(b'add-closed-graph').hexdigest(),
+                'labelSha256': hashlib.sha256(b'select-worker-runtime').hexdigest(),
                 'startedMillis': 2399000, 'durationMillis': 0}])
-            self.assertEqual(result['labelSha256'], hashlib.sha256(b'initial-native-lock').hexdigest())
+            self.assertEqual(result['labelSha256'], hashlib.sha256(b'add-worker-executor').hexdigest())
             self.assertNotIn('stop-after', json.dumps(result))
             self.assertFalse((actual.output / 'public-progress.tmp').exists())
             self.assertEqual(qualifier.public_checkpoint(result), result)

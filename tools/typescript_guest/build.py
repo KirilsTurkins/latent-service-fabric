@@ -16,7 +16,7 @@ from tools.rust_capsule_project import (ROOT, checked_path, digest, fresh, inven
     read_file, read_json, snapshot, write_json)
 from tools.typescript_guest.compiler import Compiler
 from tools.typescript_guest.project import validate
-from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, standard_global_types, url_profile, util_profile, zlib_profile, runtime_profile as runtime
+from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, standard_global_types, timer_promises_profile, url_profile, util_profile, zlib_profile, runtime_profile as runtime
 from tools.application_dependencies import prepare
 from tools.typescript_application_dependencies import source_snapshot, bundle_configuration
 
@@ -62,7 +62,8 @@ RECIPE += ('tools/typescript_guest/import_engine.py','tools/typescript_guest/imp
            'tools/typescript_guest/import_profile.py','tools/typescript_guest/splicer_input.py')
 RECIPE += ('tools/typescript_guest/runtime_bundle.py',)
 RECIPE += ('tools/typescript_guest/text_codec_engine.py',)
-RECIPE += ('tools/typescript_guest/clock_app.mjs',)
+RECIPE += ('tools/typescript_guest/clock_app.mjs', 'tools/typescript_guest/node_immediate.mjs')
+RECIPE += timer_promises_profile.RECIPE
 RECIPE += ("tools/typescript_generator_authoring.py",)
 RECIPE += ('tools/typescript_guest/entropy.mjs', 'tools/typescript_guest/entropy_profile.py')
 RECIPE += ('tools/typescript_guest/fetch.mjs', 'tools/typescript_guest/fetch_profile.py',
@@ -255,7 +256,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             runtime_assets += buffer_assets
             runtime_materials.extend(buffer_materials)
             net_assets, net_materials = net_profile.retain_selection(
-                temporary/'compiled', output, net_profile.identities(ROOT))
+                temporary/'compiled', output, net_profile.identities(ROOT, files.get('vendor/lsf/' + net_profile.DECLARATION)))
             runtime_assets += net_assets
             runtime_materials.extend(net_materials)
             stream_assets, stream_materials = stream_profile.retain(temporary/'compiled', output, ROOT)
@@ -267,7 +268,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             url_assets, url_materials = url_profile.retain(temporary/'compiled', output, ROOT)
             runtime_assets += url_assets
             runtime_materials.extend(url_materials)
-            crypto_assets, crypto_materials = crypto_profile.retain(temporary/'compiled', output, ROOT)
+            crypto_assets, crypto_materials = crypto_profile.retain(
+                temporary/'compiled', output, ROOT, files.get('vendor/lsf/' + crypto_profile.DECLARATION))
             runtime_assets += crypto_assets
             runtime_materials.extend(crypto_materials)
             zlib_assets, zlib_materials = zlib_profile.retain(temporary/'compiled', output, ROOT)
@@ -283,11 +285,13 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             util_assets, util_materials = util_profile.retain(temporary/'compiled', output, ROOT)
             runtime_assets += util_assets
             runtime_materials.extend(util_materials)
-            if crypto_assets or zlib_assets or fs_assets or util_assets:
+            timer_assets, timer_materials = timer_promises_profile.retain(temporary/'compiled', output, ROOT)
+            runtime_materials.extend(timer_materials)
+            if crypto_assets or zlib_assets or fs_assets or util_assets or timer_assets:
                 # A profile with crypto, streams and TLS can exceed the compiler's
                 # eight additional layers. Keep the module receipts in one signed
                 # asset and their individual identities in the build provenance.
-                grouped = (*stream_assets, *path_assets, *url_assets, *crypto_assets, *zlib_assets, *fs_assets, *util_assets)
+                grouped = (*stream_assets, *path_assets, *url_assets, *crypto_assets, *zlib_assets, *fs_assets, *util_assets, *timer_assets)
                 group_name = 'typescript-node-module-selections.json'
                 write_json(output / group_name, {'schemaVersion': 'latent.typescript.node-module-selections.v1',
                     'selections': {name: read_json(output / name) for name, _, _ in grouped}})

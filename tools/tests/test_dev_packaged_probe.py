@@ -19,6 +19,29 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_disconnected_authoring_checks_publisher_and_stale_review_before_reporting(self):
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_dependencies as offline
+        api = Mock(root=self.root)
+        api.call.return_value = {'code': 'dependency-lock-identity-mismatch'}
+        project = self.root / 'author'
+        selected = {'publisherAuthenticated': False, 'directory': str(self.root / 'installed')}
+        copied = self.root / 'offline'
+        lock = 'sha256:' + '0' * 64
+        with patch.object(offline, 'author_and_transfer', return_value=(copied, {'lock': lock})) as transfer:
+            with self.assertRaisesRegex(ProbeFailure, 'publisher-required'):
+                offline.prepare(api, project, selected)
+            transfer.assert_not_called()
+            selected['publisherAuthenticated'] = True
+            result = offline.prepare(api, project, selected)
+            self.assertEqual(result['build'], 'not-run-in-disconnected-container')
+            self.assertEqual(result['wrongLock'], 'dependency-lock-identity-mismatch')
+            api.call.assert_called_once_with('dependencies', '--project', copied, '--expect-lock', lock[:-1] + '1',
+                '--copy-to', self.root / 'unreviewed-copy', rejection={'dependency-lock-identity-mismatch'}, timeout=300)
+            (self.root / 'unreviewed-copy').mkdir()
+            with self.assertRaisesRegex(ProbeFailure, 'stale-review-created-output'):
+                offline.prepare(api, project, selected)
+
     def bundle(self, names, *, symlink=False, changed=False):
         entries = []
         with zipfile.ZipFile(self.root / 'input.zip', 'w') as archive:

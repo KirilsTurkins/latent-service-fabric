@@ -102,7 +102,10 @@ def pending_deadline_contract(connection: bytes) -> None:
     required = (
         b'if timeout.is_some_and(|value| value > 10_000 || (value == 0 && direction != 2)) { '
         b'return Err(error(StreamErrorCode::InvalidInput)); }',
-        b'let mut deadline = self.deadline.min(state.last_progress + self.idle);',
+        b'let idle_deadline = state.last_progress + self.idle; '
+        b'if now >= self.deadline.min(idle_deadline) { '
+        b'return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write)); }',
+        b'let mut deadline = if direction < 2 { self.deadline } else { self.deadline.min(idle_deadline) };',
         b'if timeout == Some(0) { let immediate = cfg!(target_os = "linux") '
         b'&& state.socket.as_mut().is_some_and(|physical| { '
         b'physical .resource() .stream .as_ref() .is_some_and(|socket| !socket.protected_owner()) }); '
@@ -162,6 +165,17 @@ def contract(template: bytes, materials: dict[str, bytes]) -> None:
                 (provider, b'if timeout == 0 || timeout > 10_000'),
                 (provider, b'deadline = deadline.min(now + Duration::from_millis(u64::from(timeout)));'),
                 (connection, b'deadline: deadline.min(validity),'),
+                # Only duplex transfers follow positive progress. Keep one
+                # accepted operation across idle wakeups and recheck at return.
+                (connection, b'let deadline = pending.deadline.min(call_deadline);'),
+                (connection, b'let operation = wait_current(self.call.io(), deadline, future);'),
+                (connection, b'tokio::pin!(operation);'),
+                (connection, b'let idle = state.last_progress + self.idle;'),
+                (connection, b'if Instant::now() >= idle {'),
+                (connection, b'let idle = self.current_idle_deadline()?;'),
+                (connection, b'tokio::time::sleep_until(idle.into()), if idle < deadline'),
+                (connection, b'result = &mut operation => {'),
+                (connection, b'self.current_idle_deadline()?;\n                    return Ok(value);'),
                 (connection, b'observation_deadline: if observation { requested } else { None }'),
                 (facade, b'r := raw.ConnectContext(ctx, request)'),
                 (context, b'witAsync.SubtaskWaitContext(ctx, uint32('))

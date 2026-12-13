@@ -202,7 +202,9 @@ def author(project: Path, operation: str, *, identity: str | None = None, versio
            local: Path | None = None, section='dependencies', target: str | None = None,
            features: list[str] | None = None, no_default_features=False, optional=False,
            registry: str | None = None, cargo: Path | None = None, registry_config: Path | None = None,
-           git: str | None = None, revision: str | None = None) -> dict:
+           git: str | None = None, revision: str | None = None, offline_sdk: bool = False) -> dict:
+    if offline_sdk and any(item is not None for item in (git, registry, registry_config)):
+        raise DependencyError('cargo-offline-sdk-cannot-use-external-sources')
     if operation not in {'add', 'update', 'remove', 'lock'} or section not in SECTIONS:
         raise DependencyError('cargo-native-authoring-operation-or-section-invalid')
     if operation != 'lock' and (not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]{0,127}', identity)):
@@ -260,7 +262,8 @@ def author(project: Path, operation: str, *, identity: str | None = None, versio
             cargo = native.resolver_path(cargo, owned, pins['toolchain']['channel'])
             tools = {'cargo': cargo, 'rustc': regular_path(cargo.parent / ('rustc.exe' if os.name == 'nt' else 'rustc'))}
             tool_before = {name: file_identity(path, name) for name, path in tools.items()}
-            environment, certificate = native.fetch_environment(owned, pins, cargo, registries, trust_raw)
+            environment, certificate = native.fetch_environment(owned, pins, cargo, registries, trust_raw,
+                                                                 offline_sdk=offline_sdk)
             version_text = run_bounded([str(cargo), '--version'], owned, environment, 10, 16384).stdout.decode().strip()
             if pins['toolchain']['channel'] not in version_text.split():
                 raise DependencyError('cargo-resolver-version-not-pinned')

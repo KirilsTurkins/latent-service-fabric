@@ -16,12 +16,20 @@ def selection(root, descriptor, publication, execution, installed, client, journ
     profiles = {**RUNTIME, "http": http_fixture.PROVIDER, "blob": blob_fixture.PROVIDER,
                 "secrets": secret_fixture.PROVIDER, "metrics": metric_fixture.PROVIDER,
                 "localService": local_service_fixture.PROVIDER, "events": event_fixture.PROVIDER}
+    if "activationRuntime" in installed:
+        from . import activation_fixture
+        activation = state.load(root, "test-profile.json")["fixtures"]
+        activation_fixture.validate(activation["activationRuntime"])
+        profiles["activationRuntime"] = activation_fixture.provider()
+        if "nativeThreads" in installed:
+            activation_fixture.thread_profile(activation, descriptor["language"])
+            profiles["nativeThreads"] = activation_fixture.NATIVE
     selected_random = None
     if any(by_capability[capability][0] == "random" for capability in execution["grants"]):
         fixtures = state.load(root, "test-profile.json").get("fixtures") or {}
         if "random" in fixtures:
             selected_random = random_fixture.validate(fixtures["random"])
-            profiles["random"] = random_fixture.PROVIDER
+            profiles["random"] = random_fixture.provider(selected_random)
     grants = []
     for capability in sorted(execution["grants"]):
         name, entry = by_capability[capability]

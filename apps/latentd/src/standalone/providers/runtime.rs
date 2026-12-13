@@ -225,7 +225,10 @@ impl ProviderRuntime {
                 artifacts.lifecycle_authority(),
                 policies,
                 services.clock,
-                CapabilityBrokerLimits::default(),
+                CapabilityBrokerLimits {
+                    maximum_sessions_per_tenant: config.maximum_sessions_per_tenant,
+                    ..Default::default()
+                },
             )?
             .with_audit(services.audit, true)?,
         );

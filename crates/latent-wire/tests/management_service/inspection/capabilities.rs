@@ -188,11 +188,24 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
     assert_eq!(node.stream_quarantined_connections, Some(0));
     assert_eq!(node.counters["stream_stopped"], 0);
     assert_eq!(
+        node.counters["stream_connection_limit"],
+        owner.status().unwrap().maximum_connections as u64
+    );
+    for counter in [
+        "stream_occupied_slots",
+        "stream_peak_slots",
+        "stream_retired_slots",
+        "stream_capacity_refusals",
+        "stream_tenant_refusals",
+    ] {
+        assert_eq!(node.counters[counter], 0, "{counter}");
+    }
+    assert_eq!(
         node.counters
             .keys()
             .filter(|key| key.starts_with("stream_"))
             .count(),
-        10
+        16
     );
     assert!(!format!("{node:?}").contains("127.0.0.1"));
     assert!(
@@ -231,7 +244,7 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
     assert!(gone
         .unavailable
         .contains(&"outbound-streams-no-retained-observation".into()));
-    assert!(!gone.counters.contains_key("stream_connections"));
+    assert!(!gone.counters.keys().any(|key| key.starts_with("stream_")));
     assert!(gone.stream_quarantined_connections.is_none());
     drop(client);
     let snapshot = pools.snapshot().unwrap();

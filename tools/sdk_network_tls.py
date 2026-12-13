@@ -7,11 +7,46 @@ def client(name, component, exchanges, refusals):
             'verifiedRefusals': refusals}
 
 
+def tls_recovery(value, primary, name):
+    rows = by_case(value['cases'])
+    order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
+    require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS recovery profile')
+    if name == 'node:tls':
+        require(value['withoutGrants'] == 'permission-denied' and len(value['grants']) == 3
+                and {grant['capability'] for grant in value['grants']} ==
+                {'latent:runtime/activation@0.1.0', 'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0'},
+                'unexpected TypeScript recovery grants')
+    if name == 'SslStream':
+        order.insert(0, 'secure-random-before-grant')
+    component = digest(value['component'])
+    require(component != primary and value['cellCapacity'] == 1 and value['cleanShutdown'] is True
+            and value['peerConnections'] == 6 and list(rows) == order,
+            'incomplete TLS tenant recovery')
+    for phase in order:
+        row = rows[phase]
+        trapped = phase == 'trap-after-tls'
+        require(all(zero(row[key]) for key in ('contacts', 'activeCells', 'queuedCalls', 'streamOwners',
+                                               'quarantinedConnections'))
+                and (row['exitCode'] == 4 and row['terminalState'] == 'guest_trap' if trapped else
+                     row['exitCode'] == 0 and row['category'] == 'success'),
+                'TLS tenant recovery failed')
+    return {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
+            'foreignContacts': 0, 'cleanShutdown': True}
+
+
 def standard(reports, path, stock, name, accepted):
     record = reports.read(path)
     expected = [*accepted, 'TLS peer rejected']
     require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
-    return client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
+    result = client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
+    if 'foreignRecovery' in record:
+        result['foreignRecovery'] = tls_recovery(record['foreignRecovery'], result['componentDigest'], name)
+    if 'nodeStorage' in record:
+        storage = record['nodeStorage']
+        require(name == 'node:tls' and storage == {'kind': 'volatile-linux-shm', 'durabilityQualified': False}
+                and storage['durabilityQualified'] is False, 'unexpected TLS node storage')
+        result['nodeStorage'] = storage
+    return result
 
 
 def smtp_upgrade(signed, stock, versions, refusals):
@@ -76,6 +111,23 @@ def go(reports):
                     'Go SMTP upgrade did not deliver over TLS')
         clients.append(client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, []))
     return clients
+
+
+def mail_delivery(reports, encrypted):
+    """Keep the cleartext envelope independent from TLS coverage."""
+    path = 'tls/node/smtp/result.json'
+    if path not in reports.members:
+        return {}
+    record = reports.read(path)
+    require(len(encrypted) == 1 and encrypted[0]['client'] == 'node:tls'
+            and encrypted[0]['componentDigest'] != digest(record['component'])
+            and encrypted[0].get('nodeStorage') == record.get('nodeStorage')
+            and record['stockNode'] == record['signedComponent'] == ['250 2.0.0 accepted'],
+            'TypeScript mail delivery mismatch')
+    return {'smtpDelivery': {'client': 'nodemailer', 'componentDigest': record['component'],
+                             'transport': 'tcp', 'encrypted': False,
+                             'response': record['signedComponent'][0],
+                             **({'nodeStorage': record['nodeStorage']} if 'nodeStorage' in record else {})}}
 
 
 def observations(language, reports):

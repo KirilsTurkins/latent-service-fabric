@@ -1,5 +1,10 @@
 // Type-only shapes used in published declarations when the application has no @types/node package.
 declare namespace NodeJS {
+  interface Timeout {
+    ref(): this;
+    hasRef(): boolean;
+    refresh(): this;
+  }
   interface Dict<T> { [key: string]: T | undefined }
   interface ErrnoException extends Error {
     errno?: number;

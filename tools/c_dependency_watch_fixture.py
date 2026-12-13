@@ -5,6 +5,7 @@ from tools.build_snapshot import canonical, digest
 
 CHILD = 'outside-watch-child/2026.10.16'
 PRIMARY = 'outside-watch-primary/2026.10.16'
+PROFILE = 'c-context144-sync-cooperative-v1'
 PRIMARY_FILES = {
     'owned_api.h': b'int outside_add(int value);\nconst char *outside_badge(void);\n',
     'owned.c': b'#include "owned_api.h"\n#include "child.h"\n#include "badge.h"\n'
@@ -64,6 +65,27 @@ def application_source(*, removed=False):
     return SOURCE.replace('LIBRARY_INCLUDE', include).replace('INTEGER_FORMATTER', integer).replace('FORMAT', formatting)
 
 
+def child_header(increment):
+    return ('''#include <threads.h>
+static _Thread_local int child_local = 7;
+static int child_compute(void *input) {
+    if (child_local != 7) return -1;
+    child_local = 19;
+    int value = *(int *)input;
+    thrd_yield();
+    return value + ''' + str(increment) + ''';
+}
+static inline int child_add(int value) {
+    thrd_t worker;
+    int answer = -1;
+    child_local = 13;
+    if (thrd_create(&worker, child_compute, &value) != thrd_success) return -1;
+    if (thrd_join(worker, &answer) != thrd_success || child_local != 13) return -1;
+    return answer;
+}
+''').encode()
+
+
 def create(application: Path) -> dict:
     root = application.parent / 'outside-library'
     root.mkdir(mode=0o700)
@@ -72,7 +94,7 @@ def create(application: Path) -> dict:
         directory = root / name
         directory.mkdir(mode=0o700)
         files = PRIMARY_FILES if increment is None else {
-            'child.h': ('static inline int child_add(int value) { return value + ' + str(increment) + '; }\n').encode()}
+            'child.h': child_header(increment)}
         for path, raw in files.items():
             (directory / path).write_bytes(raw)
         artifact = {'id': PRIMARY if increment is None else CHILD, 'role': 'application', 'format': 'directory',

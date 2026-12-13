@@ -8,6 +8,15 @@ use std::sync::atomic::Ordering;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TenantUsage {
     pub sessions: usize,
+    /// Occupancy includes retained owners, even after the session core retired.
+    pub occupied_session_slots: usize,
+    pub session_limit: Option<usize>,
+    /// Counts only roots owned by this tenant. Descendants share their root.
+    pub runtime_roots: usize,
+    pub runtime_reservations: [u64; 7],
+    /// Largest per-root high-water mark, never a sum of unrelated peaks.
+    pub runtime_max_root_peaks: [u32; 7],
+    pub runtime_refused_roots: [u64; 7],
     pub retired_sessions_with_resources: usize,
     pub handles: usize,
     pub calls: usize,
@@ -21,6 +30,12 @@ pub struct TenantUsage {
 #[derive(Debug)]
 pub struct NodeUsage {
     pub broker: crate::broker::CapabilityBrokerSnapshot,
+    pub tenant_session_refusals: Option<u64>,
+    /// Cumulative post-Store decisions (reusable, quarantine), independent
+    /// of the invocation result and any subsequent cell retirement.
+    pub store_cleanup_reports: Option<(u64, u64)>,
+    /// Live, profiled session roots and their seven tree-wide owner counts.
+    pub runtime_roots: Option<(usize, [u64; 7])>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
     pub io: Option<crate::broker::io::IoSnapshot>,
     /// Installation is distinct from retaining a live physical observer. An
@@ -38,7 +53,11 @@ impl ActivationCapabilityBroker {
                 * std::mem::size_of::<crate::broker::session::RegistryEntry>(),
         )?;
         let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
-        let mut total = TenantUsage::default();
+        let mut total = TenantUsage {
+            session_limit: self.inner.limits.maximum_sessions_per_tenant,
+            occupied_session_slots: entries.iter().filter(|entry| entry.held_by(tenant)).count(),
+            ..Default::default()
+        };
         for entry in entries {
             let Some(stats) = entry.stats.upgrade() else {
                 continue;
@@ -60,6 +79,17 @@ impl ActivationCapabilityBroker {
             }
             if let Some(core) = entry.core.upgrade() {
                 total.sessions += 1;
+                if total.session_limit.is_some() {
+                    if let Some(samples) = core.budget.root_runtime_samples() {
+                        total.runtime_roots += 1;
+                        for (i, (current, peak, refused)) in samples.into_iter().enumerate() {
+                            total.runtime_reservations[i] += u64::from(current);
+                            total.runtime_refused_roots[i] += u64::from(refused);
+                            total.runtime_max_root_peaks[i] =
+                                total.runtime_max_root_peaks[i].max(peak);
+                        }
+                    }
+                }
                 if let Ok(snapshot) = core.budget.descendant_snapshot() {
                     total.live_children += snapshot.live_children;
                     total.delegated_memory_bytes = total
@@ -74,6 +104,12 @@ impl ActivationCapabilityBroker {
     }
     /// Expose only to a trusted node operator; shared owners span tenants.
     pub fn inspect_node_usage(&self) -> Result<NodeUsage, PlatformError> {
+        let runtime_roots = self
+            .inner
+            .limits
+            .maximum_sessions_per_tenant
+            .map(|_| self.inspect_runtime_roots())
+            .transpose()?;
         let owner = self
             .inner
             .pool_diagnostics
@@ -90,6 +126,18 @@ impl ActivationCapabilityBroker {
             .map_or(Ok(None), |owner| owner.inspect_node_usage())?;
         Ok(NodeUsage {
             broker: self.snapshot(),
+            runtime_roots,
+            tenant_session_refusals: self
+                .inner
+                .limits
+                .maximum_sessions_per_tenant
+                .map(|_| self.inner.tenant_session_refusals.load(Ordering::Relaxed)),
+            store_cleanup_reports: self.inner.limits.maximum_sessions_per_tenant.map(|_| {
+                (
+                    self.inner.store_reuse_reports.load(Ordering::Relaxed),
+                    self.inner.store_quarantine_reports.load(Ordering::Relaxed),
+                )
+            }),
             pools,
             io,
             streams_configured: self.inner.stream_diagnostics.get().is_some(),
@@ -105,5 +153,30 @@ impl ActivationCapabilityBroker {
                 .as_ref()
                 .map(|audit| audit.handle.snapshot()),
         })
+    }
+
+    fn inspect_runtime_roots(&self) -> Result<(usize, [u64; 7]), PlatformError> {
+        // Release the registry lock before upgrading any weak reference. A
+        // final temporary reference can be the one that retires the session.
+        let _metadata = self.inner.counters.acquire(
+            Kind::Metadata,
+            self.inner.limits.maximum_sessions
+                * std::mem::size_of::<crate::broker::session::RegistryEntry>(),
+        )?;
+        let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
+        let mut roots = 0;
+        let mut totals = [0; 7];
+        for entry in entries {
+            let Some(core) = entry.core.upgrade() else {
+                continue;
+            };
+            if let Some(owners) = core.budget.root_runtime_reservations() {
+                roots += 1;
+                for (total, count) in totals.iter_mut().zip(owners) {
+                    *total += u64::from(count);
+                }
+            }
+        }
+        Ok((roots, totals))
     }
 }

@@ -1,5 +1,35 @@
 # Signed socket programmes across six SDKs
 
+When the signed TypeScript job supplies a packaged operator, the collector
+includes `operatorRecovery` on that client. It matches the frontend build to
+the checkout and checks the commands used during credential replacement. A
+second installation runs two rounds. Each holds one connection open while a
+second activation must return false without outbound dispatch. The first
+connection retires before the second round begins. After EOF a fresh call
+must reach the peer on the same node. The final drain must report exactly two
+capacity refusals, one peak slot and zero remaining owners. Its
+`retirement-unconfirmed` outcome leaves kernel retirement unproved. Earlier
+archives without a packaged frontend omit this observation.
+
+The credential handoff installation also exercises the tenant limit. It has
+two execution cells, two provider slots and a one-slot tenant cap. While the
+first read is pending, a second call by the same tenant must return false
+without another dial. One provider slot must remain available. The drain
+must report one tenant refusal and zero provider-wide refusals. The native
+[two-tenant trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48985928847)
+used separate grants in the same broker and verified that the other tenant
+could use the spare slot. Standalone bindings remain scoped to the installed
+provider's tenant.
+
+The Java TLS job reuses the resource component built for the mail client.
+After the signed JSSE client rejects the peer name, a separately authorized
+tenant reads two resource streams, traps on purpose and reads a binary
+resource in a fresh activation. All three invocations use the same single
+cell. The collector checks idle owners and queues as well as accepted TCP
+connections. The three stock calls and three signed calls account for six
+connections, including two rejected handshakes. The resource service needs
+only clock grants. Older TLS reports omit `foreignRecovery`.
+
 The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
 commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
 Five hosted jobs ran nine installed client variants. All nine recorded dependency
@@ -49,6 +79,19 @@ and .NET reports both SslStream and MailKit. Java and TypeScript report their st
 TLS sockets. Certificate refusals appear only when that programme checked them.
 An older upload without the TLS result has an empty list. The report retains the original
 artifact paths for both the single-product and combined Java uploads.
+
+The SSLSocket and SslStream jobs can reuse the separately compiled resource
+service from the same language. After the wrong-name refusal a second tenant
+runs on the same cell, traps and performs a fresh read. Its .NET service also
+checks secure entropy before the grant and uses parallel workers after the
+refusal. The collector checks all six original peer connections, no extra
+contacts, zero live stream owners and an empty queue after each resource call.
+
+The TypeScript protocol job runs each signed TLS case in a private installation on
+Linux shared memory. The report records `nodeStorage.kind` as `volatile-linux-shm`
+and `durabilityQualified` as false. This exercises the journal and the original
+socket deadlines without measuring persistent storage latency. Use the separate
+disk-backed operator and restart tests for recovery. Older reports omit this field.
 
 The report counts installed client variants and how many supplied each measurement in `costCoverage`.
 

@@ -5,7 +5,7 @@ use std::time::Duration;
 #[test]
 fn original_node_bank_keeps_its_ceiling_across_derived_journal_policies_and_prebirth_refusal() {
     let directory = super::super::tests::Directory::new();
-    for records in [2, 1024, 4096] {
+    for records in [2, 1024, 4096, 8192] {
         let limits = AuditLimits {
             maximum_records: records,
             maximum_metadata_bytes: (records * 2048).max(128 * 1024 + records * 1536),

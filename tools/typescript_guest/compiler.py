@@ -149,7 +149,7 @@ class Compiler:
             self.tools = staged
             self.recipe = isolated_workspace / "compiler-recipe"
             self.recipe.mkdir()
-            for name in ("node_path.mjs", "url_builtin.mjs", "node_url.mjs", "node_querystring.mjs", "url_codec.mjs",
+            for name in ("node_immediate.mjs", "node_timer_promises.mjs", "node_timers.mjs", "node_path.mjs", "url_builtin.mjs", "node_url.mjs", "node_querystring.mjs", "url_codec.mjs",
                          "url_punycode.mjs", "node_fs.mjs", "node-inspect-3.3.6.mjs", "node_zlib.mjs", "pako-3.0.3.mjs", "node_crypto.mjs", "crypto_builtin.mjs", "crypto-sources.json",
                          "stream_builtin.mjs", "optional_builtin_imports.mjs", "optimize_optional_builtins.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
                 (self.recipe / name).write_bytes(read_file(ROOT / "tools/typescript_guest" / name))
@@ -414,19 +414,25 @@ class Compiler:
             console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
             for directory in (generated, second):
                 (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
-        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, url_profile, util_profile, zlib_profile
+        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, timer_promises_profile, url_profile, util_profile, zlib_profile
         buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
-        net_declaration = read_file(ROOT/net_profile.DECLARATION)
+        from tools.typescript_guest.rollup_tool import declaration as library_type
+        def captured_type(path):
+            source = work / 'vendor/lsf' / path
+            return library_type(ROOT, path, read_file(source) if source.is_file() else None)
+
+        net_declaration = captured_type(net_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'net-runtime.d.ts').write_bytes(net_declaration)
         paths = {}
         if self.runtime_profile == runtime.IMPORT_PROFILE:
             stream_profile.declarations((generated, second), paths, ROOT, work / "vendor/lsf")
-            crypto_profile.declarations((generated, second), paths, ROOT)
+            crypto_profile.declarations((generated, second), paths, ROOT, captured_type(crypto_profile.DECLARATION))
             zlib_profile.declarations((generated, second), paths, ROOT)
             util_profile.declarations((generated, second), paths, ROOT)
+            timer_promises_profile.declarations((generated, second), paths, ROOT)
             if packaged_files is not None and (work / "vendor/lsf" / fs_profile.DECLARATION).is_file():
                 fs_profile.declarations((generated, second), paths, ROOT)
         path_profile.declarations((generated, second), paths, ROOT)
@@ -436,12 +442,12 @@ class Compiler:
             captured_types = work / 'vendor/lsf' / DECLARATIONS
             if captured_types.is_file():
                 types = read_file(captured_types)
-                if types != read_file(ROOT / DECLARATIONS):
+                if types != library_type(ROOT, DECLARATIONS, types):
                     raise ValueError('typescript-captured-library-types')
                 for directory in (generated, second):
                     (directory / 'node-library-types.d.ts').write_bytes(types)
         if guest_tls:
-            tls_decl = read_file(ROOT / tls_profile.DECLARATION)
+            tls_decl = captured_type(tls_profile.DECLARATION)
             if read_file(work / 'vendor/lsf' / tls_profile.DECLARATION) != tls_decl:
                 raise ValueError('captured TypeScript TLS declaration changed')
             for directory in (generated, second):
@@ -500,7 +506,7 @@ class Compiler:
         entropy_configuration = net_profile.configuration(entropy_configuration, application_graph, application_world,
             standard_net, runtime_profile=self.runtime_profile)
         if 'standardNetProfile' in entropy_configuration:
-            entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT)
+            entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT, net_declaration)
         if 'standardTlsProfile' in entropy_configuration:
             raise ValueError('application-cannot-override-standard-tls-backend')
         if guest_tls:
@@ -543,8 +549,9 @@ class Compiler:
         crypto_profile.save(bundled, ROOT, work, output, entropy_configuration)
         zlib_profile.save(bundled, ROOT, work, output)
         util_profile.save(bundled, ROOT, work, output)
+        timer_promises_profile.save(bundled, ROOT, work, output)
         fs_profile.save(bundled, fs_selection, ROOT, work, output)
-        net_selection = net_profile.selected(bundled, net_profile.identities(ROOT))
+        net_selection = net_profile.selected(bundled, net_profile.identities(ROOT, net_declaration))
         if net_selection is not None:
             if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != net_declaration:
                 raise ValueError('captured TypeScript net declarations or private probe profile differ')
@@ -583,7 +590,7 @@ class Compiler:
                     "--world", embedding_world, "-o", embedded)
         command.run("compose", wasm, "component", "new", embedded, "-o", application_component)
         if guest_tls:
-            tls_profile.compose(self, *guest_tls, application_component, component)
+            tls_profile.compose(self, *guest_tls, application_component, component, declaration=tls_decl)
         command.run("validate", wasm, "validate", "--features", "all", component)
         surface = command.run("surface", wasm, "component", "wit", component).decode()
         if "import wasi:" in surface:

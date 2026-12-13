@@ -22,6 +22,9 @@ pub const STREAM_PROFILE: &str = "lsf-outbound-streams-v1";
 pub const MAXIMUM_CHUNK_BYTES: usize = 16 * 1024;
 pub const MAXIMUM_STREAMS_PER_ACTIVATION: usize = 2;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct StreamTenantKey([u8; 32]);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamErrorCode {
     InvalidInput,
@@ -137,10 +140,24 @@ pub struct StreamNodeUsage {
     /// Blocking reads inside the original transport readiness wait, when observable.
     pub waiting_reads: Option<usize>,
     pub available_connection_slots: Option<usize>,
+    /// Optional whole observation from the same registry read as availability.
+    pub admission: Option<StreamAdmissionUsage>,
     pub retained_chunks: usize,
     pub maintenance_owners: usize,
     pub live_accepted_write_bytes: u64,
     pub live_delivered_read_bytes: u64,
+}
+
+/// Current generation occupancy, peak and saturating admission refusal counters.
+/// Retired slots describe older generations, never additional current capacity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamAdmissionUsage {
+    pub maximum: usize,
+    pub occupied: usize,
+    pub peak: usize,
+    pub retired: usize,
+    pub capacity_refusals: u64,
+    pub tenant_refusals: u64,
 }
 
 pub trait OutboundStreamInvoker: Send + Sync {
@@ -361,6 +378,11 @@ impl Drop for SharedStreamScope {
     }
 }
 impl CapabilitySession {
+    pub fn stream_tenant_key(&self) -> StreamTenantKey {
+        use sha2::{Digest, Sha256};
+        StreamTenantKey(Sha256::digest(self.core.plan.target.tenant.0.as_bytes()).into())
+    }
+
     pub fn reserve_host_memory(
         &self,
         bytes: u64,

@@ -33,7 +33,18 @@ public static class LibraryPrefix {
         using var reader = new System.IO.StreamReader(input, System.Text.Encoding.UTF8);
         return reader.ReadToEnd();
     }
-    public static string Read() => Resource("developer.marker");
+    public static string Read() {
+        var gate = new System.Threading.Tasks.TaskCompletionSource<bool>(
+            System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = System.Threading.Tasks.Task.Run(async () => {
+            await gate.Task.ConfigureAwait(false);
+            await System.Threading.Tasks.Task.Delay(2).ConfigureAwait(false);
+            return Resource("developer.marker");
+        });
+        if (pending.IsCompleted) throw new System.Exception("closed gate was bypassed");
+        gate.SetResult(true);
+        return pending.GetAwaiter().GetResult();
+    }
     public static string Badge() => Resource("developer.badge");
 }
 '''
@@ -55,24 +66,32 @@ def verify_compiler_copy(original: Path, captured: Path, expected: dict) -> None
         raise ValueError('delivered library compiler identity changed')
 
 
-def declare_entropy(app: Path) -> None:
+def declare_managed_runtime(app: Path) -> None:
     """Author this fixture's explicit world from the delivered immutable SDK."""
     from tools.dotnet_guest.project import validate_sdk_inputs
-    from tools.dotnet_guest.runtime import RANDOM
+    from tools.dotnet_guest.runtime import ACTIVATION, RANDOM, WALL
     from tools.rust_capsule_project import snapshot
     files = snapshot(app)
     _lock, vendor, _pins = validate_sdk_inputs(files)
     world = files['wit/world.wit'].decode('utf-8')
-    if world.count('world service {') != 1 or RANDOM in world:
-        raise ValueError('dotnet-entropy-fixture-world')
-    selected = {name.removeprefix('wit/platform/random/'): raw for name, raw in vendor.items()
-                if name.startswith('wit/platform/random/')}
-    if not selected:
-        raise ValueError('dotnet-entropy-fixture-sdk-wit-missing')
+    imports = (ACTIVATION, WALL, RANDOM)
+    if (world.count('world service {') != 1 or world.count('greet: func(') != 1
+            or any(name in world for name in imports)):
+        raise ValueError('dotnet-managed-fixture-world')
+    selected = {}
+    for package in ('activation-runtime', 'random'):
+        prefix = 'wit/platform/' + package + '/'
+        contents = {name.removeprefix('wit/platform/'): raw for name, raw in vendor.items()
+                    if name.startswith(prefix)}
+        if not contents:
+            raise ValueError('dotnet-managed-fixture-sdk-wit-missing')
+        selected.update(contents)
+    world = world.replace('greet: func(', 'greet: async func(')
     (app / 'wit/world.wit').write_text(world.replace('world service {',
-        'world service {\n    import ' + RANDOM + ';'), encoding='utf-8', newline='\n')
+        'world service {' + ''.join('\n    import ' + name + ';' for name in imports)),
+        encoding='utf-8', newline='\n')
     for name, raw in selected.items():
-        path = app / 'wit/deps/random' / name
+        path = app / 'wit/deps' / name
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open('xb') as stream:
             stream.write(raw)
@@ -86,7 +105,7 @@ def prepare(app: Path, output: Path, tools: Path, dotnet: Path, sdk_bin: Path, r
     from tools.build_observation import build_environment, file_identity
     from tools.dotnet_guest.compiler import Compiler
     from tools.rust_capsule_build import Commands
-    declare_entropy(app)
+    declare_managed_runtime(app)
     compiler_identity = file_identity(dotnet, 'delivered-dotnet')
     records = []
     for number in (1, 2):

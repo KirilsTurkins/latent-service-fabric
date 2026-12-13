@@ -319,6 +319,25 @@ async fn last_original_lease_request_wake_panic_retains_the_remaining_quota() {
     super::super::tests::fixture::clean(&setup.pools).await;
 }
 
+fn drive_guarded_quarantine<T: Send + 'static>(client: &ProviderClient<T>) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        client.progress_original_stream_quarantine();
+        if Instant::now() >= deadline {
+            return;
+        }
+        if let Ok(entries) = client.idle.try_lock() {
+            if !matches!(
+                entries.front(),
+                Some(Retained::GuardedStreamConnection { .. })
+            ) {
+                return;
+            }
+        }
+        std::thread::yield_now();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn post_quota_wake_panic_does_not_leave_a_phantom_quarantine() {
     use crate::broker::io::StreamRetirementObserver;
@@ -399,9 +418,7 @@ async fn post_quota_wake_panic_does_not_leave_a_phantom_quarantine() {
     ));
     let runner = client.clone();
     let thread = std::thread::spawn(move || {
-        catch_unwind(AssertUnwindSafe(|| {
-            runner.progress_original_stream_quarantine()
-        }))
+        catch_unwind(AssertUnwindSafe(|| drive_guarded_quarantine(&runner)))
     });
     reached.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(client.core.connections.load(Ordering::Acquire), 1);
@@ -517,7 +534,7 @@ async fn stream_guard_outlives_original_connected_pool_lease() {
         Poll::Pending
     ));
     let runner = Arc::clone(&client);
-    let thread = std::thread::spawn(move || runner.progress_original_stream_quarantine());
+    let thread = std::thread::spawn(move || drive_guarded_quarantine(&runner));
     reached.recv_timeout(Duration::from_secs(2)).unwrap();
     let still_live = !observation.is_quiescent();
     let before_release = released.load(Ordering::SeqCst);

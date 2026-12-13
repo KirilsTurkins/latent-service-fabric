@@ -128,6 +128,7 @@ jobs:
           curl --fail --location --retry 2 --max-time 120 \
             https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o "$archive"
           python3 -B tools/qualify_java_guest_tls.py --output "$RUNNER_TEMP/java-guest-tls" \
+            --recovery-artifact "$RUNNER_TEMP/java-standard-socket/foreign-resource/authoring" \
             --native "$RUNNER_TEMP/java-socket-native" --jdk "$JAVA_HOME" \
             --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" --guest-tls-source "$archive" \
             --read-only-cache "$RUNNER_TEMP/java-standard-socket/compiler-acquisition/gradle-home/caches/modules-2"

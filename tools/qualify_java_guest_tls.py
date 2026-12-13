@@ -53,15 +53,17 @@ def signed_case(client, target, i, mode, host, name, port, expected):
     return row, row['exitCode'] == 0 and decoded == [{'ok': expected}]
 
 
-def execute(artifact, native, jdk, pki, output):
+def execute(artifact, native, jdk, pki, output, *, recovery_artifact=None):
     return shared.execute(artifact, native, pki, output, language='java', reference_name='stockJdk', hostname=True,
-        reference=lambda work, port: stock_jvm(jdk, work, pki, port), invoke=signed_case)
+        reference=lambda work, port: stock_jvm(jdk, work, pki, port), invoke=signed_case,
+        recovery_artifact=recovery_artifact)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for argument in ('output', 'native', 'jdk', 'wasi-sdk', 'read-only-cache', 'guest-tls-source'):
         parser.add_argument('--' + argument, type=Path, required=True)
+    parser.add_argument('--recovery-artifact', type=Path)
     args = parser.parse_args()
     output = fresh(args.output)
     with tempfile.TemporaryDirectory(prefix='lsf-jsse-source-') as name:
@@ -77,7 +79,7 @@ def main():
         artifact = java_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
             args.native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
             read_only_cache=args.read_only_cache, guest_tls_source=args.guest_tls_source)
-        execute(artifact, args.native, args.jdk, work, output / 'node')
+        execute(artifact, args.native, args.jdk, work, output / 'node', recovery_artifact=args.recovery_artifact)
 
 
 if __name__ == '__main__':

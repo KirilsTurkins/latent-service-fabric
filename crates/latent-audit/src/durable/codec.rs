@@ -632,8 +632,8 @@ pub(super) fn digest(bytes: &[u8]) -> String {
         latent_core::digest::HexDigest(Sha256::digest(bytes))
     )
 }
-pub(super) fn blob(bytes: &[u8]) -> ArtifactBlobDigest {
-    format!("sha256:{}", digest(bytes))
+pub(super) fn blob(digest: &str) -> ArtifactBlobDigest {
+    format!("sha256:{digest}")
         .parse()
         .expect("hash is canonical")
 }

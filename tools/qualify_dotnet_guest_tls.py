@@ -60,14 +60,15 @@ def signed_case(client, target, i, mode, host, name, port, expected):
     return row, row.get('exitCode') == 0 and row.get('decoded') == [{'ok': expected}]
 
 
-def execute(artifact, native, dotnet, pki, output):
+def execute(artifact, native, dotnet, pki, output, *, recovery_artifact=None):
     return shared.execute(artifact, native, pki, output, language='dotnet', reference_name='stockDotnet',
-                          hostname=False, connect_host='127.0.0.1',
+                          hostname=False, connect_host='127.0.0.1', recovery_artifact=recovery_artifact,
                           reference=lambda work, port: stock(dotnet, work, pki, port), invoke=signed_case)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--recovery-artifact', type=Path)
     for name in ('output', 'tools', 'dotnet', 'native', 'guest-tls-source'):
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
@@ -83,7 +84,7 @@ def main():
         artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                          'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools,
                          offline=True, guest_tls_source=args.guest_tls_source)
-        execute(artifact, args.native, args.dotnet, work, output / 'node')
+        execute(artifact, args.native, args.dotnet, work, output / 'node', recovery_artifact=args.recovery_artifact)
 
 
 if __name__ == '__main__':

@@ -17,4 +17,13 @@ struct lsf_socket_observation {
 };
 
 #define LSF_SOCKET_OBSERVE _IOR('L', 1, struct lsf_socket_observation)
+
+/* Test-only output. No address, allocator handle or authority crosses here. */
+#define LSF_KUNIT_STACK_BYTES (2U * 1024 * 1024)
+struct lsf_provider_memory {
+    __u64 stack_resident;
+    __u64 roots_peak;
+    __u64 tls_peak;
+    __u64 dns_peak;
+};
 #endif

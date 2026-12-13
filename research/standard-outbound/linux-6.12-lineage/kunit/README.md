@@ -27,7 +27,7 @@ The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free
 
 ## Provider exchanges in the test kernel
 
-The five provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
+The provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
 as a static library for the unprivileged client. It uses the same vectored file I/O and
 reply decoder as the provider. The kernel builds `factory-stream-operations.c` with
 a loopback test consumer. The child receives only the factory descriptor for the
@@ -40,6 +40,19 @@ client side. It opens its own loopback peer.
 * `userspace_provider_dns_fallback_shares_owner` returns a truncated UDP reply,
   then sends a length-prefixed answer over TCP. Both sockets overlap in one
   65,536-byte resolver context. A different TCP port must be refused.
+* Three more exchanges run the platform resolver and its pinned Hickory
+  parser against that loopback peer. A truncated UDP reply exercises the
+  provider's shared TCP framing code with writes capped at 11 bytes and
+  reads capped at 13 bytes. The resolver constructs A and AAAA
+  questions with kernel-generated identifiers, follows a CNAME, checks
+  address policy and serves a cache hit
+  without another network exchange. Only one documentation address is
+  explicitly permitted. A different address in the same range must fail
+  without populating the cache. The test allocator serves resolver heap
+  requests from a fixed 64 KiB arena, separately from the kernel owner,
+  peer buffers and Tokio runtime. Both owners must drain. The static guest
+  selects the locked getrandom library's Linux syscall backend because its
+  initramfs contains no dynamic loader or device nodes.
 * `userspace_provider_tls12_retires` and `userspace_provider_tls13_retires`
   negotiate the specified version over the provider connection, transfer 5,000
   application bytes across the client's 4,096-byte fragment boundary, read the
@@ -47,13 +60,50 @@ client side. It opens its own loopback peer.
 * `userspace_provider_tls_name_denied` supplies the trusted certificate with a
   different requested name. The client must reject the hostname during the
   handshake and retire the original connection without sending application data.
+* The issuer denial case uses an unrelated root. The maximum chain cases run
+  both versions with eight certificates, a 32 KiB trust input and stapled OCSP.
+* After one authenticated reply the TLS 1.2 peer omits its closure alert. The
+  TLS 1.3 peer sends a second record missing its last byte. The client reads
+  through the provider file in chunks of at most 13 bytes. No partial plaintext
+  can escape. On physical EOF the provider's plaintext reader must return
+  `UnexpectedEof` and the connection must still retire through the final free.
+
+The test client uses separate static arenas for trust roots (64 KiB), TLS
+connections (256 KiB) and DNS (64 KiB). Each total includes alignment, the
+allocation bitmap and its lock and counters. The allocator refuses requests
+that cannot fit a contiguous extent. During growth it keeps both extents in
+the original arena until the copy completes, including across scope changes.
+Each case checks every bitmap word after the actual operation and then tests
+a cross-scope resize and a refused growth with the old contents intact.
+This bounds the tagged Rust allocations in the test client. The loopback peer,
+kernel, process stack and untagged runtime allocations have separate lifetimes.
+
+The x86 and UML helpers run each exchange on a fresh 2 MiB stack mapping with
+inaccessible guard pages at both ends. The same thread returns to its original
+stack before sampling resident pages and unmapping the exchange stack. The
+test checks an empty mapping before use and verifies unmapping afterwards.
+The kernel log records one `LSFMEM` row per exchange. The four byte counts
+cover resident stack pages and peak live payload in the root, TLS and DNS
+arenas. Stack residency includes the loopback peer and context setup. It is
+a sample after return, not an isolated measurement of client frames. The
+write-only test report has no role in retiring the original socket.
 
 The TLS client uses the provider's pinned Rustls implementation and the same
-client configuration function. The test process generates a fresh identity and
-an in-memory trust store. The build obtains both libraries from the locked
-`latent-streams` test graph. Running these cases requires that graph to be
-available to Cargo. The tests cover the lifetime of the kernel objects.
-Protected file loading and native heap usage have separate provider tests.
+client configuration, fragment size and output queue limit. The unprivileged
+test process writes fresh DER roots in a private directory on the booted
+filesystem. The provider's protected file reader must reject a mismatched pin
+before loading the correct roots. The process unlinks the files before the
+handshake. The root arena includes loading and parsing the trust store.
+The build obtains the libraries from the locked `latent-streams` test graph.
+The boot test covers kernel object lifetime and the local trust files. It
+does not establish the provenance of a deployed node's trust configuration.
+
+The two maximum-chain cases retain all but the first byte of a 16 KiB
+peer record while accepting a full 16 KiB application write. A partial
+ciphertext flush leaves this write pending. The shared provider refuses
+to enqueue another prefix until the original flight drains. Both sides
+compare their full byte patterns before continuing to a smaller exchange
+and closing the TLS connection.
 
 The [first TCP run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239)
 observed eight final frees. Its [boot log and source](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48966161239/artifacts/16612824158)

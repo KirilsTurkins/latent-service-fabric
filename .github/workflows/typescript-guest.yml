@@ -18,6 +18,8 @@ on:
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
       - 'tools/qualify_typescript_guest_tls.py'
+      - 'tools/typescript_socket_tenant_recovery.py'
+      - 'tools/socket_client_tenant_recovery.py'
       - 'tools/qualify_typescript_heap.py'
       - 'tools/guest_tls*.py'
       - 'tools/fixtures/typescript-standard-tls/**'
@@ -173,6 +175,8 @@ on:
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
       - 'tools/qualify_typescript_guest_tls.py'
+      - 'tools/typescript_socket_tenant_recovery.py'
+      - 'tools/socket_client_tenant_recovery.py'
       - 'tools/qualify_typescript_heap.py'
       - 'tools/guest_tls*.py'
       - 'tools/fixtures/typescript-standard-tls/**'
@@ -485,6 +489,17 @@ jobs:
           path: ${{ runner.temp }}/typescript-source-splicer-input
       - name: Link the explicit source-owned asynchronous import engine
         run: python3 tools/build_typescript_native_engine.py --library "$RUNNER_TEMP/typescript-promise-library" --source-splicer-build "$RUNNER_TEMP/typescript-source-splicer-input" --output "$RUNNER_TEMP/typescript-native-import-engine" --wit-bindgen "$RUNNER_TEMP/typescript-promise-tools/wit-bindgen"
+      - name: Capture the verified Promise engine and splicer for offline developer tools
+        run: |
+          python3 tools/build_typescript_runtime_bundle.py --engine "$RUNNER_TEMP/typescript-native-import-engine" \
+            --splicer "$RUNNER_TEMP/typescript-source-splicer-input" --output "$RUNNER_TEMP/typescript-runtime"
+      - name: Retain the source-bound TypeScript developer runtime
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typescript-runtime-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/typescript-runtime
+          if-no-files-found: error
+          retention-days: 7
       - name: Link SpiderMonkey heap measurement bindings
         id: link-heap-engine
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability) || needs.source-splicer.outputs.qualify-socket == 'true' }}
@@ -818,7 +833,14 @@ jobs:
           python3 tools/typescript_capsule.py install-tools "$RUNNER_TEMP/frontend"
       - name: Build the standalone node, signer and authoring tools
         run: |
-          cargo build --locked -p latentd --features development-outbound-streams --bin latentd
+          # Keep debug checks and the original guest budgets. The JS runtime
+          # durably journals thousands of activation events per SMTP exchange.
+          cargo --config 'profile.dev.package.latent-audit.opt-level=3' \
+            --config 'profile.dev.package.latent-capabilities.opt-level=2' \
+            --config 'profile.dev.package.latent-core.opt-level=2' \
+            --config 'profile.dev.package."sha2@0.11.3".opt-level=3' \
+            --config 'profile.dev.package.serde_json.opt-level=3' \
+            build --locked -p latentd --features development-outbound-streams --bin latentd
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
           cargo build --locked -p latent-packaging --example capsule_contracts --example package
@@ -836,15 +858,20 @@ jobs:
           python3 tools/typescript_capsule.py review-lock "$app" --candidate "$work/candidate.json" --expect "sha256:$digest"
           python3 tools/typescript_capsule.py dependencies "$app"
           python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" --output "$work/artifact" --repository "https://github.com/$GITHUB_REPOSITORY" --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
+      - name: Package the Linux stream operator for the signed node
+        run: |
+          python3 -m venv "$RUNNER_TEMP/operator-build"
+          "$RUNNER_TEMP/operator-build/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
+          "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output "target/operator-frontend"
       - name: Exercise the grant, live drain, normal restart and revocation on two controlled peers
-        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json"
+        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json" --frontend "target/operator-frontend"
       - name: Compare stock Node and signed TLS clients on a controlled STARTTLS peer
         shell: bash
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP"
           python3 tools/install_guest_bindgen.py "$work/tls-bindgen"
-          python3 -B tools/qualify_typescript_guest_tls.py --output "$work/tls" \
+          python3 -B tools/qualify_typescript_guest_tls.py --output "$work/tls" --volatile-installations \
             --native "$work/stream-native" --node "$(command -v node)" --tools "$work/frontend" \
             --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" \
             --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json" \
@@ -865,6 +892,7 @@ jobs:
             ${{ runner.temp }}/tls/authoring/typescript-tls-selection.json
             ${{ runner.temp }}/tls/node/result.json
             ${{ runner.temp }}/tls/node/case-*.json
+            ${{ runner.temp }}/tls/node/smtp/*.json
             ${{ runner.temp }}/heap/node/result.json
             ${{ runner.temp }}/heap/profiling/profiling-source.json
             ${{ runner.temp }}/artifact/BUILD-COMPLETE.json

@@ -1,6 +1,7 @@
 //! One physical TCP/TLS owner. Locks never span an external readiness await.
 mod nonblocking;
 
+use crate::tls::driver::{self, Failure, Handshake, Progress};
 use crate::{error, StreamError, StreamErrorCode};
 use std::{
     io::{self, Read, Write},
@@ -93,47 +94,13 @@ impl Wire {
 
 struct TlsState {
     connection: rustls::ClientConnection,
-    handshake_read: usize,
-    handshake_write: usize,
+    handshake: Handshake,
     #[cfg(test)]
     hold_test_flush: bool,
 }
 struct SocketIo<'a> {
     tcp: &'a Wire,
     original: &'a mut Option<StreamError>,
-}
-struct LimitedRead<'a> {
-    tcp: &'a Wire,
-    remaining: usize,
-    original: &'a mut Option<StreamError>,
-}
-struct LimitedWrite<'a> {
-    tcp: &'a Wire,
-    remaining: usize,
-    original: &'a mut Option<StreamError>,
-}
-impl Write for LimitedWrite<'_> {
-    fn write(&mut self, input: &[u8]) -> io::Result<usize> {
-        if self.remaining == 0 {
-            return Err(io::Error::from(io::ErrorKind::WriteZero));
-        }
-        let count = self
-            .tcp
-            .try_write(&input[..input.len().min(self.remaining)], self.original)?;
-        self.remaining -= count;
-        Ok(count)
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-impl Read for LimitedRead<'_> {
-    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
-        let maximum = output.len().min(self.remaining);
-        let count = self.tcp.try_read(&mut output[..maximum], self.original)?;
-        self.remaining -= count;
-        Ok(count)
-    }
 }
 impl Read for SocketIo<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
@@ -185,15 +152,13 @@ impl Transport {
         name: String,
     ) -> Result<Self, StreamError> {
         let name = rustls::pki_types::ServerName::try_from(name).map_err(|_| failure())?;
-        let mut connection = rustls::ClientConnection::new(Arc::clone(&config.config), name)
-            .map_err(|_| failure())?;
-        connection.set_buffer_limit(Some(crate::tls::WRITE_BUFFER_BYTES));
+        let connection =
+            crate::tls::connect(Arc::clone(&config.config), name).map_err(|_| failure())?;
         Ok(Self {
             wire: Wire::Tcp(Arc::new(tcp)),
             tls: Some(Mutex::new(TlsState {
                 connection,
-                handshake_read: 0,
-                handshake_write: 0,
+                handshake: Handshake::default(),
                 #[cfg(test)]
                 hold_test_flush: false,
             })),
@@ -209,14 +174,11 @@ impl Transport {
         let tls = match &config {
             Some(config) => {
                 let name = rustls::pki_types::ServerName::try_from(name).map_err(|_| failure())?;
-                let mut connection =
-                    rustls::ClientConnection::new(Arc::clone(&config.config), name)
-                        .map_err(|_| failure())?;
-                connection.set_buffer_limit(Some(crate::tls::WRITE_BUFFER_BYTES));
+                let connection =
+                    crate::tls::connect(Arc::clone(&config.config), name).map_err(|_| failure())?;
                 Some(Mutex::new(TlsState {
                     connection,
-                    handshake_read: 0,
-                    handshake_write: 0,
+                    handshake: Handshake::default(),
                     #[cfg(test)]
                     hold_test_flush: false,
                 }))
@@ -364,21 +326,17 @@ impl Transport {
     // Flush only already accepted ciphertext. WouldBlock yields to this same
     // original socket; it never restarts a plaintext write or handshake.
     fn flush(connection: &mut rustls::ClientConnection, tcp: &Wire) -> Result<(), StreamError> {
-        while connection.wants_write() {
-            let mut original = None;
-            let written = connection.write_tls(&mut SocketIo {
+        let mut original = None;
+        let result = driver::flush(
+            connection,
+            &mut SocketIo {
                 tcp,
                 original: &mut original,
-            });
-            reject_original_fault(original, error(StreamErrorCode::IoFailed))?;
-            match written {
-                Ok(0) => return Err(error(StreamErrorCode::IoFailed)),
-                Ok(_) => {}
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                Err(_) => return Err(original_failure(original, error(StreamErrorCode::IoFailed))),
-            }
-        }
-        Ok(())
+            },
+        );
+        let fallback = error(StreamErrorCode::IoFailed);
+        reject_original_fault(original, fallback)?;
+        result.map_err(|_| fallback)
     }
 
     pub fn handshake_step(&self) -> Result<Option<Interest>, StreamError> {
@@ -388,73 +346,25 @@ impl Transport {
         let mut state = tls.lock().map_err(|_| failure())?;
         let TlsState {
             connection,
-            handshake_read,
-            handshake_write,
+            handshake,
             ..
         } = &mut *state;
-        // Limit encrypted handshake input before it reaches the TLS parser.
-        // This is an explicit finite host profile, not a universal chain limit.
-        while connection.wants_write() {
-            if *handshake_write >= 32 * 1024 {
-                return Err(error(StreamErrorCode::Exhausted));
-            }
-            let mut original = None;
-            let written = connection.write_tls(&mut LimitedWrite {
-                tcp: &self.wire,
-                remaining: 32 * 1024 - *handshake_write,
-                original: &mut original,
-            });
-            reject_original_fault(original, failure())?;
-            match written {
-                Ok(0) => return Err(failure()),
-                Ok(count) => {
-                    *handshake_write += count;
-                    if *handshake_write > 32 * 1024 {
-                        return Err(error(StreamErrorCode::Exhausted));
-                    }
-                }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                Err(_) => return Err(original_failure(original, failure())),
-            }
-        }
-        if connection.wants_write() {
-            return Ok(Some(Interest::WRITABLE));
-        }
-        if !connection.is_handshaking() {
-            return Ok(None);
-        }
-        if *handshake_read >= 32 * 1024 {
-            return Err(error(StreamErrorCode::Exhausted));
-        }
         let mut original = None;
-        let read = {
-            let mut input = LimitedRead {
+        let result = handshake.step(
+            connection,
+            &mut SocketIo {
                 tcp: &self.wire,
-                remaining: 32 * 1024 - *handshake_read,
                 original: &mut original,
-            };
-            connection.read_tls(&mut input)
-        };
+            },
+        );
         reject_original_fault(original, failure())?;
-        match read {
-            Ok(0) => return Err(failure()),
-            Ok(count) => {
-                *handshake_read += count;
-                connection.process_new_packets().map_err(|_| failure())?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                return Ok(Some(Interest::READABLE))
-            }
-            Err(_) => return Err(original_failure(original, failure())),
-        }
-        // Final handshake records are flushed by the next step under the same
-        // encrypted-output cap; no new connection or plaintext attempt begins.
-        if connection.wants_write() {
-            Ok(Some(Interest::WRITABLE))
-        } else if connection.is_handshaking() {
-            Ok(Some(Interest::READABLE))
-        } else {
-            Ok(None)
+        match result {
+            Ok(Progress::Writable) => Ok(Some(Interest::WRITABLE)),
+            Ok(Progress::Readable) => Ok(Some(Interest::READABLE)),
+            Ok(Progress::Complete) => Ok(None),
+            Err(Failure::Exhausted) => Err(error(StreamErrorCode::Exhausted)),
+            Err(Failure::Protocol(_cause)) => Err(failure()),
+            Err(Failure::Io) => Err(failure()),
         }
     }
 
@@ -464,30 +374,23 @@ impl Transport {
         };
         let mut state = tls.lock().map_err(|_| failure())?;
         let connection = &mut state.connection;
-        match connection.reader().read(output) {
-            Ok(count) => return Ok(Some(count)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-            Err(_) => return Err(failure()),
+        if let Some(count) = crate::tls::plaintext(connection, output).map_err(|_| failure())? {
+            return Ok(Some(count));
         }
         let mut original = None;
-        let read = connection.read_tls(&mut SocketIo {
-            tcp: &self.wire,
-            original: &mut original,
-        });
+        let read = driver::receive(
+            connection,
+            &mut SocketIo {
+                tcp: &self.wire,
+                original: &mut original,
+            },
+        );
         reject_original_fault(original, failure())?;
-        match read {
-            Ok(_) => {
-                connection.process_new_packets().map_err(|_| failure())?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-            Err(_) => return Err(original_failure(original, failure())),
+        if read.map_err(|_| failure())?.is_none() {
+            return Ok(None);
         }
         Self::flush(connection, &self.wire)?;
-        match connection.reader().read(output) {
-            Ok(count) => Ok(Some(count)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            Err(_) => Err(failure()),
-        }
+        crate::tls::plaintext(connection, output).map_err(|_| failure())
     }
 
     pub fn try_write(&self, input: &[u8]) -> Result<Option<usize>, StreamError> {
@@ -499,14 +402,8 @@ impl Transport {
         let hold_test_flush = state.hold_test_flush;
         let connection = &mut state.connection;
         Self::flush(connection, &self.wire)?;
-        if connection.wants_write() {
+        let Some(count) = driver::accept(connection, input).map_err(|_| failure())? else {
             return Ok(None);
-        }
-        let count = match connection.writer().write(input) {
-            Ok(0) => return Ok(None),
-            Ok(count) => count,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-            Err(_) => return Err(failure()),
         };
         #[cfg(test)]
         if hold_test_flush {
@@ -555,7 +452,7 @@ impl Transport {
 
 #[cfg(test)]
 mod tests {
-    use super::{original_failure, reject_original_fault, LimitedRead, Wire};
+    use super::{original_failure, reject_original_fault, SocketIo, Wire};
 
     #[test]
     fn private_wire_fault_keeps_uncertainty_without_ciphertext_as_plaintext_prefix() {
@@ -618,19 +515,18 @@ mod tests {
         client.readable().await.unwrap();
         let wire = Wire::Tcp(std::sync::Arc::new(client));
         let mut original = None;
-        let mut limited = LimitedRead {
+        let mut limited = SocketIo {
             tcp: &wire,
-            remaining: 4,
-
             original: &mut original,
-        };
+        }
+        .take(4);
         let mut first = [0; 2];
         assert_eq!(limited.read(&mut first).unwrap(), 2);
         assert_eq!(&first, b"AB");
         let mut second = [0; 4];
         assert_eq!(limited.read(&mut second).unwrap(), 2);
         assert_eq!(&second[..2], b"CD");
-        assert_eq!(limited.remaining, 0);
+        assert_eq!(limited.limit(), 0);
         assert_eq!(limited.read(&mut second).unwrap(), 0);
         assert_eq!(wire.try_read(&mut second, &mut None).unwrap(), 4);
         assert_eq!(&second, b"EFGH");

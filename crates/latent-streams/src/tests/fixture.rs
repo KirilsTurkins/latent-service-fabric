@@ -111,7 +111,7 @@ pub struct Fixture {
     pub pools: Arc<ProviderPools>,
     pub plan: Arc<CompiledCapabilityPlan>,
     pub policies: Arc<PolicyStore>,
-    _catalog: DirectoryArtifactRepository,
+    catalog: DirectoryArtifactRepository,
     pub publication: ReleaseUseEligibility,
     pub revision: ResolvedRevision,
     _directory: TempDir,
@@ -154,19 +154,26 @@ impl Fixture {
     pub fn for_tls_accounting(config: StreamProviderConfig) -> Self {
         Self::with_installer(config, StreamProvider::install_tls_for_accounting_reference)
     }
-    #[expect(
-        clippy::too_many_lines,
-        reason = "explicit real broker and sealed policy composition"
-    )]
     fn with_installer(
         config: StreamProviderConfig,
         install: crate::provider::ProviderInstaller,
     ) -> Self {
-        let endpoints: Vec<_> = config
-            .destinations
-            .iter()
-            .map(|d| d.endpoint.clone())
-            .collect();
+        Self::with_session_policy(config, install, None)
+    }
+
+    pub fn with_tenant_session_limit(config: StreamProviderConfig, limit: usize) -> Self {
+        Self::with_session_policy(
+            config,
+            StreamProvider::install_for_qualification,
+            Some(limit),
+        )
+    }
+
+    fn with_session_policy(
+        config: StreamProviderConfig,
+        install: crate::provider::ProviderInstaller,
+        maximum_sessions_per_tenant: Option<usize>,
+    ) -> Self {
         let dir = TempDir::new().unwrap();
         let catalog = DirectoryArtifactRepository::open(
             dir.path().join("artifacts"),
@@ -195,6 +202,7 @@ impl Fixture {
                 policies.clone(),
                 Arc::new(SystemActivationClock),
                 CapabilityBrokerLimits {
+                    maximum_sessions_per_tenant,
                     maximum_input_bytes: 1024 * 1024,
                     maximum_output_bytes: 1024 * 1024,
                     ..CapabilityBrokerLimits::default()
@@ -218,19 +226,48 @@ impl Fixture {
             )
             .unwrap(),
         );
+        let provider = install(pools.clone(), "streams", 1, 0, config).unwrap();
+        let (revision, plan) = Self::grant("a", &provider, &broker, &policies, &publication);
+        Self {
+            broker,
+            provider,
+            capability: CAP,
+            io,
+            pools,
+            plan,
+            policies,
+            catalog,
+            publication,
+            revision,
+            _directory: dir,
+        }
+    }
+
+    fn grant(
+        tenant: &str,
+        provider: &StreamProvider,
+        broker: &ActivationCapabilityBroker,
+        policies: &PolicyStore,
+        publication: &ReleaseUseEligibility,
+    ) -> (ResolvedRevision, Arc<CompiledCapabilityPlan>) {
+        let config = &provider.inner.config;
+        let endpoints: Vec<_> = config
+            .destinations
+            .iter()
+            .map(|d| d.endpoint.clone())
+            .collect();
         let mut operations = OPERATIONS.map(str::to_owned).to_vec();
         if config.named_ipv4 {
             operations.push("resolve-ipv4".to_owned());
         }
-        let provider = install(pools.clone(), "streams", 1, 0, config).unwrap();
         let reference = provider.reference();
-        let policy = json!({"formatVersion":1,"tenant":"a","rules":[{
+        let policy = json!({"formatVersion":1,"tenant":tenant,"rules":[{
             "id":"allow","effect":"allow","principals":[{"kind":"user","subject":"alice"}],
             "services":["echo"],"publications":[publication.publication().as_str()],"capability":CAP,
             "operations":operations,"resources":{"kind":"stream","endpoints":endpoints},
             "requireAudit":false,"ceiling":{"operations":128,"inputBytes":8_000_000,"outputBytes":8_000_000,"wallTimeMillis":30000}
         }]});
-        let binding = json!({"formatVersion":1,"tenant":"a","capability":CAP,
+        let binding = json!({"formatVersion":1,"tenant":tenant,"capability":CAP,
             "providerProfile":latent_capabilities::broker::network::STREAM_PROFILE,
             "configurationDigest":reference.configuration_digest(),"configurationEpoch":1,"restriction":{"operations":[]}});
         for (id, kind, value) in [
@@ -241,7 +278,7 @@ impl Fixture {
             policies
                 .mutate(
                     MutationRequest {
-                        tenant: "a",
+                        tenant,
                         actor: "operator",
                         id,
                         kind,
@@ -254,7 +291,7 @@ impl Fixture {
                 )
                 .unwrap();
         }
-        let revision = revision(&publication);
+        let revision = revision(publication, tenant);
         let plan = broker
             .compile_invocation_plan(
                 &revision,
@@ -269,7 +306,7 @@ impl Fixture {
                     provider_binding_id: "binding",
                     deployment_restriction_json: br#"{"operations":[]}"#,
                 }],
-                &publication,
+                publication,
                 &[],
                 &[],
                 &[],
@@ -277,19 +314,38 @@ impl Fixture {
                 Instant::now() + Duration::from_secs(10),
             )
             .unwrap();
-        Self {
-            broker,
-            provider,
-            capability: CAP,
-            io,
-            pools,
-            plan,
-            policies,
-            _catalog: catalog,
-            publication,
-            revision,
-            _directory: dir,
-        }
+        (revision, plan)
+    }
+
+    pub fn second_tenant(&self) -> (CapabilitySession, Control) {
+        let receipt = publish(&self.catalog, "second", "b");
+        let publication = self
+            .catalog
+            .execution_eligibility_selected(
+                &receipt.operation.record.as_ref().unwrap().release,
+                Some(&receipt.publication.id),
+            )
+            .unwrap()
+            .unwrap();
+        let (revision, plan) = Self::grant(
+            "b",
+            &self.provider,
+            &self.broker,
+            &self.policies,
+            &publication,
+        );
+        let (mut request, control) = self.request("second-tenant", 10000);
+        request.activation.principal.tenant = Some(revision.target.tenant.clone());
+        request.activation.target = revision.target.clone();
+        request.activation.resolved_revision = Some(revision);
+        request.prepared.key.release = publication.release().clone();
+        request.prepared.key.publication = Some(publication.publication().clone());
+        request.cell.id = latent_core::CellId("second-tenant-cell".into());
+        let session = self
+            .broker
+            .open_session(plan, &request, &control, &publication)
+            .unwrap();
+        (session, control)
     }
     pub fn session(&self, millis: u64) -> (CapabilitySession, Control) {
         let (request, control) = self.request("stream-test", millis);
@@ -522,12 +578,12 @@ pub fn publish(
     .unwrap()
 }
 
-fn revision(publication: &ReleaseUseEligibility) -> ResolvedRevision {
+fn revision(publication: &ReleaseUseEligibility, tenant: &str) -> ResolvedRevision {
     ResolvedRevision {
         target: InvocationTarget {
-            tenant: TenantId("a".into()),
+            tenant: TenantId(tenant.into()),
             service: ServiceId("echo".into()),
-            contract: ContractId("a:echo/api@0.1.0".into()),
+            contract: ContractId(format!("{tenant}:echo/api@0.1.0")),
             function: FunctionId("echo".into()),
             route: None,
         },

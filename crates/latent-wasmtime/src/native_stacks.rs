@@ -411,6 +411,37 @@ unsafe impl wasmtime::StackMemory for Mapping {
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 impl Drop for Mapping {
     fn drop(&mut self) {
+        #[cfg(all(test, feature = "development-stack-custody-witness"))]
+        if tests::residency::enabled() {
+            // Sample only the usable private mapping, while it is still owned.
+            // No guard access, guest bytes, addresses or page numbers escape.
+            let page = rustix::param::page_size();
+            let mut cursor = page;
+            let mut resident = 0;
+            let mut flags = [0_u8; 256];
+            while cursor < self.context.mapped {
+                let pages = ((self.context.mapped - cursor) / page).min(flags.len());
+                // SAFETY: cursor is page-aligned within this live mapping, the
+                // requested length fits, and each page has one output byte.
+                let status = unsafe {
+                    libc::mincore(
+                        (self.base + cursor) as *mut libc::c_void,
+                        pages * page,
+                        flags.as_mut_ptr(),
+                    )
+                };
+                if status != 0 {
+                    break;
+                }
+                resident += flags[..pages].iter().filter(|&&bits| bits & 1 != 0).count() * page;
+                cursor += pages * page;
+            }
+            tests::residency::record(
+                self.context.mapped - page,
+                resident,
+                cursor == self.context.mapped,
+            );
+        }
         // SAFETY: exactly the original mapping, owned solely by this value.
         if unsafe { rustix::mm::munmap(self.base as *mut _, self.context.mapped) }.is_err() {
             self.context

@@ -40,6 +40,15 @@ timer imports release the Store view while waiting for authority or time.
 
 ## Ownership and closing
 
+After Store destruction, the backend checks whether the capability session
+has closed and released all calls, handles, results and buffers. If the
+registry mutex alone prevents verification, the invocation can yield up to
+eight times to let a concurrent inspection or admission finish. Each poll
+checks the same session again. Cancellation and expiry stop further yields.
+Missing proof, a poisoned registry or a retained owner still quarantines the
+cell. No operation is dispatched again and the original guest outcome stays
+unchanged.
+
 Every Store has a host-derived generation and every logical owner has an
 unreused ID within that generation. Tokens describe owners and convey no external
 authority. Registration checks the original cancellation/deadline, reserves
@@ -50,7 +59,36 @@ memory and delegated children. Failed preparation rolls back. Completed work
 settles its owner once; an abandoned waiter cannot release a physical provider
 owner's reservation.
 
-The first admitted owner prepays the full configured record capacity. The
+The first configured Wasmtime Store on a Phase 3 budget tree binds the host's
+seven owner limits when it opens, even if a nested call precedes its first
+runtime operation. This requires no owner table. Standalone runtimes bind the
+same limits at construction. Stores opened by nested services
+and additional runtimes on the same ledger share those slots. Each Store also
+enforces its own local limits. A narrower local profile cannot raise a tree
+limit or reduce capacity for an unrelated activation. Managed idle workers and
+ordinary tasks compete for the same task slots.
+
+Preflight checks both limits. Admission reserves a shared slot before allocating
+the Store's record arena and rolls it back if allocation or publication fails.
+Only settlement of the original owner returns an admitted slot. Cancellation,
+closing and the end of a child call do not free live owners. A refusal reports
+the binding limit and required count for the affected bucket. Observing a Store
+still returns only that Store's live owners. The shared counters are fixed
+fields of the existing budget tree and require no extra allocation or worker.
+
+Host integrations can call `ActivationRuntime::slot_usage(kind)` to compare
+the Store's owner count and effective limit with the current and peak
+reservations across the original activation tree. For each kind, one atomic
+word records both current and peak reservations. A tentative reservation
+that rolls back still contributes to the peak. The available count is the
+smaller remaining quota. It falls to zero for new independent work when
+the runtime closes, cancellation is observed or the deadline expires.
+Sampling grants no slot or authority. The guest observation stays local to
+its own Store.
+
+The first admitted owner prepays the record capacity for the smaller of the
+local and shared limits in each bucket. A child with a larger configuration
+therefore pays only for reachable slots. The
 arena initializes one record per live owner. Settlement removes that record
 under the state lock. A surviving task keeps its generation, owner ID and
 pending wake even if its record moves. The backing stays charged until retirement.

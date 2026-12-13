@@ -10,8 +10,13 @@ from .common import decode, digest, encode, members, require
 
 
 def validate(value: dict) -> dict:
-    members(value, set(), {"clock", "http", "blob", "secrets", "metrics", "localService", "events", "random"})
+    members(value, set(), {"clock", "http", "blob", "secrets", "metrics", "localService", "events",
+                           "random", "activationRuntime", "runtimeClocks", "nativeThreadProfile"})
     require(value and len(encode(value)) <= 256 * 1024, "node-fixture-byte-limit")
+    if "runtimeClocks" in value:
+        from . import activation_fixture
+        require("clock" not in value, "runtime-clock-conflicts-with-fixed-clock")
+        activation_fixture.clocks(value["runtimeClocks"])
     if "clock" in value:
         clock = members(value["clock"], {"monotonicNanos", "wallUnixMillis"})
         require(all(isinstance(reading, str) and re.fullmatch(r"0|[1-9][0-9]{0,19}", reading)
@@ -38,6 +43,14 @@ def validate(value: dict) -> dict:
     if "random" in value:
         from . import random_fixture
         random_fixture.validate(value["random"])
+    if "activationRuntime" in value:
+        from . import activation_fixture
+        activation_fixture.validate(value["activationRuntime"])
+    if "nativeThreadProfile" in value:
+        from . import activation_fixture
+        require(value["nativeThreadProfile"] in activation_fixture.THREAD_PROFILES.values()
+                and "activationRuntime" in value and value["activationRuntime"]["nativeOwners"] > 0,
+                "native-thread-fixture-requires-explicit-profile-and-owners")
     return value
 
 
@@ -82,13 +95,19 @@ def initialized(source: Path, cases: list[dict], selected: dict | None, runtime:
             requested = decode(raw, 256 * 1024)
             # Other adapter fixtures remain explicitly unsupported by the
             # common runner until a node implementation has initialized them.
-            if not isinstance(requested, dict) or set(requested) not in ({"clock"}, {"http"}, {"blob"}, {"secrets"}, {"metrics"}, {"localService"}, {"events"}, {"random"}):
+            if not isinstance(requested, dict) or set(requested) not in ({"clock"}, {"http"}, {"blob"}, {"secrets"},
+                    {"metrics"}, {"localService"}, {"events"}, {"random"}, {"activationRuntime"}, {"runtimeClocks"},
+                    {"activationRuntime", "nativeThreadProfile"}):
                 continue
             validate(requested)
             if selected is None or any(selected.get(key) != value for key, value in requested.items()):
                 continue
             if "clock" in requested and fixture["kind"] == "test-adapter":
                 result.add(fixture["id"])
+            if "runtimeClocks" in requested and fixture["kind"] == "real-provider":
+                from . import activation_fixture
+                if activation_fixture.clocks_initialized(requested["runtimeClocks"], providers):
+                    result.add(fixture["id"])
             if "blob" in requested and fixture["kind"] == "real-provider":
                 from . import blob_fixture
                 if blob_fixture.initialized(requested["blob"], providers):
@@ -96,6 +115,11 @@ def initialized(source: Path, cases: list[dict], selected: dict | None, runtime:
             if "random" in requested and fixture["kind"] == "real-provider":
                 from . import random_fixture
                 if random_fixture.initialized(requested["random"], providers):
+                    result.add(fixture["id"])
+            if "activationRuntime" in requested and fixture["kind"] == "real-provider":
+                from . import activation_fixture
+                if (activation_fixture.initialized(requested["activationRuntime"], providers)
+                        and ("nativeThreadProfile" not in requested or activation_fixture.native_initialized(providers))):
                     result.add(fixture["id"])
             if "secrets" in requested and fixture["kind"] == "real-provider":
                 from . import secret_fixture

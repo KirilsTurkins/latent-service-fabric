@@ -30,6 +30,39 @@ class RandomFixture(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(DevError):
                 node_fixtures.validate({'random': {**selected['random'], **change}})
 
+    def test_numeric_draw_is_explicit_and_needs_eight_output_bytes(self):
+        fixture = self.selection()['random']
+        for value in (None, 'true', 1, [], {}):
+            with self.subTest(value=value), self.assertRaises(DevError):
+                random_fixture.provider({**fixture, 'allowU64Value': value})
+        with self.assertRaises(DevError):
+            random_fixture.provider({**fixture, 'allowU64Value': True, 'maximumOutputBytes': 7})
+        self.assertEqual(random_fixture.provider({**fixture, 'allowU64Value': False}), random_fixture.PROVIDER)
+
+    def test_numeric_and_byte_draws_share_one_published_rule_and_ceiling(self):
+        fixtures = self.selection()
+        fixtures['random'].update(allowU64Value=True, maximumOperations=3, maximumOutputBytes=24)
+        original = {'securityProfile': 'local-experimental-v1', 'audit': {'mode': 'durable'}}
+        descriptor = self.descriptor('typescript')
+        _, selected = node_test_profile.configuration(original, descriptor, fixtures)
+        operations = ['bytes', 'u64-value']
+        self.assertEqual(selected['random'][2], operations)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'runtime/config').mkdir(parents=True, mode=0o700)
+            installed = self.prepared(root, fixtures)
+            applied = []
+            with patch('tools.dev_workflow.node_test_grants.policy_operations.apply',
+                       side_effect=lambda *args: applied.append(args[5])):
+                node_test_grants.selection(root, descriptor, 'publication',
+                    {'grants': [random_fixture.PROVIDER[0]]}, installed, Mock(), Mock())
+            binding, policy = applied
+            self.assertEqual(binding['restriction'], {'operations': operations})
+            rule, = policy['rules']
+            self.assertEqual(rule['operations'], operations)
+            self.assertEqual(rule['ceiling'], {'operations': 3, 'inputBytes': 8,
+                'outputBytes': 24, 'wallTimeMillis': 5000})
+
     def test_default_managed_profiles_remain_unchanged_and_selected_configuration_grants_nothing(self):
         original = {'securityProfile': 'local-experimental-v1', 'audit': {'mode': 'durable'}}
         before = copy.deepcopy(original)

@@ -8,6 +8,34 @@ from tools import typescript_dependency_watch_fixture as fixture
 
 
 class TypescriptDependencyWatchFixture(unittest.TestCase):
+    def test_promise_child_completes_after_microtask_and_two_timer_callbacks(self):
+        from tools.qualify_typescript_dependency_watch import PROMISE_LIMITS
+        from tools.typescript_standard_clock_probe import OWNER_LIMITS
+        self.assertEqual(PROMISE_LIMITS, OWNER_LIMITS)
+        import shutil
+        import subprocess
+
+        node = shutil.which('node')
+        self.assertIsNotNone(node, 'The Promise reference test requires Node.js')
+        with tempfile.TemporaryDirectory() as temporary:
+            application = Path(temporary) / 'application'
+            application.mkdir()
+            inputs = fixture.create(application, promises=True)
+            for number in (1, 2):
+                if number == 2:
+                    fixture.restore_revision(inputs, number)
+                child = Path(inputs['child'])
+                self.assertIn(b'Promise<number>', (child / 'index.d.ts').read_bytes())
+                run = subprocess.run([node, '--input-type=module', '-e',
+                    "import {add} from './index.mjs';const pending=add(3);"
+                    "if (!(pending instanceof Promise)) throw Error('sync');console.log(await pending)"],
+                    cwd=child, timeout=5, capture_output=True, check=True)
+                self.assertEqual(int(run.stdout), 41 + number)
+                for name in ('primary', 'child'):
+                    fixture.remove_original(inputs, name)
+        self.assertIn('await answer()', fixture.application_source(promises=True))
+        self.assertNotIn('answer()', fixture.application_source(promises=True, removed=True))
+
     def test_two_real_packages_preserve_primary_api_and_resource_across_update(self):
         with tempfile.TemporaryDirectory() as temporary:
             application = Path(temporary) / 'application'; application.mkdir()
@@ -117,6 +145,7 @@ class FrontendRuntime(unittest.TestCase):
             root = Path(temporary)
             helper = root / 'helper.pyz'
             with zipfile.ZipFile(helper, 'w') as archive:
+                archive.writestr('__main__.py', 'from tools.dev_workflow.cli import main\nraise SystemExit(main())\n')
                 archive.writestr('tools/__init__.py', '')
                 archive.writestr('tools/dev_workflow/__init__.py', '')
                 archive.writestr('tools/dev_workflow/cli.py',
@@ -127,10 +156,10 @@ class FrontendRuntime(unittest.TestCase):
                     '"noBytecode":sys.dont_write_bytecode,"cachePrefix":sys.pycache_prefix}))\n'
                     ' return 0\n')
             frontend, events = root / 'frontend.py', root / 'events.jsonl'
+            from tools.dev_node_application_probe import watch_observer
             python = Path(sys.executable)
-            args = SimpleNamespace(helper=helper,
-                helper_sha256='sha256:' + hashlib.sha256(helper.read_bytes()).hexdigest())
-            qualifier.write_frontend(frontend, python, args, events)
+            watch_observer(frontend, python, [python, '-IB', helper],
+                           'sha256:' + hashlib.sha256(python.read_bytes()).hexdigest(), events)
             header = frontend.read_text().splitlines()[0]
             self.assertTrue(header.startswith('#!' + str(python)))
             argument = header[len('#!' + str(python)):].strip()
@@ -375,7 +404,7 @@ class DeliveredTemplateCaller(unittest.TestCase):
         args = SimpleNamespace(installed=installed, helper=root / 'actual-helper.pyz',
             helper_sha256=helper_identity, source_probe=probe, source_probe_sha256=digest(probe.read_bytes()),
             source_node=node, fixture_source=fixture, fixture_sha256=digest(fixture.read_bytes()),
-            output=root / 'observation')
+            output=root / 'observation', promises=False)
         before = {path.relative_to(installed).as_posix(): digest(path.read_bytes())
                   for path in installed.rglob('*') if path.is_file()}
         observed = []

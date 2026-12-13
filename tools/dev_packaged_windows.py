@@ -178,7 +178,11 @@ def inputs(api, config, language, index):
 
 
 def prepare(api, config, language, index, helper_sha, *, backend_config=None, project_parent=None, case_set=None,
-            watch_project=False, recovery_case=None, newcomer_project=False):
+            watch_project=False, recovery_case=None, newcomer_project=False, offline_rust=False):
+    require(not offline_rust or (language == 'rust' and backend_config is not None
+            and read_json(backend_config)['kind'] == 'linux' and not watch_project
+            and not newcomer_project and recovery_case is None and case_set is None),
+            'offline-authoring-requires-direct-linux-rust')
     require(case_set in {None, 'failure', 'clock'} and (case_set is None or language == 'rust'), 'closed-authored-case-set')
     require(type(watch_project) is bool and (not watch_project or language == 'rust' and case_set is None),
             'trusted-local-watch-requires-separate-provider-free-rust-project')
@@ -214,7 +218,19 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
     identity = 'sha256:' + hashlib.sha256((json.dumps(manifest, sort_keys=True,
         separators=(',', ':'), ensure_ascii=True, allow_nan=False) + '\n').encode()).hexdigest()
     project = (project_parent or api.root) / ('Author spaces-\u00fc ' + language + suffix)
-    api.call('init', project, '--bundle', cached['bundle'], '--template', relative, '--template-sha256', identity)
+    template_args = ('--bundle', cached['bundle'], '--template', relative, '--template-sha256', identity)
+    api.call('init', project, *template_args)
+    if offline_rust:
+        if __package__:
+            from .dev_packaged_dependencies import prepare as capture
+        else:
+            from dev_packaged_dependencies import prepare as capture
+        # The disconnected Docker schedule has no nested compiler mount
+        # namespace. Keep its transfer separate from the application under
+        # test. The developer-tools Linux job builds the relocated graph.
+        offline = api.root / 'Offline author'
+        api.call('init', offline, *template_args)
+        transfer = capture(api, offline, selected)
     sentinel = project / 'app/.env'
     sentinel.write_text('QUALIFICATION_EXCLUDED_CREDENTIAL=never-synchronize-this-marker\n', encoding='utf-8')
     if case_set is not None:
@@ -277,6 +293,8 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
             'build': built, 'profile': profile, 'tools': selected, 'authoredSource': authored, 'sourceRejections': security}
     if watch_project:
         result['watchWarmB'] = warm_b
+    if offline_rust:
+        result['separateOfflineAuthoring'] = transfer
     if retention is not None:
         result['receiptRetention'] = retention
     return result

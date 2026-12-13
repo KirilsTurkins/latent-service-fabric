@@ -54,11 +54,14 @@ def selected(observation, identities):
             'physicalRetirement': 'not-inferred', 'authority': 'none', 'qualification': 'unknown'}
 
 
-def identities(root):
+def identities(root, captured=None):
     from tools.rust_capsule_project import digest, read_file
-    return {name: digest(read_file(root / path)) for name, path in (
+    from tools.typescript_guest.rollup_tool import declaration
+    sources = (
         ('backend', BACKEND), ('transport', TRANSPORT), ('bindings', BINDINGS),
-        ('resolver', RESOLVER), ('declaration', DECLARATION), ('interface', WIT))}
+        ('resolver', RESOLVER), ('interface', WIT))
+    return {**{name: digest(read_file(root / path)) for name, path in sources},
+            'declaration': digest(declaration(root, DECLARATION, captured))}
 
 
 def retain_selection(compiled, output, expected):

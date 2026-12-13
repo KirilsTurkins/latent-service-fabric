@@ -76,19 +76,23 @@
       },
       {
         "name": "Build the standalone node, signer and authoring tools",
-        "run": "cargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ninstall -d -m 700 \"$RUNNER_TEMP/stream-native\"\ninstall -m 755 target/debug/latent target/debug/latentd target/debug/examples/{capsule_authoring,capsule_contracts,package} \"$RUNNER_TEMP/stream-native/\"\n"
+        "run": "# Keep debug checks and the original guest budgets. The JS runtime\n# durably journals thousands of activation events per SMTP exchange.\ncargo --config 'profile.dev.package.latent-audit.opt-level=3' \\\n  --config 'profile.dev.package.latent-capabilities.opt-level=2' \\\n  --config 'profile.dev.package.latent-core.opt-level=2' \\\n  --config 'profile.dev.package.\"sha2@0.11.3\".opt-level=3' \\\n  --config 'profile.dev.package.serde_json.opt-level=3' \\\n  build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ninstall -d -m 700 \"$RUNNER_TEMP/stream-native\"\ninstall -m 755 target/debug/latent target/debug/latentd target/debug/examples/{capsule_authoring,capsule_contracts,package} \"$RUNNER_TEMP/stream-native/\"\n"
       },
       {
         "name": "Resolve, capture and build the ordinary published client",
         "run": "work=\"$RUNNER_TEMP\"\napp=\"$work/port-check\"\npython3 tools/typescript_capsule.py new \"$app\" --template stream-reachability\npython3 tools/typescript_capsule.py lock \"$app\"\npython3 tools/sdk_resolution_cost.py --project \"$app\" --candidate \"$work/candidate.json\" --output \"$work/npm-resolution.json\"\npython3 -c 'import json,sys; p=json.load(open(sys.argv[1]))[\"packages\"][\"node_modules/is-port-reachable\"]; assert p[\"version\"]==\"4.0.0\" and p[\"integrity\"]==\"sha512-9UoipoxYmSk6Xy7QFgRv2HDyaysmgSG75TFQs6S+3pDM7ZhKTF/bskZV+0UlABHzKjNVhPjYCLfeZUEg1wXxig==\"' \"$app/package-lock.json\"\ndigest=\"$(sha256sum \"$work/candidate.json\" | cut -d' ' -f1)\"\npython3 tools/typescript_capsule.py review-lock \"$app\" --candidate \"$work/candidate.json\" --expect \"sha256:$digest\"\npython3 tools/typescript_capsule.py dependencies \"$app\"\npython3 tools/typescript_capsule.py build \"$app\" --tools \"$work/frontend\" --output \"$work/artifact\" --repository \"https://github.com/$GITHUB_REPOSITORY\" --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\"\n"
       },
       {
+        "name": "Package the Linux stream operator for the signed node",
+        "run": "python3 -m venv \"$RUNNER_TEMP/operator-build\"\n\"$RUNNER_TEMP/operator-build/bin/python\" -m pip install --require-hashes -r tools/dev-frontend-linux.lock\n\"$RUNNER_TEMP/operator-build/bin/python\" tools/build_dev_frontend.py --output \"target/operator-frontend\"\n"
+      },
+      {
         "name": "Exercise the grant, live drain, normal restart and revocation on two controlled peers",
-        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli \"$RUNNER_TEMP/stream-native/latent\" --node \"$RUNNER_TEMP/stream-native/latentd\" --signer \"$RUNNER_TEMP/stream-native/capsule_authoring\" --output \"$RUNNER_TEMP/result\" --drain-provider --resolution \"$RUNNER_TEMP/npm-resolution.json\""
+        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli \"$RUNNER_TEMP/stream-native/latent\" --node \"$RUNNER_TEMP/stream-native/latentd\" --signer \"$RUNNER_TEMP/stream-native/capsule_authoring\" --output \"$RUNNER_TEMP/result\" --drain-provider --resolution \"$RUNNER_TEMP/npm-resolution.json\" --frontend \"target/operator-frontend\""
       },
       {
         "name": "Compare stock Node and signed TLS clients on a controlled STARTTLS peer",
-        "run": "set -euo pipefail\nwork=\"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$work/tls-bindgen\"\npython3 -B tools/qualify_typescript_guest_tls.py --output \"$work/tls\" \\\n  --native \"$work/stream-native\" --node \"$(command -v node)\" --tools \"$work/frontend\" \\\n  --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" \\\n  --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\" \\\n  --prepare-with-bindgen \"$work/tls-bindgen/wit-bindgen\"\n",
+        "run": "set -euo pipefail\nwork=\"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$work/tls-bindgen\"\npython3 -B tools/qualify_typescript_guest_tls.py --output \"$work/tls\" --volatile-installations \\\n  --native \"$work/stream-native\" --node \"$(command -v node)\" --tools \"$work/frontend\" \\\n  --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" \\\n  --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\" \\\n  --prepare-with-bindgen \"$work/tls-bindgen/wit-bindgen\"\n",
         "shell": "bash"
       },
       {
@@ -103,7 +107,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "signed-stream-reachability-${{ github.event.pull_request.head.sha || github.sha }}",
-          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/tls/authoring/typescript-tls-selection.json\n${{ runner.temp }}/tls/node/result.json\n${{ runner.temp }}/tls/node/case-*.json\n${{ runner.temp }}/heap/node/result.json\n${{ runner.temp }}/heap/profiling/profiling-source.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/build-observation.json\n${{ runner.temp }}/artifact/application-dependencies.json\n${{ runner.temp }}/artifact/source-inputs.json\n${{ runner.temp }}/artifact/package-source.json\n${{ runner.temp }}/artifact/package-inputs.json\n${{ runner.temp }}/artifact/capsule.json\n${{ runner.temp }}/artifact/deployment.json\n${{ runner.temp }}/artifact/contracts.json\n${{ runner.temp }}/artifact/wit-lock.json\n${{ runner.temp }}/artifact/compatibility-report.json\n${{ runner.temp }}/artifact/typescript-runtime-selection.json\n${{ runner.temp }}/artifact/typescript-entropy-selection.json\n${{ runner.temp }}/artifact/typescript-buffer-selection.json\n${{ runner.temp }}/artifact/typescript-net-selection.json\n${{ runner.temp }}/artifact/wit/**/*.wit\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
+          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/tls/authoring/typescript-tls-selection.json\n${{ runner.temp }}/tls/node/result.json\n${{ runner.temp }}/tls/node/case-*.json\n${{ runner.temp }}/tls/node/smtp/*.json\n${{ runner.temp }}/heap/node/result.json\n${{ runner.temp }}/heap/profiling/profiling-source.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/build-observation.json\n${{ runner.temp }}/artifact/application-dependencies.json\n${{ runner.temp }}/artifact/source-inputs.json\n${{ runner.temp }}/artifact/package-source.json\n${{ runner.temp }}/artifact/package-inputs.json\n${{ runner.temp }}/artifact/capsule.json\n${{ runner.temp }}/artifact/deployment.json\n${{ runner.temp }}/artifact/contracts.json\n${{ runner.temp }}/artifact/wit-lock.json\n${{ runner.temp }}/artifact/compatibility-report.json\n${{ runner.temp }}/artifact/typescript-runtime-selection.json\n${{ runner.temp }}/artifact/typescript-entropy-selection.json\n${{ runner.temp }}/artifact/typescript-buffer-selection.json\n${{ runner.temp }}/artifact/typescript-net-selection.json\n${{ runner.temp }}/artifact/wit/**/*.wit\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
           "retention-days": 7
         }
       }
@@ -112,7 +116,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Exercise standard guest sockets, TLS and captured Promise memory on the source-built engine.",
+  "reviewReason": "Optimize host journal and authorization work for signed SMTP while retaining the original guest and CI checks",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

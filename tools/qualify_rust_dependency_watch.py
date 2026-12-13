@@ -2,7 +2,7 @@
 """Exercise delivered Rust dependency authoring through the maintained watcher.
 
 Run with the delivered Python, as an unprivileged Linux user in a compiler-contained
-fixture with explicit native Cargo registry fetch. The supplied helper and native node are explicit source fixtures;
+fixture with the delivered offline Cargo registry. The supplied helper and native node are explicit source fixtures;
 this programme does not manufacture publisher authentication or installation.
 """
 from __future__ import annotations
@@ -134,10 +134,10 @@ def public_gate_observations(report):
     gates = {
         'updateBeforeReview': ('source', 'dependency-native-lock-drift'),
         'updateBeforeTrust': ('build', 'workspace-recipe-trust-required'),
-        'updateBeforeNewSignedWorkspace': ('deploy', 'signed-test-build-changed-use-new-workspace'),
+        'updateBeforeNewSignedWorkspace': ('build', 'signed-test-build-changed-use-new-workspace'),
         'removeBeforeReview': ('source', 'dependency-native-lock-drift'),
         'removeBeforeTrust': ('build', 'workspace-recipe-trust-required'),
-        'removeBeforeNewSignedWorkspace': ('deploy', 'signed-test-build-changed-use-new-workspace'),
+        'removeBeforeNewSignedWorkspace': ('build', 'signed-test-build-changed-use-new-workspace'),
     }
     result = {}
     for name, (phase, code) in gates.items():
@@ -186,7 +186,7 @@ def public_build_failure(value):
             row = {'exitCode': command['exitCode']}
             if command['stage'] in {'rust-sysroot', 'zig-version', 'bindgen-version',
                     'sdk-bindings', 'compile', 'component', 'validate', 'contracts', 'package',
-                    'inspect', 'compatibility-final-wit'}:
+                    'inspect', 'compatibility-final-wit', 'rust-thread-original', 'rust-thread-routing'}:
                 row['stage'] = command['stage']
             else:
                 row['stageSha256'] = 'sha256:' + hashlib.sha256(command['stage'].encode('utf-8')).hexdigest()
@@ -376,24 +376,6 @@ def remove_owned_revision(inputs, application, fixture, author):
     fixture.remove_original(inputs, 'child')
 
 
-def write_frontend(frontend, python, args, events):
-    frontend.write_text('#!' + str(python) + ' -IB' + '''
-import hashlib,io,pathlib,sys
-p=pathlib.Path(''' + repr(str(args.helper)) + ''')
-assert 'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()==''' + repr(args.helper_sha256) + '''
-class Tee(io.RawIOBase):
-    def writable(self): return True
-    def write(self,raw):
-        with open(''' + repr(str(events)) + ''','ab',buffering=0) as out: out.write(raw)
-        sys.__stdout__.buffer.write(raw); sys.__stdout__.buffer.flush()
-        return len(raw)
-sys.stdout=io.TextIOWrapper(Tee(),encoding='utf-8',write_through=True)
-sys.path.insert(0,str(p))
-from tools.dev_workflow.cli import main
-raise SystemExit(main())
-''', encoding='utf-8')
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--installed', required=True, type=Path)
@@ -432,7 +414,7 @@ def main() -> int:
     report = {'schemaVersion': 'latent.rust.dependency-watch-qualification.v1', 'passed': False,
         'publisherAuthenticated': False, 'cleanHost': False, 'sourceCandidate': True,
         'admission': 'explicit-signed-fixture-per-reviewed-build',
-        'resolverNetwork': 'explicit-native-registry-fetch',
+        'resolverNetwork': 'cargo-offline-installed-sdk',
         'compilerNetwork': 'required-captured-compiler-network-namespace-denied',
         'ambientPath': os.environ.get('PATH'), 'uid': os.geteuid(), 'inputs': fixed_inputs,
         'sourceNode': json.loads((args.source_node / 'source-node.json').read_bytes()),
@@ -482,11 +464,11 @@ def main() -> int:
         return result
 
     def author(label, *arguments):
-        native = ['--cargo', installed / 'sdk/rust/bin/cargo'] if arguments[0] in {'add','update','remove','lock','resolve'} else []
+        native = ['--offline-sdk'] if arguments[0] in {'add', 'update', 'remove', 'lock', 'resolve'} else []
         return command(label, [python, '-I', '-B', rust_cli, *arguments, *native])
 
     def front(label, operation, *arguments):
-        return command(label, [frontend, '--state-root', controller, 'dev', operation,
+        return command(label, [packaged, '--state-root', controller, 'dev', operation,
                                '--workspace', workspace_name, *arguments])
 
     def observed():
@@ -514,14 +496,33 @@ def main() -> int:
 
     def tests(expected):
         location = application / 'tests'
-        (location / 'library-input.json').write_bytes(b'["SDK"]')
-        (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
-        write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
+        worker = {'nativeThreadProfile': fixture.ENGINE,
+                  'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                        'timers': 8, 'results': 8, 'nativeOwners': 8}}
+        clocks = {'runtimeClocks': ['clockMonotonic']}
+        report['runtimeLimits'] = worker['activationRuntime']
+        write(location / 'thread-providers.json', {**worker, **clocks})
+        fixtures = []
+        for name, config in (('native-runtime', worker), ('worker-clock', clocks)):
+            path = location / (name + '.json')
+            write(path, config)
+            fixtures.append({'id': name, 'kind': 'real-provider', 'identity': digest(path),
+                             'configuration': 'tests/' + path.name})
+        # Scenario results compare the exact WIT payload, without a document newline.
+        for case, argument, reply in (('library', 'SDK', expected), ('pools', 'pools', 'ordinary-default-pools:42')):
+            (location / f'{case}-input.json').write_bytes(json.dumps([argument]).encode())
+            (location / f'{case}-expected.json').write_bytes(json.dumps([{'ok': reply}], separators=(',', ':')).encode())
+        library = {
             'id': 'dependency-output', 'service': 'examples/my-greeting',
             'contract': 'examples:greeting/api@1.0.0', 'function': 'greet',
             'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
             'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
-            'requires': [], 'timeoutMillis': 5000, 'required': True, 'fixtures': []}]})
+            'execution': {'grants': ['latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0',
+                                     'latent:clock/monotonic@0.1.0']},
+            'requires': ['clock'], 'timeoutMillis': 5000, 'required': True, 'fixtures': fixtures}
+        pools = {**library, 'id': 'pool-output', 'input': 'tests/pools-input.json',
+                 'expect': {'category': 'success', 'payload': 'tests/pools-expected.json'}}
+        write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [library, pools]})
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -534,8 +535,18 @@ def main() -> int:
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
+        if tested.get('passed') is not True:
+            report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
+            results = (tested.get('report') or {}).get('results', [])
+            report['testFailure']['cases'] = {row['id']: row.get('status') == 'passed' for row in results
+                                              if row.get('id') in ('dependency-output', 'pool-output')}
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
+        require(tested['report']['selection'] == ['dependency-output', 'pool-output']
+                and len({row['activationId'] for row in tested['report']['results']}) == 2,
+                'rust-watch-distinct-worker-and-pool-activations')
+        source_probe.observe_reuse(report, label, deployed['build'])
+        source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)
@@ -552,12 +563,15 @@ def main() -> int:
                 'explicit-source-node-workspace-mismatch')
         source_probe.stage_runtime(node_root, args.source_node)
         front(label + '-trust', 'trust', '--project', application)
-        front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              '--fixtures', application / 'tests/thread-providers.json')
         offset = len(observed())
         watch_command = [python, '-I', '-B', rust_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
+            '--select', 'pool-output',
             '--frontend', frontend, '--frontend-sha256', digest(frontend), '--frontend-timeout', '1800']
         with (root / (label + '-watch.stdout')).open('xb') as stdout, (root / (label + '-watch.stderr')).open('xb') as stderr:
             watcher = subprocess.Popen([str(item) for item in watch_command], cwd=root, env=env,
@@ -573,19 +587,29 @@ def main() -> int:
         report.setdefault('shutdowns', []).append({'id': label, 'result': stopped, 'watchExitCode': watcher.returncode})
 
     try:
-        # No controller or recipe is imported from a checkout. The explicit
-        # wrapper verifies the helper and delegates to its unchanged CLI.
-        write_frontend(frontend, python, args, events)
-        frontend.chmod(0o700)
-        report['frontend'] = digest(frontend)
         template_entry = decode((installed / 'templates.json').read_bytes())['templates']['greeting']
         template_root = installed / template_entry['path']
         project.scaffold(template_root, application, decode((template_root / 'template.json').read_bytes()),
                          template_entry['identity'])
+        generated = root / 'threaded-greeting'
+        author('select-worker-runtime', 'new', generated, '--template', 'greeting',
+               '--name', 'my-greeting', '--runtime-profile', fixture.PROFILE)
+        config = generated / 'capsule-project.json'
+        original = json.loads((application / 'app/capsule-project.json').read_bytes())
+        settings = json.loads(config.read_bytes())
+        require(settings == {**original, 'runtimeProfile': fixture.PROFILE, 'target': 'wasm32-unknown-unknown'},
+                'rust-watch-threading-selection')
+        settings['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
+        write(config, settings)
+        (application / 'app').rename(root / 'default-greeting')
+        generated.rename(application / 'app')
+        report['workerProfile'] = {'profile': fixture.PROFILE, 'limits': settings['limits']}
         inputs = fixture.create(application)
         report['outsideInputs'] = inputs['inputDigests']
         sdk_lock = application / 'app/sdk-lock.json'
         sdk_identity = digest(sdk_lock)
+        author('add-worker-executor', 'add', application, 'futures-executor', '--version', '0.3.31',
+               '--target', 'cfg(target_arch = "wasm32")', '--feature', 'thread-pool')
         author('add-closed-graph', 'add', application, fixture.PRIMARY, '--version', '0.1.0', '--path', inputs['primary'])
         capsule = application / 'app/src/lib.rs'
         capsule.write_text(fixture.application_source(), encoding='utf-8')
@@ -594,6 +618,10 @@ def main() -> int:
         fixture.remove_original(inputs, 'child')
         fixture.remove_original(inputs, 'primary')
         report['originalInputsRemovedBeforeCompile'] = True
+        packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
+        source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
+        report['observer'] = digest(frontend)
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, packaged, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),
@@ -684,10 +712,15 @@ def main() -> int:
             'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
             'admission', 'resolverNetwork', 'compilerNetwork', 'phase', 'durationSeconds')}
         public.update(qualifier=digest(Path(__file__)), fixture=args.fixture_sha256,
+            workerProfile=report.get('workerProfile'),
+            runtimeLimits=report.get('runtimeLimits'),
             helper=args.helper_sha256, sourceProbe=args.source_probe_sha256,
             commandTimings=public_command_timings(report['commands'], 1024),
             outsideInputs=report.get('outsideInputs', {}),
             originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
+            offlineTransfer=report.get('offlineTransfer'),
+            packagedFrontend=report.get('packagedFrontend'),
+            buildCosts=report.get('buildCosts'),
             deploymentCount=len(report['stages']),
             shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                         'state': row['result']['state'], 'reaped': row['result']['reaped'],
@@ -695,6 +728,8 @@ def main() -> int:
             stages=[{'id': row['id'], 'passed': row['tests']['passed']} for row in report['stages']])
         if 'failure' in report:
             public['failure'] = report['failure']
+        if 'testFailure' in report:
+            public['testFailure'] = report['testFailure']
         gates = public_gate_observations(report)
         if gates:
             public['gateObservations'] = gates

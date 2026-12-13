@@ -94,21 +94,23 @@ def python(payload: Path, prefix: Path) -> set[str]:
     return {"sdk/bin/python", "sdk/python/bin/python3.13"}
 
 
-def registry(payload: Path, cargo_home: Path) -> None:
+def registry(payload: Path, cargo_home: Path, *, additional=()) -> None:
     packages = tomllib.loads((ROOT / "tools/rust_capsule.lock").read_text())["package"]
     indexes = list((cargo_home / "registry/index").glob("index.crates.io-*"))
     require(len(indexes) == 1, "one-explicit-cargo-registry-required")
     index = indexes[0]
     copy(index / "config.json", payload / "sdk/registry/index" / index.name / "config.json")
-    recorded = set()
-    for package in packages:
+    recorded, archives = set(), set()
+    for package in [*packages, *additional]:
         if "source" not in package:
             continue
         require(package["source"] == "registry+https://github.com/rust-lang/crates.io-index", "unreviewed-registry-source")
         name, version = package["name"], package["version"]
         source = cargo_home / "registry/cache" / index.name / (name + "-" + version + ".crate")
         require(file_digest(source)[0] == "sha256:" + package["checksum"], "compiler-dependency-lock-checksum")
-        copy(source, payload / "sdk/registry/cache" / index.name / source.name)
+        if source.name not in archives:
+            copy(source, payload / "sdk/registry/cache" / index.name / source.name)
+            archives.add(source.name)
         segment = name[:2] + "/" + name[2:4] if len(name) >= 4 else "3/" + name[0] if len(name) == 3 else str(len(name))
         relative = segment + "/" + name
         if name not in recorded:
@@ -117,7 +119,9 @@ def registry(payload: Path, cargo_home: Path) -> None:
 
 
 def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rust_socket_profiles=(),
-           rust_socket_target_c: bool = False) -> None:
+           rust_socket_target_c: bool = False, rust_thread_runtime: bool = False) -> None:
+    require(type(rust_thread_runtime) is bool and (not rust_thread_runtime or language == 'rust'),
+            'rust-thread-runtime-requires-rust-builder')
     require(type(rust_http_runtime) is bool and (not rust_http_runtime or language == 'rust'),
             'rust-http-runtime-requires-rust-builder')
     owner = {"rust": rust_capsule_build, "c": c_capsule_build, "java": java_capsule_build,
@@ -128,6 +132,8 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
              "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
              "tools/dev_workflow/transaction_binding.py",
              "examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"}
+    if language == "rust":
+        names.add("tools/dev_workflow/tool_manifest.py")
     # The guest compiler selects a frozen manifest from the WIT imports. Its
     # compatibility report must work for each supported surface after install.
     names.update(guest_compatibility_build.HOST_MANIFESTS.values())
@@ -135,17 +141,23 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
         from tools.rust_wasi_http_inputs import consumer_files
         names.update(consumer_files(ROOT))
         names.add('tools/dev_rust_http_runtime.py')
+    if rust_thread_runtime:
+        from tools import dev_rust_thread_runtime
+        names.update(dev_rust_thread_runtime.recipe())
     if rust_socket_profiles:
-        from tools import host_codec_wasmtime
         from tools.rust_standard_logging_inputs import WASI_SOCKETS, source_build_inputs
         require(language == 'rust' and set(rust_socket_profiles) <= WASI_SOCKETS,
                 'rust-socket-runtime-requires-rust-builder')
         names.add('tools/dev_rust_socket_runtime.py')
         for profile in rust_socket_profiles:
             names.update(source_build_inputs(profile))
+    if rust_socket_profiles or rust_thread_runtime:
+        from tools import host_codec_wasmtime
         # Ship the author's original inputs so the installed "new" command
         # can generate a project with the same target, bindings and lock.
         names.update(('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'LICENSE', 'NOTICE', 'tools/guest_bindings.lock.json',
+                      'tools/toolchain.toml', 'wit/platform/native-runtime/package.wit', 'wit/platform/clock/package.wit',
+                      'wit/platform/activation-runtime/package.wit',
                       'sdk/profile/transaction-requirements-v1.json',
                       'examples/rust-capsules/transactional-aggregate/state-schema.json'))
         directories = (*rust_capsule_project.SDK_DIRECTORIES, host_codec_wasmtime.PROVIDER,

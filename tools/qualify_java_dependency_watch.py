@@ -20,6 +20,43 @@ import sys
 import time
 import zipfile
 
+PROFILE = 'teavm-activation-fibers-v1'
+
+
+def worker(increment):
+    return '''package outside.owner;
+public final class Child {
+  public static int increment(int value) {
+    ThreadLocal<int[]> local = new ThreadLocal<>();
+    local.set(new int[]{value});
+    int[] answer = new int[1];
+    Thread child = new Thread(() -> {
+      if (local.get() != null) return;
+      local.set(new int[]{value + ''' + str(increment) + '''});
+      try {
+        Thread.sleep(2);
+        answer[0] = local.get()[0];
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      } finally {
+        local.remove();
+      }
+    });
+    child.start();
+    try {
+      child.join();
+      if (local.get()[0] != value) throw new IllegalStateException("thread-local state changed");
+      return answer[0];
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(interrupted);
+    } finally {
+      local.remove();
+    }
+  }
+}
+'''
+
 
 def digest(path: Path) -> str:
     with path.open('rb') as stream:
@@ -90,8 +127,12 @@ def public_projection(report, *, qualifier, helper, source_probe):
         'schemaVersion', 'passed', 'publisherAuthenticated', 'cleanHost', 'sourceCandidate',
         'admission', 'phase', 'durationSeconds')}
     public.update(qualifier=qualifier, helper=helper, sourceProbe=source_probe,
-        outsideJars=report.get('outsideJars', {}),
+        outsideJars=report.get('outsideJars', {}), runtimeProfile=PROFILE,
+        runtimeLimits=report.get('runtimeLimits'),
         originalInputsRemovedBeforeCompile=report.get('originalInputsRemovedBeforeCompile', False),
+        offlineTransfer=report.get('offlineTransfer'),
+        packagedFrontend=report.get('packagedFrontend'),
+        buildCosts=report.get('buildCosts'),
         deploymentCount=len(report['stages']), cleanup=report.get('cleanup', 'not-performed'),
         shutdowns=[{'id': row['id'], 'watchExitCode': row['watchExitCode'],
                     'state': row['result']['state'], 'reaped': row['result']['reaped'],
@@ -100,6 +141,8 @@ def public_projection(report, *, qualifier, helper, source_probe):
         watchEvents=public_watch_events(report.get('watchEvents', [])))
     if 'failure' in report:
         public['failure'] = report['failure']
+    if 'testFailure' in report:
+        public['testFailure'] = report['testFailure']
     return public
 
 
@@ -112,24 +155,6 @@ class ShutdownOnce:
         require(not self.attempted, 'watch-down-already-attempted-no-retry')
         self.attempted = True
         return operation()
-
-
-def write_frontend(frontend, python, args, events):
-    frontend.write_text('#!' + str(python) + ' -IB' + '''
-import hashlib,io,pathlib,sys
-p=pathlib.Path(''' + repr(str(args.helper)) + ''')
-assert 'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()==''' + repr(args.helper_sha256) + '''
-class Tee(io.RawIOBase):
-    def writable(self): return True
-    def write(self,raw):
-        with open(''' + repr(str(events)) + ''','ab',buffering=0) as out: out.write(raw)
-        sys.__stdout__.buffer.write(raw); sys.__stdout__.buffer.flush()
-        return len(raw)
-sys.stdout=io.TextIOWrapper(Tee(),encoding='utf-8',write_through=True)
-sys.path.insert(0,str(p))
-from tools.dev_workflow.cli import main
-raise SystemExit(main())
-''', encoding='utf-8')
 
 
 def qualification_environment(root):
@@ -203,7 +228,7 @@ def main() -> int:
         return command(label, [python, '-I', '-B', java_cli, *arguments])
 
     def front(label, operation, *arguments):
-        return command(label, [frontend, '--state-root', controller, 'dev', operation,
+        return command(label, [packaged, '--state-root', controller, 'dev', operation,
                                '--workspace', workspace_name, *arguments])
 
     def observed():
@@ -222,6 +247,10 @@ def main() -> int:
 
     def tests(expected):
         location = application / 'tests'
+        selected = location / 'worker-runtime.json'
+        report['runtimeLimits'] = {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
+                                   'timers': 8, 'results': 8, 'nativeOwners': 8}
+        write(selected, {'activationRuntime': report['runtimeLimits']})
         (location / 'library-input.json').write_bytes(b'["SDK"]')
         (location / 'library-expected.json').write_bytes(json.dumps([{'ok': expected}], separators=(',', ':')).encode())
         write(location / 'scenarios.json', {'schemaVersion': 'latent.dev.scenarios.v1', 'scenarios': [{
@@ -230,8 +259,10 @@ def main() -> int:
             'input': 'tests/library-input.json', 'mediaType': 'application/vnd.latent.wit-values.v1+json',
             'expect': {'category': 'success', 'payload': 'tests/library-expected.json'},
             'requires': ['clock'], 'execution': {'grants': [
-                'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0']},
-            'timeoutMillis': 30000, 'nodeTimeoutMillis': 120000, 'required': True, 'fixtures': []}]})
+                'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0', 'latent:runtime/activation@0.1.0']},
+            'timeoutMillis': 30000, 'nodeTimeoutMillis': 120000, 'required': True, 'fixtures': [{
+                'id': 'worker-runtime', 'kind': 'real-provider', 'identity': digest(selected),
+                'configuration': 'tests/worker-runtime.json'}]}]})
 
     def review(label):
         candidate = root / (label + '-candidate.json')
@@ -243,8 +274,12 @@ def main() -> int:
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)
         offset, tested = await_event(offset, lambda value: value.get('event') == 'post-deploy-tests', label + '-test')
+        if tested.get('passed') is not True:
+            report['testFailure'] = source_probe.failed_invocation(tested.get('report'))
         require(tested['passed'] is True and tested['report']['passed'] is True,
                 label + '-actual-node-test-failed')
+        source_probe.observe_reuse(report, label, deployed['build'])
+        source_probe.observe_runtime(report, label, workspace_name, front, deployed, tested['report'])
         report['stages'].append({'id': label, 'deployment': deployed['deployment'], 'tests': tested['report'],
                                  'build': deployed['build']})
         write(root / 'qualification.json', report)
@@ -261,9 +296,11 @@ def main() -> int:
                 'explicit-source-node-workspace-mismatch')
         source_probe.stage_runtime(node_root, args.source_node)
         front(label + '-trust', 'trust', '--project', application)
-        front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        built = front(label + '-build', 'build', '--project', application, '--tool-root', installed)
+        source_probe.observe_build(report, label, built)
         front(label + '-prepare-explicit-signed-profile', 'prepare-test', '--consent-test-fixtures',
-              '--admission', 'signed-fixture', '--tool-root', installed)
+              '--admission', 'signed-fixture', '--tool-root', installed,
+              '--fixtures', application / 'tests/worker-runtime.json')
         offset = len(observed())
         watch_command = [python, '-I', '-B', java_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
@@ -282,11 +319,6 @@ def main() -> int:
         report.setdefault('shutdowns', []).append({'id': label, 'result': stopped, 'watchExitCode': watcher.returncode})
 
     try:
-        # No controller or recipe is imported from a checkout. The explicit
-        # wrapper verifies the helper and delegates to its unchanged CLI.
-        write_frontend(frontend, python, args, events)
-        frontend.chmod(0o700)
-        report['frontend'] = digest(frontend)
         template_entry = decode((installed / 'templates.json').read_bytes())['templates']['greeting']
         template_root = installed / template_entry['path']
         project.scaffold(template_root, application, decode((template_root / 'template.json').read_bytes()),
@@ -298,6 +330,7 @@ def main() -> int:
             installed / 'recipe', installed / 'sdk', managed])
         jdks = list(managed.glob('jdk/bin/javac'))
         require(len(jdks) == 1, 'single-captured-javac-required')
+        source_probe.select_runtime(author, application, PROFILE)
         library = root / 'outside-library'
         (library / 'source/outside/owner').mkdir(mode=0o700, parents=True)
         (library / 'classes').mkdir(mode=0o700)
@@ -315,8 +348,7 @@ public final class Arithmetic {
 ''', encoding='utf-8')
         jars = {}
         for revision, increment in (('v1', 39), ('v2', 40)):
-            (source / 'Child.java').write_text('package outside.owner;public final class Child {'
-                'public static int increment(int value){return value+' + str(increment) + ';}}', encoding='utf-8')
+            (source / 'Child.java').write_text(worker(increment), encoding='utf-8')
             command('outside-javac-' + revision, [jdks[0], '--release', '17', '-proc:none', '-encoding', 'UTF-8',
                 '-d', library / 'classes', source / 'Child.java', source / 'Arithmetic.java'], timeout=30)
             entries = {'child-' + revision: {'outside/owner/Child.class':
@@ -357,6 +389,10 @@ public final class Capsule implements Bindings.Exports {
         shutil.rmtree(library / 'source')
         shutil.rmtree(library / 'classes')
         report['originalInputsRemovedBeforeCompile'] = True
+        packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
+        source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
+        report['observer'] = digest(frontend)
+        report['offlineTransfer'] = source_probe.transfer_for_watch(command, packaged, controller, application)
         report['phase'] = 'runtime'
         config = root / 'backend.json'
         write(config, {'kind': 'linux', 'python': str(python), 'helper': str(args.helper),

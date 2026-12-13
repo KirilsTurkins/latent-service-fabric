@@ -682,8 +682,11 @@ impl StreamProvider {
         }
         // Finish fallible local admission before publishing a replacement epoch.
         // A registry refusal must leave the original installed provider live.
-        let connections =
-            crate::connection_registry::Registry::new(&pools, config.limits.maximum_connections)?;
+        let connections = crate::connection_registry::Registry::new(
+            &pools,
+            config.limits.maximum_connections,
+            config.limits.maximum_connections_per_tenant,
+        )?;
         let setup = ProviderSetup {
             logical_id,
             credentials: &[],
@@ -887,6 +890,11 @@ impl OutboundStreamInvoker for StreamProvider {
         let (usage, quarantined_connections) = self
             .usage_with_quarantine()
             .map_err(crate::inspection_unavailable)?;
+        let slots = self
+            .inner
+            .connections
+            .slot_counts()
+            .map_err(crate::inspection_unavailable)?;
         Ok(Some(
             latent_capabilities::broker::network::StreamNodeUsage {
                 configuration_epoch: self.reference().configuration_epoch(),
@@ -896,14 +904,14 @@ impl OutboundStreamInvoker for StreamProvider {
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
                 waiting_reads: Some(usage.waiting_reads),
-                available_connection_slots: Some(if usage.retired {
-                    0
-                } else {
-                    self.inner
-                        .connections
-                        .slot_counts()
-                        .map_err(crate::inspection_unavailable)?
-                        .available
+                available_connection_slots: Some(if usage.retired { 0 } else { slots.available }),
+                admission: Some(latent_capabilities::broker::network::StreamAdmissionUsage {
+                    maximum: self.inner.config.limits.maximum_connections,
+                    occupied: slots.occupied,
+                    peak: slots.peak_occupied,
+                    retired: 0,
+                    capacity_refusals: slots.capacity_refusals,
+                    tenant_refusals: slots.tenant_refusals,
                 }),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,
@@ -965,7 +973,10 @@ impl StreamProvider {
         }
         // Claim the existing fixed registry row before creating any admission,
         // future or physical owner. Retirement closes this same gate.
-        let opening = self.inner.connections.reserve_opening()?;
+        let opening = self
+            .inner
+            .connections
+            .reserve_for_tenant(session.stream_tenant_key())?;
         let custody = opening.try_clone_custody()?;
         let outer_custody = opening.try_clone_custody()?.into_stream_guard();
         let inner = Arc::clone(&self.inner);

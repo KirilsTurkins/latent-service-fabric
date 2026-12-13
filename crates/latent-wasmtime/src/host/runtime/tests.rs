@@ -34,6 +34,29 @@ fn limits(timers: u32) -> RuntimeLimits {
 }
 
 #[test]
+fn nested_table_growth_stops_at_the_reachable_profile() {
+    let bounded = budget(1_000_000);
+    let mut root = limits(1);
+    root.tasks = 2;
+    bounded.bind_runtime_profile(root);
+    let broad = RuntimeLimits {
+        tasks: 4096,
+        ..limits(4096)
+    };
+    let mut table = Table::new(bounded.clone(), broad, None).unwrap();
+    assert_eq!(table.owner_limit, 3);
+    assert_eq!(table.timer_limit, 1);
+    assert_eq!(table.timers.capacity(), 0);
+    assert_eq!(table.owners.capacity(), 0);
+    table.register_owner(OwnerKind::Task, None).unwrap();
+    table.register_owner(OwnerKind::Task, None).unwrap();
+    let before = bounded.host_memory_bytes();
+    assert!(table.register_owner(OwnerKind::Task, None).is_err());
+    assert_eq!(table.owners.capacity(), 2);
+    assert_eq!(bounded.host_memory_bytes(), before);
+}
+
+#[test]
 fn runtime_owner_storage_uses_exact_nonzero_array_layout() {
     for capacity in [1, 2, 8192] {
         let layout = std::alloc::Layout::array::<RuntimeOwner>(capacity).unwrap();

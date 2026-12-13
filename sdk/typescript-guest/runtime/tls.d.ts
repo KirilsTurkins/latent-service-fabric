@@ -27,4 +27,8 @@ export function connect(port: number | string, host?: string, options?: Connecti
 export function connect(port: number | string, host: string, listener: () => void): TLSSocket;
 export function connect(port: number | string, options?: ConnectionOptions, listener?: () => void): TLSSocket;
 declare const tls: {connect: typeof connect; TLSSocket: typeof TLSSocket};
+declare namespace tls {
+  type ConnectionOptions = import('node:tls').ConnectionOptions;
+  type TLSSocket = import('node:tls').TLSSocket;
+}
 export default tls;

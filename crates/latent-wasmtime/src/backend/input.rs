@@ -108,7 +108,11 @@ impl WasmtimeBackend {
         });
         let report = match capability_observer {
             Some(_) if deferred.is_some() => ExecutionReport::reusable(outcome),
-            Some(observer) => observer.after_store_dropped(outcome),
+            Some(observer) => {
+                observer
+                    .after_store_dropped_async(outcome, cancellation)
+                    .await
+            }
             None => ExecutionReport::reusable(outcome),
         };
         let mut report = if native_retirement_failed {

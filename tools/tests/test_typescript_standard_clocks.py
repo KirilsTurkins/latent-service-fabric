@@ -11,6 +11,158 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ApplicationClockTests(unittest.TestCase):
+    def test_callback_timers_refresh_discards_old_turns_and_preserves_receiver(self):
+        source = (ROOT / 'tools/typescript_guest/node_timers.mjs').as_uri()
+        script = """
+import assert from 'node:assert/strict';
+let id = 0, refuse = false;
+const pending = new Map(), values = [];
+globalThis.__lsfSnapshotActive = true;
+globalThis.setInterval = globalThis.setTimeout = (fn, ms) => {
+  if (refuse) throw new RangeError('timer-capacity');
+  assert.equal(ms, 1);
+  pending.set(++id, fn);
+  return id;
+};
+globalThis.clearTimeout = globalThis.clearInterval = key => assert.ok(pending.delete(key));
+const timers = await import(SOURCE);
+assert.throws(() => timers.setTimeout(() => {}), /snapshot/);
+globalThis.__lsfSnapshotActive = false;
+const handle = timers.setTimeout(function (value) {
+  assert.equal(this, handle);
+  values.push(value);
+  if (values.length === 1) this.refresh();
+}, 0, 42);
+const stale = pending.get(1);
+assert.equal(handle.refresh(), handle);
+stale();
+assert.equal(values.length, 0);
+for (const key of [2,3]) {
+  const fire = pending.get(key);
+  pending.delete(key);
+  fire();
+  fire();
+}
+assert.deepEqual(values, [42,42]);
+assert.equal(pending.size, 0);
+assert.throws(() => handle.unref(), {code:'ERR_LSF_UNSUPPORTED'});
+timers.clearInterval(handle);
+handle.refresh();
+assert.equal(pending.size, 0);
+const recurring = timers.setInterval(function () { timers.clearTimeout(this); });
+pending.get(4)();
+assert.equal(pending.size, 0);
+const retry = timers.setInterval(() => {}, 1);
+refuse = true;
+assert.throws(() => retry.refresh(), /capacity/);
+assert.equal(pending.size, 0);
+refuse = false;
+retry.refresh().close().close();
+assert.equal(pending.size, 0);
+""".replace('SOURCE', json.dumps(source))
+        subprocess.run(['node', '--input-type=module'], input=script, text=True, check=True, timeout=15)
+
+    def test_promise_timers_release_on_abort_loop_exit_and_bounded_backlog(self):
+        source = (ROOT / 'tools/typescript_guest/node_timer_promises.mjs').as_uri()
+        script = """
+import assert from 'node:assert/strict';
+let tick, active = 0;
+globalThis.__lsfSnapshotActive = true;
+globalThis.setInterval = fn => { tick = fn; ++active; return 0; };
+globalThis.clearInterval = id => { assert.equal(id, 0); --active; };
+const {setTimeout: delay, setInterval: repeat, setImmediate: later, scheduler} = await import(SOURCE);
+await assert.rejects(delay(1), /snapshot/);
+globalThis.__lsfSnapshotActive = false;
+await assert.rejects(later(3, {ref:false}), /ref-required/);
+await assert.rejects(delay(1, null, {signal:{}}), /AbortSignal/);
+const controller = new AbortController();
+const reason = {why:'cancel'};
+const options = {signal: controller.signal};
+const call = delay(50000, null, options);
+const interval = repeat(10, 4, options);
+assert.equal(active, 0);
+const read = interval.next();
+await assert.rejects(interval.next(), /read-pending/);
+controller.abort(reason);
+for (const promise of [call, read, later(3, options), scheduler.wait(1, options)])
+  await assert.rejects(promise, error => error.name === 'AbortError' && error.code === 'ABORT_ERR' && error.cause === reason);
+assert.equal(active, 0);
+assert.equal((await interval.next()).done, true);
+const sequence = repeat(1, 42);
+const first = sequence.next();
+tick();
+assert.deepEqual(await first, {done:false, value:42});
+for (let n=0; n<64; n++) tick();
+assert.equal(active, 1);
+tick();
+assert.equal(active, 0);
+await assert.rejects(sequence.next(), /backlog-limit/);
+const last = repeat(1, 3);
+const pending = last.next();
+await last.return();
+assert.equal((await pending).done, true);
+assert.equal(active, 0);
+await scheduler.yield();
+assert.equal(await delay(1, 42), 42);
+""".replace('SOURCE', json.dumps(source))
+        subprocess.run(['node', '--input-type=module'], input=script, text=True, check=True, timeout=15)
+
+    def test_immediates_keep_fifo_across_reordered_turns_and_timer_refusals(self):
+        source = (ROOT / 'tools/typescript_guest/node_immediate.mjs').as_uri()
+        script = 'import {installImmediates} from ' + json.dumps(source) + ';\n' + """
+import assert from 'node:assert/strict';
+let snapshot = true, refuse = false, serial = 0;
+const timers = new Map(), order = [];
+const target = {
+  setTimeout(callback, ms, arg) {
+    if (refuse) throw new RangeError('timer-capacity');
+    assert.equal(ms, 0);
+    timers.set(++serial, () => callback(arg));
+    return serial;
+  },
+  clearTimeout(id) { assert(timers.delete(id)); }
+};
+installImmediates(() => snapshot, target);
+const {setImmediate: enqueue, clearImmediate: cancel} = target;
+assert.throws(() => enqueue(() => {}), /snapshot/);
+snapshot = false;
+assert.throws(() => enqueue(0), {code: 'ERR_INVALID_ARG_TYPE'});
+const first = enqueue(function(n) {
+  assert.equal(this, first);
+  assert.equal(first.hasRef(), false);
+  order.push(n);
+  Promise.resolve().then(() => order.push('microtask'));
+  enqueue(() => order.push('nested'));
+}, 42);
+const second = enqueue(() => order.push('second'));
+const third = enqueue(() => assert.fail('cancelled callback'));
+assert.equal(first.ref(), first);
+assert.throws(() => first.unref(), {code: 'ERR_LSF_UNSUPPORTED'});
+cancel(1);
+cancel({});
+const dispatch = id => { const turn = timers.get(id); timers.delete(id); turn(); };
+dispatch(3);
+await Promise.resolve();
+cancel(third);
+cancel(third);
+assert.deepEqual([...timers.keys()], [2, 4]);
+dispatch(4);
+dispatch(2);
+assert.deepEqual(order, [42, 'microtask', 'second', 'nested']);
+assert.equal(second.hasRef(), false);
+refuse = true;
+assert.throws(() => enqueue(() => {}), /timer-capacity/);
+refuse = false;
+assert.throws(() => enqueue(() => {}, ...Array(17)), /immediate-limit/);
+const held = Array.from({length:64}, () => enqueue(() => assert.fail()));
+assert.throws(() => enqueue(() => {}), /immediate-limit/);
+held.forEach(cancel);
+assert.equal(timers.size, 0);
+enqueue(() => { throw new Error('ordinary-callback-error'); });
+assert.throws(() => dispatch(serial), /ordinary-callback-error/);
+"""
+        subprocess.run(['node', '--input-type=module'], input=script, text=True, check=True, timeout=15)
+
     def test_isolated_compiler_stages_exact_clock_source_and_real_bundle_can_read_it(self):
         from unittest.mock import patch
         from types import SimpleNamespace

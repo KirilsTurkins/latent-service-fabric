@@ -1,7 +1,10 @@
 //! One prepaid table: active paid weak owners become retiring strong owners.
 //! No destructor/callback runs while the registry mutex is held.
 use crate::{connection::Connection, error, StreamError, StreamErrorCode};
-use latent_capabilities::broker::pools::{ProviderMetadata, ProviderPools};
+use latent_capabilities::broker::{
+    network::StreamTenantKey,
+    pools::{ProviderMetadata, ProviderPools},
+};
 use latent_core::HostMemoryReservation;
 use std::{
     ops::Deref,
@@ -268,6 +271,7 @@ impl Slot {
 pub(crate) struct Registry {
     state: Mutex<RegistryState>,
     maximum_connections: usize,
+    maximum_connections_per_tenant: usize,
     #[cfg(all(test, unix))]
     registration_pause: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     #[cfg(all(test, unix))]
@@ -290,6 +294,8 @@ struct RegistryState {
     closed: bool,
     next_opening: u64,
     capacity_refusals: u64,
+    tenant_refusals: u64,
+    tenants: [Option<StreamTenantKey>; CAPACITY],
     peak_occupied: usize,
     slots: [Slot; CAPACITY],
 }
@@ -297,6 +303,7 @@ pub(crate) struct SlotCounts {
     pub occupied: usize,
     pub available: usize,
     pub capacity_refusals: u64,
+    pub tenant_refusals: u64,
     pub peak_occupied: usize,
 }
 
@@ -442,8 +449,11 @@ impl Registry {
     pub fn new(
         pools: &ProviderPools,
         maximum_connections: usize,
+        maximum_connections_per_tenant: usize,
     ) -> Result<Arc<Self>, StreamError> {
-        if !(1..=CAPACITY).contains(&maximum_connections) {
+        if !(1..=CAPACITY).contains(&maximum_connections)
+            || !(1..=CAPACITY).contains(&maximum_connections_per_tenant)
+        {
             return Err(error(StreamErrorCode::InvalidInput));
         }
         // Actual larger enum table + both Arc allocations are charged BEFORE
@@ -454,10 +464,13 @@ impl Registry {
         let billing = Arc::new(pools.reserve_protocol_metadata(bytes)?);
         Ok(Arc::new_cyclic(|registry| Self {
             maximum_connections,
+            maximum_connections_per_tenant,
             state: Mutex::new(RegistryState {
                 closed: false,
                 next_opening: 0,
                 capacity_refusals: 0,
+                tenant_refusals: 0,
+                tenants: [None; CAPACITY],
                 peak_occupied: 0,
                 slots: std::array::from_fn(|_| Slot::Empty),
             }),
@@ -500,11 +513,27 @@ impl Registry {
             occupied,
             available,
             capacity_refusals: state.capacity_refusals,
+            tenant_refusals: state.tenant_refusals,
             peak_occupied: state.peak_occupied,
         })
     }
 
+    #[cfg(test)]
     pub fn reserve_opening(self: &Arc<Self>) -> Result<OpeningTicket, StreamError> {
+        self.reserve(None)
+    }
+
+    pub fn reserve_for_tenant(
+        self: &Arc<Self>,
+        tenant: StreamTenantKey,
+    ) -> Result<OpeningTicket, StreamError> {
+        self.reserve(Some(tenant))
+    }
+
+    fn reserve(
+        self: &Arc<Self>,
+        tenant: Option<StreamTenantKey>,
+    ) -> Result<OpeningTicket, StreamError> {
         let (marker, sequence, displaced) = {
             // Reserve under the same bounded state lock used to attach custody.
             // Registry holders only inspect or update the fixed table. All I/O
@@ -525,12 +554,24 @@ impl Registry {
                 state.capacity_refusals = state.capacity_refusals.saturating_add(1);
                 return Err(error(StreamErrorCode::Exhausted));
             };
+            if self.maximum_connections_per_tenant < self.maximum_connections
+                && state.slots[..self.maximum_connections]
+                    .iter()
+                    .zip(state.tenants.iter())
+                    .filter(|(slot, owner)| **owner == tenant && !slot.reusable())
+                    .count()
+                    >= self.maximum_connections_per_tenant
+            {
+                state.tenant_refusals = state.tenant_refusals.saturating_add(1);
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             let sequence = state
                 .next_opening
                 .checked_add(1)
                 .ok_or_else(|| error(StreamErrorCode::Exhausted))?;
             let marker = Arc::clone(&self.markers[index]);
             state.next_opening = sequence;
+            state.tenants[index] = tenant;
             let displaced = std::mem::replace(
                 &mut state.slots[index],
                 Slot::Opening(Opening {

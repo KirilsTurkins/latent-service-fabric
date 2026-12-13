@@ -39,6 +39,7 @@ from tools.rust_capsule_project import ROOT, fresh
 STREAM_OPERATIONS = ['connect', 'read', 'write', 'shutdown', 'close', 'chunk-bytes', 'ready']
 COMPANIONS = {'latent:network-nonblocking/streams@0.2.0', 'latent:network-named-ipv4/addresses@0.1.0'}
 BUDGET = {'operations': 64, 'inputBytes': 65536, 'outputBytes': 262144, 'wallTimeMillis': 5000}
+SMTP_BUDGET = {**BUDGET, 'wallTimeMillis': 10000}
 EXCHANGE = fixture.EXCHANGE
 
 
@@ -48,7 +49,9 @@ def identity(path):
 
 
 def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None,
-              language='java', worker_capacity=None):
+              language='java', worker_capacity=None, smtp_delivery=False, managed_recovery=False):
+    require(not smtp_delivery or (language == 'typescript' and tls_peer is not None and not hostname),
+            'typescript-smtp-installation')
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language=language)
     imports = capsule['imports']
@@ -62,6 +65,10 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
         contracts.add(ACTIVATION)
     if tls_peer is not None:
         contracts.add('latent:random/random@0.1.0')
+        if language == 'typescript':
+            # The combined SpiderMonkey, mail client and mbedTLS component
+            # has its own upload envelope. Socket limits stay fixed.
+            settings.setdefault('limits', {})['maximumComponentBytes'] = 32 * 1024 * 1024
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
     runtime = {**capsule, 'imports': [row for row in imports if row['contract'] not in network]}
@@ -74,12 +81,21 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
             recovery.scope_primary_bindings(settings, service)
         else:
             # The signed neutral manifest uses this capsule's local service name.
-            name = capsule['metadata']['name'].removeprefix('examples/')
+            name = capsule['metadata']['name']
+            if not service.startswith('examples/'):
+                name = name.removeprefix('examples/')
             recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True, activation=activation)
+    if managed_recovery:
+        require(language == 'dotnet' and tls_peer is not None and not activation, 'sslstream-recovery-client')
+        from tools.dotnet_socket_tenant_recovery import configure_tls
+        configure_tls(settings)
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity
-    settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
+    # The signed JS STARTTLS exchange filled a 4096-record journal before
+    # deployment deletion. Keep a complete audit through operator cleanup.
+    records = 8192 if language == 'typescript' and tls_peer is not None else 4096
+    settings['audit'].update(records=records, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
     endpoint = {'host': '127.0.0.1', 'port': port, 'transport': 'tcp'}
@@ -94,7 +110,8 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                 'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
                 for host in ('127.0.0.1', tls_peer or 'peer.sdk.test', 'alias.sdk.test')],
-                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000,
+                           'absoluteTimeoutMillis': (SMTP_BUDGET if smtp_delivery else BUDGET)['wallTimeMillis']}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
@@ -111,7 +128,7 @@ def operator(command, arguments, *extra):
     return response['result']
 
 
-def operator_arguments(client, work, node, endpoint, publication, service, *, hostname):
+def operator_arguments(client, work, node, endpoint, publication, service, *, hostname, smtp_delivery=False):
     policy_id = 'java-socket-hostname' if hostname else 'java-socket-allow'
     provider = next(row for row in node.startup_record['providers'] if row['capability'] == stream.CAPABILITY)
     keys = ('id', 'tenant', 'service', 'capability', 'profile', 'configurationDigest', 'configurationEpoch')
@@ -121,7 +138,7 @@ def operator_arguments(client, work, node, endpoint, publication, service, *, ho
         'principal': {'kind': 'administrator', 'subject': 'workflow-operator'}, 'destination': endpoint,
         'operations': [*STREAM_OPERATIONS, 'resolve-ipv4', 'inspect'] if hostname else STREAM_OPERATIONS,
         'bindingId': 'stream-installed', 'policyId': policy_id,
-        'ceiling': BUDGET})
+        'ceiling': SMTP_BUDGET if smtp_delivery else BUDGET})
     state = fresh(work / (policy_id + '-state'))
     return ('--cli', client.executable, '--client-config', client.config, '--state-dir', state, '--specification', spec)
 

@@ -111,6 +111,56 @@ This example is the provider section of a protected node file:
 
 ## Activation ownership and waits
 
+Set `providers.maximumSessionsPerTenant` to an integer from 1 through 128
+to limit concurrent capability sessions for each tenant. Omission leaves
+the shared 128-session ceiling in effect. The broker counts sessions by
+the target tenant in the compiled plan, across all installed providers
+and service publications. Each nested service that opens a session uses
+a slot. A tenant that reaches the cap receives `resource-exhausted` before
+the broker allocates session storage. Other tenants can still use free slots.
+
+When this limit is configured, `capability list` shows `session_limit` and
+`occupied_session_slots` under `tenantUsage.counters`. The latter includes
+retired sessions with outstanding resources. An authorized operator using
+`--include-node-usage` can also read `broker_tenant_session_refusals`, the
+cumulative number of refusals at this limit across the node. It resets when
+the broker restarts. It excludes stream connection limits and cell exhaustion.
+
+With the same limit configured, the node reports `broker_store_reuse_reports`
+and `broker_store_quarantine_reports`. Each counts a cleanup decision returned
+by the capability broker after the guest Store was dropped. A failed invocation
+can release all of its resources. A successful response can still leave an
+owner that prevents reuse. The counters exclude internal polling and retries,
+saturate at the maximum unsigned 64-bit value and reset on broker restart.
+Use current cell and provider counts to check whether resources remain held.
+
+The same operator view shows `runtime_roots` for live root sessions with a
+runtime profile. `runtime_tasks`, `runtime_executors`, `runtime_queued_work`,
+`runtime_waits`, `runtime_timers`, `runtime_results` and `runtime_native_owners`
+count reservations across those roots and their descendants. A child shares
+its root's counters and contributes no second sample. Each count can change
+independently. Use the broker, stream and cell observations to check physical
+retirement after a root session disappears. These node totals span tenants.
+
+With a tenant session limit, `tenantUsage.counters` reports the same eight
+runtime counts for roots belonging to the caller's tenant. Each of the seven
+reservation counts also has a `_max_root_peak` field. For example, if one
+root has held two timers and another has held three, `runtime_timers_max_root_peak`
+is three. The live total can be higher if the roots overlap. Each peak includes
+provisional reservations and disappears when its root session retires.
+The corresponding `_refused_roots` counter counts live roots that have hit
+that slot limit during preflight or admission. A nested service shares its
+root's flag. Repeated refusals count once and the flag survives slot release.
+A zero timer limit can produce a refusal while the timer peak remains zero.
+These observations make no promises about future admission or physical memory.
+
+Closing a session with outstanding handles, calls, results, waiters or
+buffers keeps its slot occupied until those resources retire. The broker's
+`available_session_slots` reports the smaller of the remaining tenant
+allowance and reusable node slots. It does not reserve a slot or guarantee
+execution cell availability. Change this setting at startup. Stream
+credential rotation leaves it unchanged.
+
 The `activationRuntime` installation is available only with the experimental
 `local-experimental` isolation profile, Linux x86_64, protected node
 configuration, phase3 budgets, capability policies and durable audit. It selects
@@ -118,6 +168,26 @@ the exact `latent:runtime/activation@0.1.0` interface and fixed
 `activation-owned-v1` profile from host ABI V5. Every limit category is required;
 zero disables that category. Native validation requires their total to be in
 1..8192. There is no default selection or environment override.
+
+On a disposable development node, use `prepare-test --consent-test-fixtures
+--admission signed-fixture --fixtures fixtures.json` with the following
+fixture to install the logical runtime without enabling native threads.
+
+```json
+{
+  "activationRuntime": {
+    "tasks": 32, "executors": 2, "queuedWork": 32, "waits": 8,
+    "timers": 8, "results": 8, "nativeOwners": 128
+  }
+}
+```
+
+Declare the fixture as a `real-provider` and request
+`latent:runtime/activation@0.1.0` in the scenario grants. The policy binds
+that service and publication to the installed runtime. Clock, entropy,
+HTTP and other providers require their own selections and grants.
+
+For a standalone installation use the full node configuration form below.
 
 ```json
 {

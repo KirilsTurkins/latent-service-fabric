@@ -91,7 +91,7 @@ def run(payload: Path, supplied: Path, output: Path, *, qualifier: Path, fixture
                 (output / filename).write_bytes(files.read(diagnostic, 1024 * 1024, owners={0, account.pw_uid}))
         (output / 'ci-account.json').write_bytes(encode({
             'purpose': 'ephemeral-source-rust-dependency-watch', 'privatePasswdHome': True,
-            'dedicatedUnprivilegedAccount': True, 'resolverNetwork': 'explicit-native-registry-fetch', 'compilerIsolation': 'maintained-network-none-namespace',
+            'dedicatedUnprivilegedAccount': True, 'resolverNetwork': 'cargo-offline-installed-sdk', 'compilerIsolation': 'maintained-network-none-namespace',
             'runnerAclChanged': False, 'cleanup': 'private-evidence-retained-until-runner-teardown',
             'lastCheckpoint': checkpoint}))
     require(result is not None and result.returncode == 0, 'actual-rust-dependency-watch-qualification-failed')

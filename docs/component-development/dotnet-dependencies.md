@@ -202,11 +202,13 @@ That watch fixture copies its explicitly declared random WIT from the verified
 vendored SDK, then selects the existing system-random provider through
 `prepare-test --consent-test-fixtures --admission signed-fixture --fixtures`.
 The selected JSON is
-`{"random":{"maximumOperations":16,"maximumOutputBytes":4096}}`: the closed
-fixture supports only `bytes`, at most 16 operations, eight input bytes, 4096
-output bytes and five seconds. Lower positive operation/output ceilings are
-accepted; seeds, output values, alternative operations and extra fields are
-rejected. Provider selection grants no authority. The scenario must separately
+`{"random":{"maximumOperations":16,"maximumOutputBytes":4096}}`. This
+fixture grants only `bytes` when requested. It allows at most 16 operations,
+eight input bytes, 4096 output bytes and five seconds. Lower positive limits
+are accepted. Set `allowU64Value` to `true` inside `random` if a dependency also
+needs numeric draws. Both operations share one rule and its limits, and the
+output limit must then allow at least eight bytes. Seeds, output values and
+unknown fields are rejected. Provider selection grants no authority. The scenario must separately
 request the exact random and monotonic-clock capabilities through the normal
 policy owner, bound to its service and publication. The ordinary .NET profile
 keeps its original monotonic-clock selection; refusing consent leaves providers

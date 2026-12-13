@@ -39,6 +39,8 @@ pub use scalar_aliases::ScalarAlias;
 pub struct ConfiguredProviders {
     pub format_version: u32,
     #[serde(default, deserialize_with = "present")]
+    pub maximum_sessions_per_tenant: Option<usize>,
+    #[serde(default, deserialize_with = "present")]
     pub http: Option<HttpInstallation>,
     #[serde(default, deserialize_with = "present")]
     pub outbound_streams: Option<StreamInstallation>,
@@ -81,6 +83,7 @@ impl ConfiguredProviders {
     pub(crate) fn incoming_only() -> Self {
         Self {
             format_version: 1,
+            maximum_sessions_per_tenant: None,
             http: None,
             outbound_streams: None,
             http_streaming: None,
@@ -184,6 +187,12 @@ pub(super) fn derive(
             BudgetProfile::Phase3 | BudgetProfile::Phase4
         )
         || providers.format_version != 1
+        || providers.maximum_sessions_per_tenant.is_some_and(|limit| {
+            limit == 0
+                || limit
+                    > latent_capabilities::broker::CapabilityBrokerLimits::default()
+                        .maximum_sessions
+        })
         || providers.no_installations()
         || (providers.bindings.is_empty() && !providers.has_stateful_deferred_provider(config))
         || providers.bindings.capacity() > 16

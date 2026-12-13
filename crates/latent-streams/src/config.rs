@@ -93,6 +93,11 @@ pub struct StreamLimits {
     )]
     pub maximum_connections: usize,
     #[serde(
+        default = "provider_capacity",
+        skip_serializing_if = "default_provider_capacity"
+    )]
+    pub maximum_connections_per_tenant: usize,
+    #[serde(
         default = "activation_capacity",
         skip_serializing_if = "default_activation_capacity"
     )]
@@ -122,6 +127,7 @@ impl Default for StreamLimits {
             idle_timeout_millis: 2000,
             absolute_timeout_millis: 10_000,
             maximum_connections: provider_capacity(),
+            maximum_connections_per_tenant: provider_capacity(),
             maximum_connections_per_activation: activation_capacity(),
         }
     }
@@ -148,6 +154,7 @@ impl StreamProviderConfig {
             || self.limits.maximum_transfer_bytes == 0
             || self.limits.maximum_transfer_bytes > 1024 * 1024
             || !(1..=provider_capacity()).contains(&self.limits.maximum_connections)
+            || !(1..=provider_capacity()).contains(&self.limits.maximum_connections_per_tenant)
             || !(1..=activation_capacity())
                 .contains(&self.limits.maximum_connections_per_activation)
             || self.limits.idle_timeout_millis == 0

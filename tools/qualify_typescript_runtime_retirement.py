@@ -46,7 +46,7 @@ MATERIALS = ('tools/qualify_typescript_runtime_retirement.py', 'tools/typescript
     'crates/latent-wasmtime/src/host/runtime/positive_timer_observer.rs',
     'tools/typescript_guest/build.py', 'tools/typescript_guest/bundle.mjs',
     'tools/typescript_guest/runtime_profile.py', 'tools/typescript_guest/clock_engine.py',
-    'tools/typescript_guest/clock_app.mjs')
+    'tools/typescript_guest/clock_app.mjs', 'tools/typescript_guest/node_immediate.mjs')
 
 
 def test_command():

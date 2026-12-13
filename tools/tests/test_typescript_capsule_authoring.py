@@ -172,6 +172,8 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                      "vendor/lsf/sdk/typescript-guest/runtime/stream-promises.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/stream.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/text.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/timers-promises.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/timers.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/tls.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/url.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/util.d.ts",
@@ -223,6 +225,7 @@ class TypeScriptAuthoringTests(unittest.TestCase):
             self.assertEqual(descriptor["service"], "examples/port-check")
             self.assertEqual(json.loads((app / "package.json").read_bytes())["dependencies"],
                              {"is-port-reachable": "4.0.0"})
+            self.assertIn("timeout: 5000", (app / "src/main.ts").read_text(encoding="utf-8"))
             self.assertEqual((app / "wit/deps/network/package.wit").read_bytes(),
                              (project.ROOT / "wit/platform/network/package.wit").read_bytes())
             self.assertFalse((app / "latent.dependencies.lock.json").exists())

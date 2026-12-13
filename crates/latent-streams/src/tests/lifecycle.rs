@@ -928,6 +928,7 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut config = config();
     config.limits.maximum_connections = 3;
+    config.limits.maximum_connections_per_tenant = 2;
     config.limits.maximum_connections_per_activation = 1;
     config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
     let request = StreamConnectRequest {
@@ -944,9 +945,29 @@ async fn unpolled_connect_retains_its_prepaid_opening_through_retirement() {
     let status = lifecycle.status().unwrap();
     let report = serde_json::to_value(&status).unwrap();
     assert_eq!(report["maximumConnections"], 3);
+    assert_eq!(report["maximumConnectionsPerTenant"], 2);
+    assert_eq!(report["tenantConnectionRefusals"], 0);
     assert_eq!(report["maximumConnectionsPerActivation"], 1);
     assert_eq!(report["occupiedConnectionSlots"], 1);
     assert_eq!(report["availableConnectionSlots"], 2);
+    let admission = lifecycle
+        .inspect_node_usage()
+        .unwrap()
+        .unwrap()
+        .admission
+        .unwrap();
+    assert_eq!(
+        (admission.maximum, admission.occupied, admission.peak),
+        (3, 1, 1)
+    );
+    assert_eq!(
+        (
+            admission.retired,
+            admission.capacity_refusals,
+            admission.tenant_refusals
+        ),
+        (0, 0, 0)
+    );
     assert_eq!(report["peakOccupiedConnectionSlots"], 1);
     assert_eq!(report["connectionCapacityRefusals"], 0);
     assert_eq!(
@@ -1011,6 +1032,16 @@ async fn rotation_keeps_generation_until_original_future_allocation_retires() {
         rotated.maximum_connections
     );
     assert_eq!(rotated.retired_connection_slots, 1);
+    let admission = lifecycle
+        .inspect_node_usage()
+        .unwrap()
+        .unwrap()
+        .admission
+        .unwrap();
+    assert_eq!(
+        (admission.occupied, admission.peak, admission.retired),
+        (0, 0, 1)
+    );
     assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
 
     // Stop during original future destruction, before its Box and host-memory

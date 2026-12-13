@@ -26,7 +26,8 @@ def digest(path: Path) -> str:
         return 'sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def run(payload: Path, supplied: Path, output: Path, *, qualifier: Path, fixture: Path, node_probe: Path) -> None:
+def run(payload: Path, supplied: Path, output: Path, *, qualifier: Path, fixture: Path, node_probe: Path,
+        promises=False) -> None:
     require(sys.platform == 'linux' and os.geteuid() == 0
             and os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_OS') == 'Linux',
             'private-typescript-watch-account-only-on-ephemeral-linux-ci')
@@ -64,6 +65,8 @@ def run(payload: Path, supplied: Path, output: Path, *, qualifier: Path, fixture
         '--source-probe', str(probe), '--source-probe-sha256', digest(probe),
         '--fixture-source', str(fixture), '--fixture-sha256', digest(fixture),
         '--source-node', str(home / 'source-node'), '--output', str(observed)]
+    if promises:
+        command.append('--promises')
     result = None
     try:
         # Fetch is an explicit native npm authoring phase. Ordinary compiler
@@ -96,7 +99,8 @@ if __name__ == '__main__':
         parser.add_argument('--' + argument, type=Path, required=True)
     for argument in ('qualifier', 'fixture', 'node-probe'):
         parser.add_argument('--' + argument, type=Path, required=True)
+    parser.add_argument('--promises', action='store_true')
     args = parser.parse_args()
     run(args.payload.resolve(strict=True), args.source_node.resolve(strict=True), args.output.absolute(),
         qualifier=args.qualifier.resolve(strict=True), fixture=args.fixture.resolve(strict=True),
-        node_probe=args.node_probe.resolve(strict=True))
+        node_probe=args.node_probe.resolve(strict=True), promises=args.promises)

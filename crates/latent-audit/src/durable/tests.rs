@@ -544,6 +544,39 @@ fn recovered_pending_reserves_terminal_and_unknown_is_durable() {
 
 #[cfg(unix)]
 #[test]
+fn compact_index_preserves_long_tenant_and_actor_filters_after_reopen() {
+    let directory = Directory::new();
+    let path = directory.0.join("audit");
+    let limits = AuditLimits::default();
+    let mut store = store::Store::open(&path, limits).unwrap();
+    let prefix = "a".repeat(511);
+    let tenant = |suffix| AuditScope::Tenant(TenantId(format!("{prefix}{suffix}")));
+    for (scope, actor) in [(tenant('a'), 'b'), (tenant('b'), 'a'), (tenant('a'), 'a')] {
+        let mut event = observation(scope);
+        event.actor.subject = format!("{prefix}{actor}");
+        store
+            .append(
+                event.scope.clone(),
+                event.actor.clone(),
+                AuditRecordData::Observation(event),
+            )
+            .unwrap();
+    }
+    drop(store);
+    let store = store::Store::open(&path, limits).unwrap();
+    let mut request = query(tenant('a'));
+    request.filter.actor = Some(format!("{prefix}a"));
+    let (page, coverage, cursor) = store
+        .query(&request, Instant::now() + Duration::from_secs(5), 0)
+        .unwrap();
+    assert_eq!(coverage.scanned, 3);
+    assert!(cursor.is_none());
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].sequence, 3);
+}
+
+#[cfg(unix)]
+#[test]
 fn query_scope_scan_and_frozen_cursor_are_independent_of_future_appends() {
     let directory = Directory::new();
     let path = directory.0.join("audit");

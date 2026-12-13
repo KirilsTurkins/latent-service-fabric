@@ -97,6 +97,8 @@ pub struct ResolverUsage {
     pub closed: bool,
 }
 
+pub const RESOLUTION_BYTES: usize = 64 * 1024;
+
 pub struct Resolver {
     host: String,
     server: SocketAddr,
@@ -237,7 +239,7 @@ impl Resolver {
             active,
             waiting: self.waiting.load(Ordering::Acquire),
             cached_answers: cache.map_or(0, |cached| cached.answers.count),
-            reserved_bytes: active * 65536 + std::mem::size_of::<Option<Cached>>(),
+            reserved_bytes: active * RESOLUTION_BYTES + std::mem::size_of::<Option<Cached>>(),
             closed: self.closed.load(Ordering::Acquire),
         }
     }

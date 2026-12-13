@@ -11,10 +11,251 @@ import re
 import socket
 import time
 
-from tools.dev_workflow import helper, node_diagnostics, node_scenarios, node_test_profile, paths, service, state
+from tools.dev_workflow import paths
 from tools.dev_workflow.common import DevError, HOST_ABI, decode, digest, encode, require
-from tools.native_runtime import configuration
-from tools.native_runtime.layout import Layout
+
+if os.name == "posix":
+    from tools.dev_workflow import helper, node_diagnostics, node_scenarios, node_test_profile, service, state
+    from tools.native_runtime import configuration
+    from tools.native_runtime.layout import Layout
+
+
+def select_runtime(author, application: Path, profile: str) -> None:
+    """Create the SDK's own async greeting without changing workspace ownership or limits."""
+    root = application.parent
+    generated = root / "activation-greeting"
+    author("select-worker-runtime", "new", generated, "--template", "greeting",
+           "--name", "my-greeting", "--runtime-profile", profile)
+    original = decode(paths.read(application / "app", "capsule-project.json"))
+    require(decode(paths.read(generated, "capsule-project.json")) == {**original, "runtimeProfile": profile},
+            "watch-runtime-selection")
+    (application / "app").rename(root / "default-greeting")
+    generated.rename(application / "app")
+
+
+def packaged_frontend(supplied: Path, helper_digest: str) -> tuple[Path, dict]:
+    node = decode(paths.read(supplied, 'source-node.json'))
+    root = supplied / 'frontend'
+    raw = paths.read(root, 'build.json', 2 * 1024 * 1024)
+    build = decode(raw, 2 * 1024 * 1024)
+    require(build.get('schemaVersion') == 'latent.dev.frontend-build.v1'
+            and build.get('target') == 'linux-x86_64' and build.get('hostAbi') == HOST_ABI
+            and build.get('sourceDirty') is False and node.get('sourceDirty') is False
+            and build.get('sourceCommit') == node['sourceCommit']
+            and build.get('helperSha256') == helper_digest == node['helperSha256'],
+            'watch-frontend-source-mismatch')
+    expected = {name: entry for name, entry in build['files'].items() if name.startswith('dist/')}
+    executable = 'dist/latent-dev/latent-dev'
+    require(1 < len(expected) <= 4096 and executable in expected
+            and expected[executable]['sha256'] == build['frontendSha256'], 'watch-frontend-inventory')
+    observed = {}
+    total = 0
+    for parent, directories, files in os.walk(root / 'dist', followlinks=False):
+        require(not Path(parent).is_symlink() and all(not (Path(parent) / name).is_symlink()
+                for name in directories), 'watch-frontend-directory')
+        for name in files:
+            relative = (Path(parent) / name).relative_to(root).as_posix()
+            require(relative in expected, 'watch-frontend-unlisted-file')
+            checksum, size = paths.digest_file(root, relative, 256 * 1024 * 1024 - total)
+            observed[relative] = {'sha256': checksum, 'size': size}
+            total += size
+    require(observed == expected and os.access(root / executable, os.X_OK), 'watch-frontend-file-mismatch')
+    return root / executable, {'build': digest(raw), 'executable': build['frontendSha256'],
+            'sourceCommit': build['sourceCommit'], 'files': len(observed), 'bytes': total}
+
+
+def watch_observer(destination, python, command, executable_digest, events):
+    destination.write_text(f"""#!{python} -IB
+import hashlib
+import subprocess
+import sys
+
+command = {list(map(str, command))!r}
+with open(command[0], 'rb') as binary:
+    if 'sha256:' + hashlib.file_digest(binary, 'sha256').hexdigest() != {executable_digest!r}:
+        raise SystemExit('watch-frontend-changed')
+with open({str(events)!r}, 'ab', buffering=0) as observed:
+    with subprocess.Popen(command + sys.argv[1:], stdout=subprocess.PIPE) as child:
+        while raw := child.stdout.read1(65536):
+            observed.write(raw)
+            sys.stdout.buffer.write(raw)
+            sys.stdout.buffer.flush()
+        raise SystemExit(child.wait())
+""", encoding='utf-8')
+    destination.chmod(0o700)
+
+
+def observe_build(report, label, build):
+    from tools.dev_workflow.common import sha
+
+    receipt = decode(build.stdout, 1024 * 1024)['result']
+    observation = receipt['buildObservation']
+    require(observation['cacheHit'] is False, 'watch-fresh-workspace-cache-hit')
+    report.setdefault('buildCosts', {})[label] = {
+        'buildKey': sha(receipt['buildKey']), 'component': sha(receipt['artifacts']['component']),
+        'recipe': sha(receipt['recipe']), 'source': sha(receipt['source']),
+        'fresh': build_costs(observation)}
+
+
+def build_costs(value):
+    selected = {key: value[key] for key in ('snapshotBytes', 'componentBytes', 'elapsedMicros', 'compileMicros')}
+    require(all(type(number) is int and number >= 0 for number in selected.values())
+            and 0 < selected['componentBytes'] <= 64 * 1024 * 1024
+            and selected['compileMicros'] <= selected['elapsedMicros'], 'watch-build-costs')
+    return selected
+
+
+def observe_reuse(report, label, receipt):
+    result = report['buildCosts'][label]
+    observation = receipt['buildObservation']
+    require(observation['cacheHit'] is True and observation['compileMicros'] == 0
+            and receipt['buildKey'] == result['buildKey'] and receipt['source'] == result['source']
+            and receipt['artifacts']['component'] == result['component'] and receipt['recipe'] == result['recipe']
+            and observation['componentBytes'] == result['fresh']['componentBytes']
+            and observation['snapshotBytes'] == result['fresh']['snapshotBytes'], 'watch-warm-build-mismatch')
+    result['reused'] = build_costs(observation)
+
+
+def failed_invocation(report):
+    """Keep only closed failure codes and numeric counters from the first failed test."""
+    from tools.dev_workflow.node_diagnostics import TRAP_CODES, U64_FIELDS, U32_FIELDS, valid_trap_kind
+    results = report.get('results') if isinstance(report, dict) else None
+    if not isinstance(results, list) or not results or not isinstance(results[0], dict):
+        return {}
+    first = next((row for row in results[:128] if isinstance(row, dict) and row.get('status') == 'failed'), {})
+    code = first.get('platformCode')
+    allowed = TRAP_CODES | {'resource-exhausted', 'permission-denied', 'deadline-exceeded',
+                            'unsupported', 'cancelled', 'unavailable', 'invalid-argument'}
+    record = {'code': code if isinstance(code, str) and code in allowed else 'unclassified'}
+    trap, kind, phase = (first.get(field) for field in ('guestTrapCode', 'guestTrapKind', 'guestRuntimePhase'))
+    if code == 'guest-trap' and valid_trap_kind(kind, trap, phase):
+        record.update(guestTrapKind=kind, guestTrapCode=trap)
+        if phase is not None:
+            record['guestRuntimePhase'] = phase
+    usage = first.get('consumption')
+    if isinstance(usage, dict):
+        record['consumption'] = {key: usage[key] for key in (*U64_FIELDS, *U32_FIELDS)
+            if isinstance(usage.get(key), str) and re.fullmatch(r'0|[1-9][0-9]{0,19}', usage[key])
+            and int(usage[key]) < (1 << (64 if key in U64_FIELDS else 32))}
+    return record
+
+
+def observe_runtime(report, label, workspace, front, deployed, initial):
+    """Repeat one successful, read-only greeting on the existing reviewed deployment."""
+    root = helper.root_directory() / workspace
+    before = service.request(root, 'usage', timeout=5)
+    case = initial['selection'][0]
+    reply = front(label + '-warm-node-test', 'test', '--environment', 'node', '--select', case)
+    repeated = decode(reply.stdout, 1024 * 1024)['result']
+    after = service.request(root, 'usage', timeout=5)
+    result = report['buildCosts'][label]
+    result['runtime'] = runtime_costs(result, deployed, initial, repeated, before, after)
+
+
+def runtime_costs(build, deployed, initial, repeated, before, after):
+    case = initial['selection'][0]
+    require(repeated['selection'] == [case] and len(repeated['results']) == 1, 'warm-test-selection')
+    timings = []
+    for run in (initial, repeated):
+        sample = run['results'][0]
+        identity = run['identity']
+        require(run['passed'] is True and run['environment'] == 'node'
+                and run['cleanup'] == 'invocation-results-received-node-retained'
+                and run['pendingOperation'] is None and sample['id'] == case
+                and sample['targetMatches'] is True and sample['outcomeKnown'] is True
+                and sample['category'] == 'success' and sample['status'] == 'passed'
+                and sample['activationId'] and identity['testSigning']
+                and identity['source'] == build['source']
+                and identity['artifacts']['component'] == build['component'], 'runtime-target-mismatch')
+        timings.append(run['invocationClientMicros'][case])
+    first, second = initial['results'][0], repeated['results'][0]
+    require(first['activationId'] != second['activationId']
+            and all(first[key] == second[key] for key in ('inputSha256', 'payloadSha256', 'resolvedRevision'))
+            and first['resolvedRevision'], 'warm-invocation-mismatch')
+    values = {'deployMicros': deployed['deployMicros'], 'firstClientMicros': timings[0],
+              'warmClientMicros': timings[1]}
+    for name, usage in (('first', before), ('warm', after)):
+        values[name + 'RssBytes'] = usage['rssBytes']
+        values[name + 'PeakRssBytes'] = usage['peakRssBytes']
+        values[name + 'Threads'] = usage['threads']
+    require(all(type(value) is int and value > 0 for value in values.values()), 'node-usage-unavailable')
+    for name, run in (('first', initial), ('warm', repeated)):
+        sample = run['results'][0].get('consumption', {})
+        measured = {}
+        for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests'):
+            value = sample.get(field)
+            require(isinstance(value, str) and re.fullmatch(r'0|[1-9][0-9]{0,15}', value)
+                    and int(value) < 2 ** 53, 'invocation-consumption-unavailable')
+            measured[field] = int(value)
+        require(measured['cpuFuel'] > 0 and measured['peakMemoryBytes'] > 0
+                and measured['childCalls'] == measured['outboundRequests'] == 0,
+                'unexpected-dependency-invocation-consumption')
+        values[name + 'Consumption'] = measured
+    return values
+
+
+def reject_changed_inputs(command, frontend, controller, staged, lock):
+    """Exercise the packaged controller before trusting the relocated project."""
+    from tools.application_dependencies import LOCK, MAX_LOCK
+    from tools.dev_workflow import captured_inputs, dependencies
+
+    def reject(label, expected, code):
+        response = command(label, [frontend, '--state-root', controller, 'dev', 'dependencies',
+                                   '--project', staged, '--expect-lock', expected], expected=2)
+        value = decode(response.stdout)
+        require(value.get('uncertain') is False and value.get('code') == code, 'unexpected-transfer-refusal')
+        return code
+
+    wrong = lock[:-1] + ('1' if lock[-1] == '0' else '0')
+    stale = reject('refuse-other-review', wrong, 'dependency-lock-identity-mismatch')
+    raw = paths.read(staged, LOCK, MAX_LOCK)
+    require(digest(raw) == lock, 'watch-transfer-lock-changed')
+    document = dependencies.capture_document(raw)
+    rows = (row for artifact in document['artifacts'] for row in artifact['files'] if row['size'] > 0)
+    selected = min(rows, key=lambda row: row['size'], default=None)
+    require(selected is not None, 'watch-transfer-needs-nonempty-file')
+    name = captured_inputs.object_path(selected['digest'])
+    data = paths.read(staged, name, selected['size'])
+    require(digest(data) == selected['digest'], 'watch-transfer-file-changed')
+    # Replace only the staged copy. A one-byte difference preserves the
+    # object path and length. Restore the original even on a failed check.
+    original = staged / name
+    saved = staged.parent / 'retained-watch-object'
+    require(not os.path.lexists(saved), 'watch-transfer-needs-new-paths')
+    original.rename(saved)
+    try:
+        paths.write_new(original, bytes([data[0] ^ 1]) + data[1:])
+        tamper = reject('refuse-changed-object', lock, 'dependency-artifact-integrity')
+    finally:
+        saved.replace(original)
+    return [stale, tamper]
+
+
+def transfer_for_watch(command, frontend, controller, application):
+    from tools.application_dependencies import LOCK, MAX_LOCK
+
+    parent = application.parent.resolve(strict=True)
+    require(application.name == 'application' and application.resolve(strict=True) == parent / 'application'
+            and not application.is_symlink(), 'watch-application-directory')
+    saved = parent / 'retained-application'
+    staged = parent / 'offline-application'
+    require(not os.path.lexists(saved) and not os.path.lexists(staged), 'watch-transfer-needs-new-paths')
+    lock = digest(paths.read(application, LOCK, MAX_LOCK))
+    prefix = [frontend, '--state-root', controller, 'dev', 'dependencies', '--expect-lock', lock, '--project']
+    copied = command('transfer-reviewed-inputs', [*prefix, application, '--copy-to', staged])
+    receipt = decode(copied.stdout)['result']
+    require(receipt['copied'] is True and receipt['trustRequired'] is True
+            and receipt['capture']['lockDigest'] == lock and receipt['artifactCount'] > 0
+            and staged.resolve(strict=True) == staged and staged.is_dir(), 'watch-transfer-identity')
+    application.rename(saved)
+    staged.rename(application)
+    refusals = reject_changed_inputs(command, frontend, controller, application, lock)
+    offline = decode(command('verify-offline-inputs', [*prefix, application]).stdout)['result']
+    require(offline['copied'] is False and receipt == {**offline, 'copied': True, 'trustRequired': True},
+            'watch-offline-inputs-changed')
+    return {'snapshot': offline['snapshot'], 'lock': lock, 'recipe': offline['recipeIdentity'],
+            'objects': offline['capture']['objectsIdentity'], 'bytes': offline['capture']['objectBytes'],
+            'artifacts': offline['artifactCount'], 'refusals': refusals}
 
 
 def failed_diagnostics(root: Path, scenarios: dict, deadline: float) -> list[dict]:

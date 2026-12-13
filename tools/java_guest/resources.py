@@ -1,7 +1,6 @@
 """Compile verified immutable bytes into a narrow standard ClassLoader port."""
 from __future__ import annotations
 
-import base64
 import json
 from pathlib import Path
 import stat
@@ -78,28 +77,38 @@ def generated_sources(files: dict[str, bytes]) -> dict[str, bytes]:
     sources = {}
     lookups, streams = [], []
     for number, (name, data) in enumerate(sorted(files.items())):
-        encoded = base64.b64encode(data).decode("ascii")
-        chunks = [encoded[index:index + CHUNK] for index in range(0, len(encoded), CHUNK)]
+        # Generate only fixed lowercase hex literals. Copy each chunk into
+        # the final buffer without a second full-resource string or TeaVM's
+        # Base64 table initializer in a non-suspendable class initializer.
+        chunks = [data[index:index + CHUNK // 2].hex() for index in range(0, len(data), CHUNK // 2)]
         data_class = f"Data{number:04d}"
         calls = []
         for part, offset in enumerate(range(0, len(chunks), PART_CHUNKS)):
             part_class = data_class + f"Part{part:04d}"
-            body = "\n".join("        value.append(" + json.dumps(chunk) + ");"
-                             for chunk in chunks[offset:offset + PART_CHUNKS])
+            body = "\n".join(f'        ImmutableResources.copy(value, {i * (CHUNK // 2)}, "{chunk}");'
+                             for i, chunk in enumerate(chunks[offset:offset + PART_CHUNKS], offset))
             sources[part_class + ".java"] = (f"package {PACKAGE};\n"
                 f"final class {part_class} {{\n    private {part_class}() {{}}\n"
-                f"    static void append(StringBuilder value) {{\n{body}\n    }}\n}}\n").encode()
+                f"    static void append(byte[] value) {{\n{body}\n    }}\n}}\n").encode()
             calls.append(f"        {part_class}.append(value);")
         sources[data_class + ".java"] = (f"package {PACKAGE};\n"
             f"final class {data_class} {{\n    private {data_class}() {{}}\n"
             "    static java.io.InputStream open() {\n"
-            f"        StringBuilder value = new StringBuilder({len(encoded)});\n" + "\n".join(calls) + "\n"
-            "        return new ImmutableResourceStream(java.util.Base64.getDecoder().decode(value.toString()));\n"
+            f"        byte[] value = new byte[{len(data)}];\n" + "\n".join(calls) + "\n"
+            "        return new ImmutableResourceStream(value);\n"
             "    }\n}\n").encode()
         lookups.append("            case " + json.dumps(name, ensure_ascii=True) + f": return {number};")
         streams.append(f"            case {number}: return {data_class}.open();")
     sources["ImmutableResources.java"] = (f"package {PACKAGE};\n"
         "public final class ImmutableResources {\n    private ImmutableResources() {}\n"
+        "    private static int digit(char ch) {\n"
+        "        return ch <= '9' ? ch - '0' : ch - 'a' + 10;\n"
+        "    }\n"
+        "    static void copy(byte[] dst, int offset, String hex) {\n"
+        "        for (int i = 0; i < hex.length(); i += 2) {\n"
+        "            dst[offset++] = (byte)((digit(hex.charAt(i)) << 4) | digit(hex.charAt(i + 1)));\n"
+        "        }\n"
+        "    }\n"
         "    static int index(String name) {\n"
         "        java.util.Objects.requireNonNull(name);\n        switch (name) {\n" + "\n".join(lookups) + "\n"
         "            default: return -1;\n        }\n    }\n"

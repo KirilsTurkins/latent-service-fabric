@@ -11,6 +11,10 @@ declare global {
 type BufferEncoding = NonNullable<Parameters<Buffer['toString']>[0]>;
 export interface SocketOptions {allowHalfOpen?: boolean; highWaterMark?: number;}
 export interface TcpConnectOptions {host?: string; port: number | string;}
+export interface TcpConnectionOptions extends TcpConnectOptions, SocketOptions {
+  timeout?: number;
+  allowInternalNetworkInterfaces?: false;
+}
 export interface SocketError extends Error {
   code: string; syscall: string; streamCode?: string;
   acceptedPrefixBytes: number; mayHaveApplied: boolean;
@@ -71,7 +75,7 @@ export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIter
   readonly timeout: number | undefined; readonly remotePort: number | undefined;
   readonly readyState: 'opening' | 'open' | 'readOnly' | 'writeOnly' | 'closed';
 }
-export function createConnection(options: TcpConnectOptions, listener?: () => void): Socket;
+export function createConnection(options: TcpConnectionOptions, listener?: () => void): Socket;
 export function createConnection(port: number | string, host?: string, listener?: () => void): Socket;
 export function createConnection(port: number | string, listener?: () => void): Socket;
 export const connect: typeof createConnection;
@@ -82,4 +86,8 @@ declare const net: {
   Socket: typeof Socket; createConnection: typeof createConnection; connect: typeof connect;
   isIP: typeof isIP; isIPv4: typeof isIPv4; isIPv6: typeof isIPv6;
 };
+declare namespace net {
+  type Socket = import('node:net').Socket;
+  type LookupFunction = never;
+}
 export default net;

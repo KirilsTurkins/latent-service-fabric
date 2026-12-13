@@ -67,10 +67,12 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
                     phase = "deploy"
                     # Once dispatched, this mutation completes or becomes uncertain.
                     # A subsequent edit never cancels it into an automatic replay.
+                    began = time.monotonic_ns()
                     deployed = connection.call("deploy", {}, timeout=MAX_DEPLOY_SECONDS + 15)
+                    deploy_micros = (time.monotonic_ns() - began) // 1000
                     current = deployed
                     state.atomic(workspace, "watch-deployment.json", deployed)
-                    event("deployed", build=built, deployment=deployed)
+                    event("deployed", build=built, deployment=deployed, deployMicros=deploy_micros)
                     if selection:
                         phase = "test"
                         report = connection.call("test", {"environment": "node", "selection": selection}, timeout=315)

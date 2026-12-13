@@ -25,7 +25,11 @@ PENDING = b'''    fn pending(
                 });
             if !immediate { return Err(error(StreamErrorCode::InvalidInput)); }
         }
-        let mut deadline = self.deadline.min(state.last_progress + self.idle);
+        let idle_deadline = state.last_progress + self.idle;
+        if now >= self.deadline.min(idle_deadline) {
+            return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write));
+        }
+        let mut deadline = if direction < 2 { self.deadline } else { self.deadline.min(idle_deadline) };
         let observation = direction == 2 && !socket.protected_owner() && (!socket.host_tls() || timeout == Some(0));
         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
         if !observation {
@@ -80,7 +84,9 @@ class PendingDeadlineGuardTests(unittest.TestCase):
         mutations = (
             (b'value > 10_000', b'value > 20_000'),
             (b'direction != 2', b'direction != 0'),
-            (b'self.deadline.min(state.last_progress + self.idle)', b'self.deadline'),
+            (b'if now >= self.deadline.min(idle_deadline)', b'if now >= self.deadline'),
+            (b'if direction < 2', b'if direction <= 2'),
+            (b'else { self.deadline.min(idle_deadline) }', b'else { self.deadline }'),
             (b'deadline.min(requested)', b'requested'),
             (b'if !observation {', b'if observation {'),
             (b'if now >= deadline {', b'if now > deadline {'),

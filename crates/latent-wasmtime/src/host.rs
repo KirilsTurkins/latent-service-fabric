@@ -321,6 +321,9 @@ impl HostState {
         let mut limiter = TrackingLimiter::with_config(maximum_memory_bytes, config);
         if accounting.budget().profile().supports_descendants() {
             limiter.budget = Some(accounting.budget().clone());
+            if let Some(limits) = config.activation_runtime {
+                accounting.budget().bind_runtime_profile(limits);
+            }
         }
         let capabilities = capabilities::HostCapabilities::new(None, accounting.budget());
         #[cfg(feature = "development-test-host")]

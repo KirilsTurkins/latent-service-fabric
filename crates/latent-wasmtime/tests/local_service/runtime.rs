@@ -112,9 +112,36 @@ async fn signed_runtime_with_clock(
     clock: Option<std::sync::Arc<super::fixture::zero_clock::ZeroClock>>,
 ) -> Fixture {
     let callee = packages::callee(42);
+    let catalog = signed_catalog(root, &caller, &callee, source_input).await;
+    if let Some(clock) = clock {
+        assert_eq!(cells, 1);
+        Fixture::with_zero_clock_activation_runtime(
+            (catalog, caller, callee),
+            runtime_limits,
+            call_wall_millis,
+            clock,
+        )
+        .await
+    } else {
+        Fixture::with_activation_runtime(
+            cells,
+            (catalog, caller, callee),
+            runtime_limits,
+            call_wall_millis,
+        )
+        .await
+    }
+}
+
+async fn signed_catalog(
+    root: &std::path::Path,
+    parent: &latent_packaging::PackageBundle,
+    child: &latent_packaging::PackageBundle,
+    source_input: &[u8],
+) -> std::sync::Arc<latent_artifacts::DirectoryArtifactRepository> {
     let signers = package::Signers::new(latent_signing::PROVENANCE_BUILD_TYPE);
     let mut uploads = vec![];
-    for bundle in [&caller, &callee] {
+    for bundle in [parent, child] {
         let mut observation = provenance::observation();
         observation.source.repository =
             "https://github.com/KirilsTurkins/latent-service-fabric".into();
@@ -143,24 +170,41 @@ async fn signed_runtime_with_clock(
             .await
             .unwrap();
     }
-    if let Some(clock) = clock {
-        assert_eq!(cells, 1);
-        Fixture::with_zero_clock_activation_runtime(
-            (catalog, caller, callee),
-            runtime_limits,
-            call_wall_millis,
-            clock,
-        )
-        .await
-    } else {
-        Fixture::with_activation_runtime(
-            cells,
-            (catalog, caller, callee),
-            runtime_limits,
-            call_wall_millis,
-        )
-        .await
+    catalog
+}
+
+#[tokio::test]
+async fn signed_nested_tasks_share_the_last_slot_and_recover_after_settlement() {
+    let root = tempfile::tempdir().unwrap();
+    let (parent, child) = packages::nested_capacity_pair();
+    let mut source = include_bytes!("nested_capacity.rs").to_vec();
+    source.extend_from_slice(include_bytes!("component.rs"));
+    source.extend_from_slice(include_bytes!("packages.rs"));
+    let catalog = signed_catalog(root.path(), &parent, &child, &source).await;
+    let f = Fixture::with_activation_runtime(
+        2,
+        (catalog, parent, child),
+        RuntimeLimits {
+            tasks: 1,
+            ..limits()
+        },
+        5000,
+    )
+    .await;
+    for (name, hold, response) in [
+        ("held", 1, b"[41]"),
+        ("settled", 0, b"[42]"),
+        ("held-again", 1, b"[41]"),
+        ("fresh", 0, b"[42]"),
+    ] {
+        let receipt = success(f.manager.start(f.request(name, hold)).unwrap().await);
+        assert_eq!(receipt.consumption.child_calls, 1);
+        let encoded = format!("[{}]", u32::from_le_bytes(*response));
+        assert_eq!(receipt.output.as_ref(), encoded.as_bytes());
+        f.idle().await;
     }
+    assert_eq!(f.observations.starts.lock().unwrap().len(), 8);
+    assert!(f.observations.child_failures.snapshot().records.is_empty());
 }
 
 /// The normal suite does not build a toolchain. Run the explicit compiler

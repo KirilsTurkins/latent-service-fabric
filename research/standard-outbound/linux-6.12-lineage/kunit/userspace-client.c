@@ -9,6 +9,9 @@
 #include <time.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <ucontext.h>
 #include "userspace-observation.h"
 #include <unistd.h>
 
@@ -95,6 +98,58 @@ static int observe_stale(void)
 }
 
 extern int lsf_provider_roundtrip(uint64_t expiry, int mode);
+extern uint64_t lsf_provider_peak(uint32_t index);
+
+/* Each process runs one exchange. A separate mapping excludes startup,
+ * credential setup and the reporting code from the stack sample. */
+static ucontext_t caller, exchange;
+static int selected_mode, outcome = 44;
+static uint64_t expiry;
+
+static void run_exchange(void)
+{
+    outcome = lsf_provider_roundtrip(expiry, selected_mode);
+}
+
+static int measured_exchange(uint64_t deadline, int mode)
+{
+    enum { page = 4096, bytes = LSF_KUNIT_STACK_BYTES, total = bytes + 2 * page };
+    unsigned char resident[bytes / page];
+    struct lsf_provider_memory sample = {0};
+    unsigned char *mapping = mmap(NULL, total, PROT_NONE,
+                                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+
+    if (mapping == MAP_FAILED || sysconf(_SC_PAGESIZE) != page)
+        return 45;
+    if (mprotect(mapping + page, bytes, PROT_READ | PROT_WRITE) ||
+        mincore(mapping + page, bytes, resident))
+        return 46;
+    for (unsigned int i = 0; i < sizeof(resident); i++)
+        if (resident[i] & 1)
+            return 47;
+    expiry = deadline;
+    selected_mode = mode;
+    if (getcontext(&exchange))
+        return 48;
+    exchange.uc_stack.ss_sp = mapping + page;
+    exchange.uc_stack.ss_size = bytes;
+    exchange.uc_stack.ss_flags = 0;
+    exchange.uc_link = &caller;
+    makecontext(&exchange, run_exchange, 0);
+    if (swapcontext(&caller, &exchange) || mincore(mapping + page, bytes, resident))
+        return 49;
+    for (unsigned int i = 0; i < sizeof(resident); i++)
+        if (resident[i] & 1)
+            sample.stack_resident += page;
+    if (munmap(mapping, total) || mincore(mapping + page, bytes, resident) != -1 || errno != ENOMEM)
+        return 111;
+    if (outcome)
+        return outcome;
+    sample.roots_peak = lsf_provider_peak(0);
+    sample.tls_peak = lsf_provider_peak(1);
+    sample.dns_peak = lsf_provider_peak(2);
+    return write(observer_fd, &sample, sizeof(sample)) == (ssize_t)sizeof(sample) ? 0 : 112;
+}
 
 int main(int argc, char **argv)
 {
@@ -106,20 +161,32 @@ int main(int argc, char **argv)
     int listener, peer, copy, active;
 
     alarm(10);
+    /* Only the fresh initramfs gets this private test directory. Never
+     * change the owner of an existing entry or create files as root. */
+    if (!mkdir("/lsf-roots", 0700)) {
+        if (chown("/lsf-roots", 65534, 65534))
+            return 113;
+    } else if (errno != EEXIST) {
+        return 114;
+    }
     if (setgroups(0, NULL) || setresgid(65534, 65534, 65534) ||
         setresuid(65534, 65534, 65534) || getuid() != 65534 ||
         geteuid() != 65534 || getgid() != 65534 || getgroups(0, NULL) != 0)
         return 1;
     if (argc != 2)
         return 8;
-    const char *profiles[] = {"provider", "provider-dns", "provider-tls12", "provider-tls13", "provider-wrong-name"};
+    const char *profiles[] = {"provider", "provider-dns", "provider-tls12", "provider-tls13",
+                              "provider-wrong-name", "provider-untrusted",
+                              "provider-max-tls12", "provider-max-tls13",
+                              "provider-no-notify", "provider-partial",
+                              "provider-cache", "provider-address-denied", "provider-alias"};
     for (unsigned int mode = 0; mode < sizeof(profiles) / sizeof(*profiles); ++mode) {
         struct timespec now;
         if (strcmp(argv[1], profiles[mode]))
             continue;
         if (clock_gettime(CLOCK_MONOTONIC, &now))
             return 30;
-        return lsf_provider_roundtrip((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec, mode);
+        return measured_exchange((now.tv_sec + 10ULL) * 1000000000ULL + now.tv_nsec, mode);
     }
     if (!strcmp(argv[1], "wait"))
         return observe_retirement(8192, 1);

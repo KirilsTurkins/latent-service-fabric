@@ -377,20 +377,44 @@ and a narrowly owned signed-run origin. It must retain the original provider,
 authority and resource gates and record new identities rather than rewriting the
 historical receipts. No replacement producer or new signed run is claimed here.
 
-## What still prevents #745 from closing
+## Scope of the signed TypeScript profile
 
-The finite standard-library networking workload still needs qualified provider
-and operator lifecycles under #738/#739, required conformance under #740, the
-remaining standard modules used by the selected published SMTP factory, and
-fresh signed execution of that factory with original authority, deadlines and
-physical owner accounting. Public DNS methods need a defined authorized API
-before they can be mapped; the approved internal connect resolver is not one.
-The accepted matrix's unchanged Nodemailer workload remains unqualified.
+[The runtime port](https://github.com/KirilsTurkins/latent-service-fabric/issues/745)
+closed with [signed engine accounting](../testing/evidence/typescript-engine-heap-2026-12-08.json),
+[queue and timer drain](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
+and [direct and upgraded TLS](../testing/evidence/typescript-verified-tls-2026-12-07.json).
+The [six-language socket report](../testing/sdk-network-qualification.md)
+records the installed TypeScript client separately.
 
-The aggregate activation/engine accounting and AbortSignal work owned by the
-other #745 agents remains independent. No claim here closes those requirements.
-This boundary must stay fail-closed until the missing implementations and their
-exact-source evidence exist.
+## Sending a message with the published SMTP client
+
+The [Nodemailer example](../../tools/fixtures/typescript-standard-tls/mail.ts)
+uses `createTransport` and `sendMail` from Nodemailer 10.6.3. It delivers a
+single text message to a controlled loopback peer. Give the capsule one
+outbound request and grant the exact numeric TCP destination. Authorize
+both `bytes` for message identifiers and `u64-value` for the library's
+`Math.random()` address selection on the random provider. Set the public
+EHLO name explicitly and disable file and URL access. The example uses
+plaintext SMTP with no credentials. Keep it on the test network.
+
+For a disposable development test that needs both forms of entropy, select
+`{"random":{"maximumOperations":16,"maximumOutputBytes":4096,"allowU64Value":true}}`
+in the fixture file. A scenario still has to request the random grant. This
+setting alone provides no networking or clock access.
+
+The signed mail project requests 10 billion units of fuel and the test node
+accepts components up to 32 MiB. The smaller TLS client keeps its 4 billion
+unit ceiling. The two components have independent digests. The TLS tests
+exercise direct TLS, STARTTLS and rejection of a wrong server name. The
+SMTP test checks the envelope, subject, body and final server reply.
+
+In the TLS client profile, captured ESM dependencies can import certain
+optional backends without using them. Accessing an unavailable HTTP, HTTPS,
+DNS, OS or filesystem backend, or calling the unavailable child process
+`spawn`, raises `ERR_LSF_UNSUPPORTED_OPERATION`. This does not grant application
+code direct access to those modules. Provider-side resolution also grants
+no public DNS lookup API. Production host installation and operator
+conformance remain tracked in #738, #739 and #740.
 
 ## Author a verified TLS client
 
@@ -443,7 +467,7 @@ on the bytes and callback order. The suite also exercised nested event delivery,
 PassThrough, three capacity refusals and a fresh invocation. The signed node
 installed only clocks and the activation scheduler and recorded zero outbound
 requests for every call. The full SMTP factory passed four stock STARTTLS cases.
-Its signed build still needs additional standard modules used by the full factory.
+The signed mail example above covers a separate plaintext transport.
 [Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 In the activation profile, import `finished` and `pipeline` from
@@ -477,6 +501,56 @@ compare the values with stock Node and include a fresh MIME transfer.
 
 ## Optional Node modules in installed dependencies
 
-Some mail libraries export both local text processing and optional network or file operations from the same ES module. The compiler tracks bound imports in the captured dependency tree. If esbuild retains references attached to an unused function, the host compiler invokes Rollup 4.70.0 on the already resolved module graph. The SDK keeps the original module initializers and composes the TypeScript source map. An exported function that still uses an unavailable service fails to build.
+The activation profiles support the global `setImmediate(callback, ...args)`
+and `clearImmediate(handle)` functions used by SMTP clients. Each accepted
+callback holds one ordinary invocation timer. A ready timer dispatches the
+oldest remaining immediate, then the engine drains microtasks. The callback
+receives the original handle as `this`. Cancelling a handle twice is harmless.
+The profile accepts up to 16 arguments and 64 outstanding immediates, subject
+to the smaller remaining activation limits. The synchronous profile and
+snapshot initialization cannot schedule callbacks.
+
+The handle supports `hasRef()` and `ref()`. Background execution through
+`unref()` is unavailable. The guest makes no ordering promise against network
+polls or ordinary timeouts. The mail workload uses these turns to normalize a
+domain, cancel an earlier callback and schedule a nested callback.
+
+The activation profile with clocks and imports also recognizes
+`node:timers/promises` and `timers/promises`. Its `setTimeout`,
+`setImmediate`, `setInterval`, `scheduler.wait` and `scheduler.yield` use the
+same activation. An aborted wait rejects with `AbortError`, code `ABORT_ERR`
+and the original reason in `cause`. An interval starts on the first read.
+It allows one pending read and holds at most 64 elapsed ticks. Falling
+further behind closes it with a range error. Leaving a `for await` loop
+stops its timer. Use finite numeric delays and keep the default `ref`.
+
+Import `timers` or `node:timers` for callback-style `Timeout` handles.
+The installed globals keep their numeric handles. Use the matching module
+functions with the returned object to clear a timeout or interval. The
+callback receives that object as `this` and up to 16 arguments. Calling
+`refresh()` restarts the delay, even after a timeout fires, until the
+handle is explicitly cleared or closed. A rejected restart leaves the
+timer stopped. The module shares its immediate callbacks and promise API
+with the profiles above. It supports referenced work only. Numeric coercion
+of these handles and unreferenced background timers are outside this subset.
+
+Some mail libraries export both local text processing and optional network or file operations from the same ES module. The compiler tracks bound imports in the captured dependency tree. If esbuild retains references attached to an unused function, the host compiler invokes Rollup 4.70.0 on the already resolved module graph. The SDK keeps the original module initializers and composes the TypeScript source map.
+
+An unavailable service normally fails the build if its import remains reachable.
+The explicit TLS client profile allows captured ES modules to bind a small set of
+disabled alternatives. Reading a property on an unavailable default import of
+`node:dns`, `node:fs`, `node:os`, `node:http` or `node:https`, or calling
+`spawn` from `node:child_process`, throws `ERR_LSF_UNSUPPORTED_OPERATION`.
+The bundle records those bindings in `deniedNodeBuiltinImports`. A selected
+packaged filesystem takes precedence. Direct application imports, side-effect-only
+imports and CommonJS calls to unavailable modules still fail at build time.
+The socket omits `setNoDelay` and `setKeepAlive` so clients can detect the absence
+of these optional TCP controls.
+
+The SMTP fixture uses Nodemailer's public `createTransport` and `sendMail` with
+an explicit sender name and numeric loopback destination. It sends a fixed message
+without authentication and with file and URL access disabled. The peer checks the
+envelope and content before acknowledging delivery. This is a plain TCP test.
+Direct TLS and STARTTLS run separately on the same component.
 
 The signed offline workload executes Nodemailer's original Unicode and ASCII domain conversion with an outbound budget of zero. A second capsule uses the same published function in direct TLS and STARTTLS exchanges. [Signed domain and socket results](../testing/evidence/typescript-nodemailer-domains-2026-12-08.json)

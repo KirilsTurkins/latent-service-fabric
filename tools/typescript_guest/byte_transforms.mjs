@@ -1,5 +1,15 @@
 import Stream from 'readable-stream/lib/stream.js';
+import {EventEmitter} from 'events';
 import {Buffer} from 'node:buffer';
+
+// Older clients subclass Stream for its emitter and pipe interface. Keep
+// upstream's unbounded static constructors off the public class.
+class LegacyStream extends EventEmitter {
+  pipe(destination, options) {
+    return Stream.prototype.pipe.call(this, destination, options);
+  }
+}
+export {LegacyStream as Stream};
 
 const byteLength = Buffer.byteLength.bind(Buffer);
 const maximumBytes = 65536;

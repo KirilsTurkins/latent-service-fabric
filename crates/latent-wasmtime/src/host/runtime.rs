@@ -125,6 +125,7 @@ impl Table {
             .reserve_host_memory(std::mem::size_of::<Self>() as u64)
             .map_err(|e| e.to_host_memory_error())?;
         let runtime = ActivationRuntime::with_clock(budget, limits, clock)?;
+        let limits = runtime.effective_limits();
         let mut table = Self {
             owners: Vec::new(),
             owner_limit: limits.total(),
