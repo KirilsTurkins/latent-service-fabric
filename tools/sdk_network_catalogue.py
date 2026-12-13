@@ -195,6 +195,16 @@ def markdown(report):
                   'measurement appears as n/a. The peak sums can exceed simultaneous usage.', '',
                   '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores | Reserved bytes | Confirmed bytes |',
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *ownership]
+    go = report['programmes'][report['languages']['go']['workflow']]
+    for encrypted in go.get('guestTls', {}).get('go', []):
+        if 'mutualStarttls' in encrypted['exchanges']:
+            lines += ['', '## Go client certificate rotation', '',
+                      f"The [signed client]({go['jobUrl']}) used component `{encrypted['componentDigest']}`.",
+                      'The protected reader supplied the client key to guest Go code. The peer verified',
+                      'both identities with TLS 1.2 and TLS 1.3. It refused the original certificate',
+                      'after rotation. The replaced grant denied the old secret before another dial.', '',
+                      f"Original certificate `{encrypted['previousCertificate']}`", '',
+                      f"Replacement certificate `{encrypted['currentCertificate']}`"]
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

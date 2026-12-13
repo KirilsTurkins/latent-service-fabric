@@ -6,6 +6,7 @@ import subprocess
 
 from tools.dev_workflow.secret_fixture import PROVIDER, SERVICE
 from tools.phase2_operator_process import require
+from tools.run_oci_registry_tests import openssl_path
 from tools.static_api.node import policy
 
 FIRST = 'smtp-first'
@@ -20,7 +21,7 @@ def install(directory, providers, consumer):
     for name in (FIRST, SECOND):
         key = directory / (name + '.key')
         certificate = directory / (name + '.pem')
-        subprocess.run(['openssl', 'req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt',
+        subprocess.run([openssl_path(), 'req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt',
                         'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-sha256',
                         '-subj', '/CN=' + name, '-addext', 'basicConstraints=critical,CA:FALSE',
                         '-addext', 'keyUsage=critical,digitalSignature', '-addext', 'extendedKeyUsage=clientAuth',
