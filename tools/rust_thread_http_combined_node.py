@@ -306,6 +306,22 @@ def signed_programme(artifact, native, output, component, projection, profile):
             record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'],
                                        measure=profile == WORKER_PROFILE)
             if profile == WORKER_PROFILE:
+                stage = 'node-stop-with-both-worker-pools-pending'
+                stopped = invoke(client, node, target, peers['examples'], probe, fresh(output / 'live-stop'),
+                                 component['sha256'], drain=True, interruption='stop')
+                details = output / 'rust-thread-http-live-stop.json'
+                write_json(details, stopped)
+                require(stopped['selectedRevision'] == record['witness']['selectedRevision'],
+                        'rust-combined-live-stop-original-publication')
+                record['liveStop'] = {'observation': file_identity(details), 'terminal': stopped['terminal'],
+                                      'shutdown': stopped['shutdown'], 'selectedRevision': stopped['selectedRevision']}
+                stage = 'restart-same-worker-publication'
+                node = connect(client, native['latentd'], work / 'node', config, 'examples', 2)
+                cleanup.callback(node.close)
+                probe = Probe(node, before['latentd'])
+                record['restart'] = node.startup_record
+                record['repreparation'] = prepare(client, publication, 'examples', component['sha256'],
+                                                  fresh(output / 'reprepare'))
                 stage = 'independent-worker-publication'
                 other, second, record['foreignPreparation'] = install_foreign(
                     client, node, work, output, source, component['sha256'], publication, peers['foreign'])
@@ -342,9 +358,10 @@ def signed_programme(artifact, native, output, component, projection, profile):
                 vectors = [row.get('vector') for row in observed['requests']]
                 if tenant == 'examples':
                     if profile == WORKER_PROFILE:
-                        require(len(vectors) == 18 and sorted(vectors[4:6]) == ['partial-body', 'pending-headers'],
-                                'rust-combined-both-pools-cancelled-before-release')
-                        check_exchanges(vectors[:4] + vectors[6:], 4)
+                        require(len(vectors) == 20 and all(sorted(vectors[index:index+2]) ==
+                                ['partial-body', 'pending-headers'] for index in (4, 6)),
+                                'rust-combined-both-pools-stopped-or-cancelled-before-release')
+                        check_exchanges(vectors[:4] + vectors[8:], 4)
                     else:
                         check_exchanges(vectors, 1)
                     record['acceptedPeerRequests'] = len(vectors)

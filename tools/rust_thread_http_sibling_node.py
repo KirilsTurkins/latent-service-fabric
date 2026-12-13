@@ -90,10 +90,38 @@ def check_terminal(row, activation, selected, drain, interruption):
                 'rust-thread-http-exact-interruption')
 
 
+def reap_live_stop(client, node, peer, offset, row, pending, selected, activation):
+    from tools import go_node_stop_probe as stop
+    from tools.phase2_operator_process import stopped_record
+
+    client.node = None
+    try:
+        completed = node.complete(min(client.deadline, time.monotonic() + 10))
+        require(completed.returncode == 0, 'rust-thread-http-live-stop-exit')
+    finally:
+        node.close()
+    stopped = stopped_record(node)
+    shutdown = stop.shutdown(stopped)
+    terminal = stop.interrupted(row)
+    require(row['activation'] == activation and pending is not None, 'rust-thread-http-live-stop-identity')
+    for _ in range(64):
+        peer.poll(.005)
+        if not peer.gates() and peer.observation()['openConnections'] == 0:
+            break
+    observed = current(peer.observation(), offset)
+    require(not peer.gates() and observed['openConnections'] == 0
+            and len(observed['requests']) == 2 and observed['acceptedConnections'] == offset + 2
+            and all(request['closeReason'] != 'peer-request-deadline' for request in observed['requests']),
+            'rust-thread-http-live-stop-peer-retirement')
+    return {'status': 'passed', 'selectedRevision': selected, 'activation': activation,
+            'pending': pending, 'peer': observed, 'invocation': row, 'nodeShutdown': stopped,
+            'terminal': terminal, 'shutdown': shutdown}
+
+
 def invoke(client, node, target, peer, probe, output: Path, component_digest: str, *, drain=False,
            interruption=None, fresh=False, measure=False, population=1, recovery=None):
     from tools.sdk_runtime_costs import retired_cost
-    require(interruption in (None, 'cancel', 'deadline') and (interruption is None or drain and not fresh),
+    require(interruption in (None, 'cancel', 'deadline', 'stop') and (interruption is None or drain and not fresh),
             'rust-thread-http-interruption-profile')
     baseline = usage(client, target)['nodeUsage']['counters'] if measure else None
     budget = target['budget']
@@ -132,6 +160,11 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
                     require(not body_released, 'rust-thread-http-duplicate-body-release')
                     pending = {'peer': observed, 'owner': active_owner(client, probe, target, population)}
                     write_json(output / 'rust-thread-http-pending.json', pending)
+                    if interruption == 'stop':
+                        import signal
+                        from tools.installed_smtp_rotation import signal_control
+                        signal_control(node, signal.SIGTERM)
+                        break
                     if interruption == 'cancel':
                         cancellation = client.call('activation', 'cancel', activation,
                                                    '--reason', 'Both Rust HTTP pools pending')
@@ -159,6 +192,8 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
         raise
     finally:
         process.close()
+    if interruption == 'stop':
+        return reap_live_stop(client, node, peer, offset, row, pending, selected, activation)
     require(pending is not None and original_released == (interruption is None)
             and body_released == (interruption != 'cancel') and (causal is not None) == body_released
             and (cancellation is not None) == (interruption == 'cancel'), 'rust-thread-http-release-order')
