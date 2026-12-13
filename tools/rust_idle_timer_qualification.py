@@ -26,6 +26,9 @@ TIMER_CASES = CASES + (('pools', 'foreign-timer-pools', 0, 'ordinary-default-poo
 CAPACITY_CASES = (('pools', 'timer-capacity-refusal', 4, 'unreachable-code'),
                   ('  Ada  ', 'foreign-after-capacity-refusal', 0, 'Hello, Ada!'),
                   ('  Ada  ', 'fresh-after-capacity-refusal', 0, 'Hello, Ada!'))
+# The second ThreadPool constructor returns io::ErrorKind::WouldBlock
+# when its result reservation fails. The application propagates that error.
+RESULT_CASES = (('pools', 'result-capacity-refusal', 3, 'operation would block'), *CAPACITY_CASES[1:])
 
 
 def timer_costs(node, programme, refused_dimension=None):
@@ -40,11 +43,13 @@ def timer_costs(node, programme, refused_dimension=None):
         peaks = row['cost']['peakSums']
         refused = row['cost']['refusedRoots']
         lifecycle = row['cost']['lifecycleRoots']
-        if code == 4:
+        if refused_dimension and argument == 'pools':
             kind = {'nativeOwners': 'native_owners', 'queuedWork': 'queued_work'}.get(
                 refused_dimension, refused_dimension)
             require(refused_dimension in CAPACITY_LIMITS and peaks[kind] <= CAPACITY_LIMITS[refused_dimension]
-                    and refused[kind] == sum(refused.values()) == 1 and lifecycle['cancelling'] == 1,
+                    and refused[kind] == sum(refused.values()) == 1
+                    and lifecycle['cancelling'] == int(code == 4)
+                    and (code == 4 or lifecycle['draining'] == lifecycle['retired'] == 1),
                     'rust-timer-refused-before-allocation-' + str(refused_dimension))
         else:
             require(not any(refused.values()) and lifecycle['draining'] == lifecycle['retired'] == 1
@@ -134,11 +139,12 @@ def qualify(work: Path, output: Path, rust_bin: Path, tools: dict, native: dict,
         refusals = {}
         for dimension, limit in CAPACITY_LIMITS.items():
             limits = {**TIMER_LIMITS, dimension: limit}
+            programme = RESULT_CASES if dimension == 'results' else CAPACITY_CASES
             refused = run_normal(package, tools, result / ('capacity-' + dimension), pool_result=f'{name}:{expected}',
-                                 runtime_limits=limits, programme=CAPACITY_CASES)
+                                 runtime_limits=limits, programme=programme)
             require(refused['actualDefaultThreadPoolProgress'] is False,
                     'rust-timer-original-capacity-refusal-and-fresh-activation')
-            observed = timer_costs(refused, CAPACITY_CASES, dimension)
+            observed = timer_costs(refused, programme, dimension)
             refusals[dimension] = {'limits': limits, **observed}
         records.append({'case': case, 'capture': capture, 'reference': reference,
                         'installedLimits': TIMER_LIMITS, 'capacityRefusals': refusals,
