@@ -10,14 +10,16 @@ def client(name, component, exchanges, refusals):
 def tls_recovery(value, primary, name, connections=6):
     rows = by_case(value['cases'])
     order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
-    require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS recovery profile')
+    require(name in ('SSLSocket', 'SslStream', 'MailKit', 'node:tls'), 'unexpected TLS recovery profile')
     if name == 'node:tls':
         require(value['withoutGrants'] == 'permission-denied' and len(value['grants']) == 3
                 and {grant['capability'] for grant in value['grants']} ==
                 {'latent:runtime/activation@0.1.0', 'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0'},
                 'unexpected TypeScript recovery grants')
-    if name == 'SslStream':
+    if name in ('SslStream', 'MailKit'):
         order.insert(0, 'secure-random-before-grant')
+    if name == 'MailKit':
+        require(connections == 10, 'MailKit requires both certificate challenges')
     component = digest(value['component'])
     require(component != primary and value['cellCapacity'] == 1 and value['cleanShutdown'] is True
             and value['peerConnections'] == connections and list(rows) == order,
@@ -46,7 +48,7 @@ def standard(reports, path, stock, name, accepted):
     expected = [*accepted, 'TLS peer rejected']
     challenge = record.get('trustChallenge')
     if challenge is not None:
-        require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS trust profile')
+        require(name in ('SSLSocket', 'SslStream', 'MailKit', 'node:tls'), 'unexpected TLS trust profile')
         original, alternate = challenge['trusted'], challenge['alternate']
         leaf, other = digest(original['leaf']), digest(alternate['leaf'])
         require(len({leaf, other, digest(original['root']), digest(alternate['root'])}) == 4

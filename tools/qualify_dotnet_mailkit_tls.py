@@ -28,15 +28,22 @@ from tools.rust_capsule_project import ROOT, fresh
 FIXTURE = ROOT / 'tools/fixtures/dotnet-mailkit-tls'
 CASES = (('direct', '127.0.0.1', 'accepted queued sdk-1'),
          ('starttls', shared.HOST, 'accepted queued sdk-1'),
-         ('starttls', 'other.capsule.test', 'TLS peer rejected'))
+         ('starttls', 'other.capsule.test', 'TLS peer rejected'),
+         ('direct', '127.0.0.1', 'TLS peer rejected'),
+         ('direct', '127.0.0.1', 'accepted queued sdk-1'))
 
 
 @contextmanager
 def peer(pki):
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(pki / 'server.pem', pki / 'server.key')
+    context, replacement, trusted, alternate = shared.issuer_contexts(pki)
+    presented = []
 
     class Server(socketserver.TCPServer):
+        def get_request(self):
+            request = super().get_request()
+            self.exchanges.accepted += 1
+            return request
+
         def handle_error(self, request, client_address):
             self.errors.append(sys.exc_info()[1])
 
@@ -53,8 +60,11 @@ def peer(pki):
                     connection.sendall(b'250-mx.example.test\r\n250 STARTTLS\r\n')
                     require(wire.readline(512) == b'STARTTLS\r\n', 'mailkit-starttls-command')
                     connection.sendall(b'220 Ready to start TLS\r\n')
+            changed = len(presented) % len(CASES) == shared.REPLACEMENT
+            selected = replacement if changed else context
+            presented.append((alternate if changed else trusted)['leaf'])
             try:
-                channel = context.wrap_socket(connection, server_side=True)
+                channel = selected.wrap_socket(connection, server_side=True)
             except (ssl.SSLError, ConnectionError):
                 if expected == 'TLS peer rejected':
                     self.server.refused += 1
@@ -79,7 +89,8 @@ def peer(pki):
 
     with Server(('127.0.0.1', 0), Handler) as server:
         server.cases = itertools.chain(CASES, CASES)
-        server.exchanges, server.errors = [], []
+        server.exchanges, server.errors = shared.Exchanges(server.socket), []
+        server.exchanges.trust = {'trusted': trusted, 'alternate': alternate, 'presented': presented}
         server.refused = 0
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
@@ -90,7 +101,7 @@ def peer(pki):
             worker.join(5)
         if server.errors:
             raise server.errors[0]
-        require(server.refused == 2, 'mailkit-signed-and-stock-rejected-peer')
+        require(server.refused == 4, 'mailkit-signed-and-stock-rejected-peer')
 
 
 def stock(dotnet, work, pki, feed, port):
@@ -121,6 +132,7 @@ def stock(dotnet, work, pki, feed, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--recovery-artifact', type=Path)
     for name in ('output', 'tools', 'dotnet', 'native', 'guest-tls-source'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--packages', type=Path, help='Use previously acquired pinned NuGet packages')
@@ -142,6 +154,7 @@ def main():
                          offline=True, guest_tls_source=args.guest_tls_source)
         shared.execute(artifact, args.native, work, output / 'node', language='dotnet', reference_name='stockMailKit',
                        hostname=False, connect_host='127.0.0.1', cases=CASES, peer_factory=peer,
+                       recovery_artifact=args.recovery_artifact,
                        reference=lambda folder, port: stock(args.dotnet, folder, work, feed, port), invoke=signed_case)
 
 

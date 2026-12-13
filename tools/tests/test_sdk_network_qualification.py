@@ -408,6 +408,10 @@ class NetworkQualificationTests(unittest.TestCase):
         secure = dict(idle, case='secure-random-before-grant', exitCode=0, category='success')
         managed = {**recovery, 'cases': [secure, *recovery['cases']]}
         self.assertEqual(tls_recovery(managed, primary, 'SslStream')['foreignContacts'], 0)
+        smtp = dict(managed, peerConnections=10)
+        self.assertEqual(tls_recovery(smtp, primary, 'MailKit', 10)['foreignContacts'], 0)
+        with self.assertRaises(ValueError):
+            tls_recovery(dict(recovery, peerConnections=10), primary, 'MailKit', 10)
         for invalid, name in ((managed, 'SSLSocket'), (recovery, 'SslStream'), (managed, 'MailKit')):
             with self.assertRaises(ValueError):
                 tls_recovery(invalid, primary, name)

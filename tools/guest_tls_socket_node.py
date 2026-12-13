@@ -38,8 +38,7 @@ def _identity(pki):
     return {'root': fingerprint('ca.pem'), 'leaf': fingerprint('server.pem')}
 
 
-@contextmanager
-def peer(pki):
+def issuer_contexts(pki):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(pki / 'server.pem', pki / 'server.key')
     with tempfile.TemporaryDirectory(prefix='lsf-other-issuer-') as name:
@@ -49,6 +48,12 @@ def peer(pki):
         replacement.load_cert_chain(other / 'server.pem', other / 'server.key')
         trusted, alternate = _identity(pki), _identity(other)
         require(all(trusted[key] != alternate[key] for key in trusted), 'tls-duplicate-peer-identity')
+    return context, replacement, trusted, alternate
+
+
+@contextmanager
+def peer(pki):
+    context, replacement, trusted, alternate = issuer_contexts(pki)
     presented = []
 
     class Handler(socketserver.BaseRequestHandler):
@@ -241,6 +246,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
     with tempfile.TemporaryDirectory(prefix='lsf-signed-tls-') as name, owned_cancellation() as cancel, ExitStack() as owners:
         work = Path(name)
         port, exchanges = owners.enter_context(peer_factory(pki))
+        challenge = hasattr(exchanges, 'trust')
         stock = reference(work, port)
         mail = language == 'typescript' and 'smtp-delivered' in expected_exchanges
         if mail:
@@ -249,7 +255,8 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         if recovery_artifact is None:
             signing = ['demo-sign-neutral-resources', signed, artifact]
         else:
-            require(language in ('java', 'dotnet', 'typescript') and cases == CASES and peer_factory is peer,
+            require(language in ('java', 'dotnet', 'typescript') and challenge and len(cases) == len(CASES)
+                    and [row[2] == 'TLS peer rejected' for row in cases] == [False, False, True, True, False],
                     'tls-recovery-profile')
             signing = ['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact]
         subprocess.run([signer, *signing], check=True, capture_output=True, timeout=90)
@@ -278,7 +285,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
                 tempfile.TemporaryDirectory(prefix='lsf-tls-node-', dir='/dev/shm')))
         if language == 'typescript':
             groups = [(case,) for case in cases]
-        elif peer_factory is peer:
+        elif challenge:
             groups = [cases[:REPLACEMENT], cases[REPLACEMENT:]]
         else:
             groups = [cases]
@@ -297,12 +304,12 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             if recovered is not None:
                 recoveries.append(recovered)
             rows.extend(observed)
-        if peer_factory is peer:
+        if challenge:
             expected_exchanges = (*expected_exchanges, 'TLSv1.3')
             require(exchanges.accepted == len(exchanges.trust['presented']) == 2 * len(CASES), 'tls-no-replay')
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
-    if peer_factory is peer:
+    if challenge:
         result['trustChallenge'] = exchanges.trust
     if recovery_artifact is not None:
         count = 4 if language == 'dotnet' else 3
