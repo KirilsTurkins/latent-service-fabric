@@ -17,7 +17,7 @@ from tools.qualify_rust_standard_clocks import source_archive
 from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
-from tools.rust_thread_runtime_node import HEAP_CASES, run_normal
+from tools.rust_thread_runtime_node import HEAP_CASES, STACK_CASES, run_normal
 
 
 def library_reference(work: Path, output: Path, rustc: Path, captured: dict, project: str) -> dict:
@@ -62,6 +62,11 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             probes[kind] = value
         record['contendedProbes'] = probes
+        record['workerStacks'] = {}
+        for kind, joined in (('single-stack', 1), ('shared-stack', 2)):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == f'joined 16MiB stacks={joined}', 'rust-worker-stack-reference')
+            record['workerStacks'][kind] = value
         record['workerHeap'] = {}
         for kind, pages in (('single-heap', 4096), ('shared-heap', 8192)):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
@@ -90,8 +95,14 @@ def check_calls(node, scoped):
     if not scoped:
         require(node['status'] == 'passed' and len(calls) == 5, 'rust-normal-authoring-signed-cases')
         return
-    require(node['status'] == 'passed' and len(calls) == 34 + len(HEAP_CASES),
+    require(node['status'] == 'passed' and len(calls) == 34 + len(HEAP_CASES) + len(STACK_CASES),
             'rust-normal-authoring-signed-cases')
+    stacks = [row for row in calls if row['argument'] in ('single-stack', 'shared-stack')]
+    require([row['activation'] for row in stacks] == [case[1] for case in STACK_CASES]
+            and stacks[1]['exhaustedDimension'] == 'memory-bytes'
+            and all(row['cost']['lifecycleRoots']['retired'] == 1 for row in stacks)
+            and stacks[1]['cost']['guardedStacks']['mappings'] == stacks[0]['cost']['guardedStacks']['mappings'],
+            'rust-worker-stack-refused-before-native-start')
     heap = [row for row in calls if row['argument'] in ('single-heap', 'shared-heap')]
     require([row['activation'] for row in heap] == [case[1] for case in HEAP_CASES]
             and heap[1]['exhaustedDimension'] == 'memory-bytes'

@@ -4,6 +4,10 @@ use std::thread;
 
 fn main() {
     let argument = std::env::args().nth(1);
+    if let Some(kind @ ("single-stack" | "shared-stack")) = argument.as_deref() {
+        println!("{}", application_dependency::requested_stacks(kind == "shared-stack"));
+        return;
+    }
     if let Some(kind @ ("single-heap" | "shared-heap")) = argument.as_deref() {
         println!("{}", application_dependency::shared_heap(kind == "shared-heap"));
         return;

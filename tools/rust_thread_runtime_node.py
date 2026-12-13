@@ -159,6 +159,10 @@ HEAP_CASES = (('single-heap', 'worker-heap-baseline', 0, 'touched 4KiB blocks=40
               ('shared-heap', 'worker-heap-exhaustion', 4, 'memory-exhausted'),
               ('single-heap', 'foreign-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'),
               ('single-heap', 'original-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'))
+STACK_CASES = (('single-stack', 'worker-stack-baseline', 0, 'joined 16MiB stacks=1'),
+               ('shared-stack', 'worker-stack-exhaustion', 4, 'memory-exhausted'),
+               ('single-stack', 'foreign-after-stack-exhaustion', 0, 'joined 16MiB stacks=1'),
+               ('single-stack', 'original-after-stack-exhaustion', 0, 'joined 16MiB stacks=1'))
 
 
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
@@ -197,7 +201,7 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
                   ('park-held', 'park-held', 0, parked_capacity['park-held']),
                   ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
-        cases += HEAP_CASES
+        cases += HEAP_CASES + STACK_CASES
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
@@ -345,9 +349,9 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                         'retiredNodeRssBytes': metrics['rssBytes'], 'retiredNodeThreads': metrics['threads']}
                 if argument in ('park-empty', 'park-held', 'park-fresh'):
                     record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
-                if argument in ('single-heap', 'shared-heap'):
+                if argument in ('single-heap', 'shared-heap', 'single-stack', 'shared-stack'):
                     require(integer(consumption['peakMemoryBytes']) >= 16 * 1024 * 1024,
-                            'rust-worker-first-heap-charged')
+                            'rust-worker-first-allocation-charged')
                 if result == 'memory-exhausted':
                     record['programme'][-1]['exhaustedDimension'] = 'memory-bytes'
                 elif code == 4:
