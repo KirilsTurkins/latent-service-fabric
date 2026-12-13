@@ -20,3 +20,7 @@ const SIGNED_TLS_FIXTURE: bool = false;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+#[path = "tests/tls/peer.rs"]
+mod peer;

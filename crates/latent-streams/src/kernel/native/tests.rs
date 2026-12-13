@@ -73,14 +73,15 @@ async fn broker_session_retires_encrypted_transport() {
     use std::os::fd::AsFd;
 
     let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
-    let (config, listener, acceptor, _roots) = crate::tests::tls::broker_peer().await;
+    let peer = crate::peer::Peer::new().await;
+    let config = peer.config();
     let fixture = if boot {
         let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
         attach_fixture(Fixture::for_kernel_tls(config), File::from(file)).await
     } else {
         Fixture::for_tls_accounting(config)
     };
-    broker_handoff(fixture, listener, Some(acceptor), boot).await
+    broker_handoff(fixture, peer.listener, Some(peer.acceptor), boot).await
 }
 
 async fn broker_handoff(

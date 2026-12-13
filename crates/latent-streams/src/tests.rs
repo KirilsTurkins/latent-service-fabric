@@ -25,7 +25,7 @@ mod rotation_install;
 #[cfg(unix)]
 mod sockets;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) mod tls;
+mod tls;
 #[cfg(unix)]
 mod uncertainty;
 
