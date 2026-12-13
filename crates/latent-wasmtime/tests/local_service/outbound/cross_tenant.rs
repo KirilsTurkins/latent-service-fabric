@@ -214,7 +214,7 @@ async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity
     );
 }
 
-async fn configured_two_tenants(root: &std::path::Path, port: u16) -> Fixture {
+pub(super) async fn configured_two_tenants(root: &std::path::Path, port: u16) -> Fixture {
     configured_pair(root, configuration(port)).await
 }
 
@@ -260,6 +260,7 @@ async fn pair_with_cells(
         source.extend_from_slice(include_bytes!("owners.rs"));
         source.extend_from_slice(include_bytes!("../outbound.rs"));
         source.extend_from_slice(include_bytes!("cross_tenant.rs"));
+        source.extend_from_slice(include_bytes!("conformance.rs"));
         source.extend_from_slice(include_bytes!(
             "../../../../../wit/platform/network/package.wit"
         ));
