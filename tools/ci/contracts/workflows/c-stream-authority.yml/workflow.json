@@ -110,6 +110,7 @@
           "tools/c_compiled_resource_fixture.py",
           "tools/resource_tenant_node.py",
           "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
           "tools/embedded_resource_fixture.py",
           "examples/embedded-resource-conformance/rust/**",
           "tools/installed_smtp_rotation.py",
@@ -134,7 +135,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Qualify persistent HTTPS and explicit new connections using the existing C runtime build and job.",
+  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

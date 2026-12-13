@@ -36,6 +36,7 @@
           "tools/qualify_typescript_guest_tls.py",
           "tools/typescript_socket_tenant_recovery.py",
           "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
           "tools/qualify_typescript_heap.py",
           "tools/guest_tls*.py",
           "tools/fixtures/typescript-standard-tls/**",
@@ -197,6 +198,7 @@
           "tools/qualify_typescript_guest_tls.py",
           "tools/typescript_socket_tenant_recovery.py",
           "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
           "tools/qualify_typescript_heap.py",
           "tools/guest_tls*.py",
           "tools/fixtures/typescript-standard-tls/**",
@@ -412,7 +414,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Run a separately signed TypeScript timer after a hostname rejection on one cell",
+  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

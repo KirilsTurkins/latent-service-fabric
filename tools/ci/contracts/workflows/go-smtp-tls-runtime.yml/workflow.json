@@ -20,6 +20,7 @@
           "tools/go_smtp_tenant_recovery.py",
           "tools/go_resource_runtime_fixture.py",
           "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
           "tools/resource_runtime_node.py",
           "tools/installed_smtp_tls_peer.py",
           "tools/installed_smtp_rotation.py",
@@ -89,7 +90,7 @@
   "requiredJobs": [
     "runtime"
   ],
-  "reviewReason": "Select matching changes to both the ordinary mail profiles and the shared journal reader used by the post-DATA observation.",
+  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
