@@ -9,7 +9,8 @@ import tomllib
 
 from tools.build_observation import file_identity
 from tools.dotnet_guest import composer
-from tools.rust_standard_logging_inputs import WASI_SOCKETS, WASI_TCP as PROFILE, WASI_WALL_ENTROPY, WASI_TIMERS
+from tools.rust_standard_logging_inputs import (WASI_SOCKETS, WASI_TCP as PROFILE, WASI_WALL_ENTROPY,
+    WASI_TIMERS, WASI_WALL_ENTROPY_TIMERS, WASI_WITH_TIMERS, WASI_WITH_WALL)
 from tools.rust_capsule_project import ROOT, checked_path, digest, fresh, inventory, read_file, write_json
 
 TARGET = 'wasm32-wasip2'
@@ -47,11 +48,12 @@ ORIGINAL_NUMERIC_RECIPE = 'sha256:974365955a718f8fe2032de47275ece2d7fd6044888827
 def recipe_files(profile=PROFILE):
     if profile not in WASI_SOCKETS:
         raise ValueError('rust-wasi-socket-profile')
-    if profile == WASI_WALL_ENTROPY:
-        return (*RECIPE, SDK + '/granted_time_random.rs', SDK + '/blocking_write.rs.in')
-    if profile == WASI_TIMERS:
-        return (*RECIPE, SDK + '/timer_wait.rs', 'wit/platform/activation-runtime/package.wit')
-    return RECIPE
+    sources = RECIPE
+    if profile in WASI_WITH_WALL:
+        sources = (*sources, SDK + '/granted_time_random.rs', SDK + '/blocking_write.rs.in')
+    if profile in WASI_WITH_TIMERS:
+        sources = (*sources, SDK + '/timer_wait.rs', 'wit/platform/activation-runtime/package.wit')
+    return sources
 
 
 def source_inventory(profile=PROFILE):
@@ -93,7 +95,7 @@ def stage(directory: Path, *, profile=PROFILE):
         shutil.copyfile(ROOT / SDK / name, src / name)
     for name, original in MODULES.items():
         shutil.copyfile(ROOT / SHARED / original, src / name)
-    if profile == WASI_WALL_ENTROPY:
+    if profile in WASI_WITH_WALL:
         stage_granted_support(src)
     for name in PLATFORM:
         shutil.copyfile(ROOT / 'wit/platform' / name / 'package.wit', deps / ('latent-' + name + '.wit'))
@@ -104,21 +106,21 @@ def stage(directory: Path, *, profile=PROFILE):
         text = text.replace('@0.2.6', '@' + WASI)
         if name == 'random':
             text += '\ninterface insecure-seed { insecure-seed: func() -> tuple<u64, u64>; }\n'
-        if profile == WASI_WALL_ENTROPY and name == 'random':
+        if profile in WASI_WITH_WALL and name == 'random':
             text = insert_once(text, '    get-random-bytes:', '    get-random-u64: func() -> u64;\n')
-        if profile == WASI_WALL_ENTROPY and name == 'io':
+        if profile in WASI_WITH_WALL and name == 'io':
             text = insert_once(text, '      blocking-flush: async func()',
                 '      blocking-write-and-flush: async func(contents: list<u8>) -> result<_, stream-error>;\n')
-        if profile == WASI_WALL_ENTROPY and name == 'clocks':
+        if profile in WASI_WITH_WALL and name == 'clocks':
             text = insert_once(text, '    now: func() -> datetime;', '    resolution: func() -> datetime;\n')
         (deps / (name + '.wit')).write_text(text, encoding='utf-8')
     world = read_file(ROOT / SHARED / 'socket/wit/world.wit').decode()
     world = world.replace('latent:dotnet-socket-runtime', 'latent:rust-wasi-socket-runtime').replace('@0.2.6', '@' + WASI)
     world = insert_once(world, '    export wasi:sockets/ip-name-lookup',
         '    import latent:random/random@0.1.0;\n    export wasi:random/insecure-seed@0.2.9;\n')
-    if profile == WASI_WALL_ENTROPY:
+    if profile in WASI_WITH_WALL:
         world = insert_once(world, '    export wasi:io/poll', '    import latent:clock/wall@0.1.0;\n')
-    if profile == WASI_TIMERS:
+    if profile in WASI_WITH_TIMERS:
         shutil.copyfile(ROOT / 'wit/platform/activation-runtime/package.wit', deps / 'latent-runtime.wit')
         world = insert_once(world, '    export wasi:io/poll', '    import latent:runtime/activation@0.1.0;\n')
         shutil.copyfile(ROOT / SDK / 'timer_wait.rs', src / 'timer_wait.rs')
@@ -178,7 +180,7 @@ def build_type(profile, *, version=3, historical=False):
             WASI_TIMERS: 'rust-wasi-socket-timers-capsule'}[profile]
     if historical:
         version = 1
-    if version not in (1, 2, 3) or (profile == WASI_TIMERS and version != 3):
+    if version not in (1, 2, 3) or (profile in WASI_WITH_TIMERS and version != 3):
         raise ValueError('rust-wasi-socket-version')
     return f'https://latent.dev/build/{name}/v{version}'
 
