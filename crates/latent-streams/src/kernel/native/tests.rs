@@ -21,7 +21,10 @@ async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
 }
 
 async fn attach_bank(config: crate::StreamProviderConfig, file: File) -> Fixture {
-    let mut fixture = Fixture::for_kernel_accounting(config);
+    attach_fixture(Fixture::for_kernel_accounting(config), file).await
+}
+
+async fn attach_fixture(mut fixture: Fixture, file: File) -> Fixture {
     let deadline = Instant::now() + Duration::from_secs(5);
     let observer = retirement::Owner::reserve_node(&fixture.pools, deadline).unwrap();
     let owner = start_initialized_with(
@@ -49,9 +52,7 @@ async fn attach_bank(config: crate::StreamProviderConfig, file: File) -> Fixture
 // against the development TCP transport as a control.
 #[tokio::test]
 async fn broker_session_retires_loopback_transport() {
-    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
     use std::os::fd::AsFd;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -63,6 +64,37 @@ async fn broker_session_retires_loopback_transport() {
     } else {
         Fixture::new(config)
     };
+    broker_handoff(fixture, listener, None, boot).await
+}
+
+#[cfg(target_arch = "x86_64")]
+#[tokio::test]
+async fn broker_session_retires_encrypted_transport() {
+    use std::os::fd::AsFd;
+
+    let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
+    let (config, listener, acceptor, _roots) = crate::tests::tls::broker_peer().await;
+    let fixture = if boot {
+        let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        attach_fixture(Fixture::for_kernel_tls(config), File::from(file)).await
+    } else {
+        Fixture::for_tls_accounting(config)
+    };
+    broker_handoff(fixture, listener, Some(acceptor), boot).await
+}
+
+async fn broker_handoff(
+    fixture: Fixture,
+    listener: tokio::net::TcpListener,
+    acceptor: Option<tokio_rustls::TlsAcceptor>,
+    boot: bool,
+) {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+    trait PeerIo: AsyncRead + AsyncWrite + Unpin {}
+    impl<T: AsyncRead + AsyncWrite + Unpin> PeerIo for T {}
+
     for cancelled in [true, false] {
         let (session, control) = if cancelled {
             fixture.session(8000)
@@ -77,15 +109,20 @@ async fn broker_session_retires_loopback_transport() {
                 .clone(),
             timeout_millis: None,
         };
-        let stream = fixture
-            .provider
-            .start(&session, request)
-            .unwrap()
-            .await
-            .unwrap();
-        let (mut peer, _) = listener.accept().await.unwrap();
+        let connect = fixture.provider.start(&session, request).unwrap();
+        let accept = async {
+            let (socket, _) = listener.accept().await.unwrap();
+            let peer: Box<dyn PeerIo> = match &acceptor {
+                Some(tls) => Box::new(tls.accept(socket).await.unwrap()),
+                None => Box::new(socket),
+            };
+            peer
+        };
+        let (result, mut peer) = tokio::join!(connect, accept);
+        let stream = result.unwrap();
         let charged = control.budget.host_memory_bytes() - baseline;
-        assert!(charged >= 96 * 1024);
+        let minimum = if acceptor.is_some() { 256 } else { 96 };
+        assert!(charged >= minimum * 1024);
         let message = if cancelled { b"HOLD" } else { b"PING" };
         assert_eq!(
             stream.write(message.to_vec(), None).unwrap().await.unwrap(),

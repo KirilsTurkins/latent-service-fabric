@@ -456,6 +456,27 @@ impl StreamProvider {
         )
     }
 
+    // Test-only combination for the loopback image. Both the TLS allowance
+    // and the kernel lease must be retained for their respective lifetimes.
+    #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) fn install_kernel_tls_reference(
+        pools: Arc<ProviderPools>,
+        logical_id: &str,
+        epoch: u64,
+        expected_epoch: u64,
+        config: StreamProviderConfig,
+    ) -> Result<Self, StreamError> {
+        Self::install_with_modes(
+            pools,
+            logical_id,
+            epoch,
+            expected_epoch,
+            config,
+            TlsInstallMode::AccountingReference,
+            crate::kernel::Mode::RetainUnproved,
+        )
+    }
+
     /// Explicit nonproduction logical-library reference. FD/future destruction
     /// here is not final kernel retirement and grants no accounting qualification.
     /// Removing this feature gate requires the architecture/security and actual

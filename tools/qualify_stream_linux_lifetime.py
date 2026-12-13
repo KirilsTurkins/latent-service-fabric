@@ -174,16 +174,16 @@ def run(source, build, log, jobs, *, machine='uml'):
                   'userspace_provider_alias_certificate_denied', 'userspace_provider_named_address_denied')
         cases += ('userspace_provider_cancel_tls12', 'userspace_provider_cancel_tls13')
         cases += ('userspace_provider_slot_reuse', 'userspace_provider_broker_session')
+        cases += ('userspace_provider_broker_tls',)
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
     if machine != 'q35':
-        cancelled, = re.findall(r'LSFCANCEL (\d{1,10}) (\d{1,10}) (\d{1,10}) (\d{1,10})\b', serial)
-        print(json.dumps(dict(zip(('cancelledBaselineBytes', 'chargedBytes', 'pendingBytes', 'finalFrees'),
-                                  map(int, cancelled), strict=True))))
-        broker, = re.findall(r'LSFBROKER (\d{1,10}) (\d{1,10}) (\d{1,10}) (\d{1,10})\b', serial)
-        print(json.dumps(dict(zip(('brokerBaselineBytes', 'chargedBytes', 'pendingBytes', 'finalFrees'),
-                                  map(int, broker), strict=True))))
+        for marker, baseline in [('LSFCANCEL', 'cancelledBaselineBytes'), ('LSFBROKER', 'brokerBaselineBytes'),
+                                 ('LSFCRYPTCANCEL', 'tlsCancelledBaselineBytes'), ('LSFCRYPT', 'tlsBrokerBaselineBytes')]:
+            sample, = re.findall(marker + r' (\d{1,10}) (\d{1,10}) (\d{1,10}) (\d{1,10})\b', serial)
+            print(json.dumps(dict(zip((baseline, 'chargedBytes', 'pendingBytes', 'finalFrees'),
+                                      map(int, sample), strict=True))))
         for line in serial.splitlines():
             reuse = re.search(r'LSFREUSE (\d) (\d{1,20}) (\d{1,10}) (\d{1,10})\b', line)
             if reuse:

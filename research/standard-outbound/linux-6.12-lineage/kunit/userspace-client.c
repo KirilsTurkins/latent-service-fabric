@@ -175,8 +175,11 @@ int main(int argc, char **argv)
         return 1;
     if (argc != 2)
         return 8;
-    if (!strcmp(argv[1], "provider-broker")) {
+    if (!strcmp(argv[1], "provider-broker") || !strcmp(argv[1], "provider-broker-tls")) {
         char *const env[] = {"TMPDIR=/lsf-roots", "RUST_BACKTRACE=0", NULL};
+        const char *test_name = !strcmp(argv[1], "provider-broker-tls") ?
+            "kernel::native::tests::broker_session_retires_encrypted_transport" :
+            "kernel::native::tests::broker_session_retires_loopback_transport";
 
         if (dup2(issued_socket, STDIN_FILENO) < 0 ||
             dup2(observer_fd, STDOUT_FILENO) < 0 || dup2(observer_fd, STDERR_FILENO) < 0)
@@ -184,8 +187,7 @@ int main(int argc, char **argv)
         close(issued_socket);
         close(observer_fd);
         execle("/lsf-broker", "lsf-broker", "--test-threads=1", "--exact",
-               "kernel::native::tests::broker_session_retires_loopback_transport",
-               "--nocapture", (char *)NULL, env);
+               test_name, "--nocapture", (char *)NULL, env);
         return 116;
     }
     const char *profiles[] = {"provider", "provider-dns", "provider-tls12", "provider-tls13",

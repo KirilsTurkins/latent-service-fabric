@@ -55,6 +55,16 @@ fn stack_sample(label: &str, tls12: bool, phase: &str) {
 
 mod peer;
 use peer::Peer;
+pub(crate) async fn broker_peer() -> (
+    crate::StreamProviderConfig,
+    TcpListener,
+    TlsAcceptor,
+    tempfile::TempDir,
+) {
+    let peer = Peer::new().await;
+    (peer.config(), peer.listener, peer.acceptor, peer.directory)
+}
+
 fn request(fixture: &Fixture) -> StreamConnectRequest {
     StreamConnectRequest {
         endpoint: fixture.provider.inner.config.destinations[0]

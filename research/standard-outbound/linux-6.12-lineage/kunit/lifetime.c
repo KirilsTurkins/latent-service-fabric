@@ -1308,6 +1308,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(userspace_provider_cancel_tls13),
     KUNIT_CASE(userspace_provider_slot_reuse),
     KUNIT_CASE(userspace_provider_broker_session),
+    KUNIT_CASE(userspace_provider_broker_tls),
 #endif
     {}
 };

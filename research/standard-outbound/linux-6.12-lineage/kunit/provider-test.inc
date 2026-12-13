@@ -309,7 +309,7 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
 
     memset(&dns_final, 0, sizeof(dns_final));
     memset(recycled, 0, sizeof(recycled));
-    broker_case = generation == 45;
+    broker_case = generation == 45 || generation == 46;
     broker_admitted = false;
     first_broker_generation = 0;
     memset(broker_report, 0, sizeof(broker_report));
@@ -382,6 +382,8 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     if (broker_case) {
         const char *line = strstr(broker_report, "LSFBUDGET ");
         const char *cancel = strstr(broker_report, "LSFCANCEL ");
+        bool encrypted = generation == 46;
+        unsigned long long minimum = encrypted ? 262144ULL : 98304ULL;
         unsigned long long baseline, charged;
 
         KUNIT_ASSERT_GT(test, first_broker_generation, 0ULL);
@@ -390,13 +392,15 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
         KUNIT_ASSERT_EQ(test, loan.key.generation, 3ULL);
         KUNIT_ASSERT_NOT_NULL(test, cancel);
         KUNIT_ASSERT_EQ(test, sscanf(cancel, "LSFCANCEL %llu %llu", &baseline, &charged), 2);
-        KUNIT_ASSERT_GE(test, charged, 98304ULL);
-        kunit_info(test, "LSFCANCEL %llu %llu %llu %u", baseline, charged, first_broker_bytes, first_broker_frees);
+        KUNIT_ASSERT_GE(test, charged, minimum);
+        kunit_info(test, "%s %llu %llu %llu %u", encrypted ? "LSFCRYPTCANCEL" : "LSFCANCEL",
+                   baseline, charged, first_broker_bytes, first_broker_frees);
         KUNIT_ASSERT_TRUE(test, broker_admitted);
         KUNIT_ASSERT_NOT_NULL(test, line);
         KUNIT_ASSERT_EQ(test, sscanf(line, "LSFBUDGET %llu %llu", &baseline, &charged), 2);
-        KUNIT_ASSERT_GE(test, charged, 98304ULL);
-        kunit_info(test, "LSFBROKER %llu %llu %llu %u", baseline, charged, loan.pending_bytes, counts.frees);
+        KUNIT_ASSERT_GE(test, charged, minimum);
+        kunit_info(test, "%s %llu %llu %llu %u", encrypted ? "LSFCRYPT" : "LSFBROKER",
+                   baseline, charged, loan.pending_bytes, counts.frees);
         return;
     }
     KUNIT_EXPECT_GT(test, measured.stack_resident, 0ULL);
@@ -423,6 +427,11 @@ static void userspace_provider_slot_reuse(struct kunit *test)
 static void userspace_provider_broker_session(struct kunit *test)
 {
     provider_lifetime(test, "provider-broker", 45);
+}
+
+static void userspace_provider_broker_tls(struct kunit *test)
+{
+    provider_lifetime(test, "provider-broker-tls", 46);
 }
 
 static void userspace_provider_named_tls12(struct kunit *test)
