@@ -335,6 +335,22 @@ class NetworkQualificationTests(unittest.TestCase):
                                dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
                                dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
         self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        from tools.sdk_network_tls import standard
+        leaf, other, root, changed = ['sha256:' + c * 64 for c in 'cdef']
+        trace = dict(trusted=dict(leaf=leaf, root=root), alternate=dict(leaf=other, root=changed),
+                     presented=[leaf, leaf, leaf, other, leaf] * 2)
+        allowed = ['TLSv1.3:pong', 'TLSv1.2:pong']
+        sequence = [*allowed, 'TLS peer rejected', 'TLS peer rejected', allowed[0]]
+        record = dict(component=primary, stockJdk=sequence, signedComponent=sequence, trustChallenge=trace,
+                      foreignRecovery=dict(recovery, peerConnections=10),
+                      untrustedPeerRecovery=dict(recovery, peerConnections=10))
+        from types import SimpleNamespace
+        def replay():
+            return standard(SimpleNamespace(read=lambda _: record), 'test', 'stockJdk', 'SSLSocket', allowed)
+        self.assertIn('same-host-untrusted-certificate', replay()['verifiedRefusals'])
+        trace['presented'][8] = leaf
+        with self.assertRaisesRegex(ValueError, 'alternate issuer'):
+            replay()
         measured = dict(recovery, cases=[dict(row, storeCleanupReports={'reuse': 1, 'quarantine': 0})
                                          for row in recovery['cases']])
         report = tls_recovery(measured, primary, 'SSLSocket')

@@ -139,3 +139,21 @@ Where the installed client ran an explicit `release prepare`, the report records
 The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
 
 The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
+
+## Certificate replacement controls
+
+The SSLSocket, SslStream and Node TLS clients use one loopback listener.
+Both stock and signed clients first complete direct TLS and STARTTLS, then
+reject a wrong hostname. For the fourth connection the server selects a
+certificate for the correct hostname issued by a different test CA. The client
+must reject it. The original chain must succeed on the fifth connection.
+The .NET client also enforces its leaf pin, so the result does not isolate a
+chain failure from a pin mismatch. Each failed signed handshake is followed
+by an independent tenant call, a trap and a fresh call on that installation.
+Java and .NET start a second installation for the issuer case. TypeScript
+keeps its separate journal per handshake.
+
+The `trustChallenge` field records the four public certificate digests and
+the leaf sequence for both runs. Earlier three-case reports cover wrong
+hostnames only. The Go STARTTLS client separately replaces its explicit
+guest trust root and verifies successful delivery under the new authority.
