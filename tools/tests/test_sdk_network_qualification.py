@@ -95,6 +95,30 @@ class NetworkQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different MailKit'):
             catalogue.package('dotnet', graph, {'packageDigest': 'sha256:' + '2' * 64})
 
+    def test_curl_encrypted_recovery_requires_both_suites_and_no_foreign_stream(self):
+        from tools.c_libcurl_named_ipv4 import RECOVERY_CASES
+        from tools.sdk_network_tls import curl_tls_recovery
+        record = dict(component={'sha256': 'sha256:' + '1' * 64})
+        self.assertEqual(curl_tls_recovery(record), {})
+        other = 'sha256:' + '2' * 64
+        grants = [{'capability': name} for name in ('latent:runtime/activation@0.1.0',
+                                                    'latent:runtime-native/threads@0.1.0')]
+        for key, suite in (('starttlsNode', 'starttls'), ('httpsResponseNode', 'https-responses')):
+            rows = [dict(case='after-' + name, exitCode=0, category='success', contacts=0,
+                         value=[{'ok': 'binary:00ff4180' if name == 'revocation' else 'fresh:1'}],
+                         resolvedRevision=dict(publicationId='foreign', releaseDigest=other),
+                         activeCells=0, queuedCalls=0, streamOwners=0, quarantinedConnections=0,
+                         consumption={'outboundRequests': 0}) for name in (*RECOVERY_CASES[suite], 'revocation')]
+            recovery = dict(cases=rows, component=other, publication='foreign', grants=grants,
+                            cellCapacity=1, withoutNativeStart=dict(code='permission-denied'))
+            record[key] = dict(component=record['component'], publication='primary', cleanShutdown=True,
+                               status='passed', cases=RECOVERY_CASES[suite], foreignRecovery=recovery)
+        self.assertEqual(len(curl_tls_recovery(record)['encryptedTenantRecovery']), 2)
+        with patch.dict(record, httpsResponseNode={}), self.assertRaises(ValueError):
+            curl_tls_recovery(record)
+        with patch.dict(rows[2], contacts=1), self.assertRaises(ValueError):
+            curl_tls_recovery(record)
+
     def test_foreign_resource_refuses_primary_identity_or_extra_grants(self):
         primary = 'sha256:' + 'a' * 64
         other = 'sha256:' + 'b' * 64

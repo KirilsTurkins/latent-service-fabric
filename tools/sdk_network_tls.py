@@ -89,6 +89,31 @@ def smtp_upgrade(signed, stock, versions, refusals):
                 and list(row['value'][0]) == ['err'], 'rejected SMTP peer accepted application data')
 
 
+def curl_tls_recovery(record):
+    from tools.sdk_network_cases import resource_recovery
+    expected = {
+        'starttlsNode': ('starttls-not-offered', 'starttls-refused', 'starttls-wrong-root',
+                         'starttls-wrong-pin', 'starttls-reply-lost'),
+        'httpsResponseNode': ('https-http-error', 'https-truncated-body', 'https-truncated-tls',
+                              'https-callback-refusal', 'https-redirect-denied'),
+    }
+    if not any('foreignRecovery' in record.get(key, {}) for key in expected):
+        return {}
+    grants = {'latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0'}
+    observed = {}
+    for key, labels in expected.items():
+        node = record.get(key, {})
+        require('foreignRecovery' in node and node['component'] == record['component']
+                and tuple(label for label in node['cases'] if label in labels) == labels
+                and node['foreignRecovery']['withoutNativeStart']['code'] == 'permission-denied',
+                'missing encrypted curl tenant control')
+        cases = {'after-' + label: 'fresh:1' for label in labels}
+        cases['after-revocation'] = 'binary:00ff4180'
+        observed[key] = resource_recovery(node, cases, grants)
+    require(len({row['componentDigest'] for row in observed.values()}) == 1, 'different curl recovery components')
+    return {'encryptedTenantRecovery': observed}
+
+
 def c(reports):
     record = reports.read('c-libcurl-guest-https/qualification.json')
     node = record.get('starttlsNode')
@@ -102,7 +127,8 @@ def c(reports):
             and all(zero(rows[k]['streamOwnersAfter']) and zero(rows[k]['quarantinedConnectionsAfter']) for k in relevant),
             'libcurl STARTTLS owner retirement')
     smtp_upgrade(rows, by_case(record['nativeStarttlsReference']['cases']), versions, refusals)
-    return [client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())}, list(refusals.values()))]
+    return [{**client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())},
+                      list(refusals.values())), **curl_tls_recovery(record)}]
 
 
 def lettre_exchange(signed, rows, stock, versions):
