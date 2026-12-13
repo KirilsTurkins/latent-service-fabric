@@ -121,7 +121,7 @@ def prepare_worker_library(destination: Path, cargo: Path, project: str):
         transforms = json.loads(read_file(app / LOCK, 8 * 1024 * 1024))['transformations']
         loops = [row['selection']['runtimeAtomicLoops'] for row in transforms
                  if row['artifact'] == artifact['artifact'] and 'runtimeAtomicLoops' in row['selection']]
-        require(len(loops) == 1 and len(loops[0]['sites']['src/condition.rs']) == 9,
+        require(len(loops) == 1 and len(loops[0]['sites']['src/condition.rs']) == 11,
                 'rust-thread-atomic-checkpoint-capture')
         artifact['atomicLoops'] = loops[0]
         artifact['condition'] = digest(read_file(source / 'src/condition.rs'))

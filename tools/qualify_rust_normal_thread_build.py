@@ -63,7 +63,7 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         record['publicPolling'] = {}
         for kind in ('spin-hint', 'join-poll', 'scoped-join-poll', 'try-recv-empty', 'try-iter-empty', 'try-send-full',
                      'once-poll', 'once-lock-poll', 'lazy-lock-poll', 'atomic-handshake', 'exchange', 'weak-exchange',
-                     'swap', 'read-before-retry', 'scalar-fold'):
+                     'swap', 'read-before-retry', 'scalar-fold', 'ticket-lock', 'word-lock'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             record['publicPolling'][kind] = value
@@ -155,12 +155,13 @@ def qualify_polling(work, output, application, tools, name, rust_bin, probes):
         package = ordinary_build(work, output, application, tools, name, rust_bin)
     finally:
         entry.write_bytes(original)
-    repeat = ('atomic-handshake', 'exchange', 'weak-exchange', 'swap', 'read-before-retry', 'scalar-fold')
+    repeat = ('atomic-handshake', 'exchange', 'weak-exchange', 'swap', 'read-before-retry', 'scalar-fold',
+              'ticket-lock', 'word-lock')
     node = run_normal(package, tools, output / 'node-polling', pool_result='ordinary-default-pools:42',
                       contended_probes=probes, repeat_probes=repeat, drain_cases=FLUSH_CASES)
     calls = node['programme']
     drain = calls[-len(FLUSH_CASES):]
-    require(node['status'] == 'passed' and len(probes) == 15
+    require(node['status'] == 'passed' and len(probes) == 17
             and len(calls) == 5 + len(probes) + 2 * len(repeat) + len(drain)
             and [row['argument'] for row in calls[5:5 + len(probes)]] == list(probes)
             and [row['tenant'] for row in calls[5 + len(probes):-len(drain)]] == ['foreign', 'examples'] * len(repeat)

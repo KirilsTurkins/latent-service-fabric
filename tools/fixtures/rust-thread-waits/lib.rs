@@ -618,6 +618,52 @@ pub fn polling_workers(kind: &str) -> String {
                 assert_eq!(observed.load(Ordering::Relaxed), 93);
             });
         }
+        "ticket-lock" => {
+            // Start with the caller holding MAX-1. The first worker queues
+            // for MAX, then the second queues for zero. Neither may pass
+            // the caller, even if the second worker runs first after release.
+            let next = AtomicUsize::new(usize::MAX);
+            let serving = AtomicUsize::new(usize::MAX - 1);
+            let advance = || {
+                let ticket = next.fetch_add(1, Ordering::Relaxed);
+                condition::wait_turn(&serving, ticket);
+                let expected = if ticket == usize::MAX { 71 } else { 82 };
+                assert_eq!(observed.load(Ordering::Relaxed), expected);
+                observed.store(expected + 11, Ordering::Relaxed);
+                serving.fetch_add(1, Ordering::Release);
+            };
+            thread::scope(|scope| {
+                let first = scope.spawn(advance);
+                condition::wait_turn(&next, 0);
+                let second = scope.spawn(advance);
+                condition::wait_turn(&next, 1);
+                assert_eq!(observed.load(Ordering::Relaxed), 0);
+                observed.store(71, Ordering::Relaxed);
+                serving.fetch_add(1, Ordering::Release);
+                condition::wait_turn(&serving, 1);
+                assert_eq!(observed.load(Ordering::Relaxed), 93);
+                first.join().unwrap();
+                second.join().unwrap();
+            });
+        }
+        "word-lock" => {
+            let word = AtomicUsize::new(1);
+            thread::scope(|scope| {
+                let worker = scope.spawn(|| {
+                    observed.store(1, Ordering::Release);
+                    condition::acquire_word(&word);
+                    assert_eq!(observed.load(Ordering::Relaxed), 71);
+                    observed.store(93, Ordering::Relaxed);
+                    word.store(0, Ordering::Release);
+                });
+                condition::wait_turn(&observed, 1);
+                observed.store(71, Ordering::Relaxed);
+                word.store(0, Ordering::Release);
+                condition::wait_turn(&word, 0);
+                worker.join().unwrap();
+                assert_eq!(observed.load(Ordering::Relaxed), 93);
+            });
+        }
         "atomic-handshake" | "scalar-fold" => {
             use std::sync::atomic::AtomicBool;
             let scalar = kind == "scalar-fold";

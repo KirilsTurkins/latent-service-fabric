@@ -114,8 +114,20 @@ fn lock(held: &AtomicBool) {
         changes, material = loops.lower(ROW, files)
         self.assertEqual(list(changes), ['src/condition.rs'])
         sites = material['sites']['src/condition.rs']
-        self.assertEqual(len(sites), 9)
+        self.assertEqual(len(sites), 11)
         self.assertEqual([site['method'] for site in sites[:2]], ['slice', 'range'])
+
+    def test_loop_exits_skip_the_checkpoint_after_success(self):
+        source = (b'use std::sync::atomic::{AtomicUsize,Ordering};fn get(x:&AtomicUsize){loop{'
+                  b'if x.compare_exchange(0,1,Ordering::Acquire,Ordering::Relaxed).is_ok(){break;}}}')
+        for action in (b'break', b'return'):
+            raw = source.replace(b'break', action)
+            derived, sites = loops.module(raw)
+            self.assertEqual(derived, raw[:-2] + loops.TURN + raw[-2:])
+            self.assertEqual(sites[0]['exit'], action.decode())
+        for old, new in ((b'is_ok', b'is_err'), (b'break;', b'continue;'), (b'0,1', b'1,1'),
+                         (b'break;', b'consume(); break;'), (b'if x', b'if !x')):
+            self.assertIsNone(loops.module(source.replace(old, new)))
 
     def test_scalar_loops_require_copy_values_and_closed_arithmetic(self):
         source = (b'pub fn fold(mut a:u64,x:&[u16])->u64 {for &n in x {'

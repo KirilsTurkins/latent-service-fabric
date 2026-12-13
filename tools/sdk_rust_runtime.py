@@ -133,6 +133,8 @@ def workers(read, root):
             locks.extend(['swap', 'read-before-retry'])
         if 'scalar-fold' in refs:
             locks.append('scalar-fold')
+        if 'ticket-lock' in refs or 'word-lock' in refs:
+            locks.extend(['ticket-lock', 'word-lock'])
         require(repeat == locks and all('cost' in c for c in probes),
                 'missing cross-tenant atomic polling')
     parked = root['parkedWorkers']
