@@ -176,8 +176,18 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return 32;
     }
     client.scope.0[7] -= 1;
+    if mode == 13 {
+        client.phase.begin_close();
+        assert!(!client.phase.allows(Operation::Connect));
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        return retire(&mut client);
+    }
     let mut buf = [0; 128];
-    let mut peer = if mode >= 10 {
+    let mut peer = if matches!(mode, 10..=12) {
         dns::exercise(&mut client, &listener, mode)
     } else {
         if resolver && !truncated_udp(&mut client, QUERY) {
@@ -195,6 +205,28 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             || client.call(Operation::Read, &[], &mut buf).status != Status::Pending
         {
             return 34;
+        }
+        if mode == 14 {
+            // The peer consumed the original operation, but has not replied.
+            // Cancellation fences the read before the peer makes EOF ready.
+            let request = b"one request";
+            let sent = client.call(Operation::Write, request, &mut []);
+            assert!(sent.status == Status::Complete && sent.may_have_applied);
+            assert_eq!(sent.count as usize, request.len());
+            peer.read_exact(&mut buf[..request.len()]).unwrap();
+            assert_eq!(&buf[..request.len()], request);
+            assert_eq!(
+                client.call(Operation::Read, &[], &mut buf).status,
+                Status::Pending
+            );
+            client.phase.begin_close();
+            peer.shutdown(Shutdown::Write).unwrap();
+            assert!(!client.phase.allows(Operation::Read));
+            assert!(!client.phase.allows(Operation::Write));
+            let result = retire(&mut client);
+            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            assert_eq!(peer.read(&mut buf).unwrap(), 0);
+            return result;
         }
         if mode >= 2 {
             if !heap::qualify(|| tls::exchange(&mut client, &mut peer, mode)) {
@@ -221,6 +253,10 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return 39;
     }
     client.phase.begin_close();
+    retire(&mut client)
+}
+
+fn retire(client: &mut Client) -> i32 {
     if client.phase.allows(Operation::Ready)
         || client.phase.allows(Operation::ShutdownSend)
         || client.control(Operation::Close) != Status::Complete
