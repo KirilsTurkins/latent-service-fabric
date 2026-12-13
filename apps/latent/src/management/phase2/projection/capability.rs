@@ -651,7 +651,7 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{proto, usage_key, Project, Tree, RUNTIME_KEYS};
+    use super::{proto, usage_key, Project, Tree, LIFECYCLE_KEYS, RUNTIME_KEYS};
 
     #[test]
     fn closed_runtime_refusals_are_a_complete_operator_sample() {
