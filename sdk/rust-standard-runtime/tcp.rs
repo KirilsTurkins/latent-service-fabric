@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// Rust 1.97.1 std platform implementation for the explicit numeric TCP profile.
+// Rust 1.97.1 std platform implementation for the explicit TCP profiles.
 use crate::any::Any;
 use crate::sync::Arc;
 use crate::sync::atomic::{AtomicU32, Ordering};
@@ -8,6 +8,7 @@ use crate::sync::atomic::{AtomicU32, Ordering};
 // Only the bridge constructs or downcasts this connection owner.
 type Owner = dyn Any + Send + Sync;
 unsafe extern "Rust" {
+    safe fn __lsf_std_tcp_lookup_v1(host: &str, port: u16) -> io::Result<SocketAddr>;
     safe fn __lsf_std_tcp_connect_v1(
         addr: SocketAddr,
         timeout: Option<u32>,
@@ -34,6 +35,20 @@ unsafe extern "Rust" {
     ) -> io::Result<usize>;
     safe fn __lsf_std_tcp_set_nonblocking_v1(owner: &Owner, nonblocking: bool) -> io::Result<()>;
     safe fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result<()>;
+}
+
+pub struct LookupHost(Option<SocketAddr>);
+
+impl Iterator for LookupHost {
+    type Item = SocketAddr;
+
+    fn next(&mut self) -> Option<SocketAddr> {
+        self.0.take()
+    }
+}
+
+pub fn lookup_host(host: &str, port: u16) -> io::Result<LookupHost> {
+    __lsf_std_tcp_lookup_v1(host, port).map(|address| LookupHost(Some(address)))
 }
 
 pub struct TcpStream {

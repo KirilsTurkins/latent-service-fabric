@@ -19,17 +19,29 @@ mod bindings {
         sync: true,
         type_section_suffix: "-rust-standard-network",
     });
-    #[cfg(feature = "nonblocking")]
+    #[cfg(all(feature = "nonblocking", not(feature = "named-ipv4")))]
     wit_bindgen::generate!({
-        path: ["../../wit/platform/network", "../../wit/platform/network-nonblocking", "wit"],
+        path: ["../../wit/platform/network", "../../wit/platform/network-nonblocking",
+               "../../wit/platform/network-named-ipv4", "wit"],
         world: "latent:rust-standard-network/nonblocking-client@0.1.0",
         generate_all,
         sync: true,
         type_section_suffix: "-rust-standard-network-nonblocking",
     });
+    #[cfg(feature = "named-ipv4")]
+    wit_bindgen::generate!({
+        path: ["../../wit/platform/network", "../../wit/platform/network-nonblocking",
+               "../../wit/platform/network-named-ipv4", "wit"],
+        world: "latent:rust-standard-network/named-client@0.1.0",
+        generate_all,
+        sync: true,
+        type_section_suffix: "-rust-standard-network-named-ipv4",
+    });
 }
 
 pub use bindings::latent::network::streams;
+#[cfg(feature = "named-ipv4")]
+pub use bindings::latent::network_named_ipv4::addresses;
 #[cfg(feature = "nonblocking")]
 pub use bindings::latent::network_nonblocking::streams as nonblocking;
 use streams::{Connection, ErrorCode, StreamError};
@@ -87,6 +99,60 @@ fn error(e: &StreamError) -> io::Error {
     )
 }
 
+// SocketAddr copies have no space for an opaque grant. The named profile
+// admits one resolved endpoint and one connect attempt per Store. It never
+// replaces the reference or sends an address through the numeric API.
+#[cfg(feature = "named-ipv4")]
+static RESOLVED: OnceLock<(SocketAddr, addresses::ResolvedIpv4)> = OnceLock::new();
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "Rust" fn __lsf_std_tcp_lookup_v1(host: &str, port: u16) -> io::Result<SocketAddr> {
+    #[cfg(feature = "named-ipv4")]
+    {
+        if RESOLVED.get().is_some() {
+            return Err(ErrorKind::QuotaExceeded.into());
+        }
+        let target = addresses::resolve(host, port).map_err(|failure| error(&failure))?;
+        let addr = SocketAddr::from((target.address.to_be_bytes(), port));
+        RESOLVED
+            .set((addr, target))
+            .map_err(|_| ErrorKind::QuotaExceeded)?;
+        Ok(addr)
+    }
+    #[cfg(not(feature = "named-ipv4"))]
+    {
+        let _ = (host, port);
+        Err(ErrorKind::Unsupported.into())
+    }
+}
+
+#[cfg(feature = "named-ipv4")]
+fn open(addr: SocketAddr, timeout: Option<u32>) -> io::Result<Connection> {
+    static ATTEMPTED: OnceLock<()> = OnceLock::new();
+    if timeout.is_some() {
+        // The named connect ABI cannot represent a narrower operation deadline.
+        return Err(ErrorKind::Unsupported.into());
+    }
+    let (_, target) = RESOLVED
+        .get()
+        .filter(|(expected, _)| *expected == addr)
+        .ok_or(ErrorKind::PermissionDenied)?;
+    ATTEMPTED.set(()).map_err(|()| ErrorKind::QuotaExceeded)?;
+    addresses::connect(*target, addr.port()).map_err(|failure| error(&failure))
+}
+
+#[cfg(not(feature = "named-ipv4"))]
+fn open(addr: SocketAddr, timeout: Option<u32>) -> io::Result<Connection> {
+    let request = streams::ConnectRequest {
+        host: addr.ip().to_string(),
+        port: addr.port(),
+        transport: streams::Transport::Tcp,
+        timeout_millis: timeout,
+    };
+    streams::connect(&request).map_err(|failure| error(&failure))
+}
+
 // Each symbol has a single maintained consumer in std's TCP PAL. Its Rust ABI
 // and type-erased owner are private to the same pinned compiler distribution.
 #[allow(unsafe_code)]
@@ -95,13 +161,7 @@ pub extern "Rust" fn __lsf_std_tcp_connect_v1(
     addr: SocketAddr,
     timeout: Option<u32>,
 ) -> io::Result<Box<Owner>> {
-    let request = streams::ConnectRequest {
-        host: addr.ip().to_string(),
-        port: addr.port(),
-        transport: streams::Transport::Tcp,
-        timeout_millis: timeout,
-    };
-    let conn = streams::connect(&request).map_err(|failure| error(&failure))?;
+    let conn = open(addr, timeout)?;
     Ok(Box::new(Socket {
         connection: Some(conn),
         write_failure: OnceLock::new(),

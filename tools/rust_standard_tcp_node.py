@@ -58,7 +58,7 @@ def peer_reply(listeners, mode, finished):
         return {'request': body.hex(), 'sendEof': True, 'reply': reply.hex()}
 
 
-def reference(work, rust_bin, library, *, nonblocking=False):
+def reference(work, rust_bin, library, *, nonblocking=False, named=False):
     source = work / 'captured-library/src/lib.rs'
     require(digest(read_file(source)) == library['source'], 'rust-tcp-native-original-source')
     lib = work / 'libapplication_dependency.rlib'
@@ -71,7 +71,9 @@ def reference(work, rust_bin, library, *, nonblocking=False):
     results = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
         modes = ['echo', 'timeout', 'windows', 'vectored', 'clones', 'last-drop']
-        if nonblocking:
+        if named:
+            modes = ['native']
+        elif nonblocking:
             modes.extend(['nonblocking', 'nonblocking-eof', 'vectored-nonblocking'])
         for mode in modes:
             finished = Event()
@@ -81,7 +83,7 @@ def reference(work, rust_bin, library, *, nonblocking=False):
                                                  text=True, timeout=6).strip()
             finally:
                 finished.set()
-            expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
+            expected = {'native': ('pong',), 'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
                         'clones': ('shared pong',), 'last-drop': ('last handle closed',),
                         'vectored': ('vectored 16403',), 'vectored-nonblocking': ('vectored 16403',),
                         'nonblocking': ('nonblocking pong',), 'nonblocking-eof': ('nonblocking EOF',)}
@@ -93,7 +95,7 @@ def reference(work, rust_bin, library, *, nonblocking=False):
 
 def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
               maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False, managed_tasks=False,
-              extra_credentials=(), configure_secondary=None):
+              extra_credentials=(), configure_secondary=None, named_resolver=None):
     if managed_tasks and (language != 'dotnet' or not nonblocking):
         raise ValueError('managed CLR socket qualification requires the nonblocking .NET profile')
     directory.mkdir(mode=0o700)
@@ -128,9 +130,10 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
             **({'nonblocking': True} if nonblocking else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
             'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
+                **({'namedIpv4': True} if named_resolver is not None else {}),
                 'destinations': [{'endpoint': endpoint,
                     'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
-                    'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}} for endpoint in endpoints],
+                    'resolution': named_resolver or {'kind': 'static', 'addresses': ['127.0.0.1']}} for endpoint in endpoints],
                 'limits': {'maximumTransferBytes': maximum_transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': language + '-tcp', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
@@ -161,7 +164,7 @@ def clock_and_seed_grants(client, node, publication, service, *, clock_policy):
 
 
 def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False,
-                    byte_ceiling=32768):
+                    byte_ceiling=32768, named=False):
     descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
     provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                            'configurationDigest', 'configurationEpoch')}
@@ -171,11 +174,12 @@ def stream_operator(work, client, node, native, service, publication, endpoint, 
         deadline=client.deadline), node=NODE_ID, tenant='examples', consumer=service, provider=provider,
         publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoint,
         binding_id='stream-installed', policy_id=policy_id,
-        operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'] + (['ready'] if nonblocking else []),
+        operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'] + (['ready'] if nonblocking else [])
+                   + (['resolve-ipv4'] if named else []),
         ceiling={'operations': 64, 'inputBytes': byte_ceiling, 'outputBytes': byte_ceiling, 'wallTimeMillis': 5000})
 
 
-def run(artifact, native, output, *, nonblocking=False):
+def run(artifact, native, output, *, nonblocking=False, named=False):
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
@@ -187,7 +191,16 @@ def run(artifact, native, output, *, nonblocking=False):
                        check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
-        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=nonblocking)
+        resolver = None
+        if named:
+            from tools.harbor_registry.dns import Fixture
+            dns = Fixture()
+            owners.callback(dns.close)
+            for endpoint in endpoints:
+                endpoint['host'] = 'harbor.test'
+            resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': 1}
+        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=nonblocking,
+                           named_resolver=resolver)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
                                  time.monotonic() + 180, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -199,10 +212,12 @@ def run(artifact, native, output, *, nonblocking=False):
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'rust-tcp-signed-original')
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
-                                   'rust-tcp-destination', nonblocking=nonblocking)
+                                   'rust-tcp-destination', nonblocking=nonblocking, named=named)
         target = deploy(client, artifact / 'deployment.json', publication, grants=[])
 
-        def observe(label, mode, endpoint, expected, executor=None):
+        def observe(label, mode, endpoint, expected, executor=None, *, charge=None):
+            if named:
+                queries = dns.count
             finished = Event()
             peer = executor.submit(peer_reply, peers, mode, finished) if executor else None
             try:
@@ -221,74 +236,88 @@ def run(artifact, native, output, *, nonblocking=False):
                         and 0 < int(use['peakMemoryBytes']) <= target['budget']['memoryBytes'],
                         'rust-tcp-typed-result-' + label)
             observed = peer.result(timeout=8) if peer else None
-            require(int(use['outboundRequests']) == int(peer is not None)
+            if named:
+                queries = dns.count - queries
+                require(queries == (2 if charge else 0), 'rust-named-dns-' + label)
+            require(int(use['outboundRequests']) == (int(peer is not None) if charge is None else charge)
                     and not select.select(peers, [], [], 0.1)[0], 'rust-tcp-contact-and-charge-' + label)
             usage = c_thread_runtime_node.usage(client, target, idle=True)['nodeUsage']
             require(int(usage['streamQuarantinedConnections']) == int(usage['counters']['stream_owners']) == 0,
                     'rust-tcp-actual-retirement-' + label)
             cases.append({'case': label, 'value': row['decoded'], 'error': (result.get('error') or {}).get('code'),
-                          'consumption': use, 'peer': observed})
+                          'consumption': use, 'peer': observed, **({'dnsQueries': queries} if named else {})})
 
         observe('missing', 'echo', endpoints[0], None)
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[operator.grant()])
         observe('alternate', 'echo', endpoints[1], {'err': 'PermissionDenied'})
         audit_cleanup_ready(client)
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            observe('echo', 'echo', endpoints[0], {'ok': 'pong'}, executor)
-            observe('multi-window', 'windows', endpoints[0], {'ok': 'echoed 16403'}, executor)
-            transfer = original_stream_operations(client, 'rust-tcp-multi-window')
-            committed = [event['operation'] for event in transfer['events']
-                         if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
-            require(committed.count('write') >= 2 and committed.count('read') >= 2
-                    and transfer['scopeUnknownOutcomes'] == 0, 'rust-tcp-physical-transfer-windows')
-            cases[-1]['committedReads'] = committed.count('read')
-            cases[-1]['committedWrites'] = committed.count('write')
-            for mode in ('vectored', 'vectored-nonblocking') if nonblocking else ('vectored',):
-                observe(mode, mode, endpoints[0], {'ok': 'vectored 16403'}, executor)
-                journal = original_stream_operations(client, 'rust-tcp-' + mode)
-                operations = [event['operation'] for event in journal['events']
-                              if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
-                require(operations.count('connect') == operations.count('close') == 1
-                        and operations.count('read') >= 2 and operations.count('write') >= 2
-                        and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-vectored-original-stream')
-                cases[-1]['committedStreamOperations'] = operations
-            for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed')):
-                observe(mode, mode, endpoints[0], {'ok': value}, executor)
-                journal = original_stream_operations(client, 'rust-tcp-' + mode)
-                committed = [event['operation'] for event in journal['events']
+        if named:
+            observe('unresolved-literal', 'literal', endpoints[0], {'err': 'PermissionDenied'})
+            for mode, error in [('other-port', 'PermissionDenied'), ('other-address', 'PermissionDenied'),
+                                ('timeout', 'Unsupported')]:
+                observe(mode, mode, endpoints[0], {'err': error}, charge=1)
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                observe('echo', 'echo', endpoints[0], {'ok': 'pong'}, executor, charge=2)
+                observe('copy', 'copy', endpoints[0], {'ok': 'pong'}, executor, charge=2)
+            unknown = 0
+        else:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                observe('echo', 'echo', endpoints[0], {'ok': 'pong'}, executor)
+                observe('multi-window', 'windows', endpoints[0], {'ok': 'echoed 16403'}, executor)
+                transfer = original_stream_operations(client, 'rust-tcp-multi-window')
+                committed = [event['operation'] for event in transfer['events']
                              if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
-                require(committed.count('connect') == 1 and committed.count('close') == 1
-                        and committed.count('write') == 2 and committed[-1] == 'close'
-                        and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-shared-owner-' + mode)
-                cases[-1]['committedStreamOperations'] = committed
-            if nonblocking:
-                for mode, value in (('nonblocking', 'nonblocking pong'), ('nonblocking-eof', 'nonblocking EOF')):
+                require(committed.count('write') >= 2 and committed.count('read') >= 2
+                        and transfer['scopeUnknownOutcomes'] == 0, 'rust-tcp-physical-transfer-windows')
+                cases[-1]['committedReads'] = committed.count('read')
+                cases[-1]['committedWrites'] = committed.count('write')
+                for mode in ('vectored', 'vectored-nonblocking') if nonblocking else ('vectored',):
+                    observe(mode, mode, endpoints[0], {'ok': 'vectored 16403'}, executor)
+                    journal = original_stream_operations(client, 'rust-tcp-' + mode)
+                    operations = [event['operation'] for event in journal['events']
+                                  if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                    require(operations.count('connect') == operations.count('close') == 1
+                            and operations.count('read') >= 2 and operations.count('write') >= 2
+                            and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-vectored-original-stream')
+                    cases[-1]['committedStreamOperations'] = operations
+                for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed')):
                     observe(mode, mode, endpoints[0], {'ok': value}, executor)
-                    audit = original_stream_operations(client, 'rust-tcp-' + mode)
-                    committed = [event['operation'] for event in audit['events']
+                    journal = original_stream_operations(client, 'rust-tcp-' + mode)
+                    committed = [event['operation'] for event in journal['events']
                                  if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
-                    require(committed.count('connect') == 1 and committed.count('write') == 2
-                            and committed.count('close') == 1 and audit['scopeUnknownOutcomes'] == 0,
-                            'rust-tcp-nonblocking-one-connection-and-physical-close')
+                    require(committed.count('connect') == 1 and committed.count('close') == 1
+                            and committed.count('write') == 2 and committed[-1] == 'close'
+                            and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-shared-owner-' + mode)
                     cases[-1]['committedStreamOperations'] = committed
-            observe('read-timeout', 'timeout', endpoints[0], {'err': 'TimedOut'}, executor)
-            journal = original_stream_operations(client, 'rust-tcp-read-timeout')
-            write_json(client.evidence / 'rust-tcp-timeout-audit.json', journal)
-            reads = [event for event in journal['events'] if event['operation'] == 'read']
-            conclusions = {('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
-                           ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
-            require(len(reads) == 2 and reads[0]['kind'] == 'attempt' and reads[1]['kind'] == 'outcome'
-                    and reads[1]['attemptSequence'] == reads[0]['sequence']
-                    and int(reads[1]['sequence']) > int(reads[0]['sequence'])
-                    and conclusions.get((reads[1]['result'], reads[1]['reason'])) == journal['scopeUnknownOutcomes'],
-                    'rust-tcp-original-timeout-and-scope')
-            cases[-1]['readAudit'] = reads[1]
-            audit_cleanup_ready(client, expected_unknown_outcomes=journal['scopeUnknownOutcomes'])
-            observe('fresh-echo', 'echo', endpoints[0], {'ok': 'pong'}, executor)
+                if nonblocking:
+                    for mode, value in (('nonblocking', 'nonblocking pong'), ('nonblocking-eof', 'nonblocking EOF')):
+                        observe(mode, mode, endpoints[0], {'ok': value}, executor)
+                        audit = original_stream_operations(client, 'rust-tcp-' + mode)
+                        committed = [event['operation'] for event in audit['events']
+                                     if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                        require(committed.count('connect') == 1 and committed.count('write') == 2
+                                and committed.count('close') == 1 and audit['scopeUnknownOutcomes'] == 0,
+                                'rust-tcp-nonblocking-one-connection-and-physical-close')
+                        cases[-1]['committedStreamOperations'] = committed
+                observe('read-timeout', 'timeout', endpoints[0], {'err': 'TimedOut'}, executor)
+                journal = original_stream_operations(client, 'rust-tcp-read-timeout')
+                write_json(client.evidence / 'rust-tcp-timeout-audit.json', journal)
+                reads = [event for event in journal['events'] if event['operation'] == 'read']
+                conclusions = {('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
+                               ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
+                require(len(reads) == 2 and reads[0]['kind'] == 'attempt' and reads[1]['kind'] == 'outcome'
+                        and reads[1]['attemptSequence'] == reads[0]['sequence']
+                        and int(reads[1]['sequence']) > int(reads[0]['sequence'])
+                        and conclusions.get((reads[1]['result'], reads[1]['reason'])) == journal['scopeUnknownOutcomes'],
+                        'rust-tcp-original-timeout-and-scope')
+                cases[-1]['readAudit'] = reads[1]
+                audit_cleanup_ready(client, expected_unknown_outcomes=journal['scopeUnknownOutcomes'])
+                observe('fresh-echo', 'echo', endpoints[0], {'ok': 'pong'}, executor)
+            unknown = journal['scopeUnknownOutcomes']
         operator.revoke()
         observe('revoked', 'echo', endpoints[0], None)
-        audit_cleanup_ready(client, expected_unknown_outcomes=journal['scopeUnknownOutcomes'])
+        audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'rust-tcp-clean-shutdown')

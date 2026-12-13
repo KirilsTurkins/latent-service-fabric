@@ -4,3 +4,8 @@ world nonblocking-client {
     import latent:network/streams@0.1.0;
     import latent:network-nonblocking/streams@0.2.0;
 }
+
+world named-client {
+    include nonblocking-client;
+    import latent:network-named-ipv4/addresses@0.1.0;
+}
