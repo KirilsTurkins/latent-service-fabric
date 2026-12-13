@@ -356,6 +356,12 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
 
             report['guestClientAuthentication'] = identities.exercise(
                 allowed, alternate, node_dir, observe, replace_identity)
+            retired = operator('inspect', *arguments, '--deployment', target['name'], '--capacity',
+                               '--require-current', '--wait-idle', '--include-sessions')
+            require(retired['ownedPlanCurrent'] is True and not any(retired['sessionBalance'].values())
+                    and int(retired['nodeUsage']['broker_memory_released']) >= 5,
+                    'installed-smtp-authenticated-session-retirement')
+            report['clientIdentityRetirement'] = retired
         else:
             observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
             observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)

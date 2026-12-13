@@ -274,6 +274,16 @@ generations. New calls can arrive immediately. This check covers tracked
 streams only. Maintenance, other capabilities, operating system buffers
 and the stop-time drain marker have separate lifetimes.
 
+On a dedicated node, add `--include-sessions` to
+`inspect --capacity --wait-idle` to wait for other capability sessions too.
+The `sessionBalance` result shows live sessions, runtime roots, occupied
+broker slots and outstanding budget references after session closure.
+All four must reach zero in the same sample as the stream counters. The
+option fails if the node lacks tenant session accounting or if the budget
+counts reset or saturate. Busy tenants can prevent a successful result.
+Admission stays open. Guarded stack mapping and unmapping totals are
+available separately in `nodeUsage` because caches can retain mappings.
+
 After stopping stream admission, look for `stream_tracked_owners_drained`
 in the node counts. A value of `"1"` means the lifecycle owner observed the
 current generation retired, its registries closed and all tracked connections,
