@@ -1,4 +1,4 @@
-"""Bounded front-end pass for safe atomic polling functions on the owned thread profile.
+"""Bounded front-end pass for atomic waits and scalar loops on the owned thread profile.
 
 Recognize complete leaf modules, never expressions found by substring search.
 Each turn follows a completed comparison or failed exchange on a taken back edge.
@@ -22,7 +22,7 @@ TYPES = {'AtomicBool': 'bool', **{'Atomic' + t.capitalize(): t for t in
 # read-modify-write sequence may straddle a compiler-inserted checkpoint.
 TURN = (b' #[cfg(all(target_arch = "wasm32", target_os = "unknown", '
         b'not(target_feature = "atomics")))] ::std::hint::spin_loop(); ')
-TOKEN = re.compile(rb'//[^\r\n]*|\s+|[a-zA-Z_][a-zA-Z_0-9]*|::|==|!=|<=|>=|[!<>{}(),;:.&]|.', re.S)
+TOKEN = re.compile(rb'//[^\r\n]*|\s+|[a-zA-Z_][a-zA-Z_0-9]*|[0-9][0-9_]*|::|==|!=|<=|>=|->|\.\.|.', re.S)
 
 
 class Unsupported(ValueError):
@@ -30,7 +30,7 @@ class Unsupported(ValueError):
 
 
 def module(source):
-    if len(source) > 65536 or b'while' not in source or not source.isascii():
+    if len(source) > 65536 or (b'while' not in source and b'for' not in source) or not source.isascii():
         return None
     tokens = [(match[0].decode('ascii'), match.end()) for match in TOKEN.finditer(source)
               if not match[0].isspace() and not match[0].startswith(b'//')]
@@ -129,6 +129,73 @@ def module(source):
             body(value, kind, {'method': 'load', 'order': order})
         take('}')
 
+    def fold():
+        # A local scalar accumulator over a read-only primitive slice or
+        # integer range. No arbitrary Iterator, trait dispatch or closures.
+        state = identifier()
+        take(':')
+        scalar = take('u32', 'u64', 'usize')
+        take(',')
+        data = identifier()
+        take(':')
+        view = maybe('&')
+        if view:
+            take('[')
+            element = take('u8', 'u16', 'u32', 'u64', 'usize')
+            take(']')
+        else:
+            element = take(scalar)
+        maybe(',')
+        for token in (')', '->', scalar, '{', 'for'):
+            take(token)
+        if view:
+            take('&')
+        item = identifier()
+        if len({item, state, data}) != 3:
+            raise Unsupported
+        take('in')
+        if not view:
+            take('0')
+            take('..')
+        take(data)
+        take('{')
+
+        def operand():
+            if maybe(item):
+                if element != scalar or tokens[pos][0] == 'as':
+                    take('as')
+                    take(scalar)
+            elif not re.fullmatch('[0-9][0-9_]{0,38}', take()):
+                raise Unsupported
+
+        operations = 0
+        while tokens[pos][0] != '}':
+            take(state)
+            if maybe('='):
+                take(state)
+                take('.')
+                take('wrapping_mul', 'wrapping_add', 'wrapping_sub')
+                take('(')
+                operand()
+                take(')')
+            else:
+                take('^', '&', '|')
+                take('=')
+                operand()
+            take(';')
+            operations += 1
+            if operations > 16:
+                raise Unsupported
+        if not operations or len(points) == LIMIT:
+            raise Unsupported
+        # The last assignment has finished. No operation on an element is
+        # interrupted, and an empty slice incurs no scheduler call.
+        points.append({'offset': tokens[pos - 1][1], 'type': scalar, 'element': element,
+                       'method': 'slice' if view else 'range', 'operations': operations})
+        take('}')
+        take(state)
+        take('}')
+
     imports = set()
     points = []
     try:
@@ -150,6 +217,9 @@ def module(source):
             take('fn')
             identifier()
             take('(')
+            if maybe('mut'):
+                fold()
+                continue
             value = identifier()
             take(':')
             take('&')

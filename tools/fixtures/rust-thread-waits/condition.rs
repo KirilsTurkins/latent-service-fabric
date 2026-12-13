@@ -1,5 +1,21 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+pub fn fingerprint(mut hash: u32, bytes: &[u8]) -> u32 {
+    for &byte in bytes {
+        hash ^= byte as u32;
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    hash
+}
+
+pub fn accumulate(mut value: u32, count: u32) -> u32 {
+    for index in 0..count {
+        value = value.wrapping_mul(31);
+        value = value.wrapping_add(index);
+    }
+    value
+}
+
 pub fn started(ready: &AtomicBool) {
     while !ready.load(Ordering::Acquire) {}
 }

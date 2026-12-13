@@ -113,7 +113,21 @@ fn lock(held: &AtomicBool) {
                                                       for name in ('lib.rs', 'condition.rs')}}
         changes, material = loops.lower(ROW, files)
         self.assertEqual(list(changes), ['src/condition.rs'])
-        self.assertEqual(len(material['sites']['src/condition.rs']), 7)
+        sites = material['sites']['src/condition.rs']
+        self.assertEqual(len(sites), 9)
+        self.assertEqual([site['method'] for site in sites[:2]], ['slice', 'range'])
+
+    def test_scalar_loops_require_copy_values_and_closed_arithmetic(self):
+        source = (b'pub fn fold(mut a:u64,x:&[u16])->u64 {for &n in x {'
+                  b'a ^= n as u64; a = a.wrapping_mul(123);} a}')
+        result, sites = loops.module(source)
+        self.assertEqual(sites[0]['operations'], 2)
+        self.assertEqual(result, source.replace(b';}', b';' + loops.TURN + b'}'))
+        for original, replacement in ((b'&[u16]', b'&mut [u16]'), (b'u16', b'Element'),
+                                      (b'for &n', b'for n'), (b' in x', b' in x.iter()'),
+                                      (b'123', b'callback()'), (b'wrapping_mul', b'mul'),
+                                      (b'a ^=', b'drop(x); a ^='), (b'123);', b'123);' + b'a ^= 1;' * 15)):
+            self.assertIsNone(loops.module(source.replace(original, replacement)))
 
     def test_replay_from_original_store_binds_sites_and_result(self):
         changes, material = loops.lower(ROW, FILES)

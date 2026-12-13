@@ -116,7 +116,22 @@ wrapped component each have a digest in `rust-thread-component.json`. The
 native contracts tool validates the original executor graph and the actual
 encoded component. It derives the packaged async WIT from that component.
 Applications outside the verified ABI retain their ordinary linked core and a
-compatibility report. Pure computation outside the supported synchronization operations still requires a separate progress mechanism.
+compatibility report.
+
+The owned-thread compiler also recognizes scalar reductions in captured
+leaf modules. A function takes an unsigned accumulator and either a borrowed
+slice of unsigned integers or a count. Each iteration copies the item and
+performs up to sixteen bitwise or wrapping operations on the accumulator.
+After the last assignment the same 64-turn check used by atomic waits lets
+a runnable sibling proceed. Empty inputs execute no checks. Custom iterators,
+mutable slices, callbacks and functions with other local state stay unchanged.
+
+The signed scalar test publishes a request immediately before hashing 8,192
+bytes and a second one before summing a weighted range. Each reply must be
+visible when the computation returns, before the next wait or join. The
+stock build checks the same two results without assuming a fixed operating
+system scheduling interval. Other CPU loops still need a separate progress
+mechanism.
 
 The outside project `neighbourhood-quantities` builds through the published
 `futures-executor` thread-pool API. Two default pools exchange 83 over a

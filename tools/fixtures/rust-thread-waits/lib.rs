@@ -618,24 +618,37 @@ pub fn polling_workers(kind: &str) -> String {
                 assert_eq!(observed.load(Ordering::Relaxed), 93);
             });
         }
-        "atomic-handshake" => {
+        "atomic-handshake" | "scalar-fold" => {
             use std::sync::atomic::AtomicBool;
+            let scalar = kind == "scalar-fold";
+            let rounds = if scalar { 2 } else { 8 };
             let ready = AtomicBool::new(false);
             let request = AtomicUsize::new(0);
             let payload = AtomicUsize::new(0);
             thread::scope(|scope| {
                 let worker = scope.spawn(|| {
                     condition::started(&ready);
-                    for sequence in 1..=8 {
+                    for sequence in 1..=rounds {
                         condition::wait(&request, sequence);
                         assert_eq!(payload.load(Ordering::Relaxed), sequence * 17);
                         observed.store(sequence, Ordering::Release);
                     }
                 });
                 ready.store(true, Ordering::Release);
-                for sequence in 1..=8 {
+                for sequence in 1..=rounds {
                     payload.store(sequence * 17, Ordering::Relaxed);
                     request.store(sequence, Ordering::Release);
+                    if scalar {
+                        if sequence == 1 {
+                            assert_eq!(condition::fingerprint(2_166_136_261, &[90; 8192]), 3_113_983_429);
+                        } else {
+                            assert_eq!(condition::accumulate(13, 4096), 1_849_034_765);
+                        }
+                        // Only the cooperative target promises a turn during
+                        // this bounded computation. Stock Rust has no such bound.
+                        #[cfg(target_arch = "wasm32")]
+                        assert_eq!(observed.load(Ordering::Acquire), sequence);
+                    }
                     condition::wait(&observed, sequence);
                 }
                 worker.join().unwrap();
