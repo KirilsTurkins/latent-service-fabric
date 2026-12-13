@@ -41,7 +41,7 @@ def c(read, checkout):
     return rows
 
 
-def worker_retirement(witness):
+def worker_retirement(witness, read=None):
     if not any(key in witness for key in ('cancel', 'deadline', 'fresh')):
         return {}
     recovery = witness['foreignRecovery']
@@ -55,6 +55,11 @@ def worker_retirement(witness):
     observations.update({'foreign-' + key: row for key, row in recovery.items()})
     for key, row in observations.items():
         passed(row)
+        if read is not None and key != 'witness':
+            name = key.replace('foreign-', 'foreign-recovery-after-')
+            original = read('node/rust-thread-http-' + name + '.json', digest(row['observation']['sha256']))
+            require(all(original[field] == value for field, value in row.items() if field != 'observation'),
+                    'Rust HTTP worker and summary differ')
         call = row['invocation']
         data = call['response']['data']
         expected = foreign if key.startswith('foreign-') else primary
@@ -93,7 +98,7 @@ def rust(read, checkout):
     clients = {entry['package']: digest(entry['archiveSha256']) for entry in result['clients']}
     require(set(clients) == {'waki', 'golem-wasi-http'}, 'missing Rust clients')
     return {'worker': {'component': component(result['component']), 'archives': clients,
-                       'siblingProgress': True, 'unjoinedAtReturn': True, **worker_retirement(witness)}}
+                       'siblingProgress': True, 'unjoinedAtReturn': True, **worker_retirement(witness, read)}}
 
 
 def go(read, checkout):

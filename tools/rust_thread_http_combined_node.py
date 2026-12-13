@@ -213,6 +213,16 @@ def install_foreign(client, node, work, output, source, component, publication, 
     return other, target, prepared
 
 
+def recorded_call(output, case, *args, **kwargs):
+    """Keep the original gated observations in the workflow's per-call files."""
+    row = invoke(*args, **kwargs)
+    path = output / ('rust-thread-http-' + case + '.json')
+    write_json(path, row)
+    fields = ('status', 'component', 'selectedRevision', 'invocation', 'independentPools',
+              'applicationYieldInserted', 'unjoinedAtReturn', 'runtimeCost', 'interruption')
+    return {**{key: row[key] for key in fields if key in row}, 'observation': file_identity(path)}
+
+
 def signed_programme(artifact, native, output, component, projection, profile):
     output = fresh(output)
     before = {name: file_identity(path, 512 * 1024 * 1024) for name, path in native.items()}
@@ -303,14 +313,14 @@ def signed_programme(artifact, native, output, component, projection, profile):
                 for case in ('cancel', 'drain', 'deadline', 'fresh'):
                     stage = 'signed-accepted-worker-' + case
                     directory = fresh(output / case)
-                    record[case] = invoke(client, node, target, peers['examples'], probe, directory,
+                    record[case] = recorded_call(output, case, client, node, target, peers['examples'], probe, directory,
                                           component['sha256'], drain=case != 'fresh', fresh=case == 'fresh',
                                           interruption=case if case in ('cancel', 'deadline') else None, measure=True,
                                           population=2)
                     if case in ('cancel', 'deadline'):
                         stage = 'foreign-recovery-after-' + case
                         quiet = peers['examples'].observation()
-                        record['foreignRecovery'][case] = invoke(
+                        record['foreignRecovery'][case] = recorded_call(output, stage,
                             other, node, second, peers['foreign'], probe, fresh(output / stage), component['sha256'],
                             measure=True, population=2, recovery=case)
                         peers['examples'].poll(0)
