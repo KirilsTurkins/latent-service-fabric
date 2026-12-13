@@ -27,6 +27,9 @@ pub fn exchange(port: u16, mode: &str) -> io::Result<String> {
     {
         return Err(io::Error::other("invalid timeout accepted"));
     }
+    if mode == "peek" {
+        return peek_exchange(socket);
+    }
     if mode == "clones" || mode == "last-drop" {
         return shared_handles(socket, mode == "last-drop");
     }
@@ -60,6 +63,33 @@ pub fn exchange(port: u16, mode: &str) -> io::Result<String> {
         return Err(io::Error::other("unexpected response"));
     }
     Ok(String::from("pong"))
+}
+
+fn peek_exchange(mut original: TcpStream) -> io::Result<String> {
+    let mut alias = original.try_clone()?;
+    original.write_all(b"pi")?;
+    alias.write_all(b"ng")?;
+    original.shutdown(Shutdown::Write)?;
+    let mut first = [0; 4];
+    let size = original.peek(&mut first)?;
+    let mut one = [0; 1];
+    if size == 0 || first[..size] != b"pong"[..size] || alias.peek(&mut one)? != 1 || one != *b"p" {
+        return Err(io::Error::other("peek changed the response"));
+    }
+    let mut reply = [0; 4];
+    let mut slices = [
+        io::IoSliceMut::new(&mut []),
+        io::IoSliceMut::new(&mut reply[..1]),
+    ];
+    if original.read_vectored(&mut slices)? != 1 || alias.peek(&mut one)? != 1 || one != *b"o" {
+        return Err(io::Error::other("peek lost the next byte"));
+    }
+    drop(original);
+    alias.read_exact(&mut reply[1..])?;
+    if reply != *b"pong" || alias.peek(&mut one)? != 0 || alias.read(&mut one)? != 0 {
+        return Err(io::Error::other("peek changed the final bytes or EOF"));
+    }
+    Ok(String::from("peeked pong"))
 }
 
 fn shared_handles(original: TcpStream, last_drop: bool) -> io::Result<String> {
@@ -102,7 +132,9 @@ fn nonblocking_handles(mut original: TcpStream, eof_only: bool) -> io::Result<St
     let mut byte = [0; 1];
     // The peer waits for the request and its FIN before sending any bytes.
     // The other handle shares the mode even with a configured blocking timeout.
-    if original.read(&mut byte).unwrap_err().kind() != ErrorKind::WouldBlock {
+    if alias.peek(&mut byte).unwrap_err().kind() != ErrorKind::WouldBlock
+        || original.read(&mut byte).unwrap_err().kind() != ErrorKind::WouldBlock
+    {
         return Err(io::Error::other(
             "a pending nonblocking read had the wrong outcome",
         ));

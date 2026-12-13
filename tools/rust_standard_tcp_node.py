@@ -70,7 +70,7 @@ def reference(work, rust_bin, library, *, nonblocking=False, named=False):
                    check=True, timeout=60, capture_output=True)
     results = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
-        modes = ['echo', 'timeout', 'windows', 'vectored', 'clones', 'last-drop']
+        modes = ['echo', 'timeout', 'windows', 'vectored', 'clones', 'last-drop', 'peek']
         if named:
             modes = ['native']
         elif nonblocking:
@@ -84,7 +84,7 @@ def reference(work, rust_bin, library, *, nonblocking=False, named=False):
             finally:
                 finished.set()
             expected = {'native': ('pong',), 'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
-                        'clones': ('shared pong',), 'last-drop': ('last handle closed',),
+                        'clones': ('shared pong',), 'last-drop': ('last handle closed',), 'peek': ('peeked pong',),
                         'vectored': ('vectored 16403',), 'vectored-nonblocking': ('vectored 16403',),
                         'nonblocking': ('nonblocking pong',), 'nonblocking-eof': ('nonblocking EOF',)}
             require(result in expected[mode],
@@ -285,7 +285,8 @@ def run(artifact, native, output, *, nonblocking=False, named=False):
                             and operations.count('read') >= 2 and operations.count('write') >= 2
                             and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-vectored-original-stream')
                     cases[-1]['committedStreamOperations'] = operations
-                for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed')):
+                for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed'),
+                                    ('peek', 'peeked pong')):
                     observe(mode, mode, endpoints[0], {'ok': value}, executor)
                     journal = original_stream_operations(client, 'rust-tcp-' + mode)
                     committed = [event['operation'] for event in journal['events']

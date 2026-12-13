@@ -110,6 +110,13 @@ buffers in order. `Write::write_vectored` gathers a prefix of the supplied
 Advance the slices by the returned byte count before retrying. Empty vectors
 transfer zero bytes. A pending nonblocking read leaves the buffers untouched.
 
+`TcpStream::peek` returns the next available prefix. The first call uses the
+normal provider read and charges those bytes immediately. The stream retains
+up to 16 KiB in guest memory. Further peeks return the unread prefix without
+requesting more bytes until an ordinary or vectored read consumes it. Clones
+share the prefix, including after the original handle is dropped. A pending
+nonblocking peek returns `WouldBlock`. The last handle releases the buffer.
+
 Stock Rust and both signed socket profiles exchanged 16,403 bytes across
 unequal slices and a cloned handle. The signed clients each used two writes
 and left the last three bytes of the receive buffer untouched at EOF.

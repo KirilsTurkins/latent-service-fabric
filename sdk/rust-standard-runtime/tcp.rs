@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Rust 1.97.1 std platform implementation for the explicit TCP profiles.
 use crate::any::Any;
+use crate::collections::VecDeque;
 use crate::sync::Arc;
 use crate::sync::atomic::{AtomicU32, Ordering};
 
@@ -62,6 +63,9 @@ struct SharedSocket {
     remote: SocketAddr,
     read_millis: AtomicU32,
     write_millis: AtomicU32,
+    // The stream ABI delivers a chunk once. Keep only the unread prefix
+    // returned by peek in guest memory, shared by every cloned reader.
+    prefix: crate::sync::Mutex<VecDeque<u8>>,
 }
 
 fn millis(timeout: Duration) -> io::Result<u32> {
@@ -94,6 +98,7 @@ impl TcpStream {
                 remote: *remote,
                 read_millis: AtomicU32::new(0),
                 write_millis: AtomicU32::new(0),
+                prefix: crate::sync::Mutex::new(VecDeque::new()),
             }),
         })
     }
@@ -134,6 +139,10 @@ impl TcpStream {
         if buf.is_empty() {
             return Ok(0);
         }
+        let mut prefix = self.prefix()?;
+        if !prefix.is_empty() {
+            return io::Read::read(&mut *prefix, buf);
+        }
         __lsf_std_tcp_read_v1(
             &*self.shared.owner,
             buf,
@@ -146,6 +155,10 @@ impl TcpStream {
     }
 
     pub fn read_vectored(&self, bufs: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+        let mut prefix = self.prefix()?;
+        if !prefix.is_empty() {
+            return io::Read::read_vectored(&mut *prefix, bufs);
+        }
         __lsf_std_tcp_read_vectored_v1(
             &*self.shared.owner,
             bufs,
@@ -197,8 +210,35 @@ impl TcpStream {
     pub fn socket_addr(&self) -> io::Result<SocketAddr> {
         unsupported()
     }
-    pub fn peek(&self, _: &mut [u8]) -> io::Result<usize> {
-        unsupported()
+    // These profiles run in an unshared Store. Never block a reentrant
+    // caller on another reader while the synchronous bridge is suspended.
+    fn prefix(&self) -> io::Result<crate::sync::MutexGuard<'_, VecDeque<u8>>> {
+        self.shared.prefix.try_lock().map_err(|error| match error {
+            crate::sync::TryLockError::WouldBlock => io::ErrorKind::WouldBlock.into(),
+            crate::sync::TryLockError::Poisoned(_) => io::ErrorKind::InvalidData.into(),
+        })
+    }
+
+    pub fn peek(&self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let mut prefix = self.prefix()?;
+        if prefix.is_empty() {
+            // The bridge caps every single transfer at 16 KiB, including
+            // nonblocking reads. An error never publishes a partial prefix.
+            let count = __lsf_std_tcp_read_v1(
+                &*self.shared.owner,
+                buf,
+                timeout_value(&self.shared.read_millis),
+            )?;
+            prefix.extend(&buf[..count]);
+            Ok(count)
+        } else {
+            let count = buf.len().min(prefix.len());
+            buf[..count].copy_from_slice(&prefix.make_contiguous()[..count]);
+            Ok(count)
+        }
     }
     pub fn duplicate(&self) -> io::Result<Self> {
         Ok(Self {
