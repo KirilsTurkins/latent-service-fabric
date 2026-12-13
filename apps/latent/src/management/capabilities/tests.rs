@@ -212,35 +212,7 @@ fn usage_reports_only_fixed_owner_counters_and_preserves_unavailable() {
     assert!(projection::checked(&wrong, 4096).is_err());
 }
 
-#[test]
-fn stream_usage_preserves_quarantine_and_unavailable_observations() {
-    let mut streams = proto::CapabilityResourceUsage {
-        scope: "node".into(),
-        counters: HashMap::from([
-            ("stream_configuration_epoch".into(), 2),
-            ("stream_retired_generations".into(), 1),
-            ("stream_stopped".into(), 0),
-            ("stream_owners".into(), 3),
-            ("stream_connections".into(), 1),
-            ("stream_pending_operations".into(), 1),
-            ("stream_retained_chunks".into(), 2),
-            ("stream_maintenance_owners".into(), 1),
-            ("stream_live_accepted_write_bytes".into(), u64::MAX),
-            ("stream_live_delivered_read_bytes".into(), 5),
-        ]),
-        unavailable: vec![],
-        stream_quarantined_connections: Some(1),
-        stream_waiting_reads: Some(1),
-        stream_available_connection_slots: Some(3),
-    };
-    let decoded =
-        proto::CapabilityResourceUsage::decode(streams.encode_to_vec().as_slice()).unwrap();
-    projection::checked(&decoded, 4096).unwrap();
-    assert_eq!(
-        decoded.clone().project()["streamAvailableConnectionSlots"],
-        "3"
-    );
-    let mut stopped = streams.clone();
+fn check_stream_admission(streams: &proto::CapabilityResourceUsage) {
     let mut admission = streams.clone();
     admission.counters.extend([
         ("stream_connection_limit".into(), 4),
@@ -297,6 +269,38 @@ fn stream_usage_preserves_quarantine_and_unavailable_observations() {
     }
     admission.counters.remove("stream_capacity_refusals");
     assert!(projection::checked(&admission, 8192).is_err());
+}
+
+#[test]
+fn stream_usage_preserves_quarantine_and_unavailable_observations() {
+    let mut streams = proto::CapabilityResourceUsage {
+        scope: "node".into(),
+        counters: HashMap::from([
+            ("stream_configuration_epoch".into(), 2),
+            ("stream_retired_generations".into(), 1),
+            ("stream_stopped".into(), 0),
+            ("stream_owners".into(), 3),
+            ("stream_connections".into(), 1),
+            ("stream_pending_operations".into(), 1),
+            ("stream_retained_chunks".into(), 2),
+            ("stream_maintenance_owners".into(), 1),
+            ("stream_live_accepted_write_bytes".into(), u64::MAX),
+            ("stream_live_delivered_read_bytes".into(), 5),
+        ]),
+        unavailable: vec![],
+        stream_quarantined_connections: Some(1),
+        stream_waiting_reads: Some(1),
+        stream_available_connection_slots: Some(3),
+    };
+    let decoded =
+        proto::CapabilityResourceUsage::decode(streams.encode_to_vec().as_slice()).unwrap();
+    projection::checked(&decoded, 4096).unwrap();
+    assert_eq!(
+        decoded.clone().project()["streamAvailableConnectionSlots"],
+        "3"
+    );
+    let mut stopped = streams.clone();
+    check_stream_admission(&streams);
     stopped.counters.insert("stream_stopped".into(), 1);
     assert!(projection::checked(&stopped, 4096).is_err());
     stopped.stream_available_connection_slots = Some(0);
