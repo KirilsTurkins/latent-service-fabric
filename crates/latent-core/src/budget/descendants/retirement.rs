@@ -89,5 +89,8 @@ impl Drop for ActivationBudgetInner {
             parent.settle_cumulative(state, &self.granted);
             parent.retire_memory(state);
         }
+        if let Some(metrics) = self.retired_memory.get() {
+            metrics.released(state);
+        }
     }
 }

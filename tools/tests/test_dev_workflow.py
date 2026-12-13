@@ -264,6 +264,7 @@ class OwnedCommands(unittest.TestCase):
         self.assertTrue(cli.parser().parse_args(["dev", "status", "--workspace", "app", "--runtime"]).runtime)
         counters = dict.fromkeys(("sessions", "occupied_session_slots", "runtime_roots"), "1")
         counters.update(session_limit="4", live_children="0", delegated_memory_bytes="0",
+                        retired_sessions_with_resources="0",
                         session_memory_available="0", foreign_payload="private")
         for resource in status.RESOURCES:
             for suffix in ("", "_max_root_peak", "_limit_sum", "_full_roots"):

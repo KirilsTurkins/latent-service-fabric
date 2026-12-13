@@ -155,6 +155,28 @@ Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.
 
+### Native memory after a session closes
+
+On nodes with tenant session limits, authenticated node inspection reports
+four cumulative counters. `broker_memory_registered` counts unique budget
+ledgers observed as the last closed session reference drops.
+`broker_memory_released` advances when the last budget reference drops,
+including reservations still held by a provider. The difference can include
+other references such as a retained diagnostic owner. A zero difference does
+not cover active sessions or resources outside the budget.
+
+At release, `broker_native_reserved_peak_sum` and
+`broker_native_confirmed_peak_sum` add the highest local reservation and
+confirmation in bytes. A child contributes its own allocations once. The
+parent's delegated envelope adds nothing. Phase 4 counts its prepaid
+working set at reservation. These totals overlap other ledger measurements.
+They cannot establish process RSS or a simultaneous peak across calls.
+
+Use the difference between two quiescent observations on the same isolated
+node. The SDK collector checks the number of releases against the calls
+and rejects outstanding, reset or saturated counts. Older results omit
+the group. Tenant status never requests these node totals.
+
 ### Identifying a full activation
 
 On a running development workspace, use

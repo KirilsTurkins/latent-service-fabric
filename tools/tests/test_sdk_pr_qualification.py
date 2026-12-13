@@ -151,13 +151,15 @@ class PullRequestQualification(unittest.TestCase):
         from tools.sdk_runtime_costs import KINDS
         plain = {'warmRssBytes': 100000, 'warmConsumption': {'peakMemoryBytes': 8192, 'cpuFuel': 99}}
         worker = dict(plain, warmOwnership={'peakSums': dict.fromkeys(KINDS, 2),
+                                           'nativeMemory': {'reservedPeakSumBytes': 8192,
+                                                            'confirmedPeakSumBytes': 3072},
                                            'guardedStacks': {'mappedBytes': 4096}})
         builds = {'initial': {'runtime': worker}, 'removed': {'runtime': plain}}
         row = {'builds': builds, 'status': 'passed', 'runtimeProfile': 'a-profile'}
         table = sdk.ownership_table({'languages': {'rust': row, 'c': {'status': 'in-progress'}}})
         self.assertIn('rust | `a-profile` | initial | 99 | 8,192 | 100,000 | 2 |', table[-3])
-        self.assertTrue(table[-3].endswith('4,096 |'))
-        self.assertEqual(table[-2].count('n/a'), 8)
+        self.assertTrue(table[-3].endswith('4,096 | 8,192 | 3,072 |'))
+        self.assertEqual(table[-2].count('n/a'), 10)
         self.assertIn('removed', table[-2])
 
     def test_only_complete_source_workflows_pass(self):

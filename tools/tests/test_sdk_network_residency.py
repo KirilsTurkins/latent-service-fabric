@@ -53,13 +53,15 @@ class ClientResidencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'span OS scan'):
             verify(dict(measurement, providerAfterSample=idle))
 
-        from tools.sdk_runtime_costs import FIELDS, snapshot
-        initial = dict.fromkeys(FIELDS, '0')
+        from tools.sdk_runtime_costs import FIELDS, MEMORY, snapshot
+        initial = dict.fromkeys(FIELDS + MEMORY, '0')
         initial.update(broker_session_limit='128', broker_reusable_session_slots='128', broker_store_reuse_reports='4')
         baseline = snapshot({'counters': initial, 'unavailable': False})
         held = dict(baseline, runtime_roots=1, broker_reusable_session_slots=127, runtime_native_owners=1,
                     broker_stack_maps=1, broker_stack_mapped_bytes=4096)
         settled = dict(baseline, broker_store_reuse_reports=5, closed_runtime_native_owners_peak_sum=1,
+                       broker_memory_registered=1, broker_memory_released=1,
+                       broker_native_reserved_peak_sum=1024, broker_native_confirmed_peak_sum=512,
                        closed_runtime_retired_roots=1, closed_runtime_draining_roots=1,
                        broker_stack_maps=1, broker_stack_mapped_bytes=4096, broker_stack_unmaps=1,
                        broker_stack_unmapped_bytes=4096)
@@ -69,11 +71,12 @@ class ClientResidencyTests(unittest.TestCase):
         self.assertEqual((cost['pendingMappedBytes'], cost['guardedStacks']['unmappedBytes']), (4096, 4096))
         self.assertEqual(cost['pendingReservations']['native_owners'], 1)
         self.assertEqual(cost['lifecycleRoots']['retired'], 1)
+        self.assertEqual(cost['nativeMemory']['confirmedPeakSumBytes'], 512)
         from tools.sdk_runtime_costs import isolated_call
         from tools.sdk_network_catalogue import ownership_rows
         from tools.phase2_operator_process import WorkflowError
         plain = dict(baseline, broker_reusable_session_slots=127)
-        done = dict(baseline, broker_store_reuse_reports=5)
+        done = dict(baseline, broker_store_reuse_reports=5, broker_memory_registered=1, broker_memory_released=1)
         self.assertEqual(isolated_call(baseline, plain, done, synchronous=True)['pendingRuntimeRoots'], 0)
         with self.assertRaises(WorkflowError):
             isolated_call(baseline, plain, done)
@@ -90,7 +93,8 @@ class ClientResidencyTests(unittest.TestCase):
         self.assertNotIn('lifecycleRoots', isolated_call(*old))
         with self.assertRaises(WorkflowError):
             isolated_call(old[0], held, old[2])
-        second = dict(settled, broker_store_reuse_reports=6, closed_runtime_timers_peak_sum=1)
+        second = dict(settled, broker_store_reuse_reports=6, closed_runtime_timers_peak_sum=1,
+                      broker_memory_registered=2, broker_memory_released=2)
         with self.assertRaises(WorkflowError):
             isolated_call(baseline, held, second)
         pair = isolated_call(baseline, held, second, competing_refusal=True)

@@ -100,8 +100,11 @@ def ownership_table(dependencies_report):
                 names = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
                 owners = ' | '.join([*(str(counts[name]) for name in names),
                                      f"{measured['guardedStacks']['mappedBytes']:,}"])
+            native = (measured or {}).get('nativeMemory')
+            peaks = ('n/a | n/a' if native is None else
+                     f"{native['reservedPeakSumBytes']:,} | {native['confirmedPeakSumBytes']:,}")
             rows.append(f"| {language} | `{row['runtimeProfile']}` | {stage} | {charge['cpuFuel']:,} | "
-                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} |")
+                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} | {peaks} |")
     if not rows:
         return []
     return ['## Warm calls with and without the dependency', '',
@@ -109,9 +112,10 @@ def ownership_table(dependencies_report):
             'The work and component both change, so their difference does not isolate scheduler overhead.',
             'Peak bytes come from the activation ledger. RSS covers the whole node after the call.',
             'The seven counts are per-call peaks. Stack bytes are guarded mappings created and released',
-            'during the call. A missing broker observation is shown as n/a.', '',
-            '| Guest | Runtime | Change | Fuel | Peak bytes | RSS bytes | Tasks | Executors | Queued | Waits | Timers | Results | Native | Stack bytes |',
-            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+            'during the call. The last two columns show native reservation and confirmation peaks',
+            'at final budget release. They overlap the ledger totals. Missing observations appear as n/a.', '',
+            '| Guest | Runtime | Change | Fuel | Peak bytes | RSS bytes | Tasks | Executors | Queued | Waits | Timers | Results | Native | Stack bytes | Reserved bytes | Confirmed bytes |',
+            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
             *rows, '']
 
 

@@ -928,6 +928,8 @@ def capacity_summary(inspection):
         "session_memory_available", "session_native_reserved_bytes", "session_native_confirmed_bytes",
         "session_runtime_peak_sum_bytes", "session_pending_growth_bytes"))
     node = scoped("nodeUsage", "node", (
+        "broker_memory_registered", "broker_memory_released",
+        "broker_native_reserved_peak_sum", "broker_native_confirmed_peak_sum",
         "stream_configuration_epoch", "stream_stopped", "stream_tracked_owners_drained",
         "stream_connection_limit", "stream_occupied_slots",
         "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",

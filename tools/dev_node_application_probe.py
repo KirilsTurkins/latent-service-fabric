@@ -180,6 +180,8 @@ def broker_sample(root):
     kinds = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
     events = ('draining', 'cancelling', 'stale_wake', 'retire_blocked', 'retired')
     keys = ('broker_session_limit', 'broker_reusable_session_slots', 'runtime_roots',
+            'broker_memory_registered', 'broker_memory_released',
+            'broker_native_reserved_peak_sum', 'broker_native_confirmed_peak_sum',
             'broker_store_reuse_reports', 'broker_store_quarantine_reports',
             'broker_stack_maps', 'broker_stack_unmaps', 'broker_stack_mapped_bytes', 'broker_stack_unmapped_bytes',
             *('runtime_' + name for name in kinds),

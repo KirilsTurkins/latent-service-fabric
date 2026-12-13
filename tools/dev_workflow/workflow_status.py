@@ -32,7 +32,7 @@ def runtime_usage(root: Path, cli, *, wait_idle=False) -> dict:
 
 def _idle(sample):
     if any(sample[key] != "0" for key in ("sessions", "occupiedSessionSlots", "roots",
-                                           "liveChildren", "delegatedBytes")):
+                                           "liveChildren", "delegatedBytes", "retiredWithResources")):
         return False
     require(sample["memory"] is not None, "runtime-status-memory-unavailable")
     return (all(value == "0" for value in sample["memory"].values())
@@ -73,6 +73,7 @@ def runtime_counters(counters):
     result = {"scope": "tenant", "executionPermission": False,
               "sessions": count("sessions"), "occupiedSessionSlots": count("occupied_session_slots"),
               "sessionLimit": count("session_limit"), "roots": count("runtime_roots"),
+              "retiredWithResources": count("retired_sessions_with_resources"),
               "liveChildren": count("live_children"), "delegatedBytes": count("delegated_memory_bytes"),
               "events": {name: optional(f"session_{name}_roots") for name in EVENTS},
               "resources": {}, "memory": None}

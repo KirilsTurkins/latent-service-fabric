@@ -4,7 +4,48 @@ use super::{
     AccountingState, ActivationBudget, ActivationBudgetInner, BudgetDimension, BudgetError,
     BudgetProfile, ResourceBudget,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, MutexGuard};
+
+/// Node totals for closed session ledgers. The observer retains no broker,
+/// budget or guest reference. Each sum uses a session's local high-water
+/// mark, excluding the envelopes delegated to descendants.
+#[derive(Debug, Default)]
+pub struct RetiredMemoryMetrics {
+    registered: AtomicU64,
+    released: AtomicU64,
+    reserved: AtomicU64,
+    confirmed: AtomicU64,
+}
+
+impl RetiredMemoryMetrics {
+    fn add(counter: &AtomicU64, amount: u64) {
+        if amount != 0 {
+            let _ = counter.fetch_update(Ordering::AcqRel, Ordering::Relaxed, |old| {
+                Some(old.saturating_add(amount))
+            });
+        }
+    }
+
+    pub(super) fn released(&self, state: &AccountingState) {
+        Self::add(&self.reserved, state.host_reserved_peak);
+        Self::add(&self.confirmed, state.host_observed_peak);
+        Self::add(&self.released, 1);
+    }
+
+    /// Registered, released, reserved native peak sum and confirmed native
+    /// peak sum. Read in reverse publication order
+    /// so a concurrent release cannot appear ahead of its registration.
+    /// Compare deltas only across known quiescent boundaries.
+    #[must_use]
+    pub fn snapshot(&self) -> [u64; 4] {
+        let released = self.released.load(Ordering::Acquire);
+        let confirmed = self.confirmed.load(Ordering::Acquire);
+        let reserved = self.reserved.load(Ordering::Acquire);
+        let registered = self.registered.load(Ordering::Acquire);
+        [registered, released, reserved, confirmed]
+    }
+}
 
 /// Private physical-memory retention of the SAME original accounting state.
 /// It cannot consume, finalize, delegate or create an ordinary budget owner.
@@ -81,6 +122,15 @@ impl SessionMemoryUsage {
 }
 
 impl ActivationBudget {
+    /// Observe the final ledger release once, even if a physical reservation
+    /// survives the session or multiple sessions share this exact ledger.
+    pub fn report_retired_memory(&self, metrics: &Arc<RetiredMemoryMetrics>) {
+        self.inner.retired_memory.get_or_init(|| {
+            RetiredMemoryMetrics::add(&metrics.registered, 1);
+            Arc::clone(metrics)
+        });
+    }
+
     /// A single nonblocking observation of the original ledger. Contention
     /// and poison both mean unavailable, never a zero memory reading.
     #[must_use]
@@ -129,12 +179,14 @@ impl ActivationBudget {
             },
         )?;
         state.host_reserved_memory += bytes;
+        state.host_reserved_peak = state.host_reserved_peak.max(state.host_reserved_memory);
         state.outstanding_reservations = count;
         if transaction {
             // The transaction host prepays its finite native working set.
             // Preserve that original Phase 4 observation while Phase 3 runtime
             // allocations remain explicitly confirmed after allocation.
             state.host_observed_memory += bytes;
+            state.host_observed_peak = state.host_observed_peak.max(state.host_observed_memory);
             let observed =
                 state.own_memory_peak + state.host_observed_memory + state.child_observed_memory;
             state.consumption.peak_memory_bytes = state.consumption.peak_memory_bytes.max(observed);
@@ -195,6 +247,7 @@ impl HostMemoryReservation {
                 dimension: BudgetDimension::MemoryBytes,
             })?;
         state.host_reserved_memory += additional;
+        state.host_reserved_peak = state.host_reserved_peak.max(state.host_reserved_memory);
         Ok(())
     }
 
@@ -250,6 +303,7 @@ impl HostMemoryReservation {
         }
         let mut state = self.budget.lock_state();
         state.host_observed_memory += newly_confirmed;
+        state.host_observed_peak = state.host_observed_peak.max(state.host_observed_memory);
         let observed =
             state.own_memory_peak + state.host_observed_memory + state.child_observed_memory;
         state.consumption.peak_memory_bytes = state.consumption.peak_memory_bytes.max(observed);
@@ -397,6 +451,25 @@ mod tests {
         drop(native);
         assert_eq!(duplicate.host_memory_bytes(), 0);
         assert_eq!(duplicate.outstanding_reservations(), 0);
+    }
+
+    #[test]
+    fn retired_memory_waits_for_the_last_physical_owner() {
+        let metrics = Arc::new(RetiredMemoryMetrics::default());
+        let budget = budget();
+        budget.observe_peak_memory(100).unwrap();
+        let mut memory = budget.reserve_host_memory(300).unwrap();
+        memory.confirm_bytes(180);
+        memory.grow(400).unwrap();
+        assert!(memory.grow(201).is_err());
+        budget.report_retired_memory(&metrics);
+        budget.clone().report_retired_memory(&metrics);
+        drop(budget);
+        assert_eq!(metrics.snapshot(), [1, 0, 0, 0]);
+        memory.confirm_bytes(300);
+        memory.shrink(160);
+        drop(memory);
+        assert_eq!(metrics.snapshot(), [1, 1, 700, 300]);
     }
 
     #[test]

@@ -54,6 +54,9 @@ pub struct NodeUsage {
     /// Roots observing each event by final session release, in the order
     /// returned by ActivationBudget::root_runtime_lifecycle.
     pub closed_runtime_lifecycle: Option<[u64; 5]>,
+    /// Closed ledgers, final releases and local memory peak sums in
+    /// RetiredMemoryMetrics::snapshot order.
+    pub retired_memory: Option<[u64; 4]>,
     /// Guarded stack mappings, mapped bytes, successful unmaps and unmapped bytes.
     pub native_stacks: Option<[u64; 4]>,
     /// Live, profiled session roots and their seven tree-wide owner counts.
@@ -185,6 +188,9 @@ impl ActivationCapabilityBroker {
                     .map(|count| count.load(Ordering::Relaxed))
             }),
             broker: self.snapshot(),
+            retired_memory: runtime
+                .as_ref()
+                .map(|_| self.inner.retired_memory.snapshot()),
             native_stacks: self
                 .inner
                 .native_stacks
