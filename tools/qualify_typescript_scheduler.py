@@ -9,7 +9,7 @@ if __package__ in ('', None):
 from tools import qualify_typescript_root_lifecycle as lifecycle
 from tools import qualify_typescript_runtime_limits as limits
 from tools.phase2_operator_process import require
-from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_identity import file_identity, inventory as tree_inventory
 from tools.qualify_typescript_dependencies import prepared_native, stage_native
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, snapshot, write_json
 from tools.typescript_guest.build import build
@@ -27,7 +27,9 @@ def qualify(output, tools, engine, splicer, prepared_qualification):
               'splicer': splicer / 'splicer', 'splicerReceipt': splicer / 'splicer-input.json'}
 
     def identities():
-        return {key: file_identity(path, 64 * 1024**2) for key, path in inputs.items()}
+        tree = tree_inventory(inputs['splicer'], maximum_files=128, maximum_bytes=64 * 1024**2)
+        files = {key: file_identity(path, 64 * 1024**2) for key, path in inputs.items() if key != 'splicer'}
+        return {**files, 'splicer': {'sha256': tree['filesDigest'], 'bytes': tree['bytes']}}
 
     evidence['compiler'] = identities()
     failures = []
