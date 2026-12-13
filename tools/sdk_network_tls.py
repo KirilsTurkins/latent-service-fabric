@@ -261,6 +261,16 @@ def go_client_identity(reports):
                 'Go client trust handoff did not precede the original reply')
     recovery = go_recovery(record)
     audit = {}
+    if 'protectedInputs' in record:
+        controls = record['protectedInputs']
+        refusal = {'stage': 'providerCatalog', 'code': 'unavailable', 'exitStatus': 1}
+        cases = ('missing', 'group-writable', 'symlink', 'oversized')
+        require(live and controls == {'refusals': dict.fromkeys(cases, refusal),
+                                      'replacedAfterStartup': 2, 'secretEpoch': 1}
+                and type(controls['secretEpoch']) is type(controls['replacedAfterStartup']) is int
+                and all(type(row['exitStatus']) is int for row in controls['refusals'].values()),
+                'Go client protected input generation')
+        audit['protectedInputs'] = controls
     if 'retiredHandshake' in record or 'mtls/installed/retired-handshake.json' in getattr(reports, 'members', {}):
         journal = reports.read('mtls/installed/retired-handshake.json')
         observed = refused_identity_audit(journal)

@@ -151,11 +151,16 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_provider_named_tls12', 'userspace_provider_named_tls13',
                   'userspace_provider_alias_certificate_denied', 'userspace_provider_named_address_denied')
         cases += ('userspace_provider_cancel_tls12', 'userspace_provider_cancel_tls13')
+        cases += ('userspace_provider_slot_reuse',)
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
     if machine != 'q35':
         for line in serial.splitlines():
+            reuse = re.search(r'LSFREUSE (\d) (\d{1,20}) (\d{1,10}) (\d{1,10})\b', line)
+            if reuse:
+                print(json.dumps(dict(zip(('reuseRound', 'ownerGeneration', 'pendingBytes', 'finalFrees'),
+                                          map(int, reuse.groups()), strict=True))))
             match = re.search(r'LSFMEM (provider[a-z0-9-]{0,32})' + r' (\d{1,10})' * 7 + r'\b', line)
             if match:
                 print(json.dumps(dict(zip(('case', 'stackResidentBytes', 'rootsPeakBytes', 'tlsPeakBytes',

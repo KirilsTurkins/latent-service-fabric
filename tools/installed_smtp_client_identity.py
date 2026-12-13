@@ -3,9 +3,11 @@ import hashlib
 import os
 import ssl
 import subprocess
+import time
 
 from tools.dev_workflow.secret_fixture import PROVIDER, SERVICE
-from tools.phase2_operator_process import require
+from tools.node_startup_observation import observe as startup_observation
+from tools.phase2_operator_process import Process, require
 from tools.run_oci_registry_tests import openssl_path
 from tools.static_api.node import policy
 
@@ -39,6 +41,60 @@ def install(directory, providers, consumer):
                             'references': [{'reference': name, 'file': name} for name in (FIRST, SECOND)]}
     providers['bindings'].append({'name': 'smtp-client-key', 'tenant': 'examples', 'consumerService': consumer,
         'providerService': SERVICE, 'contract': PROVIDER[0], 'providerBinding': 'smtp-key-installed'})
+
+
+def check_refusal(result):
+    failure = {'owner': 'platform', 'reason': 'unavailable'}
+    lines = result.stderr.splitlines()
+    observed = startup_observation(result.stderr)
+    require(result.returncode == 1 and not result.stdout and len(lines) == 2
+            and lines[-1] == b'latentd: startup: unavailable'
+            and observed['status'] == 'observed' and observed['report']['terminalFailure'] == failure
+            and {'stage': 'providerCatalog', 'failure': failure} in observed['report']['observations'],
+            'smtp-client-protected-input-startup-refusal')
+    return {'stage': 'providerCatalog', 'code': 'unavailable', 'exitStatus': 1}
+
+
+def startup_refusals(client, binary, config):
+    """Run the actual node against one changed input at a time in its private fixture."""
+    directory = config.parent
+    active = directory / 'client-identities' / FIRST
+    saved = directory / 'original-private-bundle'
+    refusals = {}
+    active.rename(saved)
+    try:
+        for case in ('missing', 'group-writable', 'symlink', 'oversized'):
+            if case == 'symlink':
+                active.symlink_to(saved)
+            elif case != 'missing':
+                # Only a synthetic placeholder ever gets a writable group mode.
+                active.write_bytes(b'x' * (4097 if case == 'oversized' else 1))
+                active.chmod(0o620 if case == 'group-writable' else 0o600)
+            node = Process([str(binary), 'serve', '--config', str(config)], directory,
+                           dict(client.environment, HOME=str(directory)), client.cancellation, maximum=32768)
+            try:
+                result = node.complete(min(client.deadline, time.monotonic() + 30))
+                require(node.owner.finished, 'smtp-client-refused-node-not-reaped')
+                refusals[case] = check_refusal(result)
+            finally:
+                node.close()
+            active.unlink(missing_ok=True)
+    finally:
+        saved.replace(active)
+    return refusals
+
+
+def replace_installed_inputs(directory):
+    """Neither an edit to a file nor a new inode may change a live secret generation."""
+    root = directory / 'client-identities'
+    for name in (FIRST, SECOND):
+        source = root / name
+        before = source.stat()
+        replacement = directory / 'public-placeholder'
+        with os.fdopen(os.open(replacement, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'wb') as stream:
+            stream.write(b'no-client-identity')
+        replacement.replace(source)
+        require(not os.path.samestat(before, source.stat()), 'smtp-client-original-file-still-installed')
 
 
 def grant(client, node, publication, consumer, reference):

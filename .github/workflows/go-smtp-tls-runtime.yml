@@ -8,6 +8,8 @@ on:
       - 'sdk/go-guest/runtime/published-smtp-conformance/**'
       - 'sdk/go-guest/runtime/published-smtp-mtls/**'
       - 'tools/installed_smtp_client_identity.py'
+      - 'tools/node_startup_observation.py'
+      - 'tools/phase2_operator_process.py'
       - 'tools/go_native_reference.py'
       - 'tools/go_outside_smtp.py'
       - 'tools/go_smtp_delivery_reference.py'

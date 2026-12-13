@@ -129,14 +129,15 @@ def outcomes(raw: bytes, expected: set[str]) -> list[str]:
     return sorted(names)
 
 
-def worker_stack_residency(raw: bytes) -> dict:
+def worker_stack_residency(raw: bytes, *, peer=False) -> dict:
     if len(raw) > 65536:
         raise ValueError("tls-worker-stack-log-size")
+    marker = b"TLS_PEER_STACK" if peer else b"TLS_STACK"
     values = {}
     for line in raw.splitlines():
-        if not line.startswith(b"TLS_STACK"):
+        if not line.startswith(marker):
             continue
-        row = re.fullmatch(rb"TLS_STACK tls12=(true|false) phase=(before|established|retired) mapping=(\d{1,10}) rss=(\d{1,10})", line)
+        row = re.fullmatch(marker + rb" tls12=(true|false) phase=(before|established|retired) mapping=(\d{1,10}) rss=(\d{1,10})", line)
         if not row:
             raise ValueError("tls-worker-stack-record")
         version = "TLS 1.2" if row[1] == b"true" else "TLS 1.3"
@@ -282,6 +283,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
                          "established-socket-buffers", suite["timeoutSeconds"], 65536)
     established = established_socket_buffers(buffer_run)
     stacks = worker_stack_residency(buffer_run)
+    peers = worker_stack_residency(buffer_run, peer=True)
     profiles = physical_profiles(command, output, executable.executable, buffer_case)
     clean()
     after = snapshot(root)
@@ -292,6 +294,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
                "sourceAfter": after, "testExecutableSha256": digest_file(executable.executable, 1024 * 1024 * 1024),
                "cases": cases, "ignored": [], "testExitCode": 0, "establishedSocketBuffers": established,
                "allocationProfiles": profiles, "testThreadStackResidency": stacks,
+               "peerThreadStackResidency": peers,
                "accountingQualified": False, "productionInstallation": False,
                "nativeStackQualified": False, "kernelAccountingQualified": False,
                "signedComponentQualified": False}

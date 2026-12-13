@@ -205,6 +205,11 @@ def markdown(report):
                       'after rotation. The replaced grant denied the old secret before another dial.', '',
                       f"Original certificate `{encrypted['previousCertificate']}`", '',
                       f"Replacement certificate `{encrypted['currentCertificate']}`"]
+            if 'protectedInputs' in encrypted:
+                lines += ['', 'Startup refused a missing bundle, a group-writable file, a symbolic link',
+                          'and an oversized bundle. After successful startup both files were replaced',
+                          'with public placeholders. The two handshakes per identity used the credentials',
+                          'loaded at startup under the original secret provider generation.']
             if 'liveRotation' in encrypted:
                 lines += ['', 'The peer switched trust from Ed25519 to ECDSA P-256 after receiving',
                           'the original TLS 1.2 NOOP and before replying. The original session',

@@ -16,10 +16,21 @@ allocation. A certificate valid only for the alias failed verification.
 These results cover the controlled kernel test consumer.
 
 When the Linux lifetime workflow runs, `tools/sdk_pr_qualification.py`
-includes the 21 x86 client measurements in `linux-streams.json`. Each row
+includes the x86 client measurements in `linux-streams.json`. Each row
 records the final transport's pending bytes and tracked frees separately
 from a previous DNS lease. A cancellation before connect can still retain
 socket allocations. The measurements do not certify every kernel allocator.
+
+The slot reuse test makes four connections through one factory file and
+the same prepaid TCP slot. The first peer receives a request and withholds
+the reply. After cancellation the test waits for the physical owner to
+drain and the original ticket to return before admitting the next scope.
+With a fresh reply queued, the client tries every previous socket identity
+and every previous scope separately. Each read must be refused without
+consuming the new reply. The report lists each generation, bytes still
+held at the first retirement poll and final frees. This controlled test
+changes the scope in the kernel fixture. The installed client jobs test
+tenant and publication grants separately.
 
 The two named TLS cancellation cases stop after the peer consumes 5,000
 bytes and withholds the last byte of its encrypted reply. The client must

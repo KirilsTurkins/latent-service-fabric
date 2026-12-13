@@ -211,6 +211,18 @@ the leaf sequence for both runs. Earlier three-case reports cover wrong
 hostnames only. The Go STARTTLS client separately replaces its explicit
 guest trust root and verifies successful delivery under the new authority.
 
+The installed Go node must refuse four changes to a client identity before
+reporting readiness. The first file is missing, writable by its group, a
+symbolic link or one byte larger than the 4096-byte secret limit. Only a
+synthetic file receives group write access. Each process must exit with
+the provider startup error and no standard output. The runner restores
+the original input before starting the same node again. After readiness
+it replaces both private files with public placeholders. The two signed
+client sessions for each identity must still use the certificates loaded
+at startup. Operators should provision a new credential generation and
+change the explicit grant for rotation. Replacing a file alone does not
+revoke the installed value.
+
 The Go mutual STARTTLS programme separately reads its own private client
 key through the protected guest secret interface. The peer changes trust
 from an Ed25519 certificate to a P-256 certificate during the first identity's

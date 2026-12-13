@@ -193,6 +193,14 @@ class NetworkQualificationTests(unittest.TestCase):
             go_client_identity(reports)
         rotation['sessions'][1]['nextClientCertificate'] = other
         self.assertEqual(go_client_identity(reports)['liveRotation'], rotation['liveRotation'])
+        signed['protectedInputs'] = {'secretEpoch': 1, 'replacedAfterStartup': 2, 'refusals': {
+            key: {'stage': 'providerCatalog', 'code': 'unavailable', 'exitStatus': 1}
+            for key in ('missing', 'group-writable', 'symlink', 'oversized')}}
+        controls = signed['protectedInputs']
+        self.assertEqual(go_client_identity(reports)['protectedInputs'], controls)
+        for field, invalid in [('refusals', {}), ('secretEpoch', True), ('replacedAfterStartup', 1)]:
+            with patch.dict(controls, {field: invalid}), self.assertRaises(ValueError):
+                go_client_identity(reports)
         for row, field, wrong in ((rotation, 'currentCertificate', key),
                                   (rotation['sessions'][1], 'nextClientCertificate', key),
                                   (rotation['sessions'][0], 'nextClientCertificate', other),

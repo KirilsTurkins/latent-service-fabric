@@ -10,6 +10,25 @@ from tools.sdk_dependency_qualification import first_ownership
 
 
 class RuntimeMeasurement(unittest.TestCase):
+    def test_node_residency_is_independent_of_broker_availability(self):
+        from tools.sdk_dependency_qualification import resident_pages
+        from tools.sdk_pr_qualification import resident_table
+        samples = {key: dict(residentBytes=4096, privateBytes=3072, sharedBytes=1024, swapBytes=0,
+                             proportionalBytes=3072, anonymousBytes=2048) for key in ('first', 'warm', 'plain')}
+        runtime = dict(residentPages=resident_pages(samples))
+        signed = dict(status='passed', builds={'initial': dict(runtime=runtime)})
+        report = {'languages': {'typescript': signed}}
+        self.assertIn('| typescript | initial | plain | 4 | 3 | 3 | 1 | 2 | 0 |', resident_table(report))
+        with patch.dict(signed, status='pending'):
+            self.assertEqual(resident_table(report), [])
+        for change in (dict(privateBytes=0), dict(proportionalBytes=4097), dict(swapBytes=True),
+                       dict(anonymousBytes=1), dict(pid=1)):
+            with patch.dict(samples['first'], change), self.assertRaises(ValueError):
+                resident_pages(samples)
+        del samples['plain']
+        with self.assertRaises(ValueError):
+            resident_pages(samples)
+
     def test_retirement_table_keeps_missing_release_times_distinct_from_idle_tenant(self):
         from tools.dev_workflow.runtime_costs import KINDS
         from tools.sdk_dependency_qualification import tenant_retirement

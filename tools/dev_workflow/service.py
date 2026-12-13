@@ -59,6 +59,34 @@ def disconnected(root: Path) -> dict:
     raise DevError("supervisor-disconnected-cleanup-unknown", uncertain=True)
 
 
+def resident_pages(data: bytes) -> dict:
+    """Reduce Linux smaps_rollup to byte counts without exposing its address range."""
+    names = {b"Rss:", b"Pss:", b"Anonymous:", b"Private_Clean:", b"Private_Dirty:",
+             b"Shared_Clean:", b"Shared_Dirty:", b"Swap:"}
+    fields = {}
+    if len(data) > 16384:
+        return {}
+    for line in data.splitlines():
+        parts = line.split()
+        if not parts or parts[0] not in names:
+            continue
+        if (len(parts) != 3 or parts[0] in fields or parts[2] != b"kB"
+                or not parts[1].isdigit() or len(parts[1]) > 15):
+            return {}
+        fields[parts[0]] = int(parts[1]) * 1024
+    if fields.keys() != names:
+        return {}
+    private = fields[b"Private_Clean:"] + fields[b"Private_Dirty:"]
+    shared = fields[b"Shared_Clean:"] + fields[b"Shared_Dirty:"]
+    rss = fields[b"Rss:"]
+    if (private + shared != rss or fields[b"Anonymous:"] > rss
+            or not 0 < fields[b"Pss:"] <= rss):
+        return {}
+    return {"residentBytes": rss, "proportionalBytes": fields[b"Pss:"],
+            "anonymousBytes": fields[b"Anonymous:"], "privateBytes": private,
+            "sharedBytes": shared, "swapBytes": fields[b"Swap:"]}
+
+
 def node_usage(owner) -> dict:
     """Sample our unreaped child. Never publish process IDs or raw procfs data."""
     if owner.exited():
@@ -72,9 +100,18 @@ def node_usage(owner) -> dict:
                   if line.startswith((b"VmRSS:", b"VmHWM:", b"Threads:"))}
         if any(fields[key][1:] != [b"kB"] for key in (b"VmRSS", b"VmHWM")):
             return {}
-        return {"rssBytes": int(fields[b"VmRSS"][0]) * 1024,
-                "peakRssBytes": int(fields[b"VmHWM"][0]) * 1024,
-                "threads": int(fields[b"Threads"][0])}
+        usage = {"rssBytes": int(fields[b"VmRSS"][0]) * 1024,
+                 "peakRssBytes": int(fields[b"VmHWM"][0]) * 1024,
+                 "threads": int(fields[b"Threads"][0])}
+        try:
+            with Path(f"/proc/{owner.process.pid}/smaps_rollup").open("rb") as stream:
+                pages = resident_pages(stream.read(16385))
+            if pages:
+                usage["residentPages"] = pages
+        except OSError:
+            # Some installations restrict smaps independently of status.
+            pass
+        return {} if owner.exited() else usage
     except (OSError, KeyError, ValueError, IndexError):
         return {}
 
