@@ -50,6 +50,20 @@ class ComponentTargetTests(unittest.TestCase):
             for name in runtime.source_build_inputs(profile):
                 self.assertEqual((payload / 'recipe' / name).read_bytes(), (project.ROOT / name).read_bytes())
 
+    def test_installed_standard_facilities_require_the_selected_receipt(self):
+        from tools import dev_rust_thread_runtime as built
+        payload = self.root / 'payload'
+        self.assertEqual(built.compiler_options(payload, self.project), {})
+        for profile in built.FACILITIES:
+            with self.subTest(profile=profile):
+                app = project.create(self.root / profile, 'greeting', runtime_profile=profile)
+                root = payload / built.FACILITY_DIRECTORY / profile
+                root.mkdir(parents=True)
+                with self.assertRaisesRegex(ValueError, 'rust-standard-runtime-not-installed'):
+                    built.compiler_options(payload, app)
+                (root / 'std-sysroot-build.json').write_text('{}')
+                self.assertEqual(built.compiler_options(payload, app), {'standard_runtime': root.resolve()})
+
     def test_installed_rebuilt_tcp_shares_only_the_sysroot_across_bridge_profiles(self):
         from tools import dev_rust_thread_runtime as built
         payload = self.root / 'payload'

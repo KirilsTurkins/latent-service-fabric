@@ -8,6 +8,8 @@ from tools.rust_capsule_project import checked_path, read_file, read_json
 
 DIRECTORY = 'sdk/rust-thread-runtime'
 TCP_DIRECTORY = 'sdk/rust-tcp-runtime'
+FACILITIES = (standard.CLOSED, standard.PROFILE, standard.ENTROPY, standard.LOGGING_ENTROPY)
+FACILITY_DIRECTORY = 'sdk/rust-standard-runtimes'
 
 
 def fetch_worker_registry(cargo, run):
@@ -61,19 +63,22 @@ def prepare(payload: Path, archive: Path) -> None:
     destination = payload / DIRECTORY
     prepare_member(compiler, archive, destination, timers=False)
     prepare_member(compiler, archive, destination / 'timers', timers=True)
-    prepare_tcp(compiler, archive, payload / TCP_DIRECTORY)
+    prepare_standard(compiler, archive, payload / TCP_DIRECTORY, standard.TCP)
+    for profile in FACILITIES:
+        prepare_standard(compiler, archive, payload / FACILITY_DIRECTORY / profile, profile)
 
 
-def prepare_tcp(compiler: Path, archive: Path, destination: Path) -> None:
-    """The same std PAL calls the project-selected numeric or named bridge."""
+def prepare_standard(compiler: Path, archive: Path, destination: Path, profile: str) -> None:
+    """TCP variants share a PAL. Each log and entropy combination has its own imports."""
     from tools.rust_standard_sysroot_build import build
-    with tempfile.TemporaryDirectory(prefix='lsf-tcp-runtime-') as name:
+    with tempfile.TemporaryDirectory(prefix='lsf-standard-runtime-') as name:
         work = Path(name) / 'prepared'
-        build(archive, work, compiler.parent, tcp=True)
-        tcp = standard.Prepared(work, compiler, standard.TCP)
-        copy_member(tcp, destination)
-        if standard.Prepared(destination, compiler, standard.TCP).raw != tcp.raw:
-            raise ValueError('rust-tcp-distribution-changed')
+        build(archive, work, compiler.parent, tcp=standard.has_tcp(profile),
+              logging=standard.has_logging(profile), entropy=standard.has_entropy(profile))
+        member = standard.Prepared(work, compiler, profile)
+        copy_member(member, destination)
+        if standard.Prepared(destination, compiler, profile).raw != member.raw:
+            raise ValueError('rust-standard-distribution-changed')
 
 
 def prepare_member(compiler: Path, archive: Path, destination: Path, *, timers: bool) -> None:
@@ -94,6 +99,11 @@ def compiler_options(payload: Path, project: Path) -> dict:
     from tools.guest_dependency_inputs import application_root
     app = application_root(project, 'rust')
     profile = standard.selection(read_json(app / 'capsule-project.json'))
+    if profile in FACILITIES:
+        root = checked_path(payload / FACILITY_DIRECTORY / profile)
+        if not (root / 'std-sysroot-build.json').is_file():
+            raise ValueError('rust-standard-runtime-not-installed')
+        return {'standard_runtime': root}
     if profile in standard.PREPARED and standard.has_tcp(profile):
         root = checked_path(payload / TCP_DIRECTORY)
         if not (root / 'std-sysroot-build.json').is_file():

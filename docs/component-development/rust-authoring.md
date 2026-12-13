@@ -370,6 +370,14 @@ TCP projects. Project features choose the bridge. The tool checks the original
 compiler identity, receipt and libraries before linking. A missing TCP receipt
 stops the build.
 
+The same Linux kit includes a separate standard library for each of
+`rust-standard-closed-v1`, `rust-standard-logging-v1`,
+`rust-standard-entropy-v1` and `rust-standard-logging-entropy-v1`. The
+installed build reads the project's `runtimeProfile` and checks that exact
+member under `sdk/rust-standard-runtimes`. Choosing a library supplies no
+runtime grants. Install and authorize the providers the component imports.
+Projects without a runtime selection still use the default compiler target.
+
 ### Timer waits without a socket
 
 For code that calls `std::thread::sleep` before connecting or between requests,

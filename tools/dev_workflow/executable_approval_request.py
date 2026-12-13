@@ -109,16 +109,32 @@ def _compiler(value):
     return value
 
 
-def _rust_recipe():
+def rust_recipes(root=None):
+    """Freeze the producer's base inputs and the additions selected by each project."""
+    from tools import rust_standard_logging_inputs as standard
+    from tools.rust_capsule_build import selected_recipe
+    base = set(selected_recipe(root))
+    return {'base': sorted(base), 'default': standard.DEFAULT, 'wasi': sorted(standard.WASI_SOCKETS),
+            'profiles': {name: sorted(set(standard.source_build_inputs(name)) - base)
+                         for name in sorted({standard.DEFAULT, *standard.PREPARED, *standard.WASI_SOCKETS})}}
+
+
+def _rust_recipe(config, recipe):
     from importlib import resources
     packaged = resources.files(__package__).joinpath('rust-approval-recipe.json')
     if packaged.is_file():
         with packaged.open('rb') as selected:
-            names = decode(selected.read(MAX_METADATA + 1), MAX_METADATA)
-        require(isinstance(names, list) and 0 < len(names) <= 4096, 'executable-request-recipe-inputs')
-        return {paths.relative(name) for name in names}
-    from tools.rust_capsule_build import selected_recipe
-    return set(selected_recipe())
+            table = decode(selected.read(MAX_METADATA + 1), MAX_METADATA)
+    else:
+        table = rust_recipes()
+    members(table, {'base', 'default', 'wasi', 'profiles'})
+    profile = config.get('runtimeProfile', table['default'])
+    require(isinstance(profile, str) and profile in table['profiles'], 'executable-request-rust-profile')
+    names = table['base'] + table['profiles'][profile]
+    require(0 < len(names) <= 4096, 'executable-request-recipe-inputs')
+    if profile in table['wasi'] and 'tools/rust_wasi_cc.py' in recipe:
+        names.append('tools/rust_wasi_cc.py')
+    return {paths.relative(name) for name in names}
 
 
 def _producer(working, attempt, descriptor):
@@ -141,16 +157,9 @@ def _producer(working, attempt, descriptor):
     recipe = decode(recipe_raw, MAX_METADATA)
     observed = capture_source(working / descriptor['build']['workingDirectory'], language)
     if language == 'rust':
-        names = _rust_recipe() | {'examples/echo-contract/capsule.json', 'examples/echo-contract/deployment.json'}
         project_inputs = observed.files.get('capsule-project.json')
         config = decode(project_inputs, MAX_METADATA) if project_inputs else {}
-        profile = config.get('runtimeProfile')
-        if isinstance(profile, str) and profile.startswith(('rust-wasi-p2-tcp-', 'rust-standard-tcp-')):
-            from tools import rust_standard_logging_inputs as standard
-            require(standard.has_tcp(profile), 'executable-request-rust-tcp-profile')
-            names.update(standard.source_build_inputs(profile))
-            if profile in standard.WASI_SOCKETS and 'tools/rust_wasi_cc.py' in recipe:
-                names.add('tools/rust_wasi_cc.py')
+        names = _rust_recipe(config, recipe) | {'examples/echo-contract/capsule.json', 'examples/echo-contract/deployment.json'}
         members(recipe, names)
     else:
         # The controller's fresh refusal binds the managed producer's exact

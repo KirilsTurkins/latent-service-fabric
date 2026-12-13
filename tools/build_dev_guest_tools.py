@@ -172,7 +172,7 @@ def main() -> int:
                         help='Assembly-only capture of prepared standard WASI HTTP inputs; '
                              'no installed-build qualification or node authority')
     parser.add_argument('--rust-thread-source', type=Path,
-                        help='Build thread, direct async and TCP standard libraries from the pinned rust-src archive')
+                        help='Build thread, async, TCP, clock, logging and entropy libraries from pinned rust-src')
     sockets = parser.add_mutually_exclusive_group()
     sockets.add_argument('--rust-socket-runtime', type=Path, action='append', default=[],
                          help='Include a prepared Rust WASIp2 socket provider. Repeat for multiple profiles.')
