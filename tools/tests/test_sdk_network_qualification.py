@@ -161,6 +161,13 @@ class NetworkQualificationTests(unittest.TestCase):
             return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
 
         self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        commands = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        with patch.dict(signed, packagedOperator={'build': 'one'}), patch.dict(
+                receipt, packagedOperator={'build': 'one'}, operatorCommands=commands):
+            self.assertEqual(collect()['providerLifecycle']['operatorCommands'], commands)
+            receipt['operatorCommands'] = commands[:-1]
+            with self.assertRaisesRegex(ValueError, 'rotation sequence'):
+                collect()
         self.assertNotIn('revokedRead', collect()['providerLifecycle'])
         revoked = {**held, 'activation': 'smtp-revoked-while-connected', 'value': ['published-smtp-error'],
                    'exitCode': 0, 'errorCode': None, 'consumption': {'outboundRequests': 1}, 'heldGreetingBytes': 0}

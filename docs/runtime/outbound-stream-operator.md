@@ -583,6 +583,15 @@ digests and the ordered command names, without the management credentials.
 This tests local packaging against a development node. Distribution signing
 and production enablement have separate requirements.
 
+The outside Go SMTP workflow uses the same packaged operator runner. The
+original and renamed clients each use `prepare`, `grant`, `inspect` and
+`revoke`. A separate installation of the original component also uses
+`prepare-rotation` to validate the private replacement before reload and
+`adopt` to select the new descriptor. A new grant and binding publication
+are still required. The same binary inspects the restarted process and
+revokes the grant while a read is pending. The controller checks the package
+inventory at both ends of each installation and records the command order.
+
 The Go STARTTLS workload rotates the peer certificate and issuing CA between
 calls without changing the listener, destination, signed guest or stream grant.
 The next client still uses the former public root. Its handshake must fail

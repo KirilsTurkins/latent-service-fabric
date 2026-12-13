@@ -139,7 +139,7 @@ def rotation_read_outcome(client, activation, start_millis, end_millis, *, prior
             'unknownOutcomes': allowed[pair]}
 
 
-def pending_rotation(client, node, config, node_binary, target, selector, peers, advance, output):
+def pending_rotation(client, node, config, node_binary, target, selector, peers, advance, output, operator):
     original = read_json(config)['providers']['outboundStreams']
     identity = original['identity']
     limits = original['configuration']['limits']
@@ -149,7 +149,8 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
     candidate = config.parent / 'rotation-candidate.json'
     write_json(record, {'formatVersion': 1, 'provider': {key: identity[key] for key in ('id', 'tenant', 'service')},
                         'expectedEpoch': 1, 'newEpoch': 2, 'limits': {**limits, 'absoluteTimeoutMillis': 4800}})
-    prepared = stream.prepare_rotation_configuration(config, record, candidate, node_binary, development_profile=True)
+    prepared = operator('prepare-rotation', '--node', node_binary, '--base-config', config,
+                        '--rotation-record', record, '--output', candidate, '--development-profile')
     require(prepared['executionPermission'] is False, 'installed-rotation-only-prepared')
     def rotate():
         os.replace(candidate, config)

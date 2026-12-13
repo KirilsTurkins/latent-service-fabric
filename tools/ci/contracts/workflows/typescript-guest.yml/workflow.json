@@ -43,6 +43,7 @@
           "sdk/guest-tls/**",
           "sdk/c-guest/ports/mbedtls/configure.cmake",
           "tools/qualify_stream_reachability.py",
+          "tools/stream_operator_client.py",
           "tools/sdk_resolution_cost.py",
           "tools/sdk_network_residency.py",
           "tools/stream_reachability_*.py",
@@ -205,6 +206,7 @@
           "sdk/guest-tls/**",
           "sdk/c-guest/ports/mbedtls/configure.cmake",
           "tools/qualify_stream_reachability.py",
+          "tools/stream_operator_client.py",
           "tools/sdk_resolution_cost.py",
           "tools/sdk_network_residency.py",
           "tools/stream_reachability_*.py",
@@ -414,7 +416,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
+  "reviewReason": "Track the shared source-verified stream operator client",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }
