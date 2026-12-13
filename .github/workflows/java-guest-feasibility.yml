@@ -513,6 +513,14 @@ jobs:
           path: |
             ${{ runner.temp }}/java-private-http/qualification.json
             ${{ runner.temp }}/java-published-http/qualification.json
+            ${{ runner.temp }}/java-activation-fibers/FIBERS-COMPILE.json
+            ${{ runner.temp }}/java-activation-fibers/signed-runtime.log
+            ${{ runner.temp }}/java-fiber-io/FIBERS-COMPILE.json
+            ${{ runner.temp }}/java-fiber-io/signed-runtime.log
+            ${{ runner.temp }}/java-worker-libraries/FIBERS-COMPILE.json
+            ${{ runner.temp }}/java-worker-libraries/signed-runtime.log
+            ${{ runner.temp }}/java-standard-timers/FIBERS-COMPILE.json
+            ${{ runner.temp }}/java-standard-timers/signed-runtime.log
           if-no-files-found: error
           retention-days: 7
       - name: Retain diagnostics, generated source and component candidates

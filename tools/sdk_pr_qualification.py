@@ -277,6 +277,18 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    java = reports.get('http', {}).get('languages', {}).get('java', {})
+    if 'javaRuntime' in java:
+        lines += ['## Signed Java workers', '',
+                  f"[The Java job]({java['jobUrl']}) ran four modes three times per component.",
+                  'The peaks below are activation budget observations. The [per-call results](http.json)',
+                  'include fuel, elapsed time and the selected TeaVM profile.', '',
+                  '| Programme | Component | Signed calls | Highest budgeted bytes |',
+                  '| --- | --- | ---: | ---: |']
+        for name, run in java['javaRuntime'].items():
+            peak = max(row['peakMemoryBytes'] for row in run['calls'])
+            lines.append(f"| {name} | `{run['component'][7:19]}` | {len(run['calls'])} | {peak:,} |")
+        lines.append('')
     go = reports.get('http', {}).get('languages', {}).get('go', {})
     if 'goRuntime' in go:
         runs = go['goRuntime']

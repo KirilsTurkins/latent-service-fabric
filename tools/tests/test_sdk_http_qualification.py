@@ -31,6 +31,34 @@ def peer(committed=False):
 
 
 class HttpReportTests(TestCase):
+    def test_java_workers_require_matching_signed_logs_and_all_iterations(self):
+        builds, logs = {}, {}
+        for index, (folder, (fixture, case)) in enumerate(cases.JAVA_WORKERS.items()):
+            profile = ('teavm-activation-fibers-io-v1' if fixture in ('fiber-io', 'worker-libraries')
+                       else 'teavm-activation-fibers-v1')
+            builds[f'java-{folder}/FIBERS-COMPILE.json'] = dict(
+                profile=profile, fixture=fixture, sourceDigest=COMPONENT['sha256'],
+                componentDigest='sha256:' + str(index) * 64, status='component-built-unqualified',
+                nodeExecution='not-run')
+            rows = [f'{profile} iteration={i} mode={j} consumption=BudgetConsumption '
+                    '{ cpu_fuel: 10, peak_memory_bytes: 20, wall_time_micros: 30, ... }'
+                    for i in range(3) for j in range(4)]
+            logs[f'java-{folder}/signed-runtime.log'] = '\n'.join([
+                *rows, f'test runtime::signed_java_{case} ... ok',
+                'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out;']).encode()
+        with patch.object(http.actions, 'Reports') as reader:
+            reader.read.side_effect = builds.__getitem__
+            reader.read_bytes.side_effect = logs.__getitem__
+            report = cases.java_workers(reader)
+            self.assertEqual(len(report['timers']['calls']), 12)
+            key = 'java-standard-timers/signed-runtime.log'
+            original = logs[key]
+            for other in (original.replace(b'iteration=2', b'iteration=1'), original.split(b'\n', 1)[1],
+                          logs['java-activation-fibers/signed-runtime.log'], original.replace(b'1 passed', b'0 passed')):
+                logs[key] = other
+                with self.assertRaises(ValueError):
+                    cases.java_workers(reader)
+
     def test_signed_go_runtime_keeps_calls_and_admission_observations_distinct(self):
         primary = 'go-component-activation-v5'
         control = 'go-component-activation-v1'

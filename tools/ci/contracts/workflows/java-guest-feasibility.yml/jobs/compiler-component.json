@@ -311,7 +311,7 @@
         "with": {
           "if-no-files-found": "error",
           "name": "sdk-http-java-${{ github.sha }}",
-          "path": "${{ runner.temp }}/java-private-http/qualification.json\n${{ runner.temp }}/java-published-http/qualification.json\n",
+          "path": "${{ runner.temp }}/java-private-http/qualification.json\n${{ runner.temp }}/java-published-http/qualification.json\n${{ runner.temp }}/java-activation-fibers/FIBERS-COMPILE.json\n${{ runner.temp }}/java-activation-fibers/signed-runtime.log\n${{ runner.temp }}/java-fiber-io/FIBERS-COMPILE.json\n${{ runner.temp }}/java-fiber-io/signed-runtime.log\n${{ runner.temp }}/java-worker-libraries/FIBERS-COMPILE.json\n${{ runner.temp }}/java-worker-libraries/signed-runtime.log\n${{ runner.temp }}/java-standard-timers/FIBERS-COMPILE.json\n${{ runner.temp }}/java-standard-timers/signed-runtime.log\n",
           "retention-days": 7
         }
       },

@@ -1,4 +1,6 @@
 """Read the language-owned signed HTTP observations without exporting request data."""
+import re
+
 from tools.sdk_network_cases import digest, require
 
 
@@ -193,6 +195,44 @@ def rust(read, checkout):
     return {'worker': {'component': component(result['component']), 'archives': clients,
                        'siblingProgress': True, 'unjoinedAtReturn': True, 'peers': peers,
                        **worker_retirement(witness, read)}}
+
+
+JAVA_WORKERS = {
+    'activation-fibers': ('threads', 'threads_spin_join_and_thread_local_use_real_activation_fibers'),
+    'fiber-io': ('fiber-io', 'host_imports_suspend_only_their_owned_callers'),
+    'worker-libraries': ('worker-libraries', 'published_libraries_use_unchanged_default_workers'),
+    'standard-timers': ('timers', 'standard_timers_recur_cancel_and_drain_owned_workers'),
+}
+
+
+def java_workers(reports):
+    results = {}
+    for folder, (fixture, case) in JAVA_WORKERS.items():
+        base = f'java-{folder}/'
+        build = reports.read(base + 'FIBERS-COMPILE.json')
+        profile = ('teavm-activation-fibers-io-v1' if fixture in ('fiber-io', 'worker-libraries')
+                   else 'teavm-activation-fibers-v1')
+        require(build['fixture'] == fixture and build['profile'] == profile
+                and build['status'] == 'component-built-unqualified' and build['nodeExecution'] == 'not-run',
+                'unexpected Java fibre build')
+        # The compile record has no execution verdict. Read the original
+        # single-case signed test and its twelve activation budget samples.
+        log = reports.read_bytes(base + 'signed-runtime.log').decode('utf-8')
+        test = 'runtime::signed_java_' + case
+        require(re.findall(r'^test ([\w:]+) \.\.\. ok$', log, re.M) == [test]
+                and len(re.findall(r'^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured;', log, re.M)) == 1,
+                'missing signed Java fibre execution')
+        rows = re.findall(r'^' + re.escape(profile) + r' iteration=(\d+) mode=(\d+) consumption=BudgetConsumption '
+                          r'\{ cpu_fuel: (\d+), peak_memory_bytes: (\d+), wall_time_micros: (\d+),', log, re.M)
+        require([(a, b) for a, b, *_ in rows] == [(str(i), str(j)) for i in range(3) for j in range(4)],
+                'missing signed Java fibre call')
+        costs = [dict(zip(('iteration', 'mode', 'fuel', 'peakMemoryBytes', 'wallMicros'), map(int, row), strict=True))
+                 for row in rows]
+        require(all(row['fuel'] and row['peakMemoryBytes'] for row in costs), 'missing Java budget')
+        results[fixture] = dict(profile=profile, test=test, component=digest(build['componentDigest']),
+                                source=digest(build['sourceDigest']), calls=costs)
+    require(len({row['component'] for row in results.values()}) == len(JAVA_WORKERS), 'repeated Java programme')
+    return results
 
 
 def go_programmes():

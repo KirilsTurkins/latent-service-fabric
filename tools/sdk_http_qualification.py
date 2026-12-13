@@ -42,6 +42,9 @@ def observations(run, job, reader, checkout):
         else:
             result = reader(reports.read, checkout)
         extra = {}
+        if reader is cases.java and any(path.endswith(('FIBERS-COMPILE.json', 'signed-runtime.log'))
+                                        for path in reports.members):
+            extra['javaRuntime'] = cases.java_workers(reports)
         if reader is cases.go and any(path.endswith('-result/receipt.json') for path in reports.members):
             extra['goRuntime'] = cases.go_runtime(reports.read, checkout)
     return {'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
