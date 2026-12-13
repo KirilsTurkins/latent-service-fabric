@@ -169,6 +169,9 @@ jobs:
             ${{ runner.temp }}/java-guest-tls/node/result.json
             ${{ runner.temp }}/java-smtp/transport/result.json
             ${{ runner.temp }}/java-smtp/transport/authoring/BUILD-*.json
+            ${{ runner.temp }}/java-smtp/transport/authoring/compiler-logs/*-c-preprocess.log
+            ${{ runner.temp }}/java-smtp/transport/authoring/compiler-logs/*-date-main-object.log
+            ${{ runner.temp }}/java-smtp/transport/authoring/compiler-logs/*-clang.log
             ${{ runner.temp }}/java-smtp/transport/authoring/application-dependencies.json
             ${{ runner.temp }}/java-smtp/transport/authoring/java-socket-profile.json
             ${{ runner.temp }}/java-smtp/transport/node/case-*.json
