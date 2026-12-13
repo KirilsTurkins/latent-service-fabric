@@ -32,6 +32,28 @@ def peer(committed=False):
 
 
 class HttpReportTests(TestCase):
+    def test_c_workers_share_native_products_and_require_fresh_calls(self):
+        from tools.c_guest.threading import IMPORTS, PROFILE
+        from tools.c_thread_runtime_fixture import LIMITS
+        native = dict.fromkeys(range(5), COMPONENT)
+        calls = []
+        for index, label in enumerate(['authority-0', 'authority-1', *runtime.C_WORKERS]):
+            key = 'c-thread-' + label
+            fault = index < 2 or label in ('root-trap', 'callback-trap', 'cancel', 'deadline')
+            row = dict(activation=key, exitCode=4 if fault else 3 if label == 'application-error' else 0,
+                       retirement=dict(activation=key, physicalOwnersAfter=0, activeProviderCountersAfter=0))
+            if index < 2:
+                row['missingCapability'] = IMPORTS[index]
+            calls.append(row)
+        workers = dict(native=native, component=COMPONENT, source=COMPONENT['sha256'], profile=PROFILE,
+                       limits=LIMITS, cleanShutdown=True, calls=calls)
+        result = dict(clients=[dict(node=dict(native=native)) for _ in range(2)], threadRuntime=workers)
+        self.assertEqual(len(runtime.c_workers(result)['calls']), 20)
+        for record, change in ((workers, dict(native={})), (workers, dict(calls=calls[:-1])),
+                               (calls[-1]['retirement'], dict(physicalOwnersAfter=1))):
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                runtime.c_workers(result)
+
     def test_published_dotnet_tasks_require_matching_release_and_idle_cells(self):
         release = COMPONENT['sha256']
         qualification = dict(schemaVersion='latent.dotnet.published-tasks.qualification.v1', status='passed',

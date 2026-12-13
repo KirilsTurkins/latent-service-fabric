@@ -4,6 +4,35 @@ import re
 from tools.sdk_network_cases import digest, require, zero
 
 
+C_WORKERS = ('pthread', 'c11', 'mixed', 'invalid', 'pressure', 'root-return', 'application-error',
+             'root-trap', 'fresh-root-trap', 'callback-trap', 'fresh-callback-trap', 'cancel',
+             'fresh-cancel', 'deadline', 'fresh-deadline', 'sync-pthread', 'sync-mixed', 'fresh-sync')
+
+
+def c_workers(result):
+    from tools.c_guest.threading import IMPORTS, PROFILE
+    from tools.c_thread_runtime_fixture import LIMITS
+
+    workers = result['threadRuntime']
+    native = workers['native']
+    require(len(native) == 5 and all(entry['node']['native'] == native for entry in result['clients'])
+            and workers['profile'] == PROFILE and workers['limits'] == LIMITS
+            and workers['cleanShutdown'] is True, 'C worker products differ')
+    calls = workers['calls']
+    labels = ['authority-0', 'authority-1', *C_WORKERS]
+    require([call['activation'] for call in calls] == ['c-thread-' + label for label in labels]
+            and tuple(call['missingCapability'] for call in calls[:2]) == IMPORTS,
+            'C worker lifecycle coverage')
+    exits = dict.fromkeys(('authority-0', 'authority-1', 'root-trap', 'callback-trap', 'cancel', 'deadline'), 4)
+    exits['application-error'] = 3
+    for label, call in zip(labels, calls, strict=True):
+        require(call['exitCode'] == exits.get(label, 0)
+                and call['retirement'] == {'activation': call['activation'], 'physicalOwnersAfter': 0,
+                                          'activeProviderCountersAfter': 0}, 'C worker outcome or retirement')
+    return {'component': digest(workers['component']['sha256']), 'source': digest(workers['source']),
+            'profile': PROFILE, 'limits': LIMITS, 'calls': calls}
+
+
 JAVA_WORKERS = {
     'activation-fibers': ('threads', 'threads_spin_join_and_thread_local_use_real_activation_fibers'),
     'fiber-io': ('fiber-io', 'host_imports_suspend_only_their_owned_callers'),

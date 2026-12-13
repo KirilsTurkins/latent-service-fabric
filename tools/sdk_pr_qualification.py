@@ -277,6 +277,15 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    c_job = reports.get('http', {}).get('languages', {}).get('c', {})
+    if 'cRuntime' in c_job:
+        controls = c_job['cRuntime']
+        lines += ['## Signed C workers', '',
+                  f"[The C job]({c_job['jobUrl']}) ran {len(controls['calls'])} calls using the same five "
+                  'native products as libfetch and libucl.',
+                  'The programme covers pthreads, C11, mixed synchronization, grant refusals,',
+                  'terminal traps, cancellation and deadlines. Each call retired its physical owners',
+                  'and left zero active provider counters. [Call outcomes](http.json)', '']
     dotnet = reports.get('http', {}).get('languages', {}).get('dotnet', {}).get('dotnetRuntime')
     if dotnet is not None:
         lines += ['## Signed .NET tasks', '',

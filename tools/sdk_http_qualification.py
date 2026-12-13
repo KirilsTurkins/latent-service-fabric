@@ -60,11 +60,16 @@ def observations(run, job, reader, checkout):
     artifact, data = download(run, job, prefix, artifacts, checkout)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         reports = actions.Reports(archive)
+        extra = {}
         if reader is cases.typescript and any(path.startswith('scheduler/') for path in reports.members):
             result = reader(reports.read, checkout, with_scheduler=True)
+        elif reader is cases.c:
+            pair = reports.read('qualified.json')
+            result = reader(lambda _: pair, checkout)
+            if 'threadRuntime' in pair:
+                extra['cRuntime'] = runtime.c_workers(pair)
         else:
             result = reader(reports.read, checkout)
-        extra = {}
         if reader is cases.java and any(path.endswith(('FIBERS-COMPILE.json', 'signed-runtime.log'))
                                         for path in reports.members):
             extra['javaRuntime'] = runtime.java_workers(reports)
