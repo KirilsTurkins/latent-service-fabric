@@ -324,3 +324,16 @@ no ledger to update. An unused runtime can leave all five counters unchanged.
 These process-local counts retain no tenant or task identifiers. Compare
 before and after values on an isolated node to attribute a change to one
 call. Use the separate Store cleanup reports for actual reuse decisions.
+
+The disposable developer test profile sets the per-tenant session ceiling
+to the existing 128 node slots when a project explicitly requests the
+activation runtime fixture. This enables root observations without changing
+the number of cells, the tenant's available slots or its grants.
+
+The dependency watcher takes two authenticated broker samples around a
+single repeat of the first successful scenario on each signed deployment.
+The first post-deployment run can include multiple scenarios. Its process
+and guest measurements remain separate from this one-call interval.
+`tools/sdk_dependency_qualification.py` projects the interval as
+`warmOwnership` with peak reservations, observed lifecycle events, guarded
+stack mappings and Store reuse. Missing historical counters stay absent.

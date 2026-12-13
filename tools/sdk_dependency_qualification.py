@@ -60,6 +60,21 @@ def runtime_selection(language, report):
     return result
 
 
+def warm_ownership(measurement):
+    from tools.phase2_operator_process import WorkflowError
+    from tools.sdk_runtime_costs import FIELDS, KINDS, retired_cost
+    require(isinstance(measurement, dict) and set(measurement) == {'before', 'after'}, 'warm broker boundaries')
+    for row in measurement.values():
+        require(isinstance(row, dict) and set(row) == set(FIELDS)
+                and all(number(value) >= 0 for value in row.values())
+                and row['broker_session_limit'] == 128
+                and all(row['runtime_' + kind] == 0 for kind in KINDS), 'warm broker sample')
+    try:
+        return retired_cost(measurement['before'], measurement['after'], require_stacks=False)
+    except WorkflowError as error:
+        raise ValueError(str(error)) from error
+
+
 def project(language, report, checkout):
     require(report['schemaVersion'] == f'latent.{language}.dependency-watch-qualification.v1'
             and report['passed'] is True and report['phase'] == 'complete'
@@ -118,11 +133,15 @@ def project(language, report, checkout):
                                 for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests')}
                 require(runtime[key]['outboundRequests'] == runtime[key]['childCalls'] == 0,
                         'unexpected dependency invocation dispatch')
+        if 'warmBroker' in value['runtime']:
+            runtime['warmOwnership'] = warm_ownership(value['runtime']['warmBroker'])
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
     require(all(costs['initial'][key] == transfer[field] for key, field in (('source', 'snapshot'), ('recipe', 'recipe')))
             and len({row['buildKey'] for row in costs.values()}) == 3, 'reviewed build identities differ')
     measured = [stage for stage, item in costs.items() if 'firstConsumption' in item['runtime']]
     require(not measured or len(measured) == len(STAGES), 'incomplete deployment measurements')
+    observed = [stage for stage, item in costs.items() if 'warmOwnership' in item['runtime']]
+    require(not observed or len(observed) == len(STAGES), 'incomplete warm ownership measurements')
     result.update(status='passed', builds=costs)
     return result
 
