@@ -153,6 +153,23 @@ The output records each workflow run, attempt, job link, artifact digest and the
 
 The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
 
+## SMTP response limits
+
+The first Rust coordinate runs the same signed component on a separate
+loopback installation for the lettre 0.11.26 parser. Its 100,000-byte
+response limit exceeds the ordinary installation's 24,576-byte transfer
+limit. The parser installation reserves a 131,072-byte transfer allowance
+and grants 128 operations and 262,144 bytes per direction. The ordinary
+installation, application source and execution budget are unchanged.
+
+A complete 100,000-byte greeting must allow delivery. A line without a
+terminator at that size and two continuation lines that consume the whole
+allowance must report an oversized response. A shorter truncated greeting
+must report an incomplete response. The peer requires zero mail commands
+after each rejection. An independent tenant runs after every refusal and
+the original application then delivers again. The report separates guest
+memory and fuel for each case from node residency at the held final reply.
+
 ## Certificate replacement controls
 
 The SSLSocket, SslStream and Node TLS clients use one loopback listener.

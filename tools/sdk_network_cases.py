@@ -165,6 +165,45 @@ def rust_socket_profile(composition, signed, rows, *, encrypted=False):
     return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
 
 
+def lettre_parser(result):
+    if 'parser' not in result and 'parserCases' not in result['stock']:
+        return {}
+    from tools.embedded_resource_fixture import EXPECTED
+    signed = result['parser']
+    native = by_case(result['stock']['parserCases'])
+    rows = by_case(signed['cases'])
+    profile = signed['parserProfile']
+    require(signed['component'] == result['signed']['component'] and signed['cleanShutdown']
+            and signed['allowedContacts'] == 5 and zero(signed['alternateContacts'])
+            and profile == {'transferBytes': 131072, 'grantBytesPerDirection': 262144, 'operations': 128},
+            'lettre parser profile or component mismatch')
+    expected = {'exact-limit': (100000, None), 'overlong-line': (100000, 'SMTP response too large'),
+                'aggregate-limit': (100000, 'SMTP response too large'),
+                'unterminated': (16401, 'incomplete response'), 'fresh-delivery': (27, None)}
+    require(list(native) == [name for name in rows if name in expected] == list(expected),
+            'lettre parser order')
+    costs = {}
+    foreign = {}
+    for name, (size, error) in expected.items():
+        row = rows[name]
+        peer = row['peer']
+        expected_value = {'err': 'response error: ' + error} if error else {'ok': '250'}
+        require(peer == native[name]['peer'] and peer['greetingBytes'] == size
+                and peer['confirmed'] is (error is None) and peer['deliveries'] == int(error is None)
+                and row['value'] == [native[name]['value']] == [expected_value]
+                and row['outboundRequests'] == 1 and zero(row['finalOwners']) and zero(row['quarantined'])
+                and row['cpuFuel'] > 0 and row['peakMemoryBytes'] > 0, 'lettre parser result or ownership')
+        if error:
+            require(peer['commands'] == [], 'SMTP command after failed greeting')
+            foreign['after-' + name] = EXPECTED['rust']['text']
+        costs[name] = {key: row[key] for key in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros')}
+    foreign['after-stream-revocation'] = EXPECTED['rust']['binary']
+    return {'responseLimits': {'profile': profile, 'invocationCosts': costs,
+                               'nodeResidency': residency.client('exact-limit', rows['exact-limit'],
+                                                                 signed['nodeExecutable']),
+                               'foreignRecovery': resource_recovery(signed, foreign, set())}}
+
+
 def rust(read):
     observations = []
     for name in ('first', 'renamed'):
@@ -183,6 +222,7 @@ def rust(read):
         composition = read(base + '/authoring/rust-wasi-socket-composition.json', result['composition']['sha256'])
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
                              **rust_socket_profile(composition, signed, rows),
+                             **lettre_parser(result),
                              **rust_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),

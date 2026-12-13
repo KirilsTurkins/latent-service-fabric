@@ -9,6 +9,30 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_lettre_greeting_limit_and_unchanged_application(self):
+        from tools.rust_wasi_smtp_peer import EXPECTED, PARSER_CASES, greeting
+        rows, native = [], []
+        for label, mode in PARSER_CASES:
+            accepted = 'ok' in EXPECTED[mode]
+            peer = dict(greetingBytes=len(greeting(mode)), confirmed=accepted, deliveries=int(accepted),
+                        commands=['EHLO'] if accepted else [])
+            native.append(dict(case=label, peer=peer, value=EXPECTED[mode]))
+            rows.append(dict(case=label, peer=peer, value=[EXPECTED[mode]], outboundRequests=1,
+                             finalOwners=0, quarantined=0, cpuFuel=1, peakMemoryBytes=8192, wallTimeMicros=2))
+        signed = dict(component='original', cases=rows, cleanShutdown=True, allowedContacts=5, alternateContacts=0,
+                      nodeExecutable='binary', parserProfile=dict(transferBytes=131072,
+                                                                  grantBytesPerDirection=262144, operations=128))
+        result = dict(stock=dict(parserCases=native), parser=signed, signed=dict(component='original'))
+        with patch.object(cases, 'resource_recovery', return_value={}) as recovery:
+            self.assertEqual(len(cases.lettre_parser(result)['responseLimits']['invocationCosts']), 5)
+            self.assertEqual(list(recovery.call_args.args[1]), ['after-overlong-line', 'after-aggregate-limit',
+                             'after-unterminated', 'after-stream-revocation'])
+            for record, change in [(signed, dict(component='different')), (rows[1], dict(outboundRequests=2)),
+                                   (rows[2]['peer'], dict(commands=['EHLO'])), (rows[3], dict(finalOwners=1)),
+                                   (rows[0]['peer'], dict(greetingBytes=99999))]:
+                with patch.dict(record, change), self.assertRaises(ValueError):
+                    cases.lettre_parser(result)
+
     def test_lettre_refuses_new_issuer_then_delivers_under_original_root(self):
         from tools.sdk_network_tls import lettre_exchange
         denied = dict(upgradeRequested=True, authenticatedGreeting=False, dataCommitted=False)
