@@ -115,6 +115,15 @@ class PullRequestQualification(unittest.TestCase):
         last.update(case=boot.REUSE, stackResidentBytes=4096, pendingBytes=4096, finalFrees=5)
         measured = boot.samples(encode(rows + rounds + [last]))
         self.assertEqual(measured[boot.REUSE]['generations'], rounds)
+        broker = dict(brokerBaselineBytes=4096, chargedBytes=131072, pendingBytes=8192, finalFrees=8)
+        observed = boot.samples(encode(rows + rounds + [last, broker]))
+        self.assertEqual(observed[boot.BROKER], broker)
+        report = dict(samples=observed, status='passed', run=1, job=2)
+        self.assertIn('131,072 bytes while connected', '\n'.join(boot.markdown(report)))
+        for bad in ([broker], rounds + [last, broker, broker], rounds + [last, dict(broker, pendingBytes=0)],
+                    rounds + [last, dict(broker, chargedBytes=65536)], rounds + [last, dict(broker, finalFrees=False)]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(rows + bad))
         self.assertIn('| 4 | 12 | 4,096 | 5 |', boot.markdown(dict(samples=measured, status='passed', run=1, job=2)))
         for bad in (rounds, [last], rounds[1:] + [last], rounds + [dict(last, finalFrees=4)],
                     rounds[:3] + [dict(rounds[-1], ownerGeneration=11), last],
