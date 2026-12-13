@@ -128,8 +128,15 @@ def c(reports):
             and all(zero(rows[k]['streamOwnersAfter']) and zero(rows[k]['quarantinedConnectionsAfter']) for k in relevant),
             'libcurl STARTTLS owner retirement')
     smtp_upgrade(rows, by_case(record['nativeStarttlsReference']['cases']), versions, refusals)
+    dns = rows.get('unchanged-easy-dns', {})
+    if 'duringResolution' in dns:
+        require(dns['duringResolution'] == dict(stream_occupied_slots=1, stream_owners=1,
+                                                stream_opening_owners=1, stream_connections=0)
+                and dns['dnsQueries'] == 2 and dns['contacts'] == 1 and zero(dns['streamOwnersAfter'])
+                and zero(dns['quarantinedConnectionsAfter']), 'libcurl DNS opening retirement')
     return [{**client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())},
-                      list(refusals.values())), **curl_tls_recovery(record)}]
+                      list(refusals.values())), **curl_tls_recovery(record),
+             **({'duringResolution': dns['duringResolution']} if 'duringResolution' in dns else {})}]
 
 
 def lettre_exchange(signed, rows, stock, versions):

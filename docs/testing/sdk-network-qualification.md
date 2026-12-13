@@ -184,6 +184,15 @@ runtime high-water marks and pending growth separate. The short greeting on
 the fresh delivery supplies a comparison under the same grant. Earlier
 reports measured the held final reply only on the exact-limit delivery.
 
+## An opening during DNS
+
+The libcurl hostname case withholds the first DNS reply while the stream
+operator inspects the original deployment. One opening occupies one slot.
+The TCP peer has had no contact. After the inspection the resolver answers
+both questions and the same call completes one HTTP exchange. The signed
+report records these counters under `duringResolution` separately from
+the zero owners and zero quarantined connections after the call.
+
 ## Certificate replacement controls
 
 The SSLSocket, SslStream and Node TLS clients use one loopback listener.
