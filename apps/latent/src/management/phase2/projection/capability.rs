@@ -137,6 +137,75 @@ impl Project for proto::CapabilityDescriptor {
     }
 }
 
+fn validate_stream_status(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    if let Some(&drained) = usage.counters.get("stream_tracked_owners_drained") {
+        if usage.scope != "node"
+            || drained > 1
+            || usage.counters.get("stream_stopped") != Some(&1)
+            || usage.stream_available_connection_slots != Some(0)
+            || !usage.counters.contains_key("stream_connection_limit")
+            || drained == 1
+                && (usage.stream_quarantined_connections != Some(0)
+                    || usage.stream_waiting_reads != Some(0)
+                    || [
+                        "stream_occupied_slots",
+                        "stream_retired_slots",
+                        "stream_owners",
+                        "stream_connections",
+                        "stream_pending_operations",
+                        "stream_retained_chunks",
+                        "stream_live_accepted_write_bytes",
+                        "stream_live_delivered_read_bytes",
+                    ]
+                    .iter()
+                    .any(|key| usage.counters.get(*key) != Some(&0)))
+        {
+            return Err(invalid_response());
+        }
+    }
+    if let Some(slots) = usage.stream_available_connection_slots {
+        if usage.scope != "node"
+            || usage
+                .counters
+                .get("stream_configuration_epoch")
+                .is_none_or(|epoch| *epoch == 0)
+            || !matches!(
+                (usage.counters.get("stream_stopped"), slots),
+                (Some(0), _) | (Some(1), 0)
+            )
+            || usage
+                .unavailable
+                .iter()
+                .any(|value| value == "outbound-streams-no-retained-observation")
+        {
+            return Err(invalid_response());
+        }
+    }
+    for (observed, limit) in [
+        (usage.stream_quarantined_connections, "stream_owners"),
+        (usage.stream_waiting_reads, "stream_pending_operations"),
+    ] {
+        let Some(count) = observed else { continue };
+        if usage.scope != "node"
+            || usage
+                .unavailable
+                .iter()
+                .any(|value| value == "outbound-streams-no-retained-observation")
+            || usage
+                .counters
+                .get(limit)
+                .is_none_or(|maximum| count > *maximum)
+            || usage
+                .counters
+                .get("stream_connections")
+                .is_none_or(|connections| count > *connections)
+        {
+            return Err(invalid_response());
+        }
+    }
+    Ok(())
+}
+
 impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
@@ -175,71 +244,7 @@ impl Project for proto::CapabilityResourceUsage {
             }
         }
         validate_stream_admission(self)?;
-        if let Some(&drained) = self.counters.get("stream_tracked_owners_drained") {
-            if self.scope != "node"
-                || drained > 1
-                || self.counters.get("stream_stopped") != Some(&1)
-                || self.stream_available_connection_slots != Some(0)
-                || !self.counters.contains_key("stream_connection_limit")
-                || drained == 1
-                    && (self.stream_quarantined_connections != Some(0)
-                        || self.stream_waiting_reads != Some(0)
-                        || [
-                            "stream_occupied_slots",
-                            "stream_retired_slots",
-                            "stream_owners",
-                            "stream_connections",
-                            "stream_pending_operations",
-                            "stream_retained_chunks",
-                            "stream_live_accepted_write_bytes",
-                            "stream_live_delivered_read_bytes",
-                        ]
-                        .iter()
-                        .any(|key| self.counters.get(*key) != Some(&0)))
-            {
-                return Err(invalid_response());
-            }
-        }
-        if let Some(slots) = self.stream_available_connection_slots {
-            if self.scope != "node"
-                || self
-                    .counters
-                    .get("stream_configuration_epoch")
-                    .is_none_or(|epoch| *epoch == 0)
-                || !matches!(
-                    (self.counters.get("stream_stopped"), slots),
-                    (Some(0), _) | (Some(1), 0)
-                )
-                || self
-                    .unavailable
-                    .iter()
-                    .any(|value| value == "outbound-streams-no-retained-observation")
-            {
-                return Err(invalid_response());
-            }
-        }
-        for (observed, limit) in [
-            (self.stream_quarantined_connections, "stream_owners"),
-            (self.stream_waiting_reads, "stream_pending_operations"),
-        ] {
-            let Some(count) = observed else { continue };
-            if self.scope != "node"
-                || self
-                    .unavailable
-                    .iter()
-                    .any(|value| value == "outbound-streams-no-retained-observation")
-                || self
-                    .counters
-                    .get(limit)
-                    .is_none_or(|maximum| count > *maximum)
-                || self
-                    .counters
-                    .get("stream_connections")
-                    .is_none_or(|connections| count > *connections)
-            {
-                return Err(invalid_response());
-            }
-        }
+        validate_stream_status(self)?;
         if self.scope == "tenant" {
             let expected = match (
                 self.counters.get("session_limit"),
