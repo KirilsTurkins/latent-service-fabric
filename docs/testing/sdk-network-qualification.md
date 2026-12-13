@@ -170,3 +170,25 @@ The `trustChallenge` field records the four public certificate digests and
 the leaf sequence for both runs. Earlier three-case reports cover wrong
 hostnames only. The Go STARTTLS client separately replaces its explicit
 guest trust root and verifies successful delivery under the new authority.
+
+## Synchronous and managed sessions
+
+Both .NET profiles occupy a broker session while waiting for the peer.
+The synchronous MailKit message uses no activation scheduler. The collector
+requires zero runtime roots, no new guarded stacks and no task or timer
+activity for this sample. The separate `dotnet-managed-tcp-v1` component
+reports its own digest and samples for queued and delayed flushes. Both
+hold a runtime root and a native owner. The delayed case also uses a timer.
+Each profile must return its session and report a reusable Store.
+
+## libcurl recovery on the same cell
+
+The [signed C run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49077449113)
+used separate installations for STARTTLS and HTTPS. On each, another tenant
+ran a C resource worker after five protocol outcomes and stream revocation.
+STARTTLS covered a missing offer, a refused upgrade, a different root, a
+wrong key pin and a lost final reply. HTTPS covered an HTTP error, truncated
+body, incomplete TLS shutdown, a callback refusal and a denied redirect.
+All 12 calls completed without contacting a peer. The worker had activation
+and native thread grants only. Its result cannot resolve the earlier
+delivery's uncertain outcome.

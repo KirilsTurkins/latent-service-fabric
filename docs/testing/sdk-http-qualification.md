@@ -52,3 +52,23 @@ A complete result covers the named cases. It does not grant opaque TCP
 access, cover every middleware retry or prove a remote rollback. Keep the
 [separate socket observations](sdk-network-qualification.md) with their
 original client, provider and authority identities.
+
+## Reading the Rust worker results
+
+The two pools use separate published HTTP clients. The peer holds one
+response before its headers and another partway through its body. The
+cancel case keeps both responses pending until the operator cancels
+the root. The deadline case lets the second worker finish its body and
+issue two JSON requests while the first worker still awaits headers.
+The original five-second guest deadline applies throughout. A queued
+result at guest return cannot replace either terminal error.
+
+Each interruption is followed by a call from a second publication with
+its own tenant, grants, endpoint and credential. The first publication
+also completes a new call after each interruption. The node has one
+execution cell. The two peers see 18 and eight requests respectively.
+The archive keeps full pending and retired observations in separate
+`node/rust-thread-http-*.json` files. The summary binds each additional
+file to its SHA-256 digest. The
+[first two-tenant run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49077041209)
+reached the final write but exceeded the 256 KiB summary limit.
