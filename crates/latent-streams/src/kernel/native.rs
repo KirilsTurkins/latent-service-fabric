@@ -17,6 +17,7 @@ const READY: u32 = 2;
 const CLOSED: u32 = 4;
 const FRAME_BYTES: usize = 24;
 
+mod interests;
 mod retirement;
 mod stream_dns;
 mod stream_exchange;

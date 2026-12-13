@@ -1,6 +1,7 @@
 //! Original context loan over the one protected factory file. No socket FD.
 //! The affine Scope/Request/IoLease stays in this physical transport owner.
 use super::{
+    interests::Interests,
     stream_exchange::{Bank, Failure, Payload},
     stream_protocol as p,
 };
@@ -23,10 +24,10 @@ struct State {
     phase: p::SocketPhase,
     purpose: p::Purpose,
     uncertain: bool,
-    interests: u32,
 }
 pub(crate) struct Socket {
     state: Mutex<State>,
+    interests: Interests,
     changed: Notify,
     family: p::Family,
     peer: SocketAddr,
@@ -122,8 +123,8 @@ impl Socket {
                 phase: p::SocketPhase::Fresh,
                 purpose,
                 uncertain: false,
-                interests: 0,
             }),
+            interests: Interests::default(),
             changed: Notify::new(),
             family,
             peer,
@@ -221,7 +222,6 @@ impl Socket {
         if state.phase == p::SocketPhase::Connected {
             return Ok(true);
         }
-        state.interests |= 2;
         // CONNECT is issued exactly once; later polls inspect the SAME attempt.
         let first = state.phase == p::SocketPhase::Fresh;
         let mut address = [0; 16];
@@ -255,6 +255,7 @@ impl Socket {
         }
     }
     pub async fn connect(&self, peer: SocketAddr) -> Result<(), StreamError> {
+        let _waiting = self.interests.subscribe(Interest::WRITABLE)?;
         let notified = self.changed.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
@@ -408,7 +409,6 @@ impl Socket {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let bits = u32::from(interest.is_readable()) | (u32::from(interest.is_writable()) << 1);
-        state.interests |= bits;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Ready,
@@ -428,6 +428,10 @@ impl Socket {
         }
     }
     pub async fn ready(&self, interest: Interest) -> io::Result<u32> {
+        let _waiting = self
+            .interests
+            .subscribe(interest)
+            .map_err(|_| io::ErrorKind::Other)?;
         let notified = self.changed.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
@@ -451,7 +455,19 @@ impl Socket {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let closing = state.phase.closing();
         state.phase.begin_close();
+        let retired = self.retire_locked(&mut state);
+        drop(state);
+        // A pending physical release must not delay cancellation of local
+        // waiters. Never call an external waker while holding the state lock.
+        if !closing {
+            self.changed.notify_waiters();
+        }
+        retired
+    }
+
+    fn retire_locked(&self, state: &mut State) -> bool {
         if state.phase == p::SocketPhase::Retired {
             return true;
         }
@@ -463,21 +479,13 @@ impl Socket {
             return true;
         } // Never born.
         if state.phase == p::SocketPhase::Closing {
-            match self.query(
-                &mut state,
-                p::Operation::Close,
-                Payload::None,
-                [0; 16],
-                0,
-                0,
-                0,
-            ) {
+            match self.query(state, p::Operation::Close, Payload::None, [0; 16], 0, 0, 0) {
                 Ok(Some(response)) if response.status == p::Status::Complete => {}
                 _ => return false,
             }
         }
         matches!(self.query(
-            &mut state,
+            state,
             p::Operation::Retired,
             Payload::None,
             [0; 16],
@@ -487,25 +495,16 @@ impl Socket {
         ), Ok(Some(response)) if response.status == p::Status::Complete)
     }
     pub fn maintenance(&self) {
-        let (closing, interests) = {
+        let closing = {
             let state = self
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (state.phase.closing(), state.interests)
+            state.phase.closing()
         };
         if closing {
-            if self.retire_step() {
-                self.changed.notify_waiters();
-            }
-        } else if interests != 0 {
-            let interest = if interests == 1 {
-                Interest::READABLE
-            } else if interests == 2 {
-                Interest::WRITABLE
-            } else {
-                Interest::READABLE | Interest::WRITABLE
-            };
+            self.retire_step();
+        } else if let Some(interest) = self.interests.current() {
             if !matches!(self.readiness(interest), Ok(None)) {
                 self.changed.notify_waiters();
             }
