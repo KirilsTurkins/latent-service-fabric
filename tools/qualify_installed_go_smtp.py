@@ -229,7 +229,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         peers = (allowed, alternate)
         node_dir = work / 'node'
         config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service,
-                                              track_sessions=rotate_provider, foreign=recovery is not None)
+                                              track_sessions=rotate_provider or outside_module is not None,
+                                              foreign=recovery is not None)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)

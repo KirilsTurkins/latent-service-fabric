@@ -7,7 +7,11 @@ from tools.phase2_operator_process import read_json, require, write_json
 from tools.qualify_resource_tenants import client_for_foreign
 from tools.rust_capsule_node import NODE_ID, call, deploy, finish_call, sample, start_call
 from tools.socket_client_tenant_recovery import credential
-from tools.sdk_runtime_costs import KINDS, retired_cost
+from tools.sdk_runtime_costs import KINDS, retired_cost as runtime_cost
+
+
+def retired_cost(before, after, *, grouped=False):
+    return runtime_cost(before, after, roots=3 if grouped else 1)
 
 def compare_workers(programme):
     """The same signed component calls both ordinary pools and the plain greeting."""

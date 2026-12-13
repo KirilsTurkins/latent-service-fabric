@@ -21,9 +21,8 @@ def guarded_stacks(before, after):
 KINDS = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
 
 
-def retired_cost(before, after, *, grouped=False, require_stacks=True):
-    """Measure one isolated root, or the parked root and two queued calls together."""
-    roots = 3 if grouped else 1
+def retired_cost(before, after, *, roots=1, require_stacks=True):
+    """Measure a known number of roots between two quiescent samples."""
 
     def delta(key):
         first, last = int(before[key]), int(after[key])
@@ -56,8 +55,8 @@ def snapshot(usage):
     return {key: int(usage['counters'][key]) for key in FIELDS}
 
 
-def isolated_call(before, held, after):
-    """The peer holds a reply while the only admitted root waits for the socket."""
+def isolated_call(before, held, after, *, competing_refusal=False):
+    """Sample one held reply and, if requested, a competing refused call after the scan."""
     for row in (before, held, after):
         require(isinstance(row, dict) and all(type(row.get(key)) is int and 0 <= row[key] < 2**64 - 1
                                               for key in FIELDS), 'sdk-runtime-invalid-sample')
@@ -69,7 +68,7 @@ def isolated_call(before, held, after):
             'sdk-runtime-session-not-held')
     # Only profiles that use the native stack allocator have mappings. An
     # empty observation never implies zero resident or guest stack bytes.
-    cost = retired_cost(before, after, require_stacks=False)
+    cost = retired_cost(before, after, roots=2 if competing_refusal else 1, require_stacks=False)
     live = {name: held['runtime_' + name] for name in KINDS}
     require(all(not before['runtime_' + k] and not after['runtime_' + k]
                 and live[k] <= cost['peakSums'][k] for k in KINDS), 'sdk-runtime-live-reservations')

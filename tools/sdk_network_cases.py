@@ -521,6 +521,8 @@ def typescript(read, checkout=None):
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
              **operator_recovery(signed, checkout),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
-             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component, signed.get('nativeBinaries', {}).get('latentd')),
+             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component,
+                                                   signed.get('nativeBinaries', {}).get('latentd'),
+                                                   signed.get('providerCapacity', {}).get('rounds')),
              **build(read, 'artifact', component, read_observation=True),
              'sourceResolution': source_resolution(read, 'artifact', signed, 'typescript', component), 'coordinate': signed['sourcePackage']}]

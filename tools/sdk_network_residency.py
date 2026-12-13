@@ -49,12 +49,10 @@ def report(case, samples, executable, provider):
                             'processGroup': group, 'rootRssBytes': rss, 'rootHighWaterRssBytes': peak,
                             'rootRollup': rollup})
     result = {'case': case, 'node': node, 'checkpoints': checkpoints, 'connectedProvider': provider}
-    # TypeScript has an additional cold checkpoint before the warm baseline.
-    # Adjacent runtime counters isolate just the invocation held at the peer.
     if any('runtimeCounters' in row for _, row in samples):
-        require(all('runtimeCounters' in row for _, row in samples), 'incomplete runtime samples')
+        require(len(samples) == 3 and all('runtimeCounters' in row for _, row in samples), 'incomplete runtime samples')
         try:
-            result['runtimeCost'] = isolated_call(*(row['runtimeCounters'] for _, row in samples[-3:]))
+            result['runtimeCost'] = isolated_call(*(row['runtimeCounters'] for _, row in samples))
         except WorkflowError as error:
             raise ValueError(str(error)) from error
     return result
@@ -94,7 +92,7 @@ def java(rows, executable):
     return report(case, samples, executable, {'connections': held['connections'], 'waitingReads': held['waitingReads']})
 
 
-def typescript(measured, component, executable):
+def typescript(measured, component, executable, rounds=None):
     if measured is None:
         return None
     call = measured['parkedInvocation']
@@ -111,8 +109,22 @@ def typescript(measured, component, executable):
         samples.append((point['phase'], {**point['processGroup'], 'node': point['node'],
                         'beganMonotonicNanos': point['beginNanos'], 'finishedMonotonicNanos': point['endNanos'],
                         'rootRssBytes': point['rootRssBytes'], 'rootHighWaterRssBytes': point['rootHighWaterRssBytes'],
-                        'rootRollup': point['rootRollup'],
-                        **({'runtimeCounters': point['runtimeCounters']} if 'runtimeCounters' in point else {})}))
+                        'rootRollup': point['rootRollup']}))
     held = measured['checkpoints'][2]
-    return report('parked', samples, executable, {'connections': held['counters']['stream_connections'],
-                                                   'waitingReads': held['waitingReads']})
+    result = report('parked', samples, executable, {'connections': held['counters']['stream_connections'],
+                                                    'waitingReads': held['waitingReads']})
+    if any('runtimeCounters' in point for point in measured['checkpoints']):
+        require(rounds and len(rounds) == 2, 'missing npm saturation rounds')
+        result['runtimeCostWithRefusal'] = []
+        prior = measured['checkpoints'][1]
+        for pair in rounds:
+            baseline = prior.get('runtimeCounters')
+            pending, prior = pair['parked'], pair['retired']
+            require(pending['node'] == prior['node'] == held['node'], 'npm runtime node changed')
+            try:
+                cost = isolated_call(baseline, pending.get('runtimeCounters'), prior.get('runtimeCounters'),
+                                     competing_refusal=True)
+            except WorkflowError as error:
+                raise ValueError(str(error)) from error
+            result['runtimeCostWithRefusal'].append(cost)
+    return result

@@ -282,7 +282,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         configure_receiver(peers[0], write_pressure=not managed)
         endpoints = [{'host': '127.0.0.1', 'port': peer.getsockname()[1], 'transport': 'tcp'} for peer in peers]
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
-                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed,
+                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed, track_sessions=True,
                            configure_secondary=recovery.configure if recovery_artifact else None)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)

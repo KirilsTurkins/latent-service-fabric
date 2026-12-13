@@ -95,7 +95,7 @@ def reference(work, rust_bin, library, *, nonblocking=False, named=False):
 
 def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
               maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False, managed_tasks=False,
-              extra_credentials=(), configure_secondary=None, named_resolver=None):
+              extra_credentials=(), configure_secondary=None, named_resolver=None, track_sessions=False):
     if managed_tasks and (language != 'dotnet' or not nonblocking):
         raise ValueError('managed CLR socket qualification requires the nonblocking .NET profile')
     directory.mkdir(mode=0o700)
@@ -119,7 +119,7 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
     settings['credentials'].extend(extra_credentials)
     if configure_secondary is not None:
         configure_secondary(settings)
-    if any(entry['tenant'] == 'foreign' for entry in settings['credentials']):
+    if track_sessions or any(entry['tenant'] == 'foreign' for entry in settings['credentials']):
         settings['providers']['maximumSessionsPerTenant'] = 1
     settings['audit']['queuedOperations'] = 64
     base = directory / 'base.json'
