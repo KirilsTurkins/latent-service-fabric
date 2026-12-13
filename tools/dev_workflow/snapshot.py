@@ -9,6 +9,21 @@ from . import paths
 from .common import MAX_FILES, MAX_SNAPSHOT, decode, digest, encode, members, require, sha
 
 
+def check_review(record: dict, expected: str | None) -> None:
+    if expected is not None:
+        require(sha(expected) == record["identity"], "project-snapshot-identity-mismatch")
+
+
+def observe_project(root: Path, descriptor: dict, original: str, expected: str | None):
+    record, content = observe(root, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    check_review(record, expected)
+    if expected is not None:
+        # The recipe came from an earlier read. Bind it to these exact bytes
+        # before recording trust or sending any inputs to the build helper.
+        require(digest(content["latent.project.json"]) == original, "project-snapshot-identity-mismatch")
+    return record, content
+
+
 def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, captured: bool = False) -> list[str]:
     require(0 < len(inputs) <= 64 and len(exclusions) <= 64, "input-root-limit")
     names = set()

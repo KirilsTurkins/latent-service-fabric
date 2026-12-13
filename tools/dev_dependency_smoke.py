@@ -49,10 +49,14 @@ def exercise(command: list[str], root: Path, environment: dict) -> dict:
 
     copied = invoke(source, "--copy-to", str(destination))["result"]
     source.rename(root / "retained-application")
-    offline = invoke(destination)["result"]
+    offline = invoke(destination, "--expect-snapshot", copied["snapshot"])["result"]
     require(copied == {**offline, "copied": True, "trustRequired": True}
             and offline["capture"]["lockDigest"] == digest(lock) and offline["artifactCount"] == 1
             and not (destination / "src/.env").exists(), "frontend-offline-copy-mismatch")
+    (destination / "src/lib.rs").write_bytes(b"pub fn answer() -> u32 { 0 }\n")
+    changed = invoke(destination, "--expect-snapshot", copied["snapshot"], status=2)
+    require(changed["code"] == "project-snapshot-identity-mismatch" and changed["uncertain"] is False,
+            "frontend-project-drift-not-refused")
     (destination / "Cargo.lock").write_bytes(b"changed")
     rejected = invoke(destination, status=2)
     require(rejected["code"] == "dependency-native-lock-drift" and rejected["uncertain"] is False,

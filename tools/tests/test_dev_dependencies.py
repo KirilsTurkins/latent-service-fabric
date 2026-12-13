@@ -138,7 +138,8 @@ class DependencyWorkflow(unittest.TestCase):
                                                          "--project", str(root), *extra]))
         destination = self.root / "offline"
         observed = run(self.source)
-        transferred = run(self.source, "--copy-to", str(destination), "--expect-lock", observed["capture"]["lockDigest"])
+        transferred = run(self.source, "--copy-to", str(destination), "--expect-lock", observed["capture"]["lockDigest"],
+                          "--expect-snapshot", observed["snapshot"])
         self.assertEqual(transferred, {**observed, "copied": True, "trustRequired": True})
         self.assertEqual(run(destination), observed)
         self.assertEqual((observed["artifactCount"], observed["nativeLockCount"]), (1, 1))
@@ -148,6 +149,42 @@ class DependencyWorkflow(unittest.TestCase):
         self.assertFalse((destination / "scratch").exists())
         self.assertFalse((destination / "snapshot.json").exists())
         dependencies.verify(destination, project.load(destination)[0])
+
+    def test_reviewed_snapshot_rejects_source_changes_with_unchanged_lock_before_copy_or_build(self):
+        from tools.dev_workflow import cli, dependency_transfer
+        from unittest.mock import Mock
+
+        observed = dependency_transfer.transfer(self.source)
+        reviewed = observed["snapshot"]
+        workspace = self.root / "controller"
+        workspace.mkdir(mode=0o700)
+        backend = Mock()
+        backend.call.side_effect = [{}, {"diagnostics": []}]
+        def run(command, *extra):
+            args = cli.parser().parse_args(["dev", command, "--project", str(self.source), "--workspace", "example",
+                                            "--expect-snapshot", reviewed, *extra])
+            with patch.object(cli, "_root", return_value=self.root), \
+                    patch.object(cli, "_backend", return_value=(workspace, backend)):
+                return cli.dispatch(args)
+
+        self.assertEqual(run("trust")["trustedRecipe"], observed["recipeIdentity"])
+        run("build", "--tool-root", "/tools")
+        self.assertEqual([call.args[0] for call in backend.call.call_args_list], ["snapshot", "build"])
+        backend.reset_mock()
+        (self.source / "src/main.c").write_bytes(b"int main(void) { return 1; }")
+        destination = self.root / "absent"
+        self.assertEqual(dependency_transfer.transfer(self.source)["capture"], observed["capture"])
+        with self.assertRaisesRegex(common.DevError, "project-snapshot-identity-mismatch"):
+            dependency_transfer.transfer(self.source, expected=observed["capture"]["lockDigest"],
+                                         expected_snapshot=reviewed, destination=destination)
+        self.assertFalse(destination.exists())
+        with self.assertRaisesRegex(common.DevError, "project-snapshot-identity-mismatch"):
+            run("build", "--tool-root", "/tools")
+        (workspace / "trust.json").unlink()
+        with self.assertRaisesRegex(common.DevError, "project-snapshot-identity-mismatch"):
+            run("trust")
+        self.assertFalse((workspace / "trust.json").exists())
+        backend.call.assert_not_called()
 
     def test_offline_copy_rejects_drift_and_existing_or_nested_destinations(self):
         from tools.dev_workflow.dependency_transfer import transfer

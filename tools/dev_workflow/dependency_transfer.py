@@ -36,9 +36,10 @@ def inspect(root: Path, expected: str | None):
     return summary, record, content
 
 
-def transfer(root: Path, *, expected=None, destination: Path | None = None):
+def transfer(root: Path, *, expected=None, expected_snapshot=None, destination: Path | None = None):
     try:
         summary, record, content = inspect(root, expected)
+        snapshot.check_review(record, expected_snapshot)
         if destination is None:
             return {**summary, "copied": False}
         paths.absolute(destination)
