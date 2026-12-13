@@ -152,6 +152,10 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                 require_denied_before_guest(row)
             else:
                 value = row['decoded']
+                if not isinstance(value, list):
+                    print('unexpected result',row['response'].get('error'),data.get('consumption'),flush=True)
+                    code = (row['response'].get('error') or {}).get('code')
+                    raise RuntimeError(f'rust-smtp-{label}-missing-typed-result-{code}')
                 require(row['processReaped'] and row['response']['outcomeKnown']
                         and data['resolvedRevision'] == selected_revision(client, target)
                         and len(value) == 1 and row['exitCode'] == (0 if 'ok' in value[0] else 3),
@@ -179,7 +183,8 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
 
         invoke('no-stream-grant', endpoints[0], before_guest=True)
         network = operator.grant()
-        for missing, label in [('random', 'no-seed-grant'), ('clockWall', 'no-wall-grant')]:
+        for missing, label in [('random', 'no-seed-grant'), ('clockWall', 'no-wall-grant'),
+                               ('activation', 'no-timer-grant')]:
             if missing in grants:
                 selected = [grant for name, grant in grants.items() if name != missing]
                 target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
