@@ -224,6 +224,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                     name: {'nodeRssBytes': value['active']['os']['metrics']['rssBytes'],
                            'nodeThreads': value['active']['os']['metrics']['threads'],
                            'rootPeaksWhileParked': value['tenantRootPeaks'],
+                           'sessionMemory': value['sessionMemory'],
                            'reusableSessionSlots': value['reusableSessionSlots'],
                            'runtime': value['runtime'],
                            'guestPeakBytes': next(item['peakMemoryBytes'] for item in node['programme']

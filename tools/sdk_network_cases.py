@@ -250,8 +250,16 @@ def go_lifecycle(read, variant, signed):
     rotation, restart = lifecycle['rotation'], lifecycle['restart']
     if commands or 'tenantInspection' in rotation:
         scope = rotation.get('tenantInspection')
-        require(scope == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
+        require(type(scope) is dict and {k: v for k, v in scope.items() if k != 'sessionMemory'}
+                == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
                 and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
+        if 'sessionMemory' in scope:
+            from tools.sdk_runtime_costs import SESSION_BYTES
+            memory = scope['sessionMemory']
+            require(type(memory) is dict and set(memory) == set(SESSION_BYTES)
+                    and all(type(value) is int and 0 <= value < 2**64 for value in memory.values())
+                    and memory['session_native_confirmed_bytes'] <= memory['session_native_reserved_bytes'],
+                    'Go held tenant memory')
         commands['tenantInspection'] = scope
     stopped = restart['shutdown']
     if 'capacity' in restart:

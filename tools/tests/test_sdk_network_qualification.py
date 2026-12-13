@@ -243,6 +243,13 @@ class NetworkQualificationTests(unittest.TestCase):
                 receipt, packagedOperator={'build': 'one'}, operatorCommands=commands), patch.dict(
                 receipt['rotation'], tenantInspection=inspection):
             self.assertEqual(collect()['providerLifecycle']['operatorCommands'], commands)
+            from tools.sdk_runtime_costs import SESSION_BYTES
+            memory = dict.fromkeys(SESSION_BYTES, 0)
+            with patch.dict(inspection, sessionMemory=memory):
+                self.assertEqual(collect()['providerLifecycle']['tenantInspection']['sessionMemory'], memory)
+                memory['session_native_confirmed_bytes'] = 1
+                with self.assertRaisesRegex(ValueError, 'held tenant memory'):
+                    collect()
             for field, value in (('scope', 'node'), ('nodeUsage', {}), ('occupied', 0), ('roots', True)):
                 with patch.dict(inspection, {field: value}), self.assertRaisesRegex(ValueError, 'held tenant'):
                     collect()

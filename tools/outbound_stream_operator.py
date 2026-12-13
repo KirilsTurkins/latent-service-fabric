@@ -878,8 +878,10 @@ def capacity_summary(inspection):
                 result[name] = count(usage, name)
         return result
 
-    tenant = scoped("tenantUsage", "tenant", ("session_limit", "occupied_session_slots", "runtime_roots",
-                                              "retired_sessions_with_resources"))
+    tenant = scoped("tenantUsage", "tenant", (
+        "session_limit", "occupied_session_slots", "runtime_roots", "retired_sessions_with_resources",
+        "session_memory_available", "session_native_reserved_bytes", "session_native_confirmed_bytes",
+        "session_runtime_peak_sum_bytes", "session_pending_growth_bytes"))
     node = scoped("nodeUsage", "node", (
         "stream_configuration_epoch", "stream_stopped", "stream_tracked_owners_drained",
         "stream_connection_limit", "stream_occupied_slots",

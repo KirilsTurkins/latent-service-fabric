@@ -11,6 +11,8 @@ pub struct TenantUsage {
     /// Occupancy includes retained owners, even after the session core retired.
     pub occupied_session_slots: usize,
     pub session_limit: Option<usize>,
+    /// Sum of direct charges on live session ledgers, only when every sample succeeded.
+    pub session_memory: Option<latent_core::budget::SessionMemoryUsage>,
     /// Counts only roots owned by this tenant. Descendants share their root.
     pub runtime_roots: usize,
     pub runtime_reservations: [u64; 7],
@@ -68,6 +70,11 @@ impl ActivationCapabilityBroker {
         let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
         let mut total = TenantUsage {
             session_limit: self.inner.limits.maximum_sessions_per_tenant,
+            session_memory: self
+                .inner
+                .limits
+                .maximum_sessions_per_tenant
+                .map(|_| Default::default()),
             occupied_session_slots: entries.iter().filter(|entry| entry.held_by(tenant)).count(),
             ..Default::default()
         };
@@ -93,6 +100,9 @@ impl ActivationCapabilityBroker {
             if let Some(core) = entry.core.upgrade() {
                 total.sessions += 1;
                 if total.session_limit.is_some() {
+                    total.session_memory = total
+                        .session_memory
+                        .and_then(|sum| sum.checked_add(core.budget.try_session_memory()?));
                     if let Some(samples) = core.budget.root_runtime_samples() {
                         total.runtime_roots += 1;
                         for (i, (current, peak, refused)) in samples.into_iter().enumerate() {

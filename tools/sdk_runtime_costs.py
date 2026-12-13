@@ -2,6 +2,25 @@
 from tools.phase2_operator_process import require
 
 
+SESSION_BYTES = ('session_native_reserved_bytes', 'session_native_confirmed_bytes',
+                 'session_runtime_peak_sum_bytes', 'session_pending_growth_bytes')
+
+
+def session_memory(counters):
+    """Use one tenant observation. Do not mix direct charges with delegated envelopes."""
+    require(counters.get('session_memory_available') == '1', 'session-memory-unavailable')
+    result = {}
+    for key in SESSION_BYTES:
+        value = counters.get(key)
+        require(type(value) is str and 0 < len(value) <= 20 and value.isascii()
+                and value.isdigit() and str(int(value)) == value and int(value) < 2**64,
+                'session-memory-counter')
+        result[key] = int(value)
+    require(result['session_native_confirmed_bytes'] <= result['session_native_reserved_bytes'],
+            'session-memory-reservation')
+    return result
+
+
 def guarded_stacks(before, after):
     """Measure guarded mappings across quiescent boundaries on an isolated broker."""
     counts = {}

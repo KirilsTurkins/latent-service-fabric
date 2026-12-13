@@ -23,7 +23,7 @@ pub use descendants::{
     DescendantBudgetSnapshot, DescendantCancellation, OwnedCancellationFuture,
 };
 use host_memory::HostMemoryAccounting;
-pub use host_memory::HostMemoryReservation;
+pub use host_memory::{HostMemoryReservation, SessionMemoryUsage};
 pub use profile::BudgetProfile;
 pub use reservation_group::BudgetReservationGroup;
 pub use runtime_memory::RuntimeMemoryReservation;

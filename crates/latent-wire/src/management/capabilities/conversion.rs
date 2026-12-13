@@ -122,6 +122,26 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
     if let Some(limit) = value.session_limit {
         result.counters.insert("session_limit".into(), limit as u64);
         result.counters.insert(
+            "session_memory_available".into(),
+            u64::from(value.session_memory.is_some()),
+        );
+        if let Some(memory) = value.session_memory {
+            for (name, bytes) in [
+                (
+                    "session_native_reserved_bytes",
+                    memory.native_reserved_bytes,
+                ),
+                (
+                    "session_native_confirmed_bytes",
+                    memory.native_confirmed_bytes,
+                ),
+                ("session_runtime_peak_sum_bytes", memory.runtime_peak_bytes),
+                ("session_pending_growth_bytes", memory.pending_growth_bytes),
+            ] {
+                result.counters.insert(name.into(), bytes);
+            }
+        }
+        result.counters.insert(
             "occupied_session_slots".into(),
             value.occupied_session_slots as u64,
         );
@@ -405,6 +425,24 @@ fn stream_usage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tenant_memory_distinguishes_unavailable_from_idle_and_disabled() {
+        let mut usage = domain::TenantUsage::default();
+        assert!(!tenant_usage(usage)
+            .counters
+            .contains_key("session_memory_available"));
+        usage.session_limit = Some(2);
+        let busy = tenant_usage(usage);
+        assert_eq!(busy.counters["session_memory_available"], 0);
+        assert!(!busy.counters.contains_key("session_native_reserved_bytes"));
+        usage.session_memory = Some(Default::default());
+        let idle = tenant_usage(usage);
+        assert_eq!(idle.counters["session_memory_available"], 1);
+        assert_eq!(idle.counters["session_native_confirmed_bytes"], 0);
+        assert_eq!(idle.counters["session_runtime_peak_sum_bytes"], 0);
+        assert_eq!(idle.counters["session_pending_growth_bytes"], 0);
+    }
 
     #[test]
     fn full_stream_observation_fits_the_existing_management_counter_limit() {
