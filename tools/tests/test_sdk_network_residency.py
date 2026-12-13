@@ -59,6 +59,12 @@ class ClientResidencyTests(unittest.TestCase):
         from tools.phase2_operator_process import WorkflowError
         with self.assertRaises(WorkflowError):
             isolated_call(baseline, held, dict(settled, closed_runtime_retired_roots=2))
+        from tools.sdk_runtime_costs import LIFECYCLE
+        old = [{key: value for key, value in row.items() if key not in LIFECYCLE}
+               for row in (baseline, held, settled)]
+        self.assertNotIn('lifecycleRoots', isolated_call(*old))
+        with self.assertRaises(WorkflowError):
+            isolated_call(old[0], held, old[2])
         second = dict(settled, broker_store_reuse_reports=6, closed_runtime_timers_peak_sum=1)
         with self.assertRaises(WorkflowError):
             isolated_call(baseline, held, second)
