@@ -177,7 +177,7 @@ def main() -> int:
     sockets.add_argument('--rust-socket-runtime', type=Path, action='append', default=[],
                          help='Include a prepared Rust WASIp2 socket provider. Repeat for multiple profiles.')
     sockets.add_argument('--build-rust-socket-runtimes', action='store_true',
-                         help='Build and package all pinned Rust WASIp2 socket providers.')
+                        help='Build all pinned Rust WASIp2 socket providers and include their target C tools.')
     parser.add_argument('--rust-socket-wasi-sdk', type=Path,
                         help='Include pinned WASI SDK 29 target C tools for captured Cargo build scripts.')
     parser.add_argument('--java-guest-tls-source', type=Path,
@@ -256,6 +256,8 @@ def main() -> int:
     tools, _ = resolve_tools(pins, ROOT, environment)
     if args.build_rust_socket_runtimes:
         from tools import dev_rust_socket_runtime
+        if args.rust_socket_wasi_sdk is None:
+            args.rust_socket_wasi_sdk = dev_rust_socket_runtime.fetch_target_c(output, fetch_archive)
         socket_providers = dev_rust_socket_runtime.build_sources(output / 'socket-providers', tools)
     if args.rust_http_runtime is not None:
         from tools.rust_wasi_http_inputs import Prepared

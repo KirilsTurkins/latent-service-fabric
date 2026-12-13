@@ -66,8 +66,18 @@ def prepare(payload: Path, providers: dict[str, Path], run) -> set[str]:
     return executables
 
 
+def fetch_target_c(output: Path, fetch_archive) -> Path:
+    """Share the managed compiler cache and release checksum with Java and .NET."""
+    from tools import dev_managed_distribution as managed
+
+    archive = output / 'rust-wasi-sdk.tar.gz'
+    fetch_archive(archive, managed.SOURCES['wasi-sdk'])
+    return managed.extract(archive, output / 'rust-wasi-sdk', 'wasi-sdk')
+
+
 def prepare_target_c(payload: Path, source: Path) -> None:
     from tools.dev_managed_distribution import pack
+    from tools.dev_tool_distribution import ROOT, copy
     from tools.rust_wasi_cc import stage
 
     archive = payload / TARGET_C
@@ -76,6 +86,11 @@ def prepare_target_c(payload: Path, source: Path) -> None:
         root = Path(work) / 'wasi-sdk'
         stage(source, root)
         pack({'wasi-sdk': root}, archive)
+    for name in ('SOURCES.md', 'wasi-sdk-LICENSE', 'llvm-LICENSE.TXT', 'llvm-clang-LICENSE.TXT',
+                 'wasi-libc-LICENSE', 'wasi-libc-LICENSE-MIT', 'wasi-libc-LICENSE-APACHE',
+                 'wasi-libc-libc-top-half-musl-COPYRIGHT', 'wasi-libc-libc-bottom-half-cloudlibc-LICENSE',
+                 'wasi-libc-fts-musl-fts-COPYING'):
+        copy(ROOT / 'tools/data/wasi-sdk-29' / name, payload / 'licenses/wasi-sdk-29' / name)
 
 
 def compiler_options(payload: Path, project: Path, cache: Path, check) -> dict:

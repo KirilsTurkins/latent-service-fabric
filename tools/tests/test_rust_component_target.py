@@ -42,10 +42,45 @@ class ComponentTargetTests(unittest.TestCase):
         self.assertEqual([row['fetch'] for row in builds], [True] + [False] * (len(providers) - 1))
         self.assertEqual(len({row['cargo_home'] for row in builds}), 1)
         payload = self.root / 'payload'
-        distribution.recipe(payload, 'rust', rust_socket_profiles=tuple(providers), rust_thread_runtime=True)
+        distribution.recipe(payload, 'rust', rust_socket_profiles=tuple(providers), rust_thread_runtime=True,
+                            rust_socket_target_c=True)
+        for module in ('rust_wasi_cc', 'dev_managed_tools'):
+            self.assertTrue((payload / 'recipe/tools' / (module + '.py')).is_file())
         for profile in providers:
             for name in runtime.source_build_inputs(profile):
                 self.assertEqual((payload / 'recipe' / name).read_bytes(), (project.ROOT / name).read_bytes())
+
+    def test_installed_socket_target_c_uses_shared_pin_and_unpacks_only_for_build_scripts(self):
+        from tools import dev_managed_distribution as managed
+        from tools.application_dependencies import LOCK
+        from tools.guest_dependency_inputs import layout
+
+        def fetch(archive, source):
+            self.assertIs(source, managed.SOURCES['wasi-sdk'])
+            archive.write_bytes(b'wrong release')
+
+        with self.assertRaisesRegex(ValueError, 'managed-upstream-digest'):
+            installed.fetch_target_c(self.root, fetch)
+
+        def stage(source, root):
+            root.mkdir()
+            (root / 'VERSION').write_bytes(b'29')
+
+        payload = self.root / 'payload'
+        (payload / installed.DIRECTORY / runtime.WASI_TCP).mkdir(parents=True)
+        with patch('tools.rust_wasi_cc.stage', side_effect=stage):
+            installed.prepare_target_c(payload, self.root)
+        self.assertTrue((payload / 'licenses/wasi-sdk-29/llvm-LICENSE.TXT').is_file())
+        app = project.create(self.root / 'tcp', 'greeting', runtime_profile=runtime.WASI_TCP)
+        owner, _, _ = layout(app, 'rust')
+        cache = self.root / 'cache'
+        cache.mkdir()
+        (owner / LOCK).write_text('{"executableInputs":[]}')
+        self.assertNotIn('wasi_sdk', installed.compiler_options(payload, app, cache, lambda: None))
+        self.assertFalse(list(cache.iterdir()))
+        (owner / LOCK).write_text('{"executableInputs":["build.rs"]}')
+        selected = installed.compiler_options(payload, app, cache, lambda: None)
+        self.assertEqual((selected['wasi_sdk'] / 'VERSION').read_bytes(), b'29')
 
     def test_installed_socket_provider_follows_the_declared_project_profile(self):
         payload = self.root / 'payload'

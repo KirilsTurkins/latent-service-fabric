@@ -172,7 +172,12 @@ the Rust toolchain's `wasm32-wasip2` and `wasm32-unknown-unknown` targets instal
 It packages all three socket profiles using one Cargo fetch and checks each
 provider against its own identity. The project selects a single provider.
 The operator supplies separate grants and a supported node configuration.
-Crates that compile target C code still require the separate WASI SDK input.
+The builder reuses the pinned WASI SDK 29 archive from the managed compiler
+cache, or accepts an extracted copy through `--rust-socket-wasi-sdk`. It ships
+the verified Clang, archiver and WASIp2 header subset with the SDK. Installed
+socket builds unpack it privately when the dependency lock records executable
+inputs. This supplies target tools for reviewed Cargo build scripts. Native
+host FFI and unreviewed scripts remain unsupported.
 
 Two independently captured Cargo libraries called the published lettre SMTP transport with a
 numeric destination. Each signed component matched four stock client and peer outcomes. In the
