@@ -2,7 +2,6 @@
 import asyncio
 import hashlib
 import json
-import os
 from pathlib import Path
 import ssl
 import tempfile
@@ -41,7 +40,6 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
             identities.replace_installed_inputs(Path(work))
             self.assertEqual([item.read_bytes() for item in root.iterdir()], [b'no-client-identity'] * 2)
 
-    @unittest.skipUnless(os.name == 'posix', 'Unix secret files')
     def test_input_refusals_do_not_share_the_live_or_previous_catalogue(self):
         from tools import installed_smtp_client_identity as identities
 
@@ -54,7 +52,12 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
             config = root / 'prepared.json'
             identities.write_json(config, {'dataDirectory': 'data', 'providers': {'test': True}})
             client = mock.Mock(environment={}, deadline=float('inf'))
-            identities.startup_refusals(client, 'node', config)
+            # Only catalogue isolation is under test here. The real installed
+            # Linux job creates the symlink and verifies that startup fails.
+            with mock.patch.object(Path, 'symlink_to', autospec=True,
+                                   side_effect=lambda path, target: path.write_bytes(b'placeholder')) as link:
+                identities.startup_refusals(client, 'node', config)
+                link.assert_called_once_with(source, root / 'original-private-bundle')
             trials = [identities.read_json(Path(call.args[0][-1])) for call in node.call_args_list]
             self.assertEqual(len(trials), 4)
             self.assertEqual(len({trial['dataDirectory'] for trial in trials} | {'data'}), 5)
