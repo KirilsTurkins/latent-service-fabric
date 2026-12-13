@@ -65,6 +65,23 @@ on that revision.
 
 ## Installed candidates
 
+To compare a PR with a separate candidate in one directory, use the direct
+candidate commit and its developer tools workflow ID. Add the independently
+approved installation run when available.
+
+```sh
+python tools/sdk_pr_qualification.py --head "$pr_head" --checkout "$integration_commit" \
+  --require-runtime --candidate "$candidate_commit" "$developer_run" \
+  --installed-run "$schedule_run" --output sdk-comparison
+```
+
+`candidate.json` retains the three outside-project builds per guest and
+`installed.json` records the Linux, SSH, WSL and Windows applications. The
+comparison shows the candidate commit and conductor separately from the PR.
+Omit `--installed-run` to see the candidate alone. In that case the installation
+status remains `not-assessed`. A selected incomplete installation returns 2
+without changing the original PR outcomes.
+
 After an independently approved [packaged schedule](../../.github/workflows/developer-packaged-qualification.yml)
 has run on Windows and Linux, collect its observations before the artifacts
 expire. Use the same developer tools candidate run and source commit that
