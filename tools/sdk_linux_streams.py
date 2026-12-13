@@ -6,7 +6,8 @@ from tools import sdk_network_qualification as actions
 from tools.sdk_network_cases import require
 
 OWNER = 'stream-linux-allocation-lifetime'
-NAMED = ('provider-named-tls12', 'provider-named-tls13', 'provider-alias-cert-denied')
+NAMED = ('provider-named-tls12', 'provider-named-tls13', 'provider-alias-cert-denied',
+         'provider-cancel-tls12', 'provider-cancel-tls13')
 CASES = ('provider', 'provider-dns', 'provider-cache', 'provider-address-denied', 'provider-alias',
          'provider-tls12', 'provider-tls13', 'provider-wrong-name', 'provider-untrusted',
          'provider-max-tls12', 'provider-max-tls13', 'provider-no-notify', 'provider-partial',

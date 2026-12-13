@@ -40,7 +40,8 @@ fn main() {
     }
     if let Some(kind @ ("spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty"
         | "try-send-full" | "once-poll" | "once-lock-poll" | "lazy-lock-poll"
-        | "atomic-handshake" | "scalar-fold" | "exchange" | "weak-exchange" | "swap" | "read-before-retry")) = argument.as_deref() {
+        | "atomic-handshake" | "scalar-fold" | "exchange" | "weak-exchange" | "swap" | "read-before-retry"
+        | "ticket-lock" | "word-lock")) = argument.as_deref() {
         println!("{}", application_dependency::polling_workers(kind));
         return;
     }

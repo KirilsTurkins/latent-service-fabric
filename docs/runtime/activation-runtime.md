@@ -155,7 +155,50 @@ Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.
 
+### Native memory after a session closes
+
+On nodes with tenant session limits, authenticated node inspection reports
+four cumulative counters. `broker_memory_registered` counts unique budget
+ledgers observed as the last closed session reference drops.
+`broker_memory_released` advances when the last budget reference drops,
+including reservations still held by a provider. The difference can include
+other references such as a retained diagnostic owner. A zero difference does
+not cover active sessions or resources outside the budget.
+
+At release, `broker_native_reserved_peak_sum` and
+`broker_native_confirmed_peak_sum` add the highest local reservation and
+confirmation in bytes. A child contributes its own allocations once. The
+parent's delegated envelope adds nothing. Phase 4 counts its prepaid
+working set at reservation. These totals overlap other ledger measurements.
+They cannot establish process RSS or a simultaneous peak across calls.
+
+Use the difference between two quiescent observations on the same isolated
+node. The SDK collector checks the number of releases against the calls
+and rejects outstanding, reset or saturated counts. Older results omit
+the group. Tenant status never requests these node totals.
+
 ### Identifying a full activation
+
+On a running development workspace, use
+`latent-dev dev status --workspace test-app --runtime` to sample tenant
+usage while another terminal runs a test. It reads the most recent confirmed
+deployment and checks its publication, component and route generation against
+the node. A changed deployment, a stopped node or missing tenant accounting
+returns an error. Ordinary `status` still shows the workspace lifecycle.
+
+After a test, add `--wait-idle` to wait for one observation with no tenant
+sessions, occupied slots, live children, delegated bytes, runtime owners or
+retained session memory. The helper samples at most 16 times, 250 ms apart,
+with a 12-second management deadline. A busy tenant, missing idle memory
+counters or changed deployment fails the check. The result includes the
+observation count. It covers the whole tenant at that instant. It neither
+blocks new admissions nor measures provider sockets after session retirement.
+
+The runtime view shows session occupancy, delegated memory and all seven
+resource groups. `memory` is null when the ledger cannot be sampled. Counts
+are decimal strings and optional fields on older nodes can be null. The
+counts cover the tenant, including its other active deployments. The command
+requests no node-wide counters and gives no authority to run a component.
 
 Tenant inspection reports `_limit_sum` and `_full_roots` for all seven
 runtime counters. For example, two roots with two task slots each can hold
@@ -283,6 +326,15 @@ Use [broker counters](../reference/standalone-providers.md) to compare
 reservation peaks across a quiet interval. Only a single-root interval
 identifies an individual peak. A queued group reports the sum across roots.
 
+The [late timer test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49101297774/job/151039816349)
+retained a prepaid Tokio sleep while cancelling its signed caller. The node
+destroyed the original Store and admitted a different tenant on the same cell.
+Two budgets had registered and only one had released. Polling the old sleep
+to completion left those counts unchanged. Dropping it released the second
+budget. The other tenant remained parked until independently cancelled, and
+a fresh call returned 42. The test deliberately holds the native sleep to
+control the order of these observations.
+
 The [standalone Go shutdown trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49049552649)
 stopped a node during a pending SMTP read. The guest trapped. The node
 reported zero live Stores, activations and connections at shutdown. A new
@@ -297,15 +349,15 @@ The [retained default HttpClient diagnostic](../testing/evidence/activation-runt
 places an original-component trap in timer subscription after activation
 registration authority was allowed. Source inspection found that the bridge
 omitted the installed profile's required fuel charge. The matching minimum is
-now enforced by the ten passing normal host cases. The unchanged default
-HttpClient signed-node replay remains pending physical capacity. The private
-trace used an explicitly older observer and proves neither corrected normal-node
-execution nor the ordinary CLR Task/ThreadPool profile. Original failed normal
-and private attempts remain retained.
+now enforced by the ten passing normal host cases. The original failed normal
+and private attempts remain available alongside the historical trace.
 
-The initial [Java fiber integration](java-activation-fibers.md) exercises ordinary
-threads in signed components through this bridge. Its broader standard-runtime
-profile remains unqualified.
+The [signed .NET replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066612/job/150979223005)
+passed 14 asynchronous, 15 synchronous and 15 pre-cancellation cases on the
+normal node. The [HTTP report](../testing/evidence/sdk-pr-2409-c11b41d/http.json)
+identifies each component and its observed outcomes. These results cover the
+default HttpClient paths on that build. The [Java fiber integration](java-activation-fibers.md)
+describes the Java thread and scheduling profile separately.
 
 [Continuation eviction](continuation-eviction-research.md) is separate research.
 These Store-local tokens, timers and language continuations do not provide a

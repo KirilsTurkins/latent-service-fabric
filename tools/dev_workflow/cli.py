@@ -76,6 +76,11 @@ def parser() -> argparse.ArgumentParser:
                  "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
         command = dev.add_parser(name)
         command.add_argument("--workspace", required=True)
+        if name == "status":
+            command.add_argument("--runtime", action="store_true",
+                                 help="read live tenant resource use for the last confirmed deployment")
+            command.add_argument("--wait-idle", action="store_true",
+                                 help="with --runtime, wait for a sample with no retained tenant sessions")
         if name == "prepare-test":
             command.add_argument("--consent-test-fixtures", action="store_true")
             command.add_argument("--fixtures", type=Path, help="explicit reviewed node fixture configuration")
@@ -338,6 +343,10 @@ def dispatch(args) -> dict:
                 state.atomic(workspace, "purged.json", result)
             return result
     workspace, connection = _backend(root, args.workspace)
+    if args.command == "status" and (args.runtime or args.wait_idle):
+        require(args.runtime, "wait-idle-requires-runtime")
+        require(not (workspace / "purged.json").exists(), "runtime-status-workspace-purged")
+        return connection.call("status", {"runtime": True, **({"waitIdle": True} if args.wait_idle else {})})
     if args.command == "up":
         return foreground_up(args, workspace, connection)
     if args.command in {"down", "status", "logs", "build-status"} and not (workspace / "purged.json").exists():

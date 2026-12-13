@@ -19,6 +19,49 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_signed_nonblocking_companion_keeps_attempts_and_physical_release(self):
+        source = sdk.sdk_stream_provider
+        rows = [dict(scenario=i, value=value, outboundRequests=int(i != 2), liveConnections=0,
+                     hostMemoryBytesAfterCleanup=0) for i, value in enumerate((4, 1, 2))]
+        tests = [f'test {name} ... ok' for name in source.TCP]
+        def log(entries):
+            return '\n'.join([*tests, *['NONBLOCKING_STREAM_CASE ' + json.dumps(row) for row in entries],
+                              f'test result: ok. {len(tests)} passed; 0 failed; 0 ignored; 0 measured; '
+                              '0 filtered out; finished in 0.1s']).encode()
+
+        self.assertEqual(source.companion(log(rows))['observations'], rows)
+        for key in ('liveConnections', 'hostMemoryBytesAfterCleanup', 'outboundRequests'):
+            with self.assertRaises(ValueError):
+                source.companion(log([*rows[:2], {**rows[2], key: 1}]))
+        for entries in (rows[:2], rows + rows[:1]):
+            with self.assertRaises(ValueError):
+                source.companion(log(entries))
+        tests.pop()
+        with self.assertRaises(ValueError):
+            source.companion(log(rows))
+
+    def test_provider_reference_requires_original_source_and_all_storage_released(self):
+        src = sdk.sdk_stream_provider
+        signed = ('\n'.join(f'test {case} ... ok' for case in src.TLS) +
+                  '\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out;').encode()
+        group = {'peakBytes': 80, 'remainingBytes': 0, 'allowanceBytes': 100}
+        profiles = {case: {'case': 'case', 'transport': group, 'trustConfiguration': group, 'traceSha256': HEAD}
+                    for case in ('maximum', 'exchange', 'denied', 'abort', 'reuse', 'plaintext')}
+        record = {'schemaVersion': 'lsf.host-tls-provider-reference.v1', 'sourceRevision': CHECKOUT,
+                  'testExitCode': 0, 'ignored': [], 'productionInstallation': False, 'accountingQualified': False,
+                  'sourceBefore': {'selectedProvider': {'package': {}}}, 'cases': ['case'],
+                  'allocationProfiles': profiles, 'compiler': 'rustc', 'testExecutableSha256': HEAD,
+                  'compiledTls': {}, 'testThreadStackResidency': {}, 'establishedSocketBuffers': {}}
+        record['sourceAfter'] = record['sourceBefore']
+        with patch.object(src.provider, 'outcomes', return_value=['case']):
+            self.assertEqual(set(src.host(record, b'', signed, CHECKOUT)['signedCases']), src.TLS)
+            for change in ({'ignored': ['case']}, {'sourceAfter': {}}, {'sourceRevision': HEAD}):
+                with self.assertRaises(ValueError):
+                    src.host({**record, **change}, b'', signed, CHECKOUT)
+            group['remainingBytes'] = 1
+            with self.assertRaises(ValueError):
+                src.host(record, b'', signed, CHECKOUT)
+
     def test_linux_provider_observations_keep_resolver_retirement_separate(self):
         boot = sdk.sdk_linux_streams
         rows = []
@@ -33,7 +76,7 @@ class PullRequestQualification(unittest.TestCase):
             return b'\n'.join(b'2026-12-13T09:00:00Z ' + json.dumps(row).encode() for row in selected)
 
         results = boot.samples(encode(rows))
-        self.assertEqual(len(results), 19)
+        self.assertEqual(len(results), 21)
         self.assertIn('provider-named-tls13', '\n'.join(boot.markdown({'samples': results, 'status': 'passed',
                                                                         'run': 1, 'job': 2})))
         for bad in (rows[1:], rows + rows[:1], rows[:-1] + [dict(rows[-1], tlsPeakBytes=1)],
@@ -151,13 +194,15 @@ class PullRequestQualification(unittest.TestCase):
         from tools.sdk_runtime_costs import KINDS
         plain = {'warmRssBytes': 100000, 'warmConsumption': {'peakMemoryBytes': 8192, 'cpuFuel': 99}}
         worker = dict(plain, warmOwnership={'peakSums': dict.fromkeys(KINDS, 2),
+                                           'nativeMemory': {'reservedPeakSumBytes': 8192,
+                                                            'confirmedPeakSumBytes': 3072},
                                            'guardedStacks': {'mappedBytes': 4096}})
         builds = {'initial': {'runtime': worker}, 'removed': {'runtime': plain}}
         row = {'builds': builds, 'status': 'passed', 'runtimeProfile': 'a-profile'}
         table = sdk.ownership_table({'languages': {'rust': row, 'c': {'status': 'in-progress'}}})
         self.assertIn('rust | `a-profile` | initial | 99 | 8,192 | 100,000 | 2 |', table[-3])
-        self.assertTrue(table[-3].endswith('4,096 |'))
-        self.assertEqual(table[-2].count('n/a'), 8)
+        self.assertTrue(table[-3].endswith('4,096 | 8,192 | 3,072 |'))
+        self.assertEqual(table[-2].count('n/a'), 10)
         self.assertIn('removed', table[-2])
 
     def test_only_complete_source_workflows_pass(self):
@@ -176,6 +221,15 @@ class PullRequestQualification(unittest.TestCase):
             report['languages']['java'] = {'status': 'in-progress'}
             self.assertFalse(sdk.matrix(HEAD, CHECKOUT, reports)['sourceSuitesPassed'])
             report['languages']['java'] = row
+
+    def test_only_selected_supplemental_jobs_affect_exit_status(self):
+        complete = sdk.matrix(HEAD, CHECKOUT, results())
+        self.assertTrue(sdk.selected_passed(complete, results()))
+        for owner in ('rust-runtime', 'linux-streams', *sdk.sdk_stream_provider.OWNERS):
+            for status in ('failure', 'in-progress', 'cancelled', 'not-run', 'passed'):
+                reports = {**results(), owner: {'status': status}}
+                self.assertEqual(sdk.selected_passed(complete, reports), status == 'passed')
+                self.assertFalse(sdk.selected_passed({'sourceSuitesPassed': False}, reports))
 
     def test_reject_mixed_revisions_and_unknown_languages(self):
         for suite, field in [('sockets', 'commit'), ('http', 'checkout'), ('dependencies', 'head')]:

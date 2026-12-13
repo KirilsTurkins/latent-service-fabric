@@ -24,6 +24,22 @@ pub fn wait(counter: &AtomicUsize, sequence: usize) {
     while counter.load(Ordering::Acquire) != sequence {}
 }
 
+pub fn wait_turn(serving: &AtomicUsize, ticket: usize) {
+    loop {
+        if serving.load(Ordering::Acquire) == ticket {
+            return;
+        }
+    }
+}
+
+pub fn acquire_word(word: &AtomicUsize) {
+    loop {
+        if word.compare_exchange_weak(0, 1, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+            break;
+        }
+    }
+}
+
 pub fn acquire_swap(locked: &AtomicBool) {
     while locked.swap(true, Ordering::Acquire) {}
 }

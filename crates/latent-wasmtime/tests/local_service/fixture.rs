@@ -104,13 +104,34 @@ pub struct ObservedReadWait {
     pub active: AtomicU64,
     pub entered: tokio::sync::Notify,
     zero_clock: Option<Arc<zero_clock::ZeroClock>>,
+    // Opt in to one late native completion. The slot holds the actual prepaid
+    // Tokio sleep, without a Store, guest callback or activation authority.
+    late: std::sync::OnceLock<Mutex<DelayedTimer>>,
+}
+enum DelayedTimer {
+    Armed,
+    Pending(latent_executor::OwnedPreparationWait<'static>),
+    Taken,
 }
 impl ObservedReadWait {
+    pub fn hold_next_timer(&self) {
+        assert!(self.late.set(Mutex::new(DelayedTimer::Armed)).is_ok());
+    }
+
+    pub fn take_timer(&self) -> latent_executor::OwnedPreparationWait<'static> {
+        let mut slot = self.late.get().unwrap().lock().unwrap();
+        let DelayedTimer::Pending(wait) = std::mem::replace(&mut *slot, DelayedTimer::Taken) else {
+            panic!("expected an original pending native sleep");
+        };
+        wait
+    }
+
     pub fn system() -> Self {
         Self {
             active: AtomicU64::new(0),
             entered: tokio::sync::Notify::new(),
             zero_clock: None,
+            late: std::sync::OnceLock::new(),
         }
     }
 
@@ -119,6 +140,7 @@ impl ObservedReadWait {
             active: AtomicU64::new(0),
             entered: tokio::sync::Notify::new(),
             zero_clock: Some(clock),
+            late: std::sync::OnceLock::new(),
         }
     }
 }
@@ -157,6 +179,7 @@ impl latent_executor::PreparationReadWait for ObservedReadWait {
         deadline: Instant,
         budget: &latent_core::ActivationBudget,
     ) -> Result<latent_executor::OwnedPreparationWait<'a>, PlatformError> {
+        static TIMER: latent_node::CurrentnessReadTimer = latent_node::CurrentnessReadTimer;
         if let Some(clock) = &self.zero_clock {
             return latent_executor::OwnedPreparationWait::try_boxed(budget, || {
                 clock.wait(deadline, &self.active, &self.entered)
@@ -170,11 +193,27 @@ impl latent_executor::PreparationReadWait for ObservedReadWait {
         }
         // Retain both real allocations on the same original budget. If the
         // observation wrapper refuses, its still-unpolled inner sleep drops.
-        let wait = latent_executor::PreparationReadWait::wait_until_owned(
-            &latent_node::CurrentnessReadTimer,
-            deadline,
-            budget,
-        )?;
+        let wait =
+            latent_executor::PreparationReadWait::wait_until_owned(&TIMER, deadline, budget)?;
+        if let Some(slot) = self.late.get() {
+            if matches!(*slot.lock().unwrap(), DelayedTimer::Armed) {
+                return latent_executor::OwnedPreparationWait::try_boxed(budget, || async move {
+                    use std::future::Future;
+                    *slot.lock().unwrap() = DelayedTimer::Pending(wait);
+                    self.active.fetch_add(1, Ordering::AcqRel);
+                    let _active = Active(&self.active);
+                    self.entered.notify_one();
+                    std::future::poll_fn(|cx| {
+                        let mut held = slot.lock().unwrap();
+                        let DelayedTimer::Pending(sleep) = &mut *held else {
+                            panic!("native timer taken before the caller retired");
+                        };
+                        std::pin::Pin::new(sleep).poll(cx)
+                    })
+                    .await;
+                });
+            }
+        }
         latent_executor::OwnedPreparationWait::try_boxed(budget, || async move {
             self.active.fetch_add(1, Ordering::AcqRel);
             let _active = Active(&self.active);
@@ -1255,7 +1294,10 @@ impl Fixture {
             Some(clock) => clock.clone(),
             None => Arc::new(SystemActivationClock),
         };
-        let broker_limits = CapabilityBrokerLimits::default();
+        let mut broker_limits = CapabilityBrokerLimits::default();
+        if two_tenant_admission.is_some() {
+            broker_limits.maximum_sessions_per_tenant = Some(broker_limits.maximum_sessions);
+        }
         let broker = ActivationCapabilityBroker::new(
             catalog.lifecycle_authority(),
             policies.clone(),
@@ -1505,6 +1547,7 @@ impl Fixture {
             active: AtomicU64::new(0),
             entered: tokio::sync::Notify::new(),
             zero_clock,
+            late: std::sync::OnceLock::new(),
         });
         let factory = WasmtimeComponentEngineFactory::with_catalog(
             config,

@@ -166,7 +166,7 @@ fn setup(
         );
     }
     let subject = match mode {
-        15 | 16 => super::dns::HOST,
+        15 | 16 | 19 | 20 => super::dns::HOST,
         17 => "edge.sdk.test",
         _ => "stream.test",
     };
@@ -223,9 +223,43 @@ fn unclean_end(link: &mut Link<'_>, client: &mut rustls::ClientConnection, trunc
         Err(error) if error.kind() == io::ErrorKind::UnexpectedEof)
 }
 
+// The peer has already consumed the complete operation. Keep the final byte of
+// its encrypted response at the peer so a pending read cannot settle by itself.
+fn cancel_reply(link: &mut Link<'_>, client: &mut rustls::ClientConnection) -> bool {
+    link.remaining = heap::peer(|| {
+        let mut wire = Vec::new();
+        link.server.writer().write_all(b"accepted").unwrap();
+        while link.server.wants_write() {
+            assert_ne!(link.server.write_tls(&mut wire).unwrap(), 0);
+        }
+        assert!(wire.len() > 8);
+        let partial = &wire[..wire.len() - 1];
+        link.peer.write_all(partial).unwrap();
+        partial.len()
+    });
+    for _ in 0..256 {
+        driver::receive(client, link).unwrap();
+        assert_eq!(
+            client_profile::plaintext(client, &mut [0; 8]).unwrap(),
+            None
+        );
+        if link.remaining == 0 {
+            assert_eq!(
+                link.socket.call(Operation::Read, &[], &mut [0; 8]).status,
+                Status::Pending
+            );
+            link.socket.phase.begin_close();
+            link.peer.shutdown(Shutdown::Write).unwrap();
+            return !link.socket.phase.allows(Operation::Read)
+                && !link.socket.phase.allows(Operation::Write);
+        }
+    }
+    false
+}
+
 pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> bool {
     peer.set_nodelay(true).unwrap();
-    let protocol = if matches!(mode, 2 | 6 | 8 | 15) {
+    let protocol = if matches!(mode, 2 | 6 | 8 | 15 | 19) {
         &rustls::version::TLS12
     } else {
         &rustls::version::TLS13
@@ -271,7 +305,7 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     });
     let name = match mode {
         4 => "other.test",
-        15..=17 => super::dns::HOST,
+        15..=17 | 19 | 20 => super::dns::HOST,
         _ => "stream.test",
     };
     let mut client = client_profile::connect(config, name.try_into().unwrap()).unwrap();
@@ -332,6 +366,9 @@ pub(super) fn exchange(socket: &mut Client, peer: &mut TcpStream, mode: i32) -> 
     link.drain(&mut client);
     link.server.reader().read_exact(&mut decoded).unwrap();
     assert_eq!(decoded, request);
+    if matches!(mode, 19 | 20) {
+        return cancel_reply(&mut link, &mut client);
+    }
     heap::peer(|| {
         link.server.writer().write_all(b"accepted").unwrap();
         if !consumes_eof(mode) {

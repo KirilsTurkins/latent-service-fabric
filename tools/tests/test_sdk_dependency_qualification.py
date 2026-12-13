@@ -97,6 +97,14 @@ class DependencyCampaignTests(unittest.TestCase):
             warm = self.project()['builds']['updated']['runtime']['warmOwnership']
             self.assertEqual(warm['peakSums']['timers'], 2)
             self.assertEqual(warm['lifecycleRoots']['retired'], 1)
+            from tools.sdk_runtime_costs import MEMORY
+            with patch.dict(start, dict.fromkeys(MEMORY, 0)), patch.dict(end, dict(zip(MEMORY, [1, 1, 500, 300]))):
+                memory = self.project()['builds']['updated']['runtime']['warmOwnership']['nativeMemory']
+                self.assertEqual(memory, {'releasedLedgers': 1, 'reservedPeakSumBytes': 500,
+                                          'confirmedPeakSumBytes': 300})
+                for key, wrong in zip(MEMORY, [2, 0, 100, 800]):
+                    with patch.dict(end, {key: wrong}), self.assertRaises(ValueError):
+                        self.project()
             with patch.dict(end, broker_store_quarantine_reports=1), self.assertRaises(ValueError):
                 self.project()
             with patch.dict(end, runtime_timers=1), self.assertRaises(ValueError):

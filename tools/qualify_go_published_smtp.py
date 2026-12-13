@@ -39,6 +39,7 @@ LOST_REPLY_LIBRARIES = {
 SASL = 'github.com/emersion/go-sasl'
 SASL_VERSION = 'v0.0.0-20241020182733-b788ff22d5a6'
 LOST_REPLY_SOURCE = 'sdk/go-guest/runtime/published-smtp-lost-reply/main.go'
+MTLS_SOURCE = 'sdk/go-guest/runtime/published-smtp-mtls'
 
 
 def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lost_reply: bool = False,
@@ -93,11 +94,13 @@ def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lo
 
 def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
             lost_reply: bool = False, packager: Path | None = None, outside_module: str | None = None,
-            reviewed_downloads=None) -> dict:
+            reviewed_downloads=None, guest_mtls=False) -> dict:
     if type(seconds) is not int or not 30 <= seconds <= 1200 or type(lost_reply) is not bool:
         raise ValueError('Go-published-smtp-deadline-invalid')
     if outside_module is not None and (lost_reply or packager is None):
         raise ValueError('Go-outside-smtp-requires-packaged-published-client')
+    if guest_mtls and (lost_reply or outside_module is not None or packager is None):
+        raise ValueError('Go-mtls-requires-standalone-client')
     deadline = time.monotonic() + seconds
     output = fresh(output.resolve())
     try:
@@ -106,6 +109,13 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         if set(original) != {'main.go', 'world.wit', 'go.mod', 'go.sum'}:
             raise ValueError('Go-published-smtp-fixture-inputs')
         source = dict(original)
+        world = fixture
+        if guest_mtls:
+            world = ROOT / MTLS_SOURCE
+            identity_source = snapshot(world)
+            if set(identity_source) != {'main.go', 'world.wit'}:
+                raise ValueError('Go-mtls-source-inputs')
+            source.update(identity_source)
         if lost_reply:
             source['main.go'] = read_file(ROOT / LOST_REPLY_SOURCE, 65536)
         project = create(output / 'project', 'greeting', runtime_profile=STACK_PROFILE)
@@ -113,7 +123,7 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         (project / 'go.sum').write_bytes(source['go.sum'])
         if outside_module is None:
             (project / 'go.mod').write_bytes(source['go.mod'])
-        stage(project / 'wit', fixture)
+        stage(project / 'wit', world)
         document = json.loads((project / 'capsule-project.json').read_bytes())
         document['world'] = 'examples:go-standard-network/service@1.0.0'
         if packager is not None:
@@ -146,6 +156,8 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         declaration = json.loads(run_bounded([str(go), 'mod', 'edit', '-json'], project, env,
                                              10, 1024 * 1024).stdout)
         graph = graph_evidence(declaration, native, captured['artifacts'], lost_reply=lost_reply, outside_module=outside_module)
+        if guest_mtls:
+            graph['guestClientAuthentication'] = 'crypto/tls.X509KeyPair via protected secret reader'
         if outside is not None:
             graph['outsideLibrary'] = outside
         graph['nativeGraphDigest'] = digest(native_bytes)
@@ -160,11 +172,12 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         completion = json.loads(read_file(authoring / 'BUILD-COMPLETE.json', 1024 * 1024))
         component = read_file(authoring / 'component.wasm', 64 * 1024 * 1024)
         if (completion['componentDigest'] != digest(component) or original != snapshot(fixture)
+                or guest_mtls and identity_source != snapshot(world)
                 or lost_reply and source['main.go'] != read_file(ROOT / LOST_REPLY_SOURCE, 65536)):
             raise ValueError('Go-published-smtp-source-or-component-changed')
         (output / 'src').mkdir()
         (output / 'src/main.go').write_bytes(source['main.go'])
-        stage(output / 'wit', fixture)
+        stage(output / 'wit', world)
         (output / 'build').mkdir()
         (output / 'build/component.wasm').write_bytes(component)
         record = {'profile': STACK_PROFILE, 'sourceUnchanged': True,
@@ -188,7 +201,9 @@ if __name__ == '__main__':
     parser.add_argument('--deadline-seconds', type=int, default=1100)
     parser.add_argument('--packager', type=Path, help='assemble the standalone package with one outbound request')
     parser.add_argument('--lost-reply', action='store_true', help='build the separate controlled lost-reply fixture')
+    parser.add_argument('--guest-mtls', action='store_true', help='build the protected client certificate workload')
     parser.add_argument('--outside-module', help='capture the ordinary client at an outside Go module coordinate')
     args = parser.parse_args()
     print(json.dumps(qualify(args.output, args.contracts_tool, args.deadline_seconds,
-                             lost_reply=args.lost_reply, packager=args.packager, outside_module=args.outside_module)))
+                             lost_reply=args.lost_reply, packager=args.packager, outside_module=args.outside_module,
+                             guest_mtls=args.guest_mtls)))

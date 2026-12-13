@@ -264,8 +264,29 @@ def go_lifecycle(read, variant, signed):
     lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
     commands = {}
     if 'packagedOperator' in signed or 'packagedOperator' in lifecycle:
-        expected = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
-                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        expected = ['prepare', 'grant', 'inspect']
+        current = 'currentPlanEpochs' in lifecycle
+        refusals = 'planRefusals' in lifecycle
+        if current:
+            require(lifecycle['currentPlanEpochs'] == ['1', '2'], 'Go operator current epochs')
+            commands['currentPlanEpochs'] = lifecycle['currentPlanEpochs']
+            expected.append('inspect')
+        expected.extend(['prepare-rotation', 'inspect'])
+        if refusals:
+            reasons = lifecycle['planRefusals']
+            require(current and isinstance(reasons, dict) and set(reasons) == {'reloaded', 'adopted'}
+                    and reasons['reloaded'] in ('stream-operator-plan-provider-changed',
+                                                'stream-operator-plan-revision-changed',
+                                                'stream-operator-plan-unavailable')
+                    and reasons['adopted'] == 'stream-operator-no-owned-plan', 'Go operator stale plan')
+            commands['planRefusals'] = reasons
+            expected.extend(['inspect', 'adopt', 'inspect'])
+        else:
+            expected.append('adopt')
+        expected.extend(['grant', 'inspect', 'inspect'])
+        if current:
+            expected.append('inspect')
+        expected.append('revoke')
         require(lifecycle.get('packagedOperator') == signed.get('packagedOperator')
                 and lifecycle.get('operatorCommands') == expected, 'Go operator rotation sequence')
         commands['operatorCommands'] = expected

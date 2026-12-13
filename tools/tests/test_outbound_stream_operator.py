@@ -973,6 +973,31 @@ class StreamOperator(unittest.TestCase):
             self.assertFalse(result["executionPermission"])
             self.assertEqual(pause.call_count, 2)
             changed = copy.deepcopy(sample)
+            changed["capabilities"][0]["inspection"]["policies"][0]["revision"] = "2"
+            with patch.object(operator, "inspect", side_effect=[busy, changed]), self.assertRaisesRegex(
+                    DevError, "plan-changed"):
+                stream.wait_idle(operator, "mail-deployment", cancellation, require_current=True)
+            self.assertEqual(pause.call_count, 3)
+            with self.assertRaisesRegex(DevError, "session-accounting-unavailable"):
+                stream.wait_idle(operator, "mail-deployment", cancellation, include_sessions=True)
+            counts.update(broker_sessions="0", runtime_roots="0", broker_session_limit="1",
+                          broker_reusable_session_slots="1", broker_memory_registered="2",
+                          broker_memory_released="2")
+            late = copy.deepcopy(sample)
+            late["nodeUsage"]["counters"]["broker_memory_released"] = "1"
+            with patch.object(operator, "inspect", side_effect=[late, sample]):
+                result = stream.wait_idle(operator, "mail-deployment", cancellation, include_sessions=True)
+                self.assertEqual(result["observations"], 2)
+                self.assertEqual(result["sessionBalance"], {
+                    "sessions": 0, "roots": 0, "occupiedSlots": 0, "unreleasedBudgets": 0})
+            with patch.dict(counts, broker_memory_registered="1", broker_memory_released="1"), \
+                    patch.object(operator, "inspect", side_effect=[late, sample]), \
+                    self.assertRaisesRegex(DevError, "session-accounting-reset"):
+                stream.wait_idle(operator, "mail-deployment", cancellation, include_sessions=True)
+            with patch.dict(counts, broker_memory_released="3"), self.assertRaisesRegex(
+                    DevError, "session-accounting-invalid"):
+                stream.wait_idle(operator, "mail-deployment", cancellation, include_sessions=True)
+            changed = copy.deepcopy(sample)
             changed["revision"]["routeGeneration"] = "2"
             with patch.object(operator, "inspect", side_effect=[held, changed]), self.assertRaisesRegex(
                     DevError, "revision-changed"):

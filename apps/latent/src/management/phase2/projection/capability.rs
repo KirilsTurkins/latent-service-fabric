@@ -222,7 +222,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 108
+            || self.counters.len() > 112
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -482,6 +482,17 @@ fn tenant_pressure_fields(
 fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
     let c = &usage.counters;
     match (
+        c.get("broker_memory_registered"),
+        c.get("broker_memory_released"),
+        c.get("broker_native_reserved_peak_sum"),
+        c.get("broker_native_confirmed_peak_sum"),
+    ) {
+        (None, None, None, None) => {}
+        (Some(registered), Some(released), Some(reserved), Some(confirmed))
+            if released <= registered && confirmed <= reserved => {}
+        _ => return Err(invalid_response()),
+    }
+    match (
         c.get("broker_stack_maps"),
         c.get("broker_stack_mapped_bytes"),
         c.get("broker_stack_unmaps"),
@@ -580,6 +591,10 @@ fn node_usage_key(key: &str) -> bool {
                 | "store_reuse_reports"
                 | "store_quarantine_reports"
                 | "stack_maps"
+                | "memory_registered"
+                | "memory_released"
+                | "native_reserved_peak_sum"
+                | "native_confirmed_peak_sum"
                 | "stack_mapped_bytes"
                 | "stack_unmaps"
                 | "stack_unmapped_bytes"
@@ -865,6 +880,35 @@ mod tests {
         assert!(valid(&usage));
         usage.scope = "tenant".into();
         assert!(!valid(&usage));
+    }
+
+    #[test]
+    fn operator_native_peaks_are_node_only_and_require_both_counts() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        for (key, value) in [
+            ("broker_memory_registered", 2),
+            ("broker_memory_released", 1),
+            ("broker_native_reserved_peak_sum", 8192),
+            ("broker_native_confirmed_peak_sum", 4096),
+        ] {
+            assert!(!usage_key("tenant", key));
+            assert!(usage_key("node", key));
+            usage.counters.insert(key.into(), value);
+            assert_eq!(
+                super::validate_broker_counters(&usage).is_ok(),
+                usage.counters.len() == 4
+            );
+        }
+        usage.counters.insert("broker_memory_released".into(), 3);
+        assert!(super::validate_broker_counters(&usage).is_err());
+        usage.counters.insert("broker_memory_released".into(), 2);
+        usage
+            .counters
+            .insert("broker_native_reserved_peak_sum".into(), 4095);
+        assert!(super::validate_broker_counters(&usage).is_err());
     }
 
     #[test]

@@ -118,7 +118,10 @@ impl Drop for SessionCore {
         {
             return;
         }
-        // Descendants share the root's ledger and return no sample.
+        // A child has its own local memory ledger. Its runtime owner counts
+        // belong to the shared root and are sampled only on that root.
+        self.budget
+            .report_retired_memory(&self.owner.retired_memory);
         self.budget
             .report_closed_runtime(&self.owner.closed_runtime_lifecycle);
         if let Some(samples) = self.budget.root_runtime_samples() {

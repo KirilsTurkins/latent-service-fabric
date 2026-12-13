@@ -49,12 +49,12 @@ and does not provide preemption for arbitrary atomic or computation loops.
 
 The owned-thread Cargo profile also lowers a finite set of synchronized
 loops in application dependencies. A complete leaf module must consist of
-standard atomic imports and safe free functions whose only operation is
-a `while` loop on a borrowed atomic. The test may load a flag or
+standard atomic imports and safe free functions containing a supported
+scalar fold or one wait on a borrowed atomic. The test may load a flag or
 compare an integer to a scalar parameter. A successful comparison exits
 without a turn. A taken back edge reaches the same 64-probe scheduling
 point as the standard spin hint. Acquire, relaxed and sequentially consistent
-loads retain their original ordering. A boolean lock acquisition using
+loads retain their original ordering. A boolean or zero/one integer lock using
 `compare_exchange` or `compare_exchange_weak` may also loop on `is_err()`.
 The turn follows a failed exchange. Acquiring the lock exits immediately.
 For a boolean `swap`, a turn is allowed only if the previous value equals
@@ -63,6 +63,19 @@ one empty read loop on the same flag with the same busy polarity. Both
 loops get a scheduling point so a worker can release the lock while its
 sibling is reading. All other accepted bodies are empty. The pass never
 splits a read-modify-write.
+
+A `loop` may also contain a single `if` that exits via `break` or `return`.
+The condition can test a load or the success of a compare-exchange. The
+checkpoint follows the entire conditional, so the successful path exits
+before the turn. The ticket-lock example uses two scoped workers queued
+behind a caller. The ticket counter wraps from `usize::MAX` to zero, and
+each worker must observe the previous holder's update before releasing
+its own ticket. A separate integer lock uses weak compare-exchange.
+
+The [signed run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49096854975)
+executed 45 worker calls and 43 polling and buffered-output calls. It repeated
+each new lock under a different tenant and again under the original one.
+All six lock results matched the native executable.
 
 The [compiler pass](../../tools/rust_atomic_loops.py) records the source byte
 offset, atomic type, ordering and recipe digest for each insertion. Capture
@@ -130,8 +143,10 @@ The signed scalar test publishes a request immediately before hashing 8,192
 bytes and a second one before summing a weighted range. Each reply must be
 visible when the computation returns, before the next wait or join. The
 stock build checks the same two results without assuming a fixed operating
-system scheduling interval. Other CPU loops still need a separate progress
-mechanism.
+system scheduling interval. The [signed scalar trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49093701475)
+exercised both reductions. The [subsequent lock trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49096854975)
+also covered the wrapped ticket counter and the integer lock in captured
+code. Other CPU loops still need a separate progress mechanism.
 
 The outside project `neighbourhood-quantities` builds through the published
 `futures-executor` thread-pool API. Two default pools exchange 83 over a
