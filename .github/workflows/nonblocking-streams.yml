@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - '.github/workflows/nonblocking-streams.yml'
+      - 'tools/sdk_stream_provider.py'
+      - 'crates/latent-core/src/budget/host_memory.rs'
+      - 'crates/latent-capabilities/src/broker/session.rs'
       - 'wit/platform/network*/**'
       - 'wit/host-abi-phase3-v8.json'
       - 'crates/latent-streams/**'
