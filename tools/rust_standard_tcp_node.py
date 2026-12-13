@@ -113,6 +113,9 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
         if managed_tasks:
             from tools.dotnet_task_runtime_probe import configure_managed
             configure_managed(settings, service)
+            # Keep the managed application and its recovery calls on one node.
+            # Clock polling can fill the short TCP fixture's journal mid-call.
+            settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024)
         for binding in settings['providers']['bindings']:
             if binding['name'] == 'clockMonotonic-greeting':
                 binding['consumerService'] = service

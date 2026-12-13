@@ -1,12 +1,24 @@
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import socket
 import unittest
 
-from tools.qualify_dotnet_mailkit_host import verify_write_deadline_audit
+from tools.qualify_dotnet_mailkit_host import audit_counts, managed_failure, verify_write_deadline_audit
 from tools.dotnet_mailkit_message_peer import message_exchange
 
 
 class LostReplyTests(unittest.TestCase):
+    def test_managed_peer_reports_only_fixed_stages_and_journal_counts(self):
+        for error, stage in [(RuntimeError('managed-socket-finite-cancellation-ms-73'),
+                              'managed-socket-finite-cancellation-ms-73'),
+                             (RuntimeError('managed-socket-unknown-data'), 'failed'),
+                             (TimeoutError('private address'), 'timeout')]:
+            future = Future()
+            self.assertEqual(managed_failure(future), 'pending')
+            future.set_exception(error)
+            self.assertEqual(managed_failure(future), stage)
+        counters = {'audit_retained_records': 1024, 'audit_dropped_observations': 1, 'audit_unavailable_events': 0}
+        self.assertEqual(audit_counts({'counters': {**counters, 'other': 'private'}}), counters)
+
     def test_peer_accepts_once_then_waits_for_client_eof(self):
         with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(1) as pool:
             peer = pool.submit(message_exchange, listener, 'reply-lost', 'client.capsule.test')

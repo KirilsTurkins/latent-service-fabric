@@ -94,7 +94,7 @@ def observe_peer(listener, mode, gate=None):
         if gate is not None:
             gate.hold_reply()
         if mode not in ASYNC_CANCELLATION and mode not in FLUSHES and mode not in ('semaphore-handoff', 'spin-worker', 'spin-nested', 'threadlocal-nested', 'threadlocal-factory', 'acquire-worker', 'acquire-nested'):
-            require(0.15 <= elapsed < 8, 'managed-socket-finite-cancellation')
+            require(0.15 <= elapsed < 8, 'managed-socket-finite-cancellation-ms-' + str(round(elapsed * 1000)))
         connection.sendall(b'P')
         require(connection.recv(1) == b'F', 'managed-socket-task-resumed')
         connection.sendall(b'A')
