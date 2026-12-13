@@ -16,6 +16,10 @@ with each language's signed socket client. The Java row there covers the
 published timeout socket. Read `smtpTransport` in later Java results for the
 separate public transport, its component identity and the peer's exact dialogue.
 Only a result with `delivery` set to true includes an acknowledged message.
+The delivery report reads each original signed invocation to compare its
+revision, result and outbound charge. The rejected call must spend zero
+requests and the successful send must spend one. Elapsed time includes
+the CLI. Guest peak memory and fuel come from the node's consumption record.
 TLS negotiation and certificate rejection belong to the separate JSSE cases.
 
 The two Rust cleartext clients now exercise an activation timer before

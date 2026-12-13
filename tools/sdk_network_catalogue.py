@@ -223,6 +223,14 @@ def markdown(report):
                       f"with TeaVM `{transport['optimization']}`. The build took {costs['authoringSeconds']:.1f} seconds.",
                       f"The captured files totaled {source['uniqueFileBytes']:,} bytes after deduplication "
                       f"under lock `{source['lockDigest']}`."]
+        if samples := transport.get('invocations'):
+            lines += ['', 'The client time includes the CLI call. The node reports guest peak memory separately.',
+                      '', '| Java SMTP call | Client ms | CPU fuel | Guest peak bytes | Outbound requests |',
+                      '| --- | ---: | ---: | ---: | ---: |']
+            for name in ('denied', 'send'):
+                row = samples[name]
+                lines.append(f"| {name} | {row['clientNanos'] / 1e6:.2f} | {row['cpuFuel']:,} | "
+                             f"{row['peakMemoryBytes']:,} | {row['outboundRequests']} |")
     go = report['programmes'][report['languages']['go']['workflow']]
     for encrypted in go.get('guestTls', {}).get('go', []):
         if 'mutualStarttls' in encrypted['exchanges']:

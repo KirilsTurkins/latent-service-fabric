@@ -564,13 +564,15 @@ class NetworkQualificationTests(unittest.TestCase):
                   'jdk25': {'result': 'connected', 'jars': {k: 'sha256:' + v for k, v in JARS.items()}},
                   'signedComponent': ['permission-denied', 'connected'], 'deniedContacts': 0}
 
-        def collect(record, files=None):
+        def collect(record, files=None, cases=()):
             with io.BytesIO() as data:
                 with zipfile.ZipFile(data, 'w') as archive:
                     if record:
                         archive.writestr(path, json.dumps(record))
                     for name, value in (files or {}).items():
                         archive.writestr('java-smtp/transport/authoring/' + name, json.dumps(value))
+                    for i, case in enumerate(cases):
+                        archive.writestr(f'java-smtp/transport/node/case-{i}.json', json.dumps(case))
                 with zipfile.ZipFile(data) as archive:
                     return sdk_network_tls.java_smtp(qualification.Reports(archive), tls, raw)
 
@@ -599,7 +601,19 @@ class NetworkQualificationTests(unittest.TestCase):
                      'serviceMarkersDigest': component},
                  'BUILD-COMPLETE.json': {'packageAssembled': True, 'componentDigest': component,
                                         'buildSeconds': 34, 'observationDigest': component}}
-        assembled = collect({**delivery, 'componentBytes': 1000, 'sourceResolution': measured}, files)['smtpTransport']
+        record = {**delivery, 'componentBytes': 1000, 'sourceResolution': measured}
+        cases = [{'activation': 'java-mail-' + str(i), 'processReaped': True, 'decoded': [payload],
+                  'elapsedNanos': '1250000', 'response': {'requestDispatched': True, 'outcomeKnown': True,
+                  'data': {'resolvedRevision': 'same', 'consumption': {'outboundRequests': str(i),
+                           'cpuFuel': '1421', 'peakMemoryBytes': '65536'}}}}
+                 for i, payload in enumerate(({'err': 'permission-denied'}, {'ok': 'delivered'}))]
+        assembled = collect(record, files, cases)['smtpTransport']
+        self.assertEqual(assembled['invocations']['send']['peakMemoryBytes'], 65536)
+        with self.assertRaisesRegex(ValueError, 'SMTP invocation'):
+            collect(record, files, cases[::-1])
+        cases[0]['response']['data']['consumption']['outboundRequests'] = '1'
+        with self.assertRaisesRegex(ValueError, 'SMTP usage'):
+            collect(record, files, cases)
         self.assertEqual(assembled['sourceResolution']['artifacts'], len(jars))
         self.assertEqual(assembled['buildCosts']['componentBytes'], 1000)
         for change in (tls[0]['componentDigest'], raw[0]['componentDigest']):

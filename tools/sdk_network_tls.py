@@ -1,5 +1,5 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
+from tools.sdk_network_cases import (by_case, counter, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
                                      rust_recovery, rust_socket_profile, zero, source_resolution, build)
 
 
@@ -329,6 +329,28 @@ def go(reports):
     return clients
 
 
+def java_smtp_calls(reports):
+    """Keep the original invocation measurements for the two different operations."""
+    calls = {}
+    revision = None
+    for i, (name, expected) in enumerate((('denied', {'err': 'permission-denied'}), ('send', {'ok': 'delivered'}))):
+        record = reports.read(f'java-smtp/transport/node/case-{i}.json')
+        response = record['response']
+        data = response['data']
+        require(record['activation'] == 'java-mail-' + str(i) and record['processReaped'] is True
+                and response['requestDispatched'] is True and response['outcomeKnown'] is True
+                and record['decoded'] == [expected] and data['resolvedRevision']
+                and (i == 0 or data['resolvedRevision'] == revision), 'Java SMTP invocation mismatch')
+        revision = data['resolvedRevision']
+        usage = data['consumption']
+        sample = {key: counter(usage[key]) for key in ('cpuFuel', 'peakMemoryBytes', 'outboundRequests')}
+        sample['clientNanos'] = counter(record['elapsedNanos'])
+        require(sample['outboundRequests'] == i and min(sample[key] for key in
+                ('clientNanos', 'cpuFuel', 'peakMemoryBytes')) > 0, 'Java SMTP usage mismatch')
+        calls[name] = sample
+    return calls
+
+
 def java_smtp(reports, encrypted, raw):
     """Keep the published transport distinct from both JSSE and the timed socket adapter."""
     path = 'java-smtp/transport/result.json'
@@ -362,6 +384,8 @@ def java_smtp(reports, encrypted, raw):
                     'optimization': profile['teaVMOptimization'],
                     'initializerIndex': digest(profile['serviceInitializersDigest']),
                     'providerMetadata': digest(profile['serviceMarkersDigest'])}
+        if delivered:
+            metadata['invocations'] = java_smtp_calls(reports)
     return {'smtpTransport': {**metadata, 'client': result['transport'], 'componentDigest': component,
                               'jars': result['jdk25']['jars'], 'dialogue': result['dialogue'],
                               'deniedContacts': result['deniedContacts'], 'transport': 'tcp',
