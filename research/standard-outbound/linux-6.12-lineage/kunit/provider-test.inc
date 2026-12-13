@@ -176,9 +176,46 @@ static ssize_t loopback_write_iter(struct kiocb *iocb, struct iov_iter *from)
     return lsf_factory_stream_write_iter(iocb, from);
 }
 
+/* Only the test consumer can issue the next scope. The previous socket
+ * must have reached actual final free and returned its original ticket. */
+static struct {
+    u64 generation, pending_bytes;
+    unsigned int frees;
+} recycled[4];
+
+static bool record_recycle(unsigned int id)
+{
+    unsigned int index = id - 41;
+    struct counts final = snapshot();
+    u64 generation = owner.generation;
+
+    if (recycled[index].generation || !loan.pending || !loan.pending_bytes || !loan.returned ||
+        loan.previous || loan.file || loan.retained || loan.key.slot != 0 ||
+        loan.key.generation != 2 * index + 1 || factory.pool.contexts[0].generation ||
+        !factory.contexts[0].stream.retired || factory.last_lease != index + 1 ||
+        !final.drained || final.bytes || final.live || final.refused_sends ||
+        !final.allocator_entries || !final.frees)
+        return false;
+    recycled[index].generation = generation;
+    recycled[index].pending_bytes = loan.pending_bytes;
+    recycled[index].frees = final.frees;
+    if (index == ARRAY_SIZE(recycled) - 1)
+        return true;
+    if (!begin_owner(id + 1) || owner.generation <= generation)
+        return false;
+    memset(&loan, 0, sizeof(loan));
+    return true;
+}
+
 static ssize_t loopback_read_iter(struct kiocb *iocb, struct iov_iter *to)
 {
     ssize_t result = lsf_factory_stream_read_iter(iocb, to);
+    unsigned int id = admission.scope.identity[7];
+
+    if (result > 0 && id >= 41 && id <= 44 &&
+        le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
+        le32_to_cpu(factory.stream_response.status) == LSF_STREAM_COMPLETE && !record_recycle(id))
+        return -EIO;
 
     if (result > 0 && loan.retained && !loan.file &&
         le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
@@ -233,6 +270,7 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     int err;
 
     memset(&dns_final, 0, sizeof(dns_final));
+    memset(recycled, 0, sizeof(recycled));
     KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, (resolver || named) ? LSF_DNS_BYTES : LSF_TCP_BYTES));
     rtnl_lock();
     err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
@@ -268,7 +306,18 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_EQ(test, counts.refused_sends, 0U);
     KUNIT_EXPECT_TRUE(test, loan.pending && loan.returned);
     KUNIT_EXPECT_EQ(test, loan.overlap_bytes, resolver ? 24576ULL : 0ULL);
-    KUNIT_EXPECT_EQ(test, factory.pool.next_generation, named ? 5ULL : 3ULL);
+    if (generation == 41) {
+        unsigned int i;
+
+        KUNIT_EXPECT_EQ(test, factory.pool.next_generation, 9ULL);
+        for (i = 0; i < ARRAY_SIZE(recycled); ++i) {
+            KUNIT_EXPECT_GT(test, recycled[i].generation, 0ULL);
+            kunit_info(test, "LSFREUSE %u %llu %llu %u", i, recycled[i].generation,
+                       recycled[i].pending_bytes, recycled[i].frees);
+        }
+    } else {
+        KUNIT_EXPECT_EQ(test, factory.pool.next_generation, named ? 5ULL : 3ULL);
+    }
     KUNIT_EXPECT_EQ(test, dns_final.drained, named);
     if (named)
         kunit_info(test, "DNS retired with %u final frees before TLS admission", dns_final.frees);
@@ -279,7 +328,8 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_LE(test, measured.stack_resident, (u64)LSF_KUNIT_STACK_BYTES);
     KUNIT_EXPECT_EQ(test, measured.roots_peak != 0, tls);
     KUNIT_EXPECT_EQ(test, measured.tls_peak != 0, tls);
-    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, (generation >= 30 && generation <= 32) || generation >= 35);
+    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, (generation >= 30 && generation <= 32) ||
+                    (generation >= 35 && generation <= 40));
     KUNIT_EXPECT_LE(test, measured.roots_peak, 65536ULL);
     KUNIT_EXPECT_LE(test, measured.tls_peak, 262144ULL);
     KUNIT_EXPECT_LE(test, measured.dns_peak, 65536ULL);
@@ -288,6 +338,11 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
                counts.frees, dns_final.frees);
     kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
     kunit_info(test, "%s retained %llu bytes at first retirement poll", mode, loan.pending_bytes);
+}
+
+static void userspace_provider_slot_reuse(struct kunit *test)
+{
+    provider_lifetime(test, "provider-slot-reuse", 41);
 }
 
 static void userspace_provider_named_tls12(struct kunit *test)
