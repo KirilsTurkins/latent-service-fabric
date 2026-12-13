@@ -2,6 +2,8 @@
 import re
 
 from tools.dev_workflow.common import integer, require, sha
+from tools.phase2_operator_process import WorkflowError
+from tools.sdk_runtime_costs import isolated_call
 
 
 ROLLUP = ('rssBytes', 'pssBytes', 'privateCleanBytes', 'privateDirtyBytes', 'sharedCleanBytes', 'sharedDirtyBytes')
@@ -46,7 +48,16 @@ def report(case, samples, executable, provider):
         checkpoints.append({'phase': phase, 'beganMonotonicNanos': str(begin), 'finishedMonotonicNanos': str(end),
                             'processGroup': group, 'rootRssBytes': rss, 'rootHighWaterRssBytes': peak,
                             'rootRollup': rollup})
-    return {'case': case, 'node': node, 'checkpoints': checkpoints, 'connectedProvider': provider}
+    result = {'case': case, 'node': node, 'checkpoints': checkpoints, 'connectedProvider': provider}
+    # TypeScript has an additional cold checkpoint before the warm baseline.
+    # Adjacent runtime counters isolate just the invocation held at the peer.
+    if any('runtimeCounters' in row for _, row in samples):
+        require(all('runtimeCounters' in row for _, row in samples), 'incomplete runtime samples')
+        try:
+            result['runtimeCost'] = isolated_call(*(row['runtimeCounters'] for _, row in samples[-3:]))
+        except WorkflowError as error:
+            raise ValueError(str(error)) from error
+    return result
 
 
 def client(case, row, executable):
@@ -100,7 +111,8 @@ def typescript(measured, component, executable):
         samples.append((point['phase'], {**point['processGroup'], 'node': point['node'],
                         'beganMonotonicNanos': point['beginNanos'], 'finishedMonotonicNanos': point['endNanos'],
                         'rootRssBytes': point['rootRssBytes'], 'rootHighWaterRssBytes': point['rootHighWaterRssBytes'],
-                        'rootRollup': point['rootRollup']}))
+                        'rootRollup': point['rootRollup'],
+                        **({'runtimeCounters': point['runtimeCounters']} if 'runtimeCounters' in point else {})}))
     held = measured['checkpoints'][2]
     return report('parked', samples, executable, {'connections': held['counters']['stream_connections'],
                                                    'waitingReads': held['waitingReads']})

@@ -38,6 +38,33 @@ class ClientResidencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'span OS scan'):
             verify(dict(measurement, providerAfterSample=idle))
 
+        from tools.sdk_runtime_costs import FIELDS, snapshot
+        initial = dict.fromkeys(FIELDS, '0')
+        initial.update(broker_session_limit='128', broker_reusable_session_slots='128', broker_store_reuse_reports='4')
+        baseline = snapshot({'counters': initial, 'unavailable': False})
+        held = dict(baseline, runtime_roots=1, broker_reusable_session_slots=127, runtime_native_owners=1,
+                    broker_stack_maps=1, broker_stack_mapped_bytes=4096)
+        settled = dict(baseline, broker_store_reuse_reports=5, closed_runtime_native_owners_peak_sum=1,
+                       broker_stack_maps=1, broker_stack_mapped_bytes=4096, broker_stack_unmaps=1,
+                       broker_stack_unmapped_bytes=4096)
+        for key, counters in zip(('before', 'pendingRead', 'after'), (baseline, held, settled)):
+            measurement[key]['runtimeCounters'] = counters
+        cost = verify(measurement)['runtimeCost']
+        self.assertEqual((cost['pendingMappedBytes'], cost['guardedStacks']['unmappedBytes']), (4096, 4096))
+        self.assertEqual(cost['pendingReservations']['native_owners'], 1)
+        for phase, key, value in (('pendingRead', 'runtime_roots', 2), ('pendingRead', 'broker_store_reuse_reports', 5),
+                                  ('pendingRead', 'broker_reusable_session_slots', 128),
+                                  ('pendingRead', 'runtime_native_owners', 2), ('after', 'broker_stack_unmaps', 0),
+                                  ('after', 'broker_store_quarantine_reports', 1), ('after', 'runtime_timers', True)):
+            with self.subTest(phase=phase, key=key):
+                changed = copy.deepcopy(measurement)
+                changed[phase]['runtimeCounters'][key] = value
+                with self.assertRaises(ValueError):
+                    verify(changed)
+        del measurement['after']['runtimeCounters']
+        with self.assertRaisesRegex(ValueError, 'incomplete runtime samples'):
+            verify(measurement)
+
     def test_process_metrics_keep_the_root_distinct_from_its_process_group(self):
         identity = {'processId': 12, 'startTimeTicks': '22', 'executableSha256': 'sha256:' + '3' * 64}
         root = {'processId': 12, 'rssBytes': 4096, 'highWaterRssBytes': 5120,

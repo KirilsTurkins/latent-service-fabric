@@ -4,6 +4,7 @@ import time
 
 from tools.phase2_operator_process import require
 from tools.rust_capsule_node import finish_call, start_call
+from tools.sdk_runtime_costs import snapshot
 from tools.stream_reachability_drain import node_usage
 
 
@@ -34,7 +35,7 @@ def stream_counts(client, target):
     value = node_usage(client, target)
     require(not value['unavailable'], 'sdk-client-stream-usage-unavailable')
     counters = value['counters']
-    return {'connections': int(counters['stream_connections']),
+    return snapshot(value), {'connections': int(counters['stream_connections']),
             'owners': int(counters['stream_owners']),
             'pendingOperations': int(counters['stream_pending_operations']),
             'waitingReads': int(value['streamWaitingReads']),
@@ -43,24 +44,25 @@ def stream_counts(client, target):
 
 def idle_sample(probe, client, target):
     def idle():
-        values = stream_counts(client, target)
+        runtime, values = stream_counts(client, target)
         require(not any(values.values()), 'sdk-client-node-has-live-streams')
-        return values
-    before = idle()
+        return runtime, values
+    _, before = idle()
     tree = process_metrics(probe)
-    return {**tree, 'providerBeforeSample': before, 'providerAfterSample': idle()}
+    runtime, after = idle()
+    return {**tree, 'runtimeCounters': runtime, 'providerBeforeSample': before, 'providerAfterSample': after}
 
 
 def connected_sample(probe, client, target, process, deadline):
     # The controller holds the peer response until both provider reads and the OS scan finish.
     while not process.owner.exited() and time.monotonic() < deadline:
-        before = stream_counts(client, target)
+        _, before = stream_counts(client, target)
         if before['connections'] == before['pendingOperations'] == 1 and before['quarantined'] == 0:
             tree = process_metrics(probe)
-            after = stream_counts(client, target)
+            runtime, after = stream_counts(client, target)
             if (after['connections'] == after['pendingOperations'] == 1 and after['quarantined'] == 0
                     and min(before['owners'], after['owners']) > 0 and not process.owner.exited()):
-                return {'pendingRead': tree, 'connections': 1, 'pendingOperations': 1,
+                return {'pendingRead': {**tree, 'runtimeCounters': runtime}, 'connections': 1, 'pendingOperations': 1,
                         'waitingReads': after['waitingReads'], 'providerBeforeSample': before,
                         'providerAfterSample': after}
         client.cancellation.check()

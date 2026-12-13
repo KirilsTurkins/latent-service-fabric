@@ -6,32 +6,8 @@ from tools import resource_tenant_node
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.qualify_resource_tenants import client_for_foreign
 from tools.rust_capsule_node import NODE_ID, call, deploy, finish_call, sample, start_call
-from tools.socket_client_tenant_recovery import credential, guarded_stacks
-
-KINDS = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
-
-
-def retired_cost(before, after, *, grouped=False):
-    """Measure one isolated root, or the parked root and two queued calls together."""
-    roots = 3 if grouped else 1
-
-    def delta(key):
-        first, last = int(before[key]), int(after[key])
-        require(0 <= first <= last < 2**64 - 1, 'rust-worker-reset-or-saturated-counter')
-        return last - first
-
-    require(delta('broker_store_reuse_reports') == roots and delta('broker_store_quarantine_reports') == 0
-            and all(int(row['runtime_roots']) == 0
-                    and int(row['broker_reusable_session_slots']) == int(row['broker_session_limit'])
-                    for row in (before, after)), 'rust-worker-settled-store-count')
-    peaks = {name: delta('closed_runtime_' + name + '_peak_sum') for name in KINDS}
-    refused = {name: delta('closed_runtime_' + name + '_refused_roots') for name in KINDS}
-    require(all(count <= roots for count in refused.values()) and sum(peaks.values()) <= 8192 * roots,
-            'rust-worker-closed-root-accounting')
-    stacks = guarded_stacks(before, after)
-    require(stacks['mappings'] >= roots, 'rust-worker-guarded-stack-retirement')
-    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks}
-
+from tools.socket_client_tenant_recovery import credential
+from tools.sdk_runtime_costs import KINDS, retired_cost
 
 def compare_workers(programme):
     """The same signed component calls both ordinary pools and the plain greeting."""
