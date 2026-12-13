@@ -176,7 +176,15 @@ the Store and provider owners have retired. The old peer attempts a late
 reply while the other tenant has an open connection. The guest compares the
 assembled response with `PONG` so a stale four-byte response cannot pass.
 
-Run this test with `cargo test --locked -p latent-streams-coupled --features
+The [opening cancellation test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49090929859/job/151007039214)
+holds the server flight after parsing the actual ClientHello. At this barrier,
+the only connection slot is occupied. No guest handle has been returned and
+the application byte counters are zero. Only the owning tenant can cancel.
+Once the Store and provider release the reservation, a second tenant opens a
+fresh connection. The old server then tries to finish its handshake and fails
+while the new Store completes its request. This ran for TLS 1.2 and TLS 1.3.
+
+Run these tests with `cargo test --locked -p latent-streams-coupled --features
 signed-host-tls --test signed_host_tls signed_host_tls::` on Linux x86-64.
 The private target shares the provider source. Its installer exists only
 in test builds. This checks signed calls and tenant recovery, leaving the
