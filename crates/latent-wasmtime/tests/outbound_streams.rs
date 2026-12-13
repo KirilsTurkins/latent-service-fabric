@@ -123,7 +123,7 @@ async fn canonical_guest_reads_partial_chunks_eof_and_reuses_no_authenticated_so
 
 #[tokio::test]
 async fn traps_wrong_kind_stale_resources_and_oversized_write_retire_actual_owners() {
-    for scenario in [1, 4, 5, 6] {
+    for scenario in [1, 4, 5, 6, 7] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let peer = tokio::spawn(async move {

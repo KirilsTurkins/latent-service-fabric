@@ -396,7 +396,8 @@ def transfer_for_watch(command, frontend, controller, application):
     application.rename(saved)
     staged.rename(application)
     refusals = reject_changed_inputs(command, frontend, controller, application, lock)
-    offline = decode(command('verify-offline-inputs', [*prefix, application]).stdout)['result']
+    offline = decode(command('verify-offline-inputs', [
+        *prefix, application, '--expect-snapshot', receipt['snapshot']]).stdout)['result']
     require(offline['copied'] is False and receipt == {**offline, 'copied': True, 'trustRequired': True},
             'watch-offline-inputs-changed')
     return {'snapshot': offline['snapshot'], 'lock': lock, 'recipe': offline['recipeIdentity'],

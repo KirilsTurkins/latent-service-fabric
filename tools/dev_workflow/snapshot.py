@@ -9,6 +9,26 @@ from . import paths
 from .common import MAX_FILES, MAX_SNAPSHOT, decode, digest, encode, members, require, sha
 
 
+def observe_project(root: Path, descriptor: dict, original: str, expected: str | None):
+    record, content = observe(root, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    if expected is not None:
+        from tools import application_dependencies as capture, guest_resources
+
+        # project.load derives recipe bindings from separate reads. Reuse
+        # the snapshot's digests to check that the recipe describes this
+        # same revision before copy, trust or build.
+        selected = {"latent.project.json": original}
+        if binding := descriptor.get("dependencyInputs"):
+            selected[capture.MANIFEST] = binding["applicationManifest"]
+            selected[capture.LOCK] = binding["applicationLock"]
+        if resources := descriptor.get("resourceInputs"):
+            selected[guest_resources.MANIFEST] = resources["manifestDigest"]
+        observed = {item["path"]: item["sha256"] for item in record["files"]}
+        require(sha(expected) == record["identity"] and selected.items() <= observed.items(),
+                "project-snapshot-identity-mismatch")
+    return record, content
+
+
 def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, captured: bool = False) -> list[str]:
     require(0 < len(inputs) <= 64 and len(exclusions) <= 64, "input-root-limit")
     names = set()

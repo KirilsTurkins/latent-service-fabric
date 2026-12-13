@@ -26,6 +26,8 @@ def parser() -> argparse.ArgumentParser:
     dependencies = dev.add_parser("dependencies", help="verify captured inputs offline without executing a project")
     dependencies.add_argument("--project", type=Path, required=True)
     dependencies.add_argument("--expect-lock", help="require the reviewed sha256: digest of the application lock")
+    snapshot_help = "require the reviewed sha256: snapshot of all selected project and dependency inputs"
+    dependencies.add_argument("--expect-snapshot", help=snapshot_help)
     dependencies.add_argument("--copy-to", type=Path, help="copy only selected build inputs into a new directory")
     preflight = dev.add_parser("preflight", help="bounded composition checks; never executes or deploys guests")
     preflight.add_argument("--input", type=Path, required=True)
@@ -50,6 +52,7 @@ def parser() -> argparse.ArgumentParser:
     trust = dev.add_parser("trust", help="explicitly trust the selected project's current build recipe")
     trust.add_argument("--workspace", required=True)
     trust.add_argument("--project", type=Path, required=True)
+    trust.add_argument("--expect-snapshot", help=snapshot_help)
     init = dev.add_parser("init", help="materialize an authenticated language-owned template")
     init.add_argument("destination", type=Path)
     init.add_argument("--bundle", required=True)
@@ -92,6 +95,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "install-tools":
             command.add_argument("--tool-inputs", type=Path, required=True,
                                  help="offline compiler bundle and independent publisher/verifier inputs, with consent")
+        if name == "build":
+            command.add_argument("--expect-snapshot", help=snapshot_help)
         if name in {"build", "up"}:
             command.add_argument("--project", type=Path)
             command.add_argument("--tool-root", help="verified guest tool inventory directory")
@@ -145,10 +150,10 @@ def _backend(root: Path, name: str):
 
 
 def _build(workspace: Path, connection, source: Path, tool_root: str, *, editor_diagnostics: bool = False,
-           selected: tuple[str, str] | None = None, executable_approval=None) -> dict:
+           selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None) -> dict:
     from .build_client import run
-    approval = {'executable_approval': executable_approval} if executable_approval is not None else {}
-    return run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics, selected=selected, **approval)
+    return run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics, selected=selected,
+               executable_approval=executable_approval, expected_snapshot=expected_snapshot)
 
 
 def watch(workspace: Path, connection, source: Path, tool_root: str, *, editor_diagnostics: bool = False,
@@ -220,6 +225,7 @@ def dispatch(args) -> dict:
     if args.command == "dependencies":
         from .dependency_transfer import transfer
         return transfer(args.project.absolute(), expected=args.expect_lock,
+                        expected_snapshot=args.expect_snapshot,
                         destination=args.copy_to.absolute() if args.copy_to else None)
     if args.command == "preflight":
         from . import preflight
@@ -369,7 +375,10 @@ def dispatch(args) -> dict:
                 require(args.confirm_workspace == args.workspace, "confirm-exact-workspace-required")
             return state.load(workspace, "purged.json")
         if args.command == "trust":
-            descriptor, _identity = project.load(args.project.absolute())
+            source = args.project.absolute()
+            descriptor, original = project.load(source)
+            if args.expect_snapshot is not None:
+                snapshot.observe_project(source, descriptor, original, args.expect_snapshot)
             state.atomic(workspace, "trust.json", {"project": str(args.project.absolute()), "recipe": project.trust_identity(descriptor)})
             return {"workspace": args.workspace, "trustedRecipe": project.trust_identity(descriptor)}
         if args.command == "install":
@@ -385,6 +394,7 @@ def dispatch(args) -> dict:
             return tool_inputs(workspace, connection, decode(paths.read(args.tool_inputs.absolute().parent, args.tool_inputs.name)))
         if args.command == "build":
             return _build(workspace, connection, args.project, args.tool_root, editor_diagnostics=args.editor_diagnostics,
+                          expected_snapshot=args.expect_snapshot,
                           **({'executable_approval': args.executable_approval} if args.executable_approval is not None else {}))
         if args.command == "purge":
             require(args.confirm_workspace == args.workspace, "confirm-exact-workspace-required")

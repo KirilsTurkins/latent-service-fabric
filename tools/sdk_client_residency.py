@@ -5,7 +5,7 @@ import time
 from tools.phase2_operator_process import require
 from tools.rust_capsule_node import finish_call, start_call
 from tools.sdk_runtime_costs import held_session, snapshot
-from tools.stream_reachability_drain import capability_usage
+from tools.stream_reachability_drain import PendingReadSampler, capability_usage
 
 
 def process_metrics(probe):
@@ -32,8 +32,10 @@ class ReplyGate:
         require(self.release.wait(5), 'sdk-client-response-not-released')
 
 
-def stream_counts(client, target, *, prefix_bytes=None):
-    usage = capability_usage(client, target)
+def stream_counts(client, target, *, prefix_bytes=None, sampler=None):
+    usage = capability_usage(client, target) if sampler is None else sampler.sample(client, target)
+    if usage is None:
+        return None, None
     value = usage['nodeUsage']
     require(not value['unavailable'], 'sdk-client-stream-usage-unavailable')
     counters = value['counters']
@@ -68,13 +70,19 @@ def idle_sample(probe, client, target):
 
 def connected_sample(probe, client, target, process, deadline, *, prefix_bytes=None):
     # The controller holds the peer response until both provider reads and the OS scan finish.
+    # A missing second observation invalidates the entire scan. Never join
+    # counters across scans, reopen a socket or extend the peer deadline.
+    sampler = PendingReadSampler()
     while not process.owner.exited() and time.monotonic() < deadline:
-        _, before = stream_counts(client, target, prefix_bytes=prefix_bytes)
+        _, before = stream_counts(client, target, prefix_bytes=prefix_bytes, sampler=sampler)
         if before and before['connections'] == before['pendingOperations'] == 1 and before['quarantined'] == 0:
             tree = process_metrics(probe)
-            runtime, after = stream_counts(client, target, prefix_bytes=prefix_bytes)
+            if process.owner.exited() or time.monotonic() >= deadline:
+                break
+            runtime, after = stream_counts(client, target, prefix_bytes=prefix_bytes, sampler=sampler)
             if (after and after['connections'] == after['pendingOperations'] == 1 and after['quarantined'] == 0
-                    and min(before['owners'], after['owners']) > 0 and not process.owner.exited()):
+                    and min(before['owners'], after['owners']) > 0 and not process.owner.exited()
+                    and time.monotonic() < deadline):
                 parser = {} if prefix_bytes is None else {
                     'parserPrefix': {'before': before.pop('parser'), 'after': after.pop('parser')}}
                 before.pop('memory')

@@ -19,6 +19,39 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_candidate_schedule_is_separate_from_pr_source_and_requires_both_hosts(self):
+        source = 'c' * 40
+        candidate = dict(head=source, checkout=source, run=12, complete=True, languages={
+            name: dict(status='passed', transfer={'bytes': 24}, builds=dict.fromkeys(('initial', 'updated', 'removed')))
+            for name in sdk.dependencies.LANGUAGES})
+        windows = dict(status='passed', applications={name: dict(nodeCases=4, portableCases=4)
+                                                      for name in sdk.dependencies.LANGUAGES})
+        installed = dict(run=13, conductor=source, candidateRuns={'runtime': 11}, passed=False,
+                         platforms={'windows': windows, 'linux': {'status': 'in-progress'}})
+        reports = results()
+        summary = sdk.matrix(HEAD, CHECKOUT, reports)
+        with patch.object(sdk.dependencies, 'collect', return_value=candidate), \
+                patch.object(sdk.packaged, 'collect', return_value=installed) as collect:
+            with self.assertRaisesRegex(ValueError, 'direct candidate'):
+                sdk.add_candidate(summary, reports, CHECKOUT, 12, 13)
+            sdk.add_candidate(summary, reports, source, 12)
+            collect.assert_not_called()
+            self.assertIn('No installed schedule was selected.', sdk.candidate_table(reports))
+            self.assertEqual(summary['packagedInstallation'], 'not-assessed')
+            sdk.add_candidate(summary, reports, source, 12, 13)
+            collect.assert_called_once_with(13, candidate)
+            self.assertEqual(summary['checkout'], CHECKOUT)
+            self.assertTrue(summary['sourceSuitesPassed'])
+            self.assertFalse(sdk.selected_passed(summary, reports))
+            self.assertIn('| go | 3 | 24 | 4 | 4 |', sdk.candidate_table(reports))
+            installed['platforms']['linux'] = dict(status='passed', offlineRustTransfer={'artifacts': 2},
+                rustBackends={'linux': {'nodeCases': 3}, 'ssh': {'nodeCases': 2}})
+            installed['passed'] = True
+            sdk.add_candidate(summary, reports, source, 12, 13)
+            self.assertTrue(sdk.selected_passed(summary, reports))
+            self.assertEqual(summary['packagedInstallation'], 'passed')
+            self.assertIn('3 direct Linux and 2 SSH', '\n'.join(sdk.candidate_table(reports)))
+
     def test_six_signed_programmes_are_independent_of_http_success(self):
         reports = results()
         self.assertEqual(sdk.runtime_matrix(reports), dict.fromkeys(sdk.dependencies.LANGUAGES, 'not-run'))

@@ -1,5 +1,13 @@
 # Informational compatibility catalogue
 
+The [PR #2413 comparison](../testing/evidence/sdk-pr-2413-c510e97/README.md)
+shows the six signed runtime campaigns beside the dependency and HTTP jobs.
+The [installed clients](../testing/evidence/sdk-pr-2413-c510e97/socket-clients.md)
+include both outside coordinates for hiredis, lettre and Go SMTP. The C
+workflow also covers [libcurl recovery](../testing/sdk-network-qualification.md#libcurl-recovery-on-the-same-cell).
+The candidate section identifies a separate developer tools build. Its
+clean-host checks have no result in this report.
+
 The [PR #2411 socket report](../testing/evidence/sdk-pr-2411-76aa171/socket-clients.md)
 links all six language jobs to their installed client components. The
 [source comparison](../testing/evidence/sdk-pr-2411-76aa171/README.md)

@@ -1,5 +1,12 @@
 # Collect signed HTTP results across six SDKs
 
+The [PR #2413 results](evidence/sdk-pr-2413-c510e97/README.md) include all
+18 dependency, HTTP and socket entries and six signed runtime campaigns.
+The report uses the PR head for socket jobs and the integration checkout
+for HTTP and dependency jobs. Its candidate table covers 18 additional
+outside-project builds at a separate revision. It leaves installations
+unassessed until the clean-host workflow runs.
+
 The [PR #2411 report](evidence/sdk-pr-2411-76aa171/README.md) includes
 all six dependency, HTTP and socket programmes, the Rust worker and timer
 measurements, and three shared provider and Linux reports. Five dependency
@@ -64,6 +71,23 @@ The C, Go and Java campaigns were absent from the compact runtime reports
 on that revision.
 
 ## Installed candidates
+
+To compare a PR with a separate candidate in one directory, use the direct
+candidate commit and its developer tools workflow ID. Add the independently
+approved installation run when available.
+
+```sh
+python tools/sdk_pr_qualification.py --head "$pr_head" --checkout "$integration_commit" \
+  --require-runtime --candidate "$candidate_commit" "$developer_run" \
+  --installed-run "$schedule_run" --output sdk-comparison
+```
+
+`candidate.json` retains the three outside-project builds per guest and
+`installed.json` records the Linux, SSH, WSL and Windows applications. The
+comparison shows the candidate commit and conductor separately from the PR.
+Omit `--installed-run` to see the candidate alone. In that case the installation
+status remains `not-assessed`. A selected incomplete installation returns 2
+without changing the original PR outcomes.
 
 After an independently approved [packaged schedule](../../.github/workflows/developer-packaged-qualification.yml)
 has run on Windows and Linux, collect its observations before the artifacts

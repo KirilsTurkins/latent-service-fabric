@@ -5,6 +5,8 @@ mod host;
 pub const CONTRACT: &str = "tests:outbound-streams/api@1.0.0";
 pub const CAP: &str = latent_capabilities::broker::network::STREAM_CAPABILITY;
 const RESULT: i32 = 512;
+// This word is outside the ABI records and the bump allocator starts at 4096.
+const REFUSE_ALLOCATION: i32 = 1060;
 pub const OPS: [&str; 8] = [
     "connect",
     "read",
@@ -190,6 +192,13 @@ fn request_memory(port: u16, host_tls: bool) -> Module {
     module.section(&exports);
     let mut body = Function::new([(1, ValType::I32)]);
     for instruction in [
+        // Scenario 7 exhausts the guest allocator at the first nonempty
+        // chunk-bytes return, while the host copy and chunk are both live.
+        Instruction::I32Const(REFUSE_ALLOCATION),
+        Instruction::I32Load(mem(0)),
+        Instruction::If(BlockType::Empty),
+        Instruction::Unreachable,
+        Instruction::End,
         Instruction::GlobalGet(0),
         Instruction::LocalGet(2),
         Instruction::I32Add,
@@ -303,6 +312,22 @@ fn mode(body: &mut Function, which: i32) {
             Instruction::If(BlockType::Empty),
         ],
     );
+}
+
+// Host TLS always verifies the response. Plain TCP also has byte-count
+// scenarios for short frames, so only scenario 8 opts into the comparison.
+fn checked_response(
+    body: &mut Function,
+    host_tls: bool,
+    code: impl IntoIterator<Item = Instruction<'static>>,
+) {
+    if !host_tls {
+        mode(body, 8);
+    }
+    instructions(body, code);
+    if !host_tls {
+        instructions(body, [Instruction::End]);
+    }
 }
 
 #[expect(
@@ -491,38 +516,57 @@ fn caller(host_tls: bool) -> Module {
             Instruction::End,
         ],
     );
+    mode(&mut body, 7);
+    instructions(
+        &mut body,
+        [
+            Instruction::I32Const(REFUSE_ALLOCATION),
+            Instruction::I32Const(1),
+            Instruction::I32Store(mem(0)),
+            Instruction::End,
+        ],
+    );
     call(&mut body, 7, [Instruction::LocalGet(2)]);
     require_ok(&mut body);
-    if host_tls {
-        // Keep the actual split reply inside the guest, before the next
-        // canonical call overwrites the result. A byte count alone cannot
-        // distinguish a fresh tenant's response from a previous payload.
-        instructions(
-            &mut body,
-            [
-                Instruction::LocalGet(3),
-                Instruction::I32Const(RESULT),
-                Instruction::I32Load(mem(8)),
-                Instruction::I32Add,
-                Instruction::I32Const(4),
-                Instruction::I32GtU,
-                Instruction::If(BlockType::Empty),
-                Instruction::Unreachable,
-                Instruction::End,
-                Instruction::I32Const(1056),
-                Instruction::LocalGet(3),
-                Instruction::I32Add,
-                Instruction::I32Const(RESULT),
-                Instruction::I32Load(mem(4)),
-                Instruction::I32Const(RESULT),
-                Instruction::I32Load(mem(8)),
-                Instruction::MemoryCopy {
-                    src_mem: 0,
-                    dst_mem: 0,
-                },
-            ],
-        );
-    }
+    // A successful return must fail the test, not trip a later allocator call.
+    mode(&mut body, 7);
+    instructions(
+        &mut body,
+        [
+            Instruction::I32Const(4007),
+            Instruction::Return,
+            Instruction::End,
+        ],
+    );
+    // Keep the actual split reply inside the guest, before the next
+    // canonical call overwrites the result. A byte count alone cannot
+    // distinguish a fresh tenant's response from a previous payload.
+    checked_response(
+        &mut body,
+        host_tls,
+        [
+            Instruction::LocalGet(3),
+            Instruction::I32Const(RESULT),
+            Instruction::I32Load(mem(8)),
+            Instruction::I32Add,
+            Instruction::I32Const(4),
+            Instruction::I32GtU,
+            Instruction::If(BlockType::Empty),
+            Instruction::Unreachable,
+            Instruction::End,
+            Instruction::I32Const(1056),
+            Instruction::LocalGet(3),
+            Instruction::I32Add,
+            Instruction::I32Const(RESULT),
+            Instruction::I32Load(mem(4)),
+            Instruction::I32Const(RESULT),
+            Instruction::I32Load(mem(8)),
+            Instruction::MemoryCopy {
+                src_mem: 0,
+                dst_mem: 0,
+            },
+        ],
+    );
     instructions(
         &mut body,
         [
@@ -564,20 +608,19 @@ fn caller(host_tls: bool) -> Module {
             Instruction::End,
         ],
     );
-    if host_tls {
-        instructions(
-            &mut body,
-            [
-                Instruction::I32Const(1056),
-                Instruction::I32Load(mem(0)),
-                Instruction::I32Const(i32::from_le_bytes(*b"PONG")),
-                Instruction::I32Ne,
-                Instruction::If(BlockType::Empty),
-                Instruction::Unreachable,
-                Instruction::End,
-            ],
-        );
-    }
+    checked_response(
+        &mut body,
+        host_tls,
+        [
+            Instruction::I32Const(1056),
+            Instruction::I32Load(mem(0)),
+            Instruction::I32Const(i32::from_le_bytes(*b"PONG")),
+            Instruction::I32Ne,
+            Instruction::If(BlockType::Empty),
+            Instruction::Unreachable,
+            Instruction::End,
+        ],
+    );
     instructions(&mut body, [Instruction::LocalGet(3), Instruction::End]);
     let wait = wait_for_subtask(10);
     let mut code = CodeSection::new();

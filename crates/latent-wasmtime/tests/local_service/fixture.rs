@@ -230,7 +230,7 @@ pub struct RuntimeIdentities {
 
 enum TwoTenantAdmission {
     RefuseAtOne,
-    OrdinaryEight,
+    OrdinaryEight { single_stream: bool },
 }
 
 impl Default for RuntimeIdentities {
@@ -588,7 +588,9 @@ impl Fixture {
             provided,
             limits,
             call_wall_millis,
-            TwoTenantAdmission::OrdinaryEight,
+            TwoTenantAdmission::OrdinaryEight {
+                single_stream: false,
+            },
         )
         .await
     }
@@ -691,8 +693,15 @@ impl Fixture {
     ) -> Self {
         let admission = match cells {
             1 => TwoTenantAdmission::RefuseAtOne,
-            2 => TwoTenantAdmission::OrdinaryEight,
-            _ => panic!("expected a one or two cell stream fixture"),
+            2 => TwoTenantAdmission::OrdinaryEight {
+                single_stream: false,
+            },
+            // Three signed Stores contend for one running slot and one
+            // queued slot without ever reaching the node admission cap.
+            3 => TwoTenantAdmission::OrdinaryEight {
+                single_stream: true,
+            },
+            _ => panic!("unsupported signed stream schedule"),
         };
         Self::try_with_packages_and_load(
             cells,
@@ -1394,6 +1403,12 @@ impl Fixture {
                         (other.clone(), other_publication.id),
                     ],
                     &configuration,
+                    matches!(
+                        two_tenant_admission,
+                        Some(TwoTenantAdmission::OrdinaryEight {
+                            single_stream: true
+                        })
+                    ),
                 ))
             } else {
                 Box::new(streams::Owners::install(
@@ -1572,7 +1587,7 @@ impl Fixture {
             Some(TwoTenantAdmission::RefuseAtOne) => {
                 admission_policy.limits.maximum_concurrent_activations = 1;
             }
-            Some(TwoTenantAdmission::OrdinaryEight) => {
+            Some(TwoTenantAdmission::OrdinaryEight { .. }) => {
                 // Assert the original policy instead of expanding any capacity.
                 assert_eq!(admission_policy.limits.maximum_concurrent_activations, 8);
                 assert_eq!(admission_policy.limits.maximum_queued_activations, 8);
