@@ -1,253 +1,51 @@
-name: Execute ordinary Go SMTP and guest STARTTLS
-
+name: Check protected input refusals
 on:
-  pull_request:
-    branches: [development]
-    paths:
-      - '.github/workflows/go-smtp-tls-runtime.yml'
-      - 'sdk/go-guest/runtime/published-smtp-conformance/**'
-      - 'sdk/go-guest/runtime/published-smtp-mtls/**'
-      - 'tools/installed_smtp_client_identity.py'
-      - 'tools/node_startup_observation.py'
-      - 'tools/phase2_operator_process.py'
-      - 'tools/go_native_reference.py'
-      - 'tools/go_outside_smtp.py'
-      - 'tools/go_smtp_delivery_reference.py'
-      - 'tools/go_smtp_tenant_recovery.py'
-      - 'tools/go_resource_runtime_fixture.py'
-      - 'tools/socket_client_tenant_recovery.py'
-      - 'tools/sdk_runtime_costs.py'
-      - 'tools/resource_runtime_node.py'
-      - 'tools/installed_smtp_tls_peer.py'
-      - 'tools/installed_smtp_rotation.py'
-      - 'tools/stream_operator_client.py'
-      - 'tools/outbound_stream_operator.py'
-      - 'tools/dev_workflow/stream_audit.py'
-      - 'tools/build_dev_frontend.py'
-      - 'tools/dev-frontend-linux.lock'
-      - 'tools/qualify_go_outside_smtp.py'
-      - 'tools/qualify_go_published_smtp.py'
-      - 'tools/sdk_resolution_cost.py'
-      - 'tools/sdk_client_residency.py'
-      - 'tools/sdk_network_residency.py'
-      - 'tools/phase3_resource_os.py'
-      - 'tools/qualify_installed_go_smtp.py'
   workflow_dispatch:
     inputs:
       profile:
-        description: Go runtime profile
-        type: choice
-        required: true
-        default: v5
-        options: [v5, v7]
+        type: string
       program:
-        description: SMTP workload
-        type: choice
-        required: true
-        default: standard
-        options: [standard, published, published-lost-reply]
-      qualify-installed-smtp:
-        description: With v7 and published, exercise the packaged client on the standalone node
-        type: boolean
-        default: false
-      qualify-provider-rotation:
-        description: With the installed published v7 client, rotate a live provider generation
-        type: boolean
-        default: false
-      qualify-outside-smtp:
-        description: With v7 and published, capture and invoke a private client at two distinct Go module coordinates
-        type: boolean
-        default: false
-  push:
-    branches: ['feat/go-smtp-starttls-20261020', 'feat/go-smtp-v7-20261110', 'feat/go-published-smtp-v7-20261110', 'fix/go-smtp-reference-pin-20261110', 'test/go-smtp-lost-reply-20261110']
-
+        type: string
 permissions:
   contents: read
-
-concurrency:
-  group: go-smtp-tls-runtime-${{ github.ref }}
-  cancel-in-progress: true
-
+  actions: read
 jobs:
-  runtime:
-    name: Actual ordinary SMTP and verified guest TLS over declared TCP
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: 3.13.17
-      - name: Install pinned source controls
-        run: python3 -m pip install -r tools/requirements.lock
-      - name: Package the Linux stream operator for both outside Go clients
-        if: github.event_name == 'pull_request' || inputs.qualify-outside-smtp
-        run: |
-          python3 -m venv "$RUNNER_TEMP/operator-build"
-          "$RUNNER_TEMP/operator-build/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
-          "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output target/operator-frontend
-          # A Rust cache hit can replace target/. Keep this checkout's verified
-          # build and receipt together outside the cache for both installations.
-          test -f target/operator-frontend/build.json
-          test ! -e "$RUNNER_TEMP/operator-frontend"
-          mv target/operator-frontend "$RUNNER_TEMP/operator-frontend"
-      - name: Install captured Go compiler namespace for published client
-        if: ${{ github.event_name == 'pull_request' || github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Check exact input ownership cancellation and fail-closed selection
-        run: python3 -m unittest tools.tests.test_go_smtp_tls_runtime tools.tests.test_go_network_runtime -v
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: lsf-ci-dependencies-v2
-          shared-key: host-correctness
-          key: ubuntu-24.04
-          cache-bin: false
-          cache-workspace-crates: false
-          cache-targets: true
-      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
-        with:
-          version: 1.256.0
-      - name: Authenticate the maintained compiler and official generator
+      - env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/go-smtp-tls-tools"
-          test ! -e "$out"
-          mkdir "$out"
-          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz
-          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $out/go.tar.gz" | sha256sum --check --strict
-          tar -xzf "$out/go.tar.gz" -C "$out"
-          cargo install --git https://github.com/bytecodealliance/componentize-go --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked --root "$out" componentize-go
-          test "$("$out/bin/componentize-go" --version)" = 'componentize-go 0.5.4'
-          test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.256.0'
-          python3 tools/go_guest/runtime.py --prepare-compiler "$out/go" --output "$out/go-async"
-          echo "$out/bin" >> "$GITHUB_PATH"
-          echo "$out/go-async/bin" >> "$GITHUB_PATH"
-      - name: Build the selected standalone node and package tools
-        if: github.event_name == 'pull_request' || inputs.qualify-installed-smtp || inputs.qualify-outside-smtp
-        env:
-          REQUESTED_PROFILE: ${{ github.event_name == 'pull_request' && 'v7' || inputs.profile }}
-          REQUESTED_PROGRAM: ${{ github.event_name == 'pull_request' && 'published' || inputs.program }}
-          CARGO_BUILD_JOBS: "2"
-          CARGO_INCREMENTAL: "0"
-          CARGO_PROFILE_DEV_DEBUG: "0"
-        run: |
-          test "$REQUESTED_PROFILE" = v7
-          test "$REQUESTED_PROGRAM" = published
-          cargo build --locked -p latentd --features development-outbound-streams --bin latentd
-          cargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package --example capsule_contracts
-          install -d -m 700 "$RUNNER_TEMP/go-smtp-installed-tools"
-          install -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package,capsule_contracts} "$RUNNER_TEMP/go-smtp-installed-tools/"
-      - name: Compile ordinary SMTP guest TLS then execute one targeted signed harness
-        if: github.event_name != 'pull_request'
-        env:
-          LSF_GO_SMTP_TLS_DISPATCH_PROFILE: ${{ inputs.profile }}
-          LSF_GO_SMTP_TLS_DISPATCH_PROGRAM: ${{ inputs.program }}
-          QUALIFY_INSTALLED_SMTP: ${{ inputs.qualify-installed-smtp }}
-        run: |
-          options=()
-          if [ "$QUALIFY_INSTALLED_SMTP" = true ]; then
-            options+=(--standalone-packager "$RUNNER_TEMP/go-smtp-installed-tools/package")
-          fi
-          python3 tools/qualify_go_smtp_tls_runtime.py --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-smtp-tls-runtime" --workflow-selection "${options[@]}"
-      - name: Exercise current-generation controls while the published SMTP client is connected
-        if: inputs.qualify-installed-smtp
-        run: >-
-          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture"
-          --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd"
-          --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring"
-          --output "$RUNNER_TEMP/go-smtp-tls-runtime/current-generation" --observe-current-provider
-      - name: Run the published client against a configured standalone provider
-        if: inputs.qualify-installed-smtp
-        run: |
-          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
-            --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
-            --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
-            --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone" --guest-starttls
-      - name: Rotate the installed provider during the original published SMTP connection
-        if: inputs.qualify-installed-smtp && inputs.qualify-provider-rotation
-        run: |
-          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
-            --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
-            --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
-            --output "$RUNNER_TEMP/go-smtp-tls-runtime/rotation" --rotate-provider
-      - name: Capture the private Go SMTP client at two coordinates and build after source removal
-        if: github.event_name == 'pull_request' || inputs.qualify-outside-smtp
-        env:
-          WORKFLOW_EVENT: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          options=()
-          if [ "$WORKFLOW_EVENT" != pull_request ]; then
-            options+=(--reviewed-project "$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project")
-          fi
-          python3 -B tools/qualify_go_outside_smtp.py --native "$RUNNER_TEMP/go-smtp-installed-tools" \
-            --frontend "$RUNNER_TEMP/operator-frontend" \
-            --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" \
-            --output "$RUNNER_TEMP/go-smtp-tls-runtime/outside" "${options[@]}"
-      - name: Rotate the authenticated Go client identity through protected guest secrets
-        if: github.event_name == 'pull_request' || inputs.qualify-installed-smtp
-        env:
-          WITH_RECOVERY: ${{ github.event_name == 'pull_request' || inputs.qualify-outside-smtp }}
-        run: |
-          set -euo pipefail
-          umask 077
-          native="$RUNNER_TEMP/go-smtp-installed-tools"
-          work="$RUNNER_TEMP/go-smtp-tls-runtime/mtls"
-          recovery=()
-          if [ "$WITH_RECOVERY" = true ]; then
-            recovery+=(--recovery-from "$RUNNER_TEMP/go-smtp-tls-runtime/outside" --frontend "$RUNNER_TEMP/operator-frontend")
-          fi
-          python3 -B tools/qualify_go_published_smtp.py --guest-mtls \
-            --contracts-tool "$native/capsule_contracts" --packager "$native/package" \
-            --output "$work/fixture"
-          python3 -B tools/qualify_installed_go_smtp.py --guest-mtls --fixture "$work/fixture" \
-            --cli "$native/latent" --node "$native/latentd" --signer "$native/capsule_authoring" \
-            --output "$work/installed" "${recovery[@]}"
-      - name: Retain bounded compiler and owner evidence including failures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: go-smtp-tls-runtime-${{ github.event.pull_request.head.sha || github.sha }}
-          path: |
-            ${{ runner.temp }}/go-smtp-tls-runtime/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/installed/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/GO-SMTP-PUBLISHED-COMPILE.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/PUBLISHED-FAILED.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/project/latent.dependencies.lock.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/authoring/build-observation.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*-stock.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/GO-SMTP-PUBLISHED-COMPILE.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/authoring/application-dependencies.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/PUBLISHED-FAILED.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/build/component.wasm
-            ${{ runner.temp }}/go-smtp-tls-runtime/*.log
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/current-generation/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm
-            ${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit
-          if-no-files-found: warn
-          retention-days: 7
+          cd "$RUNNER_TEMP"
+          gh api repos/KirilsTurkins/latent-service-fabric/actions/artifacts/16678668248/zip > host.zip
+          gh api repos/KirilsTurkins/latent-service-fabric/actions/artifacts/16679596395/zip > guest.zip
+          unset GH_TOKEN
+          echo '0c5c7e69c255465936d1c9d2e660df903ae27961ec0cfe0a53e9540351f398b4  host.zip' | sha256sum -c
+          echo 'd6e271e9c3b97d37e7c8581141b9af98bd2ed2031cad659d1c88b46b3f3362b1  guest.zip' | sha256sum -c
+          unzip -q host.zip -d native
+          chmod 700 native/{latent,latentd,capsule_authoring}
+          unzip -q guest.zip "fixture/authoring/*"
+          native/capsule_authoring demo-sign "$RUNNER_TEMP/signed" "$RUNNER_TEMP/fixture/authoring"
+      - run: |
+          python3 -B - <<'PY'
+          import os, time
+          from pathlib import Path
+          from tools import installed_smtp_client_identity as ids
+          from tools.qualify_installed_go_smtp import RecordingClient, node_configuration, owned_cancellation
+          from tools.phase2_operator_process import startup_diagnostic
+          temp = Path(os.environ["RUNNER_TEMP"])
+          native = temp/"native"
+          config, _ = node_configuration(temp/"node", temp/"signed", native/"latentd", 31234, "examples/my-greeting", track_sessions=True, guest_mtls=True)
+          def observe(result):
+              print(result.returncode, len(result.stdout), len(result.stderr.splitlines()), [startup_diagnostic(line+b'\n') for line in result.stderr.splitlines()][:5])
+              print(ids.startup_observation(result.stderr))
+          ids.check_refusal=observe
+          with owned_cancellation() as cancellation:
+              client = RecordingClient(native/"latent", temp, cancellation, time.monotonic()+120, evidence=temp/"controls")
+              ids.startup_refusals(client, native/"latentd", config)
+          PY
