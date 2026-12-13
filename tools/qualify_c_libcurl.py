@@ -444,7 +444,10 @@ def main():
             pairs = c_libcurl_https_pool.stock_cases(binary, materials['endpoint'])
             cookies = c_libcurl_https_pool.stock_cases(binary, materials['endpoint'], cases=c_libcurl_https_pool.COOKIE_CASES)
             smtp = c_libcurl_starttls.stock(binary, materials)
-            result = execute_named(artifact, args.native, output, tls_materials=materials)
+            from tools.c_guest.threading import LARGE_LIBRARY_PROFILE
+            recovered = c_libcurl_tenant_recovery.build_resource(
+                output, args.native, SOURCE, installed, profile=LARGE_LIBRARY_PROFILE)
+            result = execute_named(artifact, args.native, output, tls_materials=materials, recovery_artifact=recovered)
         observed = {row['case']: row for row in result['cases']}
         for row in stock:
             guest = observed[row['case']]
