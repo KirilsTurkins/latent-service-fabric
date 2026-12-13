@@ -149,15 +149,19 @@ def _directives(data: bytes, protected: set[str], *, managed_services=False) -> 
     return bytes(output)
 
 
-def _verify_translation_unit(data: bytes, enums: dict, parents: dict, types: dict, *, managed_services=False) -> bytes:
+def _verify_translation_unit(data: bytes, enums: dict, parents: dict, types: dict, *,
+                             date_required: bool, managed_services=False) -> tuple[bytes, str]:
+    from tools.java_guest.date_guard import protected_names
     names = set(enums)
     slots = {field for fields in enums.values() for field in fields}
     protected = names | slots | set(parents.values()) | set(types.values())
     protected.update(name + '_enumConstants' for name in names)
     protected.update(('teavm_enumConstant', 'teavm_enumConstantCount', 'enumValues', 'modifiers',
                       'superclass', 'jl_Enum_Cls', 'TeaVM_Class', 'intptr_t', 'int32_t', 'static', 'void'))
+    protected.update(protected_names(date_required))
     cleaned = _directives(data, protected, managed_services=managed_services)
-    body = _token_view(cleaned).replace('\r\n', '\n')
+    view = _token_view(cleaned)
+    body = view.replace('\r\n', '\n')
     need(not re.search(r'\b(?:asm|__asm|__asm__|__alias__|alias|weak|__weak__)\b', body), 'linkage-token')
 
     tables = {}
@@ -200,7 +204,7 @@ def _verify_translation_unit(data: bytes, enums: dict, parents: dict, types: dic
         need(parent == [parents[name]] and association == [name + '_enumConstants']
              and len(modifiers) == 1 and int(modifiers[0]) & 65536, 'preprocessed-association')
     need(seen == names, 'missing-class')
-    return cleaned
+    return cleaned, view
 
 
 def _guard(enums: dict) -> bytes:
@@ -227,9 +231,13 @@ def seal(data: bytes, generated: Path, compiler_index: bytes, *, source_before: 
     need(len(enums) <= MAX_CLASSES and all(len(fields) <= MAX_SLOTS_PER_CLASS for fields in enums.values())
          and sum(map(len, enums.values())) <= MAX_SLOTS, 'cost-bound')
     _index(compiler_index, enums, parents)
-    cleaned = _verify_translation_unit(data, enums, parents, types, managed_services=managed_services)
-    from tools.java_guest.date_guard import seal as seal_date
-    cleaned, date_receipt = seal_date(data, cleaned, required=date_required, managed_services=managed_services)
+    # Apply both sets of macro protections to one immutable input. The date block
+    # uses byte offsets, so share the unnormalized view, including original CRLF.
+    cleaned, view = _verify_translation_unit(data, enums, parents, types, date_required=date_required,
+                                             managed_services=managed_services)
+    from tools.java_guest.date_guard import _seal_view
+    cleaned, date_receipt = _seal_view(cleaned, view, required=date_required, managed_services=managed_services)
+    del view
     need(cleaned.count(OLD_COUNT) == 1 and cleaned.count(OLD_VALUE) == 1, 'helper-preimage')
     cleaned = cleaned.replace(OLD_COUNT, b'static int32_t teavm_enumConstantCount(TeaVM_Class* cls);')
     cleaned = cleaned.replace(OLD_VALUE, b'static void* teavm_enumConstant(TeaVM_Class* cls, int32_t index);')

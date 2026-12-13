@@ -91,7 +91,23 @@ def need(condition: bool, reason: str) -> None:
 
 
 def word_count(view: str, name: str) -> int:
-    return len(re.findall(r'\b' + re.escape(name) + r'\b', view))
+    # All callers supply nonempty C identifiers. Skip straight to occurrences
+    # instead of regex-scanning every byte for each external symbol.
+    need(bool(name), 'empty-symbol')
+    count = start = 0
+    while (pos := view.find(name, start)) >= 0:
+        start = pos + len(name)
+        if pos and (view[pos - 1].isalnum() or view[pos - 1] == '_'):
+            continue
+        if start < len(view) and (view[start].isalnum() or view[start] == '_'):
+            continue
+        count += 1
+    return count
+
+
+def protected_names(required: bool):
+    need(type(required) is bool, 'required-selection')
+    return PROTECTED if required else {'teavm_date_init', 'meth_ju_Date__clinit_'}
 
 
 def seal(preprocessed: bytes, checked: bytes, *, required: bool, managed_services=False) -> tuple[bytes, dict | None]:
@@ -101,9 +117,14 @@ def seal(preprocessed: bytes, checked: bytes, *, required: bool, managed_service
     # Always protect the emitted method name: a macro must not hide a call
     # and make a reachable initializer look unused. Other Date-specific
     # restrictions only apply once an actual caller has been found.
-    cleaned = _directives(preprocessed, {'teavm_date_init', 'meth_ju_Date__clinit_'}, managed_services=managed_services)
+    cleaned = _directives(preprocessed, protected_names(required), managed_services=managed_services)
     need(cleaned == checked, 'source-binding')
-    view = _token_view(cleaned)
+    return _seal_view(cleaned, _token_view(cleaned), required=required, managed_services=managed_services)
+
+
+def _seal_view(cleaned: bytes, view: str, *, required: bool, managed_services: bool):
+    """Consume the exact masked view from the combined enum and date directive check."""
+    need(len(cleaned) == len(view), 'source-binding')
     mentions = word_count(view, 'teavm_date_init')
     if mentions == 0:
         need(not required and word_count(view, 'meth_ju_Date__clinit_') == 0, 'missing-required-call')
@@ -139,7 +160,6 @@ def seal(preprocessed: bytes, checked: bytes, *, required: bool, managed_service
     need(other.count(DATE_JAVA_CALLER) == 1
          and word_count(other.replace(DATE_JAVA_CALLER, '', 1), 'teavm_date_init') == 0,
          'java-caller')
-    need(_directives(preprocessed, set(PROTECTED)) == checked, 'protected-directives')
     need(not re.search(r'\b(?:asm|__asm|__asm__|alias|__alias__|weak|__weak__|weakref|ifunc)\b', view),
          'linkage-token')
     need(cleaned.count(TM_DECLARATION) == 1 and view.count('typedef long long time_t;') == 1, 'time-abi')

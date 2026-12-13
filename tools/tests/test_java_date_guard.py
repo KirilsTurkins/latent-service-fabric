@@ -19,6 +19,19 @@ def fixture(call=True):
 
 
 class DateGuardTests(unittest.TestCase):
+    def test_external_symbol_counts_have_c_identifier_boundaries(self):
+        source = 'timegm timegm2 _timegm timegm_ 7timegm (timegm)\n\ttimegm'
+        self.assertEqual(date_guard.word_count(source, 'timegm'), 3)
+        self.assertEqual(date_guard.word_count(source, 'errno'), 0)
+
+    def test_combined_date_macros_apply_before_tokenization(self):
+        raw, expected = fixture()
+        with patch.object(date_guard, 'DATE_BLOCK_SHA256', expected):
+            with self.assertRaisesRegex(ValueError, 'protected-macro'):
+                date_guard.seal(b'#define timegm other\n' + raw, raw, required=True, managed_services=True)
+            self.assertIsNotNone(date_guard.seal(raw, _directives(raw, set()),
+                                                  required=True, managed_services=True)[1])
+
     def test_both_graph_selections_record_the_exact_marker_digest(self):
         for selected in ('required', 'unused'):
             raw = (selected + '\n').encode()

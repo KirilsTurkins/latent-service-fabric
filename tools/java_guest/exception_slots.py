@@ -30,13 +30,19 @@ def need(value: bool, reason: str) -> None:
         raise ValueError('java-exception-slots-' + reason)
 
 
+_OPENING = re.compile(r"""//|/\*|["']""")
+_NON_NEWLINE = re.compile(r'[^\r\n]+')
+
+
 def mask(source: str) -> str:
     """Keep positions/newlines while hiding C comments and quoted literals."""
     need("\0" not in source, "nul")
-    out = list(source)
+    out = []
     index = 0
-    while index < len(source):
-        start = index
+    while opening := _OPENING.search(source, index):
+        start = opening.start()
+        out.append(source[index:start])
+        index = start
         if source.startswith('//', index):
             end = source.find('\n', index)
             index = len(source) if end < 0 else end
@@ -44,7 +50,7 @@ def mask(source: str) -> str:
             end = source.find('*/', index + 2)
             need(end >= 0, 'comment')
             index = end + 2
-        elif source[index] in ('"', "'"):
+        else:
             quote = source[index]
             index += 1
             while index < len(source):
@@ -58,13 +64,10 @@ def mask(source: str) -> str:
                     index += 1
             else:
                 raise ValueError('java-exception-slots-literal')
-        else:
-            need(source[index] != '\0', 'nul')
-            index += 1
-            continue
-        for pos in range(start, index):
-            if source[pos] not in '\r\n':
-                out[pos] = ' '
+        out.append(_NON_NEWLINE.sub(lambda m: ' ' * len(m[0]), source[start:index]))
+    if not out:
+        return source
+    out.append(source[index:])
     return ''.join(out)
 
 
