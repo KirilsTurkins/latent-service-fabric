@@ -21,6 +21,8 @@ struct Loopback<'a> {
     questions: usize,
 }
 
+pub(super) const HOST: &str = "lookup.sdk.test";
+
 fn answer(packet: &[u8], mode: i32, index: usize) -> Vec<u8> {
     let mut reply = packet.to_vec();
     reply[2..4].copy_from_slice(&[0x81, 0x80]);
@@ -34,16 +36,21 @@ fn answer(packet: &[u8], mode: i32, index: usize) -> Vec<u8> {
     }
     assert_eq!(query, [0, 1, 0, 1]);
     reply[7] = 1;
-    if mode == 12 && index == 0 {
+    if matches!(mode, 12 | 15..=17) && index == 0 {
         reply.extend_from_slice(&[0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 30, 0, 7]);
         reply.extend_from_slice(b"\x04edge\xc0\x13");
     } else {
         if index != 0 {
-            assert_eq!(mode, 12);
+            assert!(matches!(mode, 12 | 15..=17));
             assert_eq!(&packet[12..packet.len() - 4], b"\x04edge\x03sdk\x04test\0");
         }
-        reply.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2]);
-        reply.push(if mode == 11 { 2 } else { 1 });
+        reply.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);
+        reply.extend_from_slice(if mode >= 15 {
+            &[127, 0, 0]
+        } else {
+            &[192, 0, 2]
+        });
+        reply.push(if matches!(mode, 11 | 18) { 2 } else { 1 });
     }
     reply
 }
@@ -135,14 +142,23 @@ impl packets::DnsIo for Loopback<'_> {
     }
 }
 
-pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -> TcpStream {
+pub(super) fn exercise(
+    client: &mut Client,
+    listener: &TcpListener,
+    mode: i32,
+) -> (TcpStream, Option<Ipv4Addr>) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .unwrap();
     runtime.block_on(async {
         let server = listener.local_addr().unwrap();
-        let expected = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+        let (network, expected) = if mode >= 15 {
+            ("127.0.0.0/8", IpAddr::V4(Ipv4Addr::LOCALHOST))
+        } else {
+            ("192.0.2.0/24", IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)))
+        };
+        let mut selected = None;
         let mut exchange = packets::Framed::bind(
             Loopback {
                 udp: Some(UdpSocket::bind(server).unwrap()),
@@ -158,11 +174,11 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
         );
         heap::resolver(|| {
             let resolver = Resolver::new(
-                "lookup.sdk.test.".into(),
+                format!("{HOST}."),
                 server,
                 120,
                 AddressPolicy {
-                    networks: vec!["192.0.2.0/24".parse().unwrap()],
+                    networks: vec![network.parse().unwrap()],
                     special_addresses: vec![expected],
                 },
                 1,
@@ -189,7 +205,7 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
             };
             let first = lookup();
             if let Err(cause) = &first {
-                if mode != 11 || *cause != NetworkError::PermissionDenied {
+                if !matches!(mode, 11 | 18) || *cause != NetworkError::PermissionDenied {
                     // This helper has no stderr. Report just the failure class
                     // and completed exchange count to its KUnit parent.
                     let code = match cause {
@@ -203,7 +219,7 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
                     std::process::exit(code + exchange.io.questions.min(9) as i32);
                 }
             }
-            if mode == 11 {
+            if matches!(mode, 11 | 18) {
                 assert_eq!(first.unwrap_err(), NetworkError::PermissionDenied);
                 assert_eq!(resolver.usage().cached_answers, 0);
             } else {
@@ -213,13 +229,16 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
                 let second = lookup().unwrap();
                 assert_eq!(second.valid_until, first.valid_until);
                 assert!(second.answers.iter().eq([expected]));
+                if let Some(IpAddr::V4(address)) = second.answers.iter().next() {
+                    selected = Some(address);
+                };
             }
             assert_eq!(owners, 1);
             assert_eq!(
                 exchange.io.questions,
                 match mode {
-                    11 => 1,
-                    12 => 3,
+                    11 | 18 => 1,
+                    12 | 15..=17 => 3,
                     _ => 2,
                 }
             );
@@ -231,6 +250,6 @@ pub(super) fn exercise(client: &mut Client, listener: &TcpListener, mode: i32) -
                 (0, 0, 0)
             );
         });
-        exchange.io.peer.unwrap()
+        (exchange.io.peer.unwrap(), selected)
     })
 }

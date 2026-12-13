@@ -23,6 +23,7 @@ struct Client {
     key: Identity,
     sequence: u64,
     port: u16,
+    destination: Ipv4Addr,
     expiry: u64,
     scope: Scope,
     purpose: Purpose,
@@ -43,7 +44,7 @@ impl Client {
         let mut address = [0; 16];
         let mut port = 0;
         if operation == Operation::Connect {
-            address[..4].copy_from_slice(&Ipv4Addr::LOCALHOST.octets());
+            address[..4].copy_from_slice(&self.destination.octets());
             port = self.port.into();
         }
         let request = Request {
@@ -147,7 +148,7 @@ fn frames(resolver: bool) -> (Vec<u8>, Vec<u8>) {
 
 #[no_mangle]
 pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
-    let resolver = matches!(mode, 1 | 10..=12);
+    let resolver = matches!(mode, 1 | 10..=12 | 15..=18);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mut client = Client {
         file: unsafe { File::from_raw_fd(3) },
@@ -160,6 +161,7 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         phase: SocketPhase::Fresh,
         expiry,
         port: listener.local_addr().unwrap().port(),
+        destination: Ipv4Addr::LOCALHOST,
         scope: Scope([1, 2, 3, 4, 5, 6, 7, 20 + mode as u64]),
         purpose: if resolver {
             Purpose::DnsUdp
@@ -186,9 +188,12 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         );
         return retire(&mut client);
     }
+    if matches!(mode, 15..=18) {
+        return named(&mut client, &listener, mode);
+    }
     let mut buf = [0; 128];
     let mut peer = if matches!(mode, 10..=12) {
-        dns::exercise(&mut client, &listener, mode)
+        dns::exercise(&mut client, &listener, mode).0
     } else {
         if resolver && !truncated_udp(&mut client, QUERY) {
             return 42;
@@ -237,6 +242,62 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         }
         peer
     };
+    finish(&mut client, &mut peer, mode)
+}
+
+fn named(client: &mut Client, resolver: &TcpListener, mode: i32) -> i32 {
+    let service = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let (mut peer, answer) = dns::exercise(client, resolver, mode);
+    let dns_owner = client.key;
+    let result = finish(client, &mut peer, mode);
+    if result != 0 {
+        return result;
+    }
+    drop(peer);
+    service.set_nonblocking(true).unwrap();
+    assert_eq!(
+        service.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    if mode == 18 {
+        assert!(answer.is_none());
+        return 0;
+    }
+    // Keep the activation identity and absolute expiry across both leases.
+    client.key = Identity {
+        slot: 4,
+        generation: 0,
+        lease: dns_owner.lease + 1,
+    };
+    client.sequence = 1;
+    client.phase = SocketPhase::Fresh;
+    client.purpose = Purpose::Tcp;
+    client.destination = answer.unwrap();
+    client.port = service.local_addr().unwrap().port();
+    assert_eq!(
+        client.exchange(Operation::Create, &[], &mut []).status,
+        Status::Complete
+    );
+    assert!(client.key.generation > dns_owner.generation);
+    let status = client.control(Operation::Connect);
+    if status == Status::Pending {
+        assert_eq!(
+            client.wait(Operation::FinishConnect).status,
+            Status::Complete
+        );
+    } else {
+        assert_eq!(status, Status::Complete);
+    }
+    service.set_nonblocking(false).unwrap();
+    let (mut peer, _) = service.accept().unwrap();
+    if !heap::qualify(|| tls::exchange(client, &mut peer, mode)) {
+        return 43;
+    }
+    finish(client, &mut peer, mode)
+}
+
+fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32 {
+    let mut buf = [0; 128];
     if !tls::consumes_eof(mode) {
         peer.shutdown(Shutdown::Write).unwrap();
         if client.wait(Operation::Ready).ready & 1 == 0
@@ -253,7 +314,7 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         return 39;
     }
     client.phase.begin_close();
-    retire(&mut client)
+    retire(client)
 }
 
 fn retire(client: &mut Client) -> i32 {

@@ -45,6 +45,28 @@ static struct {
     bool pending, returned;
 } loan;
 
+/* Test-only sequential handoff. The DNS transport must complete its original
+ * retirement poll before the application socket can own a fresh reservation. */
+static struct counts dns_final;
+
+static bool finish_resolution(struct lsf_factory_context *next)
+{
+    unsigned int id = admission.scope.identity[7];
+    struct lsf_factory_context *dns = &factory.contexts[loan.key.slot];
+    u64 generation = owner.generation;
+
+    dns_final = snapshot();
+    if (id < 35 || id > 37 || !loan.pending || !loan.returned || !loan.pending_bytes ||
+        loan.previous || loan.file || loan.retained || loan.overlap_bytes != 24576 ||
+        !dns_final.drained || dns_final.bytes || dns_final.live || dns_final.refused_sends ||
+        !dns_final.allocator_entries || !dns_final.frees || !dns->stream.retired ||
+        factory.pool.contexts[loan.key.slot].generation || dns->stream.expiry != next->stream.expiry ||
+        next->lease != dns->lease + 1 || !begin_owner(id) || owner.generation <= generation)
+        return false;
+    memset(&loan, 0, sizeof(loan));
+    return true;
+}
+
 static int loopback_create(struct net *net, int family, int type, int protocol,
                            struct lsf_factory_context *context, struct socket **result)
 {
@@ -66,7 +88,7 @@ static int loopback_create(struct net *net, int family, int type, int protocol,
             context->key.slot != loan.key.slot || context->key.generation != loan.key.generation)
             return -EPERM;
     } else {
-        if (loan.ticket.slot)
+        if (loan.ticket.slot && (!tcp || !finish_resolution(context)))
             return -ENOBUFS;
         loan.key = context->key;
         spin_lock_irqsave(&pool_lock, flags);
@@ -198,13 +220,15 @@ static const struct file_operations memory_operations = {
 
 static void provider_lifetime(struct kunit *test, char *mode, unsigned int generation)
 {
-    bool resolver = generation == 21 || (generation >= 30 && generation <= 32);
-    bool tls = generation >= 22 && generation <= 29;
+    bool named = generation >= 35 && generation <= 37;
+    bool resolver = generation == 21 || (generation >= 30 && generation <= 32) || generation == 38;
+    bool tls = (generation >= 22 && generation <= 29) || named;
     struct file *file, *report;
     struct counts counts;
     int err;
 
-    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, resolver ? LSF_DNS_BYTES : LSF_TCP_BYTES));
+    memset(&dns_final, 0, sizeof(dns_final));
+    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, (resolver || named) ? LSF_DNS_BYTES : LSF_TCP_BYTES));
     rtnl_lock();
     err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
     rtnl_unlock();
@@ -239,7 +263,10 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_EQ(test, counts.refused_sends, 0U);
     KUNIT_EXPECT_TRUE(test, loan.pending && loan.returned);
     KUNIT_EXPECT_EQ(test, loan.overlap_bytes, resolver ? 24576ULL : 0ULL);
-    KUNIT_EXPECT_EQ(test, factory.pool.next_generation, 3ULL);
+    KUNIT_EXPECT_EQ(test, factory.pool.next_generation, named ? 5ULL : 3ULL);
+    KUNIT_EXPECT_EQ(test, dns_final.drained, named);
+    if (named)
+        kunit_info(test, "DNS retired with %u final frees before TLS admission", dns_final.frees);
     KUNIT_EXPECT_TRUE(test, factory.contexts[loan.key.slot].stream.retired);
     KUNIT_EXPECT_EQ(test, factory.pool.contexts[loan.key.slot].generation, 0ULL);
     KUNIT_EXPECT_EQ(test, factory.uncertain | factory.inflight | factory.reply_pending, 0U);
@@ -247,7 +274,7 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_LE(test, measured.stack_resident, (u64)LSF_KUNIT_STACK_BYTES);
     KUNIT_EXPECT_EQ(test, measured.roots_peak != 0, tls);
     KUNIT_EXPECT_EQ(test, measured.tls_peak != 0, tls);
-    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, generation >= 30 && generation <= 32);
+    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, (generation >= 30 && generation <= 32) || generation >= 35);
     KUNIT_EXPECT_LE(test, measured.roots_peak, 65536ULL);
     KUNIT_EXPECT_LE(test, measured.tls_peak, 262144ULL);
     KUNIT_EXPECT_LE(test, measured.dns_peak, 65536ULL);
@@ -255,6 +282,26 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
                measured.roots_peak, measured.tls_peak, measured.dns_peak);
     kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
     kunit_info(test, "%s retained %llu bytes at first retirement poll", mode, loan.pending_bytes);
+}
+
+static void userspace_provider_named_tls12(struct kunit *test)
+{
+    provider_lifetime(test, "provider-named-tls12", 35);
+}
+
+static void userspace_provider_named_tls13(struct kunit *test)
+{
+    provider_lifetime(test, "provider-named-tls13", 36);
+}
+
+static void userspace_provider_alias_certificate_denied(struct kunit *test)
+{
+    provider_lifetime(test, "provider-alias-cert-denied", 37);
+}
+
+static void userspace_provider_named_address_denied(struct kunit *test)
+{
+    provider_lifetime(test, "provider-named-address-denied", 38);
 }
 
 static void userspace_provider_cancel_before_connect(struct kunit *test)

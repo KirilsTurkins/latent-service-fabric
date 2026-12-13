@@ -180,7 +180,9 @@ int main(int argc, char **argv)
                               "provider-max-tls12", "provider-max-tls13",
                               "provider-no-notify", "provider-partial",
                               "provider-cache", "provider-address-denied", "provider-alias",
-                              "provider-cancel-before-connect", "provider-cancel-after-write"};
+                              "provider-cancel-before-connect", "provider-cancel-after-write",
+                              "provider-named-tls12", "provider-named-tls13",
+                              "provider-alias-cert-denied", "provider-named-address-denied"};
     for (unsigned int mode = 0; mode < sizeof(profiles) / sizeof(*profiles); ++mode) {
         struct timespec now;
         if (strcmp(argv[1], profiles[mode]))
