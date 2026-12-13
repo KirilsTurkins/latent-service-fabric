@@ -87,8 +87,9 @@ def collect(head, checkout):
     return summary, reports
 
 
-def ownership_table(dependencies_report):
-    """Show warm owner peaks with and without the outside dependency on the same runner."""
+def ownership_table(dependencies_report, *, first=False):
+    """Compare the same invocation position with and without the outside dependency."""
+    interval = 'first' if first else 'warm'
     rows = []
     for language in dependencies.LANGUAGES:
         row = dependencies_report.get('languages', {}).get(language, {})
@@ -96,10 +97,10 @@ def ownership_table(dependencies_report):
             continue
         for stage in ('initial', 'removed'):
             call = row['builds'][stage]['runtime']
-            if 'warmConsumption' not in call:
+            if interval + 'Consumption' not in call or first and 'firstOwnership' not in call:
                 continue
-            charge = call['warmConsumption']
-            measured = call.get('warmOwnership')
+            charge = call[interval + 'Consumption']
+            measured = call.get(interval + 'Ownership')
             if measured is None:
                 owners = ' | '.join(['n/a'] * 8)
             else:
@@ -111,13 +112,14 @@ def ownership_table(dependencies_report):
             peaks = ('n/a | n/a' if native is None else
                      f"{native['reservedPeakSumBytes']:,} | {native['confirmedPeakSumBytes']:,}")
             rows.append(f"| {language} | `{row['runtimeProfile']}` | {stage} | {charge['cpuFuel']:,} | "
-                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} | {peaks} |")
+                        f"{charge['peakMemoryBytes']:,} | {call[interval + 'RssBytes']:,} | {owners} | {peaks} |")
     if not rows:
         return []
-    return ['## Warm calls with and without the dependency', '',
+    title = 'First calls after deployment' if first else 'Warm calls'
+    return [f'## {title} with and without the dependency', '',
             'Each pair compares two builds. The removed build runs the plain application on the selected runtime.',
             'The work and component both change, so their difference does not isolate scheduler overhead.',
-            'Peak bytes come from the activation ledger. RSS covers the whole node after the call.',
+            'Peak bytes come from the activation ledger. RSS covers the node after the selected tests.',
             'The seven counts are per-call peaks. Stack bytes are guarded mappings created and released',
             'during the call. The last two columns show native reservation and confirmation peaks',
             'at final budget release. They overlap the ledger totals. Missing observations appear as n/a.', '',
@@ -176,6 +178,7 @@ def source_tables(reports):
                   '[the dependency report](dependencies.json).', '',
                   '| Guest | Change | Component | Bytes | Build | Cache hit | Deploy | First call | Warm call | Warm peak bytes |',
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *builds, '']
+    lines.extend(ownership_table(reports.get('dependencies', {}), first=True))
     lines.extend(ownership_table(reports.get('dependencies', {})))
     if clients:
         lines += ['## Signed HTTP programmes', '',

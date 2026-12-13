@@ -1,0 +1,71 @@
+"""One original invocation bracketed by authenticated, read-only observations."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from tools.dev_workflow import cli, common, runtime_measurement as measurement
+from tools.dev_workflow.runtime_costs import FIELDS, MEMORY
+from tools.sdk_dependency_qualification import first_ownership
+
+
+class RuntimeMeasurement(unittest.TestCase):
+    def setUp(self):
+        self.target = {"deployment": "guest"}
+        self.revision = {"publicationId": "pub", "routeGeneration": "7", "releaseDigest": "sha256:component"}
+        self.counters = dict.fromkeys((*FIELDS, *MEMORY, "broker_sessions"), "0")
+        self.counters.update(broker_session_limit="128", broker_reusable_session_slots="128")
+        self.page = {"executionPermission": False,
+                     "revision": {"deploymentId": "guest", "componentDigest": "sha256:component",
+                                  "publicationId": "pub", "routeGeneration": "7"},
+                     "nodeUsage": {"scope": "node", "unavailable": [], "counters": self.counters}}
+        self.client = Mock()
+        self.client.call.return_value = {"category": "success", "outcomeKnown": True, "data": self.page}
+
+    def test_explicit_node_test_or_watch_only(self):
+        for command in (["test", "--environment", "node", "--select", "one"],
+                        ["up", "--watch", "--test-select", "one"]):
+            args = ["dev", *command, "--workspace", "test-one"]
+            self.assertFalse(cli.parser().parse_args(args).measure_runtime)
+            self.assertTrue(cli.parser().parse_args([*args, "--measure-runtime"]).measure_runtime)
+        for selection, signed, phase4 in (([], True, False), (["a"] * 2, True, False),
+                (list(map(str, range(17))), True, False), (["one"], False, False), (["one"], True, True)):
+            with self.assertRaises(common.DevError):
+                measurement.prepare(self.client, selection, signed, phase4)
+        with tempfile.TemporaryDirectory() as root:
+            self.client.config = Path(root) / 'config'
+            self.client.config.write_bytes(b"selected")
+            measurement.prepare(self.client, ["one"], True, False)
+            self.client.pin_config.assert_called_once_with(common.digest(b"selected"))
+        self.client.call.assert_not_called()
+
+    def test_first_call_charges_and_retirement_exclude_process_totals(self):
+        args = self.client, self.target, self.revision
+        self.counters.update(broker_memory_registered="10", broker_memory_released="10",
+                             broker_store_reuse_reports="10", closed_runtime_tasks_peak_sum="19")
+        before = measurement.boundary(*args)
+        self.counters.update(broker_memory_registered="11", broker_memory_released="11",
+                             broker_store_reuse_reports="11", closed_runtime_tasks_peak_sum="21",
+                             closed_runtime_retired_roots="1", broker_native_reserved_peak_sum="4096",
+                             broker_native_confirmed_peak_sum="2048", broker_stack_maps="2",
+                             broker_stack_unmaps="2", broker_stack_mapped_bytes="128", broker_stack_unmapped_bytes="128")
+        observed = measurement.finish(*args, before)
+        row = first_ownership(observed)
+        self.assertEqual(row["nativeMemory"]["confirmedPeakSumBytes"], 2048)
+        self.assertEqual(row["peakSums"]["tasks"], 2)
+        self.assertEqual(row["guardedStacks"]["mappings"], 2)
+        self.assertNotIn("broker_memory_registered", str(observed))
+        with patch.dict(observed["nativeMemory"], releasedLedgers=0), self.assertRaises(ValueError):
+            first_ownership(observed)
+        for key, value in (("broker_memory_released", "10"), ("broker_sessions", "1"),
+                           ("broker_stack_maps", "3"), ("broker_store_reuse_reports", "12"),
+                           ("broker_store_quarantine_reports", "1"), ("broker_session_limit", "00")):
+            with patch.dict(self.counters, {key: value}):
+                self.assertEqual(measurement.finish(*args, before)["status"], "unavailable")
+        with patch.dict(self.page["revision"], routeGeneration="8"), self.assertRaises(common.DevError):
+            measurement.boundary(*args)
+        self.client.call.side_effect = OSError("private")
+        missing = measurement.finish(*args, before)
+        self.assertNotIn("private", str(missing))
+        self.assertEqual(missing["status"], "unavailable")
+        self.assertTrue(all(call.args[:2] == ("capability", "list") for call in self.client.call.call_args_list))

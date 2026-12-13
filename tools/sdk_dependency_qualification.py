@@ -75,6 +75,30 @@ def warm_ownership(measurement):
         raise ValueError(str(error)) from error
 
 
+def first_ownership(observed):
+    """Keep only closed groups of per-invocation values from the signed helper."""
+    from tools.sdk_runtime_costs import KINDS, EVENTS
+    require(isinstance(observed, dict) and observed.get('status') == 'observed'
+            and observed.get('scope') == 'isolated-node-interval'
+            and number(observed['reusableStores']) == 1, 'first invocation unavailable')
+    groups = {'peakSums': KINDS, 'refusedRoots': KINDS, 'lifecycleRoots': EVENTS,
+              'guardedStacks': ('mappings', 'mappedBytes', 'unmaps', 'unmappedBytes'),
+              'nativeMemory': ('releasedLedgers', 'reservedPeakSumBytes', 'confirmedPeakSumBytes')}
+    row = {'reusableStores': 1}
+    for group, keys in groups.items():
+        sample = observed.get(group)
+        require(isinstance(sample, dict) and set(sample) == set(keys), 'missing first invocation counters')
+        row[group] = {key: number(sample[key]) for key in keys}
+    stacks, memory = row['guardedStacks'], row['nativeMemory']
+    require(stacks['mappings'] == stacks['unmaps'] and stacks['mappedBytes'] == stacks['unmappedBytes']
+            and bool(stacks['mappings']) == bool(stacks['mappedBytes'])
+            and memory['releasedLedgers'] == 1 and memory['confirmedPeakSumBytes'] <= memory['reservedPeakSumBytes']
+            and sum(row['peakSums'].values()) <= 8192
+            and all(value <= 1 for group in ('refusedRoots', 'lifecycleRoots') for value in row[group].values()),
+            'first invocation ownership mismatch')
+    return row
+
+
 def project(language, report, checkout):
     require(report['schemaVersion'] == f'latent.{language}.dependency-watch-qualification.v1'
             and report['passed'] is True and report['phase'] == 'complete'
@@ -135,6 +159,10 @@ def project(language, report, checkout):
                         'unexpected dependency invocation dispatch')
         if 'warmBroker' in value['runtime']:
             runtime['warmOwnership'] = warm_ownership(value['runtime']['warmBroker'])
+        if 'firstOwnership' in value['runtime']:
+            require('nativeMemory' in runtime.get('warmOwnership', {}) and 'firstConsumption' in runtime,
+                    'missing paired measurements')
+            runtime['firstOwnership'] = first_ownership(value['runtime']['firstOwnership'])
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
         if 'resolution' in value:
             sample = value['resolution']
@@ -154,6 +182,8 @@ def project(language, report, checkout):
     require(not measured or len(measured) == len(STAGES), 'incomplete deployment measurements')
     observed = [stage for stage, item in costs.items() if 'warmOwnership' in item['runtime']]
     require(not observed or len(observed) == len(STAGES), 'incomplete warm ownership measurements')
+    first = [stage for stage, item in costs.items() if 'firstOwnership' in item['runtime']]
+    require(not first or len(first) == len(STAGES), 'incomplete first ownership measurements')
     result.update(status='passed', builds=costs)
     return result
 

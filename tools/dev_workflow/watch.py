@@ -10,7 +10,7 @@ from .common import DevError, MAX_DEPLOY_SECONDS, require
 
 def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emit,
         editor_diagnostics: bool = False, check_session=lambda: None, test_selection: list[str] | None = None,
-        executable_approval=None) -> dict:
+        executable_approval=None, measure_runtime=False) -> dict:
     from tools.build_process_signals import owned_cancellation
     require(source is not None, "watch-project-required")
     selection = test_selection or []
@@ -75,7 +75,10 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
                     event("deployed", build=built, deployment=deployed, deployMicros=deploy_micros)
                     if selection:
                         phase = "test"
-                        report = connection.call("test", {"environment": "node", "selection": selection}, timeout=315)
+                        arguments = {"environment": "node", "selection": selection}
+                        if measure_runtime:
+                            arguments["measureRuntime"] = True
+                        report = connection.call("test", arguments, timeout=315)
                         event("post-deploy-tests", passed=report["passed"], report=report, rollbackPerformed=False)
                     else:
                         event("post-deploy-tests-not-selected")

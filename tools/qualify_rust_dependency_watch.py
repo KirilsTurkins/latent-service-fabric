@@ -570,6 +570,7 @@ def main() -> int:
         watch_command = [python, '-I', '-B', rust_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
             '--select', 'pool-output',
+            '--measure-runtime',
             '--frontend', frontend, '--frontend-sha256', digest(frontend), '--frontend-timeout', '1800']
         with (root / (label + '-watch.stdout')).open('xb') as stdout, (root / (label + '-watch.stderr')).open('xb') as stderr:
             watcher = subprocess.Popen([str(item) for item in watch_command], cwd=root, env=env,

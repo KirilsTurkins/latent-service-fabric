@@ -204,6 +204,12 @@ class PullRequestQualification(unittest.TestCase):
         self.assertTrue(table[-3].endswith('4,096 | 8,192 | 3,072 |'))
         self.assertEqual(table[-2].count('n/a'), 10)
         self.assertIn('removed', table[-2])
+        report = {'languages': {'rust': row}}
+        self.assertEqual(sdk.ownership_table(report, first=True), [])
+        worker.update(firstRssBytes=200000, firstConsumption={'peakMemoryBytes': 16384, 'cpuFuel': 122},
+                      firstOwnership=worker['warmOwnership'])
+        cold = sdk.ownership_table(report, first=True)
+        self.assertIn('initial | 122 | 16,384 | 200,000 |', cold[-2])
 
     def test_only_complete_source_workflows_pass(self):
         reports = results()
