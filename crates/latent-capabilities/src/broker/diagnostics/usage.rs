@@ -121,7 +121,7 @@ impl ActivationCapabilityBroker {
                         }
                     }
                 }
-                if let Ok(snapshot) = core.budget.descendant_snapshot() {
+                if let Some(snapshot) = core.budget.try_descendant_snapshot().map_err(|_| busy())? {
                     total.live_children += snapshot.live_children;
                     total.delegated_memory_bytes = total
                         .delegated_memory_bytes
