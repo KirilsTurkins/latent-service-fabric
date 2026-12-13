@@ -92,8 +92,8 @@ def pending_deadline_contract(connection: bytes) -> None:
 
     These source controls complement the live provider tests; they do not prove
     physical timing. Read/write deadlines still narrow the original lifetime.
-    Plain TCP readiness and an immediate Linux TLS poll have a separate
-    observation deadline. Timed TLS waits still use the original I/O deadline.
+    TCP and TLS readiness both use independent observation windows. A zero
+    timeout selects immediate readiness only on Linux.
     """
     rows = re.findall(rb'(?ms)^    fn pending\([^\n]*\n.*?^    \}', connection)
     if len(rows) != 1:
@@ -106,12 +106,9 @@ def pending_deadline_contract(connection: bytes) -> None:
         b'if now >= self.deadline.min(idle_deadline) { '
         b'return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write)); }',
         b'let mut deadline = if direction < 2 { self.deadline } else { self.deadline.min(idle_deadline) };',
-        b'if timeout == Some(0) { let immediate = cfg!(target_os = "linux") '
-        b'&& state.socket.as_mut().is_some_and(|physical| { '
-        b'physical .resource() .stream .as_ref() .is_some_and(|socket| !socket.protected_owner()) }); '
-        b'if !immediate { return Err(error(StreamErrorCode::InvalidInput)); } }',
-        b'let observation = direction == 2 && !socket.protected_owner() '
-        b'&& (!socket.host_tls() || timeout == Some(0));',
+        b'if timeout == Some(0) && !cfg!(target_os = "linux") { '
+        b'return Err(error(StreamErrorCode::InvalidInput)); }',
+        b'let observation = direction == 2;',
         b'let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value))); '
         b'if !observation { if let Some(requested) = requested { '
         b'deadline = deadline.min(requested); } } '
@@ -177,6 +174,13 @@ def contract(template: bytes, materials: dict[str, bytes]) -> None:
                 (connection, b'result = &mut operation => {'),
                 (connection, b'self.current_idle_deadline()?;\n                    return Ok(value);'),
                 (connection, b'observation_deadline: if observation { requested } else { None }'),
+                (connection, b'let lifetime = pending.deadline.min(call_deadline).min(connection.call.io().deadline());'),
+                (connection, b'let result = if pending.observation_immediate {'),
+                (connection, b'pending.socket.ready_now(selected).inspect_err('),
+                (connection, b'pending.observation_deadline.filter(|value| *value < lifetime)'),
+                (connection, b'if Instant::now() >= observation {'),
+                (connection, b'() = tokio::time::sleep_until(observation.into()) => {'),
+                (connection, b'value = connection.wait(&pending, call_deadline, pending.socket.ready(selected)) => {'),
                 (facade, b'r := raw.ConnectContext(ctx, request)'),
                 (context, b'witAsync.SubtaskWaitContext(ctx, uint32('))
     if any(source.count(marker) != 1 for source, marker in required):

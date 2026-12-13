@@ -102,9 +102,9 @@ class GoWriteProgressTests(unittest.TestCase):
         deadline.contract((ROOT/q.TEMPLATE).read_bytes(),materials)
         for name, marker in ((deadline.MATERIALS[0],b'self.limits.absolute_timeout_millis > 10_000'),
                              (deadline.MATERIALS[2],b'value > 10_000 || (value == 0 && direction != 2)'),
-                             (deadline.MATERIALS[2],b'&& (!socket.host_tls() || timeout == Some(0));'),
-                             (deadline.MATERIALS[2],b'direction == 2\n            && !socket.protected_owner()\n            && (!socket.host_tls() || timeout == Some(0))'),
-                             (deadline.MATERIALS[2],b'(!socket.host_tls() || timeout == Some(0))'),
+                             (deadline.MATERIALS[2],b'let observation = direction == 2;'),
+                             (deadline.MATERIALS[2],b'if timeout == Some(0) && !cfg!(target_os = "linux")'),
+                             (deadline.MATERIALS[2],b'pending.observation_deadline.filter(|value| *value < lifetime)'),
                              (deadline.MATERIALS[2],b'let idle_deadline = state.last_progress + self.idle;'),
                              (deadline.MATERIALS[2],b'let mut deadline = if direction < 2'),
                              (deadline.MATERIALS[2],b'now + Duration::from_millis(u64::from(value))'),
