@@ -9,6 +9,18 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_parser_observations_require_the_last_byte_to_remain_at_the_peer(self):
+        from tools.sdk_runtime_costs import SESSION_BYTES
+        sample = dict(deliveredBytes=99999, writtenBytes=0, sessionMemory=dict.fromkeys(SESSION_BYTES, 0))
+        pair = {'before': sample, 'after': dict(sample)}
+        row = dict(case='exact-limit', nodeProcessTree=dict(peerAccepted=True, parserPrefix=pair))
+        with patch.object(cases.residency, 'client', return_value={'runtimeCost': {'retired': 1}}):
+            self.assertEqual(cases.greeting_samples(row, 100000, 'node')['prefix'], pair)
+            for record, change in [(sample, {'writtenBytes': 1}), (pair['after'], {'deliveredBytes': 99998}),
+                                   (sample['sessionMemory'], {'session_native_confirmed_bytes': 1})]:
+                with patch.dict(record, change), self.assertRaises(ValueError):
+                    cases.greeting_samples(row, 100000, 'node')
+
     def test_lettre_greeting_limit_and_unchanged_application(self):
         from tools.rust_wasi_smtp_peer import EXPECTED, PARSER_CASES, greeting
         rows, native = [], []

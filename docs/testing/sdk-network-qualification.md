@@ -168,7 +168,13 @@ allowance must report an oversized response. A shorter truncated greeting
 must report an incomplete response. The peer requires zero mail commands
 after each rejection. An independent tenant runs after every refusal and
 the original application then delivers again. The report separates guest
-memory and fuel for each case from node residency at the held final reply.
+memory and fuel for each case from node residency. The peer holds back the
+last byte of each greeting. The provider must report every preceding byte
+delivered and zero bytes written by the client on both sides of the process
+sample. The two tenant observations keep native reservations, confirmations,
+runtime high-water marks and pending growth separate. The short greeting on
+the fresh delivery supplies a comparison under the same grant. Earlier
+reports measured the held final reply only on the exact-limit delivery.
 
 ## Certificate replacement controls
 
