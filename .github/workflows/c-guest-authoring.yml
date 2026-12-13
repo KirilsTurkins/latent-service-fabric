@@ -290,7 +290,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Start the finite libfetch qualification clock
-        if: github.ref == 'refs/heads/feat/sdk-690-c-libfetch-http-20261029' || github.ref == 'refs/heads/feat/sdk-690-c-libucl-http-20261029' || github.ref == 'refs/heads/feat/sdk-690-c-outside-capture-20261031'
         run: echo "LSF_C_LIBFETCH_STARTED_NS=$(date +%s%N)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -336,6 +335,14 @@ jobs:
           python3 -m unittest tools.tests.test_c_standard_facilities
           python3 -B tools/c_libfetch_stat_control.py
           python3 tools/qualify_c_standard_facilities.py --build-native --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" --output "$RUNNER_TEMP/c-standard-facilities"
+      - name: Exercise libfetch and libucl with the verified current default products
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        run: >-
+          python3 tools/qualify_c_standard_facilities.py --libucl-http
+          --native-directory "$RUNNER_TEMP/c-standard-facilities/native-build/native"
+          --native-tuple "$RUNNER_TEMP/c-standard-facilities/native-build/native/native-tuple.json"
+          --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)"
+          --wasm-tools "$(command -v wasm-tools)" --output "$RUNNER_TEMP/c-libucl-http"
       - name: Execute ordinary bounded stdio through the same frozen default products
         if: github.ref != 'refs/heads/feat/sdk-690-c-libfetch-http-20261029' && github.ref != 'refs/heads/feat/sdk-690-c-libucl-http-20261029' && github.ref != 'refs/heads/feat/sdk-690-c-outside-capture-20261031'
         run: |
