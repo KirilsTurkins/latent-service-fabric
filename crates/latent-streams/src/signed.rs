@@ -194,13 +194,18 @@ mod signed_host_tls {
         assert_eq!(owners.pools.snapshot().unwrap().connections, 1);
     }
 
-    async fn recover_trust(node: &crate::fixture::Fixture, peer: &Peer, next: &Peer) {
-        interrupted_read(node, peer, Some(next)).await;
+    async fn adopt_trust(
+        node: &crate::fixture::Fixture,
+        peer: &Peer,
+        trusted: &Peer,
+        refused: &Peer,
+        epoch: u64,
+    ) {
         let owners = node.streams.as_ref().unwrap();
         let stores = node.backend.resource_snapshot().stores_created;
         let stale = node
             .manager
-            .start(request(node, "tenant-b", "stale-tls-binding", 2))
+            .start(request(node, "tenant-b", &format!("stale-tls-{epoch}"), 2))
             .unwrap()
             .await;
         let ActivationOutcome::Failed { error, .. } = stale.outcome else {
@@ -210,14 +215,40 @@ mod signed_host_tls {
         assert_eq!(node.backend.resource_snapshot().stores_created, stores);
         outbound::idle(node).await;
         owners.adopt_rotation(node).await;
-        for (tenant, id) in [
-            ("tenant-b", "foreign-new-trust"),
-            ("tenant-a", "primary-new-trust"),
-        ] {
-            let call = node.manager.start(request(node, tenant, id, 2)).unwrap();
+        // One public name and listener throughout. Reject the old certificate even
+        // when the original root file is back on disk before a new installation.
+        let call = node
+            .manager
+            .start(request(node, "tenant-a", &format!("old-root-{epoch}"), 2))
+            .unwrap();
+        let reject = async {
+            let (socket, _) = peer.listener.accept().await.unwrap();
+            assert!(refused.acceptor.accept(socket).await.is_err());
+        };
+        let (receipt, ()) = tokio::join!(call, reject);
+        let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+            panic!("expected typed trust refusal in epoch {epoch}")
+        };
+        assert_eq!(
+            serde_json::from_slice::<Vec<u32>>(&success.output).unwrap(),
+            [1007]
+        );
+        assert_eq!(success.consumption.outbound_requests, 1);
+        outbound::idle(node).await;
+        assert!(tokio::time::timeout(
+            ProviderPoolLimits::default().initial_backoff,
+            peer.listener.accept()
+        )
+        .await
+        .is_err());
+        for (tenant, id) in [("tenant-b", "foreign"), ("tenant-a", "primary")] {
+            let call = node
+                .manager
+                .start(request(node, tenant, &format!("{id}-tls-{epoch}"), 2))
+                .unwrap();
             let serve = async {
                 let (socket, _) = peer.listener.accept().await.unwrap();
-                let mut stream = next.acceptor.accept(socket).await.unwrap();
+                let mut stream = trusted.acceptor.accept(socket).await.unwrap();
                 let mut request = [0; 4];
                 stream.read_exact(&mut request).await.unwrap();
                 assert_eq!(&request, b"PING");
@@ -228,7 +259,31 @@ mod signed_host_tls {
             outbound::success(receipt);
             outbound::idle(node).await;
         }
-        assert_eq!(owners.lifecycle.status().unwrap().configuration_epoch, 2);
+        assert_eq!(
+            owners.lifecycle.status().unwrap().configuration_epoch,
+            epoch
+        );
+        assert_eq!(node.backend.resource_snapshot().stores_created, stores + 3);
+    }
+
+    async fn recover_trust(node: &crate::fixture::Fixture, peer: &Peer, next: &Peer) {
+        let original = std::fs::read(&peer.root.file).unwrap();
+        interrupted_read(node, peer, Some(next)).await;
+        let lifecycle = &node.streams.as_ref().unwrap().lifecycle;
+        std::fs::write(&peer.root.file, original).unwrap();
+        // Reinstalling the former content must still compare the active epoch.
+        for (expected, proposed) in [(1, 3), (2, 1), (2, 2)] {
+            let result =
+                lifecycle.rotate_tls_for_accounting_reference(expected, proposed, peer.config());
+            assert_eq!(result.err().unwrap().code, crate::StreamErrorCode::Revoked);
+            assert_eq!(lifecycle.status().unwrap().configuration_epoch, 2);
+        }
+        adopt_trust(node, peer, next, peer, 2).await;
+        let restored = lifecycle
+            .rotate_tls_for_accounting_reference(2, 3, peer.config())
+            .unwrap();
+        assert_eq!(restored.configuration_epoch(), 3);
+        adopt_trust(node, peer, peer, next, 3).await;
     }
 
     #[tokio::test]
@@ -327,7 +382,7 @@ mod signed_host_tls {
             tokio::time::timeout(Duration::from_secs(10), recover_trust(&node, &peer, &other))
                 .await
                 .expect("signed live trust rotation stalled");
-            assert_eq!(node.backend.resource_snapshot().stores_created, 10);
+            assert_eq!(node.backend.resource_snapshot().stores_created, 14);
             node.streams.take().unwrap().shutdown().await;
         }
     }
