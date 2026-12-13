@@ -257,6 +257,15 @@ def validate_workspace() -> None:
         # Keep the existing library/application conventions for product crates.
         if member.startswith("tools/") and not source.is_file():
             source = directory / "src" / "main.rs"
+        if member == "crates/latent-streams-coupled":
+            # This installer must only exist in the signed provider test harness.
+            target = {"name": "signed_host_tls", "path": "../latent-streams/src/signed.rs",
+                      "required-features": ["signed-host-tls"]}
+            if (parsed.get("test") != [target] or package.get("publish") is not False
+                    or "lib" in parsed or "bin" in parsed or source.exists()
+                    or (directory / "src/main.rs").exists() or (directory / "src/bin").exists()):
+                fail(f"expected only the signed host TLS test target: {member}")
+            source = ROOT / "crates/latent-streams/src/signed.rs"
         if not source.is_file():
             fail(f"workspace member source missing: {source.relative_to(ROOT)}")
 
