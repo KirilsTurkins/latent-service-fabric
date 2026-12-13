@@ -159,6 +159,10 @@ async fn broker_handoff(
                     .is_pending());
                 tokio::task::yield_now().await;
             }
+            if boot {
+                refuse_logical_rotation(&lifecycle, &fixture);
+                assert_eq!(lifecycle.status().unwrap().usage.waiting_reads, 1);
+            }
             control.probe.0.store(true, Ordering::Release);
             assert!(control.budget.host_memory_bytes() >= baseline + charged);
             peer.shutdown().await.unwrap();
@@ -238,6 +242,51 @@ async fn broker_handoff(
     if !boot {
         fixture.clean().await;
     }
+}
+
+#[tokio::test]
+async fn logical_rotation_cannot_replace_a_kernel_accounted_provider() {
+    use latent_capabilities::broker::network::OutboundStreamInvoker;
+
+    let (fixture, _peer) = descriptor_bank().await;
+    let lifecycle = crate::StreamLifecycle::from_installed_for_qualification(
+        "streams",
+        fixture.provider.clone(),
+    )
+    .unwrap();
+    refuse_logical_rotation(&lifecycle, &fixture);
+    let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+    assert!(bank.accepting());
+    assert!(lifecycle.status().unwrap().available_connection_slots > 0);
+    bank.request_stop(None);
+    refuse_logical_rotation(&lifecycle, &fixture);
+    assert!(!bank.accepting());
+    for service in [&fixture.provider as &dyn OutboundStreamInvoker, &lifecycle] {
+        let inspection = service.inspect_node_usage().unwrap().unwrap();
+        assert_eq!(inspection.available_connection_slots, Some(0));
+    }
+}
+
+fn refuse_logical_rotation(lifecycle: &crate::StreamLifecycle, fixture: &Fixture) {
+    let before = lifecycle.status().unwrap();
+    let epoch = before.configuration_epoch;
+    let mut next = fixture.provider.inner.config.clone();
+    next.limits.maximum_connections = 1;
+    for result in [
+        lifecycle.rotate(epoch, epoch + 1, next.clone()),
+        lifecycle.rotate_tls_for_accounting_reference(epoch, epoch + 1, next),
+    ] {
+        assert_eq!(result.err().unwrap().code, StreamErrorCode::Unsupported);
+    }
+    let after = lifecycle.status().unwrap();
+    assert_eq!(after.configuration_digest, before.configuration_digest);
+    assert_eq!(after.configuration_epoch, epoch);
+    assert_eq!(after.retired_generations, 0);
+    assert_eq!(
+        after.occupied_connection_slots,
+        before.occupied_connection_slots
+    );
+    assert!(!after.current_generation_retired);
 }
 
 #[tokio::test]
@@ -374,6 +423,15 @@ async fn interrupted_bank(after_create: bool) {
     assert_eq!(retained.connections, initial.connections + 1);
     assert_eq!(retained.failed_cleanup, initial.failed_cleanup + 1);
     let refused = fixture.provider.start(&session, request()).err().unwrap();
+    assert_eq!(
+        fixture
+            .provider
+            .inspect_node_usage()
+            .unwrap()
+            .unwrap()
+            .available_connection_slots,
+        Some(0)
+    );
     assert_eq!(refused.code, StreamErrorCode::Revoked);
     assert!(!refused.may_have_applied);
     fixture.provider.maintenance_step(Instant::now());

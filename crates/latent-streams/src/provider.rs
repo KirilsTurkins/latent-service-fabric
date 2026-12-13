@@ -972,7 +972,13 @@ impl OutboundStreamInvoker for StreamProvider {
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
                 waiting_reads: Some(usage.waiting_reads),
-                available_connection_slots: Some(if usage.retired { 0 } else { slots.available }),
+                available_connection_slots: Some(
+                    if usage.retired || self.check_opening().is_err() {
+                        0
+                    } else {
+                        slots.available
+                    },
+                ),
                 admission: Some(latent_capabilities::broker::network::StreamAdmissionUsage {
                     maximum: self.inner.config.limits.maximum_connections,
                     occupied: slots.occupied,

@@ -408,6 +408,13 @@ impl StreamLifecycle {
         {
             return Err(unavailable());
         }
+        // Both existing rotation installers use logical socket ownership.
+        // A physical owner needs a separately admitted replacement bank.
+        // Refuse before pruning or publishing a replacement epoch, even
+        // when the current bank has stopped accepting new connections.
+        if state.current.inner.kernel_mode.retains_unproved() {
+            return Err(StreamError::new(StreamErrorCode::Unsupported));
+        }
         for (retired, removed) in state.retired.iter_mut().zip(&mut removed) {
             if retired
                 .as_ref()
@@ -541,7 +548,10 @@ impl StreamLifecycle {
             peak_occupied_connection_slots: slots.peak_occupied,
             connection_capacity_refusals: slots.capacity_refusals,
             tenant_connection_refusals: slots.tenant_refusals,
-            available_connection_slots: if stopped || current_generation_retired {
+            available_connection_slots: if stopped
+                || current_generation_retired
+                || current.check_opening().is_err()
+            {
                 0
             } else {
                 slots.available
