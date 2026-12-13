@@ -188,6 +188,7 @@ pub(crate) fn resolve(
     );
     // Account a separately issued lookup from admission until the last
     // pending DNS owner drops. The subsequent dial acquires its own slot.
+    provider.check_opening()?;
     let ticket = provider
         .inner
         .connections

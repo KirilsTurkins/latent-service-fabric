@@ -209,6 +209,10 @@ impl Bank {
         }
     }
 
+    pub(crate) fn accepting(&self) -> bool {
+        self.entered_allowed(false).is_ok()
+    }
+
     pub fn request_stop(&self) {
         self.stopped.store(true, Ordering::Release);
     }

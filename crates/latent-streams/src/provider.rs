@@ -734,6 +734,12 @@ impl StreamProvider {
     /// Admission retirement and physical abort are separate. The latter does
     /// not release charges held by a pending operation or retained chunk.
     pub fn retire(&self) {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if let Some(bank) = &self.inner.native_bank {
+            // Block new exchanges before walking the registry. Original
+            // CLOSE/RETIRED exchanges still belong to their physical owners.
+            bank.request_stop();
+        }
         self.inner.installed.retire();
         // Close registration and capture all original owners atomically. A
         // pre-admitted connect cannot publish after this snapshot, and a
@@ -826,9 +832,12 @@ impl StreamProvider {
 
     pub(crate) fn maintenance_step(&self, now: Instant) {
         // Same existing paid maintenance turn, including failed predials that
-        // have not entered the32-slot Connection registry. No new executor.
+        // have not entered the 32-slot connection registry. No new executor.
         #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-        if self.inner.native_bank.is_some() {
+        if let Some(bank) = &self.inner.native_bank {
+            if !bank.accepting() && !self.inner.installed.is_retired() {
+                self.retire();
+            }
             self.inner
                 .pools
                 .maintain_stream_quarantine(&self.inner.installed, now);
@@ -949,6 +958,21 @@ impl OutboundStreamInvoker for StreamProvider {
     }
 }
 impl StreamProvider {
+    // Admission can race a lost reply. The serialized exchange performs the
+    // final check again. After loss, no fresh DNS or TCP slot should be spent.
+    pub(crate) fn check_opening(&self) -> Result<(), StreamError> {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if self
+            .inner
+            .native_bank
+            .as_ref()
+            .is_some_and(|bank| !bank.accepting())
+        {
+            return Err(error(StreamErrorCode::Revoked));
+        }
+        Ok(())
+    }
+
     pub(crate) fn start_opening(
         &self,
         session: &CapabilitySession,
@@ -982,6 +1006,7 @@ impl StreamProvider {
         }
         // Claim the existing fixed registry row before creating any admission,
         // future or physical owner. Retirement closes this same gate.
+        self.check_opening()?;
         let opening = self
             .inner
             .connections
