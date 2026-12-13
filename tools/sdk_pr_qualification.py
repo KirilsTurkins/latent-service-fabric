@@ -162,7 +162,7 @@ def same_component_table(report):
 
 def source_tables(reports):
     """Render only completed measurements. Pending jobs stay in the status matrix."""
-    builds, clients, resolutions = [], [], []
+    builds, clients, resolutions, peers = [], [], [], []
     for language in dependencies.LANGUAGES:
         dep = reports.get('dependencies', {})
         row = dep.get('languages', {}).get(language, {})
@@ -195,6 +195,10 @@ def source_tables(reports):
                     coverage = "worker progress and drain"
                 clients.append(f"| [{language}]({http_job['jobUrl']}) | `{name}` | `{image['sha256'][7:19]}` | "
                                f"{image['bytes']:,} | {coverage} |")
+                for scope, totals in result.get('peers', {}).items():
+                    peers.append(f"| {language} | `{name}` | {scope} | {totals['requests']} | "
+                                 f"{totals['completedWrites']} | {totals['committedMutations']} | "
+                                 f"{totals['redirects']} | {totals['redirectTargets']} |")
     lines = []
     if resolutions:
         lines += ['## Dependency resolution and review', '',
@@ -219,6 +223,13 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    if peers:
+        lines += ['## HTTP requests observed by the peer', '',
+                  'A peer can commit a POST and close before answering. The client then sees an uncertain outcome.',
+                  'Response writes count completed writes at the peer. They do not prove the client read the reply.',
+                  'A redirect target counts only when the peer saw a separate request for it.', '',
+                  '| Guest | Programme | Fixture | Requests | Response writes | Commits | Redirects | Target requests |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *peers, '']
     if reports.get('sockets', {}).get('complete') is True:
         lines += ['See [the signed socket clients](socket-clients.md) for grants, peer waits and retirement.', '']
     return lines

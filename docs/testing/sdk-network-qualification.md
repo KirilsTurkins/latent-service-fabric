@@ -202,6 +202,20 @@ the leaf sequence for both runs. Earlier three-case reports cover wrong
 hostnames only. The Go STARTTLS client separately replaces its explicit
 guest trust root and verifies successful delivery under the new authority.
 
+The Go mutual STARTTLS programme separately reads its own private client
+key through the protected guest secret interface. The peer changes trust
+from an Ed25519 certificate to a P-256 certificate during the first identity's
+TLS 1.2 session. That session finishes. A new connection with the retired
+certificate fails before the peer accepts another SMTP command. The new
+identity then succeeds with both TLS versions.
+
+The packaged operator queries the tenant journal for the rejected handshake.
+The report compares the counts with the original attempts and outcomes.
+An uncertain final write is retained if the only subsequent operation is
+close. A second tenant exercises its own resource on the same cell without
+stream or secret grants. Only public certificate fingerprints and operation
+summaries appear in the catalogue.
+
 ## Reading the tenant memory table
 
 The six clients use the same tenant counters while their peer holds a reply.
