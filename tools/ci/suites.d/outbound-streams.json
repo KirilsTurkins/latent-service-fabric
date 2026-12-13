@@ -89,6 +89,31 @@
     {
       "boundary": "runtime",
       "expectedIgnored": [],
+      "id": "latent-streams-coupled.test.signed_host_tls",
+      "ignoredLeaves": [],
+      "kind": "test",
+      "manifest": "crates/latent-streams-coupled/Cargo.toml",
+      "mode": "libtest",
+      "package": "latent-streams-coupled",
+      "platforms": [
+        "linux-x86_64"
+      ],
+      "prerequisites": [
+        "pinned Rust toolchain",
+        "successful source-matched Cargo artifact inventory"
+      ],
+      "recipe": "workspace-all-features",
+      "requiredCases": [
+        "signed_host_tls::signed_tls_handshake_trap_and_recovery"
+      ],
+      "resourceClass": "runtime-bounded",
+      "source": "../latent-streams/src/signed.rs",
+      "target": "signed_host_tls",
+      "timeoutSeconds": 900
+    },
+    {
+      "boundary": "runtime",
+      "expectedIgnored": [],
       "id": "latent-wasmtime.test.outbound_streams",
       "ignoredLeaves": [],
       "kind": "test",
