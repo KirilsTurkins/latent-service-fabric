@@ -533,7 +533,8 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
         self.assertLess(selection, compiler.index('replacements.update(prepare_network'))
         # Other certificate, handshake, authentication and hostname source is
         # never selected by this private-cache-only derivation.
-        self.assertEqual([p for p in network.PREIMAGES if p.startswith('crypto/')], ['crypto/tls/cache.go'])
+        self.assertEqual({p for p in network.PREIMAGES if p.startswith('crypto/')},
+                         {'crypto/tls/cache.go', 'crypto/internal/fips140cache/cache.go'})
 
     def test_cache_admission_precedes_allocating_parse_and_key_copy_with_no_cleanup_or_eviction(self):
         source = (ROOT / runtime.CACHE_TEMPLATE).read_text()

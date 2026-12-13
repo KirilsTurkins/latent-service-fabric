@@ -12,6 +12,7 @@ from tools.go_guest.runtime import checked_sources, replace_once
 
 PROFILE = 'go-net-declared-streams-v1'
 PREIMAGES = {
+    'crypto/internal/fips140cache/cache.go': 'd2052e4809787725708ebcbf88d10747e1031e1876fb46189ea1c2c3fd29b519',
     'crypto/tls/cache.go': '553ad7a40a9b198bea838833e3e5ed5660ec9b031ad75f58a9ea119e44bd3bfb',
     'net/dial.go': 'b1213168e51f9daa3ad11c8e1612144dc430d681b62c9a4c3e3292136d8997fd',
     'net/lookup.go': 'ff6d89bee92cc6a48ba977c5b2dd9a47deeec0f3f8c61e30ee5e3d7ca0d250ac',
@@ -91,10 +92,18 @@ def prepare(goroot: Path, sdk: Path, output: Path, module: str) -> dict[str, str
     cert_cache = (sdk / 'runtime/tls_cert_cache.go.in').read_text(encoding='utf-8')
     if not cert_cache.startswith('// Compiler-owned bounded Go TLS certificate cache.\npackage tls\n'):
         raise ValueError('go-standard-network-tls-cache-template-shape')
+    # Go's key cache registers a runtime cleanup even for one signature.
+    # Always take its documented cache-miss path. This preserves construction,
+    # validation and errors without retaining a private key or scheduling GC work.
+    key_path = 'crypto/internal/fips140cache/cache.go'
+    key_cache = function(sources[key_path],
+        'func (c *Cache[K, V]) Get(k *K, new func() (*V, error), check func(*V) bool) (*V, error)',
+        '\treturn new()')
+    key_cache = replace_once(key_cache, '\t"runtime"\n', '\t_ "runtime"\n')
     output.mkdir()
     replacements = {}
     for name, text in {'net/dial.go': dial, 'net/tcpsock.go': tcp, 'net/lookup.go': lookup,
-                       'crypto/tls/cache.go': cert_cache}.items():
+                       'crypto/tls/cache.go': cert_cache, key_path: key_cache}.items():
         path = output / name.replace('/', '_')
         path.write_text(text, encoding='utf-8', newline='\n')
         replacements[str(goroot / 'src' / name)] = str(path)
