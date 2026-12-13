@@ -8,6 +8,7 @@ from tools.sdk_network_cases import require
 OWNER = 'stream-linux-allocation-lifetime'
 REUSE = 'provider-slot-reuse'
 BROKER = 'provider-broker'
+CANCELLED = 'provider-broker-cancelled'
 NAMED = ('provider-named-tls12', 'provider-named-tls13', 'provider-alias-cert-denied',
          'provider-cancel-tls12', 'provider-cancel-tls13')
 CASES = ('provider', 'provider-dns', 'provider-cache', 'provider-address-denied', 'provider-alias',
@@ -22,15 +23,18 @@ def samples(log):
     rows = {}
     cycles = []
     for line in log.splitlines():
-        if b'"brokerBaselineBytes"' in line:
+        if b'"brokerBaselineBytes"' in line or b'"cancelledBaselineBytes"' in line:
+            cancelled = b'"cancelledBaselineBytes"' in line
+            key = CANCELLED if cancelled else BROKER
+            baseline = 'cancelledBaselineBytes' if cancelled else 'brokerBaselineBytes'
             match = re.fullmatch(rb'\S+Z (\{.{1,256}\})', line)
-            require(match and BROKER not in rows, 'unexpected Linux broker observation')
+            require(match and key not in rows and BROKER not in rows, 'unexpected Linux broker observation')
             entry = json.loads(match[1])
-            require(set(entry) == {'brokerBaselineBytes', 'chargedBytes', 'pendingBytes', 'finalFrees'}
+            require(set(entry) == {baseline, 'chargedBytes', 'pendingBytes', 'finalFrees'}
                     and all(type(value) is int and 0 <= value < 2**32 for value in entry.values())
                     and entry['chargedBytes'] >= 96 * 1024 and 0 < entry['pendingBytes'] <= 96 * 1024
                     and entry['finalFrees'] > 0, 'incomplete Linux broker ownership')
-            rows[BROKER] = entry
+            rows[key] = entry
             continue
         if b'"reuseRound"' in line:
             match = re.fullmatch(rb'\S+Z (\{.{1,256}\})', line)
@@ -64,6 +68,7 @@ def samples(log):
                     'unexpected TLS admission after address denial')
         rows[name] = row
     require(set(CASES) <= rows.keys(), 'missing Linux provider observations')
+    require(CANCELLED not in rows or BROKER in rows, 'missing other tenant after cancellation')
     if cycles or REUSE in rows or BROKER in rows:
         require(REUSE in rows and len(cycles) == 4
                 and all(rows[REUSE][key] == cycles[-1][key] for key in ('pendingBytes', 'finalFrees'))
@@ -115,6 +120,13 @@ def markdown(report):
             lines.append(f"| {cycle['reuseRound'] + 1} | {cycle['ownerGeneration']} | "
                          f"{cycle['pendingBytes']:,} | {cycle['finalFrees']:,} |")
         lines.append('')
+    if CANCELLED in report['samples']:
+        prior = report['samples'][CANCELLED]
+        lines += ['The first tenant cancelled a pending read after a partial reply.',
+                  f"The activation reserved {prior['chargedBytes']:,} additional bytes. The kernel retained "
+                  f"{prior['pendingBytes']:,} tracked bytes at the first retirement poll and observed "
+                  f"{prior['finalFrees']} final frees.",
+                  'The next tenant received a new socket generation on the same slot and a different scope.', '']
     if BROKER in report['samples']:
         broker = report['samples'][BROKER]
         lines += ['The sealed broker session used the test factory in the same boot.',

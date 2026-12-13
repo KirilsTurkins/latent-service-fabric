@@ -118,6 +118,12 @@ class PullRequestQualification(unittest.TestCase):
         broker = dict(brokerBaselineBytes=4096, chargedBytes=131072, pendingBytes=8192, finalFrees=8)
         observed = boot.samples(encode(rows + rounds + [last, broker]))
         self.assertEqual(observed[boot.BROKER], broker)
+        cancelled = dict(cancelledBaselineBytes=4096, chargedBytes=131072, pendingBytes=8192, finalFrees=7)
+        pair = boot.samples(encode(rows + rounds + [last, cancelled, broker]))
+        self.assertEqual(pair[boot.CANCELLED], cancelled)
+        for bad in ([cancelled], [broker, cancelled], [cancelled, cancelled, broker]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(rows + rounds + [last] + bad))
         report = dict(samples=observed, status='passed', run=1, job=2)
         self.assertIn('131,072 bytes while connected', '\n'.join(boot.markdown(report)))
         for bad in ([broker], rounds + [last, broker, broker], rounds + [last, dict(broker, pendingBytes=0)],

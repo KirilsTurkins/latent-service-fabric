@@ -30,11 +30,14 @@ The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free
 The broker case runs the statically linked stream test binary under UID 65534.
 It publishes the test service, opens a sealed session and uses its activation
 budget and provider pool for a loopback connection. The kernel admits the
-session's original scope once, before socket allocation. The peer sends a
-split response followed by EOF. The kernel holds a reference until the first
+session's original scope before socket allocation. The first tenant cancels
+a pending read after a partial response. Its loan must be returned before
+the second tenant can reuse the same slot with a fresh scope and generation.
+The second peer sends a split response followed by EOF.
+The kernel holds a reference until the first
 pending retirement response. Maintenance must return the activation and pool
-to their starting values. The test reports the activation reservation and
-the kernel's outstanding bytes separately.
+to their starting values for each session. The test reports the activation
+reservation and the kernel's outstanding bytes separately.
 
 The boot harness supplies the factory descriptor and bootstrap state. It
 does not attest the image or qualify reclamation of the whole factory bank.
