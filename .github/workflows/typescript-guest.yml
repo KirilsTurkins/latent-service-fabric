@@ -1108,8 +1108,6 @@ jobs:
           python3 tools/qualify_typescript_dependencies.py --offline --output "$RUNNER_TEMP/typescript-library-integrity" --tools "$RUNNER_TEMP/typescript-guest-tools" --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies"
       - name: Test explicit registry trust and private campaign controls
         run: python3 -m unittest tools.tests.test_typescript_registry_tls tools.tests.test_npm_private_registry
-      - name: Qualify authenticated npm lifecycle with original native products
-        run: python3 tools/qualify_npm_private_dependencies.py --native-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/npm-private-dependencies"
       - name: Validate explicit TypeScript runtime selection and preserved public contracts
         run: |
           python3 -m unittest tools.tests.test_typescript_runtime_profile tools.tests.test_typescript_event_ownership tools.tests.test_typescript_record_retirement tools.tests.test_typescript_abort_any_ownership tools.tests.test_typescript_clock_source tools.tests.test_typescript_import_source tools.tests.test_typescript_splicer_input tools.tests.test_typescript_import_adapter tools.tests.test_typescript_import_selection tools.tests.test_typescript_source_splicer tools.tests.test_typescript_host_tools tools.tests.test_typescript_runtime_materials tools.tests.test_typescript_runtime_bundle tools.tests.test_typescript_text_codec_source tools.tests.test_typescript_async_waiters tools.tests.test_typescript_runtime_packaging
@@ -1123,8 +1121,19 @@ jobs:
         run: python3 -B -m unittest tools.tests.test_typescript_entropy tools.tests.test_typescript_entropy_campaign -v
       - name: Check original scalar canonical lowering and physical call retirement
         run: cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --test random
-      - name: Sign approved and undeclared Math.random components with the exact normal products
-        run: python3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/typescript-standard-entropy"
+      - name: Qualify private npm and signed Math.random with the same frozen products
+        id: signed_npm_and_entropy
+        run: |
+          # Both suites verify the read-only products and own separate nodes and outputs.
+          # Wait for both cleanups even on failure so each original diagnostic survives.
+          python3 tools/qualify_npm_private_dependencies.py --native-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/npm-private-dependencies" &
+          npm_pid=$!
+          python3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/typescript-standard-entropy" &
+          entropy_pid=$!
+          status=0
+          wait "$entropy_pid" || status=$?
+          wait "$npm_pid" || status=$?
+          exit "$status"
       - name: Build the signed Socket test harness alongside the current native products
         shell: bash
         run: |
