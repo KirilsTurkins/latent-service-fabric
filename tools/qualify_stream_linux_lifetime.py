@@ -40,9 +40,9 @@ def overlay(source):
             shutil.copyfileobj(src, target)
     # Keep the dated factory object inputs intact. The bootable provider
     # carries this protocol fix and archives the exact compiled source below.
-    subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1',
-                    '-i', SUITE / 'stream-operation-deadlines.patch'],
-                   cwd=source, check=True, timeout=30)
+    for patch in ('stream-operation-deadlines.patch', 'stream-poll-events.patch'):
+        subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i', SUITE / patch],
+                       cwd=source, check=True, timeout=30)
 
 
 Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '

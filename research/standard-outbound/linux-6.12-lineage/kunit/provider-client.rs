@@ -239,6 +239,11 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             assert_eq!(client.sample(1).status, Status::Pending);
             assert_eq!(client.sample(2).ready, 2);
             assert_eq!(client.sample(3).ready, 2);
+            for mask in 0..8 {
+                let poll = client.sample(protocol::EXACT_POLL | mask);
+                assert_eq!(poll.ready, mask & 2);
+                assert_eq!(poll.status == Status::Pending, mask & 2 == 0);
+            }
             operation_deadlines(&mut client, &mut peer);
         }
         if mode == 14 {
@@ -347,6 +352,9 @@ fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32
             assert_eq!(client.sample(1).ready, 5);
             assert_eq!(client.sample(2).ready, 2);
             assert_eq!(client.sample(3).ready, 7);
+            // Read EOF is visible but both halves are not yet shut.
+            assert_eq!(client.sample(protocol::EXACT_POLL).status, Status::Pending);
+            assert_eq!(client.sample(protocol::EXACT_POLL | 7).ready, 3);
         }
         if ready.ready & 1 == 0 || client.call(Operation::Read, &[], &mut buf).status != Status::Eof
         {
@@ -452,6 +460,11 @@ fn plaintext(client: &mut Client, peer: &mut std::net::TcpStream, resolver: bool
         if !resolver {
             assert_eq!(client.sample(1).ready, 1);
             assert_eq!(client.sample(3).ready, 3);
+            for mask in 0..8 {
+                let poll = client.sample(protocol::EXACT_POLL | mask);
+                assert_eq!(poll.ready, mask & 3);
+                assert_eq!(poll.status == Status::Pending, mask & 3 == 0);
+            }
         }
         let received = client.call(Operation::Read, &[], &mut buf);
         if received.status != Status::Complete || &buf[..received.count as usize] != part {
