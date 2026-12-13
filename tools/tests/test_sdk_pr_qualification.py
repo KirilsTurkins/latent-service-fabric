@@ -19,6 +19,49 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_signed_nonblocking_companion_keeps_attempts_and_physical_release(self):
+        source = sdk.sdk_stream_provider
+        rows = [dict(scenario=i, value=value, outboundRequests=int(i != 2), liveConnections=0,
+                     hostMemoryBytesAfterCleanup=0) for i, value in enumerate((4, 1, 2))]
+        tests = [f'test {name} ... ok' for name in source.TCP]
+        def log(entries):
+            return '\n'.join([*tests, *['NONBLOCKING_STREAM_CASE ' + json.dumps(row) for row in entries],
+                              f'test result: ok. {len(tests)} passed; 0 failed; 0 ignored; 0 measured; '
+                              '0 filtered out; finished in 0.1s']).encode()
+
+        self.assertEqual(source.companion(log(rows))['observations'], rows)
+        for key in ('liveConnections', 'hostMemoryBytesAfterCleanup', 'outboundRequests'):
+            with self.assertRaises(ValueError):
+                source.companion(log([*rows[:2], {**rows[2], key: 1}]))
+        for entries in (rows[:2], rows + rows[:1]):
+            with self.assertRaises(ValueError):
+                source.companion(log(entries))
+        tests.pop()
+        with self.assertRaises(ValueError):
+            source.companion(log(rows))
+
+    def test_provider_reference_requires_original_source_and_all_storage_released(self):
+        src = sdk.sdk_stream_provider
+        signed = ('\n'.join(f'test {case} ... ok' for case in src.TLS) +
+                  '\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out;').encode()
+        group = {'peakBytes': 80, 'remainingBytes': 0, 'allowanceBytes': 100}
+        profiles = {case: {'case': 'case', 'transport': group, 'trustConfiguration': group, 'traceSha256': HEAD}
+                    for case in ('maximum', 'exchange', 'denied', 'abort', 'reuse', 'plaintext')}
+        record = {'schemaVersion': 'lsf.host-tls-provider-reference.v1', 'sourceRevision': CHECKOUT,
+                  'testExitCode': 0, 'ignored': [], 'productionInstallation': False, 'accountingQualified': False,
+                  'sourceBefore': {'selectedProvider': {'package': {}}}, 'cases': ['case'],
+                  'allocationProfiles': profiles, 'compiler': 'rustc', 'testExecutableSha256': HEAD,
+                  'compiledTls': {}, 'testThreadStackResidency': {}, 'establishedSocketBuffers': {}}
+        record['sourceAfter'] = record['sourceBefore']
+        with patch.object(src.provider, 'outcomes', return_value=['case']):
+            self.assertEqual(set(src.host(record, b'', signed, CHECKOUT)['signedCases']), src.TLS)
+            for change in ({'ignored': ['case']}, {'sourceAfter': {}}, {'sourceRevision': HEAD}):
+                with self.assertRaises(ValueError):
+                    src.host({**record, **change}, b'', signed, CHECKOUT)
+            group['remainingBytes'] = 1
+            with self.assertRaises(ValueError):
+                src.host(record, b'', signed, CHECKOUT)
+
     def test_linux_provider_observations_keep_resolver_retirement_separate(self):
         boot = sdk.sdk_linux_streams
         rows = []

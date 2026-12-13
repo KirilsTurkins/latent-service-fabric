@@ -16,6 +16,7 @@ from tools import sdk_network_catalogue as catalogue
 from tools import sdk_network_qualification as sockets
 from tools import sdk_rust_runtime
 from tools import sdk_linux_streams
+from tools import sdk_stream_provider
 from tools.sdk_network_cases import require
 
 
@@ -23,7 +24,8 @@ def discover(head):
     require(re.fullmatch('[a-f0-9]{40}', head), 'expected a PR head commit')
     route = f'runs?head_sha={head}&event=pull_request&per_page=100'
     response = json.loads(sockets.api(route, 4 * 1024**2))
-    owners = {'developer-tools', sdk_rust_runtime.OWNER, sdk_linux_streams.OWNER, *http.OWNERS, *sockets.OWNERS}
+    owners = {'developer-tools', sdk_rust_runtime.OWNER, sdk_linux_streams.OWNER,
+              *sdk_stream_provider.OWNERS, *http.OWNERS, *sockets.OWNERS}
     selected = {}
     for run in sockets.collection(response, 'workflow_runs'):
         owner = Path(run['path']).stem
@@ -77,6 +79,11 @@ def collect(head, checkout):
         linux = sdk_linux_streams.collect(runs[sdk_linux_streams.OWNER], head, checkout)
         reports['linux-streams'] = linux
         summary['linuxStreamOwnership'] = linux['status']
+    summary['sharedStreamTests'] = {}
+    for owner in sdk_stream_provider.OWNERS:
+        if owner in runs:
+            reports[owner] = sdk_stream_provider.collect(owner, runs[owner], head, checkout)
+        summary['sharedStreamTests'][owner] = reports.get(owner, {}).get('status', 'not-run')
     return summary, reports
 
 
@@ -201,6 +208,7 @@ def save(directory, summary, reports):
         lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
     if 'linux-streams' in reports:
         lines.extend(sdk_linux_streams.markdown(reports['linux-streams']))
+    lines.extend(sdk_stream_provider.markdown(reports))
     (directory / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 

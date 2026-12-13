@@ -23,6 +23,14 @@ no additional client bytes and no second connection for both TLS versions.
 
 ## Installed clients and physical ownership
 
+The SDK pull request report also collects the existing provider and signed
+socket jobs when they run. `host-stream-tls-parser.json` lists the original
+real-peer cases, signed TLS controls, socket buffers, stack residency and six
+heap profiles. `nonblocking-streams.json` records the mixed v1 and v2 tests
+and each v2 invocation's attempts and remaining owners. The summary records
+missing jobs as `not-run`. These entries use the PR integration checkout
+and stay separate from the six language suites.
+
 On [PR #2409](https://github.com/KirilsTurkins/latent-service-fabric/pull/2409),
 the [six signed client suites](../testing/evidence/sdk-pr-2409-c11b41d/socket-clients.md)
 ran at head `c11b41d52f92`. The [Linux provider job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066615/job/150979447564)
