@@ -377,8 +377,8 @@ panic = "abort"
     if standard.has_tcp(selected_runtime):
         from tools.rust_standard_tcp import declare
         declare(files, nonblocking=selected_runtime in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS},
-                wasi=selected_runtime in standard.WASI_SOCKETS, wall=selected_runtime == standard.WASI_WALL_ENTROPY)
-        if selected_runtime == standard.WASI_TIMERS:
+                wasi=selected_runtime in standard.WASI_SOCKETS, wall=selected_runtime in standard.WASI_WITH_WALL)
+        if selected_runtime in standard.WASI_WITH_TIMERS:
             files['wit/world.wit'] = files['wit/world.wit'].replace(
                 b'world service {', b'world service {\n    import latent:runtime/activation@0.1.0;', 1)
             files['wit/deps/activation-runtime/package.wit'] = read_file(ROOT / 'wit/platform/activation-runtime/package.wit')

@@ -144,19 +144,19 @@ class ComponentTargetTests(unittest.TestCase):
                 config, _ = compiler.validate_project(files)
                 self.assertEqual((config['runtimeProfile'], config['target']), (profile, 'wasm32-wasip2'))
                 wall = b'import latent:clock/wall@0.1.0;'
-                self.assertEqual(wall in files['wit/world.wit'], profile == runtime.WASI_WALL_ENTROPY)
+                self.assertEqual(wall in files['wit/world.wit'], profile in runtime.WASI_WITH_WALL)
                 for capability in ('random/random', 'clock/monotonic'):
                     self.assertIn(('import latent:' + capability + '@0.1.0;').encode(), files['wit/world.wit'])
                 source = self.root / ('provider-' + profile)
                 socket_runtime.stage(source, profile=profile)
-                self.assertEqual(wall in (source / 'wit/world.wit').read_bytes(), profile == runtime.WASI_WALL_ENTROPY)
-                self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile == runtime.WASI_WALL_ENTROPY)
+                self.assertEqual(wall in (source / 'wit/world.wit').read_bytes(), profile in runtime.WASI_WITH_WALL)
+                self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile in runtime.WASI_WITH_WALL)
                 poll = socket_runtime.SDK + '/poll.rs'
                 self.assertIn(poll, socket_runtime.recipe_files(profile))
                 activation = b'import latent:runtime/activation@0.1.0;'
                 for world in (files['wit/world.wit'], (source / 'wit/world.wit').read_bytes()):
-                    self.assertEqual(activation in world, profile == runtime.WASI_TIMERS)
-                if profile == runtime.WASI_TIMERS:
+                    self.assertEqual(activation in world, profile in runtime.WASI_WITH_TIMERS)
+                if profile in runtime.WASI_WITH_TIMERS:
                     self.assertIn(b'crate::timer_wait::until', (source / 'src/poll.rs').read_bytes())
                     self.assertIn(b'activation::wait_for', (source / 'src/timer_wait.rs').read_bytes())
                     with self.assertRaisesRegex(ValueError, 'socket-version'):
@@ -197,7 +197,7 @@ class ComponentTargetTests(unittest.TestCase):
         }
         for profile, recipes in previous.items():
             selected = {**current, 'profile': profile, 'component': 'provider-' + profile}
-            other = runtime.WASI_TCP if profile == runtime.WASI_WALL_ENTROPY else runtime.WASI_WALL_ENTROPY
+            other = runtime.WASI_TCP if profile in runtime.WASI_WITH_WALL else runtime.WASI_WALL_ENTROPY
             for recipe in recipes:
                 with self.subTest(profile=profile, recipe=recipe):
                     verify(profile, {**selected, 'recipeDigest': recipe}, selected)

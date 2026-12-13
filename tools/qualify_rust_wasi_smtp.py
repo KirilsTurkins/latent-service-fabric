@@ -17,7 +17,7 @@ from tools.dotnet_guest import composer
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, canonical, create, digest, fresh, read_file, read_json, write_json
-from tools.rust_wasi_socket import PROFILE, WASI_TIMERS, WASI_WALL_ENTROPY, prepare
+from tools.rust_wasi_socket import PROFILE, WASI_TIMERS, WASI_WALL_ENTROPY, WASI_WALL_ENTROPY_TIMERS, prepare
 from tools.rust_wasi_socket import build_type as socket_build_type
 from tools.rust_wasi_smtp_node import run
 from tools.rust_wasi_smtp_peer import stock, tls_materials
@@ -56,12 +56,18 @@ TLS_EXECUTABLES = {**EXECUTABLES,
 }
 
 
+def socket_profile(secure, timers):
+    if secure:
+        return WASI_WALL_ENTROPY_TIMERS if timers else WASI_WALL_ENTROPY
+    return WASI_TIMERS if timers else PROFILE
+
+
 def application(work: Path, cargo: Path, *, trust: Path | None = None, timers=False):
     name = 'external-mail-' + secrets.token_hex(7)
     outside = work / 'outside-developer-library'
     (outside / 'src').mkdir(parents=True)
     fixture = FIXTURE / 'starttls' if trust is not None else FIXTURE
-    runtime = WASI_WALL_ENTROPY if trust is not None else WASI_TIMERS if timers else PROFILE
+    runtime = socket_profile(trust is not None, timers)
     registry = TLS_REGISTRY if trust is not None else REGISTRY
     features = ['smtp-transport']
     if trust is not None:
@@ -161,7 +167,6 @@ def recovery_resource(destination, native, rust_bin):
 
 
 def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None, timers=False):
-    require(not (timers and wasi_sdk is not None), 'rust-smtp-separate-timer-and-entropy-profiles')
     output = fresh(output)
     records = []
     with tempfile.TemporaryDirectory(prefix='rust-wasi-smtp-toolkit-') as tmp:
@@ -173,7 +178,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None,
         cache = tools / 'cargo-home'
         cache.mkdir()
         runtime = tools / 'runtime'
-        profile = WASI_WALL_ENTROPY if wasi_sdk is not None else WASI_TIMERS if timers else PROFILE
+        profile = socket_profile(wasi_sdk is not None, timers)
         build_type = socket_build_type(profile)
         tls = tls_materials(tools) if wasi_sdk is not None else None
         prepared = prepare(runtime, cargo=rust_bin / 'cargo', rustc=rust_bin / 'rustc', wasm=wasm,
