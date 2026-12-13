@@ -59,7 +59,11 @@ def timer_costs(node, programme, refused_dimension=None, refusal_limit=None):
         elif argument != 'pools':
             require(peaks['executors'] == peaks['timers'] == 0 and peaks['native_owners'] == 1,
                     'rust-timer-plain-call-retained-service')
-    return {'calls': calls, 'cliCalls': node['cliCalls'], 'tenantRecovery': node['tenantRecovery']}
+    stores = node['afterDeletes']['inventory']['topology']['entries']
+    journal, = [e['attributes'] for e in stores if e['kind'] == 'store' and e['name'] == 'audit-journal']
+    return {'calls': calls, 'cliCalls': node['cliCalls'], 'tenantRecovery': node['tenantRecovery'],
+            'auditAfterDeletes': {key: int(journal[key]) for key in
+                                  ('maximumRecords', 'audit_retained_records', 'audit_dropped_observations')}}
 
 
 def stock_reference(work: Path, source: Path, crate: str, cargo: Path, output: Path, expected: int) -> dict:

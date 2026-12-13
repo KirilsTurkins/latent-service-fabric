@@ -197,12 +197,19 @@ class RustThreadRuntimeTests(unittest.TestCase):
 
     def test_explicit_rust_policy_keeps_four_imports_and_refuses_implicit_budget_or_layout(self):
         settings = {'workers': {'runtime': 1, 'control': 1},
+            'audit': {'records': 1024, 'diskBytes': 16777216},
             'cells': [{'capacity': 1, 'queueCapacity': 2, 'maximumMemoryBytes': 33554432}],
             'providers': {'bindings': [{'name': 'existing-http'}]}}
         capsule = {'imports': [{'contract': name, 'optional': False} for name in package.IMPORTS],
             'execution': {'threading': 'cooperative',
                 'limits': {'memoryBytes': 33554432, 'wallTimeLimitMillis': 5000}}}
         configured = node.configure(copy.deepcopy(settings), capsule)
+        self.assertEqual(configured['audit'], settings['audit'])
+        limits = {**node.LIMITS, 'timers': 0}
+        timer = node.configure(copy.deepcopy(settings), capsule, runtime_limits=limits)
+        self.assertEqual(timer['audit'], {'records': 4096, 'diskBytes': 67108864})
+        self.assertEqual(timer['providers']['activationRuntime']['limits'], limits)
+        self.assertEqual(timer['cells'], settings['cells'])
         self.assertEqual(configured['engine']['threadingProfile'], package.PROFILE)
         # Preserve all four original source declarations as evidence, while the
         # authenticated final component (and its least-authority policy) has three.

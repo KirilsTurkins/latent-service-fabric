@@ -62,6 +62,11 @@ def configure(settings, capsule, *, service='examples/' + SERVICE, runtime_limit
             and settings['cells'][0]['maximumMemoryBytes'] >= 32 * 1024 * 1024,
             'rust-thread-original-one-cell-envelope')
     settings.setdefault('engine', {})['threadingProfile'] = PROFILE
+    if runtime_limits is not None:
+        # The timer matrix can retain over 1,024 observations before the
+        # two deployment deletions. Use the existing developer test journal
+        # so a fast writer cannot consume the last mutation slot.
+        settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024)
     providers = settings['providers']
     require(len(providers['bindings']) == 1
             and not any(name in providers for name in ('activationRuntime', 'clockMonotonic', 'clockWall')),
