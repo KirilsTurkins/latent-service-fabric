@@ -14,6 +14,41 @@ def prepare(cli, selection, signed, phase4):
     cli.pin_config(digest(paths.read(cli.config.parent, cli.config.name)))
 
 
+def process_sample(root):
+    """Best-effort supervisor sample, independent of the activation broker."""
+    from . import service
+    try:
+        usage = service.request(root, "usage", timeout=5)
+        instance = usage["processInstance"]
+        keys = ("rssBytes", "peakRssBytes", "threads")
+        if (not re.fullmatch("[0-9a-f]{32}", instance)
+                or not all(type(usage[k]) is int and 0 < usage[k] < 2**53 for k in keys)):
+            return None
+        sample = {key: usage[key] for key in keys}
+        if "residentPages" in usage:
+            pages = usage["residentPages"]
+            fields = ("residentBytes", "proportionalBytes", "anonymousBytes", "privateBytes",
+                      "sharedBytes", "swapBytes")
+            if (not all(type(pages[k]) is int and 0 <= pages[k] < 2**53 for k in fields)
+                    or pages["privateBytes"] + pages["sharedBytes"] != pages["residentBytes"]
+                    or pages["anonymousBytes"] > pages["residentBytes"]
+                    or not 0 < pages["proportionalBytes"] <= pages["residentBytes"]):
+                return None
+            sample["residentPages"] = {key: pages[key] for key in fields}
+        return instance, sample
+    except Exception:
+        # An observation failure after Invoke must preserve the original result.
+        return None
+
+
+def process_interval(before, after):
+    if before is None or after is None:
+        return {"status": "unavailable", "reason": "runtime-measurement-process-unavailable"}
+    if before[0] != after[0]:
+        return {"status": "unavailable", "reason": "runtime-measurement-process-changed"}
+    return {"status": "observed", "scope": "node-process", "before": before[1], "after": after[1]}
+
+
 def boundary(cli, target, revision, *, timeout=5):
     page = successful(cli.call("capability", "list", "--deployment", target["deployment"],
                                "--include-node-usage", "--page-size", "1", timeout=timeout))

@@ -286,6 +286,9 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
             current["providers"] = output.providers(node_config["nodeId"])
             current["state"] = "ready"
             state.atomic(root, "lifecycle.json", current)
+            # Correlate two private usage requests with this child lifetime.
+            # The random value has no authority and never enters a report.
+            process_instance = os.urandom(16).hex()
             stopping = False
             while not stopping:
                 if owner.exited():
@@ -331,6 +334,8 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                             current["fixtures"]["events"] = event_peer_owner.observation()
                         if operation == "usage":
                             result = node_usage(owner)
+                            if result:
+                                result["processInstance"] = process_instance
                         elif operation == "logs":
                             # Only the node's structured bounded diagnostics are returned.
                             result = {**current, "logs": output.logs()}

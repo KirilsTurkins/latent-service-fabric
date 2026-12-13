@@ -99,7 +99,7 @@ def parser() -> argparse.ArgumentParser:
             option(command)
         if name in {"up", "test"}:
             command.add_argument("--measure-runtime", action="store_true",
-                                 help="measure 1 to 16 selected signed tests on an isolated node with operator access")
+                                 help="measure process memory and configured tenant accounting for 1 to 16 selected signed node tests")
         if name == "up":
             command.add_argument("--watch", action="store_true")
             command.add_argument("--original-after-refused-upgrade", action="store_true",

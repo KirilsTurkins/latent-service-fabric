@@ -218,7 +218,7 @@ both exercised Ky, Wretch and a private library with the same resource.
 
 ### Measure a signed dependency test
 
-Use an isolated Linux test node with tenant accounting enabled. The operator
+Use an isolated Linux test node. When tenant accounting is enabled the operator
 must be able to inspect node usage. Select one to sixteen distinct cases from
 the signed project in your disposable `test-` workspace.
 
@@ -238,7 +238,20 @@ The six language wrappers also accept `--measure-runtime` with `test` or
 with your own scenario ID. Portable and transactional tests do not support
 this option.
 
-Look up the case in `runtimeMeasurements`. An observed interval includes
+Look up the case in `runtimeMeasurements`. Before and after each invocation,
+the supervisor samples its own node child. The `node-process` scope has RSS,
+process high-water RSS and thread counts. When procfs permits, `residentPages`
+also includes private, shared, proportional, anonymous and swapped bytes.
+These figures include the node itself and other tenants. The high-water mark
+covers the process lifetime. Missing samples or a restarted node make the
+process interval unavailable without changing the invocation result.
+
+On a synchronous profile without an activation runtime, this is the only
+interval and `tenantAccounting` reads `not-configured`. With accounting
+enabled, look under `nodeProcess` for the process interval. A failed broker
+inspection cannot fall back to process-only reporting.
+
+An observed `isolated-node-interval` includes
 worker, queue and timer peaks, resource refusals, lifecycle events, guarded
 stack mappings and native bytes reserved and confirmed at peak. These
 overlapping measurements cannot be added to the activation's peak bytes.
