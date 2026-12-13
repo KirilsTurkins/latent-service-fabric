@@ -83,12 +83,17 @@ pub(super) fn inbox_control(
     target_arch = "x86_64",
     feature = "development-outbound-streams"
 ))]
-pub(super) fn stream_control(
+pub(super) async fn stream_control(
     node_id: &str,
     result: Result<&crate::standalone::StreamControlStatus, &latent_core::PlatformError>,
-    observed: Option<&crate::standalone::StreamControlStatus>,
+    node: &crate::standalone::StandaloneNode,
 ) -> Result<(), Failure> {
-    control("stream-control", node_id, result, observed)
+    let observed = if result.is_err() {
+        node.observe_rejected_stream_control().await.ok()
+    } else {
+        None
+    };
+    control("stream-control", node_id, result, observed.as_ref())
 }
 
 #[cfg(target_os = "linux")]

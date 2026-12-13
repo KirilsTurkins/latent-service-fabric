@@ -130,6 +130,14 @@ class RotationReadAuditTests(unittest.TestCase):
 
 
 class CurrentPublicationTests(unittest.TestCase):
+    def test_missing_rejection_status_reports_original_code_without_repeating_the_signal(self):
+        node = Mock()
+        node.line.return_value = {**self.publication(), 'control': None, 'failureCode': 'StateConflict',
+                                  'operationResult': 'rejected-or-unconfirmed'}
+        with self.assertRaisesRegex(WorkflowError, 'observation-unavailable-StateConflict'):
+            current.read_control({}, Mock(), node, {}, 100)
+        node.line.assert_called_once_with(100)
+
     def publication(self, *, outcome='installed-generation-bindings-published'):
         return {
             'schemaVersion': 'latent.standalone.status.v1', 'event': 'stream-control',

@@ -194,6 +194,38 @@ def rust(read):
     return observations
 
 
+def go_lifecycle(read, variant, signed):
+    if 'lifecycleDigest' not in variant:
+        return {}
+    lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
+    rotation, restart = lifecycle['rotation'], lifecycle['restart']
+    stopped = restart['shutdown']
+    rows = by_case(lifecycle['cases'])
+    require(lifecycle['status'] == 'passed' and lifecycle['componentDigest'] == signed['componentDigest']
+            and lifecycle['nativeBinaries'] == signed['nativeBinaries']
+            and lifecycle['cleanShutdown'] is True and lifecycle['deploymentDeleted'] is True
+            and zero(lifecycle['streamOwners']) and zero(lifecycle['quarantinedConnections'])
+            and rotation['sourceEpoch'] == 1 and rotation['replacementEpoch'] == restart['restoredEpoch'] == 2
+            and restart['nodeProcess'] != restart['newProcess'] and stopped['reaped'] is True and stopped['clean'] is True
+            and stopped['zeroOwners'] and all(zero(count) for count in stopped['zeroOwners'].values()),
+            'Go SMTP lifecycle changed component, generation or retirement')
+    for event in (rotation, restart):
+        require(event['peerContacts'] == [1, 0] and event['originalPeerEof'] is True
+                and event['observedOwners'] > 0 and event['observedConnections'] == 1
+                and event['observedPendingOperations'] == 1 and event['pendingRuntime']['roots'] == 1
+                and event['readAudit']['reason'] in ('mutation-uncertain', 'not-started'),
+                'Go SMTP lifecycle requires a pending read and original audit outcome')
+    for case in ('stale-generation', 'adopted-without-grant', 'revoked'):
+        require(rows[case]['peerContacts'] == [0, 0] and rows[case]['errorCode'] == 'permission-denied',
+                'Go SMTP stale authority dispatched')
+    for case in ('new-generation', 'fresh-after-restart'):
+        require(rows[case]['peerContacts'] == [1, 0] and rows[case]['value'] == ['published-smtp-plain'],
+                'Go SMTP recovery failed')
+    return {'providerLifecycle': {'restoredEpoch': restart['restoredEpoch'], 'shutdown': stopped,
+            'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
+            'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts']}}
+
+
 def go(read):
     summary = read('outside/result.json')
     require(summary['status'] == 'passed', 'outside Go SMTP qualification failed')
@@ -215,6 +247,7 @@ def go(read):
                 and summary['variants'][name]['authoringObservationDigest'] == compiler['authoringObservationDigest'],
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             **go_lifecycle(read, summary['variants'][name], signed),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'nodeResidency': residency.client('delivery-accepted', granted, signed.get('nativeBinaries', {}).get('latentd')),
                              'buildObservation': digest(compiler['authoringObservationDigest']),

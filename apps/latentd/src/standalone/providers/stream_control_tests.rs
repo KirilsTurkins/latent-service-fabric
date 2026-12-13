@@ -309,12 +309,7 @@ fn catalog_contention_preserves_configured_and_confirmed_generations_until_expli
         other => panic!("actual peer closure expected: {other:?}"),
     }
     let observed = invocation
-        .block_on(
-            node.providers
-                .as_ref()
-                .unwrap()
-                .stream_control_status_after_mutation("observe", "sampled-not-authority", None),
-        )
+        .block_on(node.observe_rejected_stream_control())
         .unwrap();
     assert_eq!(observed.stream.usage.connections, 0);
     assert_eq!(observed.stream.usage.owners, 1);

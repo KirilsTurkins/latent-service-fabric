@@ -147,7 +147,7 @@ impl ProviderRuntime {
         })
     }
 
-    async fn stream_control_status_after_mutation(
+    pub(in crate::standalone::providers) async fn stream_control_status_after_mutation(
         &self,
         operation: &'static str,
         outcome: &'static str,

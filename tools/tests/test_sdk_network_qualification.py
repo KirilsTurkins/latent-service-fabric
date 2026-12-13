@@ -9,6 +9,31 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_go_recovery_requires_original_ownership_and_fresh_contact(self):
+        held = {'peerContacts': [1, 0], 'originalPeerEof': True, 'observedOwners': 2, 'observedConnections': 1,
+                'observedPendingOperations': 1, 'pendingRuntime': {'roots': 1}, 'readAudit': {'reason': 'mutation-uncertain'}}
+        signed = {'componentDigest': 'component', 'nativeBinaries': {'latentd': 'node'}}
+        restart = {**held, 'restoredEpoch': 2, 'nodeProcess': 12, 'newProcess': 13,
+                   'shutdown': {'clean': True, 'reaped': True, 'zeroOwners': {'liveStores': 0}}}
+        allowed = [{'case': case, 'peerContacts': [1, 0], 'value': ['published-smtp-plain']}
+                   for case in ('new-generation', 'fresh-after-restart')]
+        denied = [{'case': case, 'peerContacts': [0, 0], 'errorCode': 'permission-denied'}
+                  for case in ('stale-generation', 'adopted-without-grant', 'revoked')]
+        receipt = {**signed, 'status': 'passed', 'restart': restart, 'cleanShutdown': True, 'deploymentDeleted': True,
+                   'streamOwners': 0, 'quarantinedConnections': 0, 'cases': allowed + denied,
+                   'rotation': {**held, 'sourceEpoch': 1, 'replacementEpoch': 2}}
+        def collect():
+            return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
+
+        self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        restart['observedOwners'] = 0
+        with self.assertRaisesRegex(ValueError, 'pending read'):
+            collect()
+        restart['observedOwners'] = 2
+        allowed[1]['peerContacts'] = [0, 0]
+        with self.assertRaisesRegex(ValueError, 'recovery failed'):
+            collect()
+
     def test_rust_socket_timer_requires_a_separate_denial_before_contact(self):
         composed = {'target': 'wasm32-wasip2', 'profile': 'rust-wasi-p2-tcp-v1'}
         self.assertNotIn('waitForCeiling', cases.rust_socket_profile(composed, {}, {}))
