@@ -156,6 +156,8 @@ def run(output: Path, rust_bin: Path, owned_sysroot: Path, context_tool: Path, *
             verified = verify_inputs(observed.dependency_root, 'rust')
             require(verified is not None, 'rust-thread-app-original-capture-required')
             port.verify_capture(verified, standard.THREAD)
+            from tools import rust_atomic_loops
+            rust_atomic_loops.verify(verified, True)
             runtime = [row for row in verified.lock['artifacts']
                        if row['id'] == captured['runtimeArtifact']]
             require(len(runtime) == 1, 'rust-thread-app-captured-executor-identity')

@@ -84,9 +84,27 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     assert_eq!(held.runtime_max_root_peaks[0], 2);
     assert_eq!(sample("b").runtime_roots, 0);
     assert_eq!(sample("b").runtime_max_root_peaks, [0; 7]);
+    let before = held.session_memory.unwrap();
+    let mut allocation = first.0.core.budget.reserve_host_memory(64).unwrap();
+    allocation.confirm_bytes(24);
+    let charged = sample("a").session_memory.unwrap();
+    assert_eq!(
+        charged.native_reserved_bytes,
+        before.native_reserved_bytes + 64
+    );
+    assert_eq!(
+        charged.native_confirmed_bytes,
+        before.native_confirmed_bytes + 24
+    );
+    assert_eq!(sample("b").session_memory.unwrap(), Default::default());
+    drop(allocation);
+    assert_eq!(sample("a").session_memory.unwrap(), before);
     second.1.begin_drain();
+    assert_eq!(sample("a").runtime_lifecycle, [1, 0, 0, 0, 0]);
     assert!(second.1.retire().is_err());
     assert!(second.1.retire().is_err());
+    assert_eq!(sample("a").runtime_lifecycle, [1, 0, 0, 1, 0]);
+    assert_eq!(sample("b").runtime_lifecycle, [0; 5]);
     a.settle();
     b.settle();
     c.settle();
@@ -118,11 +136,13 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     assert_eq!(peaks(), [0; 7]);
     let held = second.0.core.clone();
     drop(second);
+    assert_eq!(sample("a").runtime_lifecycle, [1, 0, 0, 1, 1]);
     assert_eq!(lifecycle(), [0; 5]);
     assert_eq!(closed(), [0; 7]);
     assert_eq!(peaks(), [0; 7]);
     drop(held);
     assert_eq!(lifecycle(), [1, 0, 0, 1, 1]);
+    assert_eq!(sample("a").runtime_lifecycle, [0; 5]);
     assert_eq!(peaks(), [2, 0, 0, 0, 0, 0, 0]);
     assert_eq!(closed(), [1, 0, 0, 0, 0, 0, 0]);
     assert_eq!(sample("a").runtime_refused_roots, [0, 0, 0, 0, 1, 0, 0]);
@@ -135,6 +155,7 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     first.1.retire().unwrap();
     first.1.retire().unwrap();
     assert_eq!(lifecycle(), [2, 1, 0, 1, 2]);
+    assert_eq!(sample("a").runtime_lifecycle, [0; 5]);
     assert_eq!(peaks(), [3, 0, 0, 0, 0, 0, 0]);
     assert_eq!(closed(), [1, 0, 0, 0, 1, 0, 0]);
     assert_eq!(sample("a").runtime_refused_roots, [0; 7]);

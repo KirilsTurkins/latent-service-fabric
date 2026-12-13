@@ -145,9 +145,11 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked -p latent-streams-coupled --features signed-host-tls --test signed_host_tls \
-            signed_host_tls::signed_tls_handshake_trap_and_recovery -- --exact \
+            signed_host_tls::signed_tls_handshake_trap_and_recovery \
+            signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening -- --exact \
             | tee "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
           grep -Fqx 'test signed_host_tls::signed_tls_handshake_trap_and_recovery ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
+          grep -Fqx 'test signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
       - name: Retain bounded source-bound provider evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -155,6 +155,7 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
     inspection = {}
 
     def rotate():
+        from tools.sdk_runtime_costs import session_memory
         scope = operator('inspect', *arguments, '--deployment', target['name'], '--tenant-only')
         tenant = scope['tenantUsage']
         counters = tenant['counters']
@@ -162,7 +163,7 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
                 and not any(key.startswith(('broker_', 'closed_', 'stream_')) for key in counters)
                 and int(counters['session_limit']) == int(counters['occupied_session_slots'])
                 == int(counters['runtime_roots']) == 1, 'installed-rotation-held-tenant-inspection')
-        inspection.update(scope=tenant['scope'], nodeUsage=scope['nodeUsage'],
+        inspection.update(scope=tenant['scope'], nodeUsage=scope['nodeUsage'], sessionMemory=session_memory(counters),
                           occupied=int(counters['occupied_session_slots']), roots=int(counters['runtime_roots']))
         os.replace(candidate, config)
         signal_control(node, signal.SIGHUP)

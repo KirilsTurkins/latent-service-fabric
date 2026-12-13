@@ -5,8 +5,8 @@ import time
 
 from tools.phase2_operator_process import require
 from tools.rust_capsule_node import call, finish_call, start_call
-from tools.stream_reachability_drain import node_usage
-from tools.sdk_runtime_costs import snapshot
+from tools.stream_reachability_drain import capability_usage, node_usage
+from tools.sdk_runtime_costs import held_session, snapshot
 
 
 # These live byte and handle counters belong to the installed node's existing ledgers.
@@ -31,14 +31,16 @@ def observe(probe, client, target, phase, expected, *, before=None):
         before = node_usage(client, target)
     require(stream_state(before, expected), "stream-memory-before-" + phase)
     sample = probe.sample(root_residency=True)
-    after = node_usage(client, target)
+    observation = capability_usage(client, target)
+    after = observation["nodeUsage"]
     require(stream_state(after, expected), "stream-memory-after-" + phase)
     available = int(after["streamAvailableConnectionSlots"])
     require(available == int(before["streamAvailableConnectionSlots"]), "stream-capacity-changed-" + phase)
     root = next(row for row in sample["processTree"] if row["processId"] == probe.pid)
     require(root["rssBytes"] > 0 and root["highWaterRssBytes"] >= root["rssBytes"],
             "stream-memory-real-node")
-    return {"phase": phase, "node": sample["identity"], "beginNanos": sample["beganMonotonicNanos"],
+    memory = {"sessionMemory": held_session(observation)} if expected else {}
+    return {**memory, "phase": phase, "node": sample["identity"], "beginNanos": sample["beganMonotonicNanos"],
             "endNanos": sample["finishedMonotonicNanos"], "rootRssBytes": root["rssBytes"],
             "rootHighWaterRssBytes": root["highWaterRssBytes"], "rootRollup": root["residency"],
             "threads": root["threads"], "processGroup": sample["metrics"],

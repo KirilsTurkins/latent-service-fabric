@@ -787,6 +787,7 @@ impl StreamProvider {
                 // The same prepaid opening row is still held by its original
                 // future or physical owner; this is not a new connection.
                 result.owners += 1;
+                result.opening_owners += 1;
             }
             if let Some(connection) = connection {
                 let usage = connection.usage()?;
@@ -905,6 +906,7 @@ impl OutboundStreamInvoker for StreamProvider {
                 configuration_epoch: self.reference().configuration_epoch(),
                 stopped: usage.retired,
                 owners: usage.owners,
+                opening_owners: Some(usage.opening_owners),
                 connections: usage.connections,
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,

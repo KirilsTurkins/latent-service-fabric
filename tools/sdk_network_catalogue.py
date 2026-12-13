@@ -9,6 +9,7 @@ import re
 
 from tools.compatibility_catalogue import identity
 from tools.sdk_network_cases import digest, require
+from tools.sdk_runtime_costs import SESSION_BYTES
 
 DIRECTORIES = {
     'c': ('c-hiredis/client-0/authoring', 'c-hiredis/client-1/authoring'),
@@ -144,7 +145,7 @@ def markdown(report):
              'The linked job supplies the runtime measurements and peer outcomes.', '',
              '| Guest | Published client | Runtime profile | Permitted case | Denied case | Component |',
              '| --- | --- | --- | --- | --- | --- |']
-    costs, ownership = [], []
+    costs, ownership, memory = [], [], []
     for language in CLIENTS:
         programme = report['programmes'][report['languages'][language]['workflow']]
         rows = programme['socketCatalogue'][language]
@@ -155,11 +156,17 @@ def markdown(report):
                     'catalogue identity changed')
             package_id = row['package']['coordinate'] + ' ' + row['package']['version']
             costs.append(cost_row(language, row, variant))
+            session = variant['nodeResidency'].get('sessionMemory')
+            if session:
+                values = ('busy | busy | busy | busy' if 'unavailable' in session else
+                          ' | '.join(f'{session[key]:,}' for key in SESSION_BYTES))
+                memory.append(f"| {language} | `{row['component'][7:19]}` | {values} |")
             ownership.extend(ownership_rows(language, row, variant['nodeResidency']))
             if 'managedSocket' in variant:
                 for sample in variant['managedSocket']['samples']:
                     ownership.extend(ownership_rows(language, variant['managedSocket'], sample))
-            lines.append(f"| {language} | [{package_id}]({programme['jobUrl']}) | `{row['profile']}` | "
+            job = programme.get('jobsByLanguage', {}).get(language, programme)
+            lines.append(f"| {language} | [{package_id}]({job['jobUrl']}) | `{row['profile']}` | "
                          f"{row['permitted']} | {row['denied']} | `{row['component'][7:19]}` |")
     lines += ['', '## Build and memory observations', '',
               'Authoring time is in seconds. Sizes are in MiB. The guest peak belongs to the permitted case above.',
@@ -168,6 +175,13 @@ def markdown(report):
               'These are individual measurements on different runners. RSS includes shared code and caches.', '',
               '| Guest | Component | Build (s) | Binary | Guest peak | Peer wait | Node RSS before / held / after |',
               '| --- | --- | ---: | ---: | ---: | --- | --- |', *costs]
+    if memory:
+        lines += ['', '## Session memory during the peer wait', '',
+                  'The tenant had one occupied session. All values are bytes. Confirmed native allocations',
+                  'are included in the reservation. Runtime peaks and pending growth can overlap these values.',
+                  'A busy ledger has no reading. Node RSS includes other allocations and shared mappings.', '',
+                  '| Guest | Component | Native reserved | Native confirmed | Runtime peak sum | Pending growth |',
+                  '| --- | --- | ---: | ---: | ---: | ---: |', *memory]
     if ownership:
         lines += ['', '## Runtime ownership', '',
                   'The stack columns count bytes held and released by the guarded stack allocator.',

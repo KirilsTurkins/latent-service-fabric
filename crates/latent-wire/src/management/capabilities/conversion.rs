@@ -69,6 +69,14 @@ pub(super) fn explanation(
     }
     result
 }
+const SESSION_EVENTS: [&str; 5] = [
+    "session_draining_roots",
+    "session_cancelling_roots",
+    "session_stale_wake_roots",
+    "session_retire_blocked_roots",
+    "session_retired_roots",
+];
+
 const LIFECYCLE_KEYS: [&str; 5] = [
     "closed_runtime_draining_roots",
     "closed_runtime_cancelling_roots",
@@ -122,12 +130,35 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
     if let Some(limit) = value.session_limit {
         result.counters.insert("session_limit".into(), limit as u64);
         result.counters.insert(
+            "session_memory_available".into(),
+            u64::from(value.session_memory.is_some()),
+        );
+        if let Some(memory) = value.session_memory {
+            for (name, bytes) in [
+                (
+                    "session_native_reserved_bytes",
+                    memory.native_reserved_bytes,
+                ),
+                (
+                    "session_native_confirmed_bytes",
+                    memory.native_confirmed_bytes,
+                ),
+                ("session_runtime_peak_sum_bytes", memory.runtime_peak_bytes),
+                ("session_pending_growth_bytes", memory.pending_growth_bytes),
+            ] {
+                result.counters.insert(name.into(), bytes);
+            }
+        }
+        result.counters.insert(
             "occupied_session_slots".into(),
             value.occupied_session_slots as u64,
         );
         result
             .counters
             .insert("runtime_roots".into(), value.runtime_roots as u64);
+        for (name, count) in SESSION_EVENTS.into_iter().zip(value.runtime_lifecycle) {
+            result.counters.insert(name.into(), count);
+        }
         for (i, name) in RUNTIME_KEYS.into_iter().enumerate() {
             result
                 .counters
@@ -322,6 +353,20 @@ fn stream_usage(
             .push("outbound-streams-no-retained-observation".into());
         return;
     };
+    // The final management counter slot belongs to opening reservations
+    // while running and to the drain outcome after stop.
+    if let Some(openings) = usage.opening_owners.filter(|&count| {
+        !usage.stopped && {
+            usage
+                .owners
+                .checked_sub(usage.connections)
+                .is_some_and(|unconnected| count <= unconnected)
+        }
+    }) {
+        result
+            .counters
+            .insert("stream_opening_owners".into(), openings as u64);
+    }
     // This optional protobuf field is deliberately outside the fixed counter
     // map: older clients can ignore its tag, and missing observations stay absent.
     result.stream_quarantined_connections = usage
@@ -407,9 +452,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tenant_memory_distinguishes_unavailable_from_idle_and_disabled() {
+        let mut usage = domain::TenantUsage::default();
+        assert!(!tenant_usage(usage)
+            .counters
+            .contains_key("session_memory_available"));
+        usage.session_limit = Some(2);
+        usage.runtime_roots = 1;
+        usage.runtime_lifecycle = [1, 0, 1, 1, 0];
+        let busy = tenant_usage(usage);
+        assert_eq!(busy.counters["session_draining_roots"], 1);
+        assert_eq!(busy.counters["session_stale_wake_roots"], 1);
+        assert_eq!(busy.counters["session_retired_roots"], 0);
+        assert_eq!(busy.counters["session_memory_available"], 0);
+        assert!(!busy.counters.contains_key("session_native_reserved_bytes"));
+        usage.session_memory = Some(Default::default());
+        let idle = tenant_usage(usage);
+        assert_eq!(idle.counters["session_memory_available"], 1);
+        assert_eq!(idle.counters["session_native_confirmed_bytes"], 0);
+        assert_eq!(idle.counters["session_runtime_peak_sum_bytes"], 0);
+        assert_eq!(idle.counters["session_pending_growth_bytes"], 0);
+    }
+
+    #[test]
     fn full_stream_observation_fits_the_existing_management_counter_limit() {
         use latent_capabilities::broker::network::{StreamAdmissionUsage, StreamNodeUsage};
-        let full = node_usage(&domain::NodeUsage {
+        let mut current = domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: Some(0),
             session_capacity: Some((128, 127)),
@@ -424,6 +492,7 @@ mod tests {
             streams_configured: true,
             streams: Some(StreamNodeUsage {
                 configuration_epoch: 1,
+                opening_owners: Some(0),
                 available_connection_slots: Some(2),
                 admission: Some(StreamAdmissionUsage {
                     maximum: 2,
@@ -437,9 +506,11 @@ mod tests {
             }),
             audit_capture_dropped: 0,
             audit: Some(Default::default()),
-        });
+        };
+        let full = node_usage(&current);
         assert!(full.unavailable.is_empty());
         assert_eq!(full.counters["stream_peak_slots"], 2);
+        assert_eq!(full.counters["stream_opening_owners"], 0);
         assert_eq!(full.counters["broker_store_reuse_reports"], u64::MAX);
         assert_eq!(full.counters["broker_store_quarantine_reports"], 1);
         assert_eq!(
@@ -459,8 +530,20 @@ mod tests {
         assert_eq!(full.counters["closed_runtime_stale_wake_roots"], 3);
         assert_eq!(full.counters["closed_runtime_retire_blocked_roots"], 1);
         assert_eq!(full.counters["closed_runtime_retired_roots"], u64::MAX);
-        assert!(full.counters.len() <= 107 && full.counters.capacity() <= 112);
+        assert_eq!(full.counters.len(), 108);
+        assert!(full.counters.capacity() <= 112);
         assert!(!full.counters.contains_key("stream_tracked_owners_drained"));
+        let streams = current.streams.as_mut().unwrap();
+        streams.stopped = true;
+        streams.available_connection_slots = Some(0);
+        streams.tracked_owners_drained = Some(false);
+        let stopped = node_usage(&current);
+        assert_eq!(stopped.counters.len(), 108);
+        assert!(stopped.counters.capacity() <= 112);
+        assert_eq!(stopped.counters["stream_tracked_owners_drained"], 0);
+        assert!(!stopped.counters.contains_key("stream_opening_owners"));
+        current.streams.as_mut().unwrap().tracked_owners_drained = None;
+        assert_eq!(node_usage(&current).counters.len(), 107);
     }
 
     #[test]
@@ -614,6 +697,7 @@ mod tests {
             usage.streams = Some(latent_capabilities::broker::network::StreamNodeUsage {
                 owners,
                 connections,
+                opening_owners: Some(4),
                 quarantined_connections: Some(2),
                 waiting_reads: Some(2),
                 configuration_epoch: 2,
@@ -623,6 +707,7 @@ mod tests {
                 ..Default::default()
             });
             let inconsistent = node_usage(&usage);
+            assert!(!inconsistent.counters.contains_key("stream_opening_owners"));
             assert!(inconsistent.stream_quarantined_connections.is_none());
             assert!(inconsistent.stream_waiting_reads.is_none());
             assert!(inconsistent.stream_available_connection_slots.is_none());

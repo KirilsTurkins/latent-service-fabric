@@ -34,7 +34,8 @@ from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
 from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
-from tools.stream_reachability_drain import node_usage
+from tools.stream_reachability_drain import capability_usage, node_usage
+from tools.sdk_runtime_costs import held_session
 from tools.rust_capsule_project import ROOT, fresh
 
 STREAM_OPERATIONS = ['connect', 'read', 'write', 'shutdown', 'close', 'chunk-bytes', 'ready']
@@ -193,7 +194,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
             while not process.owner.exited() and time.monotonic() < client.deadline:
                 if not gate.wait(0.01):
                     continue
-                usage = node_usage(client, target)
+                observation = capability_usage(client, target)
+                usage = observation['nodeUsage']
                 if (not usage['unavailable'] and usage.get('streamWaitingReads') == '1'
                         and int(usage['counters']['stream_connections']) == 1):
                     overlap = {'waitingReads': 1, 'connections': 1}
@@ -201,6 +203,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                         overlap['nodeProcessTree'] = recovery.process_metrics(probe)
                         if held_cost:
                             overlap['nodeProcessTree']['runtimeCounters'] = runtime_snapshot(usage)
+                            overlap['nodeProcessTree']['sessionMemory'] = held_session(observation)
                             overlap['provider'] = recovery.provider_cost(usage)
                     if case == 'duplex':
                         overlap['writerByteReceived'] = 46

@@ -878,16 +878,28 @@ def capacity_summary(inspection):
                 result[name] = count(usage, name)
         return result
 
-    tenant = scoped("tenantUsage", "tenant", ("session_limit", "occupied_session_slots", "runtime_roots",
-                                              "retired_sessions_with_resources"))
+    events = ("draining", "cancelling", "stale_wake", "retire_blocked", "retired")
+    resources = ("tasks", "executors", "queued_work", "waits", "timers", "results", "native_owners")
+    tenant = scoped("tenantUsage", "tenant", (
+        "session_limit", "occupied_session_slots", "runtime_roots", "retired_sessions_with_resources",
+        "sessions", "live_children", "delegated_memory_bytes", "ledgers_without_delegation",
+        *(f"session_{event}_roots" for event in events),
+        *(f"runtime_{resource}{suffix}" for resource in resources
+          for suffix in ("", "_max_root_peak", "_refused_roots")),
+        "session_memory_available", "session_native_reserved_bytes", "session_native_confirmed_bytes",
+        "session_runtime_peak_sum_bytes", "session_pending_growth_bytes"))
     node = scoped("nodeUsage", "node", (
         "stream_configuration_epoch", "stream_stopped", "stream_tracked_owners_drained",
         "stream_connection_limit", "stream_occupied_slots",
         "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",
-        "stream_retired_generations", "stream_owners", "stream_connections", "stream_pending_operations",
+        "stream_retired_generations", "stream_owners", "stream_opening_owners", "stream_connections",
+        "stream_pending_operations",
         "stream_live_accepted_write_bytes", "stream_live_delivered_read_bytes",
         "stream_retained_chunks", "stream_maintenance_owners", "broker_session_limit",
-        "broker_reusable_session_slots", "runtime_roots"))
+        "broker_reusable_session_slots", "runtime_roots",
+        "broker_store_reuse_reports", "broker_store_quarantine_reports",
+        *(f"closed_runtime_{event}_roots" for event in events),
+        *(f"closed_runtime_{resource}_refused_roots" for resource in resources)))
     return {"tenantUsage": tenant, "nodeUsage": node, "executionPermission": False}
 
 

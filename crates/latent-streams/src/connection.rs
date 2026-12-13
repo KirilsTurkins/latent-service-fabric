@@ -1690,6 +1690,7 @@ impl ConnectionOwner {
         let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
         Ok(StreamUsage {
             owners: 1,
+            opening_owners: 0,
             connections: usize::from(state.has_physical_socket()),
             pending_operations: state.pending,
             waiting_reads: usize::from(self.waiting_for_readable.load(Ordering::Relaxed)),

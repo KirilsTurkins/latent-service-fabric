@@ -1,0 +1,69 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Build the shared stream node and guest tools",
+    "outputs": {
+      "artifact": "${{ steps.transfer.outputs.artifact-id }}",
+      "identity": "${{ steps.native.outputs.identity }}"
+    },
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "name": "Install native build dependencies",
+        "run": "sudo apt-get update\nsudo apt-get install --yes protobuf-compiler pkg-config libssl-dev\n"
+      },
+      {
+        "id": "native",
+        "name": "Build this checkout's CLI, signer, packagers and installed stream node",
+        "run": "set -euo pipefail\ncargo build --locked -p latent-packaging -p latent-policy -p latent -p latentd \\\n  --features latentd/development-outbound-streams,latentd/development-c-library-verification \\\n  --example capsule_contracts --example package --example capsule_authoring --bin latent --bin latentd\nmkdir -m 700 \"$RUNNER_TEMP/c-stream-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/c-stream-native/\"\ncd \"$RUNNER_TEMP/c-stream-native\"\nidentity=$(sha256sum capsule_authoring capsule_contracts latent latentd package | sha256sum | cut -d' ' -f1)\necho \"identity=$identity\" >> \"$GITHUB_OUTPUT\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "transfer",
+        "name": "Transfer the five unsigned build products within this run",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "stream-host-${{ github.run_id }}-${{ github.run_attempt }}",
+          "path": "${{ runner.temp }}/c-stream-native/",
+          "retention-days": 1
+        }
+      }
+    ],
+    "timeout-minutes": 30
+  },
+  "jobId": "native",
+  "kind": "job",
+  "reviewReason": "Build one pinned host and transfer only the five executables to both signed client jobs",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/c-stream-authority.yml"
+}

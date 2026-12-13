@@ -88,7 +88,7 @@ def source_build_inputs(profile):
         return (*SOURCE_BUILD_METADATA, *rust_standard_tcp.RECIPE)
     if has_threads(profile):
         from tools import rust_standard_thread_capture as capture, rust_owned_thread_component as component
-        return (*SOURCE_BUILD_METADATA, *capture.RECIPE, *component.RECIPE)
+        return (*SOURCE_BUILD_METADATA, 'tools/rust_atomic_loops.py', *capture.RECIPE, *component.RECIPE)
     return SOURCE_BUILD_METADATA if profile in PREPARED else ()
 
 

@@ -104,7 +104,7 @@ impl Owners {
                 tenant,
                 RecordKind::ProviderBinding,
                 BINDING,
-                "adopt-rotated-stream",
+                &format!("adopt-rotated-stream-{}", current.configuration_epoch()),
                 Some(&serde_json::to_vec(&binding).unwrap()),
             );
             providers.push(self.provider_for_tenant(&TenantId(tenant.into())));

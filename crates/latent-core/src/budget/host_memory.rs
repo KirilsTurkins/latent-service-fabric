@@ -49,7 +49,54 @@ pub struct HostMemoryReservation {
     confirmed_bytes: u64,
 }
 
+/// Memory charged directly to a live session. Delegated envelopes and child
+/// observations are excluded so a child's charges are never counted twice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SessionMemoryUsage {
+    pub native_reserved_bytes: u64,
+    pub native_confirmed_bytes: u64,
+    pub runtime_peak_bytes: u64,
+    pub pending_growth_bytes: u64,
+}
+
+impl SessionMemoryUsage {
+    /// Combine disjoint sessions. A sum of local peaks is not a simultaneous peak.
+    #[must_use]
+    pub fn checked_add(self, other: Self) -> Option<Self> {
+        Some(Self {
+            native_reserved_bytes: self
+                .native_reserved_bytes
+                .checked_add(other.native_reserved_bytes)?,
+            native_confirmed_bytes: self
+                .native_confirmed_bytes
+                .checked_add(other.native_confirmed_bytes)?,
+            runtime_peak_bytes: self
+                .runtime_peak_bytes
+                .checked_add(other.runtime_peak_bytes)?,
+            pending_growth_bytes: self
+                .pending_growth_bytes
+                .checked_add(other.pending_growth_bytes)?,
+        })
+    }
+}
+
 impl ActivationBudget {
+    /// A single nonblocking observation of the original ledger. Contention
+    /// and poison both mean unavailable, never a zero memory reading.
+    #[must_use]
+    pub fn try_session_memory(&self) -> Option<SessionMemoryUsage> {
+        let state = self.inner.state.try_lock().ok()?;
+        Some(SessionMemoryUsage {
+            native_reserved_bytes: state.host_reserved_memory,
+            native_confirmed_bytes: state.host_observed_memory,
+            runtime_peak_bytes: state.own_memory_peak,
+            pending_growth_bytes: state
+                .pending_runtime_memory
+                .unwrap_or(0)
+                .saturating_sub(state.own_memory_peak),
+        })
+    }
+
     pub fn reserve_host_memory(&self, bytes: u64) -> Result<HostMemoryReservation, BudgetError> {
         let transaction = self.profile() == BudgetProfile::Phase4;
         if !matches!(
@@ -253,6 +300,43 @@ mod tests {
         )
         .unwrap();
         ActivationBudget::with_profile(grant, BudgetProfile::Phase3).unwrap()
+    }
+
+    #[test]
+    fn session_memory_keeps_pending_confirmed_and_reserved_bytes_distinct() {
+        let budget = budget();
+        budget.observe_peak_memory(350).unwrap();
+        let mut host = budget.reserve_host_memory(300).unwrap();
+        host.confirm_bytes(120);
+        let pending = budget.reserve_runtime_memory(600).unwrap();
+        let live = budget.try_session_memory().unwrap();
+        assert_eq!(
+            live,
+            SessionMemoryUsage {
+                native_reserved_bytes: 300,
+                native_confirmed_bytes: 120,
+                runtime_peak_bytes: 350,
+                pending_growth_bytes: 250,
+            }
+        );
+        budget.with_test_accounting_lock(|| assert_eq!(budget.try_session_memory(), None));
+        drop(pending);
+        host.retire_confirmed_bytes(120);
+        let settled = budget.try_session_memory().unwrap();
+        assert_eq!(settled.pending_growth_bytes, 0);
+        assert_eq!(settled.native_reserved_bytes, 300);
+        assert_eq!(settled.native_confirmed_bytes, 0);
+        drop(host);
+        assert_eq!(
+            budget.try_session_memory().unwrap().native_reserved_bytes,
+            0
+        );
+        assert!(live
+            .checked_add(SessionMemoryUsage {
+                runtime_peak_bytes: u64::MAX,
+                ..Default::default()
+            })
+            .is_none());
     }
 
     #[test]

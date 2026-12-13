@@ -210,6 +210,17 @@ physical Store/host/instance, broker and activation capacity reclamation before
 fresh admission. Revoking a declared import also rejects a fresh activation even
 when that path would not actually call the import.
 
+The nested admission cases configure one slot for each of the seven runtime
+limits and use two execution cells. While a parent holds the last slot, the
+child must see resource exhaustion for that kind. Settling the parent owner
+before calling the child must restore admission on the same node. A managed
+idle worker competes with a task in both directions. A queued item, wait or
+native owner must still allow the child to use a different resource.
+
+Tenant inspection also reads the delegated budget without waiting for a
+settlement lock. If the child accounting is busy, the operator receives an
+unavailable result. A ledger with delegation disabled is counted separately.
+
 The fixture compares the lazy path with a real registered owner, verifies that
 native accounting raises the same original peak, and verifies failed native
 reservation rollback. On the pinned Linux debug fixture the four-page lazy guest

@@ -528,11 +528,7 @@ def main() -> int:
 
     def review(label):
         candidate = root / (label + '-candidate.json')
-        author(label + '-native-lock', 'lock', application)
-        author(label + '-resolve', 'resolve', application, '--candidate', candidate)
-        author(label + '-review', 'review-lock', application, '--candidate', candidate,
-               '--expect', digest(candidate))
-        author(label + '-offline-status', 'dependencies', application)
+        source_probe.review_for_watch(report, label, author, application, candidate, native_lock=True)
 
     def after_deploy(offset, label):
         offset, deployed = await_event(offset, lambda value: value.get('event') == 'deployed', label)

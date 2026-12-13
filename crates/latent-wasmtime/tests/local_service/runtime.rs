@@ -175,8 +175,34 @@ async fn signed_catalog(
 
 #[tokio::test]
 async fn signed_nested_tasks_share_the_last_slot_and_recover_after_settlement() {
+    nested_capacity(0, 0, true).await;
+}
+
+#[tokio::test]
+async fn signed_nested_runtime_shares_owner_limits_without_blocking_other_kinds() {
+    // The WIT managed-idle-worker and task discriminants share one ceiling.
+    // The six remaining kinds have independent limits. Use real parent and
+    // child Stores even for the negative controls.
+    for (parent, child) in [
+        (0, 1),
+        (1, 0),
+        (2, 2),
+        (3, 3),
+        (4, 4),
+        (5, 5),
+        (6, 6),
+        (7, 7),
+    ] {
+        nested_capacity(parent, child, true).await;
+    }
+    for (parent, child) in [(3, 2), (4, 5), (7, 6)] {
+        nested_capacity(parent, child, false).await;
+    }
+}
+
+async fn nested_capacity(parent_kind: i32, child_kind: i32, shared: bool) {
     let root = tempfile::tempdir().unwrap();
-    let (parent, child) = packages::nested_capacity_pair();
+    let (parent, child) = packages::nested_capacity_pair(parent_kind, child_kind);
     let mut source = include_bytes!("nested_capacity.rs").to_vec();
     source.extend_from_slice(include_bytes!("component.rs"));
     source.extend_from_slice(include_bytes!("packages.rs"));
@@ -186,21 +212,30 @@ async fn signed_nested_tasks_share_the_last_slot_and_recover_after_settlement() 
         (catalog, parent, child),
         RuntimeLimits {
             tasks: 1,
-            ..limits()
+            executors: 1,
+            queued_work: 1,
+            waits: 1,
+            timers: 1,
+            results: 1,
+            native_owners: 1,
         },
         5000,
     )
     .await;
-    for (name, hold, response) in [
-        ("held", 1, b"[41]"),
-        ("settled", 0, b"[42]"),
-        ("held-again", 1, b"[41]"),
-        ("fresh", 0, b"[42]"),
-    ] {
+    for (name, hold) in [("held", 1), ("settled", 0), ("held-again", 1), ("fresh", 0)] {
         let receipt = success(f.manager.start(f.request(name, hold)).unwrap().await);
         assert_eq!(receipt.consumption.child_calls, 1);
+        let response = if shared && hold == 1 {
+            b"[41]"
+        } else {
+            b"[42]"
+        };
         let encoded = format!("[{}]", u32::from_le_bytes(*response));
-        assert_eq!(receipt.output.as_ref(), encoded.as_bytes());
+        assert_eq!(
+            receipt.output.as_ref(),
+            encoded.as_bytes(),
+            "parent {parent_kind} child {child_kind} {name}"
+        );
         f.idle().await;
     }
     assert_eq!(f.observations.starts.lock().unwrap().len(), 8);

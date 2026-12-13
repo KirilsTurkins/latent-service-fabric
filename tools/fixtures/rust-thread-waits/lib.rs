@@ -1,3 +1,5 @@
+mod condition;
+
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -42,6 +44,64 @@ pub fn worker_exit(kind: &str, observe_join: bool) -> String {
         drop(worker);
         // The sender is destroyed on return, after the handle is gone.
         "handle dropped".into()
+    }
+}
+
+/// No runtime-visible pool or queue. The original buffered write must settle
+/// even after the only handle that could join its thread has been dropped.
+pub fn buffered_worker(fail: bool, observe_join: bool) -> String {
+    use std::io::{self, BufWriter, Write};
+
+    struct Output {
+        entered: mpsc::SyncSender<()>,
+        release: mpsc::Receiver<()>,
+        written: usize,
+        fail: bool,
+    }
+
+    impl Write for Output {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            // Short writes make a replay or a skipped suffix observable.
+            assert_eq!(data, &b"accepted"[self.written..]);
+            let n = 3.min(data.len());
+            self.written += n;
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            assert_eq!(self.written, 8);
+            self.entered.send(()).unwrap();
+            assert!(self.release.recv().is_err());
+            if self.fail {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            Ok(())
+        }
+    }
+
+    let (entered, ready) = mpsc::sync_channel(0);
+    let (release, wait) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let mut output = BufWriter::with_capacity(64, Output {
+            entered, release: wait, written: 0, fail,
+        });
+        output.write_all(b"accepted").unwrap();
+        assert_eq!(output.buffer().len(), 8);
+        output.flush().expect("late flush failed");
+        output.get_ref().written
+    });
+    ready.recv().unwrap();
+    if observe_join {
+        drop(release);
+        match worker.join() {
+            Ok(bytes) => format!("flushed={bytes}"),
+            Err(_) => "observed flush panic".into(),
+        }
+    } else {
+        drop(worker);
+        // Only scope exit can release flush. The root has chosen the same
+        // result for both paths and can no longer inspect the worker.
+        "flush pending".into()
     }
 }
 
@@ -532,6 +592,55 @@ pub fn polling_workers(kind: &str) -> String {
 
     let observed = AtomicUsize::new(0);
     match kind {
+        "exchange" | "weak-exchange" | "swap" | "read-before-retry" => {
+            use std::sync::atomic::AtomicBool;
+            let locked = AtomicBool::new(true);
+            let entered = AtomicBool::new(false);
+            thread::scope(|scope| {
+                let worker = scope.spawn(|| {
+                    entered.store(true, Ordering::Release);
+                    match kind {
+                        "swap" => condition::acquire_swap(&locked),
+                        "read-before-retry" => condition::acquire_read_first(&locked),
+                        "exchange" => condition::acquire(&locked),
+                        _ => condition::acquire_weak(&locked),
+                    }
+                    assert_eq!(observed.load(Ordering::Relaxed), 71);
+                    observed.store(93, Ordering::Relaxed);
+                    locked.store(false, Ordering::Release);
+                });
+                condition::started(&entered);
+                assert!(locked.load(Ordering::Acquire));
+                observed.store(71, Ordering::Relaxed);
+                locked.store(false, Ordering::Release);
+                worker.join().unwrap();
+                assert!(!locked.load(Ordering::Acquire));
+                assert_eq!(observed.load(Ordering::Relaxed), 93);
+            });
+        }
+        "atomic-handshake" => {
+            use std::sync::atomic::AtomicBool;
+            let ready = AtomicBool::new(false);
+            let request = AtomicUsize::new(0);
+            let payload = AtomicUsize::new(0);
+            thread::scope(|scope| {
+                let worker = scope.spawn(|| {
+                    condition::started(&ready);
+                    for sequence in 1..=8 {
+                        condition::wait(&request, sequence);
+                        assert_eq!(payload.load(Ordering::Relaxed), sequence * 17);
+                        observed.store(sequence, Ordering::Release);
+                    }
+                });
+                ready.store(true, Ordering::Release);
+                for sequence in 1..=8 {
+                    payload.store(sequence * 17, Ordering::Relaxed);
+                    request.store(sequence, Ordering::Release);
+                    condition::wait(&observed, sequence);
+                }
+                worker.join().unwrap();
+            });
+        }
         "once-poll" | "once-lock-poll" | "lazy-lock-poll" => publication(kind),
         "join-poll" | "scoped-join-poll" => {
             let (send, receive) = mpsc::channel::<usize>();

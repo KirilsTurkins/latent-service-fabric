@@ -14,6 +14,7 @@ from tools import sdk_dependency_qualification as dependencies
 from tools import sdk_http_qualification as http
 from tools import sdk_network_catalogue as catalogue
 from tools import sdk_network_qualification as sockets
+from tools import sdk_rust_runtime
 from tools.sdk_network_cases import require
 
 
@@ -21,7 +22,7 @@ def discover(head):
     require(re.fullmatch('[a-f0-9]{40}', head), 'expected a PR head commit')
     route = f'runs?head_sha={head}&event=pull_request&per_page=100'
     response = json.loads(sockets.api(route, 4 * 1024**2))
-    owners = {'developer-tools', *http.OWNERS, *sockets.OWNERS}
+    owners = {'developer-tools', sdk_rust_runtime.OWNER, *http.OWNERS, *sockets.OWNERS}
     selected = {}
     for run in sockets.collection(response, 'workflow_runs'):
         owner = Path(run['path']).stem
@@ -66,7 +67,109 @@ def collect(head, checkout):
         reports['http'] = http.collect(head, checkout, ids)
     if ids := selected(sockets.OWNERS):
         reports['sockets'] = sockets.collect(head, ids, catalogue=True)
-    return matrix(head, checkout, reports), reports
+    summary = matrix(head, checkout, reports)
+    if sdk_rust_runtime.OWNER in runs:
+        runtime = sdk_rust_runtime.collect(runs[sdk_rust_runtime.OWNER], head, checkout)
+        reports['rust-runtime'] = runtime
+        summary['rustThreadRuntime'] = runtime['status']
+    return summary, reports
+
+
+def ownership_table(dependencies_report):
+    """Show warm owner peaks with and without the outside dependency on the same runner."""
+    rows = []
+    for language in dependencies.LANGUAGES:
+        row = dependencies_report.get('languages', {}).get(language, {})
+        if row.get('status') != 'passed' or 'runtimeProfile' not in row:
+            continue
+        for stage in ('initial', 'removed'):
+            call = row['builds'][stage]['runtime']
+            if 'warmConsumption' not in call:
+                continue
+            charge = call['warmConsumption']
+            measured = call.get('warmOwnership')
+            if measured is None:
+                owners = ' | '.join(['n/a'] * 8)
+            else:
+                counts = measured['peakSums']
+                names = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+                owners = ' | '.join([*(str(counts[name]) for name in names),
+                                     f"{measured['guardedStacks']['mappedBytes']:,}"])
+            rows.append(f"| {language} | `{row['runtimeProfile']}` | {stage} | {charge['cpuFuel']:,} | "
+                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} |")
+    if not rows:
+        return []
+    return ['## Warm calls with and without the dependency', '',
+            'Each pair compares two builds. The removed build runs the plain application on the selected runtime.',
+            'The work and component both change, so their difference does not isolate scheduler overhead.',
+            'Peak bytes come from the activation ledger. RSS covers the whole node after the call.',
+            'The seven counts are per-call peaks. Stack bytes are guarded mappings created and released',
+            'during the call. A missing broker observation is shown as n/a.', '',
+            '| Guest | Runtime | Change | Fuel | Peak bytes | RSS bytes | Tasks | Executors | Queued | Waits | Timers | Results | Native | Stack bytes |',
+            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+            *rows, '']
+
+
+def source_tables(reports):
+    """Render only completed measurements. Pending jobs stay in the status matrix."""
+    builds, clients, resolutions = [], [], []
+    for language in dependencies.LANGUAGES:
+        dep = reports.get('dependencies', {})
+        row = dep.get('languages', {}).get(language, {})
+        if row.get('status') == 'passed':
+            url = f"https://github.com/{sockets.REPOSITORY}/actions/runs/{dep['run']}/job/{row['job']}"
+            for stage in dependencies.STAGES:
+                record = row['builds'][stage]
+                if 'resolution' in record:
+                    sample = record['resolution']
+                    steps = ('nativeLockMicros', 'resolveMicros', 'reviewMicros', 'offlineMicros')
+                    cells = ' | '.join(f"{sample[k]/1000:.2f}" if k in sample else 'n/a' for k in steps)
+                    resolutions.append(f"| [{language}]({url}) | {stage} | `{sample['lock'][7:19]}` | "
+                                       f"{sample['lockBytes']:,} | {cells} |")
+                times = record['runtime']
+                peak = times.get('warmConsumption', {}).get('peakMemoryBytes')
+                builds.append(f"| [{language}]({url}) | {stage} | `{record['component'][7:19]}` | "
+                              f"{record['fresh']['componentBytes']:,} | {record['fresh']['elapsedMicros']/1000:.1f} | "
+                              f"{record['reused']['elapsedMicros']/1000:.1f} | {times['deployMicros']/1000:.1f} | "
+                              f"{times['firstClientMicros']/1000:.2f} | {times['warmClientMicros']/1000:.2f} | "
+                              f"{format(peak, ',') if peak is not None else 'unreported'} |")
+        http_job = reports.get('http', {}).get('languages', {}).get(language, {})
+        if http_job.get('status') == 'passed':
+            for name, result in http_job['observations'].items():
+                image = result['component']
+                if 'cases' in result:
+                    coverage = f"{len(result['cases'])} cases"
+                elif 'runtimeCosts' in result:
+                    coverage = f"{len(result['runtimeCosts'])} worker calls"
+                else:
+                    coverage = "worker progress and drain"
+                clients.append(f"| [{language}]({http_job['jobUrl']}) | `{name}` | `{image['sha256'][7:19]}` | "
+                               f"{image['bytes']:,} | {coverage} |")
+    lines = []
+    if resolutions:
+        lines += ['## Dependency resolution and review', '',
+                  'Times in milliseconds include CLI startup. A native lock step applies to Cargo, Go and npm.',
+                  'The offline check reads the installed lock after review. Sizes refer to the lock file alone.', '',
+                  '| Guest | Change | Lock | Bytes | Native lock | Resolve | Review | Offline check |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *resolutions, '']
+    if builds:
+        lines += ['## Dependency changes on signed nodes', '',
+                  'Each guest adds, updates and removes an outside dependency. Times are milliseconds.',
+                  'Build and cache times include the authoring command. The first call can include preparation.',
+                  'The warm peak comes from the activation ledger. Full identities and node RSS are in',
+                  '[the dependency report](dependencies.json).', '',
+                  '| Guest | Change | Component | Bytes | Build | Cache hit | Deploy | First call | Warm call | Warm peak bytes |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *builds, '']
+    lines.extend(ownership_table(reports.get('dependencies', {})))
+    if clients:
+        lines += ['## Signed HTTP programmes', '',
+                  'A single call can make several requests. [The HTTP report](http.json) gives case names,',
+                  'component identities and the recorded worker outcomes.', '',
+                  '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
+                  *clients, '']
+    if reports.get('sockets', {}).get('complete') is True:
+        lines += ['See [the signed socket clients](socket-clients.md) for grants, peer waits and retirement.', '']
+    return lines
 
 
 def save(directory, summary, reports):
@@ -84,6 +187,9 @@ def save(directory, summary, reports):
         lines.append('| ' + ' | '.join([language, *cells]) + ' |')
     lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
                   'Packaged installations and production provider readiness require separate qualification.', ''])
+    lines.extend(source_tables(reports))
+    if 'rust-runtime' in reports:
+        lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
     (directory / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 
@@ -99,7 +205,7 @@ def main():
     save(args.output, summary, reports)
     for language, row in summary['languages'].items():
         print(language, *row.values())
-    return 0 if summary['sourceSuitesPassed'] else 2
+    return 0 if summary['sourceSuitesPassed'] and summary.get('rustThreadRuntime', 'passed') == 'passed' else 2
 
 
 if __name__ == '__main__':

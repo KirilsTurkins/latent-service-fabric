@@ -4,6 +4,10 @@ use std::thread;
 
 fn main() {
     let argument = std::env::args().nth(1);
+    if let Some(kind @ ("flush-error" | "flush-ok")) = argument.as_deref() {
+        println!("{}", application_dependency::buffered_worker(kind == "flush-error", true));
+        return;
+    }
     if let Some(kind @ ("worker-panic" | "drop-panic" | "detached-panic" | "detached-ok")) = argument.as_deref() {
         // A native process may exit with detached threads. Join to observe the child itself.
         println!("{}", application_dependency::worker_exit(kind, true));
@@ -35,7 +39,8 @@ fn main() {
         return;
     }
     if let Some(kind @ ("spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty"
-        | "try-send-full" | "once-poll" | "once-lock-poll" | "lazy-lock-poll")) = argument.as_deref() {
+        | "try-send-full" | "once-poll" | "once-lock-poll" | "lazy-lock-poll"
+        | "atomic-handshake" | "exchange" | "weak-exchange" | "swap" | "read-before-retry")) = argument.as_deref() {
         println!("{}", application_dependency::polling_workers(kind));
         return;
     }

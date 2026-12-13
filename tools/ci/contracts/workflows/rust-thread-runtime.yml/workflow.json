@@ -19,6 +19,9 @@
           "tools/fixtures/rust-thread-waits/**",
           "tools/rust_standard_thread_profile.py",
           "tools/rust_standard_polling_profile.py",
+          "tools/rust_atomic_loops.py",
+          "tools/tests/test_rust_atomic_loops.py",
+          "tools/rust_application_dependencies.py",
           "sdk/rust-standard-runtime/polling_hint.rs",
           "sdk/rust-standard-runtime/channel_progress.rs.inc",
           "tools/rust_standard_sysroot_build.py",
@@ -55,6 +58,9 @@
           "tools/fixtures/rust-thread-waits/**",
           "tools/rust_standard_thread_profile.py",
           "tools/rust_standard_polling_profile.py",
+          "tools/rust_atomic_loops.py",
+          "tools/tests/test_rust_atomic_loops.py",
+          "tools/rust_application_dependencies.py",
           "sdk/rust-standard-runtime/polling_hint.rs",
           "sdk/rust-standard-runtime/channel_progress.rs.inc",
           "tools/rust_standard_sysroot_build.py",
@@ -95,7 +101,7 @@
     "normal-sdk-package",
     "signed-default-pools"
   ],
-  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
+  "reviewReason": "Exercise captured atomic polling dependencies on their compiler and source changes",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }
