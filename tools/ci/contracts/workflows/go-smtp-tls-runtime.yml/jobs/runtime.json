@@ -110,7 +110,7 @@
         },
         "if": "github.event_name == 'pull_request' || inputs.qualify-installed-smtp",
         "name": "Rotate the authenticated Go client identity through protected guest secrets",
-        "run": "set -euo pipefail\numask 077\nnative=\"$RUNNER_TEMP/go-smtp-installed-tools\"\nwork=\"$RUNNER_TEMP/go-smtp-tls-runtime/mtls\"\nrecovery=()\nif [ \"$WITH_RECOVERY\" = true ]; then\n  recovery+=(--recovery-from \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\")\nfi\npython3 -B tools/qualify_go_published_smtp.py --guest-mtls \\\n  --contracts-tool \"$native/capsule_contracts\" --packager \"$native/package\" \\\n  --output \"$work/fixture\"\npython3 -B tools/qualify_installed_go_smtp.py --guest-mtls --fixture \"$work/fixture\" \\\n  --cli \"$native/latent\" --node \"$native/latentd\" --signer \"$native/capsule_authoring\" \\\n  --output \"$work/installed\" \"${recovery[@]}\"\n"
+        "run": "set -euo pipefail\numask 077\nnative=\"$RUNNER_TEMP/go-smtp-installed-tools\"\nwork=\"$RUNNER_TEMP/go-smtp-tls-runtime/mtls\"\nrecovery=()\nif [ \"$WITH_RECOVERY\" = true ]; then\n  recovery+=(--recovery-from \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\" --frontend \"$RUNNER_TEMP/operator-frontend\")\nfi\npython3 -B tools/qualify_go_published_smtp.py --guest-mtls \\\n  --contracts-tool \"$native/capsule_contracts\" --packager \"$native/package\" \\\n  --output \"$work/fixture\"\npython3 -B tools/qualify_installed_go_smtp.py --guest-mtls --fixture \"$work/fixture\" \\\n  --cli \"$native/latent\" --node \"$native/latentd\" --signer \"$native/capsule_authoring\" \\\n  --output \"$work/installed\" \"${recovery[@]}\"\n"
       },
       {
         "if": "always()",
@@ -128,7 +128,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Reuse the signed resource component on the same cell after each Go client credential failure",
+  "reviewReason": "Verify the packaged operator audit against the original client certificate refusal on the same tenant",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }

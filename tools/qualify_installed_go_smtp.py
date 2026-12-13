@@ -462,6 +462,18 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             write_json(output / 'retired-handshake.json', journal)
             report['retiredHandshake'] = refused_identity_audit(journal)
             expected_unknown = report['retiredHandshake']['unknownOutcomes']
+            summary = operator('audit', *arguments, '--root-activation', 'smtp-' + label,
+                               '--from-unix-millis', start, '--to-unix-millis', end)
+            write_json(output / 'operator-audit.json', summary)
+            operations = summary['operations']
+            require(summary['executionPermission'] is False and summary['scope'] == 'tenant'
+                    and set(operations) == {'connect', 'read', 'write', 'close'}
+                    and sum(item['attempts'] for item in operations.values()) == report['retiredHandshake']['attempts']
+                    and operations['connect']['committed'] == operations['close']['committed'] == 1
+                    and operations['write']['unknown'] == summary['coverage']['unknownOutcomes'] == expected_unknown
+                    and all(item['unpairedAttempts'] == item['unpairedOutcomes'] == 0 for item in operations.values()),
+                    'installed-smtp-refused-identity-operator-audit')
+            report['operatorAudit'] = summary
         if rotate_provider:
             check_cleanup()
             def current_plan(epoch):
@@ -569,9 +581,10 @@ if __name__ == '__main__':
     modes.add_argument('--observe-current-provider', action='store_true')
     parser.add_argument('--outside-module', help='verify the captured external module at this coordinate')
     parser.add_argument('--recovery-from', type=Path, help='reuse the resource build of this outside SMTP run')
+    parser.add_argument('--frontend', type=Path, help='use the packaged Linux operator')
     args = parser.parse_args()
     print(run(args.fixture, args.cli, args.node, args.signer, args.output,
               guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
               observe_current_provider=args.observe_current_provider, outside_module=args.outside_module,
               guest_delivery=args.guest_delivery, guest_mtls=args.guest_mtls,
-              recovery=recovery_from(args.recovery_from) if args.recovery_from else None)['status'])
+              recovery=recovery_from(args.recovery_from) if args.recovery_from else None, frontend=args.frontend)['status'])

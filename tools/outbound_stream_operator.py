@@ -859,6 +859,20 @@ class StreamOperator:
                 and node["stream_configuration_epoch"] == provider["configurationEpoch"],
                 "stream-operator-plan-provider-changed")
 
+    def audit(self, root_activation, *, start=None, end=None):
+        """Read historical operations under the pinned client and provider configuration."""
+        from tools.dev_workflow import stream_audit
+        _token(root_activation)
+        with state.lock(self.root, "stream-operator.lock"):
+            self._owned()
+            try:
+                report = stream_audit.scan(self.client, self.owner, root_activation, NAMED_OPERATIONS,
+                                           start=start, end=end)
+            except (KeyError, AttributeError, TypeError) as invalid:
+                raise DevError("stream-audit-invalid-observation") from invalid
+            self._owned()
+            return report
+
     def inspect(self, deployment, *, tenant_only=False, require_current=False):
         _token(deployment)
         require(not (tenant_only and require_current), "stream-operator-current-requires-node-capacity")
@@ -1016,7 +1030,10 @@ def main(argv=None):
     from tools.dev_workflow.client import Client
     from tools.dev_workflow.common import decode
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("grant", "revoke", "recover", "inspect", "adopt", "adopt-client", "prepare", "prepare-rotation"))
+    parser.add_argument("command", choices=("grant", "revoke", "recover", "inspect", "audit", "adopt", "adopt-client", "prepare", "prepare-rotation"))
+    parser.add_argument("--root-activation", help="summarize retained stream operations for this original root")
+    parser.add_argument("--from-unix-millis", help="lower audit time bound, paired with --to-unix-millis")
+    parser.add_argument("--to-unix-millis", help="upper audit time bound, paired with --from-unix-millis")
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--client-config", type=Path)
     parser.add_argument("--state-dir", type=Path)
@@ -1048,6 +1065,9 @@ def main(argv=None):
                 "stream-operator-replacement-client-only-for-adoption")
         require(not args.preserve_pending or args.command == "adopt-client",
                 "stream-operator-preserve-pending-only-for-client-adoption")
+        require((args.command == "audit") == (args.root_activation is not None)
+                and (args.from_unix_millis is None) == (args.to_unix_millis is None)
+                and (args.command == "audit" or args.from_unix_millis is None), "stream-operator-audit-selection")
         require(not args.tenant_only or args.command == "inspect",
                 "stream-operator-tenant-only-for-inspection")
         require(not args.capacity or args.command == "inspect", "stream-operator-capacity-only-for-inspection")
@@ -1098,6 +1118,8 @@ def main(argv=None):
             if args.wait_idle:
                 result = wait_idle(operator, args.deployment, cancellation, require_current=args.require_current,
                                    include_sessions=args.include_sessions)
+            elif args.command == "audit":
+                result = operator.audit(args.root_activation, start=args.from_unix_millis, end=args.to_unix_millis)
             elif args.command == "inspect":
                 result = operator.inspect(args.deployment, tenant_only=args.tenant_only,
                                           require_current=args.require_current)
