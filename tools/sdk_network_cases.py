@@ -435,6 +435,35 @@ def curl_recovery(reports):
                                 'foreignRecovery': resource_recovery(signed, expected, grants)}}
 
 
+def refused_identity_audit(journal):
+    """Correlate the single rejected handshake, including its last possible write."""
+    events = journal['events']
+    require(8 <= len(events) <= 256 and len(events) % 2 == 0, 'Go identity audit length')
+    attempts, outcomes = events[::2], events[1::2]
+    operations = [event['operation'] for event in attempts]
+    require(operations[0] == 'connect' and operations[-1] == 'close'
+            and set(operations[1:-1]) == {'read', 'write'}, 'Go identity stream lifetime')
+    last = 0
+    unknown = None
+    for index, (attempt, outcome) in enumerate(zip(attempts, outcomes, strict=True)):
+        require(attempt['kind'] == 'attempt' and outcome['kind'] == 'outcome'
+                and attempt['sequence'] == outcome['attemptSequence']
+                and attempt['operation'] == outcome['operation']
+                and last < int(attempt['sequence']) < int(outcome['sequence']), 'Go identity audit correlation')
+        last = int(outcome['sequence'])
+        pair = outcome['result'], outcome['reason']
+        if pair == ('AUDIT_OPERATION_RESULT_COMMITTED', 'committed'):
+            continue
+        require(index == len(attempts) - 2 and attempt['operation'] == 'write'
+                and pair == ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'),
+                'Go identity unexpected audit outcome')
+        unknown = attempt['sequence']
+    count = int(unknown is not None)
+    require(journal['scopeUnknownOutcomes'] == count, 'Go identity unattributed uncertainty')
+    return {'unknownOutcomes': count, 'uncertainWriteSequence': unknown,
+            'attempts': len(attempts), 'closeSequence': outcomes[-1]['sequence']}
+
+
 def go_recovery(signed):
     if 'foreignRecovery' not in signed:
         return {}

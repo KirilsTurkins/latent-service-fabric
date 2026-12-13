@@ -205,6 +205,13 @@ def markdown(report):
                       'after rotation. The replaced grant denied the old secret before another dial.', '',
                       f"Original certificate `{encrypted['previousCertificate']}`", '',
                       f"Replacement certificate `{encrypted['currentCertificate']}`"]
+            if 'retiredHandshake' in encrypted:
+                journal = encrypted['retiredHandshake']
+                if journal['unknownOutcomes']:
+                    lines += ['', f"The last write at sequence {journal['uncertainWriteSequence']} had an unknown outcome.",
+                              f"Only close followed it, completing at sequence {journal['closeSequence']}."]
+                else:
+                    lines += ['', 'The rejected handshake had no unresolved stream operations.']
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

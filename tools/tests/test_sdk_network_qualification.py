@@ -295,6 +295,29 @@ class NetworkQualificationTests(unittest.TestCase):
             with self.subTest(field=field), patch.dict(rows[6], {field: value}), self.assertRaises(ValueError):
                 cases.go_recovery(receipt)
 
+    def test_refused_client_identity_only_attributes_the_final_write(self):
+        events = []
+        for operation in ('connect', 'write', 'read', 'write', 'close'):
+            seq = str(len(events) + 1)
+            events.append({'kind': 'attempt', 'operation': operation, 'sequence': seq})
+            events.append({'kind': 'outcome', 'operation': operation, 'sequence': str(len(events) + 1),
+                           'attemptSequence': seq, 'result': 'AUDIT_OPERATION_RESULT_COMMITTED', 'reason': 'committed'})
+        record = {'events': events, 'scopeUnknownOutcomes': 0}
+        self.assertEqual(cases.refused_identity_audit(record)['unknownOutcomes'], 0)
+        record['scopeUnknownOutcomes'] = 1
+        uncertain = {'result': 'AUDIT_OPERATION_RESULT_UNKNOWN', 'reason': 'mutation-uncertain'}
+        for pos in (1, 3, 5, 9):
+            with patch.dict(events[pos], uncertain), self.assertRaises(ValueError):
+                cases.refused_identity_audit(record)
+        with patch.dict(events[7], uncertain):
+            result = cases.refused_identity_audit(record)
+            self.assertEqual(result['uncertainWriteSequence'], '7')
+            self.assertEqual(result['closeSequence'], '10')
+            with patch.dict(events[7], attemptSequence='3'), self.assertRaises(ValueError):
+                cases.refused_identity_audit(record)
+            with patch.dict(record, scopeUnknownOutcomes=2), self.assertRaises(ValueError):
+                cases.refused_identity_audit(record)
+
     def test_go_recovery_requires_original_ownership_and_fresh_contact(self):
         held = {'peerContacts': [1, 0], 'originalPeerEof': True, 'observedOwners': 2, 'observedConnections': 1,
                 'observedPendingOperations': 1, 'pendingRuntime': {'roots': 1}, 'readAudit': {'reason': 'mutation-uncertain'}}

@@ -1,5 +1,6 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, rust_recovery, rust_socket_profile, zero
+from tools.sdk_network_cases import (by_case, digest, recovery_stacks, refused_identity_audit, require,
+                                     rust_recovery, rust_socket_profile, zero)
 
 
 def client(name, component, exchanges, refusals):
@@ -225,7 +226,14 @@ def go_client_identity(reports):
                     and session['handshakeRefused'] is False and session['noop'] is session['quit'] is True,
                     'Go client certificate did not match the authorized identity')
     require(sessions == rotation['sessions'], 'unexpected Go client sessions')
+    audit = {}
+    if 'retiredHandshake' in record or 'mtls/installed/retired-handshake.json' in getattr(reports, 'members', {}):
+        observed = refused_identity_audit(reports.read('mtls/installed/retired-handshake.json'))
+        require(record['retiredHandshake'] == observed and record['finalAudit']['audit_unknown_outcomes']
+                == str(observed['unknownOutcomes']), 'Go identity final audit mismatch')
+        audit['retiredHandshake'] = observed
     return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)),
+            **audit,
             'guestVisible': True, 'previousCertificate': previous, 'currentCertificate': current,
             'sourceDigest': digest(build['sourceDigest']), 'lockDigest': digest(closure['lockDigest'])}
 
