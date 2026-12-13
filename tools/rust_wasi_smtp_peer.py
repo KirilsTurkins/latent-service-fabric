@@ -84,7 +84,10 @@ def stock_tls_cases(binary, materials):
             if label == 'wrong-name':
                 require('not valid for name "mail.sdk.test"' in value, 'rust-starttls-certificate-identity')
             elif label == 'wrong-root':
-                require('UnknownIssuer' in value or 'unknown issuer' in value.lower(), 'rust-starttls-certificate-issuer')
+                # Both fixture roots have the same subject. A verifier that tries
+                # the trusted key for the replacement leaf reports BadSignature.
+                require(any('invalid peer certificate: ' + reason in value
+                            for reason in ('BadSignature', 'UnknownIssuer')), 'rust-starttls-certificate-issuer')
             rows.append({'case': label, 'value': {kind: value}, 'peer': peer})
     return rows
 
