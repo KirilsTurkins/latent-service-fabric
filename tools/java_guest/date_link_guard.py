@@ -101,7 +101,13 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
                      *common, '-c', '-x', 'c', source, '-o', owned / name)
     _write_new(owned / 'component.o', read_file(bindings / 'probe_component_type.o', MAX_INPUT))
     managed = getattr(compiler, '_managed_services', False) is True
-    objects = {name: read_file(owned / name, object_limit(name, managed)) for name in OBJECTS}
+    objects = {}
+    for name in OBJECTS:
+        limit = object_limit(name, managed)
+        size = (owned / name).lstat().st_size
+        if size > limit:
+            raise ValueError(f'Java link object {name} has {size} bytes, limit {limit}')
+        objects[name] = read_file(owned / name, limit)
     need(sum(map(len, objects.values())) + sum(map(len, libraries.values())) <= MAX_OWNED,
          'owned-bound')
     observations = inspect_objects(objects, managed_services=managed)

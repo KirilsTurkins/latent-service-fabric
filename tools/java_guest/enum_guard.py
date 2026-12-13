@@ -281,6 +281,10 @@ def seal(data: bytes, generated: Path, compiler_index: bytes, *, source_before: 
                                              managed_services=managed_services)
     if managed_services:
         cleaned, view, service_writes = _service_tables(cleaned, view)
+        from tools.java_guest.service_exceptions import lower
+        cleaned, service_exceptions = lower(cleaned, view)
+        need(len(cleaned) <= unit_limit(True), 'service-output-bound')
+        view = _token_view(cleaned)
     from tools.java_guest.date_guard import _seal_view
     cleaned, date_receipt = _seal_view(cleaned, view, required=date_required, managed_services=managed_services)
     del view
@@ -302,6 +306,7 @@ def seal(data: bytes, generated: Path, compiler_index: bytes, *, source_before: 
                     'maximumSlotComparisons': max(map(len, enums.values()), default=0)}
     if managed_services:
         receipt['serviceTableParentWrites'] = service_writes
+        receipt['serviceExceptions'] = service_exceptions
     if date_receipt is not None:
         receipt['dateGuard'] = date_receipt
     return result, receipt
