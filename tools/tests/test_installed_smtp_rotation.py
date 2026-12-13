@@ -7,6 +7,18 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RotationReadAuditTests(unittest.TestCase):
+    def test_pending_stream_requires_the_original_tenant_runtime_root(self):
+        counts = {'runtime_roots': '1', 'session_limit': '1', 'occupied_session_slots': '1'}
+        for kind in ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners'):
+            counts['runtime_' + kind] = '0'
+            counts['runtime_' + kind + '_max_root_peak'] = '2'
+        usage = {'nodeUsage': {'counters': dict(counts)}, 'tenantUsage': {'unavailable': False, 'counters': counts}}
+        counts['runtime_waits'] = '1'
+        self.assertEqual(rotation.pending_runtime(usage)['reservations']['waits'], {'tenant': 1, 'peak': 2, 'node': 0})
+        counts['runtime_roots'] = '0'
+        with self.assertRaisesRegex(WorkflowError, 'live-runtime-root'):
+            rotation.pending_runtime(usage)
+
     def records(self, *, activation="held", sequence="4", uncertain=False):
         identity = {"capability": {"rootActivation": activation, "capability": rotation.stream.CAPABILITY,
                                    "operation": "read"}}

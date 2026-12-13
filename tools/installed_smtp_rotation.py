@@ -170,6 +170,25 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
     return status['provider'], row
 
 
+def pending_runtime(usage):
+    """Sample both scopes while the only admitted tenant session holds its read."""
+    tenant = usage['tenantUsage']['counters']
+    node = usage['nodeUsage']['counters']
+    require(not usage['tenantUsage']['unavailable'] and int(tenant['session_limit']) == 1
+            and int(tenant['occupied_session_slots']) == int(tenant['runtime_roots']) == int(node['runtime_roots']) == 1,
+            'installed-smtp-live-runtime-root')
+    # The tenant and node counters are consecutive samples, not an atomic snapshot.
+    capacities = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+    observed = {}
+    for kind in capacities:
+        key = 'runtime_' + kind
+        current = int(tenant[key])
+        peak = int(tenant[key + '_max_root_peak'])
+        require(0 <= current <= peak, 'installed-smtp-live-runtime-peak')
+        observed[kind] = {'tenant': current, 'peak': peak, 'node': int(node[key])}
+    return {'roots': 1, 'reservations': observed}
+
+
 def _held_greeting(client, node, config, target, selector, peers, advance, output, limits, activation, *, candidate):
     peer, alternate = peers
     before, other = peer.attempts, alternate.attempts
@@ -192,13 +211,15 @@ def _held_greeting(client, node, config, target, selector, peers, advance, outpu
         # Hold the peer silent until the installed provider also owns the original pending operation.
         pending_deadline = min(until, opened + limits['idleTimeoutMillis'] / 1000)
         while True:
-            usage = client.call('capability', 'list', '--deployment', target['name'], '--provider', stream.PROFILE,
-                                '--contract-prefix', stream.CAPABILITY, '--include-node-usage', '--page-size', '1')['data']['nodeUsage']
+            sample = client.call('capability', 'list', '--deployment', target['name'], '--provider', stream.PROFILE,
+                                 '--contract-prefix', stream.CAPABILITY, '--include-node-usage', '--page-size', '1')['data']
+            usage = sample['nodeUsage']
             require(not usage['unavailable'] and not process.owner.exited() and not peer.failure
                     and time.monotonic() < pending_deadline, 'installed-smtp-live-pending-operation-deadline')
             counters = usage['counters']
             if int(counters['stream_connections']) == 1 and int(counters['stream_pending_operations']) == 1:
                 require(int(counters['stream_owners']) > 0, 'installed-smtp-live-live-provider-owner')
+                runtime = pending_runtime(sample)
                 break
             process.drain()
             advance(selector, peers, 0.005)
@@ -230,6 +251,7 @@ def _held_greeting(client, node, config, target, selector, peers, advance, outpu
     require(contacts == [1, 0] and elapsed < limits['idleTimeoutMillis']
             and not peer.clients and not peer.failure, 'installed-smtp-original-connection-closed')
     held = {'peerContacts': contacts, 'originalPeerEof': True, 'heldGreetingBytes': barrier['priorReplyBytes'],
+            'pendingRuntime': runtime,
             'observedOwners': int(counters['stream_owners']), 'observedPendingOperations': int(counters['stream_pending_operations']),
             'observedConnections': int(counters['stream_connections']), 'elapsedMillis': round(elapsed, 2)}
     return result, status, held, start_millis

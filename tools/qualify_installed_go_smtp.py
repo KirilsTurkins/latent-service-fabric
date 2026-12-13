@@ -56,11 +56,13 @@ def operator(command, *args):
     return response['result']
 
 
-def node_configuration(directory, signed, node_binary, port, service):
+def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='go')
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     providers = settings['providers']
+    if track_sessions:
+        providers['maximumSessionsPerTenant'] = 1
     # The same tenant also installs a real buffered HTTP provider for this endpoint.
     # A GET policy for this origin must leave an ordinary SMTP dial unauthorized.
     providers['http']['configuration']['destinations'][0]['origin']['host'] = '127.0.0.1'
@@ -220,7 +222,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         owners.callback(alternate.close)
         peers = (allowed, alternate)
         node_dir = work / 'node'
-        config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service)
+        config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service,
+                                              track_sessions=rotate_provider)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
@@ -377,6 +380,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
             after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
             require(not after['unavailable'] and int(after['counters']['stream_owners']) == 0
+                    and int(after['counters']['runtime_roots']) == 0
                     and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
             check_cleanup(expected_unknown)
             identity = node.reported_identity
@@ -394,6 +398,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                     and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
             restored = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
             require(not restored['unavailable'] and int(restored['streamQuarantinedConnections']) == 0
+                    and int(restored['counters']['runtime_roots']) == 0
                     and all(int(restored['counters']['stream_' + key]) == 0
                             for key in ('owners', 'connections', 'pending_operations')), 'installed-restart-empty')
             stopped['readAudit'] = rotation_read_outcome(client, stopped['activation'], stopped['startedAt'], stopped['endedAt'])
