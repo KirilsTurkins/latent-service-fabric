@@ -317,6 +317,10 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 matched = matches_invocation(row, code, result)
                 if not matched:
                     from tools.capsule_invocation_diagnostics import capture
+                    if tenant_recovery:
+                        settled = idle(caller, selected)['counters']
+                        record['unexpectedCallCost'] = recovery.retired_cost(
+                            counters, settled, grouped=argument == 'park-held')
                     capture(caller, row)
                 require(matched, 'rust-thread-exact-original-default-pool-or-error-result')
                 consumption = row['response']['data']['consumption']

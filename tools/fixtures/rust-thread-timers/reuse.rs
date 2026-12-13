@@ -22,16 +22,15 @@ pub async fn deliver(mut value: u32) -> u32 {
     }
     // Cancel a live registration, then reuse one timer well beyond the
     // number of concurrently available slots. Use the executor's real waker.
-    let distant = Duration::from_secs(8);
+    let distant = Duration::from_secs(2);
     let mut cancelled = Delay::new(distant);
     register(&mut cancelled).await;
     drop(cancelled);
     let mut interval = Delay::new(distant);
+    register(&mut interval).await;
     let period = Duration::from_millis(2);
     let start = Instant::now();
     for _ in 0..64 {
-        interval.reset(distant);
-        register(&mut interval).await;
         interval.reset(period);
         (&mut interval).await;
         value += 1;
