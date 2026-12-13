@@ -255,7 +255,8 @@ impl Project for proto::CapabilityResourceUsage {
                 _ => return Err(invalid_response()),
             };
             let runtime = tenant_runtime_fields(&self.counters)?;
-            if self.counters.len() != expected + runtime
+            let memory = tenant_memory_fields(&self.counters)?;
+            if self.counters.len() != expected + runtime + memory
                 || !self.unavailable.is_empty()
                 || self.stream_quarantined_connections.is_some()
             {
@@ -334,6 +335,36 @@ const RUNTIME_KEYS: [&str; 7] = [
     "runtime_results",
     "runtime_native_owners",
 ];
+
+const SESSION_BYTES: [&str; 4] = [
+    "session_native_reserved_bytes",
+    "session_native_confirmed_bytes",
+    "session_runtime_peak_sum_bytes",
+    "session_pending_growth_bytes",
+];
+
+fn tenant_memory_fields(
+    counters: &std::collections::HashMap<String, u64>,
+) -> Result<usize, Failure> {
+    let fields = SESSION_BYTES
+        .iter()
+        .filter(|&&key| counters.contains_key(key))
+        .count();
+    // Older nodes omit the entire group. A busy ledger reports only availability.
+    match counters.get("session_memory_available") {
+        None if fields == 0 => Ok(0),
+        _ if !counters.contains_key("session_limit") => Err(invalid_response()),
+        Some(0) if fields == 0 => Ok(1),
+        Some(1)
+            if fields == SESSION_BYTES.len()
+                && counters["session_native_confirmed_bytes"]
+                    <= counters["session_native_reserved_bytes"] =>
+        {
+            Ok(1 + fields)
+        }
+        _ => Err(invalid_response()),
+    }
+}
 
 fn tenant_runtime_fields(
     counters: &std::collections::HashMap<String, u64>,
@@ -440,21 +471,23 @@ fn usage_key(scope: &str, key: &str) -> bool {
                     .is_some_and(|base| RUNTIME_KEYS.contains(&base)));
     }
     if scope == "tenant" {
-        return matches!(
-            key,
-            "sessions"
-                | "retired_sessions_with_resources"
-                | "session_limit"
-                | "occupied_session_slots"
-                | "handles"
-                | "calls"
-                | "waiting"
-                | "results"
-                | "reserved_buffer_bytes"
-                | "live_children"
-                | "delegated_memory_bytes"
-                | "ledgers_without_delegation"
-        );
+        return SESSION_BYTES.contains(&key)
+            || matches!(
+                key,
+                "sessions"
+                    | "session_memory_available"
+                    | "retired_sessions_with_resources"
+                    | "session_limit"
+                    | "occupied_session_slots"
+                    | "handles"
+                    | "calls"
+                    | "waiting"
+                    | "results"
+                    | "reserved_buffer_bytes"
+                    | "live_children"
+                    | "delegated_memory_bytes"
+                    | "ledgers_without_delegation"
+            );
     }
     node_usage_key(key)
 }
@@ -845,6 +878,29 @@ mod tests {
         assert!(!valid(&usage));
         usage.counters.insert("occupied_session_slots".into(), 1);
         assert!(valid(&usage));
+        let mut sample = usage.clone();
+        let memory = "session_memory_available";
+        sample.counters.insert(memory.into(), 0);
+        assert!(valid(&sample));
+        sample.counters.insert(memory.into(), 1);
+        assert!(!valid(&sample));
+        for key in super::SESSION_BYTES {
+            sample.counters.insert(key.into(), 8);
+        }
+        assert!(valid(&sample));
+        sample
+            .counters
+            .insert("session_native_confirmed_bytes".into(), 9);
+        assert!(!valid(&sample));
+        sample
+            .counters
+            .insert("session_native_reserved_bytes".into(), 10);
+        assert!(valid(&sample));
+        sample.counters.insert(memory.into(), 0);
+        assert!(!valid(&sample));
+        sample.counters.remove(memory);
+        assert!(!valid(&sample));
+        assert!(!super::usage_key("node", memory));
         usage.counters.insert("sessions".into(), 1);
         usage.counters.insert("runtime_roots".into(), 1);
         assert!(!valid(&usage));
