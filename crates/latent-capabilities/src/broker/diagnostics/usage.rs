@@ -39,6 +39,9 @@ pub struct NodeUsage {
     /// Closed root session cores that observed a capacity refusal, once
     /// per owner kind regardless of retries. No retained tenant identities.
     pub closed_runtime_refusals: Option<[u64; 7]>,
+    /// Sum of each retired root's high water mark per reservation kind.
+    /// A delta isolates a peak only when exactly one root retired.
+    pub closed_runtime_peak_sums: Option<[u64; 7]>,
     /// Live, profiled session roots and their seven tree-wide owner counts.
     pub runtime_roots: Option<(usize, [u64; 7])>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
@@ -136,6 +139,12 @@ impl ActivationCapabilityBroker {
             closed_runtime_refusals: runtime.as_ref().map(|_| {
                 self.inner
                     .closed_runtime_refusals
+                    .each_ref()
+                    .map(|count| count.load(Ordering::Relaxed))
+            }),
+            closed_runtime_peak_sums: runtime.as_ref().map(|_| {
+                self.inner
+                    .closed_runtime_peak_sums
                     .each_ref()
                     .map(|count| count.load(Ordering::Relaxed))
             }),

@@ -163,6 +163,14 @@ it past closure. It does not confirm the release of provider resources or
 cell reuse. These node totals saturate, reset on restart and retain no
 tenant identifiers. Older nodes may omit the entire group.
 
+The seven optional `closed_runtime_*_peak_sum` counters add the individual
+root peaks at the same point. For example, two roots peaking at three and
+four timer reservations add seven to `closed_runtime_timers_peak_sum` even
+if those roots never overlapped. Under isolated sequential load, a difference
+between settled samples measures the peak of one retired root. The counters
+include provisional reservations, saturate at the unsigned 64-bit maximum
+and reset on broker restart. Sample memory and physical owners separately.
+
 With the tenant limit configured, an authorized operator can also compare
 `broker_session_limit` and `broker_reusable_session_slots` in the node
 counters. The latter counts empty registry slots within the remaining

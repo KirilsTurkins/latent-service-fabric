@@ -141,7 +141,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 91
+            || self.counters.len() > 98
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -348,24 +348,26 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
         (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
         _ => return Err(invalid_response()),
     }
-    let closed = usage
-        .counters
-        .keys()
-        .filter(|key| key.starts_with("closed_runtime_"))
-        .count();
-    if closed != 0
-        && (closed != RUNTIME_KEYS.len() || !usage.counters.contains_key("runtime_roots"))
-    {
-        return Err(invalid_response());
+    for suffix in ["_refused_roots", "_peak_sum"] {
+        let closed = usage
+            .counters
+            .keys()
+            .filter(|key| key.starts_with("closed_runtime_") && key.ends_with(suffix))
+            .count();
+        if closed != 0
+            && (closed != RUNTIME_KEYS.len() || !usage.counters.contains_key("runtime_roots"))
+        {
+            return Err(invalid_response());
+        }
     }
     Ok(())
 }
 
 fn usage_key(scope: &str, key: &str) -> bool {
-    if let Some(kind) = key
-        .strip_prefix("closed_")
-        .and_then(|k| k.strip_suffix("_refused_roots"))
-    {
+    if let Some(kind) = key.strip_prefix("closed_").and_then(|k| {
+        k.strip_suffix("_refused_roots")
+            .or_else(|| k.strip_suffix("_peak_sum"))
+    }) {
         return scope == "node" && RUNTIME_KEYS.contains(&kind);
     }
     if key.starts_with("runtime_") {
@@ -641,6 +643,16 @@ mod tests {
                 .insert(format!("closed_{name}_refused_roots"), u64::MAX);
         }
         assert!(valid(&usage));
+        for name in RUNTIME_KEYS {
+            usage
+                .counters
+                .insert(format!("closed_{name}_peak_sum"), u64::MAX);
+            assert_eq!(valid(&usage), name == RUNTIME_KEYS[RUNTIME_KEYS.len() - 1]);
+        }
+        assert!(!usage_key(
+            "tenant",
+            "closed_runtime_native_owners_peak_sum"
+        ));
         usage.counters.remove("runtime_roots");
         assert!(!valid(&usage));
         assert!(!usage_key("tenant", "closed_runtime_tasks_refused_roots"));

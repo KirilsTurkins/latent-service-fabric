@@ -177,11 +177,16 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
             .counters
             .insert("broker_store_quarantine_reports".into(), quarantine);
     }
-    if let Some(refusals) = value.closed_runtime_refusals {
-        for (name, count) in RUNTIME_KEYS.into_iter().zip(refusals) {
-            result
-                .counters
-                .insert(format!("closed_{name}_refused_roots"), count);
+    for (suffix, counts) in [
+        ("refused_roots", value.closed_runtime_refusals),
+        ("peak_sum", value.closed_runtime_peak_sums),
+    ] {
+        if let Some(counts) = counts {
+            for (name, count) in RUNTIME_KEYS.into_iter().zip(counts) {
+                result
+                    .counters
+                    .insert(format!("closed_{name}_{suffix}"), count);
+            }
         }
     }
     if let Some((roots, slots)) = value.runtime_roots {
@@ -369,6 +374,7 @@ mod tests {
             session_capacity: Some((128, 127)),
             store_cleanup_reports: Some((u64::MAX, 1)),
             closed_runtime_refusals: Some([u64::MAX, 0, 0, 0, 2, 0, 0]),
+            closed_runtime_peak_sums: Some([u64::MAX, 0, 0, 0, 4, 0, 8]),
             runtime_roots: Some((0, [0; 7])),
             pools: Some(Default::default()),
             io: Some(Default::default()),
@@ -400,7 +406,10 @@ mod tests {
         assert_eq!(full.counters["closed_runtime_timers_refused_roots"], 2);
         assert_eq!(full.counters["broker_session_limit"], 128);
         assert_eq!(full.counters["broker_reusable_session_slots"], 127);
-        assert!(full.counters.len() <= 91 && full.counters.capacity() <= 112);
+        assert_eq!(full.counters["closed_runtime_tasks_peak_sum"], u64::MAX);
+        assert_eq!(full.counters["closed_runtime_timers_peak_sum"], 4);
+        assert_eq!(full.counters["closed_runtime_native_owners_peak_sum"], 8);
+        assert!(full.counters.len() <= 98 && full.counters.capacity() <= 112);
     }
 
     #[test]
@@ -411,6 +420,7 @@ mod tests {
             session_capacity: None,
             store_cleanup_reports: None,
             closed_runtime_refusals: None,
+            closed_runtime_peak_sums: None,
             runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),
             pools: None,
             io: None,

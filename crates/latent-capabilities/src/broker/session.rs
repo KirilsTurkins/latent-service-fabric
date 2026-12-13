@@ -118,13 +118,22 @@ impl Drop for SessionCore {
         {
             return;
         }
-        // Descendants share their root's refusal bits and return no sample.
+        // Descendants share the root's ledger and return no sample.
         if let Some(samples) = self.budget.root_runtime_samples() {
-            for (counter, (_, _, refused)) in self.owner.closed_runtime_refusals.iter().zip(samples)
-            {
+            for (index, (_, peak, refused)) in samples.into_iter().enumerate() {
+                if peak != 0 {
+                    let _ = self.owner.closed_runtime_peak_sums[index].fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |n| Some(n.saturating_add(u64::from(peak))),
+                    );
+                }
                 if refused {
-                    let _ = counter
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1));
+                    let _ = self.owner.closed_runtime_refusals[index].fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |n| n.checked_add(1),
+                    );
                 }
             }
         }

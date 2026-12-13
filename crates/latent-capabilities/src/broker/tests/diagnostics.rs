@@ -97,14 +97,25 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
             .unwrap()
     };
     assert_eq!(closed(), [0; 7]);
+    let peaks = || {
+        f.broker
+            .inspect_node_usage()
+            .unwrap()
+            .closed_runtime_peak_sums
+            .unwrap()
+    };
+    assert_eq!(peaks(), [0; 7]);
     let held = second.0.core.clone();
     drop(second);
     assert_eq!(closed(), [0; 7]);
+    assert_eq!(peaks(), [0; 7]);
     drop(held);
+    assert_eq!(peaks(), [2, 0, 0, 0, 0, 0, 0]);
     assert_eq!(closed(), [1, 0, 0, 0, 0, 0, 0]);
     assert_eq!(sample("a").runtime_refused_roots, [0, 0, 0, 0, 1, 0, 0]);
     assert_eq!(sample("a").runtime_max_root_peaks[0], 1);
     drop(first);
+    assert_eq!(peaks(), [3, 0, 0, 0, 0, 0, 0]);
     assert_eq!(closed(), [1, 0, 0, 0, 1, 0, 0]);
     assert_eq!(sample("a").runtime_refused_roots, [0; 7]);
     assert_eq!(sample("a").runtime_roots, 0);
