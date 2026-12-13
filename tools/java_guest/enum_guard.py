@@ -207,6 +207,50 @@ def _verify_translation_unit(data: bytes, enums: dict, parents: dict, types: dic
     return cleaned, view
 
 
+def _service_tables(cleaned: bytes, view: str) -> tuple[bytes, str, int]:
+    """TeaVM 0.15 emits a direct field write even for services with virtual methods.
+
+    Follow the generated first-member chain to TeaVM_Class. Work only on exact
+    assignments in the masked, preprocessed stream. Interface services already
+    use TeaVM_Class. Keep the table, constructor list and dispatch order intact.
+    """
+    need(len(cleaned) == len(view), 'service-view')
+    writes = re.finditer(r'^        (' + IDENT + r'_Cls)\.services = \(TeaVM_Services\*\) '
+                         r'&meth_ju_ServiceLoader_loadServices_[0-9]+;\r?$', view, re.M)
+    declarations, parents = {}, {}
+    positions = []
+    for i, write in enumerate(writes):
+        need(i < 128, 'service-count')
+        if i == 0:
+            for decl in re.finditer(r'^extern (' + IDENT + r') (' + IDENT + r'_Cls);' + r'\r?$', view, re.M):
+                kind, name = decl.groups()
+                declarations[name] = kind
+            for decl in re.finditer(r'^typedef struct (' + IDENT + r'_VT) \{\r?\n    (' + IDENT
+                                    + r') parent;\r?$', view, re.M):
+                kind, parent = decl.groups()
+                need(kind not in parents, 'duplicate-service-layout')
+                parents[kind] = parent
+        need(cleaned[write.start():write.end()] == write.group().encode('ascii'), 'service-assignment')
+        kind = declarations.get(write.group(1))
+        depth = 0
+        while kind != 'TeaVM_Class':
+            need(kind in parents and depth < 128, 'service-layout')
+            kind = parents[kind]
+            depth += 1
+        if depth:
+            positions.append((write.end(1), '.parent' * depth))
+    if not positions:
+        return cleaned, view, 0
+    raw_parts, view_parts, start = [], [], 0
+    for end, path in positions:
+        raw_parts.extend((cleaned[start:end], path.encode('ascii')))
+        view_parts.extend((view[start:end], path))
+        start = end
+    raw_parts.append(cleaned[start:])
+    view_parts.append(view[start:])
+    return b''.join(raw_parts), ''.join(view_parts), len(positions)
+
+
 def _guard(enums: dict) -> bytes:
     rows = ['\nstatic __attribute__((noinline,optnone)) int32_t teavm_enumConstantCount(TeaVM_Class* cls) {\n']
     for cls, fields in sorted(enums.items()):
@@ -235,6 +279,8 @@ def seal(data: bytes, generated: Path, compiler_index: bytes, *, source_before: 
     # uses byte offsets, so share the unnormalized view, including original CRLF.
     cleaned, view = _verify_translation_unit(data, enums, parents, types, date_required=date_required,
                                              managed_services=managed_services)
+    if managed_services:
+        cleaned, view, service_writes = _service_tables(cleaned, view)
     from tools.java_guest.date_guard import _seal_view
     cleaned, date_receipt = _seal_view(cleaned, view, required=date_required, managed_services=managed_services)
     del view
@@ -254,6 +300,8 @@ def seal(data: bytes, generated: Path, compiler_index: bytes, *, source_before: 
                     'slots': sum(map(len, enums.values())),
                     'maximumClassComparisons': len(enums),
                     'maximumSlotComparisons': max(map(len, enums.values()), default=0)}
+    if managed_services:
+        receipt['serviceTableParentWrites'] = service_writes
     if date_receipt is not None:
         receipt['dateGuard'] = date_receipt
     return result, receipt
