@@ -9,6 +9,38 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_shared_stream_host_requires_five_ordered_products(self):
+        names = ('capsule_authoring', 'capsule_contracts', 'latent', 'latentd', 'package')
+        def verify(files):
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, 'w') as archive:
+                archive.writestr('stream-host.sha256', ''.join('a' * 64 + '  ' + name + '\n' for name in files))
+            with zipfile.ZipFile(output) as archive:
+                return qualification.host_identity(qualification.Reports(archive))
+        self.assertEqual(verify(names), dict.fromkeys(names, 'sha256:' + 'a' * 64))
+        for invalid in (names[1:], names[::-1], (*names, 'extra'), (*names[:4], 'latentd')):
+            with self.assertRaisesRegex(ValueError, 'shared stream host'):
+                verify(invalid)
+
+    def test_stream_shards_keep_their_own_job_and_match_the_installed_node(self):
+        host = {'id': 100, 'html_url': '/native', 'conclusion': 'success'}
+        def part(language, identity='node', observed='node'):
+            return {'sharedHost': {'latentd': identity}, 'status': 'passed', 'jobUrl': '/' + language,
+                    'languages': {language: [{'nodeResidency': {'node': {'executableSha256': observed}}}]},
+                    'guestTls': {language: [{}]}}
+        def verify(rust):
+            with patch.object(qualification, 'completed_job', return_value=host), \
+                    patch.object(qualification, 'api'), patch.object(qualification, 'source_checkout'), \
+                    patch.object(qualification, 'inspect_clients', side_effect=[part('c'), rust]):
+                return qualification.parallel_streams({'id': 1}, 'head', {}, {}, {}, True)
+        report = verify(part('rust'))
+        self.assertEqual(report['jobsByLanguage']['rust']['jobUrl'], '/rust')
+        self.assertEqual(set(report['guestTls']), {'rust', 'c'})
+        with self.assertRaisesRegex(ValueError, 'changed between clients'):
+            verify(part('rust', identity='other'))
+        with self.assertRaisesRegex(ValueError, 'observed stream node'):
+            verify(part('rust', observed='other'))
+
     def test_parser_observations_require_the_last_byte_to_remain_at_the_peer(self):
         from tools.sdk_runtime_costs import SESSION_BYTES
         sample = dict(deliveredBytes=99999, writtenBytes=0, sessionMemory=dict.fromkeys(SESSION_BYTES, 0))

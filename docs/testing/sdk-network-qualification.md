@@ -87,6 +87,14 @@ collector selects the upload created during the successful job attempt. It
 rejects missing, expired or ambiguous results and checks the source commit,
 workflow run, size and digest before reading the report.
 
+The C and Rust jobs run concurrently after one native build. They use the
+same five executables transferred by artifact ID within the workflow run.
+Both verify the build's digest before execution and recheck all five files
+after teardown. The report retains each job, archive and member digest
+under `jobsByLanguage`. It checks that both manifests match and that the
+process samples identify the shared node. Earlier combined archives still
+use their original single-job record.
+
 | Guest | Installed client | Workflow | Observations selected from the original signed programme |
 | --- | --- | --- | --- |
 | C | hiredis | `c-stream-authority.yml` | Two outside library coordinates, a Redis ECHO reply, denied alternate port, fresh call and zero remaining stream owners |

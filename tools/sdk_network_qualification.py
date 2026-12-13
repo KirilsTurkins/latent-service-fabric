@@ -129,6 +129,21 @@ def signed_artifact(artifacts, name, job, commit):
     return artifact
 
 
+RUST_SOCKETS = 'Signed Rust standard sockets and SMTP'
+SHARED_HOST = 'Build the shared stream node and guest tools'
+
+
+def host_identity(reports):
+    row = reports.members.get('stream-host.sha256')
+    names = ('capsule_authoring', 'capsule_contracts', 'latent', 'latentd', 'package')
+    cases.require(row is not None and 0 < row.file_size <= 512, 'missing shared stream host identity')
+    raw = reports.archive.read(row)
+    pattern = ''.join(f'([a-f0-9]{{64}})  {name}\n' for name in names)
+    match = re.fullmatch(pattern.encode('ascii'), raw)
+    cases.require(match is not None, 'invalid shared stream host identity')
+    return {name: 'sha256:' + value.decode('ascii') for name, value in zip(names, match.groups(), strict=True)}
+
+
 def inspect_run(run, commit, *, catalogue=False):
     job_name, artifact_prefix, readers = OWNERS[Path(run['path']).stem]
     cases.require(run['repository']['full_name'] == REPOSITORY and run['head_sha'] == commit,
@@ -140,6 +155,37 @@ def inspect_run(run, commit, *, catalogue=False):
     job = completed_job(run, job_name)
     if job is None:
         return {**programme, 'status': 'not-run'}
+    if artifact_prefix == 'c-stream-authority':
+        rust = completed_job(run, RUST_SOCKETS)
+        if rust is not None:
+            return parallel_streams(run, commit, programme, job, rust, catalogue)
+    return inspect_clients(run_id, commit, programme, job, artifact_prefix, readers, catalogue)
+
+
+def parallel_streams(run, commit, programme, c_job, rust_job, catalogue):
+    host = completed_job(run, SHARED_HOST)
+    cases.require(host and host['conclusion'] == 'success', 'missing shared stream host build')
+    source_checkout(api(f"jobs/{host['id']}/logs", 32 * 1024 * 1024), commit)
+    programme.update(hostJob=host['id'], hostJobUrl=host['html_url'], checkout=commit, status='passed',
+                     languages={}, guestTls={}, jobsByLanguage={})
+    for reader, job, prefix in ((cases.c, c_job, 'c-stream-authority'), (cases.rust, rust_job, 'rust-stream-authority')):
+        part = inspect_clients(run['id'], commit, {}, job, prefix, (reader,), catalogue, shared=True)
+        cases.require(part.get('status') == 'passed', 'missing signed stream client')
+        identity = part.pop('sharedHost')
+        cases.require(programme.setdefault('sharedHost', identity) == identity, 'stream host changed between clients')
+        cases.require(all(v['nodeResidency'] and v['nodeResidency']['node']['executableSha256'] == identity['latentd']
+                          for v in part['languages'][reader.__name__]), 'observed stream node differs from shared build')
+        for field in ('languages', 'guestTls', 'socketCatalogue'):
+            if field in part:
+                programme.setdefault(field, {}).update(part.pop(field))
+        for key in list(part):
+            if key not in ('status', 'job', 'jobUrl', 'checkout', 'jobLogDigest', 'artifact', 'archiveDigest', 'members'):
+                programme[key] = part.pop(key)
+        programme['jobsByLanguage'][reader.__name__] = part
+    return programme
+
+
+def inspect_clients(run_id, commit, programme, job, artifact_prefix, readers, catalogue, *, shared=False):
     programme.update(job=job['id'], jobUrl=job['html_url'])
     if job['conclusion'] == 'skipped':
         return {**programme, 'status': 'not-run'}
@@ -154,6 +200,8 @@ def inspect_run(run, commit, *, catalogue=False):
                   'artifact size or digest differs from GitHub')
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         reports = Reports(archive)
+        if shared:
+            programme['sharedHost'] = host_identity(reports)
         observations, encrypted = {}, {}
         for reader in readers:
             read = reports.read_programme('java-standard-socket', 'node/mail/result.json') if reader is cases.java else reports.read
@@ -200,6 +248,12 @@ def collect(commit, run_ids, *, catalogue=False):
             elif run['conclusion'] != 'success':
                 programme.update(status='workflow-failed', conclusion=run['conclusion'])
                 job = completed_job(run, job_name)
+                if owner == 'c-stream-authority' and (not job or job['conclusion'] in ('skipped', 'success')):
+                    for candidate in (SHARED_HOST, RUST_SOCKETS):
+                        other = completed_job(run, candidate)
+                        if other and other['conclusion'] not in ('skipped', 'success'):
+                            job = other
+                            break
                 if job is not None:
                     programme.update(job=job['id'], jobUrl=job['html_url'], jobConclusion=job['conclusion'],
                                      failedSteps=[step['name'] for step in job['steps'] if step['conclusion'] == 'failure'])

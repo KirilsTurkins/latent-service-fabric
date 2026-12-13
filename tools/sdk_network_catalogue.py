@@ -159,7 +159,8 @@ def markdown(report):
             if 'managedSocket' in variant:
                 for sample in variant['managedSocket']['samples']:
                     ownership.extend(ownership_rows(language, variant['managedSocket'], sample))
-            lines.append(f"| {language} | [{package_id}]({programme['jobUrl']}) | `{row['profile']}` | "
+            job = programme.get('jobsByLanguage', {}).get(language, programme)
+            lines.append(f"| {language} | [{package_id}]({job['jobUrl']}) | `{row['profile']}` | "
                          f"{row['permitted']} | {row['denied']} | `{row['component'][7:19]}` |")
     lines += ['', '## Build and memory observations', '',
               'Authoring time is in seconds. Sizes are in MiB. The guest peak belongs to the permitted case above.',
