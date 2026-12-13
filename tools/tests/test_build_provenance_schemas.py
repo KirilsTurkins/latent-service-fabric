@@ -121,6 +121,7 @@ class BuildProvenanceSchemaTests(unittest.TestCase):
         versions = [
             (WASI_TCP, 1, socket.LEGACY_RUNTIME_DIGEST, socket.LEGACY_RUNTIME_SIZE),
             (WASI_TCP, 3, socket.RUNTIME_DIGEST, socket.RUNTIME_SIZE),
+            (socket.WASI_TIMERS, 3, socket.TIMER_RUNTIME_DIGEST, socket.TIMER_RUNTIME_SIZE),
             (WASI_WALL_ENTROPY, 1, socket.LEGACY_SECURE_RUNTIME_DIGEST, socket.LEGACY_SECURE_RUNTIME_SIZE),
             (WASI_WALL_ENTROPY, 3, socket.SECURE_RUNTIME_DIGEST, socket.SECURE_RUNTIME_SIZE),
             (WASI_TCP, 2, socket.V2_RUNTIME_DIGEST, socket.V2_RUNTIME_SIZE),

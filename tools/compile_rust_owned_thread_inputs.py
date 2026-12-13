@@ -42,7 +42,15 @@ CRATE_SOURCES = tuple(CRATE + 'src/' + name for name in (
     'lib.rs', 'thread_entry.rs', 'root.rs', 'public_root.rs', 'admission.rs', 'component.rs',
     'c_abi.rs', 'c_component.rs', 'c_context.rs', 'c_lifecycle.rs',
     'c_preimage.rs', 'c_root.rs', 'c_template.rs', 'bin/c-context.rs', 'bin/rust-context.rs',
-    'rust_objects.rs', 'rust_component.rs', 'rust_component/worker_http.rs', 'rust_catalogue.rs',
+    'rust_objects.rs', 'rust_objects/timer_original.rs', 'rust_original_delta.rs',
+    'rust_component.rs', 'rust_component/worker_http.rs', 'rust_catalogue.rs',
+    *('rust_catalogue/timer-v1/' + asset for asset in (
+        'catalogue.rs', 'original-body-image.bin', 'origin.json',
+        'ordinary-delay-original.wasm', 'concurrent-delays.delta')),
+    *('rust_catalogue/' + generation + '/' + asset
+      for generation in ('timer-idle-v1', 'timer-progress-v1')
+      for asset in ('catalogue.rs', 'original-body-image.bin', 'origin.json', 'normal-component-shell.bin',
+                    'reused-worker.delta', 'concurrent-deadlines.delta', 'reuse-normal.delta', 'overlap-normal.delta')),
     'admission/names.rs', 'admission/derived_names.rs', 'admission/tests/names.rs',
     *('rust_catalogue/guard-progress-v1/' + asset for asset in (
         'catalogue.rs', 'original-body-image.bin', 'origin.json')),
@@ -105,7 +113,9 @@ def sources(expected, application_diagnostic=False):
     if application_diagnostic:
         from tools import compile_rust_owned_thread_application as application
         selected = tuple(dict.fromkeys((*RECIPE, *application.RECIPE)))
-    require(len(selected) <= 272, 'rust-thread-inputs-source-count')
+    # The full application diagnostic includes all three timer catalogues.
+    # Keep the existing per-file and aggregate byte limits for both profiles.
+    require(len(selected) <= 320, 'rust-thread-inputs-source-count')
     queries = ''.join(expected + ':' + name + '\n' for name in selected).encode()
     raw = git('cat-file', '--batch', input=queries)
     offset, total, rows = 0, 0, []

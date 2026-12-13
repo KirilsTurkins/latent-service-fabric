@@ -36,7 +36,8 @@
           "crates/latent-component-threading/src/rust_objects.rs",
           "crates/latent-component-threading/src/rust_objects/timer_original.rs",
           "crates/latent-component-threading/src/rust_component.rs",
-          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**"
+          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**",
+          "crates/latent-component-threading/src/rust_catalogue/timer-progress-v1/**"
         ]
       },
       "push": {
@@ -69,7 +70,8 @@
           "crates/latent-component-threading/src/rust_objects.rs",
           "crates/latent-component-threading/src/rust_objects/timer_original.rs",
           "crates/latent-component-threading/src/rust_component.rs",
-          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**"
+          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**",
+          "crates/latent-component-threading/src/rust_catalogue/timer-progress-v1/**"
         ]
       },
       "workflow_dispatch": {

@@ -309,12 +309,7 @@ fn catalog_contention_preserves_configured_and_confirmed_generations_until_expli
         other => panic!("actual peer closure expected: {other:?}"),
     }
     let observed = invocation
-        .block_on(
-            node.providers
-                .as_ref()
-                .unwrap()
-                .stream_control_status_after_mutation("observe", "sampled-not-authority", None),
-        )
+        .block_on(node.observe_rejected_stream_control())
         .unwrap();
     assert_eq!(observed.stream.usage.connections, 0);
     assert_eq!(observed.stream.usage.owners, 1);
@@ -541,6 +536,7 @@ fn explicit_drain_retires_current_owner_and_requires_a_normal_restart_for_fresh_
         .block_on(lifecycle.drain(std::time::Instant::now()))
         .unwrap();
     assert!(at_deadline.stopped);
+    assert!(!at_deadline.tracked_owners_drained());
     assert_eq!(at_deadline.usage.owners, 1);
     assert_eq!(pools.snapshot().unwrap().connections, 1);
     assert_eq!(execution.budget.host_memory_bytes(), charged);
@@ -567,6 +563,7 @@ fn explicit_drain_retires_current_owner_and_requires_a_normal_restart_for_fresh_
     assert!(result.stream.stopped);
     assert!(result.stream.current_generation_retired);
     assert_eq!(result.stream.usage.owners, 0);
+    assert!(result.stream.tracked_owners_drained());
     assert_original_drain_report(&node, at_deadline);
     physical::wait_for_audit_retirement(&execution.budget, session_bytes, &invocation);
     assert_eq!(execution.budget.host_memory_bytes(), session_bytes);

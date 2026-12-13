@@ -66,6 +66,15 @@ class OwnedThreadInputs(unittest.TestCase):
                       for index in range(5))}
         self.assertTrue(expected <= set(inputs.RECIPE))
 
+    def test_application_recipe_covers_the_verifier_and_every_timer_preimage(self):
+        from tools import compile_rust_owned_thread_application as application
+        files = set(inputs.RECIPE) | set(application.RECIPE)
+        source = inputs.ROOT / inputs.CRATE / 'src'
+        expected = set(source.rglob('*.rs')) | set(source.glob('rust_catalogue/timer-*/*'))
+        self.assertFalse({p.relative_to(inputs.ROOT).as_posix() for p in expected if p.is_file()} - files)
+        self.assertLessEqual(len(files), 320)
+        self.assertLess(sum((inputs.ROOT / name).stat().st_size + 64 for name in files), 16 * 1024**2)
+
     def test_execution_requires_all_discovered_and_mandatory_source_controls(self):
         names = sorted(inputs.REQUIRED_SOURCE_CONTROLS | {b'new_case'})
         listing = b'\n'.join(name + b': test' for name in names)

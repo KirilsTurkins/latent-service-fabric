@@ -132,7 +132,7 @@
           "TYPESCRIPT_RUNTIME_RUN": "${{ inputs.typescript_runtime_run }}"
         },
         "name": "Assemble pinned compiler tools and maintained templates",
-        "run": "set -euo pipefail\noptions=()\nif [[ \"$LSF_DEV_LANGUAGE\" == rust ]]\nthen\n  export RUST_SOURCE=\"$RUNNER_TEMP/rust-thread-source.tar.xz\"\n  python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ[\"RUST_SOURCE\"]))'\n  options+=(--rust-thread-source \"$RUST_SOURCE\")\nelif [[ \"$LSF_DEV_LANGUAGE\" == typescript && -n \"$TYPESCRIPT_RUNTIME_RUN\" ]]\nthen\n  options+=(--typescript-runtime-inputs \"$RUNNER_TEMP/typescript-runtime\")\nfi\npython tools/build_dev_guest_tools.py --language \"$LSF_DEV_LANGUAGE\" --output target/dev-tools --python-prefix \"$LSF_DEV_PYTHON_PREFIX\" --node-tests \"${options[@]}\"\n",
+        "run": "set -euo pipefail\noptions=()\nif [[ \"$LSF_DEV_LANGUAGE\" == rust ]]\nthen\n  rustup target add wasm32-wasip2\n  export RUST_SOURCE=\"$RUNNER_TEMP/rust-thread-source.tar.xz\"\n  python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ[\"RUST_SOURCE\"]))'\n  options+=(--rust-thread-source \"$RUST_SOURCE\" --build-rust-socket-runtimes)\nelif [[ \"$LSF_DEV_LANGUAGE\" == typescript && -n \"$TYPESCRIPT_RUNTIME_RUN\" ]]\nthen\n  options+=(--typescript-runtime-inputs \"$RUNNER_TEMP/typescript-runtime\")\nfi\npython tools/build_dev_guest_tools.py --language \"$LSF_DEV_LANGUAGE\" --output target/dev-tools --python-prefix \"$LSF_DEV_PYTHON_PREFIX\" --node-tests \"${options[@]}\"\n",
         "shell": "bash"
       },
       {
@@ -479,7 +479,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Package the selected existing SpiderMonkey engine with signed dependency watch",
+  "reviewReason": "Ship the pinned Rust socket profiles and Wasip2 target in the installed compiler bundle",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

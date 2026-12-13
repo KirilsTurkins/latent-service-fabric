@@ -23,7 +23,8 @@ from tools.build_process_signals import owned_cancellation
 from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
-from tools.installed_smtp_rotation import adopt_generation, control_result, original_stream_operations, pending_rotation, signal_control
+from tools.installed_smtp_rotation import (adopt_generation, control_result, original_stream_operations,
+    pending_rotation, rotation_read_outcome, signal_control, stop_with_pending_read)
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import WorkflowError, read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
@@ -55,11 +56,13 @@ def operator(command, *args):
     return response['result']
 
 
-def node_configuration(directory, signed, node_binary, port, service):
+def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='go')
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     providers = settings['providers']
+    if track_sessions:
+        providers['maximumSessionsPerTenant'] = 1
     # The same tenant also installs a real buffered HTTP provider for this endpoint.
     # A GET policy for this origin must leave an ordinary SMTP dial unauthorized.
     providers['http']['configuration']['destinations'][0]['origin']['host'] = '127.0.0.1'
@@ -219,7 +222,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         owners.callback(alternate.close)
         peers = (allowed, alternate)
         node_dir = work / 'node'
-        config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service)
+        config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service,
+                                              track_sessions=rotate_provider)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
@@ -244,7 +248,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                                 'outputBytes': 262144, 'wallTimeMillis': 5000}})
         state = work / 'stream-state'
         state.mkdir(mode=0o700)
-        arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
+        def operator_arguments():
+            return ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
+        arguments = operator_arguments()
 
         intervals = []
 
@@ -374,7 +380,31 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
             after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
             require(not after['unavailable'] and int(after['counters']['stream_owners']) == 0
+                    and int(after['counters']['runtime_roots']) == 0
                     and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
+            check_cleanup(expected_unknown)
+            identity = node.reported_identity
+            stopped = stop_with_pending_read(client, node, config, target, selector, peers, step_peers, output)
+            # The enforced authority persists its clock lease across restart.
+            # Wait out that lease once, with the original peers still open.
+            resume = time.monotonic() + 5
+            while time.monotonic() < resume:
+                cancellation.check()
+                step_peers(selector, peers, 0.025)
+            node = connect(client, node_binary, node_dir, config, 'examples', 1)
+            owners.callback(node.close)
+            arguments = operator_arguments()
+            require(node.reported_identity == identity and node.owner.process.pid != stopped['nodeProcess']
+                    and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
+            restored = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
+            require(not restored['unavailable'] and int(restored['streamQuarantinedConnections']) == 0
+                    and int(restored['counters']['runtime_roots']) == 0
+                    and all(int(restored['counters']['stream_' + key]) == 0
+                            for key in ('owners', 'connections', 'pending_operations')), 'installed-restart-empty')
+            stopped['readAudit'] = rotation_read_outcome(client, stopped['activation'], stopped['startedAt'], stopped['endedAt'])
+            expected_unknown += stopped['readAudit']['unknownOutcomes']
+            report['restart'] = {**stopped, 'newProcess': node.owner.process.pid, 'restoredEpoch': descriptor['configurationEpoch']}
+            observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])
         operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
         report['finalAudit'] = check_cleanup(expected_unknown)

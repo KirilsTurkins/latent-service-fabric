@@ -378,6 +378,12 @@ panic = "abort"
         from tools.rust_standard_tcp import declare
         declare(files, nonblocking=selected_runtime in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS},
                 wasi=selected_runtime in standard.WASI_SOCKETS, wall=selected_runtime == standard.WASI_WALL_ENTROPY)
+        if selected_runtime == standard.WASI_TIMERS:
+            files['wit/world.wit'] = files['wit/world.wit'].replace(
+                b'world service {', b'world service {\n    import latent:runtime/activation@0.1.0;', 1)
+            files['wit/deps/activation-runtime/package.wit'] = read_file(ROOT / 'wit/platform/activation-runtime/package.wit')
+            files['src/lib.rs'] = files['src/lib.rs'].replace(
+                b'wit_bindgen::generate!({', b'wit_bindgen::generate!({ generate_all,', 1)
     if standard.has_entropy(selected_runtime):
         marker = b'world service {'
         current_world = files['wit/world.wit']

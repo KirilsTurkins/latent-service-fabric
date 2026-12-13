@@ -1,5 +1,13 @@
 # Signed socket programmes across six SDKs
 
+The two Rust cleartext clients now exercise an activation timer before
+opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
+used one wait per invocation. Both clients rejected missing timer authority
+before contacting either peer. The collector reads the profile from the
+digest-checked socket composition and retains the wait ceiling alongside
+the refusal. Earlier numeric clients omit the timer observations. STARTTLS
+continues to use the separate wall clock and entropy profile.
+
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
 the checkout and checks the commands used during credential replacement. A
@@ -20,6 +28,13 @@ must report one tenant refusal and zero provider-wide refusals. The native
 used separate grants in the same broker and verified that the other tenant
 could use the spare slot. Standalone bindings remain scoped to the installed
 provider's tenant.
+
+On a shared test node with a single cell, the foreign tenant now samples
+broker counters immediately before and after each invocation. Each call
+with grants must yield one reuse decision after Store destruction, including
+the intentional trap. No quarantine decision or runtime root may remain.
+An import-free Rust component can execute without opening a broker session.
+Its report preserves the measured count even when it is zero.
 
 The Java TLS job reuses the resource component built for the mail client.
 After the signed JSSE client rejects the peer name, a separately authorized

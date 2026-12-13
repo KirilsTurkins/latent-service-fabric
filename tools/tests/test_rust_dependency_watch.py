@@ -19,6 +19,9 @@ class RustDependencyWatchFixture(unittest.TestCase):
             self.assertEqual((primary / 'src/badge.txt').read_bytes(), fixture.RESOURCE)
             original_api = (primary / 'src/lib.rs').read_bytes()
             self.assertIn(b'value+39', (child / 'src/lib.rs').read_bytes())
+            target = tomllib.loads((child / 'Cargo.toml').read_text())['target']['cfg(target_arch = "wasm32")']
+            self.assertEqual(target['dependencies']['futures-timer'], '=3.0.4')
+            self.assertIn(b'pending.await', (child / 'src/lib.rs').read_bytes())
             fixture.remove_original(observed, 'primary'); fixture.remove_original(observed, 'child')
             self.assertFalse(primary.exists() or child.exists())
             fixture.restore_revision(observed, 2)

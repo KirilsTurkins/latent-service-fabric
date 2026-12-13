@@ -230,6 +230,30 @@ class Dependencies(unittest.TestCase):
         self.assertEqual(store.get(**rows[0]), data)
         self.assertFalse(list(store.root.rglob(".capture-*")))
 
+    def test_small_reads_bound_allocation_and_recheck_replacements(self):
+        store = Store(self.root / 'objects')
+        row = store.put(b'small')
+        original = os.fdopen
+        reads = []
+
+        def observed(fd, mode):
+            stream = original(fd, mode)
+            read = stream.read
+            def bounded(size):
+                reads.append(size)
+                return read(size)
+            stream.read = bounded
+            return stream
+
+        with patch('tools.application_dependency_store.os.fdopen', observed):
+            self.assertEqual(store.get(**row), b'small')
+        self.assertEqual(reads, [6])
+        target = store.path(row['digest'])
+        target.unlink()
+        target.write_bytes(b'other')
+        with self.assertRaisesRegex(DependencyError, 'dependency-artifact-integrity'):
+            store.get(**row)
+
     def test_local_lock_source_cannot_relabel_origin_or_publish_private_fields(self):
         lock = self.lock()
         original = lock["artifacts"][0]["original"].copy()

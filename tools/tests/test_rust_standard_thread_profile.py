@@ -100,13 +100,25 @@ class StandardThreadSource(unittest.TestCase):
             with self.subTest(kind=kind), self.assertRaises(DevError):
                 profile.overlay(original, altered, tls_reference=tls)
 
-    def test_timer_profile_preserves_its_reviewed_runtime_and_guard_bodies(self):
-        original, inputs = self.originals(), self.runtime()
-        timer = profile.complete_overlay(original, inputs, guard_progress=False)
+    def test_timer_profile_preserves_worker_checkpoints_and_adds_driver(self):
+        from unittest.mock import patch
+        original = self.originals()
+        inputs = {path: (ROOT / path).read_bytes() for path in build.recipe(threads=True, timers=True)}
+        worker = profile.complete_overlay(original, inputs)
+        # The complete std archive is only available to the hosted builder.
+        with patch.object(polling, 'overlay', return_value={'std/src/hint.rs': inputs[polling.HINT]}) as progress:
+            timer = build.worker_overlay(original, inputs, timers=True)
+            progress.assert_called_once()
+        self.assertEqual(timer['std/src/hint.rs'], inputs[polling.HINT])
         for path in profile.GUARDS:
-            self.assertEqual(timer[path], original[path])
-        for path in profile.GUARD_SOURCES:
-            self.assertEqual(timer[path], inputs[profile.SOURCES[path]])
+            self.assertEqual(timer[path], worker[path])
+            self.assertNotEqual(timer[path], original[path])
+        for path, (source, _) in profile.GUARD_SOURCES.items():
+            self.assertEqual(timer[path].count(inputs[source]), 1)
+        runtime = 'std/src/sys/thread/lsf/runtime.rs'
+        self.assertIn(b'mod timer_driver;', timer[runtime])
+        self.assertNotIn(b'mod timer_driver;', worker[runtime])
+        self.assertEqual(inputs[profile.SOURCES[runtime]], self.runtime()[profile.SOURCES[runtime]])
 
     def test_source_build_keeps_legacy_recipe_and_closes_first_thread_profile_combinations(self):
         import builtins
@@ -121,7 +133,7 @@ class StandardThreadSource(unittest.TestCase):
         self.assertIs(build.recipe(), build.RECIPE)
         self.assertEqual(set(build.recipe(threads=True)),
                          {*build.RECIPE, 'tools/rust_thread_path_remap.py', *profile.RECIPE, *polling.RECIPE})
-        self.assertTrue(set(polling.RECIPE).isdisjoint(build.recipe(threads=True, timers=True)))
+        self.assertTrue(set(polling.RECIPE).issubset(build.recipe(threads=True, timers=True)))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for flags in ({'threads': True, 'logging': True},

@@ -117,6 +117,8 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
     settings['credentials'].extend(extra_credentials)
     if configure_secondary is not None:
         configure_secondary(settings)
+    if any(entry['tenant'] == 'foreign' for entry in settings['credentials']):
+        settings['providers']['maximumSessionsPerTenant'] = 1
     settings['audit']['queuedOperations'] = 64
     base = directory / 'base.json'
     write_json(base, settings)

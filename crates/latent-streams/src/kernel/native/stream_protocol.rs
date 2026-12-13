@@ -265,6 +265,66 @@ pub(super) enum Status {
     Failed,
 }
 
+/// One native context, starting after CREATE. The owner locks this state
+/// through dispatch and reply validation. A busy bank makes no transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SocketPhase {
+    Fresh,
+    Connecting,
+    Connected,
+    SendClosed,
+    Failed,
+    Closing,
+    AwaitingRelease,
+    Retired,
+}
+
+impl SocketPhase {
+    pub fn closing(self) -> bool {
+        matches!(self, Self::Closing | Self::AwaitingRelease | Self::Retired)
+    }
+
+    pub fn begin_close(&mut self) {
+        if !self.closing() {
+            *self = Self::Closing;
+        }
+    }
+
+    pub fn allows(self, operation: Operation) -> bool {
+        use Operation as Op;
+        match self {
+            Self::Fresh => operation == Op::Connect,
+            Self::Connecting => matches!(operation, Op::Ready | Op::FinishConnect),
+            Self::Connected => matches!(
+                operation,
+                Op::Read | Op::Write | Op::Ready | Op::ShutdownSend | Op::DnsTcpFallback
+            ),
+            Self::SendClosed => matches!(operation, Op::Read | Op::Ready),
+            Self::Closing => operation == Op::Close,
+            Self::AwaitingRelease => operation == Op::Retired,
+            Self::Failed | Self::Retired => false,
+        }
+    }
+
+    /// Only call for a decoded reply to an allowed operation. A failed
+    /// dial or a possibly applied write cannot initiate another attempt.
+    pub fn observe(&mut self, operation: Operation, reply: &Response) {
+        use Operation as Op;
+        debug_assert!(self.allows(operation));
+        *self = match (operation, reply.status) {
+            (Op::Connect | Op::FinishConnect, Status::Pending) => Self::Connecting,
+            (Op::Connect | Op::FinishConnect, Status::Complete) => Self::Connected,
+            (Op::DnsTcpFallback, Status::Complete) => Self::Fresh,
+            (Op::Connect | Op::FinishConnect | Op::DnsTcpFallback, _) => Self::Failed,
+            (Op::Write, Status::Pending | Status::Failed) if reply.may_have_applied => Self::Failed,
+            (Op::ShutdownSend, Status::Complete) => Self::SendClosed,
+            (Op::Close, Status::Complete) => Self::AwaitingRelease,
+            (Op::Retired, Status::Complete) => Self::Retired,
+            _ => *self,
+        };
+    }
+}
+
 /// Native errno is retained privately and mapped through the closed stream
 /// error model. Pending is neither successful zero I/O nor EOF. No response
 /// can certify remote commit, context retirement or physical bank return.
@@ -288,4 +348,69 @@ fn word<const N: usize>(wire: &[u8; N], at: usize) -> u32 {
 }
 fn wide<const N: usize>(wire: &[u8; N], at: usize) -> u64 {
     u64::from_le_bytes(wire[at..at + 8].try_into().expect("fixed frame"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Identity, Operation as Op, Response, SocketPhase as Phase, Status};
+
+    fn reply(status: Status) -> Response {
+        Response {
+            identity: Identity {
+                slot: 0,
+                generation: 1,
+                lease: 1,
+            },
+            status,
+            errno: u32::from(status == Status::Failed),
+            count: 0,
+            ready: 0,
+            may_have_applied: false,
+        }
+    }
+
+    #[test]
+    fn pending_connect_cannot_restart_and_late_poll_cannot_cross_close() {
+        let mut phase = Phase::Fresh;
+        phase.observe(Op::Connect, &reply(Status::Pending));
+        assert!(phase.allows(Op::Ready));
+        assert!(!phase.allows(Op::Connect));
+        phase.observe(Op::FinishConnect, &reply(Status::Failed));
+        assert!(!phase.allows(Op::Connect));
+        assert!(!phase.allows(Op::FinishConnect));
+        phase.begin_close();
+        assert!(!phase.allows(Op::Ready));
+        assert!(!phase.allows(Op::ShutdownSend));
+        phase.observe(Op::Close, &reply(Status::Complete));
+        phase.observe(Op::Retired, &reply(Status::Pending));
+        phase.begin_close();
+        assert!(!phase.allows(Op::Close));
+        phase.observe(Op::Retired, &reply(Status::Complete));
+        phase.begin_close();
+        assert_eq!(phase, Phase::Retired);
+    }
+
+    #[test]
+    fn half_close_preserves_read_and_uncertain_write_fences_retry() {
+        let mut phase = Phase::Connected;
+        phase.observe(Op::ShutdownSend, &reply(Status::Complete));
+        assert!(phase.allows(Op::Read));
+        assert!(!phase.allows(Op::ShutdownSend));
+        assert!(!phase.allows(Op::Write));
+        for status in [Status::Pending, Status::Failed] {
+            let mut phase = Phase::Connected;
+            phase.observe(Op::Write, &reply(Status::Pending));
+            assert!(phase.allows(Op::Write));
+            phase.observe(
+                Op::Write,
+                &Response {
+                    may_have_applied: true,
+                    ..reply(status)
+                },
+            );
+            assert!(!phase.allows(Op::Write));
+            phase.begin_close();
+            assert!(phase.allows(Op::Close));
+        }
+    }
 }

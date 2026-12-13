@@ -28,6 +28,9 @@ const SHELL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/normal-compone
 #[cfg(rust_worker_u64_catalogue)]
 const IDLE_TIMER_SHELL: &[u8] =
     include_bytes!("rust_catalogue/timer-idle-v1/normal-component-shell.bin");
+#[cfg(rust_worker_u64_catalogue)]
+const PROGRESS_TIMER_SHELL: &[u8] =
+    include_bytes!("rust_catalogue/timer-progress-v1/normal-component-shell.bin");
 const ORIGINAL_WIT: &[u8] = include_bytes!("rust_catalogue/original-wit-metadata.bin");
 const ADAPTED_WIT: &[u8] = include_bytes!("rust_catalogue/adapted-wit-metadata.bin");
 const ORIGINAL_PRODUCERS: &[u8] = include_bytes!("rust_catalogue/original-producers.bin");
@@ -631,10 +634,17 @@ pub fn verify_rust_component_routing(
         return Err("rust-component-original-byte-bound");
     }
     #[cfg(rust_worker_u64_catalogue)]
-    let (main, idle_timer) = match main_from_envelope(component) {
-        Ok(main) => (main, false),
+    let (main, timer) = match main_from_envelope(component) {
+        Ok(main) => (main, None),
         Err("rust-component-original-normal-envelope-mismatch") => {
-            (main_from_fixed_envelope(component, IDLE_TIMER_SHELL)?, true)
+            match main_from_fixed_envelope(component, IDLE_TIMER_SHELL) {
+                Ok(main) => (main, Some(rust_objects::TimerGeneration::Idle)),
+                Err("rust-component-original-normal-envelope-mismatch") => (
+                    main_from_fixed_envelope(component, PROGRESS_TIMER_SHELL)?,
+                    Some(rust_objects::TimerGeneration::Progress),
+                ),
+                Err(error) => return Err(error),
+            }
         }
         Err(error) => return Err(error),
     };
@@ -647,7 +657,7 @@ pub fn verify_rust_component_routing(
         crate::admission::returns_start_error(main),
     )?;
     #[cfg(rust_worker_u64_catalogue)]
-    if idle_timer != proof.uses_idle_timer() {
+    if timer != proof.timer_catalogue() {
         return Err("rust-component-timer-envelope-source-mismatch");
     }
     if expected.len() > MAX_ORIGINAL_BYTES {

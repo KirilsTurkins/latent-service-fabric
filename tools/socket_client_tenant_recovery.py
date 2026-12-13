@@ -16,6 +16,20 @@ def credential():
             'subject': resource_tenant_node.SUBJECTS['foreign'], 'token': resource_tenant_node.FOREIGN_TOKEN}
 
 
+def store_cleanup(before, after, *, has_grants):
+    """Isolate one sequential foreign call on the sole cell of this test node."""
+    counts = {}
+    for kind in ('reuse', 'quarantine'):
+        key = 'broker_store_' + kind + '_reports'
+        counts[kind] = int(after[key]) - int(before[key])
+    # A pure resource component can execute without a broker session. Count
+    # only actual decisions by the broker after the Store was destroyed.
+    require(counts['reuse'] in ((1,) if has_grants else (0, 1)) and counts['quarantine'] == 0
+            and int(before['runtime_roots']) == int(after['runtime_roots']) == 0,
+            'recovery-foreign-store-cleanup')
+    return counts
+
+
 class ResourceService:
     def __init__(self, client, node, work: Path, output: Path, signed: Path, artifact: Path, primary: dict,
                  *, argument_prefix: str, activation_prefix: str, component_limit=None):
@@ -54,6 +68,7 @@ class ResourceService:
         require(self.target['grants'] == [], 'recovery-neutral-original-grants')
 
     def observe(self, peers, phase, argument, expected):
+        before = resource_tenant_node.provider_idle(self.client, self.target)['counters']
         row = resource_tenant_node.invoke(self.client, self.target, self.argument_prefix + argument,
                                          self.activation_prefix + phase, self.component)
         response = row['response']
@@ -64,6 +79,7 @@ class ResourceService:
         else:
             require(row['exitCode'] == 0 and row['decoded'] == [{'ok': expected}], 'recovery-foreign-value')
         usage = resource_tenant_node.provider_idle(self.client, self.target)
+        cleanup = store_cleanup(before, usage['counters'], has_grants=bool(self.target['grants']))
         inventory = self.client.call('node', 'get', NODE_ID)['data']['inventory']
         cells = inventory['cellCapacity']
         require(len(cells) == 1 and int(cells[0]['total']) == 1 and int(cells[0]['active']) == 0
@@ -71,6 +87,7 @@ class ResourceService:
                 and int(usage['streamQuarantinedConnections']) == int(usage['counters']['stream_owners']) == 0
                 and not select.select(peers, [], [], 0.1)[0], 'recovery-foreign-cell-idle')
         self.cases.append({'case': phase, 'value': row['decoded'], 'exitCode': row['exitCode'],
+            'storeCleanupReports': cleanup,
             'category': response['category'],
             **({'terminalState': response['data']['terminalState']} if argument == 'trap' else {}),
             'consumption': response['data']['consumption'],

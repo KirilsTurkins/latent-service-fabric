@@ -1292,6 +1292,8 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(userspace_provider_tls13_maximum_chain),
     KUNIT_CASE(userspace_provider_tls12_missing_notify),
     KUNIT_CASE(userspace_provider_tls13_partial_record),
+    KUNIT_CASE(userspace_provider_cancel_before_connect),
+    KUNIT_CASE(userspace_provider_cancel_after_write),
 #endif
     {}
 };

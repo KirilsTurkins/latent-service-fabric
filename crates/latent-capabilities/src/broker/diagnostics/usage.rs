@@ -34,6 +34,9 @@ pub struct NodeUsage {
     /// Cumulative post-Store decisions (reusable, quarantine), independent
     /// of the invocation result and any subsequent cell retirement.
     pub store_cleanup_reports: Option<(u64, u64)>,
+    /// Closed root session cores that observed a capacity refusal, once
+    /// per owner kind regardless of retries. No retained tenant identities.
+    pub closed_runtime_refusals: Option<[u64; 7]>,
     /// Live, profiled session roots and their seven tree-wide owner counts.
     pub runtime_roots: Option<(usize, [u64; 7])>,
     pub pools: Option<crate::broker::pools::ProviderPoolSnapshot>,
@@ -125,6 +128,12 @@ impl ActivationCapabilityBroker {
             .and_then(std::sync::Weak::upgrade)
             .map_or(Ok(None), |owner| owner.inspect_node_usage())?;
         Ok(NodeUsage {
+            closed_runtime_refusals: runtime_roots.map(|_| {
+                self.inner
+                    .closed_runtime_refusals
+                    .each_ref()
+                    .map(|count| count.load(Ordering::Relaxed))
+            }),
             broker: self.snapshot(),
             runtime_roots,
             tenant_session_refusals: self

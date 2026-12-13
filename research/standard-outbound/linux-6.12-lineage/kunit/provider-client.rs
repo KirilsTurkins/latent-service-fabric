@@ -9,7 +9,9 @@ mod protocol;
 #[path = "provider-tls.rs"]
 mod tls;
 
-use protocol::{Family, Identity, Operation, Purpose, Request, Response, Scope, Status};
+use protocol::{
+    Family, Identity, Operation, Purpose, Request, Response, Scope, SocketPhase, Status,
+};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener, UdpSocket};
@@ -24,10 +26,20 @@ struct Client {
     expiry: u64,
     scope: Scope,
     purpose: Purpose,
+    phase: SocketPhase,
 }
 
 impl Client {
     fn call(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
+        assert!(self.phase.allows(operation));
+        let reply = self.exchange(operation, input, output);
+        self.phase.observe(operation, &reply);
+        reply
+    }
+
+    // CREATE has no context yet. The negative controls intentionally send
+    // foreign or stale requests outside the original client's state machine.
+    fn exchange(&mut self, operation: Operation, input: &[u8], output: &mut [u8]) -> Response {
         let mut address = [0; 16];
         let mut port = 0;
         if operation == Operation::Connect {
@@ -109,7 +121,7 @@ fn truncated_udp(client: &mut Client, packet: &[u8]) -> bool {
     }
     let original = client.port;
     client.port = if original == 53 { 54 } else { 53 };
-    let denied = client.call(Operation::Connect, &[], &mut []);
+    let denied = client.exchange(Operation::Connect, &[], &mut []);
     if denied.status != Status::Failed || denied.errno != 1 {
         return false;
     }
@@ -145,6 +157,7 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             lease: 1,
         },
         sequence: 1,
+        phase: SocketPhase::Fresh,
         expiry,
         port: listener.local_addr().unwrap().port(),
         scope: Scope([1, 2, 3, 4, 5, 6, 7, 20 + mode as u64]),
@@ -154,17 +167,27 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             Purpose::Tcp
         },
     };
-    if client.control(Operation::Create) != Status::Complete {
+    if client.exchange(Operation::Create, &[], &mut []).status != Status::Complete {
         return 31;
     }
     client.scope.0[7] += 1;
-    let rejected = client.call(Operation::Connect, &[], &mut []);
+    let rejected = client.exchange(Operation::Connect, &[], &mut []);
     if rejected.status != Status::Failed || rejected.errno != 1 {
         return 32;
     }
     client.scope.0[7] -= 1;
+    if mode == 13 {
+        client.phase.begin_close();
+        assert!(!client.phase.allows(Operation::Connect));
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        return retire(&mut client);
+    }
     let mut buf = [0; 128];
-    let mut peer = if mode >= 10 {
+    let mut peer = if matches!(mode, 10..=12) {
         dns::exercise(&mut client, &listener, mode)
     } else {
         if resolver && !truncated_udp(&mut client, QUERY) {
@@ -182,6 +205,28 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
             || client.call(Operation::Read, &[], &mut buf).status != Status::Pending
         {
             return 34;
+        }
+        if mode == 14 {
+            // The peer consumed the original operation, but has not replied.
+            // Cancellation fences the read before the peer makes EOF ready.
+            let request = b"one request";
+            let sent = client.call(Operation::Write, request, &mut []);
+            assert!(sent.status == Status::Complete && sent.may_have_applied);
+            assert_eq!(sent.count as usize, request.len());
+            peer.read_exact(&mut buf[..request.len()]).unwrap();
+            assert_eq!(&buf[..request.len()], request);
+            assert_eq!(
+                client.call(Operation::Read, &[], &mut buf).status,
+                Status::Pending
+            );
+            client.phase.begin_close();
+            peer.shutdown(Shutdown::Write).unwrap();
+            assert!(!client.phase.allows(Operation::Read));
+            assert!(!client.phase.allows(Operation::Write));
+            let result = retire(&mut client);
+            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            assert_eq!(peer.read(&mut buf).unwrap(), 0);
+            return result;
         }
         if mode >= 2 {
             if !heap::qualify(|| tls::exchange(&mut client, &mut peer, mode)) {
@@ -201,17 +246,30 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         }
     }
     if client.control(Operation::ShutdownSend) != Status::Complete
+        || client.phase.allows(Operation::Write)
+        || !client.phase.allows(Operation::Read)
         || peer.read(&mut buf).unwrap() != 0
     {
         return 39;
     }
-    if client.control(Operation::Close) != Status::Complete
+    client.phase.begin_close();
+    retire(&mut client)
+}
+
+fn retire(client: &mut Client) -> i32 {
+    if client.phase.allows(Operation::Ready)
+        || client.phase.allows(Operation::ShutdownSend)
+        || client.control(Operation::Close) != Status::Complete
         || client.control(Operation::Retired) != Status::Pending
+        || client.phase != SocketPhase::AwaitingRelease
         || client.wait(Operation::Retired).status != Status::Complete
+        || client.phase != SocketPhase::Retired
     {
         return 40;
     }
-    if client.control(Operation::Ready) != Status::Failed {
+    if client.phase.allows(Operation::Ready)
+        || client.exchange(Operation::Ready, &[], &mut []).status != Status::Failed
+    {
         return 41;
     }
     0

@@ -28,6 +28,9 @@ on:
       - tools/build_dev_guest_tools.py
       - tools/dev_tool_distribution.py
       - tools/dev_rust_thread_runtime.py
+      - tools/dev_rust_socket_runtime.py
+      - tools/rust_wasi_socket*.py
+      - tools/rust_standard_*.py
       - tools/dev_guest_recipe.py
       - tools/dev_guest_tools.py
       - tools/dev_managed_*.py
@@ -128,6 +131,9 @@ on:
       - tools/run_portable_c_tests.py
       - tools/build_guest_capsules.py
       - sdk/rust-guest/**
+      - sdk/rust-wasi-socket/**
+      - sdk/rust-standard-network/**
+      - sdk/rust-standard-runtime/**
       - sdk/c-guest/**
       - sdk/java-guest/**
       - sdk/dotnet-guest/**
@@ -361,9 +367,10 @@ jobs:
           options=()
           if [[ "$LSF_DEV_LANGUAGE" == rust ]]
           then
+            rustup target add wasm32-wasip2
             export RUST_SOURCE="$RUNNER_TEMP/rust-thread-source.tar.xz"
             python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ["RUST_SOURCE"]))'
-            options+=(--rust-thread-source "$RUST_SOURCE")
+            options+=(--rust-thread-source "$RUST_SOURCE" --build-rust-socket-runtimes)
           elif [[ "$LSF_DEV_LANGUAGE" == typescript && -n "$TYPESCRIPT_RUNTIME_RUN" ]]
           then
             options+=(--typescript-runtime-inputs "$RUNNER_TEMP/typescript-runtime")

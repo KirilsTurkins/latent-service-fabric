@@ -496,9 +496,11 @@ def main() -> int:
 
     def tests(expected):
         location = application / 'tests'
+        # Match the signed timer workloads in rust_idle_timer_qualification.
+        # The timer driver needs its own executor and native owner slots.
         worker = {'nativeThreadProfile': fixture.ENGINE,
-                  'activationRuntime': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
-                                        'timers': 8, 'results': 8, 'nativeOwners': 8}}
+                  'activationRuntime': {'tasks': 8, 'executors': 3, 'queuedWork': 8, 'waits': 16,
+                                        'timers': 8, 'results': 8, 'nativeOwners': 12}}
         clocks = {'runtimeClocks': ['clockMonotonic']}
         report['runtimeLimits'] = worker['activationRuntime']
         write(location / 'thread-providers.json', {**worker, **clocks})

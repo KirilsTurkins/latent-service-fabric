@@ -30,8 +30,12 @@ rust_capsule resolve ./greeting --candidate ./candidate.json --offline-sdk
 ```
 
 Compiler bundles built with `--rust-thread-source` include the locked
-`futures-executor` 0.3.31 archive and its thread-pool dependencies.
-The builder checks the executor against the runtime port and verifies the
+`futures-executor` 0.3.31 thread pool and `futures-timer` 3.0.4.
+For projects that opt into the worker runtime, the verified registry
+archive for `futures-timer` selects the timer-enabled standard library.
+A same-named local crate cannot switch the runtime. Projects without
+that dependency keep the smaller worker image. The builder checks
+the executor and timer against their runtime ports and verifies the
 checksum of every archive against the platform and worker locks. The Rust
 worker workflow uses `--offline-sdk` for all three reviewed revisions.
 This keeps authoring offline even when adding a registry dependency.
@@ -252,6 +256,30 @@ on the warm call. Java used 5,162,472 units on each call and took 4,149,641
 and 45,275 µs respectively. These are individual samples. Client time
 includes the request and response. The report lists guest consumption,
 node RSS and configured owner limits separately where available.
+
+### Offline transfer and signed deployments on 13 December 2026
+
+The [developer tools run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040852422)
+used checkout `757e95b0b8ed0cd9a6693492120096dfaeba0190` for all six languages.
+Every client rejected an incorrect review identity and a corrupted artifact,
+then built and deployed the initial, updated and removed states. The
+[report](../testing/evidence/sdk-dependencies-six-guests-2026-12-13.json)
+retains the lock, transferred objects, compiler recipe, build and hosted
+job identities. The first and warm peaks below are guest memory in bytes
+for the initial deployment. The report lists node RSS separately.
+
+| Guest | Transferred bytes | Artifacts | First peak | Warm peak |
+| --- | ---: | ---: | ---: | ---: |
+| C | 1,259 | 2 | 6,887,988 | 6,887,988 |
+| .NET | 123,599 | 1 | 62,147,092 | 62,147,092 |
+| Go | 79,674 | 5 | 8,958,500 | 9,378,356 |
+| Java | 4,404 | 3 | 15,249,964 | 15,249,964 |
+| Rust | 100,971,040 | 138 | 7,674,420 | 7,254,564 |
+| TypeScript | 7,697 | 3 | 9,782,904 | 9,782,904 |
+
+TypeScript used the synchronous compiler. The Promise run above used a
+different checkout. All six jobs used source candidates assembled in CI.
+Publisher verification and installation on a clean host remain separate steps.
 
 ### Six-language run on 12 December 2026
 

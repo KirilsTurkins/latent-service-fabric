@@ -147,6 +147,23 @@ def c(read):
     return observations
 
 
+def rust_socket_profile(composition, signed, rows):
+    profile = composition['profile']
+    require(composition['target'] == 'wasm32-wasip2' and profile in
+            ('rust-wasi-p2-tcp-v1', 'rust-wasi-p2-tcp-timers-v1'), 'unexpected SMTP socket profile')
+    if profile == 'rust-wasi-p2-tcp-v1':
+        require('no-timer-grant' not in rows and 'waitForCeiling' not in signed,
+                'numeric socket profile cannot report timer checks')
+        return {'runtimeProfile': profile}
+    denied = rows.get('no-timer-grant', {})
+    ceiling = signed.get('waitForCeiling')
+    expected = {'operations': 1, 'inputBytes': 0, 'outputBytes': 128, 'wallTimeMillis': 5000}
+    require(ceiling == expected and all(type(value) is int for value in ceiling.values())
+            and denied.get('error') == 'permission-denied' and denied['peer'] is None
+            and zero(denied['outboundRequests']), 'timer authority or pre-contact refusal differs')
+    return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
+
+
 def rust(read):
     observations = []
     for name in ('first', 'renamed'):
@@ -162,7 +179,9 @@ def rust(read):
                 and all(zero(v['finalOwners']) and zero(v['quarantined']) for v in rows.values()),
                 'lettre peer, grant or retirement observations differ')
         component = signed['component']['sha256']
+        composition = read(base + '/authoring/rust-wasi-socket-composition.json', result['composition']['sha256'])
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
+                             **rust_socket_profile(composition, signed, rows),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),
                              **build(read, base + '/authoring', component, signed['component']['bytes']),
@@ -173,6 +192,38 @@ def rust(read):
                              'clientVersion': result['library']['registry']['lettre'][0],
                              'captureDigest': digest(result['library']['candidateDigest'])})
     return observations
+
+
+def go_lifecycle(read, variant, signed):
+    if 'lifecycleDigest' not in variant:
+        return {}
+    lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
+    rotation, restart = lifecycle['rotation'], lifecycle['restart']
+    stopped = restart['shutdown']
+    rows = by_case(lifecycle['cases'])
+    require(lifecycle['status'] == 'passed' and lifecycle['componentDigest'] == signed['componentDigest']
+            and lifecycle['nativeBinaries'] == signed['nativeBinaries']
+            and lifecycle['cleanShutdown'] is True and lifecycle['deploymentDeleted'] is True
+            and zero(lifecycle['streamOwners']) and zero(lifecycle['quarantinedConnections'])
+            and rotation['sourceEpoch'] == 1 and rotation['replacementEpoch'] == restart['restoredEpoch'] == 2
+            and restart['nodeProcess'] != restart['newProcess'] and stopped['reaped'] is True and stopped['clean'] is True
+            and stopped['zeroOwners'] and all(zero(count) for count in stopped['zeroOwners'].values()),
+            'Go SMTP lifecycle changed component, generation or retirement')
+    for event in (rotation, restart):
+        require(event['peerContacts'] == [1, 0] and event['originalPeerEof'] is True
+                and event['observedOwners'] > 0 and event['observedConnections'] == 1
+                and event['observedPendingOperations'] == 1 and event['pendingRuntime']['roots'] == 1
+                and event['readAudit']['reason'] in ('mutation-uncertain', 'not-started'),
+                'Go SMTP lifecycle requires a pending read and original audit outcome')
+    for case in ('stale-generation', 'adopted-without-grant', 'revoked'):
+        require(rows[case]['peerContacts'] == [0, 0] and rows[case]['errorCode'] == 'permission-denied',
+                'Go SMTP stale authority dispatched')
+    for case in ('new-generation', 'fresh-after-restart'):
+        require(rows[case]['peerContacts'] == [1, 0] and rows[case]['value'] == ['published-smtp-plain'],
+                'Go SMTP recovery failed')
+    return {'providerLifecycle': {'restoredEpoch': restart['restoredEpoch'], 'shutdown': stopped,
+            'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
+            'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts']}}
 
 
 def go(read):
@@ -196,6 +247,7 @@ def go(read):
                 and summary['variants'][name]['authoringObservationDigest'] == compiler['authoringObservationDigest'],
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             **go_lifecycle(read, summary['variants'][name], signed),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'nodeResidency': residency.client('delivery-accepted', granted, signed.get('nativeBinaries', {}).get('latentd')),
                              'buildObservation': digest(compiler['authoringObservationDigest']),

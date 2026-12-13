@@ -41,6 +41,7 @@ static struct {
     struct file *previous;
     struct sock *retained;
     u64 overlap_bytes;
+    u64 pending_bytes;
     bool pending, returned;
 } loan;
 
@@ -155,6 +156,7 @@ static ssize_t loopback_read_iter(struct kiocb *iocb, struct iov_iter *to)
     if (result > 0 && loan.retained && !loan.file &&
         le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
         le32_to_cpu(factory.stream_response.status) == LSF_STREAM_PENDING) {
+        loan.pending_bytes = snapshot().bytes;
         loan.pending = true;
         sock_put(loan.retained);
         loan.retained = NULL;
@@ -229,7 +231,11 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_TRUE(test, counts.drained);
     KUNIT_EXPECT_EQ(test, counts.live, 0U);
     KUNIT_EXPECT_EQ(test, counts.bytes, 0ULL);
-    KUNIT_EXPECT_GT(test, counts.allocator_entries, 0U);
+    if (generation == 33)
+        KUNIT_EXPECT_EQ(test, counts.allocator_entries, 0U);
+    else
+        KUNIT_EXPECT_GT(test, counts.allocator_entries, 0U);
+    KUNIT_EXPECT_GT(test, loan.pending_bytes, 0ULL);
     KUNIT_EXPECT_EQ(test, counts.refused_sends, 0U);
     KUNIT_EXPECT_TRUE(test, loan.pending && loan.returned);
     KUNIT_EXPECT_EQ(test, loan.overlap_bytes, resolver ? 24576ULL : 0ULL);
@@ -241,13 +247,24 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_LE(test, measured.stack_resident, (u64)LSF_KUNIT_STACK_BYTES);
     KUNIT_EXPECT_EQ(test, measured.roots_peak != 0, tls);
     KUNIT_EXPECT_EQ(test, measured.tls_peak != 0, tls);
-    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, generation >= 30);
+    KUNIT_EXPECT_EQ(test, measured.dns_peak != 0, generation >= 30 && generation <= 32);
     KUNIT_EXPECT_LE(test, measured.roots_peak, 65536ULL);
     KUNIT_EXPECT_LE(test, measured.tls_peak, 262144ULL);
     KUNIT_EXPECT_LE(test, measured.dns_peak, 65536ULL);
     kunit_info(test, "LSFMEM %s %llu %llu %llu %llu", mode, measured.stack_resident,
                measured.roots_peak, measured.tls_peak, measured.dns_peak);
     kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
+    kunit_info(test, "%s retained %llu bytes at first retirement poll", mode, loan.pending_bytes);
+}
+
+static void userspace_provider_cancel_before_connect(struct kunit *test)
+{
+    provider_lifetime(test, "provider-cancel-before-connect", 33);
+}
+
+static void userspace_provider_cancel_after_write(struct kunit *test)
+{
+    provider_lifetime(test, "provider-cancel-after-write", 34);
 }
 
 static void userspace_provider_retires_after_final_free(struct kunit *test)

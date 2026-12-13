@@ -300,6 +300,7 @@ struct RegistryState {
     slots: [Slot; CAPACITY],
 }
 pub(crate) struct SlotCounts {
+    pub closed: bool,
     pub occupied: usize,
     pub available: usize,
     pub capacity_refusals: u64,
@@ -510,6 +511,7 @@ impl Registry {
             (self.maximum_connections - occupied).min(remaining)
         };
         Ok(SlotCounts {
+            closed: state.closed,
             occupied,
             available,
             capacity_refusals: state.capacity_refusals,

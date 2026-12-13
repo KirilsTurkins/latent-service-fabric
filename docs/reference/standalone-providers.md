@@ -154,6 +154,15 @@ root's flag. Repeated refusals count once and the flag survives slot release.
 A zero timer limit can produce a refusal while the timer peak remains zero.
 These observations make no promises about future admission or physical memory.
 
+The node operator can also compare `closed_runtime_tasks_refused_roots`,
+`closed_runtime_timers_refused_roots` and the corresponding five other
+owner counters before and after a workload. Each counts closed root sessions
+that observed at least one refusal of that kind. The count advances when the
+last reference to the session core drops, even if a diagnostic reader held
+it past closure. It does not confirm the release of provider resources or
+cell reuse. These node totals saturate, reset on restart and retain no
+tenant identifiers. Older nodes may omit the entire group.
+
 Closing a session with outstanding handles, calls, results, waiters or
 buffers keeps its slot occupied until those resources retire. The broker's
 `available_session_slots` reports the smaller of the remaining tenant

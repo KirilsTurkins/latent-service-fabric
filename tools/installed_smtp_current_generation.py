@@ -42,6 +42,7 @@ def read_control(seen, client, node, target, until):
     require(event['schemaVersion'] == 'latent.standalone.status.v1' and event['event'] == 'stream-control',
             'installed-current-provider-control-event')
     control = event['control']
+    require(isinstance(control, dict), 'installed-current-provider-observation-unavailable-' + str(event['failureCode']))
     seen.update(operationResult=event['operationResult'], failureCode=event['failureCode'],
                 control={name: control[name] for name in ('operation', 'outcome', 'configuredGeneration',
                          'installedBindingGeneration', 'bindingPublicationPending', 'executionPermission', 'failureCode')})
