@@ -33,6 +33,13 @@ reply decoder as the provider. The kernel builds `factory-stream-operations.c` w
 a loopback test consumer. The child receives only the factory descriptor for the
 client side. It opens its own loopback peer.
 
+The client and the native provider share the socket state transitions for
+pending connect, DNS fallback, half-close, close and final retirement.
+After a successful send shutdown the client checks that reads remain possible
+and writes are refused. Once closing starts, a concurrent readiness check
+cannot dispatch. The test deliberately sends a separate stale lookup after
+retirement to check the kernel response independently of the local state.
+
 * `userspace_provider_retires_after_final_free` checks a foreign scope refusal,
   a nonblocking connection, a pending read, split replies, EOF and send shutdown.
   An independent reference keeps retirement pending after close. The registry can
