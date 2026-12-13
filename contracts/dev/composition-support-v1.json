@@ -66,8 +66,8 @@
     },
     "resource-budget": {
       "path": "crates/latent-core/src/budget.rs",
-      "digest": "sha256:0cefbba911a652d0be143ed6104f74cf3d031c02c3ce1a7fc58f9a6bf604de8c",
-      "commit": "fc3d53fee70bf265dc36534849003e8cdf02a2c5"
+      "digest": "sha256:e77c98c3113e1c100d54a2dc10de5c3e919d484f1dff211c6c946105f322951b",
+      "commit": "cfaa2b671b26e3b319864b36e72b422b74531d23"
     },
     "publication-identity": {
       "path": "crates/latent-core/src/publication.rs",
