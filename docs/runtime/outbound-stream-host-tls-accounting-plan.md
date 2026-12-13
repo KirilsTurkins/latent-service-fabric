@@ -160,6 +160,21 @@ peak was 409,548 bytes. These peaks were sampled independently.
 
 ## Functional and coupled proof
 
+The [signed component run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49072994208)
+used a private Linux test binary with the bounded TLS provider and ordinary
+deployment and broker checks. For each of TLS 1.3 and 1.2, two tenants shared
+a node. The first exchanged four bytes and then trapped on a separate call
+immediately after connecting. The second exchanged four bytes and rejected
+a new certificate for the same name on the same listener. After the failed
+dial the listener observed no reconnect for the provider's initial backoff.
+The first tenant then succeeded in a fresh Store. Each series used five Stores.
+
+Run this test with `cargo test --locked -p latent-streams-coupled --features
+signed-host-tls --test signed_host_tls signed_host_tls::` on Linux x86-64.
+The private target shares the provider source. Its installer exists only
+in test builds. This checks signed calls and tenant recovery, leaving the
+production constructor and the kernel accounting gate unchanged.
+
 Two reuse cases distinguish the lifetime of a socket from the lifetime of
 decrypted data. An outstanding write keeps the single connection slot occupied
 after local abort. A retained plaintext copy keeps the original reader's slot

@@ -517,3 +517,18 @@ uses a monotonic lower bound. The workers observe distinct thread IDs and
 independent scalar thread-local values across the waits. Cold, warm and
 post-error invocations returned the same result and physically retired.
 [Signed worker and native-library results](../testing/evidence/rust-timed-workers-2026-12-05.json)
+
+### Worker exit and panics
+
+Dropping a `JoinHandle` lets the caller proceed while the activation still
+owns the worker. On the signed worker profile a panic aborts the guest.
+Code that relies on recovering a panic through `join()` needs unwinding
+support outside this profile.
+
+The [51-call worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49072776858)
+covered a worker panic, a panic in a destructor and a worker that panicked
+only after its caller dropped the handle. Each produced a guest trap.
+The other tenant and then the original tenant completed a fresh call
+with a detached worker after each failure. All nine calls retired their
+activation and released two guarded stack mappings each. The native
+reference joined the worker to observe its result before process exit.
