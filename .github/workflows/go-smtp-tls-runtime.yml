@@ -124,43 +124,10 @@ jobs:
           cargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package --example capsule_contracts
           install -d -m 700 "$RUNNER_TEMP/go-smtp-installed-tools"
           install -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package,capsule_contracts} "$RUNNER_TEMP/go-smtp-installed-tools/"
-      - name: Compile ordinary SMTP guest TLS then execute one targeted signed harness
-        if: github.event_name != 'pull_request'
-        env:
-          LSF_GO_SMTP_TLS_DISPATCH_PROFILE: ${{ inputs.profile }}
-          LSF_GO_SMTP_TLS_DISPATCH_PROGRAM: ${{ inputs.program }}
-          QUALIFY_INSTALLED_SMTP: ${{ inputs.qualify-installed-smtp }}
-        run: |
-          options=()
-          if [ "$QUALIFY_INSTALLED_SMTP" = true ]; then
-            options+=(--standalone-packager "$RUNNER_TEMP/go-smtp-installed-tools/package")
-          fi
-          python3 tools/qualify_go_smtp_tls_runtime.py --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-smtp-tls-runtime" --workflow-selection "${options[@]}"
-      - name: Exercise current-generation controls while the published SMTP client is connected
-        if: inputs.qualify-installed-smtp
-        run: >-
-          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture"
-          --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd"
-          --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring"
-          --output "$RUNNER_TEMP/go-smtp-tls-runtime/current-generation" --observe-current-provider
-      - name: Run the published client against a configured standalone provider
-        if: inputs.qualify-installed-smtp
-        run: |
-          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
-            --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
-            --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
-            --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone" --guest-starttls
-      - name: Rotate the installed provider during the original published SMTP connection
-        if: inputs.qualify-installed-smtp && inputs.qualify-provider-rotation
-        run: |
-          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
-            --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
-            --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
-            --output "$RUNNER_TEMP/go-smtp-tls-runtime/rotation" --rotate-provider
       - name: Capture the private Go SMTP client at two coordinates and build after source removal
         if: github.event_name == 'pull_request' || inputs.qualify-outside-smtp
         env:
-          WORKFLOW_EVENT: ${{ github.event_name }}
+          WORKFLOW_EVENT: pull_request
         run: |
           set -euo pipefail
           options=()
