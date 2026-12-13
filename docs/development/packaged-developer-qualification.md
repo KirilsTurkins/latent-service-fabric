@@ -286,6 +286,30 @@ and 45,275 µs respectively. These are individual samples. Client time
 includes the request and response. The report lists guest consumption,
 node RSS and configured owner limits separately where available.
 
+### Transitive timer selection on 13 December 2026
+
+The [six-language run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056968441)
+used checkout `96120a6a37274805dd14b4ad3dc8c30b2912e647`. The
+[signed deployment report](../testing/evidence/sdk-dependencies-timers-2026-12-13.json)
+records all 18 builds and their repeat builds. The repeat builds each reported
+zero compiler time. Each language rejected a mismatched review identity and
+a corrupt dependency before installing the reviewed inputs.
+
+The Rust dependency starts an ordinary thread pool, drops one delay and
+resets another before waiting for it. The application still uses pools after
+the dependency is removed. The compiler selects the timer runtime from the
+captured graph. All three invocations use the same configured limits.
+
+| Rust deployment | Component bytes | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial | 627,726 | 1,655,273 | 112,036 | 7,863,226 | 122,630,144 |
+| Updated | 627,728 | 1,643,643 | 98,793 | 7,863,219 | 125,833,216 |
+| Removed | 521,141 | 1,286,345 | 26,046 | 3,476,037 | 118,439,936 |
+
+These are individual samples from CI-built candidates. Client timings
+include the local request and response. The run did not install a
+publisher-authenticated toolkit on a clean host.
+
 ### Offline transfer and signed deployments on 13 December 2026
 
 The [developer tools run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040852422)
