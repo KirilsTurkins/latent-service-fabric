@@ -9,6 +9,10 @@ OWNER = 'stream-linux-allocation-lifetime'
 REUSE = 'provider-slot-reuse'
 BROKER = 'provider-broker'
 CANCELLED = 'provider-broker-cancelled'
+TLS_BROKER = 'provider-broker-tls'
+TLS_CANCELLED = 'provider-broker-tls-cancelled'
+BASELINES = {CANCELLED: 'cancelledBaselineBytes', BROKER: 'brokerBaselineBytes',
+             TLS_CANCELLED: 'tlsCancelledBaselineBytes', TLS_BROKER: 'tlsBrokerBaselineBytes'}
 NAMED = ('provider-named-tls12', 'provider-named-tls13', 'provider-alias-cert-denied',
          'provider-cancel-tls12', 'provider-cancel-tls13')
 CASES = ('provider', 'provider-dns', 'provider-cache', 'provider-address-denied', 'provider-alias',
@@ -23,16 +27,17 @@ def samples(log):
     rows = {}
     cycles = []
     for line in log.splitlines():
-        if b'"brokerBaselineBytes"' in line or b'"cancelledBaselineBytes"' in line:
-            cancelled = b'"cancelledBaselineBytes"' in line
-            key = CANCELLED if cancelled else BROKER
-            baseline = 'cancelledBaselineBytes' if cancelled else 'brokerBaselineBytes'
+        if b'BaselineBytes"' in line:
             match = re.fullmatch(rb'\S+Z (\{.{1,256}\})', line)
-            require(match and key not in rows and BROKER not in rows, 'unexpected Linux broker observation')
+            require(match, 'unexpected Linux broker observation')
             entry = json.loads(match[1])
+            key = next((name for name, field in BASELINES.items() if field in entry), None)
+            require(key and key not in rows, 'unknown or duplicate Linux broker observation')
+            baseline = BASELINES[key]
+            minimum = 256 if key in (TLS_CANCELLED, TLS_BROKER) else 96
             require(set(entry) == {baseline, 'chargedBytes', 'pendingBytes', 'finalFrees'}
                     and all(type(value) is int and 0 <= value < 2**32 for value in entry.values())
-                    and entry['chargedBytes'] >= 96 * 1024 and 0 < entry['pendingBytes'] <= 96 * 1024
+                    and entry['chargedBytes'] >= minimum * 1024 and 0 < entry['pendingBytes'] <= 96 * 1024
                     and entry['finalFrees'] > 0, 'incomplete Linux broker ownership')
             rows[key] = entry
             continue
@@ -68,7 +73,9 @@ def samples(log):
                     'unexpected TLS admission after address denial')
         rows[name] = row
     require(set(CASES) <= rows.keys(), 'missing Linux provider observations')
-    require(CANCELLED not in rows or BROKER in rows, 'missing other tenant after cancellation')
+    sessions = tuple(key for key in rows if key in BASELINES)
+    require(sessions in ((), (BROKER,), (CANCELLED, BROKER), tuple(BASELINES)),
+            'incomplete or out of order Linux broker sessions')
     if cycles or REUSE in rows or BROKER in rows:
         require(REUSE in rows and len(cycles) == 4
                 and all(rows[REUSE][key] == cycles[-1][key] for key in ('pendingBytes', 'finalFrees'))
@@ -136,4 +143,14 @@ def markdown(report):
                   f"It reported {broker['finalFrees']} final frees.",
                   'The activation charge and connection count returned to their starting values.',
                   'The activation charge is a reservation. The kernel observation covers registered allocations.', '']
+    if TLS_BROKER in report['samples']:
+        lines += ['The host TLS test repeated the handoff with an independent trust root and two handshakes.',
+                  'The first tenant cancelled after one decrypted byte. The next tenant read a split reply and EOF.',
+                  '', '| Host TLS session | Initial bytes | Additional reservation | Pending kernel bytes | Final frees |',
+                  '| --- | ---: | ---: | ---: | ---: |']
+        for key, label in ((TLS_CANCELLED, 'Cancelled'), (TLS_BROKER, 'Fresh tenant')):
+            row = report['samples'][key]
+            lines.append(f"| {label} | {row[BASELINES[key]]:,} | {row['chargedBytes']:,} | "
+                         f"{row['pendingBytes']:,} | {row['finalFrees']} |")
+        lines.append('')
     return lines

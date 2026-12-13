@@ -33,7 +33,10 @@ budget and provider pool for a loopback connection. The kernel admits the
 session's original scope before socket allocation. The first tenant cancels
 a pending read after a partial response. Its loan must be returned before
 the second tenant can reuse the same slot with a fresh scope and generation.
-The second peer sends a split response followed by EOF.
+The second peer sends a split response followed by EOF. The encrypted case
+repeats both sessions with the host TLS accounting implementation, a fresh
+test root, hostname verification and a separate handshake for each tenant.
+It checks the TLS reservation in addition to the socket lifetime.
 The kernel holds a reference until the first
 pending retirement response. Maintenance must return the activation and pool
 to their starting values for each session. The test reports the activation

@@ -121,6 +121,16 @@ class PullRequestQualification(unittest.TestCase):
         cancelled = dict(cancelledBaselineBytes=4096, chargedBytes=131072, pendingBytes=8192, finalFrees=7)
         pair = boot.samples(encode(rows + rounds + [last, cancelled, broker]))
         self.assertEqual(pair[boot.CANCELLED], cancelled)
+        encrypted = [dict({boot.BASELINES[key]: 4200}, chargedBytes=393216, pendingBytes=9216, finalFrees=18)
+                     for key in (boot.TLS_CANCELLED, boot.TLS_BROKER)]
+        plain = rows + rounds + [last, cancelled, broker]
+        both = boot.samples(encode(plain + encrypted))
+        lines = boot.markdown(dict(samples=both, status='passed', run=1, job=2))
+        self.assertIn('| Fresh tenant | 4,200 | 393,216 | 9,216 | 18 |', lines)
+        for bad in (encrypted[:1], encrypted[1:], encrypted[::-1],
+                    [encrypted[0], dict(encrypted[1], chargedBytes=98304)]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(plain + bad))
         for bad in ([cancelled], [broker, cancelled], [cancelled, cancelled, broker]):
             with self.assertRaises(ValueError):
                 boot.samples(encode(rows + rounds + [last] + bad))
