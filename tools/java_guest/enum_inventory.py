@@ -30,7 +30,13 @@ def validate_enum_parent_chains(enum_parents):
             cursor = enum_parents[cursor]
 
 
-def inventory(generated):
+def source_limit(root: Path, path: Path, managed_services: bool) -> int:
+    # TeaVM emits one shared call-site table for the entire dependency closure.
+    # Per-class files and the aggregate source bound are unchanged.
+    return 32 * 1024 * 1024 if managed_services is True and path == root / 'callsites.c' else MAX_FILE
+
+
+def inventory(generated, *, managed_services=False):
     root = Path(generated)
     require(root.is_dir() and not root.is_symlink() and not root.is_junction(), 'root')
     files, headers, used, entries = {}, {}, 0, 0
@@ -40,8 +46,9 @@ def inventory(generated):
         require(entries <= MAX_ENTRIES and not path.is_symlink() and not path.is_junction(), 'entry-bound')
         if path.suffix not in ('.c', '.h'):
             continue
-        require(path.is_file() and path.stat().st_size <= MAX_FILE, 'file-bound')
-        raw = read_file(path, MAX_FILE)
+        limit = source_limit(root, path, managed_services)
+        require(path.is_file() and path.stat().st_size <= limit, 'file-bound')
+        raw = read_file(path, limit)
         relative = path.relative_to(root).as_posix()
         encoded_name = relative.encode('utf8')
         manifest.update(len(encoded_name).to_bytes(4, 'big'))
@@ -72,7 +79,14 @@ def inventory(generated):
         require('\r' not in text, 'enum-line-endings')
         if '_enumConstants' not in text:
             continue
-        require('/*' not in text and '//' not in text and (chr(92) + chr(10)) not in text, 'enum-lexical-form')
+        # A managed entry can wrap an enum initializer. The pinned emitter labels
+        # its catch blocks on separate lines. Exclude only those exact comments
+        # from the lexical check, preserving the original input and digest.
+        lexical = text
+        if managed_services is True and '//' in text:
+            lexical = re.sub(r'(?m)^([ ]*)TEAVM_CATCH\n\1    // CATCH (?:any|java\.lang\.Throwable)$',
+                             r'\1TEAVM_CATCH\n', text)
+        require('/*' not in lexical and '//' not in lexical and (chr(92) + chr(10)) not in text, 'enum-lexical-form')
         require(all(not line.startswith('#') or line.startswith('#include "')
                     for line in text.splitlines()), 'enum-directive')
         found = list(TABLE.finditer(text))

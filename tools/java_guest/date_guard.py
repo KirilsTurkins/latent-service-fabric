@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from tools.java_guest.enum_guard import MAX_INPUT, _directives, _token_view
+from tools.java_guest.enum_guard import _directives, _token_view, unit_limit
 
 DATE_BLOCK_SHA256 = 'f65fb59460cc76b8b19bfe5d187f297abe5d69b518185c2c456e490573057dea'
 DATE_BLOCK_HEAD = 'static time_t teavm_epochStart;'
@@ -94,14 +94,14 @@ def word_count(view: str, name: str) -> int:
     return len(re.findall(r'\b' + re.escape(name) + r'\b', view))
 
 
-def seal(preprocessed: bytes, checked: bytes, *, required: bool) -> tuple[bytes, dict | None]:
+def seal(preprocessed: bytes, checked: bytes, *, required: bool, managed_services=False) -> tuple[bytes, dict | None]:
     """Return finite C and an observation, or unchanged C when Date is unused."""
     need(type(required) is bool, 'required-selection')
-    need(len(preprocessed) <= MAX_INPUT, 'source-bound')
+    need(len(preprocessed) <= unit_limit(managed_services), 'source-bound')
     # Always protect the emitted method name: a macro must not hide a call
     # and make a reachable initializer look unused. Other Date-specific
     # restrictions only apply once an actual caller has been found.
-    cleaned = _directives(preprocessed, {'teavm_date_init', 'meth_ju_Date__clinit_'})
+    cleaned = _directives(preprocessed, {'teavm_date_init', 'meth_ju_Date__clinit_'}, managed_services=managed_services)
     need(cleaned == checked, 'source-binding')
     view = _token_view(cleaned)
     mentions = word_count(view, 'teavm_date_init')
@@ -152,7 +152,7 @@ def seal(preprocessed: bytes, checked: bytes, *, required: bool) -> tuple[bytes,
     need(word_count(outside, 'teavm_epochStart') == 0
          and word_count(outside, 'teavm_epochStartTm') == 0, 'date-static')
     result = cleaned[:start] + block.replace(DATE_INIT, FINITE_INIT) + cleaned[end:]
-    need(len(result) <= MAX_INPUT, 'sealed-bound')
+    need(len(result) <= unit_limit(managed_services), 'sealed-bound')
     return result, {'schemaVersion': 'latent.java.date-guard-source.v1',
                     'dateBlockSha256': DATE_BLOCK_SHA256,
                     'originalInitSha256': hashlib.sha256(DATE_INIT).hexdigest(),

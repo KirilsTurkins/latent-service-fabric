@@ -39,6 +39,31 @@ alignas(8) E_VT E_Cls = {
     def tearDown(self):
         self.temporary.cleanup()
 
+    def test_only_exact_managed_catch_labels_can_appear_in_enum_source(self):
+        source = self.enum.read_bytes()
+        for label in (b'any', b'java.lang.Throwable'):
+            self.enum.write_bytes(source + b'    TEAVM_CATCH\n        // CATCH ' + label + b'\n')
+            enum_guard.inventory(self.root, managed_services=True)
+            with self.assertRaisesRegex(ValueError, 'enum-lexical-form'):
+                enum_guard.inventory(self.root)
+        for extra in (b'// CATCH any', b'TEAVM_CATCH\n    // CATCH any more', b'/* comment */'):
+            self.enum.write_bytes(source + extra + b'\n')
+            with self.assertRaisesRegex(ValueError, 'enum-lexical-form'):
+                enum_guard.inventory(self.root, managed_services=True)
+
+    def test_service_translation_limit_is_opt_in_and_keeps_guards(self):
+        from tools.java_guest.enum_inventory import MAX_FILE, source_limit
+        self.assertEqual(source_limit(self.root, self.root / 'callsites.c', True), 32 * 1024**2)
+        self.assertEqual(source_limit(self.root, self.root / 'c/callsites.c', True), MAX_FILE)
+        self.assertEqual(source_limit(self.root, self.root / 'callsites.c', False), MAX_FILE)
+        self.assertEqual(enum_guard.unit_limit(False), 16 * 1024**2)
+        self.assertEqual(enum_guard.unit_limit(True), 96 * 1024**2)
+        sealed, _ = enum_guard.seal(self.preprocessed, self.root, self.index, managed_services=True)
+        self.assertEqual(sealed, enum_guard.seal(self.preprocessed, self.root, self.index)[0])
+        with self.assertRaisesRegex(ValueError, 'protected-macro'):
+            enum_guard.seal(b'#define teavm_enumConstantCount hostile\n' + self.preprocessed,
+                            self.root, self.index, managed_services=True)
+
     def test_seals_exact_helpers_with_authenticated_order(self):
         result, receipt = enum_guard.seal(self.preprocessed, self.root, self.index)
         self.assertNotIn(enum_guard.OLD_COUNT, result)

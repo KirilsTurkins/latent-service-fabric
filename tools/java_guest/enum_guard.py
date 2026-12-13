@@ -11,6 +11,15 @@ from tools.java_guest.enum_inventory import IDENT, MAX_SOURCE, TABLE, inventory
 from tools.rust_capsule_project import read_file
 
 MAX_INPUT = 16 * 1024 * 1024
+# One preprocessed translation unit includes every linked class. Individual files,
+# bindings, diagnostics and the combined source budget retain their original bounds.
+MAX_SERVICE_UNIT = 96 * 1024 * 1024
+
+
+def unit_limit(managed_services: bool) -> int:
+    return MAX_SERVICE_UNIT if managed_services is True else MAX_INPUT
+
+
 MAX_INDEX = 1024 * 1024
 MAX_CLASSES = 256
 MAX_SLOTS_PER_CLASS = 256
@@ -116,8 +125,8 @@ def _index(data: bytes, enums: dict, parents: dict) -> None:
     need(fields == enums and model_parents == parents, 'index-mismatch')
 
 
-def _directives(data: bytes, protected: set[str]) -> bytes:
-    need(len(data) <= MAX_INPUT, 'source-bound')
+def _directives(data: bytes, protected: set[str], *, managed_services=False) -> bytes:
+    need(len(data) <= unit_limit(managed_services), 'source-bound')
     output = bytearray()
     for line in data.splitlines(keepends=True):
         if not line.lstrip().startswith(b'#'):
@@ -140,14 +149,14 @@ def _directives(data: bytes, protected: set[str]) -> bytes:
     return bytes(output)
 
 
-def _verify_translation_unit(data: bytes, enums: dict, parents: dict, types: dict) -> bytes:
+def _verify_translation_unit(data: bytes, enums: dict, parents: dict, types: dict, *, managed_services=False) -> bytes:
     names = set(enums)
     slots = {field for fields in enums.values() for field in fields}
     protected = names | slots | set(parents.values()) | set(types.values())
     protected.update(name + '_enumConstants' for name in names)
     protected.update(('teavm_enumConstant', 'teavm_enumConstantCount', 'enumValues', 'modifiers',
                       'superclass', 'jl_Enum_Cls', 'TeaVM_Class', 'intptr_t', 'int32_t', 'static', 'void'))
-    cleaned = _directives(data, protected)
+    cleaned = _directives(data, protected, managed_services=managed_services)
     body = _token_view(cleaned).replace('\r\n', '\n')
     need(not re.search(r'\b(?:asm|__asm|__asm__|__alias__|alias|weak|__weak__)\b', body), 'linkage-token')
 
@@ -212,21 +221,21 @@ def _guard(enums: dict) -> bytes:
 
 
 def seal(data: bytes, generated: Path, compiler_index: bytes, *, source_before: str | None = None,
-         date_required: bool = False) -> tuple[bytes, dict]:
-    _, enums, source_bytes, parents, types, source_digest = inventory(generated)
+         date_required: bool = False, managed_services: bool = False) -> tuple[bytes, dict]:
+    _, enums, source_bytes, parents, types, source_digest = inventory(generated, managed_services=managed_services)
     need(source_before is None or source_before == source_digest, 'source-drift')
     need(len(enums) <= MAX_CLASSES and all(len(fields) <= MAX_SLOTS_PER_CLASS for fields in enums.values())
          and sum(map(len, enums.values())) <= MAX_SLOTS, 'cost-bound')
     _index(compiler_index, enums, parents)
-    cleaned = _verify_translation_unit(data, enums, parents, types)
+    cleaned = _verify_translation_unit(data, enums, parents, types, managed_services=managed_services)
     from tools.java_guest.date_guard import seal as seal_date
-    cleaned, date_receipt = seal_date(data, cleaned, required=date_required)
+    cleaned, date_receipt = seal_date(data, cleaned, required=date_required, managed_services=managed_services)
     need(cleaned.count(OLD_COUNT) == 1 and cleaned.count(OLD_VALUE) == 1, 'helper-preimage')
     cleaned = cleaned.replace(OLD_COUNT, b'static int32_t teavm_enumConstantCount(TeaVM_Class* cls);')
     cleaned = cleaned.replace(OLD_VALUE, b'static void* teavm_enumConstant(TeaVM_Class* cls, int32_t index);')
     guard = _guard(enums)
     result = cleaned + guard
-    need(len(result) <= MAX_INPUT and source_bytes + len(result) <= MAX_SOURCE, 'sealed-bound')
+    need(len(result) <= unit_limit(managed_services) and source_bytes + len(result) <= MAX_SOURCE, 'sealed-bound')
     receipt = {'schemaVersion': 'latent.java.enum-guard.v1',
                     'compilerIndexSha256': hashlib.sha256(compiler_index).hexdigest(),
                     'generatedSourceSha256': source_digest,
@@ -436,8 +445,9 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
     date_index = read_file(date_index_path, 32)
     graph_receipt = _date_graph(date_index)
     from tools.java_guest.exception_slots import stage as stage_exception_slots
-    exception_slots = stage_exception_slots(generated)
-    source_before = inventory(generated)[-1]
+    managed = getattr(compiler, '_managed_services', False) is True
+    exception_slots = stage_exception_slots(generated, managed_services=managed)
+    source_before = inventory(generated, managed_services=managed)[-1]
     preprocessed = compiler.capture_preprocessed('-target', 'wasm32-wasip1', '-std=c11', '-O2',
         '-DLSF_JAVA_ACTIVATION_PROFILE=1', '-DLSF_TEAVM_WASM=1', '-DTEAVM_CUSTOM_LOG=1',
         '-mllvm', '-wasm-enable-sjlj', '-mllvm', '-wasm-use-legacy-eh=false',
@@ -446,7 +456,10 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
         '-I', bindings, '-I', sdk / 'runtime', '-iquote', generated, '-E', '-dD', generated / 'all.c')
     need(time.monotonic() < compiler.deadline, 'deadline')
     sealed, receipt = seal(preprocessed, generated, index, source_before=source_before,
-                           date_required=date_index == b'required\n')
+                           date_required=date_index == b'required\n', managed_services=managed)
+    if managed:
+        receipt['translationUnitLimitBytes'] = unit_limit(True)
+    del preprocessed
     need(time.monotonic() < compiler.deadline, 'deadline')
     if 'dateGuard' in receipt:
         from tools.java_guest.date_link_guard import run as run_date_link

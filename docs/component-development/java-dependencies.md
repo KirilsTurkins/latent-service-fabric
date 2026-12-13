@@ -302,8 +302,9 @@ Arbitrary reflective construction, dynamic method calls and custom key or trust
 providers are unavailable. The reflective factory `session.getTransport("smtp")`
 cannot instantiate a class by name in this profile. System entropy
 requires the declared random capability and a grant. The build uses a 1 GiB
-Gradle heap for TeaVM's larger class graph. This does not change the guest
-heap or invocation limit.
+Gradle heap for TeaVM's larger class graph. The generated call-site table can
+occupy up to 32 MiB and the preprocessed C translation unit up to 96 MiB.
+The 256 MiB aggregate source budget, guest heap and invocation limit still apply.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node

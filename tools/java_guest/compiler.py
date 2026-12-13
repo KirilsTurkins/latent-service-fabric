@@ -242,9 +242,10 @@ class Compiler:
                 result = run_bounded_result(argv, cwd or self.directory, self.environment,
                                             timeout_seconds=timeout, max_output_bytes=4 * 1024 * 1024)
             else:
+                from tools.java_guest.enum_guard import unit_limit
                 result = run_bounded_input_result(argv, cwd or self.directory, self.environment,
                     timeout_seconds=timeout, max_output_bytes=4 * 1024 * 1024,
-                    payload=input_bytes, max_input_bytes=16 * 1024 * 1024)
+                    payload=input_bytes, max_input_bytes=unit_limit(getattr(self, '_managed_services', False)))
             exit_code = result.returncode
             log = result.stdout + b"\n" + result.stderr
             self.retained_bytes += len(log)
@@ -271,6 +272,7 @@ class Compiler:
 
     def capture_preprocessed(self, *arguments, cwd: Path | None = None) -> bytes:
         """Capture C preprocessor output as bounded source, not diagnostic log."""
+        from tools.java_guest.enum_guard import unit_limit
         if getattr(self, '_parent_deadline', None) is not None:
             self.deadline = min(self.deadline, self._parent_deadline - 5)
         remaining = self.deadline - time.monotonic()
@@ -283,7 +285,7 @@ class Compiler:
         try:
             result = run_bounded_result(argv, cwd or self.directory, self.environment,
                 timeout_seconds=min(remaining, 595 if getattr(self, '_parent_deadline', None) is not None else 600),
-                max_output_bytes=16 * 1024 * 1024)
+                max_output_bytes=unit_limit(getattr(self, '_managed_services', False)))
             exit_code = result.returncode
             self.retained_bytes += len(result.stderr)
             if self.retained_bytes > 16 * 1024 * 1024:
@@ -352,6 +354,7 @@ class Compiler:
                 http_client_phase_profile: bool = False, managed_services: bool = False,
                 processor_stage=None, failure_contexts: tuple[str, ...] = (),
                 managed_heap_bytes: int | None = None, guest_tls: tuple[Path, bytes] | None = None) -> tuple[Path, dict]:
+        self._managed_services = managed_services
         c_failure_context.selection(failure_contexts)
         if type(activation_profile) is not bool:
             raise ValueError("Java activation profile requires an explicit boolean selection")
