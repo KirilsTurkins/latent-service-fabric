@@ -159,7 +159,13 @@ class StartTlsPeer:
                     except (ssl.SSLError, ConnectionResetError):
                         state['handshakeRefused'] = True
                         return
-                    state['version'] = writer.get_extra_info('ssl_object').version()
+                    connection = writer.get_extra_info('ssl_object')
+                    state['version'] = connection.version()
+                    if self.context.verify_mode == ssl.CERT_REQUIRED:
+                        certificate = connection.getpeercert(binary_form=True)
+                        if not certificate or connection.session_reused:
+                            raise ValueError('installed-smtp-fresh-client-certificate-required')
+                        state['clientCertificate'] = hashlib.sha256(certificate).hexdigest()
                     await expect('tls-ehlo', b'EHLO localhost\r\n')
                     await send(b'250 mail.stream.test\r\n')
                     line = await command('tls-command')

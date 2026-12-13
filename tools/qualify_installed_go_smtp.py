@@ -31,7 +31,7 @@ from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.sdk_client_residency import connected_sample, idle_sample
-from tools.qualify_go_published_smtp import LIBRARIES, SMTP_VERSION
+from tools.qualify_go_published_smtp import LIBRARIES, MTLS_SOURCE, SMTP_VERSION
 from tools.rust_capsule_node import RecordingClient, configure, delete_all, deploy, finish_call, start_call
 from tools.rust_capsule_project import ROOT, fresh
 from tools.stream_operator_client import Operator, frontend_identity
@@ -53,7 +53,7 @@ def operator(command, *args):
 
 
 def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False, foreign=False,
-                       control=None):
+                       control=None, guest_mtls=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='go')
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
@@ -66,6 +66,9 @@ def node_configuration(directory, signed, node_binary, port, service, *, track_s
     providers['bindings'] = [{'name': 'http-standard', 'tenant': 'examples', 'consumerService': service,
         'providerService': 'http-host', 'contract': 'latent:http/client@0.2.0', 'providerBinding': 'http-installed'}]
     guest_runtime_grants.configure(settings, ['greeting'], 'go')
+    if guest_mtls:
+        from tools.installed_smtp_client_identity import install
+        install(directory, providers, service)
     providers['activationRuntime'] = {
         'identity': {'id': 'activation', 'tenant': 'examples', 'service': 'activation-host', 'epoch': 1},
         'limits': RUNTIME_LIMITS}
@@ -176,9 +179,10 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
-        observe_current_provider=False, outside_module=None, guest_delivery=False, recovery=None, frontend=None):
+        observe_current_provider=False, outside_module=None, guest_delivery=False, recovery=None, frontend=None,
+        guest_mtls=False):
     require(recovery is None or guest_delivery, 'installed-smtp-recovery-needs-delivery')
-    require(sum((guest_starttls, rotate_provider, observe_current_provider, guest_delivery)) <= 1,
+    require(sum((guest_starttls, rotate_provider, observe_current_provider, guest_delivery, guest_mtls)) <= 1,
             'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
@@ -189,6 +193,11 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
     expected_source = file_digest(ROOT / 'sdk/go-guest/runtime/published-smtp-conformance/main.go')
+    if guest_mtls:
+        from tools import installed_smtp_client_identity as identities
+        require(outside_module is None and graph.get('guestClientAuthentication') ==
+                'crypto/tls.X509KeyPair via protected secret reader', 'installed-smtp-client-identity-source')
+        expected_source = file_digest(ROOT / MTLS_SOURCE / 'main.go')
     if outside_module is not None:
         outside = graph['outsideLibrary']
         require(outside['module'] == outside_module and outside['sourceDigest'] == expected_source
@@ -222,7 +231,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         selector = owners.enter_context(selectors.DefaultSelector())
         if rotate_provider:
             allowed = GatedSmtpPeer(selector, scenario='mutation')
-        elif guest_starttls or guest_delivery:
+        elif guest_starttls or guest_delivery or guest_mtls:
             allowed = StartTlsPeer(work / 'smtp-certificates')
         else:
             allowed = SmtpPeer(selector)
@@ -232,8 +241,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         peers = (allowed, alternate)
         node_dir = work / 'node'
         config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service,
-                                              track_sessions=rotate_provider or outside_module is not None,
-                                              foreign=recovery is not None, control=operator)
+                                              track_sessions=rotate_provider or outside_module is not None or guest_mtls,
+                                              foreign=recovery is not None, control=operator, guest_mtls=guest_mtls)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
@@ -245,6 +254,10 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         publication = published['data']['operation']['publication']['id']
         require(published['data']['release']['digest'] == component, 'installed-smtp-published-component')
         grants = runtime_grants(client, node, publication, service)
+        if guest_mtls:
+            grants.append(identities.grant(client, node, publication, service, identities.FIRST))
+            identity_input = {'identity': identities.FIRST, 'rootPEM': allowed.root_pem,
+                              'serverName': allowed.server_name}
         # A deployed capsule with its runtime grants still has no stream authority.
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
         desc = next(row for row in node.startup_record['providers'] if row['capability'] == stream.CAPABILITY)
@@ -313,7 +326,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                 preserve_journal(label, started, finished)
                 raise
 
-        observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])
+        observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0],
+                tls=identity_input if guest_mtls else None)
         if foreign:
             foreign.check(peers, 'after-missing-grant')
         stream_grant = operator('grant', *arguments)
@@ -323,16 +337,31 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         target = deploy(client, artifact / 'deployment.json', publication,
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}],
                         generation=str(target['generation']))
-        observe('http-get-only', allowed.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
+        if guest_mtls:
+            observe('http-get-only', allowed.port, ['session-refused'], None, [0, 0], tls=identity_input)
+        else:
+            observe('http-get-only', allowed.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
         if foreign:
             foreign.check(peers, 'after-http-only')
         grants.append(stream_grant)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants, generation=str(target['generation']))
-        observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
-        observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
-        if foreign:
-            foreign.check(peers, 'after-alternate')
-        observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+        if guest_mtls:
+            def replace_identity(reference):
+                nonlocal target
+                replacement = identities.grant(client, node, publication, service, reference)
+                renewed = [item for item in grants if item['capability'] != replacement['capability']]
+                target = deploy(client, artifact / 'deployment.json', publication,
+                                grants=[*renewed, replacement], generation=str(target['generation']))
+                identity_input['identity'] = reference
+
+            report['guestClientAuthentication'] = identities.exercise(
+                allowed, alternate, node_dir, observe, replace_identity)
+        else:
+            observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+            observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
+            if foreign:
+                foreign.check(peers, 'after-alternate')
+            observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         if observe_current_provider:
             for action in ('unchanged-reload', 'publish-current'):
                 observe(action, allowed.port, ['published-smtp-plain'], None, [1, 0],
@@ -477,7 +506,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             expected_unknown += report['revocation']['readAudit']['unknownOutcomes']
         else:
             operator('revoke', *arguments)
-        observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
+        observe('revoked', allowed.port, None, 'permission-denied', [0, 0],
+                tls=identity_input if guest_mtls else None)
         if foreign:
             foreign.check(peers, 'after-revocation')
             report['foreignRecovery'] = foreign.finish()
@@ -501,6 +531,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, required=True, type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--guest-starttls', action='store_true')
+    modes.add_argument('--guest-mtls', action='store_true')
     modes.add_argument('--guest-delivery', action='store_true')
     modes.add_argument('--rotate-provider', action='store_true')
     modes.add_argument('--observe-current-provider', action='store_true')
@@ -509,4 +540,4 @@ if __name__ == '__main__':
     print(run(args.fixture, args.cli, args.node, args.signer, args.output,
               guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
               observe_current_provider=args.observe_current_provider, outside_module=args.outside_module,
-              guest_delivery=args.guest_delivery)['status'])
+              guest_delivery=args.guest_delivery, guest_mtls=args.guest_mtls)['status'])
