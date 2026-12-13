@@ -72,7 +72,7 @@
       },
       {
         "name": "Install the normal compiler and isolated frontend",
-        "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/typescript_capsule.py install-tools \"$RUNNER_TEMP/frontend\"\n"
+        "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/typescript_capsule.py install-tools \"$RUNNER_TEMP/frontend\"\n"
       },
       {
         "name": "Build the standalone node, signer and authoring tools",
@@ -116,7 +116,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Optimize host journal and authorization work for signed SMTP while retaining the original guest and CI checks",
+  "reviewReason": "Install Ubuntu build prerequisites using the signed Ubuntu index without unrelated third-party feeds",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

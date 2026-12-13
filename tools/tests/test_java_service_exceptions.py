@@ -1,6 +1,5 @@
 """Exercise the same nested generated pattern before and after exception dispatch lowering."""
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -76,7 +75,6 @@ class ServiceExceptions(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'service-exception-layout'):
                 lower(malformed, _token_view(malformed))
 
-    @unittest.skipUnless(shutil.which('cc'), 'requires the runner C compiler')
     def test_nested_catch_rethrow_and_subsequent_reuse(self):
         body = programme()
         with tempfile.TemporaryDirectory() as name:

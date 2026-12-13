@@ -13,6 +13,8 @@
         ],
         "paths": [
           "sdk/java-guest/socket/**",
+          "sdk/java-guest/runtime/dev/latent/guest/Wire.java",
+          "sdk/java-guest/fibers/**/HostCalls.java",
           "sdk/guest-tls/**",
           "sdk/c-guest/ports/mbedtls/configure.cmake",
           "tools/guest_tls_library.py",
@@ -22,6 +24,15 @@
           "tools/fixtures/java-standard-tls/**",
           "tools/qualify_java_guest_tls.py",
           "tools/java_guest/compiler.py",
+          "tools/java_guest/compiler_profile.py",
+          "tools/java_guest/compiler_profile_distribution.py",
+          "tools/data/java-compiler-profile.json",
+          "tools/java_guest/enum_guard.py",
+          "tools/java_guest/enum_inventory.py",
+          "tools/java_guest/date_guard.py",
+          "tools/java_guest/date_link_guard.py",
+          "tools/java_guest/exception_slots.py",
+          "tools/java_guest/service_exceptions.py",
           "tools/java_capsule_build.py",
           "tools/java_standard_socket_fixture.py",
           "tools/java_socket_tenant_recovery.py",
@@ -37,6 +48,13 @@
           "crates/latent-policy/examples/capsule_authoring/mod.rs",
           "crates/latent-policy/examples/capsule_authoring/resource_neutral.rs",
           "tools/java_angus_socket_reference.py",
+          "tools/java_smtp_transport.py",
+          "sdk/java-guest/fibers/analysis/ServiceAnnotations.java",
+          "sdk/java-guest/fibers/compiler/dev/latent/guest/runtime/compiler/ManagedInitialization.java",
+          "sdk/java-guest/fibers/dev/latent/guest/runtime/Initialization.java",
+          "sdk/java-guest/fibers/dev/latent/guest/runtime/ServiceRuntime.java",
+          "sdk/java-guest/fibers/compiler/dev/latent/guest/runtime/compiler/Service*.java",
+          "sdk/java-guest/fibers/conformance/ServiceInitializationControl.java",
           "tools/qualify_java_angus_reader.py",
           "tools/java_public_maven_fixture.py",
           "tools/java_standard_http_library.py",
@@ -70,7 +88,7 @@
   "requiredJobs": [
     "signed-socket"
   ],
-  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
+  "reviewReason": "Exercise the signed socket application on changes to managed service discovery, import lifetimes and published SMTP clients",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-standard-socket.yml"
 }

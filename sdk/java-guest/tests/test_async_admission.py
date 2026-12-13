@@ -84,6 +84,7 @@ public interface AsyncCallback<T> { void complete(T value); }''',
                 'dev/latent/guest/AdmissionControl.java': '''package dev.latent.guest;
 import dev.latent.generated.Bindings;
 import dev.latent.guest.runtime.Activation;
+import dev.latent.guest.runtime.HostCalls;
 import org.teavm.interop.Address;
 public final class AdmissionControl {
     private static void require(boolean value) { if (!value) throw new AssertionError("admission-order"); }
@@ -123,6 +124,18 @@ public final class AdmissionControl {
         require(Activation.live == 1 && Activation.admitted == 2 && Activation.settled == 1);
         try { ((Resource)uncertain).consume(); throw new AssertionError("uncertain-transfer-must-stay-closed"); }
         catch (IllegalStateException expected) { }
+        // The JVM stops before TeaVM enters the callback. A data pointer at
+        // this point would be spilled into the fiber as a managed reference.
+        require(Address.dataAddresses == 0);
+        var callback = HostCalls.class.getDeclaredMethod("suspend", int.class, byte[].class,
+                int.class, HostCalls.Call.class, org.teavm.interop.AsyncCallback.class);
+        callback.setAccessible(true);
+        try {
+            callback.invoke(null, 0, new byte[4], 4, HostCalls.admit(), null);
+            throw new AssertionError("native-begin-required");
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            require(failure.getCause() instanceof UnsatisfiedLinkError);
+        }
         require(Address.dataAddresses == 1);
         System.out.println("JAVA_ASYNC_ADMISSION PASS own-denial;borrow-denial;wait-pre-entry-refund;uncertain-retained;COMPONENT_QUALIFICATION=pending");
     }
