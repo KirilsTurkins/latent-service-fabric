@@ -1,0 +1,773 @@
+{
+  "schemaVersion": "latent.sdk.typed-http.v1",
+  "checkout": "50367e7b5b048e7a5e2f82c01a72f982a4ca0312",
+  "head": "c11b41d52f923403112ce059122ecf185a278787",
+  "languages": {
+    "c": {
+      "workflow": "c-guest-authoring",
+      "status": "passed",
+      "run": 49082066724,
+      "attempt": 1,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066724",
+      "job": 150979197927,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066724/job/150979197927",
+      "jobConclusion": "success",
+      "artifact": 16663096969,
+      "archiveDigest": "sha256:7ee51902981fb9880796c6ca966eb93a9576a1d394fce1d6ab3e381117ec5de6",
+      "members": {
+        "qualified.json": "sha256:44d64d75d1e62325497e85e274776b082cfa58e149c68eefdd6b4c8180a1e5a9"
+      },
+      "observations": {
+        "libfetch": {
+          "component": {
+            "sha256": "sha256:6f60c17489e25b772ad09e22b6daa30405967eed1362a793211eb0a84637129a",
+            "bytes": 139190
+          },
+          "cases": [
+            "normal",
+            "not-found",
+            "denied",
+            "early-close",
+            "sibling"
+          ]
+        },
+        "libucl": {
+          "component": {
+            "sha256": "sha256:3e3d95a915de87f4fb1704d08fe2cd0c4e4ff5b71b1d619a4b9b7fe2659d5320",
+            "bytes": 344371
+          },
+          "cases": [
+            "normal",
+            "not-found",
+            "denied",
+            "file",
+            "glob"
+          ]
+        }
+      }
+    },
+    "dotnet": {
+      "workflow": "dotnet-guest",
+      "status": "passed",
+      "run": 49082066612,
+      "attempt": 1,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066612",
+      "job": 150979223005,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066612/job/150979223005",
+      "jobConclusion": "success",
+      "artifact": 16664879489,
+      "archiveDigest": "sha256:5d70eb48cbbb15eb51e9f3a529532c2c9157dfe41aed20a42690d7e6499278af",
+      "members": {
+        "dotnet-standard-http/qualification.json": "sha256:c9a956c3656179532752e1255749f5aff498823d70a0397ba0b43ece30222b35",
+        "dotnet-standard-http-send/qualification.json": "sha256:dbc3747e2f788f060b87a14b99d23ec30d4bc0f7ec4276691da2380dd911df6b",
+        "dotnet-standard-http-async-cancel/qualification.json": "sha256:bfaa9b2b0bb6835266784a0518e468f6c5559060fae4d4be1c484bbf04cf8857"
+      },
+      "observations": {
+        "async": {
+          "component": {
+            "sha256": "sha256:f1a31a05e0ccde33f4098925374e71798d9c909af1cb82b464de3438506e7c63",
+            "bytes": 5105579
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "malformed-json",
+            "forbidden",
+            "early",
+            "cancel-headers",
+            "cancel-body",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "fresh"
+          ]
+        },
+        "send": {
+          "component": {
+            "sha256": "sha256:9db6f2c7f25642d33a23a534518811f654777538b5a2769ba2f4b638f57ea9a8",
+            "bytes": 5096987
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "malformed-json",
+            "forbidden",
+            "early",
+            "cancel-headers",
+            "cancel-body",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "fresh",
+            "pre-cancelled"
+          ]
+        },
+        "pre-cancelled": {
+          "component": {
+            "sha256": "sha256:a79bb85dfb33d292f01b160de2b2febcabd5136412d954d07a3b93ae13b74743",
+            "bytes": 5105248
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "malformed-json",
+            "forbidden",
+            "early",
+            "cancel-headers",
+            "cancel-body",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "fresh",
+            "pre-cancelled"
+          ]
+        }
+      }
+    },
+    "go": {
+      "workflow": "go-guest",
+      "status": "passed",
+      "run": 49082066782,
+      "attempt": 1,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066782",
+      "job": 150979476486,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066782/job/150979476486",
+      "jobConclusion": "success",
+      "artifact": 16663384633,
+      "archiveDigest": "sha256:69079875a3927b64a28eeb1faf19f7fb1d42c262f435ca22f656230c750a433f",
+      "members": {
+        "go-http-adversarial/qualification.json": "sha256:7070e4927efd9b2af317783aa7ccea97a07a64957f9c69703e60dd31a5529a10",
+        "go-standard-http-signed/qualification.json": "sha256:04fc2cdb022c3c1b63b621659e30e407f7f8981cd7c27d3721dab7d24938acf3",
+        "go-http-libraries/qualification.json": "sha256:d5b01c68564262afd9ffc6fa38268a952b8e02e20f7ee785c09a8e6b3a8245dd"
+      },
+      "observations": {
+        "standard": {
+          "component": {
+            "sha256": "sha256:2afe39a75deaeeca0a6fbc718453bb33e353c8b8a884d5762c018f8377018c40",
+            "bytes": 12087841
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "malformed-json",
+            "forbidden",
+            "early",
+            "cancel-headers",
+            "cancel-body",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "pre-cancelled",
+            "sibling-cancel",
+            "concrete",
+            "clone",
+            "custom-separate",
+            "custom-dialer-denied",
+            "physical-nonreuse-denied",
+            "negative-header-limit-denied",
+            "request-close-denied",
+            "negative-body-length-denied",
+            "absent-declared-body-denied",
+            "wire-header-timeout-denied",
+            "wire-header-limit-denied",
+            "wire-read-buffer-denied",
+            "wire-write-buffer-denied",
+            "user-agent-default",
+            "user-agent-empty",
+            "user-agent-first",
+            "noncanonical-user-agent-denied",
+            "fresh"
+          ]
+        },
+        "adversarial": {
+          "component": {
+            "sha256": "sha256:e897d7bd37fbd188742cbef7c475f66222837aff93fa9b22fe5bbda574117a33",
+            "bytes": 12272957
+          },
+          "cases": [
+            "redirect-denied",
+            "redirect-stopped",
+            "cookie-jar-denied",
+            "proxy-destination-denied",
+            "repeat-requests",
+            "root-return-pending",
+            "root-trap-pending",
+            "fresh-after-trap",
+            "redirect-authorized"
+          ],
+          "standardReport": "sha256:04fc2cdb022c3c1b63b621659e30e407f7f8981cd7c27d3721dab7d24938acf3",
+          "source": "sha256:9db635df414dadddd0b0a64e902b2013079ae8fc72b0af971fd6a6d4b4e0b1af",
+          "entryPoint": "sha256:8adf312627571088043e6523464b2a019ba6f77062027845a9da82891a0f1794"
+        },
+        "libraries-0": {
+          "component": {
+            "sha256": "sha256:f664303241216faeec9567d2a0cae4faa9dbe770501dd189d1cc5c319a9735ed",
+            "bytes": 10560881
+          },
+          "cases": [
+            "sling-json",
+            "sling-http404",
+            "sling-http500",
+            "sling-truncated",
+            "sling-oversized",
+            "sling-malformed-json",
+            "sling-forbidden",
+            "sling-cancel-headers",
+            "sling-partial-context-cancel",
+            "sling-post",
+            "sling-uncertain",
+            "sling-alternate-denied",
+            "sling-pre-cancelled",
+            "sling-sibling-cancel",
+            "sling-fresh",
+            "requests-json",
+            "requests-http404",
+            "requests-http500",
+            "requests-truncated",
+            "requests-oversized",
+            "requests-malformed-json",
+            "requests-forbidden",
+            "requests-cancel-headers",
+            "requests-partial-context-cancel",
+            "requests-post",
+            "requests-uncertain",
+            "requests-alternate-denied",
+            "requests-pre-cancelled",
+            "requests-sibling-cancel",
+            "requests-fresh"
+          ]
+        },
+        "libraries-1": {
+          "component": {
+            "sha256": "sha256:fedc5bd009477fc9d434090c4c2f33aae79ad52cbc2facf7281efd4a793866f2",
+            "bytes": 10560829
+          },
+          "cases": [
+            "sling-json",
+            "sling-http404",
+            "sling-http500",
+            "sling-truncated",
+            "sling-oversized",
+            "sling-malformed-json",
+            "sling-forbidden",
+            "sling-cancel-headers",
+            "sling-partial-context-cancel",
+            "sling-post",
+            "sling-uncertain",
+            "sling-alternate-denied",
+            "sling-pre-cancelled",
+            "sling-sibling-cancel",
+            "sling-fresh",
+            "requests-json",
+            "requests-http404",
+            "requests-http500",
+            "requests-truncated",
+            "requests-oversized",
+            "requests-malformed-json",
+            "requests-forbidden",
+            "requests-cancel-headers",
+            "requests-partial-context-cancel",
+            "requests-post",
+            "requests-uncertain",
+            "requests-alternate-denied",
+            "requests-pre-cancelled",
+            "requests-sibling-cancel",
+            "requests-fresh"
+          ]
+        }
+      }
+    },
+    "java": {
+      "workflow": "java-guest-feasibility",
+      "status": "passed",
+      "run": 49082066637,
+      "attempt": 1,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066637",
+      "job": 150979560252,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066637/job/150979560252",
+      "jobConclusion": "success",
+      "artifact": 16663923599,
+      "archiveDigest": "sha256:742e76f9f97fb71cd2604e8f04045d82ea7231611f9ece92fbb74490c44d2f06",
+      "members": {
+        "java-published-http/qualification.json": "sha256:acd18bd01c86119c74c93d102e0f8c3d855161be484272bbc220274d5e030033",
+        "java-private-http/qualification.json": "sha256:219c6cc115a20677a6568150fea617c40bb65add9ee973f65b4bc306d70e69eb"
+      },
+      "observations": {
+        "httpRequest": {
+          "component": {
+            "sha256": "sha256:308abf69e008f5b02c1d298813991e34313b5e1d9573d465cfad68febef6a004",
+            "bytes": 1378446
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "forbidden",
+            "early",
+            "redirect",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "direct-factory",
+            "fresh"
+          ]
+        },
+        "webb": {
+          "component": {
+            "sha256": "sha256:1a5a82a6116286139981b3e18a2acb5857537bba74dd26cb373942478d1b6e23",
+            "bytes": 2465765
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "forbidden",
+            "early",
+            "redirect",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "direct-factory",
+            "fresh"
+          ]
+        },
+        "private-0": {
+          "component": {
+            "sha256": "sha256:86c8af78977b5c29750670e75682a48c248ddd78ef26c4a8e544e11261040a9d",
+            "bytes": 1103384
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "forbidden",
+            "early",
+            "redirect",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "direct-factory",
+            "private-handler",
+            "private-handler-denied",
+            "fresh"
+          ]
+        },
+        "private-1": {
+          "component": {
+            "sha256": "sha256:86c8af78977b5c29750670e75682a48c248ddd78ef26c4a8e544e11261040a9d",
+            "bytes": 1103384
+          },
+          "cases": [
+            "json",
+            "http404",
+            "http500",
+            "truncated",
+            "oversized",
+            "forbidden",
+            "early",
+            "redirect",
+            "post",
+            "uncertain",
+            "alternate-denied",
+            "direct-factory",
+            "private-handler",
+            "private-handler-denied",
+            "fresh"
+          ]
+        }
+      }
+    },
+    "rust": {
+      "workflow": "rust-worker-http-sdk",
+      "status": "passed",
+      "run": 49082066768,
+      "attempt": 1,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066768",
+      "job": 150979119717,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066768/job/150979119717",
+      "jobConclusion": "success",
+      "artifact": 16662494728,
+      "archiveDigest": "sha256:dd291c6f8266621f28bdf456376a2f81eb65ca3fb5dbb83481fc6b40a587890b",
+      "members": {
+        "qualified.json": "sha256:140cf3ad1b1c8726e144d46c0f9c4025802b8b74c8dc54da804bed11aa6c2c41",
+        "node/witness.json": "sha256:55fc958020b7f82c834ef22de66ee61f822a0f28b2c9601d6ddcedd2fe76c78c",
+        "node/rust-thread-http-cancel.json": "sha256:fdfdec97493fe341ec2549b8ed83b99135b13affae1e6854d69fcf68c9f0450f",
+        "node/rust-thread-http-drain.json": "sha256:c0c0a29ff3e1b5ff2341d30f5bebb7053e84ee7c44b71549c8fabed5d3ee21b3",
+        "node/rust-thread-http-deadline.json": "sha256:4da8f617748efe8a5b2fb6c1ad354ba926682dbe1f2681ebbf2c638e6b34fb9e",
+        "node/rust-thread-http-fresh.json": "sha256:767452338b1225d94281aaff5099893540b0612cf14c5b89c63d4dc586428ada",
+        "node/rust-thread-http-foreign-recovery-after-cancel.json": "sha256:3fc85fb99caea990af9b0e111fe3a83a7776bc6b62a5c2eace8eb82c1e5b7a62",
+        "node/rust-thread-http-foreign-recovery-after-deadline.json": "sha256:8f6c1331bcde462743b44d4936ed31c83e5aae05bd71c3671bb967f65ef00041",
+        "node/rust-thread-http-live-stop.json": "sha256:caa978907907c517e7c5d2d1d8e5e00a3b097b0f3f77ddac1943ff09b2c50c88"
+      },
+      "observations": {
+        "worker": {
+          "component": {
+            "sha256": "sha256:3196f5eb02ed3f50ed4261659db7c4279fd46ec42bb829c10677ca21635a7d48",
+            "bytes": 1687905
+          },
+          "archives": {
+            "waki": "sha256:6e2db2daf1dfbadf228fd8b3c22b96a359135fd673b3d2c203274ee6a0df9c77",
+            "golem-wasi-http": "sha256:6e80794383f6d363e1f756c5ec9fa6ca0459824e54f9eef53b6b03491fb9d166"
+          },
+          "siblingProgress": true,
+          "unjoinedAtReturn": true,
+          "runtimeCosts": {
+            "witness": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 6,
+                "timers": 3,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 1,
+                "cancelling": 0,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            },
+            "cancel": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 3,
+                "timers": 1,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 1,
+                "cancelling": 1,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            },
+            "drain": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 5,
+                "timers": 3,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 1,
+                "cancelling": 0,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            },
+            "deadline": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 5,
+                "timers": 3,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 0,
+                "cancelling": 1,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            },
+            "fresh": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 6,
+                "timers": 3,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 1,
+                "cancelling": 0,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            },
+            "foreign-cancel": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 6,
+                "timers": 3,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 1,
+                "cancelling": 0,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            },
+            "foreign-deadline": {
+              "reusableStores": 1,
+              "peakSums": {
+                "tasks": 7,
+                "executors": 2,
+                "queued_work": 3,
+                "waits": 6,
+                "timers": 3,
+                "results": 2,
+                "native_owners": 9
+              },
+              "refusedRoots": {
+                "tasks": 0,
+                "executors": 0,
+                "queued_work": 0,
+                "waits": 0,
+                "timers": 0,
+                "results": 0,
+                "native_owners": 0
+              },
+              "guardedStacks": {
+                "mappings": 4,
+                "mappedBytes": 8404992,
+                "unmaps": 4,
+                "unmappedBytes": 8404992
+              },
+              "lifecycleRoots": {
+                "draining": 1,
+                "cancelling": 0,
+                "stale_wake": 0,
+                "retire_blocked": 0,
+                "retired": 1
+              }
+            }
+          },
+          "acceptedRequests": 20,
+          "foreignRequests": 8,
+          "interrupted": [
+            "cancelled",
+            "deadline-exceeded"
+          ],
+          "liveStop": {
+            "terminal": {
+              "exitCode": 4,
+              "outcomeKnown": true,
+              "errorCode": "guest-trap",
+              "physicalRetirementSource": "actual-node-shutdown-report",
+              "cancellationAcknowledgementInferred": false
+            },
+            "shutdown": {
+              "reaped": true,
+              "clean": true,
+              "zeroOwners": {
+                "activeConnections": 0,
+                "activeRpcs": 0,
+                "activeControlJobs": 0,
+                "activeActivations": 0,
+                "cancellationRegistrations": 0,
+                "observerCorrelations": 0,
+                "quotaReservations": 0,
+                "queuedReservations": 0,
+                "reservedCpuFuel": 0,
+                "reservedMemoryBytes": 0,
+                "activeLeases": 0,
+                "queuedActivations": 0,
+                "quarantinedCells": 0,
+                "activeBackendInvocations": 0,
+                "instanceReservations": 0,
+                "preparingComponents": 0,
+                "preparingSourceBytes": 0,
+                "preparingMetadataBytes": 0,
+                "liveStores": 0,
+                "liveHostStates": 0,
+                "liveInstances": 0,
+                "liveTemporaryBuffers": 0,
+                "liveCancellationProbes": 0
+              },
+              "telemetryFlushed": true,
+              "epochHelperJoined": true
+            }
+          }
+        }
+      }
+    },
+    "typescript": {
+      "workflow": "typescript-guest",
+      "status": "passed",
+      "run": 49082066609,
+      "attempt": 1,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066609",
+      "job": 151007427331,
+      "jobUrl": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066609/job/151007427331",
+      "jobConclusion": "success",
+      "artifact": 16666762302,
+      "archiveDigest": "sha256:1789ea4b78ca681cf0597ca3ee82c210c183b6b5504f3099b3c0b70fa2264d0f",
+      "members": {
+        "qualification.json": "sha256:12da0c214bf277f3eb1207a6b987a4522d14594a018dd4c87dc1985e435c4018",
+        "node/qualification.json": "sha256:a1d940fc5e68fa13af6a084d9a59366ebe18e75cc8e89e3a1a4aede1b4cb3caf"
+      },
+      "observations": {
+        "fetch": {
+          "component": {
+            "sha256": "sha256:261bf86cc9790234a2b6cd24c035fc13e97fa28ad79077b782b96bee5db9f1a8",
+            "bytes": 12439218
+          },
+          "cases": [
+            "entry",
+            "request-ready",
+            "promise-ready",
+            "request-copy-ready",
+            "event-clone-repeated",
+            "event-clone-nested",
+            "abort-clone-normal",
+            "abort-clone-refusal",
+            "abort-clone-fresh",
+            "abort-any-frames",
+            "abort-any-refusal",
+            "abort-any-fresh",
+            "abort-default-reason",
+            "abort-default-fresh",
+            "combinator-retained",
+            "combinator-refusal",
+            "combinator-fresh",
+            "abort-fanout",
+            "abort-fanout-refusal",
+            "abort-fanout-default-reentry",
+            "abort-fanout-fresh",
+            "json",
+            "http404",
+            "fresh"
+          ]
+        }
+      }
+    }
+  },
+  "complete": true
+}

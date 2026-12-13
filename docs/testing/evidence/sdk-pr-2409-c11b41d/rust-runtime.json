@@ -1,0 +1,1206 @@
+{
+  "head": "c11b41d52f923403112ce059122ecf185a278787",
+  "checkout": "50367e7b5b048e7a5e2f82c01a72f982a4ca0312",
+  "run": 49082066769,
+  "attempt": 1,
+  "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066769",
+  "status": "passed",
+  "waits": {
+    "job": 150979119460,
+    "artifact": 16663121300,
+    "digest": "sha256:c9815f7e701f3c6eb1bc475d4e508d6ee76a11073235139a1c77c1ceebfce464",
+    "sysroot": "sha256:59ff99874178cc50d555b750710ff6284e3a5c69f2153543119b4d50eab42e2a",
+    "host": {
+      "latent": {
+        "sha256": "sha256:2f853223131c0a05f6f11dcb96789061f941e5cc0588dcd87b3de1af08b179d3",
+        "bytes": 74248152
+      },
+      "latentd": {
+        "sha256": "sha256:3b01f989c373aa873632f20c89a89281f6311acad8922a80e5dd78684bffd8b0",
+        "bytes": 218045472
+      },
+      "package": {
+        "sha256": "sha256:a9118055b3d269ad9dbea92637c8d6b60875a9faca0decdfdc03300f2783bf8e",
+        "bytes": 16970352
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:5c62e4a4269096bd0b31dfeb73935866fedfeef56471e6d64793d79e4fde0fab",
+        "bytes": 19306288
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:5e1737eb31a2da3510d8492bc8acc707546f32deaba6284725e1ad96e33d3605",
+        "bytes": 24171024
+      }
+    },
+    "workers": {
+      "component": {
+        "formatVersion": 1,
+        "profile": "rust-standard-owned-thread-v1",
+        "sourceDigest": "sha256:bfc127098acdd9b7486ebf60c0e665ecae6fa18b1c7966210a5ea541aabd2de9",
+        "originalCoreDigest": "sha256:86938b2083ef237b3fb0e52b4e3872700d72bb5a422f79d6d9e831d9932f1a2f",
+        "derivedCoreDigest": "sha256:c85d65aa9996d761c785b1906b0efbdda485434c84d4207b9fb90f8b78c65d46",
+        "normalComponentDigest": "sha256:727abb7ed3746a7ea71e1363db0e406578a33b1fb8b555fe0a631486bf10f118",
+        "componentDigest": "sha256:a174538fbd7d05c6a84cc6cf8f4f348ce5dbbb4d03bb4e65516b2c45ce5e61e7",
+        "authority": "none"
+      },
+      "componentBytes": 820865,
+      "buildSeconds": 34.753483,
+      "binding": "sha256:2198a5c6afe4491d3fccb75648afaa7cbdc0ec6cd53f231c6d1167ccab973592",
+      "observation": "sha256:1be4ce41c1ac7854d2cf5401dfd227e97654e79ec496f5767c0eefea2964b615",
+      "comparison": {
+        "cold": {
+          "reusableStores": 1,
+          "peakSums": {
+            "tasks": 5,
+            "executors": 2,
+            "queued_work": 4,
+            "waits": 4,
+            "timers": 1,
+            "results": 2,
+            "native_owners": 8
+          },
+          "refusedRoots": {
+            "tasks": 0,
+            "executors": 0,
+            "queued_work": 0,
+            "waits": 0,
+            "timers": 0,
+            "results": 0,
+            "native_owners": 0
+          },
+          "guardedStacks": {
+            "mappings": 3,
+            "mappedBytes": 6303744,
+            "unmaps": 3,
+            "unmappedBytes": 6303744
+          },
+          "lifecycleRoots": {
+            "draining": 1,
+            "cancelling": 0,
+            "stale_wake": 0,
+            "retire_blocked": 0,
+            "retired": 1
+          },
+          "guestPeakBytes": 7806360,
+          "cpuFuel": 399527,
+          "clientNanos": 1277343397,
+          "retiredNodeRssBytes": 123809792,
+          "retiredNodeThreads": 8
+        },
+        "warm": {
+          "reusableStores": 1,
+          "peakSums": {
+            "tasks": 5,
+            "executors": 2,
+            "queued_work": 4,
+            "waits": 4,
+            "timers": 1,
+            "results": 2,
+            "native_owners": 8
+          },
+          "refusedRoots": {
+            "tasks": 0,
+            "executors": 0,
+            "queued_work": 0,
+            "waits": 0,
+            "timers": 0,
+            "results": 0,
+            "native_owners": 0
+          },
+          "guardedStacks": {
+            "mappings": 3,
+            "mappedBytes": 6303744,
+            "unmaps": 3,
+            "unmappedBytes": 6303744
+          },
+          "lifecycleRoots": {
+            "draining": 1,
+            "cancelling": 0,
+            "stale_wake": 0,
+            "retire_blocked": 0,
+            "retired": 1
+          },
+          "guestPeakBytes": 7806346,
+          "cpuFuel": 399515,
+          "clientNanos": 63922394,
+          "retiredNodeRssBytes": 123879424,
+          "retiredNodeThreads": 8
+        },
+        "noWorkers": {
+          "reusableStores": 1,
+          "peakSums": {
+            "tasks": 0,
+            "executors": 0,
+            "queued_work": 0,
+            "waits": 0,
+            "timers": 0,
+            "results": 0,
+            "native_owners": 1
+          },
+          "refusedRoots": {
+            "tasks": 0,
+            "executors": 0,
+            "queued_work": 0,
+            "waits": 0,
+            "timers": 0,
+            "results": 0,
+            "native_owners": 0
+          },
+          "guardedStacks": {
+            "mappings": 1,
+            "mappedBytes": 2101248,
+            "unmaps": 1,
+            "unmappedBytes": 2101248
+          },
+          "lifecycleRoots": {
+            "draining": 1,
+            "cancelling": 0,
+            "stale_wake": 0,
+            "retire_blocked": 0,
+            "retired": 1
+          },
+          "guestPeakBytes": 3445299,
+          "cpuFuel": 3986,
+          "clientNanos": 12486323,
+          "retiredNodeRssBytes": 123953152,
+          "retiredNodeThreads": 8
+        }
+      },
+      "signedCalls": 45
+    },
+    "polling": {
+      "component": {
+        "formatVersion": 1,
+        "profile": "rust-standard-owned-thread-v1",
+        "sourceDigest": "sha256:d84b0035aba8fc289f1b578fd1bed94bdbc9a48455f07c27c00477618543e64e",
+        "originalCoreDigest": "sha256:a255c18260dbd47d3d6e356013aa02c60bda19fb107d0f60acd2579788d5e8b1",
+        "derivedCoreDigest": "sha256:d9e2fa85280e315a86411d36a0ef87c460725e10ada0bbb1530f5b3eec8b0a63",
+        "normalComponentDigest": "sha256:58155d999dec50043f4a91cf19f6b6da35e8f4b2374bc70ce0be9b3a019813b2",
+        "componentDigest": "sha256:d7b7fe96a1a500d2291a878d65b0303abfa0209cdb92bd87965a3cc48777d148",
+        "authority": "none"
+      },
+      "componentBytes": 669880,
+      "buildSeconds": 34.9369,
+      "binding": "sha256:2198a5c6afe4491d3fccb75648afaa7cbdc0ec6cd53f231c6d1167ccab973592",
+      "observation": "sha256:064cfa6cd2e66c993b5339c5dcb300fd2c449d71ba431f54c8ebd465b4bdece2",
+      "costs": {
+        "spin-hint-sibling-progress": {
+          "clientNanos": 17484942,
+          "wallMicros": 7390,
+          "cpuFuel": 413977,
+          "guestPeakBytes": 5689149
+        },
+        "join-poll-sibling-progress": {
+          "clientNanos": 17466391,
+          "wallMicros": 6615,
+          "cpuFuel": 134227,
+          "guestPeakBytes": 5689158
+        },
+        "scoped-join-poll-sibling-progress": {
+          "clientNanos": 17458862,
+          "wallMicros": 8079,
+          "cpuFuel": 138704,
+          "guestPeakBytes": 5689254
+        },
+        "try-recv-empty-sibling-progress": {
+          "clientNanos": 17495833,
+          "wallMicros": 6357,
+          "cpuFuel": 201101,
+          "guestPeakBytes": 5689233
+        },
+        "try-iter-empty-sibling-progress": {
+          "clientNanos": 17477459,
+          "wallMicros": 6255,
+          "cpuFuel": 200163,
+          "guestPeakBytes": 5689224
+        },
+        "try-send-full-sibling-progress": {
+          "clientNanos": 17447602,
+          "wallMicros": 6114,
+          "cpuFuel": 232381,
+          "guestPeakBytes": 5689209
+        },
+        "once-poll-sibling-progress": {
+          "clientNanos": 17485758,
+          "wallMicros": 5802,
+          "cpuFuel": 165845,
+          "guestPeakBytes": 5687358
+        },
+        "once-lock-poll-sibling-progress": {
+          "clientNanos": 17418552,
+          "wallMicros": 5259,
+          "cpuFuel": 167201,
+          "guestPeakBytes": 5687433
+        },
+        "lazy-lock-poll-sibling-progress": {
+          "clientNanos": 12343295,
+          "wallMicros": 4782,
+          "cpuFuel": 169394,
+          "guestPeakBytes": 5687422
+        }
+      },
+      "signedCalls": 14,
+      "repeatProbes": [],
+      "bufferedOutput": [],
+      "probes": {
+        "spin-hint": "spin-hint: independently scheduled",
+        "join-poll": "join-poll: independently scheduled",
+        "scoped-join-poll": "scoped-join-poll: independently scheduled",
+        "try-recv-empty": "try-recv-empty: independently scheduled",
+        "try-iter-empty": "try-iter-empty: independently scheduled",
+        "try-send-full": "try-send-full: independently scheduled",
+        "once-poll": "once-poll: independently scheduled",
+        "once-lock-poll": "once-lock-poll: independently scheduled",
+        "lazy-lock-poll": "lazy-lock-poll: independently scheduled"
+      },
+      "atomicLoops": null
+    },
+    "dependency": {
+      "package": "timed-workers-9bf066fd83b5d738",
+      "version": "1.0.0",
+      "artifact": "timed-workers-9bf066fd83b5d738/1.0.0/6270ca169875f8da",
+      "original": {
+        "digest": "sha256:7f0dbe48b9ee1001ef0ac716d2b95bff4bb3ad6358b136b369038dc6268743d5",
+        "size": 235
+      },
+      "source": "sha256:75c473148036620785c976ced5ccea68dc73a1333f7f26c4b303e4792b60f0ae"
+    },
+    "parked": {
+      "park-empty": {
+        "nodeRssBytes": 125177856,
+        "nodeThreads": 8,
+        "rootPeaksWhileParked": {
+          "runtime_executors": 0,
+          "runtime_native_owners": 4,
+          "runtime_queued_work": 0,
+          "runtime_results": 1,
+          "runtime_tasks": 2,
+          "runtime_timers": 1,
+          "runtime_waits": 3
+        },
+        "reusableSessionSlots": {
+          "parked": 127,
+          "retired": 128
+        },
+        "runtime": {
+          "runtime_executors": 0,
+          "runtime_native_owners": 4,
+          "runtime_queued_work": 0,
+          "runtime_results": 1,
+          "runtime_roots": 1,
+          "runtime_tasks": 2,
+          "runtime_timers": 1,
+          "runtime_waits": 3
+        },
+        "guestPeakBytes": 5693925
+      },
+      "park-held": {
+        "nodeRssBytes": 127348736,
+        "nodeThreads": 8,
+        "rootPeaksWhileParked": {
+          "runtime_executors": 0,
+          "runtime_native_owners": 4,
+          "runtime_queued_work": 0,
+          "runtime_results": 1,
+          "runtime_tasks": 2,
+          "runtime_timers": 1,
+          "runtime_waits": 3
+        },
+        "reusableSessionSlots": {
+          "parked": 127,
+          "retired": 128
+        },
+        "runtime": {
+          "runtime_executors": 0,
+          "runtime_native_owners": 4,
+          "runtime_queued_work": 0,
+          "runtime_results": 1,
+          "runtime_roots": 1,
+          "runtime_tasks": 2,
+          "runtime_timers": 1,
+          "runtime_waits": 3
+        },
+        "guestPeakBytes": 7856602
+      },
+      "park-fresh": {
+        "nodeRssBytes": 125526016,
+        "nodeThreads": 8,
+        "rootPeaksWhileParked": {
+          "runtime_executors": 0,
+          "runtime_native_owners": 4,
+          "runtime_queued_work": 0,
+          "runtime_results": 1,
+          "runtime_tasks": 2,
+          "runtime_timers": 1,
+          "runtime_waits": 3
+        },
+        "reusableSessionSlots": {
+          "parked": 127,
+          "retired": 128
+        },
+        "runtime": {
+          "runtime_executors": 0,
+          "runtime_native_owners": 4,
+          "runtime_queued_work": 0,
+          "runtime_results": 1,
+          "runtime_roots": 1,
+          "runtime_tasks": 2,
+          "runtime_timers": 1,
+          "runtime_waits": 3
+        },
+        "guestPeakBytes": 5693927
+      }
+    },
+    "parkedGuestDeltaBytes": 2162677,
+    "cellPressure": {
+      "occupiedCell": {
+        "accepting": true,
+        "active": 1,
+        "available": 0,
+        "cancellations": "0",
+        "class": "standard",
+        "expired": "0",
+        "granted": "20",
+        "maxWaitMicros": "118",
+        "observationAvailable": true,
+        "oldestLeaseAgeMicros": "225151",
+        "quarantined": 0,
+        "queueCapacity": 2,
+        "queueDepth": 2,
+        "queuedTenants": 1,
+        "rejected": "0",
+        "total": 1,
+        "totalWaitMicros": "1057"
+      },
+      "foreignCalls": [
+        {
+          "activation": "foreign-pressure-0",
+          "outcome": "fresh-worker",
+          "finishedWhileOccupied": false,
+          "elapsedNanos": "1348333266"
+        },
+        {
+          "activation": "foreign-pressure-1",
+          "outcome": "fresh-worker",
+          "finishedWhileOccupied": false,
+          "elapsedNanos": "1355994519"
+        },
+        {
+          "activation": "foreign-pressure-2",
+          "outcome": "resource-exhausted",
+          "finishedWhileOccupied": true,
+          "elapsedNanos": "12313887"
+        },
+        {
+          "activation": "foreign-pressure-3",
+          "outcome": "resource-exhausted",
+          "finishedWhileOccupied": true,
+          "elapsedNanos": "12394724"
+        }
+      ]
+    },
+    "members": {
+      "qualified.json": "sha256:cfbe6515f6dbb17378d23ca4a9f39fef11cd1759145d0acbf0e9523ccfdcdbf7",
+      "application-build/BUILD-COMPLETE.json": "sha256:5ad561586b9d534c4a1de9acb394a13720c01dcfc57cae0daac49ead8e62cede",
+      "application-build/rust-thread-component.json": "sha256:55e3c0dffc1ece86b80d52d837119ed1d2f8632966612fd7af6446836c3e7c51",
+      "node/qualified.json": "sha256:04547e551b690017fea89cd0a040606e64f643a8416827d7b199580f51f458eb",
+      "polling/application-build/BUILD-COMPLETE.json": "sha256:7f35011b30be86ac250149dbc6b565856659d329d4944a5784beafb1ef69dc6c",
+      "polling/application-build/rust-thread-component.json": "sha256:93a44f51234953725cf93357ac633da18490151a1c58684f9c665e380f31b85b",
+      "polling/node-polling/qualified.json": "sha256:30eb00bd395b303ba6ea00b312a7390fdc8c411434dd4b02cf9468a58c0bcbf4",
+      "polling/node-polling/retirement-pools-after-error.json": "sha256:d28dd99e4416bfb0b132cd5ecfd02c0a111cf8784b9b00aec536047b74c4a236",
+      "polling/node-polling/invocation-spin-hint-sibling-progress.json": "sha256:2b53985ea304202aa25b418eef9ac7a7fd10cd2d903faabd8b757b65a25f0481",
+      "polling/node-polling/retirement-spin-hint-sibling-progress.json": "sha256:788d906db04879eddae5906cf9f9af3118bd57f617f378ed9f4ead90fb410901",
+      "polling/node-polling/invocation-join-poll-sibling-progress.json": "sha256:dba53d2d07dc16f256a928612483f73a45dbfce74d443b2da3c66cdb973d8ae3",
+      "polling/node-polling/retirement-join-poll-sibling-progress.json": "sha256:dbfceaad31af5791d9794e560bbe512d2ba9aff7e68246dc6f5abea404049f9b",
+      "polling/node-polling/invocation-scoped-join-poll-sibling-progress.json": "sha256:34ab161d3876aff9db89d9efee9c278a0974b66ebdde101165119504e4d8524b",
+      "polling/node-polling/retirement-scoped-join-poll-sibling-progress.json": "sha256:fa4abbcca86489bd77671e433baa6b584cede6b8b545b4d7e831738e468341f9",
+      "polling/node-polling/invocation-try-recv-empty-sibling-progress.json": "sha256:917fe1bf7406faf00a44a010b006457dec832f99bc184118becdb27d4608eddc",
+      "polling/node-polling/retirement-try-recv-empty-sibling-progress.json": "sha256:b07d465e76cefb8040290defd02bd299f44e1a4f7f1c863cc2582ef769807bcc",
+      "polling/node-polling/invocation-try-iter-empty-sibling-progress.json": "sha256:86762cca594c74fd492edffc566026461c8cb090823f07acf29c50c614a1802a",
+      "polling/node-polling/retirement-try-iter-empty-sibling-progress.json": "sha256:70af222b67718c47dbaf00006d9e4ac101ca457dfa384bcdf73d27df660826ad",
+      "polling/node-polling/invocation-try-send-full-sibling-progress.json": "sha256:796c39908383bbe7277ebf3228b097a35c723b9ccc8fd21fed654e085ff58aef",
+      "polling/node-polling/retirement-try-send-full-sibling-progress.json": "sha256:ae01495aba151d6573ee65ad4223c0613744df7ad382685b1da9e9d62e2acf46",
+      "polling/node-polling/invocation-once-poll-sibling-progress.json": "sha256:d0bf056a3e3a2b5911500cf28d956394f2ed7bd2a475b277553da68d731a47a0",
+      "polling/node-polling/retirement-once-poll-sibling-progress.json": "sha256:99739ec3a04fed268b2ac28a0fcec3df82635343de70d97b9fbf1f9e3bc8532d",
+      "polling/node-polling/invocation-once-lock-poll-sibling-progress.json": "sha256:5e95dc7d15c0953b22dee6ff91735058362b7df1ef147b4b1f094b72984e8815",
+      "polling/node-polling/retirement-once-lock-poll-sibling-progress.json": "sha256:92fc0005eab9a1774c62f1caa3d57b9e099830e75aa5316710be3e2d3279cfd9",
+      "polling/node-polling/invocation-lazy-lock-poll-sibling-progress.json": "sha256:7a952c027cde89041125a27e40813df6a5ccbae3a9c69b60c105a39934c1c97e",
+      "polling/node-polling/retirement-lazy-lock-poll-sibling-progress.json": "sha256:c14e64023d42eda6dd71d2fb09b61a57be13af7ace31d60850bb7bbe15339cc8"
+    }
+  },
+  "timers": {
+    "job": 150979119696,
+    "artifact": 16663186298,
+    "digest": "sha256:1abc1f5280af0a157166a813d80405f11c4358cbe9acc0fdc3b4dc62eb3d898f",
+    "sysroot": "sha256:32b1ec615cfe0e6a32c9a188c7cbafefd1300164127d10403108b294a2ad8601",
+    "host": {
+      "latent": {
+        "sha256": "sha256:2f853223131c0a05f6f11dcb96789061f941e5cc0588dcd87b3de1af08b179d3",
+        "bytes": 74248152
+      },
+      "latentd": {
+        "sha256": "sha256:3b01f989c373aa873632f20c89a89281f6311acad8922a80e5dd78684bffd8b0",
+        "bytes": 218045472
+      },
+      "package": {
+        "sha256": "sha256:a9118055b3d269ad9dbea92637c8d6b60875a9faca0decdfdc03300f2783bf8e",
+        "bytes": 16970352
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:5c62e4a4269096bd0b31dfeb73935866fedfeef56471e6d64793d79e4fde0fab",
+        "bytes": 19306288
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:5e1737eb31a2da3510d8492bc8acc707546f32deaba6284725e1ad96e33d3605",
+        "bytes": 24171024
+      }
+    },
+    "reuse": {
+      "component": {
+        "formatVersion": 1,
+        "profile": "rust-standard-owned-thread-v1",
+        "sourceDigest": "sha256:da93e70c12a621264c3c9d3e017f59bd6507f1e888bc0291099ce4ab4caaa8f8",
+        "originalCoreDigest": "sha256:c438d2579612bbf662820062670e2a2d50e9290a461cddba7de9a87f74e7035a",
+        "derivedCoreDigest": "sha256:eced38ba2632a6b6311bb6a1a6f1dc46796fc3d6d31dc62052b360f9598a5f35",
+        "normalComponentDigest": "sha256:5e0707b2bd955dcb11a7299719d06e7451f35fe5cacb9e3cc30329c0477c8cbd",
+        "componentDigest": "sha256:5cd68eb1b1a0936f46c23128ee316065c463d7062f8e729454436053ed0c0ab6",
+        "authority": "none"
+      },
+      "componentBytes": 595902,
+      "buildSeconds": 37.720669,
+      "binding": "sha256:2198a5c6afe4491d3fccb75648afaa7cbdc0ec6cd53f231c6d1167ccab973592",
+      "observation": "sha256:e939c5de2fa0ac87669ddba5a824564468415d0b4c6a16a65f37faacb0fd11bb",
+      "comparisons": [
+        {
+          "cold": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 5,
+              "timers": 3,
+              "results": 4,
+              "native_owners": 13
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10070583,
+            "cpuFuel": 3095744,
+            "clientNanos": 1460548275,
+            "retiredNodeRssBytes": 119754752,
+            "retiredNodeThreads": 8
+          },
+          "warm": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 5,
+              "timers": 3,
+              "results": 4,
+              "native_owners": 13
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10070573,
+            "cpuFuel": 3117132,
+            "clientNanos": 553483595,
+            "retiredNodeRssBytes": 119947264,
+            "retiredNodeThreads": 8
+          },
+          "noWorkers": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 1
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 1,
+              "mappedBytes": 2101248,
+              "unmaps": 1,
+              "unmappedBytes": 2101248
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 3484603,
+            "cpuFuel": 3760,
+            "clientNanos": 12604861,
+            "retiredNodeRssBytes": 120029184,
+            "retiredNodeThreads": 8
+          }
+        },
+        {
+          "cold": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 5,
+              "timers": 3,
+              "results": 4,
+              "native_owners": 13
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10070583,
+            "cpuFuel": 3175904,
+            "clientNanos": 1450777716,
+            "retiredNodeRssBytes": 120270848,
+            "retiredNodeThreads": 8
+          },
+          "warm": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 5,
+              "timers": 3,
+              "results": 4,
+              "native_owners": 13
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10070573,
+            "cpuFuel": 3117132,
+            "clientNanos": 547870818,
+            "retiredNodeRssBytes": 120471552,
+            "retiredNodeThreads": 8
+          },
+          "noWorkers": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 1
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 1,
+              "mappedBytes": 2101248,
+              "unmaps": 1,
+              "unmappedBytes": 2101248
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 3484603,
+            "cpuFuel": 3760,
+            "clientNanos": 12444489,
+            "retiredNodeRssBytes": 120553472,
+            "retiredNodeThreads": 8
+          }
+        }
+      ],
+      "capacity": {
+        "tasks": {
+          "limit": 3,
+          "peaks": {
+            "tasks": 3,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        },
+        "executors": {
+          "limit": 2,
+          "peaks": {
+            "tasks": 5,
+            "executors": 2,
+            "queued_work": 4,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 9
+          },
+          "freshCalls": 2
+        },
+        "queued_work": {
+          "limit": 2,
+          "peaks": {
+            "tasks": 4,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        },
+        "waits": {
+          "limit": 2,
+          "peaks": {
+            "tasks": 3,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 2,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        },
+        "timers": {
+          "limit": 0,
+          "peaks": {
+            "tasks": 5,
+            "executors": 3,
+            "queued_work": 4,
+            "waits": 3,
+            "timers": 0,
+            "results": 3,
+            "native_owners": 9
+          },
+          "freshCalls": 2
+        },
+        "results": {
+          "limit": 1,
+          "peaks": {
+            "tasks": 2,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 2,
+            "timers": 0,
+            "results": 1,
+            "native_owners": 6
+          },
+          "freshCalls": 2
+        },
+        "native_owners": {
+          "limit": 12,
+          "peaks": {
+            "tasks": 5,
+            "executors": 3,
+            "queued_work": 4,
+            "waits": 5,
+            "timers": 2,
+            "results": 4,
+            "native_owners": 12
+          },
+          "freshCalls": 2
+        }
+      },
+      "dependency": {
+        "package": "timer-client-d9121b76e69fbc7f",
+        "version": "1.0.0",
+        "artifact": "timer-client-d9121b76e69fbc7f/1.0.0/b6e51f80f4cb6bb0",
+        "original": {
+          "digest": "sha256:ab26cba55114cf48b7e2e31a9c18c84ba5b11921508ca5094a8644fe6acaf34c",
+          "size": 234
+        },
+        "source": "sha256:4848135046e43c3a640a964c5c326f66c608299215e23ff1a227e04284ba7ec8"
+      },
+      "timer": [
+        "3.0.4",
+        "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968"
+      ],
+      "executor": [
+        "0.3.31",
+        "1e28d1d997f585e54aebc3f97d39e72338912123a67330d723fdbb564d646c9f"
+      ],
+      "signedCalls": 33
+    },
+    "overlap": {
+      "component": {
+        "formatVersion": 1,
+        "profile": "rust-standard-owned-thread-v1",
+        "sourceDigest": "sha256:f67d99d0d024c9a17ab533cdab53ead4a645b80cca5a8a6bdc6e42e02cb8e455",
+        "originalCoreDigest": "sha256:8aae0074b9ced2cce97c526f2c4f78c5716fcfa7a4169aac8bc2d1da1b7fecd8",
+        "derivedCoreDigest": "sha256:4691591fb18eb72de024672e49defb990088978498d603b94b1e438b30da7b2d",
+        "normalComponentDigest": "sha256:745e7b732f9cb44e686711309b2f09ca04ca027d857aa392e828bb685f1d3f4a",
+        "componentDigest": "sha256:625380739938e6a7f9ad285b9d466eff5d219daacd6ad5947a7aa39d74c8d12a",
+        "authority": "none"
+      },
+      "componentBytes": 592946,
+      "buildSeconds": 36.847294,
+      "binding": "sha256:2198a5c6afe4491d3fccb75648afaa7cbdc0ec6cd53f231c6d1167ccab973592",
+      "observation": "sha256:468fa6f1f6c8b0ea214b470bdc83a5b18ff083dd0740c5328eab8b897a342973",
+      "comparisons": [
+        {
+          "cold": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 4,
+              "timers": 3,
+              "results": 6,
+              "native_owners": 12
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10059613,
+            "cpuFuel": 481712,
+            "clientNanos": 956825521,
+            "retiredNodeRssBytes": 119463936,
+            "retiredNodeThreads": 8
+          },
+          "warm": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 4,
+              "timers": 3,
+              "results": 6,
+              "native_owners": 12
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10059683,
+            "cpuFuel": 487265,
+            "clientNanos": 53571607,
+            "retiredNodeRssBytes": 119529472,
+            "retiredNodeThreads": 8
+          },
+          "noWorkers": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 1
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 1,
+              "mappedBytes": 2101248,
+              "unmaps": 1,
+              "unmappedBytes": 2101248
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 3476299,
+            "cpuFuel": 3759,
+            "clientNanos": 12468017,
+            "retiredNodeRssBytes": 119611392,
+            "retiredNodeThreads": 8
+          }
+        },
+        {
+          "cold": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 4,
+              "timers": 3,
+              "results": 6,
+              "native_owners": 12
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10059693,
+            "cpuFuel": 487265,
+            "clientNanos": 954156645,
+            "retiredNodeRssBytes": 119951360,
+            "retiredNodeThreads": 8
+          },
+          "warm": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 5,
+              "executors": 3,
+              "queued_work": 4,
+              "waits": 4,
+              "timers": 3,
+              "results": 6,
+              "native_owners": 12
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 4,
+              "mappedBytes": 8404992,
+              "unmaps": 4,
+              "unmappedBytes": 8404992
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 10059683,
+            "cpuFuel": 487265,
+            "clientNanos": 53602398,
+            "retiredNodeRssBytes": 120033280,
+            "retiredNodeThreads": 8
+          },
+          "noWorkers": {
+            "reusableStores": 1,
+            "peakSums": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 1
+            },
+            "refusedRoots": {
+              "tasks": 0,
+              "executors": 0,
+              "queued_work": 0,
+              "waits": 0,
+              "timers": 0,
+              "results": 0,
+              "native_owners": 0
+            },
+            "guardedStacks": {
+              "mappings": 1,
+              "mappedBytes": 2101248,
+              "unmaps": 1,
+              "unmappedBytes": 2101248
+            },
+            "lifecycleRoots": {
+              "draining": 1,
+              "cancelling": 0,
+              "stale_wake": 0,
+              "retire_blocked": 0,
+              "retired": 1
+            },
+            "guestPeakBytes": 3476299,
+            "cpuFuel": 3759,
+            "clientNanos": 12447119,
+            "retiredNodeRssBytes": 120115200,
+            "retiredNodeThreads": 8
+          }
+        }
+      ],
+      "capacity": {
+        "tasks": {
+          "limit": 3,
+          "peaks": {
+            "tasks": 3,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        },
+        "executors": {
+          "limit": 2,
+          "peaks": {
+            "tasks": 5,
+            "executors": 2,
+            "queued_work": 4,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 9
+          },
+          "freshCalls": 2
+        },
+        "queued_work": {
+          "limit": 2,
+          "peaks": {
+            "tasks": 4,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        },
+        "waits": {
+          "limit": 2,
+          "peaks": {
+            "tasks": 3,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 2,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        },
+        "timers": {
+          "limit": 0,
+          "peaks": {
+            "tasks": 5,
+            "executors": 3,
+            "queued_work": 4,
+            "waits": 3,
+            "timers": 0,
+            "results": 3,
+            "native_owners": 9
+          },
+          "freshCalls": 2
+        },
+        "results": {
+          "limit": 1,
+          "peaks": {
+            "tasks": 2,
+            "executors": 2,
+            "queued_work": 2,
+            "waits": 2,
+            "timers": 0,
+            "results": 1,
+            "native_owners": 6
+          },
+          "freshCalls": 2
+        },
+        "native_owners": {
+          "limit": 8,
+          "peaks": {
+            "tasks": 5,
+            "executors": 2,
+            "queued_work": 4,
+            "waits": 3,
+            "timers": 0,
+            "results": 2,
+            "native_owners": 8
+          },
+          "freshCalls": 2
+        }
+      },
+      "dependency": {
+        "package": "timer-client-952b5fea428c7c2d",
+        "version": "1.0.0",
+        "artifact": "timer-client-952b5fea428c7c2d/1.0.0/34c29fb40b189ce0",
+        "original": {
+          "digest": "sha256:ab291f4ed1b1eda48f4579ca726ba3ff6dc2b88174fecdce75243475115f71f6",
+          "size": 233
+        },
+        "source": "sha256:b89ce768da4ea21e840b00cc5c9a1dd40eccf59e61cd7223367106ecbf23e75a"
+      },
+      "timer": [
+        "3.0.4",
+        "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968"
+      ],
+      "executor": [
+        "0.3.31",
+        "1e28d1d997f585e54aebc3f97d39e72338912123a67330d723fdbb564d646c9f"
+      ],
+      "signedCalls": 33
+    },
+    "members": {
+      "qualified.json": "sha256:dd158dc91f187c145976480ddf06a312e3023806880715e773d545c1d47d9b9e",
+      "reuse/application-build/BUILD-COMPLETE.json": "sha256:f9182c1bf9e680e2eedb4c8653595ebf901c1e05bf6060cbde28f187859a1e3a",
+      "reuse/application-build/rust-thread-component.json": "sha256:53d701f4088a5cb67b49b345d3bc46ca8ac78993d74c7580b4b3cce365e79822",
+      "reuse/node-1/qualified.json": "sha256:30f074151a0d093b29ec72fb30c472f4f86a82e20381d0abf180c42895f450bd",
+      "reuse/node-2/qualified.json": "sha256:fbb81f2f66e244faa73911631f85f040b9d1c3207925fb8ccb16c4feb83427dc",
+      "overlap/application-build/BUILD-COMPLETE.json": "sha256:9404e463594fddff812817330323c40628977b7f784e2d4a93f1f283d2613511",
+      "overlap/application-build/rust-thread-component.json": "sha256:65c20b787b908c55e00b5278e859c24be01dba9fdf3350c0d1a1134a830fc652",
+      "overlap/node-1/qualified.json": "sha256:7de07248bf5084c8b66902883117d122faa40f3fa650b824844a9f5e249cd37a",
+      "overlap/node-2/qualified.json": "sha256:3b6fe0419acc21b7ba3457dfd11eeaa05d9813bfb06b70a2423b13dd046cb649"
+    }
+  }
+}

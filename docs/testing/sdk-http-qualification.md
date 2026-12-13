@@ -1,5 +1,12 @@
 # Collect signed HTTP results across six SDKs
 
+The [results from PR #2409](evidence/sdk-pr-2409-c11b41d/README.md)
+compare all six SDKs across dependency changes, HTTP requests and socket
+clients. The TypeScript dependency row uses the synchronous profile. The
+Fetch application and its asynchronous tasks run in a separate component.
+The [Rust runtime report](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
+also includes the two default executor pools and the timer capacity cases.
+
 Use the GitHub CLI with read access to the repository. Supply the pull
 request head and the actual checkout from its build jobs. GitHub builds
 the merge commit in these jobs, so the two hashes can differ. The report

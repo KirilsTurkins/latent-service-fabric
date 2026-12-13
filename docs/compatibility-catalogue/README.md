@@ -1,5 +1,10 @@
 # Informational compatibility catalogue
 
+The [SDK comparison for PR #2409](../testing/evidence/sdk-pr-2409-c11b41d/README.md)
+links each original job and lists the compiler outputs, invocation costs and
+warm calls after removing each dependency. See the [socket client table](../testing/evidence/sdk-pr-2409-c11b41d/socket-clients.md)
+for the exact library versions and component identities.
+
 The [signed socket programmes](../testing/sdk-network-qualification.md)
 can also emit an optional catalogue directly from the five workflow archives
 for one commit. Each row links to its signed job. Use the companion JSON to

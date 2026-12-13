@@ -4,6 +4,14 @@ The shared implementation remains restricted to explicit development features.
 
 ## Installed clients and physical ownership
 
+On [PR #2409](https://github.com/KirilsTurkins/latent-service-fabric/pull/2409),
+the [six signed client suites](../testing/evidence/sdk-pr-2409-c11b41d/socket-clients.md)
+ran at head `c11b41d52f92`. The [Linux provider job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066615/job/150979447564)
+passed 191 real-peer cases at integration checkout `50367e7b5b04` and
+the signed TLS tenant recovery test. The installed client jobs use the
+development provider. The TLS reference runs in a private test binary.
+Neither establishes the deployed kernel's final allocation release.
+
 The [language report](../testing/sdk-network-qualification.md) links the
 ordinary signed socket clients to their component and dependency identities.
 The [installed Go operator run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49066025905)
