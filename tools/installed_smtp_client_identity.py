@@ -55,7 +55,9 @@ def grant(client, node, publication, consumer, reference):
         'id': 'identity', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
         'services': [consumer], 'publications': [publication], 'capability': capability, 'operations': [operation],
         'resources': {'kind': kind, 'references': [reference]},
-        'ceiling': {'operations': 1, 'inputBytes': 4096, 'outputBytes': 4096, 'wallTimeMillis': 5000}}]})
+        # LocalSecretProvider prepays the configured maximum value and its
+        # disclosure metadata before looking up the actual bundle.
+        'ceiling': {'operations': 1, 'inputBytes': 4096, 'outputBytes': 16384 + 1024, 'wallTimeMillis': 5000}}]})
     return {'capability': capability, 'policy': name}
 
 
