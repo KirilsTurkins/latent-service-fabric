@@ -1,7 +1,19 @@
 //! Qualification-only bounded outbound TCP; production enablement is ADR-gated.
 #![forbid(unsafe_code)]
 
-include!("implementation.rs");
+mod config;
+mod connection;
+mod connection_registry;
+mod implementation;
+mod kernel;
+mod lifecycle;
+mod maintenance;
+mod provider;
+mod strong_owner;
+mod tls;
+mod transport;
+
+pub use implementation::*;
 
 #[cfg(test)]
 const SIGNED_TLS_FIXTURE: bool = false;

@@ -1,7 +1,7 @@
 //! Signed stream components through ordinary deployment binding and node
 //! admission. This is shared-host evidence, not a standard-language claim.
 use super::{
-    fixture::{Fixture, streams},
+    fixture::{streams, Fixture},
     packages,
 };
 use latent_activation::ActivationOutcome;
@@ -23,7 +23,7 @@ use streams::replace_tenant_record;
 #[path = "outbound/conformance.rs"]
 mod conformance;
 #[path = "outbound/cross_tenant.rs"]
-mod cross_tenant;
+pub(crate) mod cross_tenant;
 
 pub(crate) fn configuration(port: u16) -> StreamProviderConfig {
     StreamProviderConfig {
@@ -53,16 +53,14 @@ async fn configured(root: &std::path::Path, port: u16) -> Fixture {
     configured_with_configuration(root, port, configuration(port)).await
 }
 
-pub(crate) async fn configured_with_configuration(
+async fn configured_with_configuration(
     root: &std::path::Path,
     port: u16,
     config: StreamProviderConfig,
 ) -> Fixture {
-    let caller = packages::outbound_streams(component::bytes_with_transport(
+    let caller = packages::outbound_streams(component::bytes_with_contract(
         port,
         super::component::CALLER,
-        None,
-        config.destinations[0].endpoint.transport == StreamTransport::HostTls,
     ));
     let callee = packages::callee(42);
     let signers = package::Signers::new(latent_signing::PROVENANCE_BUILD_TYPE);

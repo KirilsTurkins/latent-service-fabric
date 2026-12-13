@@ -1,6 +1,6 @@
 //! Real TLS peers and existing broker/Io/activation owners, not language proof.
 use super::{config, fixture::Fixture};
-use crate::{StreamErrorCode, StreamTlsConfig, StreamTrustRoot};
+use crate::StreamErrorCode;
 use latent_capabilities::broker::network::{
     OutboundStreamInvoker, StreamConnectRequest, StreamInterest, StreamShutdown,
 };
@@ -53,7 +53,8 @@ fn stack_sample(tls12: bool, phase: &str) {
     panic!("TLS worker stack mapping unavailable");
 }
 
-include!("tls/peer.rs");
+mod peer;
+use peer::Peer;
 fn request(fixture: &Fixture) -> StreamConnectRequest {
     StreamConnectRequest {
         endpoint: fixture.provider.inner.config.destinations[0]

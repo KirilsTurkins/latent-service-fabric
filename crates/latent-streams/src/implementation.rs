@@ -1,13 +1,4 @@
-mod config;
-mod connection;
-mod connection_registry;
-mod kernel;
-mod lifecycle;
-mod maintenance;
-mod provider;
-mod strong_owner;
-mod tls;
-mod transport;
+use crate::{config, lifecycle, maintenance, provider};
 
 pub use config::{
     StreamDestination, StreamLimits, StreamProviderConfig, StreamResolution, StreamTlsConfig,
@@ -54,18 +45,18 @@ pub struct StreamUsage {
     pub retired: bool,
 }
 
-fn error(code: StreamErrorCode) -> StreamError {
+pub(crate) fn error(code: StreamErrorCode) -> StreamError {
     StreamError::new(code)
 }
 
-fn snapshot_lock_error<T>(failure: std::sync::TryLockError<T>) -> StreamError {
+pub(crate) fn snapshot_lock_error<T>(failure: std::sync::TryLockError<T>) -> StreamError {
     match failure {
         std::sync::TryLockError::WouldBlock => error(StreamErrorCode::Exhausted),
         std::sync::TryLockError::Poisoned(_) => error(StreamErrorCode::Revoked),
     }
 }
 
-fn inspection_unavailable(_: StreamError) -> latent_core::PlatformError {
+pub(crate) fn inspection_unavailable(_: StreamError) -> latent_core::PlatformError {
     latent_core::PlatformError {
         code: latent_core::PlatformErrorCode::ResourceExhausted,
         message: "outbound-stream-inspection-unavailable".into(),

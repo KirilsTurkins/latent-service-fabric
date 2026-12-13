@@ -19,16 +19,25 @@ use tokio::{
 };
 
 async fn configured_two_tenants(root: &std::path::Path, port: u16) -> Fixture {
-    let caller = packages::outbound_streams(component::bytes_with_contract(
-        port,
+    configured_pair(root, configuration(port)).await
+}
+
+pub(crate) async fn configured_pair(
+    root: &std::path::Path,
+    config: latent_streams::StreamProviderConfig,
+) -> Fixture {
+    let endpoint = &config.destinations[0].endpoint;
+    let caller = packages::outbound_streams(component::bytes_with_transport(
+        endpoint.port,
         crate::component::CALLER,
+        None,
+        endpoint.transport == latent_policy::capability::StreamTransport::HostTls,
     ));
     let callee = packages::callee(42);
     let signers = package::Signers::for_tenant(
         latent_signing::PROVENANCE_BUILD_TYPE,
         &TenantId("tenant-b".into()),
     );
-    let config = configuration(port);
     let mut uploads = Vec::new();
     for (tenant, bundle) in [
         ("tenant-b", &caller),
@@ -96,7 +105,7 @@ async fn configured_two_tenants(root: &std::path::Path, port: u16) -> Fixture {
     Fixture::with_two_tenant_outbound_streams((catalog, caller, callee), config).await
 }
 
-fn request(
+pub(crate) fn request(
     fixture: &Fixture,
     tenant: &str,
     id: &str,

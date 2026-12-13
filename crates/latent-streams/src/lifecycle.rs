@@ -6,15 +6,15 @@ use crate::{StreamError, StreamErrorCode, StreamProvider, StreamUsage};
 #[cfg(any(test, feature = "development-outbound"))]
 use latent_capabilities::broker::pools::ProviderPools;
 use latent_capabilities::broker::{
-    CapabilitySession, ProviderReference,
     network::{OutboundStreamInvoker, StreamConnectRequest, StreamInvocation},
     pools::ProviderMetadata,
+    CapabilitySession, ProviderReference,
 };
 use std::sync::Arc;
 use std::{
     sync::{
-        Mutex,
         atomic::{AtomicBool, Ordering},
+        Mutex,
     },
     time::Instant,
 };
