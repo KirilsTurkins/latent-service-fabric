@@ -19,6 +19,26 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_six_signed_programmes_are_independent_of_http_success(self):
+        reports = results()
+        self.assertEqual(sdk.runtime_matrix(reports), dict.fromkeys(sdk.dependencies.LANGUAGES, 'not-run'))
+        jobs = reports['http']['languages']
+        for language in ('c', 'java', 'go'):
+            jobs[language][language + 'Runtime'] = {'observed': True}
+        jobs['typescript']['observations'] = {'fetch': {'scheduler': {'observed': True}}}
+        jobs['dotnet']['dotnetRuntime'] = dict.fromkeys(sdk.http.runtime.DOTNET, {'observed': True})
+        reports['rust-runtime'] = {'status': 'passed'}
+        summary = dict(sourceSuitesPassed=True, signedRuntime=sdk.runtime_matrix(reports))
+        self.assertTrue(sdk.selected_passed(summary, reports, require_runtime=True))
+        jobs['dotnet']['dotnetRuntime'].popitem()
+        jobs['go']['status'] = 'workflow-failed'
+        del jobs['typescript']['observations']['fetch']['scheduler']
+        summary['signedRuntime'] = sdk.runtime_matrix(reports)
+        self.assertEqual(summary['signedRuntime']['dotnet'], 'not-run')
+        self.assertEqual(summary['signedRuntime']['typescript'], 'not-run')
+        self.assertEqual(summary['signedRuntime']['go'], 'workflow-failed')
+        self.assertFalse(sdk.selected_passed(summary, reports, require_runtime=True))
+
     def test_signed_nonblocking_companion_keeps_attempts_and_physical_release(self):
         source = sdk.sdk_stream_provider
         rows = [dict(scenario=i, value=value, outboundRequests=int(i != 2), liveConnections=0,
@@ -231,7 +251,9 @@ class PullRequestQualification(unittest.TestCase):
             directory = Path(root) / 'sdk'
             sdk.save(directory, summary, reports)
             table = (directory / 'README.md').read_text(encoding='utf-8')
-            self.assertEqual(table.count('not-run'), 18)
+            source, runtimes = table.split('## Signed runtime campaigns')
+            self.assertEqual(source.count('not-run'), 18)
+            self.assertEqual(runtimes.count('not-run'), 6)
             self.assertNotIn('.json)', table)
             self.assertEqual(json.loads((directory / 'summary.json').read_text()), summary)
 

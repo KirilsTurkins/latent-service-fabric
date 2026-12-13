@@ -56,6 +56,28 @@ def matrix(head, checkout, reports):
             'packagedInstallation': 'not-assessed', 'productionProvider': 'not-assessed'}
 
 
+def runtime_matrix(reports):
+    """Keep HTTP success separate from the signed scheduling campaigns it carries."""
+    jobs = reports.get('http', {}).get('languages', {})
+    statuses = {}
+    for language in dependencies.LANGUAGES:
+        if language == 'rust':
+            statuses[language] = reports.get('rust-runtime', {}).get('status', 'not-run')
+            continue
+        job = jobs.get(language, {})
+        if job.get('status') != 'passed':
+            statuses[language] = job.get('status', 'not-run')
+            continue
+        if language == 'typescript':
+            present = job.get('observations', {}).get('fetch', {}).get('scheduler')
+        elif language == 'dotnet':
+            present = job.get('dotnetRuntime', {}).keys() == http.runtime.DOTNET.keys()
+        else:
+            present = job.get(language + 'Runtime')
+        statuses[language] = 'passed' if present else 'not-run'
+    return statuses
+
+
 def collect(head, checkout):
     require(re.fullmatch('[a-f0-9]{40}', checkout), 'expected a PR integration checkout')
     runs = discover(head)
@@ -84,6 +106,7 @@ def collect(head, checkout):
         if owner in runs:
             reports[owner] = sdk_stream_provider.collect(owner, runs[owner], head, checkout)
         summary['sharedStreamTests'][owner] = reports.get(owner, {}).get('status', 'not-run')
+    summary['signedRuntime'] = runtime_matrix(reports)
     return summary, reports
 
 
@@ -365,6 +388,16 @@ def save(directory, summary, reports):
         lines.append('| ' + ' | '.join([language, *cells]) + ' |')
     lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
                   'Packaged installations and production provider readiness require separate qualification.', ''])
+    if 'signedRuntime' in summary:
+        lines += ['## Signed runtime campaigns', '',
+                  'Rust uses the PR head. The other jobs use the integration checkout.',
+                  'A missing campaign stays separate from a successful HTTP call.', '',
+                  '| Guest | Runtime |', '| --- | --- |']
+        for language, status in summary['signedRuntime'].items():
+            path = 'rust-runtime' if language == 'rust' else 'http'
+            cell = f'[{status}]({path}.json)' if path in reports else status
+            lines.append(f'| {language} | {cell} |')
+        lines.append('')
     lines.extend(source_tables(reports))
     if 'rust-runtime' in reports:
         lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
@@ -375,7 +408,9 @@ def save(directory, summary, reports):
     (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 
 
-def selected_passed(summary, reports):
+def selected_passed(summary, reports, *, require_runtime=False):
+    if require_runtime and summary.get('signedRuntime') != dict.fromkeys(dependencies.LANGUAGES, 'passed'):
+        return False
     supplemental = ('rust-runtime', 'linux-streams', *sdk_stream_provider.OWNERS)
     return summary['sourceSuitesPassed'] and all(
         reports[key]['status'] == 'passed' for key in supplemental if key in reports)
@@ -386,6 +421,8 @@ def main():
     parser.add_argument('--head', required=True)
     parser.add_argument('--checkout', required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--require-runtime', action='store_true',
+                        help='Also require signed runtime campaigns for all six languages')
     args = parser.parse_args()
     require(not args.output.exists(), 'select a fresh report directory')
     summary, reports = collect(args.head, args.checkout)
@@ -394,7 +431,9 @@ def main():
         print(language, *row.values())
     for owner, status in summary['sharedStreamTests'].items():
         print(owner, status)
-    return 0 if selected_passed(summary, reports) else 2
+    for language, status in summary['signedRuntime'].items():
+        print(language, 'runtime', status)
+    return 0 if selected_passed(summary, reports, require_runtime=args.require_runtime) else 2
 
 
 if __name__ == '__main__':
