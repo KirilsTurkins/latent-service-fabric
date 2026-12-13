@@ -7,6 +7,67 @@ use std::time::{Duration, Instant};
 
 thread_local! { static LOCAL: Cell<u32> = const { Cell::new(0) }; }
 
+pub fn rendezvous(kind: &str) -> String {
+    use std::sync::{Barrier, OnceLock};
+
+    match kind {
+        "barrier" => {
+            let barrier = Barrier::new(3);
+            let leaders = [const { AtomicUsize::new(0) }; 16];
+            let participate = || {
+                for round in &leaders {
+                    if barrier.wait().is_leader() {
+                        round.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            };
+            thread::scope(|scope| {
+                scope.spawn(participate);
+                scope.spawn(participate);
+                participate();
+            });
+            assert!(leaders.iter().all(|count| count.load(Ordering::Relaxed) == 1));
+            "16 generations, one leader each".into()
+        }
+        "once-wait" => {
+            let value = OnceLock::<String>::new();
+            let (entered, ready) = mpsc::channel();
+            thread::scope(|scope| {
+                let reader = || {
+                    assert!(value.get().is_none());
+                    entered.send(()).unwrap();
+                    value.wait().clone()
+                };
+                let first = scope.spawn(reader);
+                let second = scope.spawn(reader);
+                ready.recv().unwrap();
+                ready.recv().unwrap();
+                value.set("published".into()).unwrap();
+                assert_eq!(value.set("second".into()).unwrap_err(), "second");
+                format!("{}:{}", first.join().unwrap(), second.join().unwrap())
+            })
+        }
+        "channel-timeout" => {
+            let (send, receive) = mpsc::sync_channel(0);
+            let (start, go) = mpsc::channel();
+            let worker = thread::spawn(move || {
+                go.recv().unwrap();
+                send.send(42).unwrap();
+            });
+            let wait = Duration::from_millis(8);
+            let before = Instant::now();
+            assert_eq!(receive.recv_timeout(wait), Err(mpsc::RecvTimeoutError::Timeout));
+            assert!(before.elapsed() >= wait);
+            start.send(()).unwrap();
+            let value = receive.recv_timeout(Duration::from_secs(1)).unwrap();
+            worker.join().unwrap();
+            assert_eq!(receive.recv_timeout(wait), Err(mpsc::RecvTimeoutError::Disconnected));
+            format!("timeout, received {value}, disconnected")
+        }
+        _ => panic!("unexpected rendezvous"),
+    }
+}
+
 pub fn worker_handoff(trap: bool) -> Result<String, String> {
     let (ready, entered) = mpsc::channel();
     let (release, held) = mpsc::channel();

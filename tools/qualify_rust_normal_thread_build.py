@@ -47,6 +47,12 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         require(progress == 'mutex=32, rwlock=32', 'rust-guard-progress-reference-result')
         record['guardProgress'] = progress
         probes = {}
+        for kind, expected_result in (('barrier', '16 generations, one leader each'),
+                                      ('once-wait', 'published:published'),
+                                      ('channel-timeout', 'timeout, received 42, disconnected')):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == expected_result, 'rust-worker-rendezvous-reference')
+            probes[kind] = value
         for kind in ('try-lock', 'try-read', 'try-write'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
@@ -126,7 +132,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                               guard_progress=native_reference.get('guardProgress') if native_reference else None,
                               contended_probes=native_reference.get('contendedProbes') if native_reference else None,
                               parked_capacity=native_reference.get('parkedCapacity') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (31 if scoped else 5),
+            require(node['status'] == 'passed' and len(node['programme']) == (34 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
             if scoped:
                 require([row['tenant'] for row in node['programme'][-6:]] ==

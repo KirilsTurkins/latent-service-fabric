@@ -1,3 +1,6 @@
+    if matches!(name.as_str(), "barrier" | "once-wait" | "channel-timeout") {
+        return Ok(application_dependency::rendezvous(&name));
+    }
     if matches!(name.as_str(), "handoff" | "trap-with-worker") {
         return application_dependency::worker_handoff(name == "trap-with-worker");
     }
