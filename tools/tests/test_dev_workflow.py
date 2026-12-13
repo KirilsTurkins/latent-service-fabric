@@ -258,6 +258,50 @@ class SourceSnapshots(unittest.TestCase):
 
 
 class OwnedCommands(unittest.TestCase):
+    def test_runtime_status_is_a_scoped_read_on_the_confirmed_deployment(self):
+        from unittest.mock import Mock
+        from tools.dev_workflow import workflow_status as status, cli
+        self.assertTrue(cli.parser().parse_args(["dev", "status", "--workspace", "app", "--runtime"]).runtime)
+        counters = dict.fromkeys(("sessions", "occupied_session_slots", "runtime_roots"), "1")
+        counters.update(session_limit="4", live_children="0", delegated_memory_bytes="0",
+                        session_memory_available="0", foreign_payload="private")
+        for resource in status.RESOURCES:
+            for suffix in ("", "_max_root_peak", "_limit_sum", "_full_roots"):
+                counters["runtime_" + resource + suffix] = "1"
+        revision = {"deploymentId": "app", "routeGeneration": "2", "componentDigest": "component",
+                    "publicationId": "pub"}
+        page = {"executionPermission": False, "nodeUsage": None, "revision": revision,
+                "tenantUsage": {"scope": "tenant", "counters": counters, "unavailable": []}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            client = Mock()
+            client.config = root / "operator.json"
+            client.config.write_bytes(b"{}")
+            client.call.return_value = {"category": "success", "outcomeKnown": True, "data": page}
+            target = {"deployment": "app", "generation": "2", "publication": "pub", "componentDigest": "component"}
+            state.atomic(root, "last-deployment.json", target)
+            result = status.runtime_usage(root, client)
+            client.call.assert_called_once_with("capability", "list", "--deployment", "app", "--page-size", "1",
+                                                timeout=5)
+            self.assertNotIn(b"private", common.encode(result))
+            self.assertIsNone(result["memory"])
+            self.assertIsNone(result["events"]["retired"])
+            self.assertEqual(result["resources"]["tasks"]["fullRoots"], "1")
+            for row, key, wrong in ((page, "executionPermission", True), (page, "nodeUsage", {}),
+                                    (revision, "routeGeneration", "3"), (revision, "componentDigest", "other"),
+                                    (revision, "publicationId", "old"), (counters, "runtime_tasks", "-1"),
+                                    (counters, "session_memory_available", "1")):
+                with patch.dict(row, {key: wrong}), self.assertRaises(common.DevError):
+                    status.runtime_usage(root, client)
+
+            def changed(*args, **kwargs):
+                state.atomic(root, "last-deployment.json", {**target, "generation": "3"})
+                return {"category": "success", "outcomeKnown": True, "data": page}
+
+            client.call.side_effect = changed
+            with self.assertRaisesRegex(common.DevError, "workspace-changed"):
+                status.runtime_usage(root, client)
+
     @unittest.skipUnless(sys.platform == "linux", "Linux supervisor socket ownership")
     def test_status_queued_during_shutdown_reads_confirmed_cleanup_after_socket_reset(self):
         from concurrent.futures import ThreadPoolExecutor

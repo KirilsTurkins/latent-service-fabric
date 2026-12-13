@@ -203,6 +203,15 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
     require((start is None) == (end is None), 'watch-broker-scope-changed')
     if start is not None:
         result['runtime']['warmBroker'] = {'before': start, 'after': end}
+        if label == 'initial':
+            status = front(label + '-tenant-status', 'status', '--runtime')
+            tenant = decode(status.stdout, 1024 * 1024)['result']
+            require(tenant['scope'] == 'tenant' and tenant['executionPermission'] is False
+                    and tenant['sessions'] == tenant['occupiedSessionSlots'] == tenant['roots'] == '0'
+                    and len(tenant['resources']) == 7 and all(
+                        item['held'] == item['fullRoots'] == '0' for item in tenant['resources'].values()),
+                    'watch-runtime-status-not-retired')
+            result['runtime']['tenantAfterWarm'] = tenant
 
 
 def runtime_costs(build, deployed, initial, repeated, before, after):

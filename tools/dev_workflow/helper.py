@@ -246,7 +246,9 @@ def dispatch(request: dict) -> dict:
             require(type(original) is bool, "explicit-original-runtime-recovery-required")
             with state.lock(root):
                 return service.start(root, Path(sys.argv[0]).absolute(), original_after_refused_upgrade=original)
-        members(arguments, set())
+        members(arguments, set(), {"runtime"} if operation == "status" else set())
+        runtime = arguments.get("runtime", False)
+        require(type(runtime) is bool, "runtime-status-boolean-required")
         if operation == "down":
             build_control.stop(root)
             from .local_service_fixture import CHILD
@@ -264,7 +266,11 @@ def dispatch(request: dict) -> dict:
             if (root / CHILD / "project.json").exists():
                 result["localServiceBuild"] = build_control.wait_stopped(root / CHILD)
         if operation == "status":
-            from .workflow_status import observe
+            from .workflow_status import observe, runtime_usage
+            if runtime:
+                require(result.get("state") == "ready", "runtime-status-node-not-ready")
+                cli, _ = client(root)
+                return runtime_usage(root, cli)
             result["workflow"] = observe(root)
         return result
     with state.lock(root):

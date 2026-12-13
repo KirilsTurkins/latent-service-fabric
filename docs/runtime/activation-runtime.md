@@ -157,6 +157,19 @@ quarantine ownership boundary.
 
 ### Identifying a full activation
 
+On a running development workspace, use
+`latent-dev dev status --workspace test-app --runtime` to sample tenant
+usage while another terminal runs a test. It reads the most recent confirmed
+deployment and checks its publication, component and route generation against
+the node. A changed deployment, a stopped node or missing tenant accounting
+returns an error. Ordinary `status` still shows the workspace lifecycle.
+
+The runtime view shows session occupancy, delegated memory and all seven
+resource groups. `memory` is null when the ledger cannot be sampled. Counts
+are decimal strings and optional fields on older nodes can be null. The
+counts cover the tenant, including its other active deployments. The command
+requests no node-wide counters and gives no authority to run a component.
+
 Tenant inspection reports `_limit_sum` and `_full_roots` for all seven
 runtime counters. For example, two roots with two task slots each can hold
 three tasks between them. The tenant sees three tasks, a limit sum of four
