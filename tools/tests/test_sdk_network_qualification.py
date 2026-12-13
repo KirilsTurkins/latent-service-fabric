@@ -9,6 +9,30 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_retired_root_refuses_tls_before_mail_and_requires_the_new_root(self):
+        from tools.installed_smtp_tls_peer import check_retired_root
+        from tools.sdk_network_tls import go
+        from types import SimpleNamespace
+        rejected = dict(upgraded=True, handshakeRefused=True, phase='tls-handshake', version=None,
+                        noop=False, quit=False, acknowledged=False, committedBytes=0, committedDigest=None, failure=None)
+        check_retired_root(rejected)
+        for change in (dict(committedBytes=1), dict(noop=True), dict(version='TLSv1.3'), dict(failure='peer-eof')):
+            with self.assertRaises(ValueError):
+                check_retired_root({**rejected, **change})
+        valid = dict(transport='tcp', upgraded=True, version='TLSv1.3', acknowledged=True, committedBytes=1)
+        before, after = ('sha256:' + digit * 64 for digit in ('1', '2'))
+        rotation = dict(previousRoot=before, currentRoot=after)
+        runs = dict(cleanShutdown=True, streamOwners=0, quarantinedConnections=0, componentDigest=before,
+                    cases=[dict(case='delivery-accepted', peerSession=valid), dict(case='delivery-fresh', peerSession=valid),
+                           dict(case='delivery-retired-root', peerSession=rejected, peerContacts=[1, 0],
+                                value=['published-smtp-error'], consumption={'outboundRequests': 1})],
+                    guestTrustRotation=rotation)
+        reports = SimpleNamespace(read=lambda name: runs)
+        self.assertEqual(go(reports)[0]['verifiedRefusals'], ['retired-root'])
+        rotation['currentRoot'] = before
+        with self.assertRaises(ValueError):
+            go(reports)
+
     def test_catalogue_distinguishes_angus_jar_from_metadata_and_rejects_ambiguity(self):
         from tools import sdk_network_catalogue as catalogue
         sha = 'sha256:' + '3' * 64

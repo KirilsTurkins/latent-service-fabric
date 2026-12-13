@@ -326,6 +326,8 @@ def go_recovery(signed):
     rows = by_case(recovery['cases'])
     order = ['after-missing-grant', 'after-http-only', 'after-alternate', 'after-recipient-refusal',
              'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation']
+    if 'guestTrustRotation' in signed:
+        order.insert(-1, 'after-retired-root')
     require(list(rows) == order and recovery['cellCapacity'] == 1 and recovery['withoutActivation'] == 'permission-denied'
             and component != signed['componentDigest'] and recovery['publication'] != signed['publication']
             and len(recovery['grants']) == 5 and {grant['capability'] for grant in recovery['grants']} == {

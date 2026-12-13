@@ -120,7 +120,20 @@ def go(reports):
             require(peer == stock[label]['peerSession'] and peer['transport'] == 'tcp' and peer['upgraded'] is True
                     and peer['version'] == 'TLSv1.3' and peer['acknowledged'] is True and peer['committedBytes'] > 0,
                     'Go SMTP upgrade did not deliver over TLS')
-        clients.append(client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, []))
+        observed = client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, [])
+        if 'guestTrustRotation' in record or 'delivery-retired-root' in rows:
+            from tools.installed_smtp_tls_peer import check_retired_root
+            rotation = record['guestTrustRotation']
+            previous, current = digest(rotation['previousRoot']), digest(rotation['currentRoot'])
+            retired = rows['delivery-retired-root']
+            require(previous != current and retired['value'] == ['published-smtp-error']
+                    and retired['peerContacts'] == [1, 0] and retired['consumption']['outboundRequests'] == 1
+                    and retired['peerSession'] == stock['delivery-retired-root']['peerSession'],
+                    'Go SMTP retired trust root')
+            check_retired_root(retired['peerSession'])
+            observed['verifiedRefusals'].append('retired-root')
+            observed['guestTrustRotation'] = {'previousRoot': previous, 'currentRoot': current}
+        clients.append(observed)
     return clients
 
 

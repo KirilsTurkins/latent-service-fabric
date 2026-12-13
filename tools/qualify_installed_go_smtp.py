@@ -20,7 +20,7 @@ if __package__ in (None, ''):
 from tools import go_outside_smtp, guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
-from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
+from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer, check_retired_root
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
 from tools.installed_smtp_rotation import (adopt_generation, control_result, original_stream_operations,
@@ -353,9 +353,18 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         if guest_delivery:
             tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
             for label, scenario, value in DELIVERIES:
+                if scenario == 'retired-root':
+                    report['guestTrustRotation'] = allowed.rotate(work / 'replacement-certificates')
+                if label == 'delivery-fresh':
+                    tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
                 allowed.next_delivery(scenario)
                 observe(label, allowed.port, [value], None, [1, 0], 6, tls)
                 session = report['cases'][-1]['peerSession']
+                if scenario == 'retired-root':
+                    check_retired_root(session)
+                    if foreign:
+                        foreign.check(peers, 'after-retired-root')
+                    continue
                 committed = scenario != 'refuse-recipient'
                 expected_digest = hashlib.sha256(MESSAGE).hexdigest() if committed else None
                 require(session['version'] == 'TLSv1.3' and session['noop']

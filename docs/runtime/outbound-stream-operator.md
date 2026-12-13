@@ -583,6 +583,13 @@ digests and the ordered command names, without the management credentials.
 This tests local packaging against a development node. Distribution signing
 and production enablement have separate requirements.
 
-Host TLS credential rotation, actual signed standard-library workflows, and the
-complete operator acceptance matrix remain separate required observations for
+The Go STARTTLS workload rotates the peer certificate and issuing CA between
+calls without changing the listener, destination, signed guest or stream grant.
+The next client still uses the former public root. Its handshake must fail
+before the first encrypted mail command. A separate tenant runs on the same
+cell before the original client supplies the new public root and delivers a
+fresh message. Only root fingerprints belong in the rotation receipt.
+
+This exercises the guest trust boundary. Host TLS installation and rotation
+still depend on the host TLS accounting profile tracked in
 [#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739).

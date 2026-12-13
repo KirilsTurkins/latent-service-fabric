@@ -12,6 +12,7 @@ DELIVERIES = (
     ('delivery-accepted', 'accept', 'published-smtp-delivery-acknowledged'),
     ('delivery-recipient-refused', 'refuse-recipient', 'published-smtp-delivery-error'),
     ('delivery-reply-lost', 'lose-reply', 'published-smtp-delivery-error'),
+    ('delivery-retired-root', 'retired-root', 'published-smtp-error'),
     ('delivery-fresh', 'accept', 'published-smtp-delivery-acknowledged'),
 )
 
@@ -56,19 +57,44 @@ async def receive_message(reader, writer, scenario, state):
     state['phase'] = 'complete'
 
 
+def check_retired_root(session):
+    if not (session['upgraded'] and session['phase'] == 'tls-handshake' and session['handshakeRefused']
+            and session['version'] is None and not session['noop'] and not session['quit']
+            and not session['acknowledged'] and session['committedBytes'] == 0
+            and session['committedDigest'] is None and session['failure'] is None):
+        raise ValueError('smtp-retired-trust-reached-application')
+
+
 class StartTlsPeer:
     """The controller advances the peer during each original invocation."""
 
-    def __init__(self, directory):
+    def credentials(self, directory):
         directory.mkdir(mode=0o700)
-        self.server_name = 'mail.stream.test'
         tls_certificates(directory, dns_names=(self.server_name,))
-        self.root_pem = (directory / 'ca.pem').read_text(encoding='ascii')
-        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
-        self.context.maximum_version = ssl.TLSVersion.TLSv1_3
-        self.context.options |= ssl.OP_NO_TICKET | ssl.OP_NO_RENEGOTIATION
-        self.context.load_cert_chain(directory / 'server.pem', directory / 'server.key')
+        root = (directory / 'ca.pem').read_text(encoding='ascii')
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.maximum_version = ssl.TLSVersion.TLSv1_3
+        context.options |= ssl.OP_NO_TICKET | ssl.OP_NO_RENEGOTIATION
+        context.load_cert_chain(directory / 'server.pem', directory / 'server.key')
+        return root, context
+
+    def rotate(self, directory):
+        """Replace the peer identity between connections on the same listener."""
+        if self.clients or not self.listener.is_serving():
+            raise ValueError('smtp-trust-rotation-not-idle')
+        new_root, context = self.credentials(directory)
+        if self.root_pem == new_root:
+            raise ValueError('smtp-trust-root-unchanged')
+        def pin(root):
+            return 'sha256:' + hashlib.sha256(ssl.PEM_cert_to_DER_cert(root)).hexdigest()
+        receipt = {'previousRoot': pin(self.root_pem), 'currentRoot': pin(new_root)}
+        self.root_pem, self.context = new_root, context
+        return receipt
+
+    def __init__(self, directory):
+        self.server_name = 'mail.stream.test'
+        self.root_pem, self.context = self.credentials(directory)
         self.loop = asyncio.new_event_loop()
         self.clients, self.sessions = set(), []
         self.delivery = None
