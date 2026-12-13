@@ -687,9 +687,15 @@ impl Fixture {
             latent_packaging::PackageBundle,
         ),
         configuration: latent_streams::StreamProviderConfig,
+        cells: u32,
     ) -> Self {
+        let admission = match cells {
+            1 => TwoTenantAdmission::RefuseAtOne,
+            2 => TwoTenantAdmission::OrdinaryEight,
+            _ => panic!("expected a one or two cell stream fixture"),
+        };
         Self::try_with_packages_and_load(
-            1,
+            cells,
             false,
             true,
             None,
@@ -701,7 +707,7 @@ impl Fixture {
             }),
             None,
             Some(TenantId("tenant-a".into())),
-            Some(TwoTenantAdmission::RefuseAtOne),
+            Some(admission),
             Some(Box::new(configuration)),
             false,
             false,
