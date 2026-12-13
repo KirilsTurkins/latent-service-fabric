@@ -89,9 +89,22 @@ def qualify(native, output, reviewed_project=None, *, reference_go=None):
             reviewed = verify_inputs(fixture / 'project', 'go')
             require(reviewed is not None, 'outside-SMTP-captured-downloads-for-renamed-build')
         stock = reference.observe(fixture / 'project', reference_go, output / (label + '-stock.json'))
+        recovery = None
+        if label == 'original':
+            from tools.go_smtp_tenant_recovery import build
+            recovery = build(output, native, reference_go)
         signed = standalone.run(fixture, native / 'latent', native / 'latentd', native / 'capsule_authoring',
-                                output / (label + '-signed'), outside_module=module, guest_delivery=True)
+                                output / (label + '-signed'), outside_module=module, guest_delivery=True,
+                                recovery=recovery)
         results[label] = observation(compiled, signed, stock)
+        if label == 'original':
+            # Use the same signed input and the original compiler output for the
+            # provider lifecycle. A separate node keeps TLS peer counts distinct.
+            lifecycle = standalone.run(fixture, native / 'latent', native / 'latentd', native / 'capsule_authoring',
+                                       output / 'lifecycle-signed', outside_module=module, rotate_provider=True)
+            require(lifecycle['compile'] == compiled and lifecycle['nativeBinaries'] == signed['nativeBinaries']
+                    and lifecycle['componentDigest'] == signed['componentDigest'], 'outside-SMTP-lifecycle-inputs')
+            results[label]['lifecycleDigest'] = standalone.file_digest(output / 'lifecycle-signed/result.json')
     compare(results['original'], results['renamed'])
     write_json(output / 'result.json', {'status': 'passed', 'variants': results})
     return results

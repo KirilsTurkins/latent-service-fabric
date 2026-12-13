@@ -127,6 +127,25 @@ pub struct StreamStatus {
     pub stopped: bool,
     pub current_generation_retired: bool,
     pub maintenance_owners: usize,
+    #[serde(skip)]
+    registries_closed: bool,
+}
+
+impl StreamStatus {
+    /// Only the tracked connection owners. Maintenance, shared pools and
+    /// kernel allocation retirement have their own completion conditions.
+    pub fn tracked_owners_drained(&self) -> bool {
+        self.stopped
+            && self.current_generation_retired
+            && self.registries_closed
+            && self.occupied_connection_slots == 0
+            && self.retired_connection_slots == 0
+            && self.quarantined_connections == 0
+            && self.usage.owners == 0
+            && self.usage.connections == 0
+            && self.usage.pending_operations == 0
+            && self.usage.retained_chunks == 0
+    }
 }
 /// A bounded qualification observer of one original connection and epoch.
 /// It does not clone the socket, alter cancellation, or create an owner charge;
@@ -417,11 +436,17 @@ impl StreamLifecycle {
             (state.current.clone(), state.retired.clone(), state.stopped)
         };
         let reference = current.reference();
-        let (mut usage, mut quarantined_connections) = current.usage_with_quarantine()?;
+        // Check closed slots BEFORE sampling quarantine in every generation.
+        // An opening can move into quarantine while usage walks the registry.
+        // Once closed and empty it cannot publish another such owner.
         let slots = current.inner.connections.slot_counts()?;
+        let mut registries_closed = slots.closed;
+        let (mut usage, mut quarantined_connections) = current.usage_with_quarantine()?;
         let mut retired_connection_slots = 0;
         for provider in retired.iter().flatten() {
-            retired_connection_slots += provider.inner.connections.slot_counts()?.occupied;
+            let previous = provider.inner.connections.slot_counts()?;
+            registries_closed &= previous.closed;
+            retired_connection_slots += previous.occupied;
             let (u, quarantined) = provider.usage_with_quarantine()?;
             quarantined_connections = sum_quarantined(quarantined_connections, quarantined)?;
             usage.owners += u.owners;
@@ -498,6 +523,7 @@ impl StreamLifecycle {
                 slots.available
             },
             retired_connection_slots,
+            registries_closed,
             quarantined_connections,
             usage,
             stopped,
@@ -529,7 +555,7 @@ impl StreamLifecycle {
         self.retire();
         loop {
             match self.observe_status() {
-                Ok(status) if status.usage.owners == 0 || Instant::now() >= deadline => {
+                Ok(status) if status.tracked_owners_drained() || Instant::now() >= deadline => {
                     return Ok(status);
                 }
                 Ok(_) => {}

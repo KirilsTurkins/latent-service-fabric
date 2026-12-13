@@ -8,7 +8,8 @@ from types import SimpleNamespace
 from tools.build_observation import file_identity
 from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
-from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY, build_type, observe
+from tools.rust_wasi_socket import (ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY,
+    WASI_TIMERS, WASI_WITH_TIMERS, WASI_WITH_WALL, build_type, observe)
 
 # Historical installers are accepted only with the same authenticated component and composer.
 PREVIOUS_RECIPES = {
@@ -28,7 +29,22 @@ V2_RECIPES = {
 }
 
 
+V3_RECIPES = {
+    PROFILE: 'sha256:a86e77e26c4d0f76073d7f16a2023277367885ffa449bd6472065571c6941a10',
+    WASI_WALL_ENTROPY: 'sha256:09a945330a9a5572573ead1194cacba69220dc2516a5275c02ae6ba762771b22',
+}
+
+
+V3_BEFORE_COMBINED = {
+    PROFILE: 'sha256:d226a91614c6e388c65408a54b2760adca98de077c730df43619878b2c4f292c',
+    WASI_TIMERS: 'sha256:ff0d47ef670432d589e2d569464bf4520bc73af38f2639bbdc41e4991ca1a0ff',
+    WASI_WALL_ENTROPY: 'sha256:c9f3a7d2e66988b12bd4899fe0baf9edbf04b900dae3cad79fe83b369fa0cc13',
+}
+
+
 def recipe_version(profile, recipe):
+    if profile in WASI_WITH_TIMERS:
+        return 3
     if isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[profile]:
         return 1
     return 2 if recipe == V2_RECIPES[profile] else 3
@@ -81,7 +97,8 @@ class Runtime:
         recipe = self.receipt.get('recipeDigest')
         version = recipe_version(self.profile, recipe)
         expected = observe(self.path, profile=self.profile, version=version)
-        if version < 3:
+        if version < 3 or any(self.profile in known and recipe == known[self.profile]
+                              for known in (V3_RECIPES, V3_BEFORE_COMBINED)):
             expected['recipeDigest'] = recipe
         if expected != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
             raise ValueError('rust-wasi-socket-prepared-runtime-changed')
@@ -98,7 +115,7 @@ class Runtime:
             raise ValueError('rust-wasi-socket-pinned-private-interface-required')
         compiler = SimpleNamespace(wasm=self.wasm, commands=self.commands, run=run)
         targets = TARGETS
-        if self.profile == WASI_WALL_ENTROPY:
+        if self.profile in WASI_WITH_WALL:
             streams = 'wasi:io/streams@' + WASI
             targets = {**TARGETS, streams: TARGETS[streams] | {'[method]output-stream.blocking-write-and-flush'}}
         selected, projection = internal_io.prepare(compiler, module, supplied, output / 'wasi-private-io',

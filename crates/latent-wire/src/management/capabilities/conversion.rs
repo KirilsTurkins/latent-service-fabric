@@ -156,6 +156,22 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
         metadata_bytes,
         buffer_bytes
     );
+    if let Some(stacks) = value.native_stacks {
+        let names = ["maps", "mapped_bytes", "unmaps", "unmapped_bytes"];
+        for (name, count) in names.into_iter().zip(stacks) {
+            result
+                .counters
+                .insert(format!("broker_stack_{name}"), count);
+        }
+    }
+    if let Some((limit, available)) = value.session_capacity {
+        result
+            .counters
+            .insert("broker_session_limit".into(), limit as u64);
+        result
+            .counters
+            .insert("broker_reusable_session_slots".into(), available as u64);
+    }
     if let Some(refusals) = value.tenant_session_refusals {
         result
             .counters
@@ -168,6 +184,18 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
         result
             .counters
             .insert("broker_store_quarantine_reports".into(), quarantine);
+    }
+    for (suffix, counts) in [
+        ("refused_roots", value.closed_runtime_refusals),
+        ("peak_sum", value.closed_runtime_peak_sums),
+    ] {
+        if let Some(counts) = counts {
+            for (name, count) in RUNTIME_KEYS.into_iter().zip(counts) {
+                result
+                    .counters
+                    .insert(format!("closed_{name}_{suffix}"), count);
+            }
+        }
     }
     if let Some((roots, slots)) = value.runtime_roots {
         result.counters.insert("runtime_roots".into(), roots as u64);
@@ -351,7 +379,11 @@ mod tests {
         let full = node_usage(&domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: Some(0),
+            session_capacity: Some((128, 127)),
             store_cleanup_reports: Some((u64::MAX, 1)),
+            closed_runtime_refusals: Some([u64::MAX, 0, 0, 0, 2, 0, 0]),
+            closed_runtime_peak_sums: Some([u64::MAX, 0, 0, 0, 4, 0, 8]),
+            native_stacks: Some([2, 8192, 1, 4096]),
             runtime_roots: Some((0, [0; 7])),
             pools: Some(Default::default()),
             io: Some(Default::default()),
@@ -376,7 +408,21 @@ mod tests {
         assert_eq!(full.counters["stream_peak_slots"], 2);
         assert_eq!(full.counters["broker_store_reuse_reports"], u64::MAX);
         assert_eq!(full.counters["broker_store_quarantine_reports"], 1);
-        assert!(full.counters.len() <= 82 && full.counters.capacity() <= 112);
+        assert_eq!(
+            full.counters["closed_runtime_tasks_refused_roots"],
+            u64::MAX
+        );
+        assert_eq!(full.counters["closed_runtime_timers_refused_roots"], 2);
+        assert_eq!(full.counters["broker_session_limit"], 128);
+        assert_eq!(full.counters["broker_reusable_session_slots"], 127);
+        assert_eq!(full.counters["closed_runtime_tasks_peak_sum"], u64::MAX);
+        assert_eq!(full.counters["closed_runtime_timers_peak_sum"], 4);
+        assert_eq!(full.counters["closed_runtime_native_owners_peak_sum"], 8);
+        assert_eq!(full.counters["broker_stack_maps"], 2);
+        assert_eq!(full.counters["broker_stack_mapped_bytes"], 8192);
+        assert_eq!(full.counters["broker_stack_unmaps"], 1);
+        assert_eq!(full.counters["broker_stack_unmapped_bytes"], 4096);
+        assert!(full.counters.len() <= 102 && full.counters.capacity() <= 112);
     }
 
     #[test]
@@ -384,7 +430,11 @@ mod tests {
         let mut usage = domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: None,
+            session_capacity: None,
             store_cleanup_reports: None,
+            closed_runtime_refusals: None,
+            closed_runtime_peak_sums: None,
+            native_stacks: None,
             runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),
             pools: None,
             io: None,

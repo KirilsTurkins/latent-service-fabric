@@ -141,7 +141,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 82
+            || self.counters.len() > 102
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -150,6 +150,7 @@ impl Project for proto::CapabilityResourceUsage {
         {
             return Err(invalid_response());
         }
+        validate_broker_counters(self)?;
         tree.charge(
             self.counters.len(),
             self.counters.capacity().saturating_mul(64),
@@ -338,7 +339,49 @@ fn tenant_runtime_fields(
     Ok(1 + 2 * RUNTIME_KEYS.len() + refusals)
 }
 
+fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    let c = &usage.counters;
+    match (
+        c.get("broker_stack_maps"),
+        c.get("broker_stack_mapped_bytes"),
+        c.get("broker_stack_unmaps"),
+        c.get("broker_stack_unmapped_bytes"),
+    ) {
+        (None, None, None, None) => {}
+        (Some(maps), Some(bytes), Some(unmaps), Some(released))
+            if unmaps <= maps && released <= bytes => {}
+        _ => return Err(invalid_response()),
+    }
+    match (
+        usage.counters.get("broker_session_limit"),
+        usage.counters.get("broker_reusable_session_slots"),
+    ) {
+        (None, None) => {}
+        (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
+        _ => return Err(invalid_response()),
+    }
+    for suffix in ["_refused_roots", "_peak_sum"] {
+        let closed = usage
+            .counters
+            .keys()
+            .filter(|key| key.starts_with("closed_runtime_") && key.ends_with(suffix))
+            .count();
+        if closed != 0
+            && (closed != RUNTIME_KEYS.len() || !usage.counters.contains_key("runtime_roots"))
+        {
+            return Err(invalid_response());
+        }
+    }
+    Ok(())
+}
+
 fn usage_key(scope: &str, key: &str) -> bool {
+    if let Some(kind) = key.strip_prefix("closed_").and_then(|k| {
+        k.strip_suffix("_refused_roots")
+            .or_else(|| k.strip_suffix("_peak_sum"))
+    }) {
+        return scope == "node" && RUNTIME_KEYS.contains(&kind);
+    }
     if key.starts_with("runtime_") {
         return key == "runtime_roots"
             || RUNTIME_KEYS.contains(&key)
@@ -365,14 +408,24 @@ fn usage_key(scope: &str, key: &str) -> bool {
                 | "ledgers_without_delegation"
         );
     }
+    node_usage_key(key)
+}
+
+fn node_usage_key(key: &str) -> bool {
     if let Some(suffix) = key.strip_prefix("broker_") {
         return matches!(
             suffix,
             "providers"
                 | "plans"
                 | "tenant_session_refusals"
+                | "session_limit"
+                | "reusable_session_slots"
                 | "store_reuse_reports"
                 | "store_quarantine_reports"
+                | "stack_maps"
+                | "stack_mapped_bytes"
+                | "stack_unmaps"
+                | "stack_unmapped_bytes"
                 | "sessions"
                 | "handles"
                 | "calls"
@@ -580,7 +633,47 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{proto, Project, Tree};
+    use super::{proto, usage_key, Project, Tree, RUNTIME_KEYS};
+
+    #[test]
+    fn closed_runtime_refusals_are_a_complete_operator_sample() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        usage.counters.insert("runtime_roots".into(), 0);
+        for name in RUNTIME_KEYS {
+            usage.counters.insert(name.into(), 0);
+            if name != RUNTIME_KEYS[0] {
+                assert!(!valid(&usage));
+            }
+            usage
+                .counters
+                .insert(format!("closed_{name}_refused_roots"), u64::MAX);
+        }
+        assert!(valid(&usage));
+        for name in RUNTIME_KEYS {
+            usage
+                .counters
+                .insert(format!("closed_{name}_peak_sum"), u64::MAX);
+            assert_eq!(valid(&usage), name == RUNTIME_KEYS[RUNTIME_KEYS.len() - 1]);
+        }
+        assert!(!usage_key(
+            "tenant",
+            "closed_runtime_native_owners_peak_sum"
+        ));
+        usage.counters.remove("runtime_roots");
+        assert!(!valid(&usage));
+        assert!(!usage_key("tenant", "closed_runtime_tasks_refused_roots"));
+        assert!(!usage_key("node", "closed_runtime_unknown_refused_roots"));
+    }
 
     #[test]
     fn store_cleanup_reports_are_optional_paired_and_operator_only() {
@@ -606,6 +699,64 @@ mod tests {
         assert!(valid(&usage));
         usage.scope = "tenant".into();
         assert!(!valid(&usage));
+    }
+
+    #[test]
+    fn operator_native_stack_metrics_require_the_whole_group() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        for (key, value) in [
+            ("broker_stack_maps", 2),
+            ("broker_stack_mapped_bytes", 8192),
+            ("broker_stack_unmaps", 1),
+            ("broker_stack_unmapped_bytes", 4096),
+        ] {
+            assert!(!usage_key("tenant", key));
+            usage.counters.insert(key.into(), value);
+            assert_eq!(valid(&usage), usage.counters.len() == 4);
+        }
+        usage.counters.insert("broker_stack_unmaps".into(), 3);
+        assert!(!valid(&usage));
+        usage.counters.insert("broker_stack_unmaps".into(), 2);
+        usage
+            .counters
+            .insert("broker_stack_unmapped_bytes".into(), 8193);
+        assert!(!valid(&usage));
+    }
+
+    #[test]
+    fn operator_session_capacity_is_paired_and_cannot_exceed_the_node_limit() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        usage.counters.insert("broker_session_limit".into(), 2);
+        assert!(!valid(&usage));
+        for slots in [0, 1, 2, 3] {
+            usage
+                .counters
+                .insert("broker_reusable_session_slots".into(), slots);
+            assert_eq!(valid(&usage), slots <= 2);
+        }
+        usage.counters.remove("broker_session_limit");
+        assert!(!valid(&usage));
+        assert!(!usage_key("tenant", "broker_reusable_session_slots"));
     }
 
     #[test]

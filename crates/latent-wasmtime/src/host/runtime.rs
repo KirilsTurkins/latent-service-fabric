@@ -348,6 +348,11 @@ pub(crate) fn prepare_native_stack(
 ) -> Result<crate::native_stacks::StackContextHandle, PlatformError> {
     let budget = state.accounting.budget().clone();
     let maximum_native = state.runtime_limits.map(|limits| limits.native_owners);
+    let metrics = state
+        .capabilities
+        .session
+        .as_ref()
+        .and_then(latent_capabilities::broker::CapabilitySession::native_stack_metrics);
     let table = table(state)?;
     if table.native_stacks.is_some() {
         return Err(failure(
@@ -375,6 +380,7 @@ pub(crate) fn prepare_native_stack(
             proof,
             descriptor,
         )?;
+        let context = context.with_metrics(metrics);
         table.native_stacks = Some(context.clone());
         return Ok(context);
     }
@@ -401,6 +407,7 @@ pub(crate) fn prepare_native_stack(
             maximum_children,
         )?
     };
+    let context = context.with_metrics(metrics);
     table.native_stacks = Some(context.clone());
     Ok(context)
 }

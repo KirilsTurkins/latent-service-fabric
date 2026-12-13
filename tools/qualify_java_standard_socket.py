@@ -89,6 +89,8 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
         require(language == 'dotnet' and tls_peer is not None and not activation, 'sslstream-recovery-client')
         from tools.dotnet_socket_tenant_recovery import configure_tls
         configure_tls(settings)
+    if any(entry['tenant'] == 'foreign' for entry in settings['credentials']):
+        settings['providers']['maximumSessionsPerTenant'] = 1
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity

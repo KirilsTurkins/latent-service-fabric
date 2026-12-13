@@ -173,8 +173,11 @@ def main() -> int:
                              'no installed-build qualification or node authority')
     parser.add_argument('--rust-thread-source', type=Path,
                         help='Build the owned-thread and direct async standard libraries from the pinned rust-src archive')
-    parser.add_argument('--rust-socket-runtime', type=Path, action='append', default=[],
-                        help='Include a prepared Rust WASIp2 socket provider. Repeat for both profiles.')
+    sockets = parser.add_mutually_exclusive_group()
+    sockets.add_argument('--rust-socket-runtime', type=Path, action='append', default=[],
+                         help='Include a prepared Rust WASIp2 socket provider. Repeat for multiple profiles.')
+    sockets.add_argument('--build-rust-socket-runtimes', action='store_true',
+                        help='Build all pinned Rust WASIp2 socket providers and include their target C tools.')
     parser.add_argument('--rust-socket-wasi-sdk', type=Path,
                         help='Include pinned WASI SDK 29 target C tools for captured Cargo build scripts.')
     parser.add_argument('--java-guest-tls-source', type=Path,
@@ -196,9 +199,10 @@ def main() -> int:
             'rust-http-runtime-requires-rust-builder')
     require(args.rust_thread_source is None or args.language == 'rust',
             'rust-thread-runtime-requires-rust-builder')
-    require(not args.rust_socket_runtime or args.language == 'rust',
+    include_sockets = args.rust_socket_runtime or args.build_rust_socket_runtimes
+    require(not include_sockets or args.language == 'rust',
             'rust-socket-runtime-requires-rust-builder')
-    require(args.rust_socket_wasi_sdk is None or args.rust_socket_runtime,
+    require(args.rust_socket_wasi_sdk is None or include_sockets,
             'rust-target-c-requires-socket-profile')
     socket_providers = {}
     if args.rust_socket_runtime:
@@ -250,6 +254,11 @@ def main() -> int:
         return result.stdout
     pins = tomllib.loads((ROOT / "tools/toolchain.toml").read_text())
     tools, _ = resolve_tools(pins, ROOT, environment)
+    if args.build_rust_socket_runtimes:
+        from tools import dev_rust_socket_runtime
+        if args.rust_socket_wasi_sdk is None:
+            args.rust_socket_wasi_sdk = dev_rust_socket_runtime.fetch_target_c(output, fetch_archive)
+        socket_providers = dev_rust_socket_runtime.build_sources(output / 'socket-providers', tools)
     if args.rust_http_runtime is not None:
         from tools.rust_wasi_http_inputs import Prepared
         Prepared(args.rust_http_runtime, tools['rustc'], tools['wasm-tools']).check()

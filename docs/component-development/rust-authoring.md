@@ -301,9 +301,9 @@ qualification limits; generator controls alone do not establish HTTP execution.
 
 Use `rust-wasi-p2-tcp-v1` for dependencies that open numeric TCP sockets through the Rust
 `wasm32-wasip2` standard library. The prepared component supplies the private WASI interfaces.
-Authorize `https://latent.dev/build/rust-wasi-socket-capsule/v2` when installing a freshly
-prepared numeric socket kit. The v2 provider keeps the original read or write deadline across
-bounded readiness observations. Existing v1 kits use their original builder policy.
+Authorize `https://latent.dev/build/rust-wasi-socket-capsule/v3` when installing a freshly
+prepared numeric socket kit. The provider keeps the original read or write deadline across
+bounded readiness observations. Existing v1 and v2 kits use their original builder policies.
 The signed application requests the platform stream, nonblocking stream, monotonic clock and
 random providers. The runtime takes 16 granted random bytes for its per-instance hash seed.
 The operator grants access to the selected destination and permits the socket-profile build predicate
@@ -326,8 +326,9 @@ with the same `--standard-runtime "$LSF_RUST_PROJECTS/socket-runtime"` directory
 captured build scripts or procedural macros also needs its exact executable-input review.
 
 When assembling the Linux Rust developer toolkit with `tools/build_dev_guest_tools.py`,
-add `--rust-socket-runtime "$LSF_RUST_PROJECTS/socket-runtime"`. Repeat the option with the
-wall-clock and entropy provider to ship both profiles. Install the `wasm32-wasip2` target
+add `--build-rust-socket-runtimes` to prepare all three providers from one locked fetch.
+To package a subset instead, pass `--rust-socket-runtime "$LSF_RUST_PROJECTS/socket-runtime"`
+once for each prepared directory. Install the `wasm32-wasip2` target
 in the toolkit's Rust 1.97.1 toolchain before assembly. The installed build reads
 `runtimeProfile` from the application's `capsule-project.json` and uses the matching
 bundled provider. Keep the same profile in the captured dependency lock.
@@ -353,6 +354,24 @@ It covers message submission, refusal during the envelope, a missing final SMTP 
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
 separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
 
+### Timer waits without a socket
+
+For code that calls `std::thread::sleep` before connecting or between requests,
+select `rust-wasi-p2-tcp-timers-v1` on both `new` and `prepare-wasi-socket`.
+The installed Linux bundle already includes the matching provider.
+
+```bash
+sdk/bin/python -B recipe/tools/rust_capsule.py new "$LSF_RUST_PROJECTS/timed-mail" \
+  --runtime-profile rust-wasi-p2-tcp-timers-v1
+```
+
+Authorize `https://latent.dev/build/rust-wasi-socket-timers-capsule/v3`.
+In addition to the numeric TCP grants, bind the activation runtime and grant
+`wait-for` on `latent:runtime/activation@0.1.0`. Set finite wait and timer limits.
+The host waits for the earliest pending timer, then the provider checks the
+monotonic clock again. A refused wait traps because WASI poll has no error
+result. This profile does not include wall time, guest TLS or worker threads.
+
 ### Wall clock and system entropy for socket clients
 
 Select `rust-wasi-p2-tcp-wall-entropy-v1` on both the generated project and its
@@ -362,8 +381,8 @@ resolution. The random provider supplies the requested bytes or a secure 64-bit 
 under the selected operation, per-call and activation limits. WASI exposes infallible
 operations here. A refused secure request traps the invocation.
 
-Authorize the `rust-wasi-socket-wall-entropy-capsule/v2` build type for a freshly prepared
-wall-clock and entropy provider. Previously prepared v1 kits use their original builder policy.
+Authorize the `rust-wasi-socket-wall-entropy-capsule/v3` build type for a freshly prepared
+wall-clock and entropy provider. Previously prepared v1 and v2 kits use their original builder policies.
 Grant the publication the stream, nonblocking stream, monotonic clock, wall clock
 and random interfaces. The getrandom 0.4.3 WASIp2 backend obtains each word through
 `u64-value`. Code that calls the WASI random byte-list operation also needs `bytes`.

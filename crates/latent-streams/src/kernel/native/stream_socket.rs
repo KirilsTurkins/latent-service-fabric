@@ -1,6 +1,7 @@
 //! Original context loan over the one protected factory file. No socket FD.
 //! The affine Scope/Request/IoLease stays in this physical transport owner.
 use super::{
+    interests::{Interests, Wakeups},
     stream_exchange::{Bank, Failure, Payload},
     stream_protocol as p,
 };
@@ -14,24 +15,20 @@ use std::{
     task::Poll,
     time::Instant,
 };
-use tokio::{io::Interest, sync::Notify};
+use tokio::io::Interest;
 
 struct State {
     original: StreamKernelOwnership,
     identity: Option<p::Identity>,
     sequence: u64,
-    connected: bool,
-    connect_started: bool,
+    phase: p::SocketPhase,
     purpose: p::Purpose,
-    closing: bool,
-    close_accepted: bool,
-    retired: bool,
     uncertain: bool,
-    interests: u32,
 }
 pub(crate) struct Socket {
     state: Mutex<State>,
-    changed: Notify,
+    interests: Interests,
+    changed: Wakeups,
     family: p::Family,
     peer: SocketAddr,
     scope: p::Scope,
@@ -123,16 +120,12 @@ impl Socket {
                 original,
                 identity: None,
                 sequence: 1,
-                connected: false,
-                connect_started: false,
+                phase: p::SocketPhase::Fresh,
                 purpose,
-                closing: false,
-                close_accepted: false,
-                retired: false,
                 uncertain: false,
-                interests: 0,
             }),
-            changed: Notify::new(),
+            interests: Interests::default(),
+            changed: Wakeups::default(),
             family,
             peer,
             scope,
@@ -154,6 +147,9 @@ impl Socket {
         let cleanup = matches!(operation, p::Operation::Close | p::Operation::Retired);
         if state.uncertain && !cleanup {
             return Err(uncertain());
+        }
+        if !state.phase.allows(operation) {
+            return Err(error(StreamErrorCode::InvalidState));
         }
         if !cleanup {
             state.original.checkpoint()?;
@@ -182,6 +178,7 @@ impl Socket {
         match self.bank.exchange(&request, payload) {
             Ok(Some(response)) => {
                 state.sequence = sequence;
+                state.phase.observe(operation, &response);
                 Ok(Some(response))
             }
             Ok(None) => Ok(None), // Never entered; same sequence may wait.
@@ -193,7 +190,11 @@ impl Socket {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if peer != self.peer || state.closing || state.uncertain {
+        if peer != self.peer
+            || state.phase.closing()
+            || state.phase == p::SocketPhase::Failed
+            || state.uncertain
+        {
             return Err(uncertain());
         }
         state.original.checkpoint()?;
@@ -210,6 +211,7 @@ impl Socket {
                         state.identity = Some(response.identity);
                     }
                     if response.status != p::Status::Complete {
+                        state.phase = p::SocketPhase::Failed;
                         return Err(failure(&response, StreamErrorCode::ConnectFailed));
                     }
                 }
@@ -217,12 +219,11 @@ impl Socket {
                 Err(fault) => return Err(boundary(&mut state, fault)),
             }
         }
-        if state.connected {
+        if state.phase == p::SocketPhase::Connected {
             return Ok(true);
         }
-        state.interests |= 2;
         // CONNECT is issued exactly once; later polls inspect the SAME attempt.
-        let first = !state.connect_started;
+        let first = state.phase == p::SocketPhase::Fresh;
         let mut address = [0; 16];
         if first {
             match peer.ip() {
@@ -247,18 +248,16 @@ impl Socket {
         else {
             return Ok(false);
         };
-        state.connect_started = true;
         match response.status {
-            p::Status::Complete => {
-                state.connected = true;
-                Ok(true)
-            }
+            p::Status::Complete => Ok(true),
             p::Status::Pending => Ok(false),
             _ => Err(failure(&response, StreamErrorCode::ConnectFailed)),
         }
     }
     pub async fn connect(&self, peer: SocketAddr) -> Result<(), StreamError> {
-        let notified = self.changed.notified();
+        let _waiting = self.interests.subscribe(Interest::WRITABLE)?;
+        let changed = self.changed.for_interest(Interest::WRITABLE);
+        let notified = changed.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
         // No new timer/task: the original accepted IoCall's existing bounded
@@ -271,7 +270,7 @@ impl Socket {
                 Ok(false) => {}
             }
             if notified.as_mut().poll(cx).is_ready() {
-                notified.set(self.changed.notified());
+                notified.set(changed.notified());
                 notified.as_mut().enable();
                 cx.waker().wake_by_ref();
             }
@@ -287,7 +286,7 @@ impl Socket {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if state.purpose != p::Purpose::DnsUdp || !state.connected || state.closing {
+        if state.purpose != p::Purpose::DnsUdp {
             return Err(error(StreamErrorCode::InvalidState));
         }
         let Some(response) = self.query(
@@ -309,14 +308,12 @@ impl Socket {
             return Err(failure(&response, StreamErrorCode::Uncertain));
         }
         state.purpose = p::Purpose::DnsTcp;
-        state.connected = false;
-        state.connect_started = false;
         Ok(true)
     }
     pub fn physically_retired(&self) -> bool {
         self.state
             .lock()
-            .map(|state| state.retired)
+            .map(|state| state.phase == p::SocketPhase::Retired)
             .unwrap_or(false)
     }
     pub fn try_read(&self, output: &mut [u8]) -> Result<Option<usize>, StreamError> {
@@ -331,9 +328,6 @@ impl Socket {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !state.connected || state.closing {
-            return Err(error(StreamErrorCode::InvalidState));
-        }
         let len = u32::try_from(output.len()).map_err(|_| error(StreamErrorCode::InvalidInput))?;
         let Some(response) = self.query(
             &mut state,
@@ -365,9 +359,6 @@ impl Socket {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !state.connected || state.closing {
-            return Err(error(StreamErrorCode::InvalidState));
-        }
         let len = u32::try_from(input.len()).map_err(|_| error(StreamErrorCode::InvalidInput))?;
         let Some(response) = self.query(
             &mut state,
@@ -419,7 +410,6 @@ impl Socket {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let bits = u32::from(interest.is_readable()) | (u32::from(interest.is_writable()) << 1);
-        state.interests |= bits;
         let Some(response) = self.query(
             &mut state,
             p::Operation::Ready,
@@ -439,7 +429,12 @@ impl Socket {
         }
     }
     pub async fn ready(&self, interest: Interest) -> io::Result<u32> {
-        let notified = self.changed.notified();
+        let _waiting = self
+            .interests
+            .subscribe(interest)
+            .map_err(|_| io::ErrorKind::Other)?;
+        let changed = self.changed.for_interest(interest);
+        let notified = changed.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
         poll_fn(|cx| {
@@ -449,7 +444,7 @@ impl Socket {
                 Ok(None) => {}
             }
             if notified.as_mut().poll(cx).is_ready() {
-                notified.set(self.changed.notified());
+                notified.set(changed.notified());
                 notified.as_mut().enable();
                 cx.waker().wake_by_ref();
             }
@@ -462,71 +457,60 @@ impl Socket {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        state.closing = true;
-        if state.retired {
+        let closing = state.phase.closing();
+        state.phase.begin_close();
+        let retired = self.retire_locked(&mut state);
+        drop(state);
+        // A pending physical release must not delay cancellation of local
+        // waiters. Never call an external waker while holding the state lock.
+        if !closing {
+            self.changed.close();
+        }
+        retired
+    }
+
+    fn retire_locked(&self, state: &mut State) -> bool {
+        if state.phase == p::SocketPhase::Retired {
             return true;
         }
         if state.identity.is_none() {
             if state.uncertain {
                 return false;
             } // Unknown birth is not never-born.
-            state.retired = true;
+            state.phase = p::SocketPhase::Retired;
             return true;
         } // Never born.
-        if !state.close_accepted {
-            match self.query(
-                &mut state,
-                p::Operation::Close,
-                Payload::None,
-                [0; 16],
-                0,
-                0,
-                0,
-            ) {
-                Ok(Some(response)) if response.status == p::Status::Complete => {
-                    state.close_accepted = true
-                }
+        if state.phase == p::SocketPhase::Closing {
+            match self.query(state, p::Operation::Close, Payload::None, [0; 16], 0, 0, 0) {
+                Ok(Some(response)) if response.status == p::Status::Complete => {}
                 _ => return false,
             }
         }
-        match self.query(
-            &mut state,
+        matches!(self.query(
+            state,
             p::Operation::Retired,
             Payload::None,
             [0; 16],
             0,
             0,
             0,
-        ) {
-            Ok(Some(response)) if response.status == p::Status::Complete => {
-                state.retired = true;
-                true
-            }
-            _ => false,
-        }
+        ), Ok(Some(response)) if response.status == p::Status::Complete)
     }
     pub fn maintenance(&self) {
-        let (closing, interests) = {
+        let closing = {
             let state = self
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (state.closing, state.interests)
+            state.phase.closing()
         };
         if closing {
-            if self.retire_step() {
-                self.changed.notify_waiters();
-            }
-        } else if interests != 0 {
-            let interest = if interests == 1 {
-                Interest::READABLE
-            } else if interests == 2 {
-                Interest::WRITABLE
-            } else {
-                Interest::READABLE | Interest::WRITABLE
-            };
-            if !matches!(self.readiness(interest), Ok(None)) {
-                self.changed.notify_waiters();
+            self.retire_step();
+        } else if let Some(interest) = self.interests.current() {
+            match self.readiness(interest) {
+                Ok(Some(bits)) => self.changed.signal(bits),
+                Ok(None) => {}
+                Err(_) => self.changed.close(),
             }
         }
     }

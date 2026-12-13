@@ -6,7 +6,48 @@ from tools import resource_tenant_node
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.qualify_resource_tenants import client_for_foreign
 from tools.rust_capsule_node import NODE_ID, call, deploy, finish_call, sample, start_call
-from tools.socket_client_tenant_recovery import credential
+from tools.socket_client_tenant_recovery import credential, guarded_stacks
+
+KINDS = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+
+
+def retired_cost(before, after, *, grouped=False):
+    """Measure one isolated root, or the parked root and two queued calls together."""
+    roots = 3 if grouped else 1
+
+    def delta(key):
+        first, last = int(before[key]), int(after[key])
+        require(0 <= first <= last < 2**64 - 1, 'rust-worker-reset-or-saturated-counter')
+        return last - first
+
+    require(delta('broker_store_reuse_reports') == roots and delta('broker_store_quarantine_reports') == 0
+            and all(int(row['runtime_roots']) == 0
+                    and int(row['broker_reusable_session_slots']) == int(row['broker_session_limit'])
+                    for row in (before, after)), 'rust-worker-settled-store-count')
+    peaks = {name: delta('closed_runtime_' + name + '_peak_sum') for name in KINDS}
+    refused = {name: delta('closed_runtime_' + name + '_refused_roots') for name in KINDS}
+    require(all(count <= roots for count in refused.values()) and sum(peaks.values()) <= 8192 * roots,
+            'rust-worker-closed-root-accounting')
+    stacks = guarded_stacks(before, after)
+    require(stacks['mappings'] >= roots, 'rust-worker-guarded-stack-retirement')
+    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks}
+
+
+def compare_workers(programme):
+    """The same signed component calls both ordinary pools and the plain greeting."""
+    costs = {row['activation']: row['cost'] for row in programme}
+    plain = costs['after-error']['peakSums']
+    require(plain['native_owners'] == 1 and plain['executors'] == 0 and plain['timers'] == 0,
+            'rust-plain-greeting-started-worker')
+    for key in ('pools-cold', 'pools-hot', 'pools-after-error'):
+        pools = costs[key]['peakSums']
+        require(pools['native_owners'] > plain['native_owners'] and pools['executors'] == 2,
+                'rust-default-pools-not-observed')
+    # The conservative total-start check precedes the live reservation
+    # attempt. Its WouldBlock is checked in the typed application result.
+    bounded = costs['sequential-bounded-starts']['peakSums']['native_owners']
+    fresh = costs['sequential-fresh-starts']['peakSums']['native_owners']
+    require(bounded == fresh > plain['native_owners'], 'rust-worker-start-peak-not-restored')
 
 
 def configure(settings, service, providers, imports):
@@ -155,7 +196,13 @@ def while_parked(client, target, probe, argument, secondary, revision):
                 'rust-worker-tenant-reservations')
         refused = {key: int(tenant[key + '_refused_roots']) for key in peaks}
         require(all(count in (0, 1) for count in refused.values()), 'rust-worker-tenant-refusal-count')
+        held_slots = int(counters['broker_reusable_session_slots'])
+        require(held_slots + 1 == int(counters['broker_session_limit']), 'rust-worker-occupied-node-slot')
         measurement = {'active': active, 'runtime': runtime, 'tenantRootPeaks': peaks, 'tenantRefusedRoots': refused}
+        live = int(counters['broker_stack_maps']) - int(counters['broker_stack_unmaps'])
+        mapped = int(counters['broker_stack_mapped_bytes']) - int(counters['broker_stack_unmapped_bytes'])
+        require(live > 0 and mapped > 0, 'rust-worker-no-live-stack-during-park')
+        measurement['guardedStacks'] = {'liveMappings': live, 'liveMappedBytes': mapped}
         if argument == 'park-held':
             measurement['pressure'] = _pressure(client, process, *secondary, revision, stack)
         row = finish_call(client, process)
@@ -168,4 +215,8 @@ def while_parked(client, target, probe, argument, secondary, revision):
         require(cleanup == {'reuse': 3 if argument == 'park-held' else 1, 'quarantine': 0}
                 and settled['runtime_roots'] == '0', 'rust-worker-post-store-decisions')
         measurement['storeCleanupReports'] = cleanup
+        available = int(settled['broker_reusable_session_slots'])
+        require(available == int(settled['broker_session_limit']) == held_slots + 1,
+                'rust-worker-post-store-capacity')
+        measurement['reusableSessionSlots'] = {'parked': held_slots, 'retired': available}
         return row, measurement

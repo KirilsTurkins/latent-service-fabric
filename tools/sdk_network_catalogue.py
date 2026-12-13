@@ -1,0 +1,133 @@
+"""Optional socket catalogue from the existing signed workflow archives.
+
+This module is used only for the historical report. Selectors identify the
+published library in each test, never a package accepted by the compiler.
+"""
+from __future__ import annotations
+
+import re
+
+from tools.compatibility_catalogue import identity
+from tools.sdk_network_cases import digest, require
+
+DIRECTORIES = {
+    'c': ('c-hiredis/client-0/authoring', 'c-hiredis/client-1/authoring'),
+    'rust': ('rust-wasi-smtp/first/authoring', 'rust-wasi-smtp/renamed/authoring'),
+    'go': ('outside/original/authoring', 'outside/renamed/authoring'),
+    'java': ('mail-authoring',),
+    'dotnet': ('dotnet-mailkit-host/authoring',),
+    'typescript': ('artifact',),
+}
+CLIENTS = {'c': 'redis/hiredis', 'rust': 'lettre', 'go': 'github.com/emersion/go-smtp',
+           'java': 'org.eclipse.angus:angus-mail', 'dotnet': 'mailkit', 'typescript': 'is-port-reachable'}
+
+
+def selected(language, artifact):
+    name = CLIENTS[language]
+    metadata = artifact['metadata']
+    if language == 'rust':
+        return metadata.get('package') == name
+    if language == 'go':
+        return metadata.get('effectiveModule') == name
+    if language == 'typescript':
+        return metadata.get('nativeLocation') == 'node_modules/' + name
+    if language == 'java':
+        return ('/' not in artifact['id'] and artifact['id'].rpartition(':')[0] == name
+                and len(artifact['files']) == 1 and artifact['files'][0]['path'].endswith('.jar'))
+    return artifact['id'].rpartition('/')[0] == name
+
+
+def package(language, graph, variant):
+    choices = [item for item in graph['artifacts'] if item['role'] == 'application' and selected(language, item)]
+    require(len(choices) == 1, 'socket catalogue client missing or ambiguous')
+    item, = choices
+    metadata = item['metadata']
+    name = CLIENTS[language]
+    observed = digest(item['original']['digest'])
+    extra = {}
+    if language == 'rust':
+        version = metadata['version']
+        require(version == variant['clientVersion'], 'different lettre version')
+        extra['upstreamArchive'] = digest('sha256:' + metadata['vendorChecksum']['package'])
+    elif language == 'go':
+        version = metadata['effectiveVersion']
+    elif language == 'typescript':
+        coordinate, _, version = variant['coordinate'].rpartition('@')
+        require(coordinate == name and item['id'] == 'npm-archive/' + observed[7:], 'different npm capture')
+    elif language == 'java':
+        version = item['id'].rsplit(':', 1)[1]
+    else:
+        version = item['id'].rsplit('/', 1)[1]
+        if language == 'c':
+            require('v' + version == variant['clientVersion']
+                    and metadata['upstreamArchiveSha256'] == variant['upstreamSource'], 'different hiredis release')
+            extra['upstreamArchive'] = digest(variant['upstreamSource'])
+        else:
+            require(observed == variant['packageDigest'], 'different MailKit archive')
+    require(re.fullmatch(r'v?[0-9][0-9A-Za-z.+-]{0,126}', version), 'invalid library version')
+    return {'coordinate': name, 'version': version, 'captureFormat': item['format'], 'originalDigest': observed,
+            'selectedTree': digest(item['treeDigest']), **extra}
+
+
+def entries(read, language, variants):
+    """Caller has checked the job, checkout, archive and signed client outcomes."""
+    rows = []
+    for directory, variant in zip(DIRECTORIES[language], variants, strict=True):
+        resolved = variant['sourceResolution']
+        require(resolved and variant['nodeResidency'], 'catalogue needs captured sources and a measured node')
+        graph = read(directory + '/application-dependencies.json', resolved['captureReceiptDigest'])
+        require(graph['language'] == language and graph['lockDigest'] == resolved['lockDigest']
+                and graph['inputIdentity'] == resolved['inputIdentity'], 'different catalogue source')
+        if language == 'go':
+            build = read(directory.removesuffix('/authoring') + '-signed/result.json')['compile']
+            inputs = {'compilerInputs': digest(build['compilerInputsDigest'])}
+            observation = build['authoringObservationDigest']
+        else:
+            build = read(directory + '/BUILD-COMPLETE.json')
+            inputs = {'sdkBindings': digest(build['sdkBindingDigest'])}
+            observation = build['observationDigest']
+        require(observation == variant['buildObservation'] and build['componentDigest'] == variant['componentDigest'],
+                'catalogue build and installed component differ')
+        profile = graph['selection']['runtimeProfile']
+        require(re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,127}', profile), 'invalid catalogue runtime')
+        row = {'language': language, 'package': package(language, graph, variant),
+               'directory': directory, 'profile': profile, 'selectionDigest': identity(graph['selection']),
+               'transformationDigest': identity(graph['transformations']), 'lockDigest': digest(graph['lockDigest']),
+               'captureReceipt': digest(resolved['captureReceiptDigest']), 'buildObservation': digest(observation),
+               'source': digest(build['sourceDigest']), 'component': digest(variant['componentDigest']),
+               'node': digest(variant['nodeResidency']['node']['executableSha256']), **inputs,
+               'permitted': variant['permittedCase'], 'denied': variant['deniedCase']}
+        rows.append({'identity': identity(row), **row})
+    return rows
+
+
+def markdown(report):
+    """Render a complete signed report without opening another archive."""
+    require(report['complete'] and set(report['languages']) == set(CLIENTS), 'catalogue needs all six languages')
+    lines = ['# Standard socket observations', '',
+             'The following clients ran in signed components at `' + report['commit'] + '`.',
+             'This historical report grants no authority and has no role in dependency resolution.',
+             'Each row refers to one application build. Repeated clients used different outside coordinates.',
+             'The linked job supplies the runtime measurements and peer outcomes.', '',
+             '| Guest | Published client | Runtime profile | Permitted case | Denied case | Component |',
+             '| --- | --- | --- | --- | --- | --- |']
+    for language in CLIENTS:
+        programme = report['programmes'][report['languages'][language]['workflow']]
+        rows = programme['socketCatalogue'][language]
+        require(programme['status'] == 'passed' and programme['checkout'] == report['commit']
+                and len(rows) == len(DIRECTORIES[language]), 'incomplete catalogue programme')
+        for row in rows:
+            require(row['identity'] == identity({k: v for k, v in row.items() if k != 'identity'}),
+                    'catalogue identity changed')
+            package_id = row['package']['coordinate'] + ' ' + row['package']['version']
+            lines.append(f"| {language} | [{package_id}]({programme['jobUrl']}) | `{row['profile']}` | "
+                         f"{row['permitted']} | {row['denied']} | `{row['component'][7:19]}` |")
+    lines += ['', '## Scope', '',
+              'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
+              'A directory digest identifies its captured inventory. The hiredis and lettre records',
+              'also bind the upstream archive. The selected tree and transformations identify the',
+              'build inputs. A package version alone cannot reproduce a result.', '',
+              'The cases exercise explicit destinations on a controlled Linux node. TLS, live recovery',
+              'and resource pressure have separate observations. Production installation and other',
+              'configurations require their own qualification.']
+    return '\n'.join(lines) + '\n'

@@ -249,9 +249,9 @@ jobs:
           cargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml
           python3 -B tools/qualify_rust_standard_tcp.py --include-nonblocking --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --output "$RUNNER_TEMP/rust-standard-tcp"
-          python3 -B tools/qualify_rust_wasi_smtp.py --native "$RUNNER_TEMP/c-stream-native" \
+          python3 -B tools/qualify_rust_wasi_smtp.py --activation-timers --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
-            --output "$RUNNER_TEMP/rust-wasi-smtp"
+            --activation-timers --output "$RUNNER_TEMP/rust-wasi-smtp"
       - name: Qualify required Rust STARTTLS with the original WASI SDK C compiler
         shell: bash
         run: |

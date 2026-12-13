@@ -53,19 +53,30 @@ def _archive_only_path_name(value: str) -> str:
 def regular_path(path: Path) -> Path:
     path = path.absolute()
     for parent in (*reversed(path.parents), path):
-        if os.path.lexists(parent) and is_reparse(parent):
+        try:
+            linked = is_reparse(parent)
+        except FileNotFoundError:
+            continue
+        if linked:
             raise DependencyError("dependency-link-denied")
     return path
 
 
 def read_bytes(path: Path, maximum: int = MAX_OBJECT) -> bytes:
-    regular_path(path)
-    before = path.stat()
+    path = regular_path(path)
+    before = path.lstat()
     if not stat.S_ISREG(before.st_mode) or before.st_size > maximum:
         raise DependencyError("dependency-object-limit")
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+                 | getattr(os, "O_BINARY", 0))
     with os.fdopen(fd, "rb") as stream:
-        data = stream.read(maximum + 1)
+        opened = os.fstat(fd)
+        if (not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened)
+                or before.st_size != opened.st_size or before.st_mtime_ns != opened.st_mtime_ns):
+            raise DependencyError("dependency-input-mutated")
+        # A tiny source object should not allocate MAX_OBJECT bytes. Keep
+        # one extra byte to detect growth even if the file shrinks again.
+        data = stream.read(before.st_size + 1)
         after = os.fstat(stream.fileno())
     if (len(data) > maximum or len(data) != before.st_size
             or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
@@ -80,10 +91,13 @@ class Store:
         if create:
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
 
-    def path(self, identity: str) -> Path:
+    def _object_name(self, identity: str) -> Path:
         if not isinstance(identity, str) or not SHA.fullmatch(identity):
             raise DependencyError("dependency-digest-invalid")
-        return regular_path(self.root / identity[7:9] / identity[9:])
+        return self.root / identity[7:9] / identity[9:]
+
+    def path(self, identity: str) -> Path:
+        return regular_path(self._object_name(identity))
 
     def put(self, data: bytes) -> dict:
         if len(data) > MAX_OBJECT:
@@ -124,7 +138,9 @@ class Store:
         if type(size) is not int or not 0 <= size <= MAX_OBJECT:
             raise DependencyError("dependency-object-limit")
         try:
-            data = read_bytes(self.path(digest))
+            # read_bytes checks the complete path on each open, including
+            # after an earlier read of the same content-addressed object.
+            data = read_bytes(self._object_name(digest))
         except FileNotFoundError:
             raise DependencyError("dependency-artifact-missing-resolve-explicitly") from None
         if len(data) != size or "sha256:" + hashlib.sha256(data).hexdigest() != digest:

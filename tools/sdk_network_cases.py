@@ -147,6 +147,24 @@ def c(read):
     return observations
 
 
+def rust_socket_profile(composition, signed, rows, *, encrypted=False):
+    profile = composition['profile']
+    prefix = 'rust-wasi-p2-tcp-wall-entropy' if encrypted else 'rust-wasi-p2-tcp'
+    require(composition['target'] == 'wasm32-wasip2' and profile in
+            (prefix + '-v1', prefix + '-timers-v1'), 'unexpected SMTP socket profile')
+    if profile == prefix + '-v1':
+        require('no-timer-grant' not in rows and 'waitForCeiling' not in signed,
+                'socket profile without timers cannot report timer checks')
+        return {'runtimeProfile': profile}
+    denied = rows.get('no-timer-grant', {})
+    ceiling = signed.get('waitForCeiling')
+    expected = {'operations': 1, 'inputBytes': 0, 'outputBytes': 128, 'wallTimeMillis': 5000}
+    require(ceiling == expected and all(type(value) is int for value in ceiling.values())
+            and denied.get('error') == 'permission-denied' and denied['peer'] is None
+            and zero(denied['outboundRequests']), 'timer authority or pre-contact refusal differs')
+    return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
+
+
 def rust(read):
     observations = []
     for name in ('first', 'renamed'):
@@ -162,7 +180,10 @@ def rust(read):
                 and all(zero(v['finalOwners']) and zero(v['quarantined']) for v in rows.values()),
                 'lettre peer, grant or retirement observations differ')
         component = signed['component']['sha256']
+        composition = read(base + '/authoring/rust-wasi-socket-composition.json', result['composition']['sha256'])
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
+                             **rust_socket_profile(composition, signed, rows),
+                             **rust_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),
                              **build(read, base + '/authoring', component, signed['component']['bytes']),
@@ -173,6 +194,160 @@ def rust(read):
                              'clientVersion': result['library']['registry']['lettre'][0],
                              'captureDigest': digest(result['library']['candidateDigest'])})
     return observations
+
+
+def go_lifecycle(read, variant, signed):
+    if 'lifecycleDigest' not in variant:
+        return {}
+    lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
+    rotation, restart = lifecycle['rotation'], lifecycle['restart']
+    stopped = restart['shutdown']
+    rows = by_case(lifecycle['cases'])
+    # Startup descriptors serialize uint64 as decimal text. The rotation
+    # control reports numeric epochs. Compare only canonical representations.
+    restored = restart['restoredEpoch']
+    require(lifecycle['status'] == 'passed' and lifecycle['componentDigest'] == signed['componentDigest']
+            and lifecycle['nativeBinaries'] == signed['nativeBinaries']
+            and lifecycle['cleanShutdown'] is True and lifecycle['deploymentDeleted'] is True
+            and zero(lifecycle['streamOwners']) and zero(lifecycle['quarantinedConnections'])
+            and type(rotation['sourceEpoch']) is int and rotation['sourceEpoch'] == 1
+            and type(rotation['replacementEpoch']) is int and rotation['replacementEpoch'] == 2
+            and (restored == '2' or (type(restored) is int and restored == 2))
+            and restart['nodeProcess'] != restart['newProcess'] and stopped['reaped'] is True and stopped['clean'] is True
+            and stopped['zeroOwners'] and all(zero(count) for count in stopped['zeroOwners'].values()),
+            'Go SMTP lifecycle changed component, generation or retirement')
+    events = [rotation, restart]
+    revoked = {}
+    if 'revocation' in lifecycle:
+        event = lifecycle['revocation']
+        require(event['activation'] == 'smtp-revoked-while-connected'
+                and event['value'] == ['published-smtp-error'] and event['errorCode'] is None
+                and zero(event['exitCode']) and int(event['consumption']['outboundRequests']) == 1
+                and zero(event['heldGreetingBytes']), 'Go SMTP revocation did not interrupt the original call')
+        events.append(event)
+        revoked = {'revokedRead': event['readAudit']}
+    for event in events:
+        require(event['peerContacts'] == [1, 0] and event['originalPeerEof'] is True
+                and event['observedOwners'] > 0 and event['observedConnections'] == 1
+                and event['observedPendingOperations'] == 1 and event['pendingRuntime']['roots'] == 1
+                and event['readAudit']['reason'] in ('mutation-uncertain', 'not-started'),
+                'Go SMTP lifecycle requires a pending read and original audit outcome')
+    for case in ('stale-generation', 'adopted-without-grant', 'revoked'):
+        require(rows[case]['peerContacts'] == [0, 0] and rows[case]['errorCode'] == 'permission-denied',
+                'Go SMTP stale authority dispatched')
+    for case in ('new-generation', 'fresh-after-restart'):
+        require(rows[case]['peerContacts'] == [1, 0] and rows[case]['value'] == ['published-smtp-plain'],
+                'Go SMTP recovery failed')
+    return {'providerLifecycle': {'restoredEpoch': rotation['replacementEpoch'], 'shutdown': stopped,
+            'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
+            'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts'],
+            **revoked}}
+
+
+def recovery_stacks(rows):
+    if not any('guardedStacks' in row for row in rows.values()):
+        return {}
+    observed = {}
+    for phase, row in rows.items():
+        sample = row.get('guardedStacks')
+        require(isinstance(sample, dict), 'incomplete recovery stack series')
+        values = {key: counter(sample.get(key)) for key in ('mappings', 'mappedBytes', 'unmaps', 'unmappedBytes')}
+        require(values['mappings'] == values['unmaps'] and values['mappedBytes'] == values['unmappedBytes']
+                and bool(values['mappings']) == bool(values['mappedBytes']), 'unreleased recovery stack')
+        observed[phase] = values
+    return {'guardedStacks': observed}
+
+
+def resource_recovery(signed, expected, grants):
+    recovery = signed['foreignRecovery']
+    component = digest(recovery['component'])
+    rows = by_case(recovery['cases'])
+    require(signed['status'] == 'passed' and signed['cleanShutdown'] is True
+            and component != digest(signed['component']['sha256']) and recovery['cellCapacity'] == 1
+            and recovery['publication'] != signed.get('publication') and list(rows) == list(expected)
+            and len(recovery['grants']) == len(grants)
+            and {grant['capability'] for grant in recovery['grants']} == grants,
+            'foreign resource identity, authority or order differs')
+    cleanup = {}
+    for phase, value in expected.items():
+        row = rows[phase]
+        pin = row['resolvedRevision']
+        require(pin['publicationId'] == recovery['publication'] and pin['releaseDigest'] == component
+                and all(zero(row[key]) for key in ('contacts', 'activeCells', 'queuedCalls', 'streamOwners',
+                                                   'quarantinedConnections'))
+                and zero(row['consumption']['outboundRequests']), 'foreign resource dispatch or ownership')
+        if value is None:
+            require(row['exitCode'] == 4 and row['terminalState'] == 'guest_trap', 'foreign resource trap')
+        else:
+            require(row['exitCode'] == 0 and row['category'] == 'success' and row['value'] == [{'ok': value}],
+                    'foreign resource value')
+        if 'storeCleanupReports' in row:
+            sample = row['storeCleanupReports']
+            require(zero(sample['quarantine']) and counter(sample['reuse']) in ((1,) if grants else (0, 1)),
+                    'foreign resource Store cleanup')
+            cleanup[phase] = sample
+    require(not cleanup or len(cleanup) == len(rows), 'incomplete foreign Store observations')
+    return {'componentDigest': component, 'cases': list(rows), 'cellCapacity': 1, 'foreignContacts': 0,
+            **({'storeCleanupReports': cleanup} if cleanup else {}), **recovery_stacks(rows)}
+
+
+def rust_recovery(signed, *, encrypted=False):
+    if 'foreignRecovery' not in signed:
+        return {}
+    from tools.embedded_resource_fixture import EXPECTED
+    values = EXPECTED['rust']
+    expected = {'after-certificate-refusal': values['independent']} if encrypted else {}
+    expected.update({'after-lost-final-reply': values['text'], 'trap-before-fresh-delivery': None,
+                     'after-stream-revocation': values['binary']})
+    return {'foreignRecovery': resource_recovery(signed, expected, set())}
+
+
+def curl_recovery(reports):
+    path = 'c-libcurl-authority/qualification.json'
+    if path not in reports.members:
+        return {}
+    signed = reports.read(path)
+    if 'foreignRecovery' not in signed:
+        return {}
+    expected = {'foreign-after-cancelled-post': 'fresh:1', 'foreign-resource-trap': None,
+                'foreign-after-request-revocation': 'binary:00ff4180', 'foreign-after-copy-8mib': 'fresh:1',
+                'foreign-after-copy-18mib': 'fresh:1', 'foreign-after-receive-refusal': 'fresh:1',
+                'foreign-after-pending-error-root': 'fresh:1', 'foreign-after-stream-revocation': 'binary:00ff4180'}
+    grants = {'latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0'}
+    return {'libcurlRecovery': {'clientDigest': digest(signed['component']['sha256']),
+                                'foreignRecovery': resource_recovery(signed, expected, grants)}}
+
+
+def go_recovery(signed):
+    if 'foreignRecovery' not in signed:
+        return {}
+    recovery = signed['foreignRecovery']
+    component = digest(recovery['component'])
+    rows = by_case(recovery['cases'])
+    order = ['after-missing-grant', 'after-http-only', 'after-alternate', 'after-recipient-refusal',
+             'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation']
+    require(list(rows) == order and recovery['cellCapacity'] == 1 and recovery['withoutActivation'] == 'permission-denied'
+            and component != signed['componentDigest'] and recovery['publication'] != signed['publication']
+            and len(recovery['grants']) == 5 and {grant['capability'] for grant in recovery['grants']} == {
+                'latent:runtime/activation@0.1.0', 'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0',
+                'latent:log/log@0.1.0', 'latent:random/random@0.1.0'}, 'Go SMTP recovery isolation')
+    for phase, row in rows.items():
+        mode = 'clear' if phase == 'after-recipient-refusal' else 'fresh'
+        require(row['resolvedRevision']['releaseDigest'] == component
+                and row['resolvedRevision']['publicationId'] == recovery['publication']
+                and all(zero(row[key]) for key in ('contacts', 'activeCells', 'queuedCalls', 'streamOwners',
+                                                   'quarantinedConnections'))
+                and zero(row['consumption']['outboundRequests'])
+                and row['storeCleanupReports'] == {'reuse': 1, 'quarantine': 0}, 'Go SMTP recovery retirement')
+        if phase == 'trap-after-lost-reply':
+            require(row['exitCode'] == 4 and row['terminalState'] == 'guest_trap', 'Go SMTP recovery trap')
+        else:
+            require(row['exitCode'] == 0 and row['category'] == 'success'
+                    and row['value'] == [{'ok': 'resource-go|' + mode + '=00ff80410d0a|empty=0|fresh=1'}],
+                    'Go SMTP fresh tenant lost its resource')
+    return {'foreignRecovery': {'componentDigest': component, 'resourceLock': digest(recovery['resourceLock']),
+            'cases': order, 'reusedStores': len(rows), 'foreignContacts': 0, 'cellCapacity': 1,
+            **recovery_stacks(rows)}}
 
 
 def go(read):
@@ -196,6 +371,8 @@ def go(read):
                 and summary['variants'][name]['authoringObservationDigest'] == compiler['authoringObservationDigest'],
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             **go_lifecycle(read, summary['variants'][name], signed),
+                             **go_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'nodeResidency': residency.client('delivery-accepted', granted, signed.get('nativeBinaries', {}).get('latentd')),
                              'buildObservation': digest(compiler['authoringObservationDigest']),
@@ -301,10 +478,14 @@ def operator_recovery(signed, checkout):
             and int(denied['consumption']['cpuFuel']) > 0, 'tenant refusal differs from guest call')
     sessions = {}
     if 'tenantSessions' in pressure:
-        require(pressure['tenantSessions'] == {
+        expected = {
             'held': {'limit': 2, 'occupied': 1, 'brokerRefusals': 0},
             'retired': {'limit': 2, 'occupied': 0, 'brokerRefusals': 0},
-        }, 'tenant session counts differ from provider pressure')
+        }
+        if 'nodeLimit' in pressure['tenantSessions']['held']:
+            expected['held'].update(nodeLimit=128, reusableNodeSlots=127)
+            expected['retired'].update(nodeLimit=128, reusableNodeSlots=128)
+        require(pressure['tenantSessions'] == expected, 'tenant session counts differ from provider pressure')
         sessions['tenantSessions'] = pressure['tenantSessions']
     return {'operatorRecovery': {**sessions, 'build': digest(frontend['build']), 'executable': digest(frontend['executable']),
                                  'tenantRefusals': registry['tenantConnectionRefusals'],

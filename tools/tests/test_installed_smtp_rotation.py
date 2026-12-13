@@ -1,4 +1,6 @@
 """The final journal total must be explained by this activation's original read."""
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -7,6 +9,18 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RotationReadAuditTests(unittest.TestCase):
+    def test_pending_stream_requires_the_original_tenant_runtime_root(self):
+        counts = {'runtime_roots': '1', 'session_limit': '1', 'occupied_session_slots': '1'}
+        for kind in ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners'):
+            counts['runtime_' + kind] = '0'
+            counts['runtime_' + kind + '_max_root_peak'] = '2'
+        usage = {'nodeUsage': {'counters': dict(counts)}, 'tenantUsage': {'unavailable': False, 'counters': counts}}
+        counts['runtime_waits'] = '1'
+        self.assertEqual(rotation.pending_runtime(usage)['reservations']['waits'], {'tenant': 1, 'peak': 2, 'node': 0})
+        counts['runtime_roots'] = '0'
+        with self.assertRaisesRegex(WorkflowError, 'live-runtime-root'):
+            rotation.pending_runtime(usage)
+
     def records(self, *, activation="held", sequence="4", uncertain=False):
         identity = {"capability": {"rootActivation": activation, "capability": rotation.stream.CAPABILITY,
                                    "operation": "read"}}
@@ -87,7 +101,7 @@ class RotationReadAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, 'live-sample-interval'):
             rotation.original_stream_operations(client, 'held', live_sample=True)
 
-    def observe(self, records, unknown):
+    def observe(self, records, unknown, *, prior=0):
         client = Mock()
         coverage = {"epoch": "test-epoch", "retainedFloor": "1", "highWatermark": "7",
                     "unknownOutcomes": str(unknown)}
@@ -96,7 +110,7 @@ class RotationReadAuditTests(unittest.TestCase):
                       "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_BYTE_LIMIT"}}},
             {"data": {"records": records[1:], "page": {"nextPageToken": None},
                       "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_END"}}}]
-        result = rotation.rotation_read_outcome(client, "held", 10, 20)
+        result = rotation.rotation_read_outcome(client, "held", 10, 20, prior_unknown=prior)
         self.assertEqual(client.call.call_args.args[-2:], ("--page-token", "continuation"))
         return result
 
@@ -106,6 +120,24 @@ class RotationReadAuditTests(unittest.TestCase):
                 result = self.observe(self.records(uncertain=bool(unknown)), unknown)
                 self.assertEqual(result["unknownOutcomes"], unknown)
                 self.assertEqual(result["attemptSequence"], "4")
+
+    def test_restart_counts_only_the_new_original_read(self):
+        for unknown in (0, 1):
+            result = self.observe(self.records(uncertain=bool(unknown)), 1 + unknown, prior=1)
+            self.assertEqual(result["unknownOutcomes"], unknown)
+        with self.assertRaisesRegex(WorkflowError, 'original-read-conclusion'):
+            self.observe(self.records(uncertain=True), 1, prior=1)
+
+    def test_restart_keeps_the_bound_loopback_operator_and_original_provider(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / 'node.json'
+            original = {'bind': '127.0.0.1:0', 'providers': {'epoch': 2}}
+            rotation.write_json(config, original)
+            for endpoint in ('127.0.0.1:0', '0.0.0.0:8080', '127.0.0.1:65536'):
+                with self.assertRaisesRegex(WorkflowError, 'restart-loopback'):
+                    rotation.pin_restart_endpoint(config, endpoint)
+            rotation.pin_restart_endpoint(config, '127.0.0.1:40521')
+            self.assertEqual(rotation.read_json(config), {**original, 'bind': '127.0.0.1:40521'})
 
     def test_unrelated_or_duplicated_conclusions_do_not_explain_a_healthy_final_count(self):
         attempt, outcome = self.records(uncertain=True)
@@ -118,6 +150,14 @@ class RotationReadAuditTests(unittest.TestCase):
 
 
 class CurrentPublicationTests(unittest.TestCase):
+    def test_missing_rejection_status_reports_original_code_without_repeating_the_signal(self):
+        node = Mock()
+        node.line.return_value = {**self.publication(), 'control': None, 'failureCode': 'StateConflict',
+                                  'operationResult': 'rejected-or-unconfirmed'}
+        with self.assertRaisesRegex(WorkflowError, 'observation-unavailable-StateConflict'):
+            current.read_control({}, Mock(), node, {}, 100)
+        node.line.assert_called_once_with(100)
+
     def publication(self, *, outcome='installed-generation-bindings-published'):
         return {
             'schemaVersion': 'latent.standalone.status.v1', 'event': 'stream-control',

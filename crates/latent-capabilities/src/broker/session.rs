@@ -109,6 +109,37 @@ pub(super) struct HandleEntry {
 pub(super) struct SessionState {
     pub slots: Vec<Option<HandleEntryOwner>>,
 }
+impl Drop for SessionCore {
+    fn drop(&mut self) {
+        // A failed open never closes. Shared copies and diagnostic readers
+        // release this core exactly once, after the last strong reference.
+        if self.owner.limits.maximum_sessions_per_tenant.is_none()
+            || !self.stats.closed.load(Ordering::Acquire)
+        {
+            return;
+        }
+        // Descendants share the root's ledger and return no sample.
+        if let Some(samples) = self.budget.root_runtime_samples() {
+            for (index, (_, peak, refused)) in samples.into_iter().enumerate() {
+                if peak != 0 {
+                    let _ = self.owner.closed_runtime_peak_sums[index].fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |n| Some(n.saturating_add(u64::from(peak))),
+                    );
+                }
+                if refused {
+                    let _ = self.owner.closed_runtime_refusals[index].fetch_update(
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                        |n| n.checked_add(1),
+                    );
+                }
+            }
+        }
+    }
+}
+
 impl SessionCore {
     pub(super) fn observe_diagnostic(
         &self,
@@ -504,6 +535,16 @@ impl ActivationCapabilityBroker {
         )
     }
 
+    pub(super) fn reusable_session_slots(&self, sessions: &[RegistryEntry]) -> usize {
+        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
+        let remaining = self
+            .inner
+            .limits
+            .maximum_sessions
+            .saturating_sub(self.snapshot().sessions);
+        reusable.min(remaining)
+    }
+
     pub fn available_session_slots(
         &self,
         tenant: &latent_core::TenantId,
@@ -513,14 +554,8 @@ impl ActivationCapabilityBroker {
             return Ok(0);
         }
         let sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
-        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
-        let remaining = self
-            .inner
-            .limits
-            .maximum_sessions
-            .saturating_sub(self.snapshot().sessions);
-        Ok(reusable
-            .min(remaining)
+        Ok(self
+            .reusable_session_slots(&sessions)
             .min(self.tenant_headroom(&sessions, tenant)))
     }
 

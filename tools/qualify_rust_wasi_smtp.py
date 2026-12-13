@@ -17,7 +17,7 @@ from tools.dotnet_guest import composer
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, canonical, create, digest, fresh, read_file, read_json, write_json
-from tools.rust_wasi_socket import PROFILE, WASI_WALL_ENTROPY, prepare
+from tools.rust_wasi_socket import PROFILE, WASI_TIMERS, WASI_WALL_ENTROPY, WASI_WALL_ENTROPY_TIMERS, prepare
 from tools.rust_wasi_socket import build_type as socket_build_type
 from tools.rust_wasi_smtp_node import run
 from tools.rust_wasi_smtp_peer import stock, tls_materials
@@ -56,12 +56,18 @@ TLS_EXECUTABLES = {**EXECUTABLES,
 }
 
 
-def application(work: Path, cargo: Path, *, trust: Path | None = None):
+def socket_profile(secure, timers):
+    if secure:
+        return WASI_WALL_ENTROPY_TIMERS if timers else WASI_WALL_ENTROPY
+    return WASI_TIMERS if timers else PROFILE
+
+
+def application(work: Path, cargo: Path, *, trust: Path | None = None, timers=False):
     name = 'external-mail-' + secrets.token_hex(7)
     outside = work / 'outside-developer-library'
     (outside / 'src').mkdir(parents=True)
     fixture = FIXTURE / 'starttls' if trust is not None else FIXTURE
-    runtime = WASI_WALL_ENTROPY if trust is not None else PROFILE
+    runtime = socket_profile(trust is not None, timers)
     registry = TLS_REGISTRY if trust is not None else REGISTRY
     features = ['smtp-transport']
     if trust is not None:
@@ -80,6 +86,14 @@ def application(work: Path, cargo: Path, *, trust: Path | None = None):
     source = ('    if let Some(port) = name.strip_prefix("smtp:") {\n'
               '        let port = port.parse::<u16>().map_err(|error| error.to_string())?;\n'
               '        return ' + name.replace('-', '_') + '::submit(port).map(|code| code.to_string());\n    }\n')
+    if timers:
+        # A timer without a live socket must wait on the host. Require an
+        # elapsed monotonic interval before lettre can contact the peer.
+        source = ('''    let interval = std::time::Duration::from_millis(6);
+    let started = std::time::Instant::now();
+    std::thread::sleep(interval);
+    if started.elapsed() < interval { return Err("early timer".into()); }
+''' + source)
     entry.write_text(raw.replace(marker, source + marker), encoding='utf-8')
     config = read_json(app / 'capsule-project.json')
     config['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000, cpuFuel=1_000_000_000,
@@ -152,7 +166,7 @@ def recovery_resource(destination, native, rust_bin):
                       'buildObservation': file_identity(artifact / 'build-observation.json')}
 
 
-def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None):
+def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None, timers=False):
     output = fresh(output)
     records = []
     with tempfile.TemporaryDirectory(prefix='rust-wasi-smtp-toolkit-') as tmp:
@@ -164,7 +178,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
         cache = tools / 'cargo-home'
         cache.mkdir()
         runtime = tools / 'runtime'
-        profile = WASI_WALL_ENTROPY if wasi_sdk is not None else PROFILE
+        profile = socket_profile(wasi_sdk is not None, timers)
         build_type = socket_build_type(profile)
         tls = tls_materials(tools) if wasi_sdk is not None else None
         prepared = prepare(runtime, cargo=rust_bin / 'cargo', rustc=rust_bin / 'rustc', wasm=wasm,
@@ -176,7 +190,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
             with tempfile.TemporaryDirectory(prefix='independent-rust-smtp-') as temporary:
                 work = Path(temporary)
                 app, outside, graph, selection = application(work, rust_bin / 'cargo',
-                        trust=tls['valid'] / 'ca.pem' if tls else None)
+                        trust=tls['valid'] / 'ca.pem' if tls else None, timers=timers)
                 control = stock(work / 'stock', app, outside, selection['package'], rust_bin / 'cargo',
                                 cache=tools / 'stock-cargo', target=tools / 'stock-target', tls=tls,
                                 diagnostics=destination / 'stock-commands')
@@ -187,7 +201,8 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
                 proper = read_json(artifact / 'build-observation.json')
                 require(proper['buildType'] == build_type
                         and proper['parameters']['target'] == 'wasm32-wasip2', 'rust-smtp-bound-provenance')
-                signed = run(artifact, native, destination / 'signed', control, tls_materials=tls, recovery_artifact=resource)
+                signed = run(artifact, native, destination / 'signed', control, tls_materials=tls,
+                             recovery_artifact=resource, timers=timers)
                 record = {'library': selection, 'stock': control, 'signed': signed,
                           'buildObservation': file_identity(artifact / 'build-observation.json'),
                           'composition': file_identity(artifact / 'rust-wasi-socket-composition.json')}
@@ -207,9 +222,11 @@ def main():
     for name in ('output', 'native', 'rust-bin', 'wasm-tools'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--composer', type=Path)
+    parser.add_argument('--activation-timers', action='store_true', help='Exercise a timer-only poll before SMTP')
     parser.add_argument('--wasi-sdk', type=Path, help='Qualify required STARTTLS with the pinned WASI SDK 29')
     args = parser.parse_args()
-    result = qualify(args.output, args.native, args.rust_bin, args.wasm_tools, args.composer, wasi_sdk=args.wasi_sdk)
+    result = qualify(args.output, args.native, args.rust_bin, args.wasm_tools, args.composer,
+                     wasi_sdk=args.wasi_sdk, timers=args.activation_timers)
     print(json.dumps({'status': result['status'], 'builds': len(result['builds'])}))
     return 0
 

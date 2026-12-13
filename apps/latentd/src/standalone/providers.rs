@@ -91,6 +91,23 @@ impl super::StandaloneNode {
             .stream_control_status("observe", "sampled-not-authority", None)
     }
 
+    /// Sample after a rejected control. Only transient snapshot contention
+    /// is retried, within the same 100 ms bound used after publication.
+    #[cfg(all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        feature = "development-outbound-streams"
+    ))]
+    pub async fn observe_rejected_stream_control(
+        &self,
+    ) -> Result<StreamControlStatus, latent_core::PlatformError> {
+        self.providers
+            .as_deref()
+            .ok_or_else(runtime::unavailable)?
+            .stream_control_status_after_mutation("observe", "sampled-not-authority", None)
+            .await
+    }
+
     /// Builds qualified deferred adapters from the installed provider owner.
     /// Transaction startup supplies the same trusted clock and store runtime.
     pub fn deferred_event_adapters(

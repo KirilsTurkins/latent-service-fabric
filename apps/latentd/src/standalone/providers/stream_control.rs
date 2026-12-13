@@ -147,7 +147,7 @@ impl ProviderRuntime {
         })
     }
 
-    async fn stream_control_status_after_mutation(
+    pub(in crate::standalone::providers) async fn stream_control_status_after_mutation(
         &self,
         operation: &'static str,
         outcome: &'static str,
@@ -285,7 +285,7 @@ impl ProviderRuntime {
         &self,
         status: latent_streams::StreamStatus,
     ) -> Result<StreamControlStatus, PlatformError> {
-        let outcome = if status.usage.owners == 0 {
+        let outcome = if status.tracked_owners_drained() {
             // Zero tracked owners cannot establish physical kernel retirement.
             "retirement-unconfirmed"
         } else {

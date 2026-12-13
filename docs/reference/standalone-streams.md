@@ -104,7 +104,16 @@ is explicit as `outbound-streams-no-retained-observation`, rather than fabricate
 zero counters. Combine these values with the existing pool/I/O counters and
 authenticated node cleanup topology when assessing actual retirement.
 
-Retirement fences the provider and cancels its original I/O owners. Shutdown
+Retirement fences the provider and cancels its original I/O owners. Drain
+checks that the current registry and every retired registry are closed and
+empty before sampling their quarantines. This order covers openings that
+transfer to quarantine while inspection is in progress. Drain also waits
+for tracked connections, pending operations and retained chunks. A deadline
+can return a retained-owner report. Even when all these checks pass, the
+development provider reports `retirement-unconfirmed` because kernel
+allocations have a separate lifetime.
+
+Shutdown
 reports stream owners, physical connections, pending operations, retained chunks
 and the one maintained control future alongside existing provider-pool and I/O
 snapshots. A clean result requires actual stream and maintenance owners to be

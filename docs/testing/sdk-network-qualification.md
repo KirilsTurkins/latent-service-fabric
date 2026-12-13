@@ -1,5 +1,13 @@
 # Signed socket programmes across six SDKs
 
+The two Rust cleartext clients now exercise an activation timer before
+opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
+used one wait per invocation. Both clients rejected missing timer authority
+before contacting either peer. The collector reads the profile from the
+digest-checked socket composition and retains the wait ceiling alongside
+the refusal. Earlier numeric clients omit the timer observations. STARTTLS
+continues to use the separate wall clock and entropy profile.
+
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
 the checkout and checks the commands used during credential replacement. A
@@ -20,6 +28,27 @@ must report one tenant refusal and zero provider-wide refusals. The native
 used separate grants in the same broker and verified that the other tenant
 could use the spare slot. Standalone bindings remain scoped to the installed
 provider's tenant.
+
+On a shared test node with a single cell, the foreign tenant now samples
+broker counters immediately before and after each invocation. Each call
+with grants must yield one reuse decision after Store destruction, including
+the intentional trap. No quarantine decision or runtime root may remain.
+An import-free Rust component can execute without opening a broker session.
+Its report preserves the measured count even when it is zero.
+
+Where available, `guardedStacks` records the change in broker stack mappings,
+unmaps and their virtual byte counts for each recovery call, including traps.
+Both idle samples must balance. A zero delta means that no guarded stack was
+mapped for a session on this broker during that interval. Older reports without
+the counters omit the field. Process residency is measured separately.
+
+The [signed C and Rust run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49051066277)
+includes eight foreign resource calls across the two libcurl installations.
+The collector stores them in `libcurlRecovery` under the C workflow with
+the libcurl component digest. Each lettre variant reports three recovery
+calls for cleartext SMTP and four for STARTTLS, including a fresh resource
+read after certificate refusal. The collector checks the second publication,
+its own component digest and its exact grants for each programme.
 
 The Java TLS job reuses the resource component built for the mail client.
 After the signed JSSE client rejects the peer name, a separately authorized
@@ -59,8 +88,16 @@ Supply the C workflow once. When a Go pull-request run already selected the two 
 ```sh
 python tools/sdk_network_qualification.py --commit "$commit" \
   --run "$c_and_rust_run" --run "$go_run" --run "$java_run" \
-  --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json
+  --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json \
+  --catalogue signed-sockets.md
 ```
+
+The optional `--catalogue` view identifies the published client in each
+application graph. It retains the original package digest, selected tree,
+runtime profile, build and binding or compiler identity, node executable
+and tested component in the JSON report. It renders a Markdown table only
+when all six languages passed. Omit the option for older archives without
+dependency or process measurements. Neither output changes package eligibility.
 
 The collector accepts archives up to 64 MiB. It reads only the named result and build records, with an 8 MiB limit for the original captured dependency file inventory and 2 MiB for each other record. The published Go run also retains its compiler evidence in that archive.
 

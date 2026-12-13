@@ -129,7 +129,7 @@ def signed_artifact(artifacts, name, job, commit):
     return artifact
 
 
-def inspect_run(run, commit):
+def inspect_run(run, commit, *, catalogue=False):
     job_name, artifact_prefix, readers = OWNERS[Path(run['path']).stem]
     cases.require(run['repository']['full_name'] == REPOSITORY and run['head_sha'] == commit,
                   'workflow belongs to a different source')
@@ -162,14 +162,18 @@ def inspect_run(run, commit):
                 cases.require(len({v['coordinate'] for v in variants}) == len(variants),
                               'outside library coordinates did not vary')
             observations[reader.__name__] = variants
+            if catalogue:
+                from tools.sdk_network_catalogue import entries
+                programme.setdefault('socketCatalogue', {})[reader.__name__] = entries(read, reader.__name__, variants)
             encrypted[reader.__name__] = sdk_network_tls.observations(reader.__name__, reports)
         mail = sdk_network_tls.mail_delivery(reports, encrypted['typescript']) if 'typescript' in encrypted else {}
+        curl = cases.curl_recovery(reports) if 'c' in observations else {}
     return {**programme, 'status': 'passed', 'checkout': commit, 'jobLogDigest': sha(log),
             'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
-            'members': reports.read_digests, 'languages': observations, 'guestTls': encrypted, **mail}
+            'members': reports.read_digests, 'languages': observations, 'guestTls': encrypted, **mail, **curl}
 
 
-def collect(commit, run_ids):
+def collect(commit, run_ids, *, catalogue=False):
     cases.require(re.fullmatch(r'[0-9a-f]{40}', commit) is not None, 'expected a full source commit')
     cases.require(len(run_ids) <= len(OWNERS) and len(set(run_ids)) == len(run_ids), 'duplicate or excessive run IDs')
     selected = {}
@@ -198,7 +202,7 @@ def collect(commit, run_ids):
                     programme.update(job=job['id'], jobUrl=job['html_url'], jobConclusion=job['conclusion'],
                                      failedSteps=[step['name'] for step in job['steps'] if step['conclusion'] == 'failure'])
             else:
-                programme = inspect_run(run, commit)
+                programme = inspect_run(run, commit, catalogue=catalogue)
         report['programmes'][owner] = programme
         for reader in readers:
             report['languages'][reader.__name__] = {'status': programme['status'], 'workflow': owner,
@@ -220,11 +224,17 @@ def main():
     parser.add_argument('--commit', required=True)
     parser.add_argument('--run', action='append', type=int, default=[], help='An existing signed workflow run ID')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--catalogue', type=Path, help='Also retain published package identities and render a complete Markdown catalogue')
     args = parser.parse_args()
-    report = collect(args.commit, args.run)
+    report = collect(args.commit, args.run, catalogue=args.catalogue is not None)
     with args.output.open('x', encoding='utf-8') as output:
         json.dump(report, output, indent=2)
         output.write('\n')
+    if args.catalogue is not None and report['complete']:
+        from tools.sdk_network_catalogue import markdown
+        rendered = markdown(report)
+        with args.catalogue.open('x', encoding='utf-8', newline='\n') as output:
+            output.write(rendered)
     for language, row in report['languages'].items():
         print(language, row['status'])
     return 0 if report['complete'] else 2

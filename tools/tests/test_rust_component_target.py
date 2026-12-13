@@ -23,12 +23,71 @@ class ComponentTargetTests(unittest.TestCase):
         self.project = project.create(self.root / 'application', 'greeting')
         self.files = project.snapshot(self.project)
 
+    def test_assembled_sdk_shares_one_locked_fetch_and_contains_each_profile(self):
+        from tools import dev_tool_distribution as distribution
+        from tools.dotnet_guest import composer
+        builds = []
+
+        def prepare(destination, **options):
+            builds.append(options)
+            destination.mkdir()
+            (destination / 'INSTALL-COMPLETE.json').write_text(json.dumps({'profile': options['profile']}))
+
+        tools = {name: Path(name) for name in ('cargo', 'rustc', 'wasm-tools')}
+        with patch.object(composer, 'download', return_value=b'composer') as download, \
+                patch.object(socket_runtime, 'prepare', side_effect=prepare):
+            providers = installed.build_sources(self.root / 'prepared', tools)
+        download.assert_called_once_with()
+        self.assertEqual(set(providers), runtime.WASI_SOCKETS)
+        self.assertEqual([row['fetch'] for row in builds], [True] + [False] * (len(providers) - 1))
+        self.assertEqual(len({row['cargo_home'] for row in builds}), 1)
+        payload = self.root / 'payload'
+        distribution.recipe(payload, 'rust', rust_socket_profiles=tuple(providers), rust_thread_runtime=True,
+                            rust_socket_target_c=True)
+        for module in ('rust_wasi_cc', 'dev_managed_tools'):
+            self.assertTrue((payload / 'recipe/tools' / (module + '.py')).is_file())
+        for profile in providers:
+            for name in runtime.source_build_inputs(profile):
+                self.assertEqual((payload / 'recipe' / name).read_bytes(), (project.ROOT / name).read_bytes())
+
+    def test_installed_socket_target_c_uses_shared_pin_and_unpacks_only_for_build_scripts(self):
+        from tools import dev_managed_distribution as managed
+        from tools.application_dependencies import LOCK
+        from tools.guest_dependency_inputs import layout
+
+        def fetch(archive, source):
+            self.assertIs(source, managed.SOURCES['wasi-sdk'])
+            archive.write_bytes(b'wrong release')
+
+        with self.assertRaisesRegex(ValueError, 'managed-upstream-digest'):
+            installed.fetch_target_c(self.root, fetch)
+
+        def stage(source, root):
+            root.mkdir()
+            (root / 'VERSION').write_bytes(b'29')
+
+        payload = self.root / 'payload'
+        (payload / installed.DIRECTORY / runtime.WASI_TCP).mkdir(parents=True)
+        with patch('tools.rust_wasi_cc.stage', side_effect=stage):
+            installed.prepare_target_c(payload, self.root)
+        self.assertTrue((payload / 'licenses/wasi-sdk-29/llvm-LICENSE.TXT').is_file())
+        app = project.create(self.root / 'tcp', 'greeting', runtime_profile=runtime.WASI_TCP)
+        owner, _, _ = layout(app, 'rust')
+        cache = self.root / 'cache'
+        cache.mkdir()
+        (owner / LOCK).write_text('{"executableInputs":[]}')
+        self.assertNotIn('wasi_sdk', installed.compiler_options(payload, app, cache, lambda: None))
+        self.assertFalse(list(cache.iterdir()))
+        (owner / LOCK).write_text('{"executableInputs":["build.rs"]}')
+        selected = installed.compiler_options(payload, app, cache, lambda: None)
+        self.assertEqual((selected['wasi_sdk'] / 'VERSION').read_bytes(), b'29')
+
     def test_installed_socket_provider_follows_the_declared_project_profile(self):
         payload = self.root / 'payload'
         cache = self.root / 'cache'
         self.assertEqual(installed.compiler_options(payload, self.project, cache, lambda: None), {})
         providers = []
-        for profile in (runtime.WASI_TCP, runtime.WASI_WALL_ENTROPY):
+        for profile in sorted(runtime.WASI_SOCKETS):
             provider = payload / installed.DIRECTORY / profile
             provider.mkdir(parents=True)
             (provider / 'INSTALL-COMPLETE.json').write_text(json.dumps({'profile': profile}))
@@ -78,23 +137,32 @@ class ComponentTargetTests(unittest.TestCase):
             compiler.validate_project(files)
 
     def test_wall_clock_and_system_entropy_are_a_separate_wasi_selection(self):
-        for profile in (runtime.WASI_TCP, runtime.WASI_WALL_ENTROPY):
+        for profile in sorted(runtime.WASI_SOCKETS):
             with self.subTest(profile=profile):
                 app = project.create(self.root / profile, 'greeting', runtime_profile=profile)
                 files = project.snapshot(app)
                 config, _ = compiler.validate_project(files)
                 self.assertEqual((config['runtimeProfile'], config['target']), (profile, 'wasm32-wasip2'))
                 wall = b'import latent:clock/wall@0.1.0;'
-                self.assertEqual(wall in files['wit/world.wit'], profile == runtime.WASI_WALL_ENTROPY)
+                self.assertEqual(wall in files['wit/world.wit'], profile in runtime.WASI_WITH_WALL)
                 for capability in ('random/random', 'clock/monotonic'):
                     self.assertIn(('import latent:' + capability + '@0.1.0;').encode(), files['wit/world.wit'])
                 source = self.root / ('provider-' + profile)
                 socket_runtime.stage(source, profile=profile)
-                self.assertEqual(wall in (source / 'wit/world.wit').read_bytes(), profile == runtime.WASI_WALL_ENTROPY)
-                self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile == runtime.WASI_WALL_ENTROPY)
+                self.assertEqual(wall in (source / 'wit/world.wit').read_bytes(), profile in runtime.WASI_WITH_WALL)
+                self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile in runtime.WASI_WITH_WALL)
                 poll = socket_runtime.SDK + '/poll.rs'
                 self.assertIn(poll, socket_runtime.recipe_files(profile))
-                self.assertEqual((source / 'src/poll.rs').read_bytes(), (project.ROOT / poll).read_bytes())
+                activation = b'import latent:runtime/activation@0.1.0;'
+                for world in (files['wit/world.wit'], (source / 'wit/world.wit').read_bytes()):
+                    self.assertEqual(activation in world, profile in runtime.WASI_WITH_TIMERS)
+                if profile in runtime.WASI_WITH_TIMERS:
+                    self.assertIn(b'crate::timer_wait::until', (source / 'src/poll.rs').read_bytes())
+                    self.assertIn(b'activation::wait_for', (source / 'src/timer_wait.rs').read_bytes())
+                    with self.assertRaisesRegex(ValueError, 'socket-version'):
+                        socket_runtime.build_type(profile, version=2)
+                else:
+                    self.assertEqual((source / 'src/poll.rs').read_bytes(), (project.ROOT / poll).read_bytes())
                 self.assertNotIn(socket_runtime.SHARED + '/socket/poll.rs', socket_runtime.recipe_files(profile))
 
     def test_original_numeric_kit_requires_its_original_provider_composer_and_profile(self):
@@ -109,6 +177,9 @@ class ComponentTargetTests(unittest.TestCase):
             self.assertEqual(compose.Runtime.build_type.fget(kit), socket_runtime.build_type(profile, version=version))
         verify(runtime.WASI_TCP, current, current)
         verify(runtime.WASI_TCP, original, current)
+        for profile, recipe in compose.V3_RECIPES.items():
+            selected = {**current, 'profile': profile}
+            verify(profile, {**selected, 'recipeDigest': recipe}, selected)
         for profile, recipe in compose.V2_RECIPES.items():
             selected = {**current, 'profile': profile}
             self.assertEqual(compose.recipe_version(profile, recipe), 2)
@@ -126,7 +197,7 @@ class ComponentTargetTests(unittest.TestCase):
         }
         for profile, recipes in previous.items():
             selected = {**current, 'profile': profile, 'component': 'provider-' + profile}
-            other = runtime.WASI_TCP if profile == runtime.WASI_WALL_ENTROPY else runtime.WASI_WALL_ENTROPY
+            other = runtime.WASI_TCP if profile in runtime.WASI_WITH_WALL else runtime.WASI_WALL_ENTROPY
             for recipe in recipes:
                 with self.subTest(profile=profile, recipe=recipe):
                     verify(profile, {**selected, 'recipeDigest': recipe}, selected)

@@ -505,6 +505,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
           repository: str, *, offline: bool = False, host_linker: Path | None = None,
           rust_bin: Path | None = None, executable_approval: str | None = None,
           standard_runtime: Path | None = None, http_runtime: Path | None = None,
+          timer_runtime: Path | None = None,
           wasi_sdk: Path | None = None, _deadline: float | None = None) -> Path:
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
                                  or _deadline <= time.monotonic() + 5):
@@ -578,10 +579,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 environment.update(CARGO_NET_OFFLINE="true", RUSTUP_AUTO_INSTALL="0")
             probe_deadline = {} if _deadline is None else {'_deadline': _deadline}
             paths, materials = resolve_tools(pins["toolchain"], work, environment, installed=rust_bin, **probe_deadline)
-            prepared_runtime = (standard.Prepared(standard_runtime, paths['rustc'], runtime_profile)
-                                if runtime_profile in standard.PREPARED else None)
             thread_component = None
-            uses_timers = False
             prepared_http = http_inputs.Prepared(http_runtime, paths['rustc'], paths['wasm-tools']) if http_runtime is not None else None
             bindgen_path = shutil.which("wit-bindgen", path=environment.get("PATH"))
             if bindgen_path is None:
@@ -607,6 +605,17 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 from tools.rust_wasi_socket_compose import Runtime
                 socket_runtime = Runtime(standard_runtime, paths['rustc'], paths['wasm-tools'], commands, profile=runtime_profile)
             stage = "application-dependencies"
+            verified = verify_inputs(observed.dependency_root, "rust")
+            uses_timers = False
+            if standard.has_threads(runtime_profile) and verified is not None:
+                # Only a captured registry artifact can select the timer sysroot.
+                # A path crate with the same name must retain the ordinary std.
+                from tools import rust_standard_timer_profile as timer
+                uses_timers = any(timer.runtime_package(row) for row in verified.lock['artifacts'])
+                if uses_timers and timer_runtime is not None:
+                    standard_runtime = timer_runtime
+            prepared_runtime = (standard.Prepared(standard_runtime, paths['rustc'], runtime_profile)
+                                if runtime_profile in standard.PREPARED else None)
             direct_exports = None
             linked_runtime = prepared_runtime
             if (standard.has_threads(runtime_profile) and prepared_http is None
@@ -619,7 +628,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     original_surface, read_json(original_contracts / 'contracts.json'))
                 if direct_exports is not None:
                     linked_runtime = prepared_runtime.single_root_member()
-            verified = verify_inputs(observed.dependency_root, "rust")
             if wasi_sdk is not None and verified is None:
                 raise ValueError('Rust target C compilation requires reviewed dependency inputs')
             closure, approval, output_guard = None, None, None
@@ -673,8 +681,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if standard.has_threads(runtime_profile):
                     from tools.rust_standard_thread_capture import verify_capture as verify_thread_capture
                     verify_thread_capture(verified, runtime_profile)
-                    from tools import rust_standard_timer_profile as timer
-                    uses_timers = any(timer.runtime_package(row) for row in verified.lock['artifacts'])
                     if uses_timers and prepared_runtime.value.get('standardTimerSource') != timer.PROFILE:
                         raise ValueError('captured futures-timer requires a standard runtime prepared with --threads --timers')
                 closure = prepare(observed.dependency_root, work, output, "rust", execution_approval=approval)

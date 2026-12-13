@@ -9,6 +9,162 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_catalogue_distinguishes_angus_jar_from_metadata_and_rejects_ambiguity(self):
+        from tools import sdk_network_catalogue as catalogue
+        sha = 'sha256:' + '3' * 64
+        jar = {'id': 'org.eclipse.angus:angus-mail:2.0.5', 'metadata': {}, 'role': 'application',
+               'files': [{'path': '0003.jar'}], 'format': 'file', 'original': {'digest': sha}, 'treeDigest': sha}
+        pom = dict(jar, id=jar['id'] + '/metadata-5', files=[{'path': '0005.pom'}])
+        selected = catalogue.package('java', {'artifacts': [pom, jar]}, {})
+        self.assertEqual(selected['version'], '2.0.5')
+        for choices in ([pom], [jar, jar], [dict(jar, role='build-tool')]):
+            with self.assertRaisesRegex(ValueError, 'missing or ambiguous'):
+                catalogue.package('java', {'artifacts': choices}, {})
+        with self.assertRaisesRegex(ValueError, 'all six'):
+            catalogue.markdown({'complete': False})
+
+    def test_catalogue_checks_installed_mailkit_against_the_captured_archive(self):
+        from tools import sdk_network_catalogue as catalogue
+        sha = 'sha256:' + '4' * 64
+        archive = {'id': 'mailkit/5.0.0', 'metadata': {}, 'role': 'application',
+                   'format': 'zip', 'original': {'digest': sha}, 'treeDigest': sha}
+        graph = {'artifacts': [archive]}
+        observed = catalogue.package('dotnet', graph, {'packageDigest': sha})
+        self.assertEqual(observed['originalDigest'], sha)
+        with self.assertRaisesRegex(ValueError, 'different MailKit'):
+            catalogue.package('dotnet', graph, {'packageDigest': 'sha256:' + '2' * 64})
+
+    def test_foreign_resource_refuses_primary_identity_or_extra_grants(self):
+        primary = 'sha256:' + 'a' * 64
+        other = 'sha256:' + 'b' * 64
+        row = dict(case='fresh', exitCode=0, category='success', value=[{'ok': 'test'}], contacts=0,
+                   resolvedRevision={'publicationId': 'other', 'releaseDigest': other}, activeCells=0, queuedCalls=0,
+                   streamOwners=0, quarantinedConnections=0, consumption={'outboundRequests': 0})
+        recovery = dict(cases=[row], component=other, publication='other', grants=[], cellCapacity=1)
+        signed = dict(status='passed', cleanShutdown=True, component={'sha256': primary}, foreignRecovery=recovery)
+        self.assertEqual(cases.resource_recovery(signed, {'fresh': 'test'}, set())['componentDigest'], other)
+        for field, value in (('component', primary), ('publication', 'different'),
+                             ('grants', [{'capability': 'stream'}])):
+            with self.subTest(field=field), patch.dict(recovery, {field: value}), self.assertRaises(ValueError):
+                cases.resource_recovery(signed, {'fresh': 'test'}, set())
+
+    def test_stack_recovery_distinguishes_unused_from_missing_or_partially_released(self):
+        from tools.socket_client_tenant_recovery import guarded_stacks
+        from tools.phase2_operator_process import WorkflowError
+        idle = dict(broker_stack_maps='2', broker_stack_mapped_bytes='16384',
+                    broker_stack_unmaps='2', broker_stack_unmapped_bytes='16384')
+        retired = dict(broker_stack_maps='3', broker_stack_mapped_bytes='24576',
+                       broker_stack_unmaps='3', broker_stack_unmapped_bytes='24576')
+        rows = {'trap': {}, 'fresh': {}}
+        self.assertEqual(cases.recovery_stacks(rows), {})
+        rows['trap']['guardedStacks'] = guarded_stacks(idle, retired)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            cases.recovery_stacks(rows)
+        rows['fresh']['guardedStacks'] = guarded_stacks(retired, retired)
+        report = cases.recovery_stacks(rows)['guardedStacks']
+        self.assertEqual(report['trap']['mappedBytes'], 8192)
+        self.assertEqual(report['fresh']['mappings'], 0)
+        with self.assertRaises(WorkflowError):
+            guarded_stacks(idle, dict(retired, broker_stack_unmapped_bytes='16384'))
+        rows['trap']['guardedStacks']['unmaps'] = 0
+        with self.assertRaisesRegex(ValueError, 'unreleased'):
+            cases.recovery_stacks(rows)
+
+    def test_go_foreign_resource_is_independent_and_reusable_after_the_trap(self):
+        from tools import go_smtp_tenant_recovery as recovery, resource_runtime_node as runtime
+        from tools.guest_runtime_grants import configure
+        settings = {'cells': [{'capacity': 1}], 'credentials': [], 'audit': {},
+                    'providers': {'bindings': [], 'maximumSessionsPerTenant': 1,
+                                  'activationRuntime': {'identity': {'id': 'activation'}}}}
+        configure(settings, ['greeting'], 'go')
+        recovery.configure(settings)
+        bindings = [row for row in settings['providers']['bindings'] if row['tenant'] == 'foreign']
+        self.assertEqual(len(bindings), 5)
+        self.assertEqual({row['consumerService'] for row in bindings}, {runtime.SERVICE})
+        component = 'sha256:' + '3' * 64
+        def result(phase):
+            mode = 'clear' if phase == 'after-recipient-refusal' else 'fresh'
+            return {'case': phase, 'category': 'success', 'exitCode': 0, 'consumption': {'outboundRequests': 0},
+                    'value': [{'ok': 'resource-go|' + mode + '=00ff80410d0a|empty=0|fresh=1'}],
+                    'activeCells': 0, 'queuedCalls': 0, 'contacts': 0, 'streamOwners': 0, 'quarantinedConnections': 0,
+                    'resolvedRevision': {'releaseDigest': component, 'publicationId': 'foreign'},
+                    'storeCleanupReports': {'reuse': 1, 'quarantine': 0}}
+        rows = [result(key) for key in ('after-missing-grant', 'after-http-only', 'after-alternate',
+                'after-recipient-refusal', 'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation')]
+        rows[5].update(exitCode=4, terminalState='guest_trap', category='platform-failure', value=None)
+        receipt = {'publication': 'original', 'componentDigest': 'sha256:' + '1' * 64,
+                   'foreignRecovery': {'publication': 'foreign', 'component': component, 'cases': rows,
+                       'cellCapacity': 1, 'withoutActivation': 'permission-denied', 'resourceLock': 'sha256:' + '2' * 64,
+                       'grants': [{'capability': row['contract']} for row in bindings]}}
+        self.assertEqual(cases.go_recovery(receipt)['foreignRecovery']['reusedStores'], 8)
+        for field, value in (('contacts', 1), ('streamOwners', 1), ('value', []),
+                             ('storeCleanupReports', {'reuse': 0, 'quarantine': 1})):
+            with self.subTest(field=field), patch.dict(rows[6], {field: value}), self.assertRaises(ValueError):
+                cases.go_recovery(receipt)
+
+    def test_go_recovery_requires_original_ownership_and_fresh_contact(self):
+        held = {'peerContacts': [1, 0], 'originalPeerEof': True, 'observedOwners': 2, 'observedConnections': 1,
+                'observedPendingOperations': 1, 'pendingRuntime': {'roots': 1}, 'readAudit': {'reason': 'mutation-uncertain'}}
+        signed = {'componentDigest': 'component', 'nativeBinaries': {'latentd': 'node'}}
+        restart = {**held, 'restoredEpoch': 2, 'nodeProcess': 12, 'newProcess': 13,
+                   'shutdown': {'clean': True, 'reaped': True, 'zeroOwners': {'liveStores': 0}}}
+        allowed = [{'case': case, 'peerContacts': [1, 0], 'value': ['published-smtp-plain']}
+                   for case in ('new-generation', 'fresh-after-restart')]
+        denied = [{'case': case, 'peerContacts': [0, 0], 'errorCode': 'permission-denied'}
+                  for case in ('stale-generation', 'adopted-without-grant', 'revoked')]
+        receipt = {**signed, 'status': 'passed', 'restart': restart, 'cleanShutdown': True, 'deploymentDeleted': True,
+                   'streamOwners': 0, 'quarantinedConnections': 0, 'cases': allowed + denied,
+                   'rotation': {**held, 'sourceEpoch': 1, 'replacementEpoch': 2}}
+        def collect():
+            return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
+
+        self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        self.assertNotIn('revokedRead', collect()['providerLifecycle'])
+        revoked = {**held, 'activation': 'smtp-revoked-while-connected', 'value': ['published-smtp-error'],
+                   'exitCode': 0, 'errorCode': None, 'consumption': {'outboundRequests': 1}, 'heldGreetingBytes': 0}
+        receipt['revocation'] = revoked
+        self.assertEqual(collect()['providerLifecycle']['revokedRead'], held['readAudit'])
+        for field, value in (('observedPendingOperations', 0), ('originalPeerEof', False),
+                             ('heldGreetingBytes', 1), ('consumption', {'outboundRequests': 2})):
+            with self.subTest(field=field), patch.dict(revoked, {field: value}), self.assertRaises(ValueError):
+                collect()
+        for epoch in ('02', '3', 2.0, True):
+            restart['restoredEpoch'] = epoch
+            with self.assertRaisesRegex(ValueError, 'generation'):
+                collect()
+        restart['restoredEpoch'] = '2'
+        self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        restart['observedOwners'] = 0
+        with self.assertRaisesRegex(ValueError, 'pending read'):
+            collect()
+        restart['observedOwners'] = 2
+        allowed[1]['peerContacts'] = [0, 0]
+        with self.assertRaisesRegex(ValueError, 'recovery failed'):
+            collect()
+
+    def test_rust_socket_timer_requires_a_separate_denial_before_contact(self):
+        composed = {'target': 'wasm32-wasip2', 'profile': 'rust-wasi-p2-tcp-v1'}
+        self.assertNotIn('waitForCeiling', cases.rust_socket_profile(composed, {}, {}))
+        signed = {'waitForCeiling': {'operations': 1, 'inputBytes': 0, 'outputBytes': 128, 'wallTimeMillis': 5000}}
+        denied = {'error': 'permission-denied', 'outboundRequests': 0, 'peer': None}
+        rows = {'no-timer-grant': denied}
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, rows)
+        composed['profile'] = 'rust-wasi-p2-tcp-timers-v1'
+        self.assertEqual(cases.rust_socket_profile(composed, signed, rows)['missingTimerGrant'], 'permission-denied')
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, rows, encrypted=True)
+        secure = dict(composed, profile='rust-wasi-p2-tcp-wall-entropy-timers-v1')
+        self.assertEqual(cases.rust_socket_profile(secure, signed, rows, encrypted=True)['missingTimerGrant'],
+                         'permission-denied')
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(secure, signed, rows)
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, {})
+        denied['outboundRequests'] = 1
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, rows)
+
     def test_absent_or_failed_run_keeps_the_aggregate_incomplete(self):
         commit = 'a' * 40
         empty = qualification.collect(commit, [])
@@ -137,6 +293,13 @@ class NetworkQualificationTests(unittest.TestCase):
                                dict(idle, case='trap-after-tls', exitCode=4, terminalState='guest_trap'),
                                dict(idle, case='fresh-after-trap', exitCode=0, category='success')])
         self.assertEqual(tls_recovery(recovery, primary, 'SSLSocket')['foreignContacts'], 0)
+        measured = dict(recovery, cases=[dict(row, storeCleanupReports={'reuse': 1, 'quarantine': 0})
+                                         for row in recovery['cases']])
+        report = tls_recovery(measured, primary, 'SSLSocket')
+        self.assertEqual(report['storeCleanupReports']['trap-after-tls']['reuse'], 1)
+        measured['cases'][1]['storeCleanupReports']['quarantine'] = 1
+        with self.assertRaisesRegex(ValueError, 'Store retirement'):
+            tls_recovery(measured, primary, 'SSLSocket')
         js = dict(recovery, withoutGrants='permission-denied', grants=[{'capability': name} for name in (
             'latent:runtime/activation@0.1.0', 'latent:clock/wall@0.1.0', 'latent:clock/monotonic@0.1.0')])
         self.assertEqual(tls_recovery(js, primary, 'node:tls')['foreignContacts'], 0)

@@ -710,6 +710,7 @@ async fn rotation_fences_old_grants_and_drain_reports_actual_retained_owners() {
     let runtime = fixture.runtime();
     runtime.install_outbound_streams(lifecycle.clone()).unwrap();
     assert!(runtime.install_outbound_streams(lifecycle.clone()).is_err());
+    assert!(!lifecycle.status().unwrap().tracked_owners_drained());
     assert_eq!(observed(&fixture).configuration_epoch, 1);
     assert_eq!(observed(&fixture).owners, 0);
     let (session, control) = fixture.session(5000);
@@ -763,6 +764,8 @@ async fn rotation_fences_old_grants_and_drain_reports_actual_retained_owners() {
     assert!(status.stopped);
     assert_eq!(status.usage.owners, 1);
     assert_eq!(status.usage.connections, 0);
+    assert!(!status.tracked_owners_drained());
+    assert_eq!(status.retired_connection_slots, 1);
     assert_eq!(fixture.pools.snapshot().unwrap().running_requests, 1);
     let usage = observed(&fixture);
     assert!(usage.stopped);
@@ -772,15 +775,21 @@ async fn rotation_fences_old_grants_and_drain_reports_actual_retained_owners() {
     assert_eq!(usage.live_accepted_write_bytes, 4);
     assert!(control.budget.host_memory_bytes() > 0);
     drop(stream);
-    assert_eq!(
-        lifecycle
-            .drain(Instant::now() + Duration::from_secs(1))
-            .await
-            .unwrap()
-            .usage
-            .owners,
-        0
-    );
+    let mut drained = lifecycle
+        .drain(Instant::now() + Duration::from_secs(1))
+        .await
+        .unwrap();
+    assert_eq!(drained.usage.owners, 0);
+    assert!(drained.tracked_owners_drained());
+    // A zero per-connection sample alone must never finish drain.
+    drained.occupied_connection_slots = 1;
+    assert!(!drained.tracked_owners_drained());
+    drained.occupied_connection_slots = 0;
+    drained.retired_connection_slots = 1;
+    assert!(!drained.tracked_owners_drained());
+    drained.retired_connection_slots = 0;
+    drained.quarantined_connections = 1;
+    assert!(!drained.tracked_owners_drained());
     assert_eq!(control.budget.host_memory_bytes(), control_session_bytes);
     assert_eq!(observed(&fixture).live_accepted_write_bytes, 0);
     assert_eq!(observed(&fixture).owners, 0);

@@ -59,10 +59,26 @@ def recipe(*, threads=False, single_root=False, tcp=False, timers=False):
     if timers:
         from tools import rust_standard_timer_profile as timer
         runtime += ('tools/rust_standard_timer_profile.py', *timer.PAL_SOURCES)
-    else:
-        from tools import rust_standard_polling_profile as polling
-        runtime += polling.RECIPE
+    from tools import rust_standard_polling_profile as polling
+    runtime += polling.RECIPE
     return tuple(dict.fromkeys(runtime))
+
+
+def worker_overlay(original, inputs, *, timers):
+    from tools import rust_standard_thread_profile as thread_profile
+    from tools import rust_standard_polling_profile as polling
+    changes = {}
+    if timers:
+        from tools import rust_standard_timer_profile as timer
+        # Authenticate the unmodified runtime and executor root before adding
+        # either timer declarations or progress hooks to the shared module.
+        sources = {path: inputs[name] for path, name in thread_profile.SOURCES.items()}
+        changes = timer.sysroot_overlay({**original, **sources}, inputs)
+        runtime = 'std/src/sys/thread/lsf/runtime.rs'
+        inputs = {**inputs, thread_profile.SOURCES[runtime]: changes.pop(runtime)}
+    changes.update(thread_profile.complete_overlay(original, inputs))
+    changes.update(polling.overlay(original, inputs))
+    return changes
 
 
 def emitted_libraries(data: bytes, target: Path) -> dict[str, dict]:
@@ -141,15 +157,8 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
     if entropy:
         selected.update(random_profile.overlay({name: original[name] for name in random_profile.ORIGINALS}, inputs))
     if threads:
-        from tools import rust_standard_thread_profile as thread_profile
         source.tls.tool_pins(inputs)
-        selected.update(thread_profile.complete_overlay(original, inputs, guard_progress=not timers))
-        if timers:
-            from tools import rust_standard_timer_profile as timer
-            selected.update(timer.sysroot_overlay(selected, inputs))
-        else:
-            from tools import rust_standard_polling_profile as polling
-            selected.update(polling.overlay(original, inputs))
+        selected.update(worker_overlay(original, inputs, timers=timers))
     if single_root:
         from tools import rust_single_root_std
         selected.update(rust_single_root_std.overlay(original))
@@ -217,10 +226,12 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
                 value['rustEncodedFlags'] = encoded_flags
             if threads:
                 # This is an owned compiler input, never runtime qualification.
+                from tools import rust_standard_thread_profile as thread_profile
                 value['standardThreads'] = thread_profile.PROFILE
                 value['standardThreadSourceSelected'] = True
                 value['standardThreadRuntimeQualified'] = False
                 if timers:
+                    from tools import rust_standard_timer_profile as timer
                     value['standardTimerSource'] = timer.PROFILE
             if tcp:
                 value['standardTcp'] = rust_standard_tcp.CAPABILITY

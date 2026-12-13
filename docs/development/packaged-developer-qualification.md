@@ -30,8 +30,12 @@ rust_capsule resolve ./greeting --candidate ./candidate.json --offline-sdk
 ```
 
 Compiler bundles built with `--rust-thread-source` include the locked
-`futures-executor` 0.3.31 archive and its thread-pool dependencies.
-The builder checks the executor against the runtime port and verifies the
+`futures-executor` 0.3.31 thread pool and `futures-timer` 3.0.4.
+For projects that opt into the worker runtime, the verified registry
+archive for `futures-timer` selects the timer-enabled standard library.
+A same-named local crate cannot switch the runtime. Projects without
+that dependency keep the smaller worker image. The builder checks
+the executor and timer against their runtime ports and verifies the
 checksum of every archive against the platform and worker locks. The Rust
 worker workflow uses `--offline-sdk` for all three reviewed revisions.
 This keeps authoring offline even when adding a registry dependency.
@@ -180,6 +184,35 @@ for Rust. Assign a positive `nativeOwners` limit and grant
 `latent:runtime-native/threads@0.1.0` separately. The interfaces share
 the original activation budget.
 
+The [installed Rust watch](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49047688498)
+used `rust-standard-owned-thread-v1` for three signed deployments. The outside
+dependency starts and joins a child, waits for a sibling using the standard
+spin hint and uses a default thread pool and a resettable delay. The timer
+service shares the original 32 MiB, 100 million fuel units and five seconds.
+The [first attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49046224397)
+trapped under the pool-only limits. Set `executors` to 3 and `nativeOwners`
+to 12 for this combined workload. The other five runtime limits in the example above
+stay unchanged. The SDK selects the timer variant from the captured registry
+artifact. Removing the outside dependency leaves the pool-only workload.
+
+| Rust build | Component bytes | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial | 627,728 | 1,417,457 | 95,688 | 7,863,212 | 123,125,760 |
+| Updated | 627,702 | 1,421,388 | 86,002 | 7,863,199 | 122,380,288 |
+| Removed | 521,141 | 1,125,359 | 24,265 | 3,476,029 | 119,648,256 |
+
+Each row records a single first call and a repeat on its own test node.
+Client time includes the command and RPC. Resident memory covers the node
+process. Each repeated build reused the component without running the
+compiler. All three nodes shut down cleanly.
+
+The [Linux Rust toolkit check](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49051751355)
+also created projects for all three WASIp2 TCP profiles. The installed recipe
+verified and unpacked its target C tools and compiled a translation unit using
+`stdint.h`. The shipped archiver created a 534-byte static library. This check
+covers compiler availability. See the [signed socket programmes](../testing/sdk-network-qualification.md)
+for runtime and authority results.
+
 ### Package the TypeScript Promise runtime
 
 The TypeScript guest workflow builds the import engine and source splicer.
@@ -252,6 +285,30 @@ on the warm call. Java used 5,162,472 units on each call and took 4,149,641
 and 45,275 µs respectively. These are individual samples. Client time
 includes the request and response. The report lists guest consumption,
 node RSS and configured owner limits separately where available.
+
+### Offline transfer and signed deployments on 13 December 2026
+
+The [developer tools run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040852422)
+used checkout `757e95b0b8ed0cd9a6693492120096dfaeba0190` for all six languages.
+Every client rejected an incorrect review identity and a corrupted artifact,
+then built and deployed the initial, updated and removed states. The
+[report](../testing/evidence/sdk-dependencies-six-guests-2026-12-13.json)
+retains the lock, transferred objects, compiler recipe, build and hosted
+job identities. The first and warm peaks below are guest memory in bytes
+for the initial deployment. The report lists node RSS separately.
+
+| Guest | Transferred bytes | Artifacts | First peak | Warm peak |
+| --- | ---: | ---: | ---: | ---: |
+| C | 1,259 | 2 | 6,887,988 | 6,887,988 |
+| .NET | 123,599 | 1 | 62,147,092 | 62,147,092 |
+| Go | 79,674 | 5 | 8,958,500 | 9,378,356 |
+| Java | 4,404 | 3 | 15,249,964 | 15,249,964 |
+| Rust | 100,971,040 | 138 | 7,674,420 | 7,254,564 |
+| TypeScript | 7,697 | 3 | 9,782,904 | 9,782,904 |
+
+TypeScript used the synchronous compiler. The Promise run above used a
+different checkout. All six jobs used source candidates assembled in CI.
+Publisher verification and installation on a clean host remain separate steps.
 
 ### Six-language run on 12 December 2026
 

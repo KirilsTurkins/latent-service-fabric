@@ -13,6 +13,26 @@ DIRECTORY = 'sdk/rust-socket-runtimes'
 TARGET_C = 'sdk/rust-socket-target-c'
 
 
+def build_sources(directory: Path, tools: dict[str, Path]) -> dict[str, Path]:
+    """Build the maintained profiles from one compiler, lock and private Cargo cache."""
+    from tools import rust_wasi_socket as socket
+    from tools.dotnet_guest import composer
+    directory.mkdir(mode=0o700)
+    cache = directory / 'cargo-home'
+    cache.mkdir(mode=0o700)
+    wac = directory / 'wac'
+    wac.write_bytes(composer.download())
+    # prepare checks the pinned composer size and digest before it can run.
+    # All variants use the same Cargo.lock. Only the first needs a fetch.
+    paths = []
+    for profile in sorted(standard.WASI_SOCKETS):
+        destination = directory / profile
+        socket.prepare(destination, cargo=tools['cargo'], rustc=tools['rustc'], wasm=tools['wasm-tools'],
+                       wac=wac, cargo_home=cache, fetch=not paths, profile=profile)
+        paths.append(destination)
+    return sources(paths)
+
+
 def sources(paths: list[Path]) -> dict[str, Path]:
     result = {}
     for path in paths:
@@ -46,8 +66,18 @@ def prepare(payload: Path, providers: dict[str, Path], run) -> set[str]:
     return executables
 
 
+def fetch_target_c(output: Path, fetch_archive) -> Path:
+    """Share the managed compiler cache and release checksum with Java and .NET."""
+    from tools import dev_managed_distribution as managed
+
+    archive = output / 'rust-wasi-sdk.tar.gz'
+    fetch_archive(archive, managed.SOURCES['wasi-sdk'])
+    return managed.extract(archive, output / 'rust-wasi-sdk', 'wasi-sdk')
+
+
 def prepare_target_c(payload: Path, source: Path) -> None:
     from tools.dev_managed_distribution import pack
+    from tools.dev_tool_distribution import ROOT, copy
     from tools.rust_wasi_cc import stage
 
     archive = payload / TARGET_C
@@ -56,6 +86,11 @@ def prepare_target_c(payload: Path, source: Path) -> None:
         root = Path(work) / 'wasi-sdk'
         stage(source, root)
         pack({'wasi-sdk': root}, archive)
+    for name in ('SOURCES.md', 'wasi-sdk-LICENSE', 'llvm-LICENSE.TXT', 'llvm-clang-LICENSE.TXT',
+                 'wasi-libc-LICENSE', 'wasi-libc-LICENSE-MIT', 'wasi-libc-LICENSE-APACHE',
+                 'wasi-libc-libc-top-half-musl-COPYRIGHT', 'wasi-libc-libc-bottom-half-cloudlibc-LICENSE',
+                 'wasi-libc-fts-musl-fts-COPYING'):
+        copy(ROOT / 'tools/data/wasi-sdk-29' / name, payload / 'licenses/wasi-sdk-29' / name)
 
 
 def compiler_options(payload: Path, project: Path, cache: Path, check) -> dict:

@@ -228,7 +228,6 @@ passed all ten runtime cases with the fixture enforcing the installed profile's
 `acb79889` source, all 7,402 input bodies, normal binaries and unchanged limits.
 The prior signed Java executor failure and its closed `resource-exhausted`
 receipt are retained; these host cases do not qualify the expanded Java profile.
-Native execution on this combined source remains pending.
 
 The complete 27-case `local_service` matrix passed on pinned Linux Rust 1.97.1
 and Wasmtime 48.0.3 at source `b5c376422d23a5fe9b0825ffc5449e3675a21a7c`.
@@ -243,21 +242,31 @@ The prior signed Java executor failure and its closed `resource-exhausted`
 receipt are also retained. This host matrix does not qualify the expanded Java
 profile.
 
-The [normal native required-cost controls](../testing/evidence/activation-runtime-required-cost-native-2026-10-02.json)
-passed all ten runtime cases with the fixture enforcing the installed profile's
-100-fuel minimum for every operation. This receipt identifies the integrated
-`acb79889` source, all 7,402 input bodies, normal binaries and unchanged limits.
-The prior signed Java executor failure and its closed `resource-exhausted`
-receipt are retained; these host cases do not qualify the expanded Java profile.
+### Measuring short-lived work and physical retirement
 
-These checks are implementation evidence for #736. Remaining requirements
-include the complete signed cross-tenant, late-wake and node-stop matrix,
-measured cold/active/parked physical owner plateaus, tenant/node fairness,
-standard-language scheduler ports and API-specific error aggregation. ADR-0060
-remains Proposed. The #695 research qualification is closed after its separate
-acceptance audit and actual-component evidence. Language delivery and the larger
-#677 qualification gate remain open until their requirements are exercised under
-their exact source, compiler, runtime, policy and artifact identities.
+The [native stack tests](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49036242786)
+passed 12 ordinary and 16 combined cases. They cover reservation failure before
+mapping, rollback, the retained stack cache and release after unmapping.
+The signed root-result test also exercised an idle worker and a guest trap.
+
+In the [single-cell Rust trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040082597),
+one parked call held the cell and two calls queued. Two further callers
+received resource exhaustion. The parked call and both queued calls produced
+three post-Store reuse decisions. The rejected calls produced none. The
+surrounding isolated calls each produced one. No Store was quarantined.
+Use [broker counters](../reference/standalone-providers.md) to compare
+reservation peaks across a quiet interval. Only a single-root interval
+identifies an individual peak. A queued group reports the sum across roots.
+
+The [standalone Go shutdown trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49049552649)
+stopped a node during a pending SMTP read. The guest trapped. The node
+reported zero live Stores, activations and connections at shutdown. A new
+process restored provider epoch 2 and served a fresh call. The original read
+remained uncertain in the audit journal. A clean process exit cannot settle a
+remote operation or establish final kernel release.
+
+These are focused observations for #736. The [six-language reports](../development/packaged-developer-qualification.md)
+identify the profiles and inputs covered by each run. ADR-0060 remains proposed.
 
 The [retained default HttpClient diagnostic](../testing/evidence/activation-runtime-call-cost-diagnostic-2026-10-02.json)
 places an original-component trap in timer subscription after activation

@@ -20,10 +20,15 @@ use latent_core::BudgetDimension;
 use latent_network::dns::Resolver;
 #[cfg(any(test, feature = "development-outbound"))]
 use sha2::{Digest, Sha256};
+#[cfg(any(
+    all(test, unix),
+    all(target_os = "linux", feature = "development-outbound")
+))]
+use std::sync::Mutex;
 use std::{
     future::Future,
     pin::Pin,
-    sync::{Arc, Mutex},
+    sync::Arc,
     task::{Context, Poll},
     time::{Duration, Instant},
 };

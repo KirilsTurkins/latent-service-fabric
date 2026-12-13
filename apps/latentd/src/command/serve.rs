@@ -166,7 +166,7 @@ impl StopSignals {
                             signal = self.terminate.recv() => return signal_received(signal),
                             result = node.reload_outbound_streams(guard) => result,
                         };
-                        status::stream_control(node_id, result.as_ref(), node.outbound_stream_control_status().ok().as_ref())?;
+                        status::stream_control(node_id, result.as_ref(), node).await?;
                     }
                 }
                 received = optional_signal(&mut self.user_defined1) => {
@@ -182,7 +182,7 @@ impl StopSignals {
                             signal = self.terminate.recv() => return signal_received(signal),
                             result = node.publish_outbound_stream_bindings(guard) => result,
                         };
-                        status::stream_control(node_id, result.as_ref(), node.outbound_stream_control_status().ok().as_ref())?;
+                        status::stream_control(node_id, result.as_ref(), node).await?;
                     }
                 }
                 received = optional_signal(&mut self.user_defined2) => {
@@ -198,7 +198,7 @@ impl StopSignals {
                             signal = self.terminate.recv() => return signal_received(signal),
                             result = node.drain_outbound_streams(guard) => result,
                         };
-                        status::stream_control(node_id, result.as_ref(), node.outbound_stream_control_status().ok().as_ref())?;
+                        status::stream_control(node_id, result.as_ref(), node).await?;
                     }
                 }
                 _ = tick.tick() => {

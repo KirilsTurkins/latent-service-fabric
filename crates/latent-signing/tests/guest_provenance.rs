@@ -473,6 +473,18 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             154_958,
         ),
         (
+            &secure,
+            RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE,
+            "sha256:c796396259da5113fc9e11de827c541e7773cf5c940ed0c8fe26e957fa7512ae",
+            167_675,
+        ),
+        (
+            &value,
+            RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE,
+            "sha256:3b8e63ed24276dc3c02ece97a156b3b22523827ad7734abfa68ff811d7c7703d",
+            162_512,
+        ),
+        (
             &value,
             RUST_WASI_SOCKET_V3_BUILD_TYPE,
             "sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf",
@@ -502,6 +514,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
             RUST_WASI_SOCKET_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_TIMERS_V3_BUILD_TYPE,
+            RUST_WASI_SOCKET_WALL_ENTROPY_TIMERS_V3_BUILD_TYPE,
             RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
         ] {
             policy["requirements"][0]["buildType"] = kind.into();
