@@ -186,6 +186,7 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
         .unwrap();
     assert_eq!(node.counters["stream_configuration_epoch"], 1);
     assert_eq!(node.counters["stream_maintenance_owners"], 1);
+    assert_eq!(node.counters["stream_opening_owners"], 0);
     assert_eq!(node.counters["stream_owners"], 0);
     assert_eq!(node.stream_quarantined_connections, Some(0));
     assert_eq!(node.counters["stream_stopped"], 0);
@@ -208,7 +209,7 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
             .keys()
             .filter(|key| key.starts_with("stream_"))
             .count(),
-        16
+        17
     );
     assert!(!format!("{node:?}").contains("127.0.0.1"));
     assert!(
@@ -231,6 +232,7 @@ async fn stream_diagnostics_are_operator_scoped_and_keep_actual_maintenance_visi
         .unwrap();
     assert_eq!(stopped.counters["stream_stopped"], 1);
     assert_eq!(stopped.counters["stream_tracked_owners_drained"], 1);
+    assert!(!stopped.counters.contains_key("stream_opening_owners"));
     assert_eq!(stopped.counters["stream_maintenance_owners"], 0);
     assert_eq!(stopped.counters["stream_connections"], 0);
     assert_eq!(stopped.stream_quarantined_connections, Some(0));

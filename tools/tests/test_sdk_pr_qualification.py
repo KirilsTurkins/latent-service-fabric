@@ -19,6 +19,28 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_linux_provider_observations_keep_resolver_retirement_separate(self):
+        boot = sdk.sdk_linux_streams
+        rows = []
+        for case in boot.CASES:
+            row = dict.fromkeys(boot.FIELDS, 1)
+            row.update(case=case, priorDnsFrees=int(case in boot.NAMED))
+            if case == 'provider-named-address-denied':
+                row.update(rootsPeakBytes=0, tlsPeakBytes=0)
+            rows.append(row)
+
+        def encode(selected):
+            return b'\n'.join(b'2026-12-13T09:00:00Z ' + json.dumps(row).encode() for row in selected)
+
+        results = boot.samples(encode(rows))
+        self.assertEqual(len(results), 19)
+        self.assertIn('provider-named-tls13', '\n'.join(boot.markdown({'samples': results, 'status': 'passed',
+                                                                        'run': 1, 'job': 2})))
+        for bad in (rows[1:], rows + rows[:1], rows[:-1] + [dict(rows[-1], tlsPeakBytes=1)],
+                    rows[:-2] + [dict(rows[-2], priorDnsFrees=0), rows[-1]]):
+            with self.assertRaises(ValueError):
+                boot.samples(encode(bad))
+
     def test_supplemental_runtime_uses_head_and_integration_artifact_name(self):
         run = {'path': '.github/workflows/rust-thread-runtime.yml', 'event': 'pull_request',
                'id': 42, 'head_sha': HEAD, 'repository': {'full_name': sdk.sockets.REPOSITORY}}

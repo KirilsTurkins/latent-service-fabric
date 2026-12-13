@@ -2,6 +2,19 @@
 
 The shared implementation remains restricted to explicit development features.
 
+The [booted x86 resolver and TLS run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49093322313/job/151014549972)
+used separate socket leases for DNS and the selected service. The DNS arena
+peaked at 5,472 bytes. The TLS arena peaked at 15,264 bytes for TLS 1.2 and
+16,048 for TLS 1.3. A different loopback address was denied before TLS
+allocation. A certificate valid only for the alias failed verification.
+These results cover the controlled kernel test consumer.
+
+When the Linux lifetime workflow runs, `tools/sdk_pr_qualification.py`
+includes the 19 x86 client measurements in `linux-streams.json`. Each row
+records the final transport's pending bytes and tracked frees separately
+from a previous DNS lease. A cancellation before connect can still retain
+socket allocations. The measurements do not certify every kernel allocator.
+
 ## Installed clients and physical ownership
 
 On [PR #2409](https://github.com/KirilsTurkins/latent-service-fabric/pull/2409),

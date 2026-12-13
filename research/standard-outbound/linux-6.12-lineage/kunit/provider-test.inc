@@ -278,8 +278,9 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_LE(test, measured.roots_peak, 65536ULL);
     KUNIT_EXPECT_LE(test, measured.tls_peak, 262144ULL);
     KUNIT_EXPECT_LE(test, measured.dns_peak, 65536ULL);
-    kunit_info(test, "LSFMEM %s %llu %llu %llu %llu", mode, measured.stack_resident,
-               measured.roots_peak, measured.tls_peak, measured.dns_peak);
+    kunit_info(test, "LSFMEM %s %llu %llu %llu %llu %llu %u %u", mode, measured.stack_resident,
+               measured.roots_peak, measured.tls_peak, measured.dns_peak, loan.pending_bytes,
+               counts.frees, dns_final.frees);
     kunit_info(test, "Rust provider observed pending retirement followed by %u final frees", counts.frees);
     kunit_info(test, "%s retained %llu bytes at first retirement poll", mode, loan.pending_bytes);
 }

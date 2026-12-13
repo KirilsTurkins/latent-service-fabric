@@ -150,10 +150,11 @@ def run(source, build, log, jobs, *, machine='uml'):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
     if machine != 'q35':
         for line in serial.splitlines():
-            match = re.search(r'LSFMEM (provider[a-z0-9-]{0,32}) (\d{1,8}) (\d{1,8}) (\d{1,8}) (\d{1,8})', line)
+            match = re.search(r'LSFMEM (provider[a-z0-9-]{0,32})' + r' (\d{1,10})' * 7 + r'\b', line)
             if match:
                 print(json.dumps(dict(zip(('case', 'stackResidentBytes', 'rootsPeakBytes', 'tlsPeakBytes',
-                                           'dnsPeakBytes'), (match[1], *map(int, match.groups()[1:])), strict=True))))
+                                           'dnsPeakBytes', 'pendingBytes', 'finalFrees', 'priorDnsFrees'),
+                                          (match[1], *map(int, match.groups()[1:])), strict=True))))
     return kernel(build, machine)
 
 
