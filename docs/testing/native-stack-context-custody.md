@@ -8,6 +8,22 @@ ledger. No `Weak`, raw-Arc conversion, or direct-Arc owner may escape this
 custody. Do not replace this with `Arc::try_unwrap(...).ok()`: competing failed
 unwraps can leave ordinary Arc destruction responsible for the last release.
 
+## Mapping counters
+
+The optional metrics handle is attached while the context is unique. Its
+storage is included in the original context size. It owns only atomic counters
+and cannot keep the context, mapping or permit alive. The unsafe mapping and
+unmapping calls are unchanged.
+
+A successful mapping counts the entire reservation including the guard page
+after memory confirmation, before protection is applied. Protection failure
+still goes through the ordinary drop path. Only a successful unmap counts as
+a release. An uncertain unmap still quarantines the permit. These cumulative
+counters measure mapped bytes, not resident memory, and never decide admission.
+The [signed Linux worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49054138857)
+measured 2,101,248 bytes per stack and observed all six mappings released
+across three parked calls.
+
 ## Run the focused regression
 
 On Linux x86_64 with the repository's pinned Rust toolchain:
