@@ -155,6 +155,12 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     return _execute(artifact, native, output, component, projection, SERVICE, CASES)
 
 
+HEAP_CASES = (('single-heap', 'worker-heap-baseline', 0, 'touched 4KiB blocks=4096'),
+              ('shared-heap', 'worker-heap-exhaustion', 4, 'memory-exhausted'),
+              ('single-heap', 'foreign-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'),
+              ('single-heap', 'original-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'))
+
+
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                scoped_result: str | None = None, guard_progress: str | None = None,
                contended_probes: dict | None = None, parked_capacity: dict | None = None,
@@ -190,11 +196,8 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   ('sequential-starts', 'sequential-fresh-starts', 0, 'sequential-starts-refusal'),
                   ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
                   ('park-held', 'park-held', 0, parked_capacity['park-held']),
-                  ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']),
-                  ('single-heap', 'worker-heap-baseline', 0, 'touched 4KiB blocks=4096'),
-                  ('shared-heap', 'worker-heap-exhaustion', 4, 'memory-exhausted'),
-                  ('single-heap', 'foreign-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'),
-                  ('single-heap', 'original-after-heap-exhaustion', 0, 'touched 4KiB blocks=4096'))
+                  ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
+        cases += HEAP_CASES
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
