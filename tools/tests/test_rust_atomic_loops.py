@@ -42,6 +42,26 @@ fn lock(held: &AtomicBool) {
                              (b'Acquire', b'Release'), (b'Relaxed', b'Release'), (b'{}', b'{ f(); }')):
                 self.assertIsNone(loops.module(source.replace(old, new)))
 
+    def test_test_and_set_waits_only_on_the_busy_value(self):
+        source = b'''use std::sync::atomic::{AtomicBool, Ordering};
+fn lock(held: &AtomicBool) {
+    while held.swap(true, Ordering::Acquire) {
+        while held.load(Ordering::Relaxed) {}
+    }
+}'''
+        inverted = source.replace(b'true', b'false').replace(b'while held', b'while !held')
+        cas = source.replace(b'swap(true, Ordering::Acquire)',
+                             b'compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err()')
+        for raw in (source, inverted, cas):
+            after, sites = loops.module(raw)
+            self.assertEqual(after.replace(loops.TURN, b''), raw)
+            self.assertEqual(after.count(loops.TURN), 2)
+            self.assertEqual(sites[0]['busy'], 'false' if raw == inverted else 'true')
+            self.assertEqual([site['order'] for site in sites], ['Acquire', 'Relaxed'])
+        for old, new in ((b'true', b'false'), (b'Acquire', b'Release'), (b'held.load', b'other.load'),
+                         (b'held.load', b'!held.load'), (b'{}', b'{ f(); }'), (b'held.swap', b'!held.swap')):
+            self.assertIsNone(loops.module(source.replace(old, new)))
+
     def test_only_taken_edges_and_order_is_preserved(self):
         for order in (b'Relaxed', b'Acquire', b'SeqCst'):
             source = MODULE.replace(b'Acquire', order)

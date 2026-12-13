@@ -128,7 +128,10 @@ def workers(read, root):
             and all(c['typedResult'] == [{'ok': refs[c['argument']]}] for c in probes[5:boundary]),
             'Rust signed polling differs from the native reference')
     if 'exchange' in refs:
-        require(repeat == ['atomic-handshake', 'exchange', 'weak-exchange'] and all('cost' in c for c in probes),
+        locks = ['atomic-handshake', 'exchange', 'weak-exchange']
+        if 'swap' in refs or 'read-before-retry' in refs:
+            locks.extend(['swap', 'read-before-retry'])
+        require(repeat == locks and all('cost' in c for c in probes),
                 'missing cross-tenant atomic polling')
     parked = root['parkedWorkers']
     delta = parked['park-held']['guestPeakBytes'] - parked['park-empty']['guestPeakBytes']

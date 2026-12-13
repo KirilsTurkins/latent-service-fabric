@@ -83,9 +83,19 @@ def module(source):
             if negated and kind != 'AtomicBool':
                 raise Unsupported
             return {'order': order}
-        # Only a failed boolean exchange can reach the back edge. Successful
-        # lock acquisition leaves immediately, with no turn inside the RMW.
-        if kind != 'AtomicBool' or negated or other is not None:
+        # A swap is contended only when it returned the value it wrote.
+        # Opposite polarity would run the turn after acquiring the lock.
+        if kind != 'AtomicBool' or other is not None:
+            raise Unsupported
+        if maybe('swap'):
+            take('(')
+            busy = take('false' if negated else 'true')
+            take(',')
+            order = ordering('Acquire', 'AcqRel', 'SeqCst')
+            maybe(',')
+            take(')')
+            return {'method': 'swap', 'order': order, 'busy': busy}
+        if negated:
             raise Unsupported
         method = take('compare_exchange', 'compare_exchange_weak')
         take('(')
@@ -99,7 +109,25 @@ def module(source):
         maybe(',')
         for token in (')', '.', 'is_err', '(', ')'):
             take(token)
-        return {'method': method, 'order': order, 'failureOrder': failure}
+        return {'method': method, 'order': order, 'failureOrder': failure,
+                'busy': 'false' if expected == 'true' else 'true'}
+
+    def body(value, kind, site):
+        take('{')
+        points.append({'offset': tokens[pos - 1][1], 'type': kind, **site})
+        if len(points) > LIMIT:
+            raise Unsupported
+        # Test-and-test-and-set avoids repeated writes to an occupied lock.
+        # The inner loop can run forever independently of the outer one.
+        if 'busy' in site and maybe('while'):
+            if maybe('!') != (site['busy'] == 'false'):
+                raise Unsupported
+            for token in (value, '.', 'load', '('):
+                take(token)
+            order = ordering('Relaxed', 'Acquire', 'SeqCst')
+            take(')')
+            body(value, kind, {'method': 'load', 'order': order})
+        take('}')
 
     imports = set()
     points = []
@@ -137,12 +165,7 @@ def module(source):
             take(')')
             take('{')
             take('while')
-            site = condition(value, kind, other)
-            take('{')
-            points.append({'offset': tokens[pos - 1][1], 'type': kind, **site})
-            if len(points) > LIMIT:
-                raise Unsupported
-            take('}')
+            body(value, kind, condition(value, kind, other))
             take('}')
     except (Unsupported, IndexError):
         return None

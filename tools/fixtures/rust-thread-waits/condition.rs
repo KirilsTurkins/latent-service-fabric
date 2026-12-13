@@ -8,6 +8,16 @@ pub fn wait(counter: &AtomicUsize, sequence: usize) {
     while counter.load(Ordering::Acquire) != sequence {}
 }
 
+pub fn acquire_swap(locked: &AtomicBool) {
+    while locked.swap(true, Ordering::Acquire) {}
+}
+
+pub fn acquire_read_first(locked: &AtomicBool) {
+    while locked.swap(true, Ordering::AcqRel) {
+        while locked.load(Ordering::Relaxed) {}
+    }
+}
+
 pub fn acquire(locked: &AtomicBool) {
     while locked
         .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
