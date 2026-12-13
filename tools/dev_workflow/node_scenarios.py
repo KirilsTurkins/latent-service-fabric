@@ -151,7 +151,9 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         budget_profile = "phase3" if installed is not None else "phase1"
         state.atomic(root, "test-budget.json", budget)
         if measure:
-            before = runtime_measurement.boundary(cli, deployed, revision)
+            if has_ledger:
+                before = runtime_measurement.boundary(cli, deployed, revision)
+            process_before = runtime_measurement.process_sample(root)
         cancellation = None
         original_client_reaped = False
         issued_activation = None
@@ -184,7 +186,13 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         if cancellation is not None:
             result["data"]["cancellation"] = cancellation.finish(result)
         if measure:
-            measurements[case["id"]] = runtime_measurement.finish(cli, deployed, revision, before)
+            interval = runtime_measurement.process_interval(process_before, runtime_measurement.process_sample(root))
+            if has_ledger:
+                observation = runtime_measurement.finish(cli, deployed, revision, before)
+                observation["nodeProcess"] = interval
+            else:
+                observation = {**interval, "tenantAccounting": "not-configured"}
+            measurements[case["id"]] = observation
         if compatibility_outcomes is not None:
             if issued_activation is None or not original_client_reaped:
                 compatibility_outcomes.observe_node(case['id'], None, None, case['service'],
@@ -204,6 +212,7 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
     if measure:
         from . import runtime_measurement
         runtime_measurement.prepare(cli, arguments["selection"], signing, phase4)
+        has_ledger = "activationRuntime" in node.get("providers", {})
     supported = {"context", "log", "fresh-state", "fuel", "memory", "running-cancellation"}
     if installed is not None:
         if any(name.startswith("clock") for name in installed):

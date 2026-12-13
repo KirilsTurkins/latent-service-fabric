@@ -230,9 +230,17 @@ def plain_control(first, warm, control):
               'component': control['identity']['artifacts']['component']}
     if 'runtimeMeasurements' in control:
         ownership = control['runtimeMeasurements'][PLAIN_CASE]
-        require(ownership['status'] == 'observed' and ownership['nativeMemory']['releasedLedgers'] == 1,
-                'watch-control-ownership')
-        result['ownership'] = ownership
+        process_only = ownership.get('scope') == 'node-process'
+        process = ownership if process_only else ownership['nodeProcess']
+        require(process['status'] == 'observed' and process['scope'] == 'node-process'
+                and all(process[phase]['residentPages']['residentBytes'] > 0 for phase in ('before', 'after')),
+                'watch-control-process')
+        if process_only:
+            require(process['tenantAccounting'] == 'not-configured', 'watch-control-ledger-scope')
+        else:
+            require(ownership['status'] == 'observed' and ownership['nativeMemory']['releasedLedgers'] == 1,
+                    'watch-control-ownership')
+            result['ownership'] = ownership
     return result
 
 
@@ -273,10 +281,12 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
                     'watch-runtime-status-not-retired')
             result['runtime']['tenantAfterWarm'] = tenant
     # Keep the control outside the existing two-call timing and broker samples.
-    flags = ('--measure-runtime',) if start is not None else ()
-    reply = front(label + '-plain-node-test', 'test', '--environment', 'node', '--select', PLAIN_CASE, *flags)
+    reply = front(label + '-plain-node-test', 'test', '--environment', 'node', '--select', PLAIN_CASE,
+                  '--measure-runtime')
     control = decode(reply.stdout, 1024 * 1024)['result']
     result['runtime']['plainControl'] = plain_control(initial, repeated, control)
+    require('runtimeMeasurements' in control and ('ownership' in result['runtime']['plainControl']) == (start is not None),
+            'watch-control-accounting-mode')
     last = service.request(root, 'usage', timeout=5)
     pages = {name: sample.get('residentPages') for name, sample in (
         ('first', before), ('warm', after), ('plain', last))}

@@ -10,6 +10,27 @@ from tools.sdk_dependency_qualification import first_ownership
 
 
 class RuntimeMeasurement(unittest.TestCase):
+    def test_process_interval_rejects_restarts_and_suppresses_private_fields(self):
+        pages = dict(residentBytes=4096, privateBytes=3072, sharedBytes=1024, swapBytes=0,
+                     proportionalBytes=3072, anonymousBytes=2048, extra="not-public")
+        base = dict(processInstance="a" * 32, rssBytes=4096, peakRssBytes=8192, threads=4,
+                    residentPages=pages, extra="not-public")
+        with patch("tools.dev_workflow.service.request", side_effect=[
+                base, dict(base, threads=5), dict(base, processInstance="b" * 32),
+                dict(base, residentPages=dict(pages, privateBytes=0)),
+                dict(base, threads=True), OSError("not-public")]):
+            first = measurement.process_sample(None)
+            sample = measurement.process_interval(first, measurement.process_sample(None))
+            self.assertEqual((sample["scope"], sample["before"]["threads"], sample["after"]["threads"]),
+                             ("node-process", 4, 5))
+            self.assertNotIn("not-public", repr(sample))
+            self.assertNotIn("processInstance", repr(sample))
+            changed = measurement.process_interval(first, measurement.process_sample(None))
+            self.assertEqual(changed["reason"], "runtime-measurement-process-changed")
+            for _ in range(3):
+                result = measurement.process_interval(first, measurement.process_sample(None))
+                self.assertEqual(result["reason"], "runtime-measurement-process-unavailable")
+
     def test_node_residency_is_independent_of_broker_availability(self):
         from tools.sdk_dependency_qualification import resident_pages
         from tools.sdk_pr_qualification import resident_table
