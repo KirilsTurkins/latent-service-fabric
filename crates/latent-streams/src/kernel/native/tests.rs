@@ -195,6 +195,58 @@ async fn broker_handoff(
 }
 
 #[tokio::test]
+async fn stop_handle_drives_bank_handoff_and_retains_unproved_quarantine() {
+    use std::io::{Read, Write};
+
+    for explicit_drain in [false, true] {
+        let (fixture, mut peer) = descriptor_bank().await;
+        let lifecycle = Arc::new(
+            crate::StreamLifecycle::from_installed_for_qualification(
+                "streams",
+                fixture.provider.clone(),
+            )
+            .unwrap(),
+        );
+        let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+        let driver = lifecycle.maintenance().unwrap();
+        let stop = driver.stop_handle();
+        peer.write_all(&frame(CLOSED, 123)).unwrap();
+        if explicit_drain {
+            lifecycle.retire();
+        }
+        stop.stop();
+        let mut running = Box::pin(driver.run());
+        let handoff = async {
+            loop {
+                let status = lifecycle.status().unwrap();
+                if status.stopped && !bank.pending_handoff() && status.quarantined_connections == 1
+                {
+                    assert_eq!(status.usage.owners, 1);
+                    assert_eq!(status.maintenance_owners, 1);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        tokio::select! {
+            result = &mut running => panic!("early driver exit: {result:?}"),
+            result = tokio::time::timeout(Duration::from_secs(5), handoff) => result.unwrap(),
+        }
+        let mut close = [0; FRAME_BYTES];
+        peer.read_exact(&mut close).unwrap();
+        assert_eq!(close, frame(CLOSE, 123));
+        assert_eq!(peer.read(&mut close).unwrap(), 0);
+        // The driver retains only a weak node reference between scans.
+        drop(lifecycle);
+        tokio::time::timeout(Duration::from_secs(1), running)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fixture.provider.usage().unwrap().connections, 1);
+    }
+}
+
+#[tokio::test]
 async fn idle_bank_hands_off_once_and_does_not_refund_on_close_ack() {
     use std::io::{Read, Write};
 

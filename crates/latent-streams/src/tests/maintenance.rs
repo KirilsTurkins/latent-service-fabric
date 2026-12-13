@@ -87,7 +87,7 @@ async fn expiry_wakes_pending_read_without_holding_lifecycle_lock() {
     // waiting on a wall-clock timer. Its pending read wakes synchronously.
     probe.armed.store(true, Ordering::Release);
     assert!(!lifecycle
-        .maintenance_step(Instant::now() + Duration::from_secs(10))
+        .maintenance_step(Instant::now() + Duration::from_secs(10), false)
         .unwrap());
     probe.armed.store(false, Ordering::Release);
     assert!(probe.woke.load(Ordering::Acquire));

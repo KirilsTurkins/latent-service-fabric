@@ -49,16 +49,14 @@ impl StreamMaintenance {
             let changed = self.stop.changed.notified();
             tokio::pin!(changed);
             changed.as_mut().enable();
-            if self.stop.stopped.load(Ordering::Acquire) {
-                return Ok(());
-            }
+            let stop_requested = self.stop.stopped.load(Ordering::Acquire);
             // The temporary upgrade lasts only this finite synchronous scan.
             // No activation owner is carried across the driver's await.
             let finished = {
                 let Some(owner) = self.owner.upgrade() else {
                     return Ok(());
                 };
-                match owner.maintenance_step(Instant::now()) {
+                match owner.maintenance_step(Instant::now(), stop_requested) {
                     Ok(finished) => finished,
                     Err(error) => {
                         owner.retire();
@@ -79,6 +77,9 @@ impl StreamMaintenance {
 }
 
 impl StreamMaintenanceStop {
+    /// Ask the driver to stop. If a native bank is installed the driver
+    /// fences new work and continues polling until actual owner retirement.
+    /// A caller with a deadline must still inspect outstanding work.
     pub fn stop(&self) {
         self.0.stopped.store(true, Ordering::Release);
         self.0.changed.notify_waiters();
