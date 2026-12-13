@@ -56,10 +56,10 @@ pub(crate) fn finish_retirement(first: Option<Box<dyn std::any::Any + Send>>) {
 
 pin_project_lite::pin_project! {
     /// The existing paid connect future plus its same original opening row.
-    struct OpeningFuture<F> {
+    pub(crate) struct OpeningFuture<F> {
         #[pin]
-        future: F,
-        custody: crate::connection_registry::RetirementCustody,
+        pub(crate) future: F,
+        pub(crate) custody: crate::connection_registry::RetirementCustody,
     }
     impl<F> PinnedDrop for OpeningFuture<F> {
         fn drop(this: Pin<&mut Self>) {
@@ -853,11 +853,11 @@ impl OutboundStreamInvoker for StreamProvider {
     }
 
     fn supports_named_ipv4(&self) -> bool {
-        // The separate address-copy ABI still requires the installed
-        // resolver path. A protected stream must never switch resolvers.
+        // A retained kernel loan is supported only with its original
+        // protected resolver. Never fall back to another DNS transport.
         #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
         if self.inner.native_bank.is_some() {
-            return false;
+            return self.inner.config.named_ipv4 && self.inner.kernel_mode.retains_unproved();
         }
         self.inner.config.named_ipv4
             && self.supports_nonblocking()

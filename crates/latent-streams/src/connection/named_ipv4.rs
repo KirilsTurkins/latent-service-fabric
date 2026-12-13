@@ -1,7 +1,9 @@
 //! Issue IPv4 records only after a separately budgeted, audited lookup. A
 //! subsequent connect uses the same immutable provider/session and dials the
 //! recorded address without consulting the resolver again.
-use super::{attempt, network_error, wait_current, Socket};
+use super::{attempt, Socket, SocketOwner};
+use crate::connection_registry::{OpeningTicket, RetirementCustody};
+use crate::provider::OpeningFuture;
 use crate::{error, StreamError, StreamErrorCode, StreamProvider, StreamResolution};
 use latent_capabilities::broker::{
     network::{
@@ -62,6 +64,8 @@ impl Lookup {
         &self,
         call: &latent_capabilities::broker::pools::PoolCall,
         deadline: Instant,
+        client: &Arc<ProviderClient<Socket>>,
+        ticket: &OpeningTicket,
     ) -> Result<Pinned, StreamError> {
         let config = &self.provider.inner.config.destinations[self.destination];
         self.session.with_session(|session| self.current(session))?;
@@ -82,26 +86,24 @@ impl Lookup {
                 address: select(&mut addresses.iter().copied())?,
                 valid_until: deadline,
             }),
-            StreamResolution::Dns { .. } => {
-                let resolver = self.provider.inner.resolvers[self.destination]
-                    .as_ref()
-                    .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
-                let _metadata = self
-                    .provider
-                    .inner
-                    .pools
-                    .reserve_protocol_metadata(64 * 1024)?;
-                let mut memory = self
+            StreamResolution::Dns { server, .. } => {
+                let inner = &self.provider.inner;
+                let scope = self
                     .session
-                    .with_session(|s| s.reserve_host_memory(64 * 1024))?;
-                let result = wait_current(
-                    call.io(),
-                    deadline,
-                    resolver
-                        .resolve_with_expiry_observed(deadline.into(), &mut || memory.confirm()),
-                )
-                .await?
-                .map_err(network_error)?;
+                    .with_session(|session| {
+                        session.reserve_stream_with_limit(
+                            inner.config.limits.maximum_connections_per_activation,
+                        )
+                    })?
+                    .share()?;
+                let mut owned =
+                    SocketOwner::reserve(inner, &scope, client, call, ticket, true).await?;
+                let result = owned
+                    .resolve_dns(inner, self.destination, *server, call, deadline)
+                    .await?;
+                // Protected success includes the original DNS lease's RETIRED
+                // acknowledgement. The record owns no resolver or TCP socket.
+                owned.armed = false;
                 let address = select(&mut result.answers.iter())?;
                 Ok(Pinned {
                     address,
@@ -115,6 +117,8 @@ impl Lookup {
         self,
         admission: PoolAdmission,
         deadline: Instant,
+        client: Arc<ProviderClient<Socket>>,
+        ticket: OpeningTicket,
     ) -> Result<Box<dyn ResolvedAddress>, StreamError> {
         let cost = CapabilityCallCost::new(0).with_charge(BudgetDimension::OutboundRequests, 1)?;
         let mut call = admission
@@ -130,7 +134,9 @@ impl Lookup {
                 cost,
             )
             .await?;
-        let result = self.lookup(&call, deadline.min(call.io().deadline())).await;
+        let result = self
+            .lookup(&call, deadline.min(call.io().deadline()), &client, &ticket)
+            .await;
         call.io_mut().record_provider_outcome(if result.is_ok() {
             AuditProviderOutcome::HostCompleted
         } else {
@@ -180,9 +186,31 @@ pub(crate) fn resolve(
                 provider.inner.config.limits.absolute_timeout_millis,
             )),
     );
-    let prepared = session.prepare_io_future_with(
-        |(lookup, admission): (Lookup, PoolAdmission)| async move {
-            lookup.run(admission, deadline).await
+    // Account a separately issued lookup from admission until the last
+    // pending DNS owner drops. The subsequent dial acquires its own slot.
+    let ticket = provider
+        .inner
+        .connections
+        .reserve_for_tenant(session.stream_tenant_key())?;
+    let custody = ticket.try_clone_custody()?;
+    let guard = ticket.try_clone_custody()?.into_stream_guard();
+    let prepared = session.prepare_stream_io_future_with(
+        &provider.reference(),
+        move |(lookup, admission, client, ticket, custody, guard): (
+            Lookup,
+            PoolAdmission,
+            Arc<ProviderClient<Socket>>,
+            OpeningTicket,
+            RetirementCustody,
+            latent_capabilities::broker::io::StreamRetirementGuard,
+        )| {
+            (
+                OpeningFuture {
+                    future: lookup.run(admission, deadline, client, ticket),
+                    custody,
+                },
+                guard,
+            )
         },
     )?;
     let bytes = std::mem::size_of::<Record>() + 64;
@@ -201,7 +229,7 @@ pub(crate) fn resolve(
         .inner
         .pools
         .admit_until(&client, session, deadline)?;
-    Ok(prepared.finish((lookup, admission)))
+    Ok(prepared.finish((lookup, admission, client, ticket, custody, guard)))
 }
 
 impl Record {

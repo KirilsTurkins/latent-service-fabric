@@ -892,6 +892,166 @@ pub(crate) async fn connect(
     Ok(handle)
 }
 
+impl SocketOwner {
+    async fn reserve(
+        inner: &Inner,
+        scope: &SharedStreamScope,
+        client: &Arc<ProviderClient<Socket>>,
+        call: &PoolCall,
+        ticket: &crate::connection_registry::OpeningTicket,
+        dns: bool,
+    ) -> Result<Self, StreamError> {
+        let reservation = client.reserve_connection_wait(call).await?;
+        let mut owned = SocketOwner {
+            reservation: Some(reservation),
+            value: Some(Socket {
+                stream: None,
+                _tls_native: None,
+                _tls_metadata: None,
+                _native: None,
+                _metadata: None,
+                _dns_native: None,
+                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+                _dns_transport: None,
+                _dns_metadata: None,
+                kernel_mode: inner.kernel_mode,
+                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+                protected_selected: inner.native_bank.is_some(),
+                #[cfg(not(all(
+                    target_os = "linux",
+                    any(test, feature = "development-outbound")
+                )))]
+                protected_selected: false,
+                _kernel_scope: scope.clone(),
+                _quarantined_connection: None,
+                _opening: Some(ticket.try_clone_custody()?),
+            }),
+            armed: false,
+        };
+        // Prepay DNS packet/socket ownership before the resolver can allocate its
+        // UDP/TCP state. Unknown final kernel retirement retains the same bundle;
+        // only the historical logical reference stops at owned-future destruction.
+        if dns {
+            owned.value()._dns_native = Some(SocketMemory::reserve(
+                scope,
+                call,
+                64 * 1024,
+                inner.kernel_mode,
+            )?);
+            owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
+        }
+        Ok(owned)
+    }
+
+    async fn resolve_dns(
+        &mut self,
+        inner: &Inner,
+        index: usize,
+        server: SocketAddr,
+        call: &PoolCall,
+        deadline: Instant,
+    ) -> Result<latent_network::dns::ResolvedAnswers, StreamError> {
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        let _ = server;
+
+        let resolver = inner.resolvers[index]
+            .as_ref()
+            .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
+        self.armed = true;
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        let protected = if let Some(bank) = &inner.native_bank {
+            let original = match self.value()._dns_native.take() {
+                Some(SocketMemory::Kernel(original)) => original,
+                _ => return Err(error(StreamErrorCode::Denied)),
+            };
+            let socket = crate::kernel::native::StreamSocket::prepare_dns(
+                Arc::clone(bank),
+                original,
+                server,
+                deadline,
+            )?;
+            // Original pool/quarantine owns this Arc BEFORE any constructor
+            // or UDP/TCP future. Cancellation never drops an entered loan.
+            self.value()._dns_transport = Some(Arc::clone(&socket));
+            let mut transport =
+                crate::kernel::native::StreamDnsExchange::new(Arc::clone(&socket), server);
+            let result = wait_current(
+                call.io(),
+                deadline,
+                resolver.resolve_with_expiry_using(deadline.into(), &mut || {}, &mut transport),
+            )
+            .await;
+            // Close ACK is not occupancy return. Both successful answers
+            // and failed queries keep this SAME admission until RETIRED.
+            socket.retire_step();
+            let retired = wait_current(
+                call.io(),
+                deadline,
+                std::future::poll_fn(|_| {
+                    if socket.retire_step() {
+                        std::task::Poll::Ready(())
+                    } else {
+                        std::task::Poll::Pending
+                    }
+                }),
+            )
+            .await;
+            // Preserve the original resolution/authority failure even if
+            // cleanup cannot finish; SocketOwner retains the SAME loan.
+            let protocol_may_have_applied = transport.may_have_applied();
+            let answers = result
+                .map_err(|authority| {
+                    // wait_current can fail its POST-future authority check.
+                    // Preserve that code, plus effects of actual earlier DNS IO.
+                    StreamError::from(authority).uncertain(protocol_may_have_applied)
+                })?
+                .map_err(|network| {
+                    transport.take_failure().map_or_else(
+                        || network_error(network).uncertain(protocol_may_have_applied),
+                        |mut native| {
+                            // Retain actual private native code/uncertainty. This
+                            // prefix counts DNS protocol bytes, NOT app plaintext.
+                            native.may_have_applied |=
+                                protocol_may_have_applied || native.accepted_prefix_bytes != 0;
+                            native.accepted_prefix_bytes = 0;
+                            native
+                        },
+                    )
+                })?;
+            retired.map_err(|authority| {
+                StreamError::from(authority).uncertain(protocol_may_have_applied)
+            })?;
+            drop(transport);
+            drop(self.value()._dns_transport.take());
+            Some(answers)
+        } else {
+            None
+        };
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        let protected: Option<latent_network::dns::ResolvedAnswers> = None;
+        let answers = match protected {
+            Some(answers) => answers,
+            None => {
+                let dns_memory = self
+                    .value()
+                    ._dns_native
+                    .as_mut()
+                    .expect("original DNS allowance");
+                wait_current(
+                    call.io(),
+                    deadline,
+                    resolver.resolve_with_expiry_observed(deadline.into(), &mut || {
+                        dns_memory.confirm()
+                    }),
+                )
+                .await?
+                .map_err(network_error)?
+            }
+        };
+        Ok(answers)
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one original reservation owns DNS, socket, TLS handshaking and retirement"
@@ -906,42 +1066,9 @@ async fn create_socket(
     opening: &attempt::Opening,
 ) -> Result<(PhysicalSocket, Instant), StreamError> {
     let destination = &inner.config.destinations[index];
-    let reservation = client.reserve_connection_wait(call).await?;
-    let mut owned = SocketOwner {
-        reservation: Some(reservation),
-        value: Some(Socket {
-            stream: None,
-            _tls_native: None,
-            _tls_metadata: None,
-            _native: None,
-            _metadata: None,
-            _dns_native: None,
-            #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            _dns_transport: None,
-            _dns_metadata: None,
-            kernel_mode: inner.kernel_mode,
-            #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            protected_selected: inner.native_bank.is_some(),
-            #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-            protected_selected: false,
-            _kernel_scope: scope.clone(),
-            _quarantined_connection: None,
-            _opening: Some(opening.ticket.try_clone_custody()?),
-        }),
-        armed: false,
-    };
-    // Prepay DNS packet/socket ownership before the resolver can allocate its
-    // UDP/TCP state. Unknown final kernel retirement retains the same bundle;
-    // only the historical logical reference stops at owned-future destruction.
-    if opening.pinned.is_none() && matches!(destination.resolution, StreamResolution::Dns { .. }) {
-        owned.value()._dns_native = Some(SocketMemory::reserve(
-            scope,
-            call,
-            64 * 1024,
-            inner.kernel_mode,
-        )?);
-        owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
-    }
+    let dns =
+        opening.pinned.is_none() && matches!(destination.resolution, StreamResolution::Dns { .. });
+    let mut owned = SocketOwner::reserve(inner, scope, client, call, &opening.ticket, dns).await?;
     if let Some(notice) = &opening.notice {
         owned.reserve_tcp(inner, scope, call)?;
         notice.admit(call, scope, &opening.ticket, deadline)?;
@@ -960,107 +1087,9 @@ async fn create_socket(
                 deadline,
             ),
             StreamResolution::Dns { server, .. } => {
-                #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-                let _ = server;
-
-                let resolver = inner.resolvers[index]
-                    .as_ref()
-                    .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
-                owned.armed = true;
-                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-                let protected = if let Some(bank) = &inner.native_bank {
-                    let original = match owned.value()._dns_native.take() {
-                        Some(SocketMemory::Kernel(original)) => original,
-                        _ => return Err(error(StreamErrorCode::Denied)),
-                    };
-                    let socket = crate::kernel::native::StreamSocket::prepare_dns(
-                        Arc::clone(bank),
-                        original,
-                        *server,
-                        deadline,
-                    )?;
-                    // Original pool/quarantine owns this Arc BEFORE any constructor
-                    // or UDP/TCP future. Cancellation never drops an entered loan.
-                    owned.value()._dns_transport = Some(Arc::clone(&socket));
-                    let mut transport =
-                        crate::kernel::native::StreamDnsExchange::new(Arc::clone(&socket), *server);
-                    let result = wait_current(
-                        call.io(),
-                        deadline,
-                        resolver.resolve_with_expiry_using(
-                            deadline.into(),
-                            &mut || {},
-                            &mut transport,
-                        ),
-                    )
-                    .await;
-                    // Close ACK is not occupancy return. Both successful answers
-                    // and failed queries keep this SAME admission until RETIRED.
-                    socket.retire_step();
-                    let retired = wait_current(
-                        call.io(),
-                        deadline,
-                        std::future::poll_fn(|_| {
-                            if socket.retire_step() {
-                                std::task::Poll::Ready(())
-                            } else {
-                                std::task::Poll::Pending
-                            }
-                        }),
-                    )
-                    .await;
-                    // Preserve the original resolution/authority failure even if
-                    // cleanup cannot finish; SocketOwner retains the SAME loan.
-                    let protocol_may_have_applied = transport.may_have_applied();
-                    let answers = result
-                        .map_err(|authority| {
-                            // wait_current can fail its POST-future authority check.
-                            // Preserve that code, plus effects of actual earlier DNS IO.
-                            StreamError::from(authority).uncertain(protocol_may_have_applied)
-                        })?
-                        .map_err(|network| {
-                            transport.take_failure().map_or_else(
-                                || network_error(network).uncertain(protocol_may_have_applied),
-                                |mut native| {
-                                    // Retain actual private native code/uncertainty. This
-                                    // prefix counts DNS protocol bytes, NOT app plaintext.
-                                    native.may_have_applied |= protocol_may_have_applied
-                                        || native.accepted_prefix_bytes != 0;
-                                    native.accepted_prefix_bytes = 0;
-                                    native
-                                },
-                            )
-                        })?;
-                    retired.map_err(|authority| {
-                        StreamError::from(authority).uncertain(protocol_may_have_applied)
-                    })?;
-                    drop(transport);
-                    drop(owned.value()._dns_transport.take());
-                    Some(answers)
-                } else {
-                    None
-                };
-                #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-                let protected: Option<latent_network::dns::ResolvedAnswers> = None;
-                let answers = match protected {
-                    Some(answers) => answers,
-                    None => {
-                        let dns_memory = owned
-                            .value()
-                            ._dns_native
-                            .as_mut()
-                            .expect("original DNS allowance");
-                        wait_current(
-                            call.io(),
-                            deadline,
-                            resolver.resolve_with_expiry_observed(deadline.into(), &mut || {
-                                dns_memory.confirm()
-                            }),
-                        )
-                        .await?
-                        .map_err(network_error)?
-                    }
-                };
+                let answers = owned
+                    .resolve_dns(inner, index, *server, call, deadline)
+                    .await?;
                 let first = answers
                     .answers
                     .iter()

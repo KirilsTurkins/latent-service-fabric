@@ -90,9 +90,16 @@ also follow immediate reads and writes into the factory. A busy factory
 cannot supply a would-block result on behalf of the socket.
 
 The kernel and native peer tests exercise all eight request masks. The
-installed node still uses its development transport. These tests do not
-enable protected bank installation or the separate IPv4 hostname ABI on
-that bank.
+installed node still uses its development transport.
+
+The opt-in IPv4 hostname lookup claims an opening slot before admission.
+DNS uses the same pooled socket reservation and resolver as a direct dial,
+including the protected exchange when a bank is present. A protected
+lookup must observe retirement of that resolver lease before returning
+the address. Cancellation leaves an unfinished lease in the provider's
+existing quarantine. A subsequent dial obtains its own slot and uses the
+original session, endpoint and unexpired address without a second lookup.
+The installed node does not select a protected bank.
 
 On Linux, the native host-TLS qualification provider accepts a zero-millisecond
 readiness observation on its admitted TCP socket. It first checks the TLS
