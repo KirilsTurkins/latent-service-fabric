@@ -435,15 +435,18 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             require(file_digest(client.config) == owner, 'installed-restart-operator-profile')
             require(node.reported_identity == identity and node.owner.process.pid != stopped['nodeProcess']
                     and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
-            restored = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
-            require(not restored['unavailable'] and int(restored['streamQuarantinedConnections']) == 0
-                    and int(restored['counters']['runtime_roots']) == 0
-                    and all(int(restored['counters']['stream_' + key]) == 0
-                            for key in ('owners', 'connections', 'pending_operations')), 'installed-restart-empty')
+            restored = operator('inspect', *arguments, '--deployment', target['name'], '--capacity')['nodeUsage']
+            require(restored['unavailableCount'] == 0 and int(restored['streamQuarantinedConnections']) == 0
+                    and int(restored['runtime_roots']) == 0
+                    and all(int(restored['stream_' + key]) == 0
+                            for key in ('owners', 'connections', 'pending_operations', 'occupied_slots'))
+                    and int(restored['streamAvailableConnectionSlots']) == int(restored['stream_connection_limit']) > 0,
+                    'installed-restart-empty')
             stopped['readAudit'] = rotation_read_outcome(client, stopped['activation'], stopped['startedAt'],
                                                          stopped['endedAt'], prior_unknown=expected_unknown)
             expected_unknown += stopped['readAudit']['unknownOutcomes']
-            report['restart'] = {**stopped, 'newProcess': node.owner.process.pid, 'restoredEpoch': descriptor['configurationEpoch']}
+            report['restart'] = {**stopped, 'newProcess': node.owner.process.pid,
+                                 'restoredEpoch': descriptor['configurationEpoch'], 'capacity': restored}
             observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])
             report['revocation'] = pending_revocation(
                 client, config, target, selector, peers, step_peers, output,

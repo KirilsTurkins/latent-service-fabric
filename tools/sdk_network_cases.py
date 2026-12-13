@@ -214,6 +214,14 @@ def go_lifecycle(read, variant, signed):
                 and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
         commands['tenantInspection'] = scope
     stopped = restart['shutdown']
+    if 'capacity' in restart:
+        counts = restart['capacity']
+        slots = int(counts['stream_connection_limit'])
+        require(slots > 0 and int(counts['streamAvailableConnectionSlots']) == slots
+                and all(int(counts[field]) == 0 for field in ('stream_occupied_slots', 'stream_pending_operations',
+                    'stream_owners', 'stream_connections', 'runtime_roots', 'streamQuarantinedConnections',
+                    'unavailableCount')), 'Go restart capacity')
+        commands['restoredConnectionSlots'] = slots
     rows = by_case(lifecycle['cases'])
     # Startup descriptors serialize uint64 as decimal text. The rotation
     # control reports numeric epochs. Compare only canonical representations.

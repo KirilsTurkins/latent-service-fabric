@@ -217,6 +217,15 @@ This requests the deployment and its tenant usage through the tenant-scoped
 capability RPC. The response contains `nodeUsage: null`. Omit `--tenant-only`
 with a node-operator credential to include node-wide usage and quarantine counts.
 
+Add `--capacity` to either inspection command to print only the session and
+stream counts. This view omits publication, tenant and endpoint identifiers.
+For example, compare `streamAvailableConnectionSlots`, `stream_retired_slots`,
+`stream_pending_operations` and `streamQuarantinedConnections` during rotation.
+The node reports these as decimal strings. A null count means that measurement
+was unavailable. `unavailableCount` counts the scope's unavailable diagnostics.
+Use the full inspection to see their reasons. The snapshot reserves no capacity
+and grants no execution permission.
+
 An authenticated tenant administrator inspected its deployment through the frozen
 Linux frontend on a standalone node. The response identified the tenant scope
 and returned `nodeUsage: null`. The same credential received a permission

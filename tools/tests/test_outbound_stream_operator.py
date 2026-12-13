@@ -878,6 +878,31 @@ class StreamOperator(unittest.TestCase):
         self.assertEqual(len(result["capabilities"]), 1)
         self.assertEqual({path.name: path.read_bytes() for path in self.operator_root.iterdir() if path.is_file()}, before)
 
+    def test_capacity_view_keeps_missing_values_distinct_and_omits_identifiers(self):
+        operator = self.operator()
+        sample = self.client.inspection
+        sample["tenantUsage"]["counters"] = {"session_limit": "4", "occupied_session_slots": "1"}
+        sample["nodeUsage"]["counters"] = {"stream_owners": "2", "stream_pending_operations": "0",
+                                            "stream_retired_slots": "1", "extra": "private"}
+        sample["nodeUsage"]["streamAvailableConnectionSlots"] = "0"
+        summary = stream.capacity_summary(operator.inspect("mail-deployment"))
+        self.assertEqual(set(summary), {"nodeUsage", "tenantUsage", "executionPermission"})
+        self.assertFalse(summary["executionPermission"])
+        self.assertEqual(summary["nodeUsage"]["streamAvailableConnectionSlots"], "0")
+        self.assertEqual(summary["nodeUsage"]["stream_retired_slots"], "1")
+        self.assertIsNone(summary["nodeUsage"]["streamQuarantinedConnections"])
+        self.assertEqual(summary["nodeUsage"]["unavailableCount"], 1)
+        self.assertNotIn("private", json.dumps(summary))
+        sample["nodeUsage"] = None
+        scoped = stream.capacity_summary(operator.inspect("mail-deployment", tenant_only=True))
+        self.assertIsNone(scoped["nodeUsage"])
+        self.assertEqual(scoped["tenantUsage"]["occupied_session_slots"], "1")
+        self.assertNotIn("stream_owners", scoped["tenantUsage"])
+        for invalid in ("-1", "00", str(2**64), True, 1, None):
+            with self.subTest(value=invalid), self.assertRaisesRegex(DevError, "invalid-counter"):
+                sample["tenantUsage"]["counters"]["session_limit"] = invalid
+                stream.capacity_summary(sample)
+
     def test_tenant_only_inspection_requests_one_deployment_without_node_usage(self):
         operator = self.operator()
         operator.grant()

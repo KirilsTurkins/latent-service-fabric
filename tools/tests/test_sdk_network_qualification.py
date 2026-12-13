@@ -161,6 +161,14 @@ class NetworkQualificationTests(unittest.TestCase):
             return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
 
         self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        capacity = dict.fromkeys(('stream_occupied_slots', 'stream_pending_operations', 'stream_owners',
+                                  'stream_connections', 'runtime_roots', 'streamQuarantinedConnections'), '0')
+        capacity.update(stream_connection_limit='4', streamAvailableConnectionSlots='4', unavailableCount=0)
+        with patch.dict(restart, capacity=capacity):
+            self.assertEqual(collect()['providerLifecycle']['restoredConnectionSlots'], 4)
+            for key, value in (('stream_owners', '1'), ('streamAvailableConnectionSlots', '3')):
+                with patch.dict(capacity, {key: value}), self.assertRaisesRegex(ValueError, 'restart capacity'):
+                    collect()
         commands = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
                     'adopt', 'grant', 'inspect', 'inspect', 'revoke']
         inspection = {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}

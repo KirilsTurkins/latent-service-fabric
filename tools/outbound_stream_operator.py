@@ -853,6 +853,41 @@ class StreamOperator:
             return value
 
 
+def capacity_summary(inspection):
+    """Return counts only. Unobserved values stay null, including on older nodes."""
+    def count(source, key):
+        if key not in source:
+            return None
+        value = source[key]
+        require(isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]{0,19}", value)
+                and int(value) < 2**64, "stream-operator-invalid-counter")
+        return value
+
+    def scoped(key, scope, fields):
+        usage = inspection.get(key)
+        if usage is None:
+            return None
+        require(isinstance(usage, dict) and usage.get("scope") == scope
+                and isinstance(usage.get("counters"), dict) and isinstance(usage.get("unavailable"), list),
+                "stream-operator-inspection-scope-changed")
+        result = {name: count(usage["counters"], name) for name in fields}
+        result["unavailableCount"] = len(usage["unavailable"])
+        if scope == "node":
+            for name in ("streamAvailableConnectionSlots", "streamWaitingReads", "streamQuarantinedConnections"):
+                result[name] = count(usage, name)
+        return result
+
+    tenant = scoped("tenantUsage", "tenant", ("session_limit", "occupied_session_slots", "runtime_roots",
+                                              "retired_sessions_with_resources"))
+    node = scoped("nodeUsage", "node", (
+        "stream_configuration_epoch", "stream_stopped", "stream_connection_limit", "stream_occupied_slots",
+        "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",
+        "stream_retired_generations", "stream_owners", "stream_connections", "stream_pending_operations",
+        "stream_retained_chunks", "stream_maintenance_owners", "broker_session_limit",
+        "broker_reusable_session_slots", "runtime_roots"))
+    return {"tenantUsage": tenant, "nodeUsage": node, "executionPermission": False}
+
+
 def main(argv=None):
     import argparse
     import json
@@ -870,6 +905,8 @@ def main(argv=None):
     parser.add_argument("--deployment")
     parser.add_argument("--tenant-only", action="store_true",
                         help="inspect the deployment with tenant authority and omit node-wide usage")
+    parser.add_argument("--capacity", action="store_true",
+                        help="inspect only session and stream capacity, without deployment or policy identifiers")
     parser.add_argument("--provider-record", type=Path)
     parser.add_argument("--replacement-client-config", type=Path)
     parser.add_argument("--preserve-pending", action="store_true",
@@ -888,6 +925,7 @@ def main(argv=None):
                 "stream-operator-preserve-pending-only-for-client-adoption")
         require(not args.tenant_only or args.command == "inspect",
                 "stream-operator-tenant-only-for-inspection")
+        require(not args.capacity or args.command == "inspect", "stream-operator-capacity-only-for-inspection")
         preparing = args.command in {"prepare", "prepare-rotation"}
         rotating = args.command == "prepare-rotation"
         policy_arguments = (args.cli, args.client_config, args.state_dir, args.specification)
@@ -929,6 +967,8 @@ def main(argv=None):
                 policy_id=specification["policyId"])
             if args.command == "inspect":
                 result = operator.inspect(args.deployment, tenant_only=args.tenant_only)
+                if args.capacity:
+                    result = capacity_summary(result)
             elif args.command == "adopt":
                 result = operator.adopt_provider(decode(_private_read(args.provider_record.absolute()), 65536))
             elif args.command == "adopt-client":
