@@ -153,6 +153,13 @@ class NetworkQualificationTests(unittest.TestCase):
         composed['profile'] = 'rust-wasi-p2-tcp-timers-v1'
         self.assertEqual(cases.rust_socket_profile(composed, signed, rows)['missingTimerGrant'], 'permission-denied')
         with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, rows, encrypted=True)
+        secure = dict(composed, profile='rust-wasi-p2-tcp-wall-entropy-timers-v1')
+        self.assertEqual(cases.rust_socket_profile(secure, signed, rows, encrypted=True)['missingTimerGrant'],
+                         'permission-denied')
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(secure, signed, rows)
+        with self.assertRaises(ValueError):
             cases.rust_socket_profile(composed, signed, {})
         denied['outboundRequests'] = 1
         with self.assertRaises(ValueError):

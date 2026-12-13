@@ -167,9 +167,16 @@ finite wait and timer limits. This profile uses the
 The host can cancel the wait at the root deadline. A failed wait traps because
 WASI poll cannot return an error. It cannot report early timer success.
 
+Select `rust-wasi-p2-tcp-wall-entropy-timers-v1` for the same waits alongside
+the wall clock and entropy grants used by STARTTLS. Use the same profile when
+preparing the provider and generating the project. Its build predicate is
+`https://latent.dev/build/rust-wasi-socket-wall-entropy-timers-capsule/v3`.
+The encrypted mail example waits before opening a socket and checks that
+omitting the activation grant prevents peer contact.
+
 The Linux developer tool builder accepts `--build-rust-socket-runtimes` with
 the Rust toolchain's `wasm32-wasip2` and `wasm32-unknown-unknown` targets installed.
-It packages all three socket profiles using one Cargo fetch and checks each
+It packages all four socket profiles using one Cargo fetch and checks each
 provider against its own identity. The project selects a single provider.
 The operator supplies separate grants and a supported node configuration.
 The builder reuses the pinned WASI SDK 29 archive from the managed compiler

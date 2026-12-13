@@ -147,13 +147,14 @@ def c(read):
     return observations
 
 
-def rust_socket_profile(composition, signed, rows):
+def rust_socket_profile(composition, signed, rows, *, encrypted=False):
     profile = composition['profile']
+    prefix = 'rust-wasi-p2-tcp-wall-entropy' if encrypted else 'rust-wasi-p2-tcp'
     require(composition['target'] == 'wasm32-wasip2' and profile in
-            ('rust-wasi-p2-tcp-v1', 'rust-wasi-p2-tcp-timers-v1'), 'unexpected SMTP socket profile')
-    if profile == 'rust-wasi-p2-tcp-v1':
+            (prefix + '-v1', prefix + '-timers-v1'), 'unexpected SMTP socket profile')
+    if profile == prefix + '-v1':
         require('no-timer-grant' not in rows and 'waitForCeiling' not in signed,
-                'numeric socket profile cannot report timer checks')
+                'socket profile without timers cannot report timer checks')
         return {'runtimeProfile': profile}
     denied = rows.get('no-timer-grant', {})
     ceiling = signed.get('waitForCeiling')

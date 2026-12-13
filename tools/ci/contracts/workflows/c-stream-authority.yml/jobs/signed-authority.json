@@ -95,7 +95,7 @@
       },
       {
         "name": "Qualify ordinary Rust TCP and released lettre on the same installed stream node",
-        "run": "set -euo pipefail\nrustup target add wasm32-unknown-unknown wasm32-wasip2\ncargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml\npython3 -B tools/qualify_rust_standard_tcp.py --include-nonblocking --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --output \"$RUNNER_TEMP/rust-standard-tcp\"\npython3 -B tools/qualify_rust_wasi_smtp.py --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --wasm-tools \"$(command -v wasm-tools)\" \\\n  --activation-timers --output \"$RUNNER_TEMP/rust-wasi-smtp\"\n",
+        "run": "set -euo pipefail\nrustup target add wasm32-unknown-unknown wasm32-wasip2\ncargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml\npython3 -B tools/qualify_rust_standard_tcp.py --include-nonblocking --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --output \"$RUNNER_TEMP/rust-standard-tcp\"\npython3 -B tools/qualify_rust_wasi_smtp.py --activation-timers --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --wasm-tools \"$(command -v wasm-tools)\" \\\n  --activation-timers --output \"$RUNNER_TEMP/rust-wasi-smtp\"\n",
         "shell": "bash"
       },
       {
@@ -119,7 +119,7 @@
   },
   "jobId": "signed-authority",
   "kind": "job",
-  "reviewReason": "Exercise timer authority in the existing signed Rust and lettre qualification",
+  "reviewReason": "Exercise pre-contact activation timer authority during both signed STARTTLS deployments",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

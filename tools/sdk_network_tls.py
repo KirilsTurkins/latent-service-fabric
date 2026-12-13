@@ -1,5 +1,5 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, rust_recovery, zero
+from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, rust_recovery, rust_socket_profile, zero
 
 
 def client(name, component, exchanges, refusals):
@@ -91,7 +91,10 @@ def rust(reports):
     clients = []
     versions = {'tls12': 'TLSv1.2', 'tls13': 'TLSv1.3'}
     for variant in ('first', 'renamed'):
-        record = reports.read('rust-wasi-starttls/' + variant + '/result.json')
+        base = 'rust-wasi-starttls/' + variant
+        record = reports.read(base + '/result.json')
+        composition = reports.read(base + '/authoring/rust-wasi-socket-composition.json',
+                                   record['composition']['sha256'])
         signed = record['signed']
         rows = by_case(signed['cases'])
         require(signed['status'] == 'passed' and signed['cleanShutdown'] is True
@@ -99,7 +102,8 @@ def rust(reports):
                 'lettre STARTTLS owner retirement')
         smtp_upgrade(rows, by_case(record['stock']['cases']), versions, ['wrong-name'])
         clients.append({**client('lettre', signed['component']['sha256'], {'starttls': list(versions.values())},
-                                  ['wrong-hostname']), **rust_recovery(signed, encrypted=True)})
+                                  ['wrong-hostname']), **rust_socket_profile(composition, signed, rows, encrypted=True),
+                        **rust_recovery(signed, encrypted=True)})
     return clients
 
 
