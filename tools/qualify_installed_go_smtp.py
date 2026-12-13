@@ -24,7 +24,7 @@ from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
 from tools.installed_smtp_rotation import (adopt_generation, control_result, original_stream_operations,
-    pending_rotation, rotation_read_outcome, signal_control, stop_with_pending_read)
+    pending_rotation, pin_restart_endpoint, rotation_read_outcome, signal_control, stop_with_pending_read)
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import WorkflowError, read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
@@ -384,7 +384,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                     and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
             check_cleanup(expected_unknown)
             identity = node.reported_identity
+            owner = file_digest(client.config)
             stopped = stop_with_pending_read(client, node, config, target, selector, peers, step_peers, output)
+            pin_restart_endpoint(config, node.startup_record['endpoint'])
             # The enforced authority persists its clock lease across restart.
             # Wait out that lease once, with the original peers still open.
             resume = time.monotonic() + 5
@@ -394,6 +396,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             node = connect(client, node_binary, node_dir, config, 'examples', 1)
             owners.callback(node.close)
             arguments = operator_arguments()
+            require(file_digest(client.config) == owner, 'installed-restart-operator-profile')
             require(node.reported_identity == identity and node.owner.process.pid != stopped['nodeProcess']
                     and descriptor in node.startup_record['providers'], 'installed-restart-same-provider')
             restored = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
@@ -401,7 +404,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                     and int(restored['counters']['runtime_roots']) == 0
                     and all(int(restored['counters']['stream_' + key]) == 0
                             for key in ('owners', 'connections', 'pending_operations')), 'installed-restart-empty')
-            stopped['readAudit'] = rotation_read_outcome(client, stopped['activation'], stopped['startedAt'], stopped['endedAt'])
+            stopped['readAudit'] = rotation_read_outcome(client, stopped['activation'], stopped['startedAt'],
+                                                         stopped['endedAt'], prior_unknown=expected_unknown)
             expected_unknown += stopped['readAudit']['unknownOutcomes']
             report['restart'] = {**stopped, 'newProcess': node.owner.process.pid, 'restoredEpoch': descriptor['configurationEpoch']}
             observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])

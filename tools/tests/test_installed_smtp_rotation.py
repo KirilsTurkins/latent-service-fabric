@@ -1,4 +1,6 @@
 """The final journal total must be explained by this activation's original read."""
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -99,7 +101,7 @@ class RotationReadAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, 'live-sample-interval'):
             rotation.original_stream_operations(client, 'held', live_sample=True)
 
-    def observe(self, records, unknown):
+    def observe(self, records, unknown, *, prior=0):
         client = Mock()
         coverage = {"epoch": "test-epoch", "retainedFloor": "1", "highWatermark": "7",
                     "unknownOutcomes": str(unknown)}
@@ -108,7 +110,7 @@ class RotationReadAuditTests(unittest.TestCase):
                       "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_BYTE_LIMIT"}}},
             {"data": {"records": records[1:], "page": {"nextPageToken": None},
                       "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_END"}}}]
-        result = rotation.rotation_read_outcome(client, "held", 10, 20)
+        result = rotation.rotation_read_outcome(client, "held", 10, 20, prior_unknown=prior)
         self.assertEqual(client.call.call_args.args[-2:], ("--page-token", "continuation"))
         return result
 
@@ -118,6 +120,24 @@ class RotationReadAuditTests(unittest.TestCase):
                 result = self.observe(self.records(uncertain=bool(unknown)), unknown)
                 self.assertEqual(result["unknownOutcomes"], unknown)
                 self.assertEqual(result["attemptSequence"], "4")
+
+    def test_restart_counts_only_the_new_original_read(self):
+        for unknown in (0, 1):
+            result = self.observe(self.records(uncertain=bool(unknown)), 1 + unknown, prior=1)
+            self.assertEqual(result["unknownOutcomes"], unknown)
+        with self.assertRaisesRegex(WorkflowError, 'original-read-conclusion'):
+            self.observe(self.records(uncertain=True), 1, prior=1)
+
+    def test_restart_keeps_the_bound_loopback_operator_and_original_provider(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / 'node.json'
+            original = {'bind': '127.0.0.1:0', 'providers': {'epoch': 2}}
+            rotation.write_json(config, original)
+            for endpoint in ('127.0.0.1:0', '0.0.0.0:8080', '127.0.0.1:65536'):
+                with self.assertRaisesRegex(WorkflowError, 'restart-loopback'):
+                    rotation.pin_restart_endpoint(config, endpoint)
+            rotation.pin_restart_endpoint(config, '127.0.0.1:40521')
+            self.assertEqual(rotation.read_json(config), {**original, 'bind': '127.0.0.1:40521'})
 
     def test_unrelated_or_duplicated_conclusions_do_not_explain_a_healthy_final_count(self):
         attempt, outcome = self.records(uncertain=True)
