@@ -56,12 +56,12 @@ def operator(command, *args):
     return response['result']
 
 
-def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False):
+def node_configuration(directory, signed, node_binary, port, service, *, track_sessions=False, foreign=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='go')
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     providers = settings['providers']
-    if track_sessions:
+    if track_sessions or foreign:
         providers['maximumSessionsPerTenant'] = 1
     # The same tenant also installs a real buffered HTTP provider for this endpoint.
     # A GET policy for this origin must leave an ordinary SMTP dial unauthorized.
@@ -75,6 +75,9 @@ def node_configuration(directory, signed, node_binary, port, service, *, track_s
     providers['bindings'].append({'name': 'activation-standard', 'tenant': 'examples',
         'consumerService': service, 'providerService': 'activation-host', 'contract': ACTIVATION,
         'providerBinding': 'activation-installed'})
+    if foreign:
+        from tools.go_smtp_tenant_recovery import configure as configure_foreign
+        configure_foreign(settings)
     base = directory / 'base.json'
     write_json(base, settings)
     endpoint = {'host': '127.0.0.1', 'port': port, 'transport': 'tcp'}
@@ -172,7 +175,8 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
-        observe_current_provider=False, outside_module=None, guest_delivery=False):
+        observe_current_provider=False, outside_module=None, guest_delivery=False, recovery=None):
+    require(recovery is None or guest_delivery, 'installed-smtp-recovery-needs-delivery')
     require(sum((guest_starttls, rotate_provider, observe_current_provider, guest_delivery)) <= 1,
             'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
@@ -209,7 +213,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
     with tempfile.TemporaryDirectory(prefix='installed-go-smtp-') as tmp, owned_cancellation() as cancellation, ExitStack() as owners:
         work = Path(tmp)
         signed = work / 'signed'
-        subprocess.run([signer, 'demo-sign', signed, artifact], check=True, capture_output=True, timeout=90)
+        signing = (['fixture-sign-client-and-recovery', signed, artifact, recovery[0]] if recovery
+                   else ['demo-sign', signed, artifact])
+        subprocess.run([signer, *signing], check=True, capture_output=True, timeout=90)
         selector = owners.enter_context(selectors.DefaultSelector())
         if rotate_provider:
             allowed = GatedSmtpPeer(selector, scenario='mutation')
@@ -223,7 +229,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         peers = (allowed, alternate)
         node_dir = work / 'node'
         config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service,
-                                              track_sessions=rotate_provider)
+                                              track_sessions=rotate_provider, foreign=recovery is not None)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
@@ -251,6 +257,11 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         def operator_arguments():
             return ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
         arguments = operator_arguments()
+        foreign = None
+        if recovery:
+            from tools.go_smtp_tenant_recovery import Recovery
+            foreign = Recovery(client, node, work, output, signed, recovery,
+                               {'component': component, 'publication': publication})
 
         intervals = []
 
@@ -299,6 +310,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                 raise
 
         observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])
+        if foreign:
+            foreign.check(peers, 'after-missing-grant')
         stream_grant = operator('grant', *arguments)
         typed, report['httpPolicyExplanation'] = http_only_policy(client, node, endpoint, service, publication)
         # This capsule imports streams. Present the valid HTTP-only policy at
@@ -307,10 +320,14 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}],
                         generation=str(target['generation']))
         observe('http-get-only', allowed.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
+        if foreign:
+            foreign.check(peers, 'after-http-only')
         grants.append(stream_grant)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants, generation=str(target['generation']))
         observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
+        if foreign:
+            foreign.check(peers, 'after-alternate')
         observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         if observe_current_provider:
             for action in ('unchanged-reload', 'publish-current'):
@@ -361,6 +378,12 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                             and {'write', 'read'} <= set(attempts.values()) and journal['scopeUnknownOutcomes'] == 0,
                             'installed-smtp-original-delivery-operations')
                     report['lostDeliveryJournal'] = journal
+                if foreign and scenario == 'refuse-recipient':
+                    foreign.check(peers, 'after-recipient-refusal', 'clear')
+                if foreign and scenario == 'lose-reply':
+                    foreign.check(peers, 'after-lost-reply')
+                    foreign.check(peers, 'trap-after-lost-reply', 'trap')
+                    foreign.check(peers, 'after-trap')
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
@@ -411,6 +434,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])
         operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
+        if foreign:
+            foreign.check(peers, 'after-revocation')
+            report['foreignRecovery'] = foreign.finish()
         report['finalAudit'] = check_cleanup(expected_unknown)
         delete_all(client, [target['name']])
         stop(client, node)

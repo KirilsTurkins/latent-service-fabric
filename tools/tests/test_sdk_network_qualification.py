@@ -26,6 +26,12 @@ class NetworkQualificationTests(unittest.TestCase):
             return cases.go_lifecycle(lambda *_: receipt, {'lifecycleDigest': 'trial'}, signed)
 
         self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
+        for epoch in ('02', '3', 2.0, True):
+            restart['restoredEpoch'] = epoch
+            with self.assertRaisesRegex(ValueError, 'generation'):
+                collect()
+        restart['restoredEpoch'] = '2'
+        self.assertEqual(collect()['providerLifecycle']['restoredEpoch'], 2)
         restart['observedOwners'] = 0
         with self.assertRaisesRegex(ValueError, 'pending read'):
             collect()

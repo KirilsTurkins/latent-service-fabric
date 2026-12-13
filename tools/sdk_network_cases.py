@@ -201,11 +201,16 @@ def go_lifecycle(read, variant, signed):
     rotation, restart = lifecycle['rotation'], lifecycle['restart']
     stopped = restart['shutdown']
     rows = by_case(lifecycle['cases'])
+    # Startup descriptors serialize uint64 as decimal text. The rotation
+    # control reports numeric epochs. Compare only canonical representations.
+    restored = restart['restoredEpoch']
     require(lifecycle['status'] == 'passed' and lifecycle['componentDigest'] == signed['componentDigest']
             and lifecycle['nativeBinaries'] == signed['nativeBinaries']
             and lifecycle['cleanShutdown'] is True and lifecycle['deploymentDeleted'] is True
             and zero(lifecycle['streamOwners']) and zero(lifecycle['quarantinedConnections'])
-            and rotation['sourceEpoch'] == 1 and rotation['replacementEpoch'] == restart['restoredEpoch'] == 2
+            and type(rotation['sourceEpoch']) is int and rotation['sourceEpoch'] == 1
+            and type(rotation['replacementEpoch']) is int and rotation['replacementEpoch'] == 2
+            and (restored == '2' or (type(restored) is int and restored == 2))
             and restart['nodeProcess'] != restart['newProcess'] and stopped['reaped'] is True and stopped['clean'] is True
             and stopped['zeroOwners'] and all(zero(count) for count in stopped['zeroOwners'].values()),
             'Go SMTP lifecycle changed component, generation or retirement')
@@ -221,7 +226,7 @@ def go_lifecycle(read, variant, signed):
     for case in ('new-generation', 'fresh-after-restart'):
         require(rows[case]['peerContacts'] == [1, 0] and rows[case]['value'] == ['published-smtp-plain'],
                 'Go SMTP recovery failed')
-    return {'providerLifecycle': {'restoredEpoch': restart['restoredEpoch'], 'shutdown': stopped,
+    return {'providerLifecycle': {'restoredEpoch': rotation['replacementEpoch'], 'shutdown': stopped,
             'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
             'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts']}}
 

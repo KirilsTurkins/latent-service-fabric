@@ -89,8 +89,13 @@ def qualify(native, output, reviewed_project=None, *, reference_go=None):
             reviewed = verify_inputs(fixture / 'project', 'go')
             require(reviewed is not None, 'outside-SMTP-captured-downloads-for-renamed-build')
         stock = reference.observe(fixture / 'project', reference_go, output / (label + '-stock.json'))
+        recovery = None
+        if label == 'original':
+            from tools.go_smtp_tenant_recovery import build
+            recovery = build(output, native, reference_go)
         signed = standalone.run(fixture, native / 'latent', native / 'latentd', native / 'capsule_authoring',
-                                output / (label + '-signed'), outside_module=module, guest_delivery=True)
+                                output / (label + '-signed'), outside_module=module, guest_delivery=True,
+                                recovery=recovery)
         results[label] = observation(compiled, signed, stock)
         if label == 'original':
             # Use the same signed input and the original compiler output for the
