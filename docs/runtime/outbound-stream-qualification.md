@@ -2,6 +2,13 @@
 
 The shared implementation remains restricted to explicit development features.
 
+The [PR #2413 report](../testing/evidence/sdk-pr-2413-c510e97/README.md#shared-stream-provider-tests)
+links the 206 provider cases, 15 signed node cases, two signed TLS cases
+and eight nonblocking and standard socket tests to their jobs. The
+[Linux results](../testing/evidence/sdk-pr-2413-c510e97/linux-streams.json)
+record the booted TCP and TLS sessions separately from the
+[installed applications](../testing/evidence/sdk-pr-2413-c510e97/socket-clients.md).
+
 The [PR #2412 results](../testing/evidence/sdk-pr-2412-2f87b51/README.md)
 record 198 provider tests, two signed TLS cases, eight signed socket tests
 and [six installed language clients](../testing/evidence/sdk-pr-2412-2f87b51/socket-clients.md).
@@ -27,6 +34,27 @@ Maintenance returned each tenant's activation budget and the pool connection
 count to their original values. The test image provides the factory and
 bootstrap state. It exercises the broker's socket path under a controlled
 kernel. Installed language clients still use the development provider.
+
+The [integrated Linux run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49134667344/job/151145535734)
+also retired the node with its maintenance driver running. The shared slot
+was free at shutdown. The kernel accepted the bank handoff but could not
+confirm final return of the bank itself. The test required one retained bank
+and one maintenance owner. Operators must treat this state as undrained.
+
+## Signed tenant isolation and capacity
+
+The [signed provider run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49134667252/job/151145889292)
+used separate tenant publications on one development node. With one connection
+slot, the second tenant received three catchable refusals before any peer
+contact. With two slots and a per-tenant limit of one, the original tenant
+received three refusals while the other completed an exchange. Both schedules
+cancelled the first call and checked fresh work after physical retirement.
+
+The [shared queue run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49135962159/job/151149973969)
+used three cells and limited the pool to one running and one queued request.
+Three further requests returned exhaustion while the original peer remained
+connected. Cancelling the running activation let the already queued tenant
+finish. These are deliberately small test limits. No production cap changed.
 
 ## Earlier comparisons
 

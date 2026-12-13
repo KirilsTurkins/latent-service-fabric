@@ -10,9 +10,28 @@ without printing repository URLs, package names, source paths or credentials.
 
 ```sh
 latent-dev dev dependencies --project ./greeting
-latent-dev dev dependencies --project ./greeting --expect-lock "$REVIEWED_LOCK" --copy-to ./offline-greeting
-latent-dev dev dependencies --project ./offline-greeting --expect-lock "$REVIEWED_LOCK"
 ```
+
+Save the reviewed `result.capture.lockDigest` as `REVIEWED_LOCK` and
+`result.snapshot` as `REVIEWED_SNAPSHOT`. Use the same values at the
+destination. For example, with an installed workspace in `WORKSPACE`, run
+
+```sh
+latent-dev dev dependencies --project ./greeting --expect-lock "$REVIEWED_LOCK" \
+  --expect-snapshot "$REVIEWED_SNAPSHOT" --copy-to ./offline-greeting
+latent-dev dev dependencies --project ./offline-greeting --expect-lock "$REVIEWED_LOCK" \
+  --expect-snapshot "$REVIEWED_SNAPSHOT"
+latent-dev dev trust --workspace "$WORKSPACE" --project ./offline-greeting \
+  --expect-snapshot "$REVIEWED_SNAPSHOT"
+latent-dev dev build --workspace "$WORKSPACE" --project ./offline-greeting \
+  --expect-snapshot "$REVIEWED_SNAPSHOT"
+```
+
+The optional snapshot covers the project descriptor, selected source files and
+captured inputs. An edit can leave the lock unchanged. If a command reports
+`project-snapshot-identity-mismatch`, review the changed inputs before selecting
+a new digest. Each check applies to that command only. Trust still applies to
+the recipe and future source edits remain possible in watch mode.
 
 With the installed Linux Rust tools, use `--offline-sdk` on `add`,
 `update`, `remove`, `lock` and `resolve` for local libraries and crates

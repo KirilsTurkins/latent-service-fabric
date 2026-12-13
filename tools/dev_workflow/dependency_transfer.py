@@ -11,14 +11,14 @@ from . import captured_inputs, dependencies, paths, project, resource_inputs, sn
 from .common import DevError, digest, require, sha
 
 
-def inspect(root: Path, expected: str | None):
+def inspect(root: Path, expected: str | None, expected_snapshot: str | None = None):
     descriptor, original = project.load(root)
     binding = descriptor.get("dependencyInputs")
     require(binding, "reviewed-dependency-lock-required")
     if expected is not None:
         require(sha(expected) == binding["applicationLock"], "dependency-lock-identity-mismatch")
     resource_inputs.verify(root, descriptor)
-    record, content = snapshot.observe(root, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    record, content = snapshot.observe_project(root, descriptor, original, expected_snapshot)
     require(digest(content["latent.project.json"]) == original
             and digest(content[capture.MANIFEST]) == binding["applicationManifest"]
             and digest(content[capture.LOCK]) == binding["applicationLock"], "dependency-source-changed")
@@ -36,9 +36,9 @@ def inspect(root: Path, expected: str | None):
     return summary, record, content
 
 
-def transfer(root: Path, *, expected=None, destination: Path | None = None):
+def transfer(root: Path, *, expected=None, expected_snapshot=None, destination: Path | None = None):
     try:
-        summary, record, content = inspect(root, expected)
+        summary, record, content = inspect(root, expected, expected_snapshot)
         if destination is None:
             return {**summary, "copied": False}
         paths.absolute(destination)

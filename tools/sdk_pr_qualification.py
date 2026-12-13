@@ -17,6 +17,7 @@ from tools import sdk_network_qualification as sockets
 from tools import sdk_rust_runtime
 from tools import sdk_linux_streams
 from tools import sdk_stream_provider
+from tools import sdk_packaged_installation as packaged
 from tools.sdk_network_cases import require
 
 
@@ -374,6 +375,63 @@ def source_tables(reports):
     return lines
 
 
+def add_candidate(summary, reports, checkout, developer_run, installed_run=None):
+    """Keep candidate measurements separate even when a PR uses the same revision."""
+    candidate = dependencies.collect(developer_run, checkout)
+    require(candidate['head'] == checkout and candidate['checkout'] == checkout,
+            'expected a direct candidate checkout')
+    reports['candidate'] = candidate
+    summary['candidateBuild'] = {'checkout': checkout, 'run': developer_run,
+                                 'complete': candidate['complete']}
+    if installed_run is not None:
+        installed = packaged.collect(installed_run, candidate)
+        reports['installed'] = installed
+        summary['packagedInstallation'] = 'passed' if installed['passed'] else 'incomplete'
+
+
+def candidate_table(reports):
+    if 'candidate' not in reports:
+        return []
+    candidate = reports['candidate']
+    installed = reports.get('installed')
+    runs = f'https://github.com/{sockets.REPOSITORY}/actions/runs'
+    lines = ['## Developer tools candidate', '',
+             f"Source `{candidate['checkout']}` from [run {candidate['run']}]({runs}/{candidate['run']}).",
+             'The [outside-project builds](candidate.json) used the candidate tool payload.',
+             'The installed tests below use separate applications on clean hosts.',
+             'Counts cover the selected candidate only.', '',
+             '| Guest | Dependency builds | Captured objects (bytes) | WSL node tests | Windows portable tests |',
+             '| --- | ---: | ---: | ---: | ---: |']
+    platforms = installed['platforms'] if installed else {}
+    windows = platforms.get('windows', {})
+    for language in dependencies.LANGUAGES:
+        sample = candidate['languages'][language]
+        app = windows.get('applications', {}).get(language, {})
+        builds = len(sample['builds']) if sample['status'] == 'passed' else sample['status']
+        size = sample.get('transfer', {}).get('bytes', 'unavailable')
+        missing = windows.get('status', 'not-run')
+        lines.append(f"| {language} | {builds} | {size} | {app.get('nodeCases', missing)} | "
+                     f"{app.get('portableCases', missing)} |")
+    if not installed:
+        return [*lines, '', 'No installed schedule was selected.', '']
+    lines += ['', f"[Installed schedule {installed['run']}]({runs}/{installed['run']}) "
+              f"used conductor `{installed['conductor']}`. [Platform results](installed.json)", '']
+    for name, result in platforms.items():
+        lines.append(f"- {name} — {result['status']}")
+    if 'runtime' in installed.get('candidateRuns', {}):
+        runtime = installed['candidateRuns']['runtime']
+        lines.append(f"- [Native runtime candidate {runtime}]({runs}/{runtime})")
+    linux = platforms['linux']
+    if linux['status'] == 'passed':
+        backends = linux['rustBackends']
+        transfer = linux['offlineRustTransfer']
+        lines += ['', f"Rust ran {backends['linux']['nodeCases']} direct Linux and "
+                  f"{backends['ssh']['nodeCases']} SSH cases. The disconnected resolver transferred "
+                  f"{transfer['artifacts']} artifacts from a separate local graph.",
+                  'The container did not compile that graph.']
+    return [*lines, '']
+
+
 def save(directory, summary, reports):
     directory.mkdir()
     for name, result in reports.items():
@@ -399,6 +457,7 @@ def save(directory, summary, reports):
             cell = f'[{status}]({path}.json)' if path in reports else status
             lines.append(f'| {language} | {cell} |')
         lines.append('')
+    lines.extend(candidate_table(reports))
     lines.extend(source_tables(reports))
     if 'rust-runtime' in reports:
         lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
@@ -410,6 +469,10 @@ def save(directory, summary, reports):
 
 
 def selected_passed(summary, reports, *, require_runtime=False):
+    if 'candidate' in reports and not reports['candidate']['complete']:
+        return False
+    if 'installed' in reports and not reports['installed']['passed']:
+        return False
     if require_runtime and summary.get('signedRuntime') != dict.fromkeys(dependencies.LANGUAGES, 'passed'):
         return False
     supplemental = ('rust-runtime', 'linux-streams', *sdk_stream_provider.OWNERS)
@@ -424,9 +487,18 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--require-runtime', action='store_true',
                         help='Also require signed runtime campaigns for all six languages')
+    parser.add_argument('--candidate', nargs=2, metavar=('COMMIT', 'DEVELOPER_RUN'),
+                        help='Include the six dependency projects from a direct candidate build')
+    parser.add_argument('--installed-run', type=int,
+                        help='Compare the selected candidate to its approved packaged installation run')
     args = parser.parse_args()
+    if args.installed_run is not None and not args.candidate:
+        parser.error('--installed-run requires --candidate COMMIT DEVELOPER_RUN')
     require(not args.output.exists(), 'select a fresh report directory')
     summary, reports = collect(args.head, args.checkout)
+    if args.candidate:
+        add_candidate(summary, reports, args.candidate[0], int(args.candidate[1]), args.installed_run)
+        print('candidate', summary['candidateBuild']['complete'], 'installed', summary['packagedInstallation'])
     save(args.output, summary, reports)
     for language, row in summary['languages'].items():
         print(language, *row.values())

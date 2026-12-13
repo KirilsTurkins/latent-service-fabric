@@ -28,7 +28,9 @@ async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
     let mut fixture =
         configured_two_tenants(root.path(), listener.local_addr().unwrap().port()).await;
     let before = fixture.backend.resource_snapshot().stores_created;
-    for (round, mode) in [1, 4, 5, 6, 2].into_iter().enumerate() {
+    // Scenario 8 is also a negative control. The first Store receives
+    // LEFT and must trap, the next receives PONG and must return four.
+    for (round, mode) in [1, 4, 5, 6, 7, 8, 2].into_iter().enumerate() {
         let run = async {
             let mut first = request(&fixture, "tenant-a", &format!("failed-a-{mode}"), mode);
             if mode == 2 {
@@ -49,7 +51,8 @@ async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
                         original.write_all(b"P").await.unwrap();
                         physical_closure(&mut original).await;
                     } else {
-                        original.write_all(b"PONG").await.unwrap();
+                        // Equal length, different contents from tenant B's reply.
+                        original.write_all(b"LEFT").await.unwrap();
                         original.shutdown().await.unwrap();
                         physical_closure(&mut original).await;
                     }
@@ -79,7 +82,7 @@ async fn signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant() {
                 other => panic!("unexpected failure case {mode}: {other:?}"),
             }
             idle(&fixture).await;
-            let fresh = request(&fixture, "tenant-b", &format!("fresh-b-{mode}"), 0);
+            let fresh = request(&fixture, "tenant-b", &format!("fresh-b-{mode}"), 8);
             let (receipt, ()) = tokio::join!(
                 fixture.manager.start(fresh).unwrap(),
                 super::complete_peer(&listener)
@@ -118,6 +121,147 @@ async fn signed_connection_limits_distinguish_tenant_and_provider_pressure() {
     }
 }
 
+async fn waiting_peer(listener: &TcpListener) -> tokio::net::TcpStream {
+    let (mut original, _) = listener.accept().await.unwrap();
+    let mut input = [0; 4];
+    original.read_exact(&mut input).await.unwrap();
+    assert_eq!(&input, b"PING");
+    original
+}
+
+#[tokio::test]
+async fn signed_full_queue_refuses_before_dial_then_resumes_the_original_waiter() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let config = configuration(listener.local_addr().unwrap().port());
+    let mut fixture = pair_with_cells(root.path(), config, 3).await;
+    tokio::time::timeout(Duration::from_secs(12), queue_pressure(&fixture, &listener))
+        .await
+        .expect("queued signed requests must finish");
+    fixture.streams.take().unwrap().shutdown().await;
+}
+
+async fn wait_for_queue(fixture: &Fixture, occupied: bool) {
+    // The test watchdog bounds the wait. Only the original pool can
+    // confirm admission and return of the queued request.
+    let owners = fixture.streams.as_ref().unwrap();
+    loop {
+        if owners.pools.snapshot().is_ok_and(|usage| {
+            usage.pending_requests == usize::from(occupied)
+                && usage.running_requests == 1
+                && usage.connections == 1
+        }) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn cancel_waiter(fixture: &Fixture) {
+    let id = ActivationId("cancel-before-dial".into());
+    let mut waiting = Box::pin(
+        fixture
+            .manager
+            .start(request(fixture, "tenant-b", &id.0, 8))
+            .unwrap(),
+    );
+    tokio::select! {
+        receipt = &mut waiting => panic!("waiter ended early: {:?}", receipt.outcome),
+        () = wait_for_queue(fixture, true) => (),
+    }
+    for (tenant, expected) in [
+        ("tenant-a", CancelDisposition::NotFound),
+        ("tenant-b", CancelDisposition::Accepted),
+    ] {
+        assert_eq!(
+            fixture
+                .manager
+                .cancel_for(&TenantId(tenant.into()), &id, "withdraw-queued")
+                .unwrap(),
+            expected
+        );
+    }
+    assert_eq!(failure(waiting.await).code, PlatformErrorCode::Cancelled);
+    wait_for_queue(fixture, false).await;
+    assert_eq!(fixture.backend.resource_snapshot().live_stores, 1);
+}
+
+async fn queue_pressure(fixture: &Fixture, listener: &TcpListener) {
+    let owners = fixture.streams.as_ref().unwrap();
+    let id = ActivationId("running-before-queue".into());
+    let mut held = Box::pin(
+        fixture
+            .manager
+            .start(request(fixture, "tenant-a", &id.0, 2))
+            .unwrap(),
+    );
+    let mut original = tokio::select! {
+        receipt = &mut held => panic!("first call ended early: {:?}", receipt.outcome),
+        peer = waiting_peer(listener) => peer,
+    };
+    tokio::select! {
+        receipt = &mut held => panic!("original owner lost: {:?}", receipt.outcome),
+        _ = listener.accept() => panic!("cancelled waiter contacted the peer"),
+        () = cancel_waiter(fixture) => (),
+    }
+    let mut queued = Box::pin(
+        fixture
+            .manager
+            .start(request(fixture, "tenant-b", "waiting", 8))
+            .unwrap(),
+    );
+    let pressure = async {
+        wait_for_queue(fixture, true).await;
+        for round in 1..=3 {
+            let denied = request(fixture, "tenant-a", &format!("full-queue-{round}"), 0);
+            let receipt = fixture.manager.start(denied).unwrap().await;
+            let ActivationOutcome::Succeeded(result) = receipt.outcome else {
+                panic!("expected catchable queue exhaustion: {:?}", receipt.outcome);
+            };
+            assert_eq!(
+                serde_json::from_slice::<Vec<u32>>(&result.output).unwrap(),
+                [1005]
+            );
+            let usage = owners.pools.snapshot().unwrap();
+            assert_eq!(
+                (
+                    usage.running_requests,
+                    usage.pending_requests,
+                    usage.connections
+                ),
+                (1, 1, 1)
+            );
+            let status = owners.lifecycle.status().unwrap();
+            assert_eq!(status.connection_capacity_refusals, 0);
+            assert_eq!(status.tenant_connection_refusals, 0);
+        }
+    };
+    tokio::select! {
+        receipt = &mut held => panic!("first call displaced: {:?}", receipt.outcome),
+        receipt = &mut queued => panic!("waiter displaced: {:?}", receipt.outcome),
+        _ = listener.accept() => panic!("dial while the running permit was held"),
+        () = pressure => (),
+    }
+    assert_eq!(
+        fixture
+            .manager
+            .cancel_for(&TenantId("tenant-a".into()), &id, "release-queue")
+            .unwrap(),
+        CancelDisposition::Accepted
+    );
+    let (cancelled, (), resumed, ()) = tokio::join!(
+        held,
+        physical_closure(&mut original),
+        queued,
+        super::complete_peer(listener)
+    );
+    assert_eq!(failure(cancelled).code, PlatformErrorCode::Cancelled);
+    success(resumed);
+    idle(fixture).await;
+    assert_eq!(owners.pools.snapshot().unwrap().pending_requests, 0);
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, 6);
+}
+
 async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity: usize) {
     let lifecycle = &fixture.streams.as_ref().unwrap().lifecycle;
     let id = ActivationId("held-tenant-stream".into());
@@ -127,16 +271,9 @@ async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity
             .start(request(fixture, "tenant-a", &id.0, 2))
             .unwrap(),
     );
-    let barrier = async {
-        let (mut original, _) = listener.accept().await.unwrap();
-        let mut input = [0; 4];
-        original.read_exact(&mut input).await.unwrap();
-        assert_eq!(&input, b"PING");
-        original
-    };
     let mut original = tokio::select! {
         receipt = &mut held => panic!("held call finished early: {:?}", receipt.outcome),
-        peer = barrier => peer,
+        peer = waiting_peer(listener) => peer,
     };
     let contender = if capacity == 1 {
         "tenant-b"
@@ -174,7 +311,7 @@ async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity
         );
     }
     if capacity == 2 {
-        let other = request(fixture, "tenant-b", "independent-tenant", 0);
+        let other = request(fixture, "tenant-b", "independent-tenant", 8);
         let exchange = async {
             let (receipt, ()) = tokio::join!(
                 fixture.manager.start(other).unwrap(),
@@ -201,7 +338,7 @@ async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity
     assert_eq!(failure(held.await).code, PlatformErrorCode::Cancelled);
     physical_closure(&mut original).await;
     idle(fixture).await;
-    let fresh = request(fixture, "tenant-b", "after-pressure", 0);
+    let fresh = request(fixture, "tenant-b", "after-pressure", 8);
     let (receipt, ()) = tokio::join!(
         fixture.manager.start(fresh).unwrap(),
         super::complete_peer(listener)
