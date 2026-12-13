@@ -18,6 +18,7 @@ from tools.run_oci_registry_tests import tls_certificates
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import call
 from tools.rust_capsule_project import ROOT, fresh
+from tools.sdk_resolution_cost import installed_cost
 
 FIXTURE = ROOT / 'tools/fixtures/java-angus-socket'
 DIALOGUE = ('EHLO client.example.test', 'NOOP', 'MAIL FROM:<sender@example.test>',
@@ -65,6 +66,8 @@ def run(args, work: Path, cert: Path, output: Path):
     artifact = java_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
         args.native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
         read_only_cache=args.read_only_cache, guest_tls_source=args.guest_tls_source)
+    cost = installed_cost(artifact, read_json(output / 'source-resolution.json'))
+    component_bytes = (artifact / 'component.wasm').stat().st_size
 
     @contextmanager
     def peer(_):
@@ -95,6 +98,7 @@ def run(args, work: Path, cert: Path, output: Path):
             peer_factory=peer, expected_exchanges=DIALOGUE)
     require(denied.accepted == 0 and not denied, 'java-smtp-contact-before-authorization')
     write_json(output / 'result.json', {**result, 'protocol': 'SMTP over TCP', 'dialogue': list(DIALOGUE),
+                                      'sourceResolution': cost, 'componentBytes': component_bytes,
                                       'deniedContacts': denied.accepted,
                                       'transport': 'org.eclipse.angus.mail.smtp.SMTPTransport'})
 

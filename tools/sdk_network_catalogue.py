@@ -217,6 +217,12 @@ def markdown(report):
                       'The transport used cleartext TCP without credentials. The peer has no relay.']
         else:
             lines += ['This case covers session setup and shutdown. Message delivery and TLS are outside this exchange.']
+        if source := transport.get('sourceResolution'):
+            costs = transport['buildCosts']
+            lines += ['', f"The {costs['componentBytes']:,}-byte component used `{transport['profile']}` "
+                      f"with TeaVM `{transport['optimization']}`. The build took {costs['authoringSeconds']:.1f} seconds.",
+                      f"The captured files totaled {source['uniqueFileBytes']:,} bytes after deduplication "
+                      f"under lock `{source['lockDigest']}`."]
     go = report['programmes'][report['languages']['go']['workflow']]
     for encrypted in go.get('guestTls', {}).get('go', []):
         if 'mutualStarttls' in encrypted['exchanges']:

@@ -564,11 +564,13 @@ class NetworkQualificationTests(unittest.TestCase):
                   'jdk25': {'result': 'connected', 'jars': {k: 'sha256:' + v for k, v in JARS.items()}},
                   'signedComponent': ['permission-denied', 'connected'], 'deniedContacts': 0}
 
-        def collect(record):
+        def collect(record, files=None):
             with io.BytesIO() as data:
                 with zipfile.ZipFile(data, 'w') as archive:
                     if record:
                         archive.writestr(path, json.dumps(record))
+                    for name, value in (files or {}).items():
+                        archive.writestr('java-smtp/transport/authoring/' + name, json.dumps(value))
                 with zipfile.ZipFile(data) as archive:
                     return sdk_network_tls.java_smtp(qualification.Reports(archive), tls, raw)
 
@@ -583,6 +585,23 @@ class NetworkQualificationTests(unittest.TestCase):
         delivery['dialogue'] = ['EHLO client.example.test', 'NOOP', 'MAIL FROM:<sender@example.test>',
                                 'RCPT TO:<receiver@example.test>', 'DATA', 'message-accepted', 'QUIT']
         self.assertIs(collect(delivery)['smtpTransport']['delivery'], True)
+        from tools.sdk_resolution_cost import selected_files
+        jars = result['jdk25']['jars']
+        graph = {'language': 'java', 'lockDigest': component, 'inputIdentity': component,
+                 'artifacts': [{'files': [{'digest': jar, 'size': 20}]} for jar in jars.values()]}
+        measured = {**selected_files(graph['artifacts']), 'componentDigest': component,
+                    'language': 'java', 'lockDigest': component, 'inputIdentity': component,
+                    'lockBytes': 100, 'elapsedNanos': 123,
+                    'captureReceiptDigest': qualification.sha(json.dumps(graph).encode())}
+        files = {'application-dependencies.json': graph,
+                 'java-socket-profile.json': {'implicitGrant': False, 'profile': 'java-net-socket-tcp-v1',
+                     'teaVMOptimization': 'BALANCED', 'serviceInitializersDigest': component,
+                     'serviceMarkersDigest': component},
+                 'BUILD-COMPLETE.json': {'packageAssembled': True, 'componentDigest': component,
+                                        'buildSeconds': 34, 'observationDigest': component}}
+        assembled = collect({**delivery, 'componentBytes': 1000, 'sourceResolution': measured}, files)['smtpTransport']
+        self.assertEqual(assembled['sourceResolution']['artifacts'], len(jars))
+        self.assertEqual(assembled['buildCosts']['componentBytes'], 1000)
         for change in (tls[0]['componentDigest'], raw[0]['componentDigest']):
             with self.assertRaisesRegex(ValueError, 'SMTP connection'):
                 collect(dict(result, component=change))

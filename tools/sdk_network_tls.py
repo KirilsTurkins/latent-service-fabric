@@ -1,6 +1,6 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
 from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
-                                     rust_recovery, rust_socket_profile, zero)
+                                     rust_recovery, rust_socket_profile, zero, source_resolution, build)
 
 
 def client(name, component, exchanges, refusals):
@@ -352,7 +352,17 @@ def java_smtp(reports, encrypted, raw):
             and result['signedComponent'] == ['permission-denied', result['jdk25']['result']]
             and type(result['deniedContacts']) is int and result['deniedContacts'] == 0,
             'Java SMTP connection mismatch')
-    return {'smtpTransport': {'client': result['transport'], 'componentDigest': component,
+    metadata = {}
+    root = 'java-smtp/transport/authoring'
+    if resolution := source_resolution(reports.read, root, result, 'java', component):
+        profile = reports.read(root + '/java-socket-profile.json')
+        require(profile['implicitGrant'] is False, 'Java SMTP requires an explicit grant')
+        metadata = {**build(reports.read, root, component, result['componentBytes']),
+                    'sourceResolution': resolution, 'profile': profile['profile'],
+                    'optimization': profile['teaVMOptimization'],
+                    'initializerIndex': digest(profile['serviceInitializersDigest']),
+                    'providerMetadata': digest(profile['serviceMarkersDigest'])}
+    return {'smtpTransport': {**metadata, 'client': result['transport'], 'componentDigest': component,
                               'jars': result['jdk25']['jars'], 'dialogue': result['dialogue'],
                               'deniedContacts': result['deniedContacts'], 'transport': 'tcp',
                               'encrypted': False, 'delivery': delivered}}
