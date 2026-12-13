@@ -507,7 +507,15 @@ def managed_socket_costs(read, original):
         require(cost['pendingReservations']['native_owners'] > 0 and cost['pendingReservations']['tasks'] > 0
                 and (key != 'flush-delayed' or cost['peakSums']['timers'] > 0), 'managed flush missing worker')
         samples.append(sample)
-    return {'component': component, 'profile': managed['runtimeProfile'], 'samples': samples}
+    journal = {}
+    if 'journalCapacity' in managed:
+        capacity = managed['journalCapacity']
+        final = rows['fresh']['auditCounts']
+        require(capacity in (4096, 8192) and 0 < counter(final['audit_retained_records']) <= capacity
+                and zero(final['audit_unavailable_events']), 'managed audit unavailable at final connection')
+        journal['finalAudit'] = {'capacity': capacity, 'retained': counter(final['audit_retained_records']),
+                                 'droppedObservations': counter(final['audit_dropped_observations'])}
+    return {'component': component, 'profile': managed['runtimeProfile'], 'samples': samples, **journal}
 
 
 def dotnet(read):

@@ -23,7 +23,9 @@ def build_resource(directory, tools, native):
 
 
 def configure(settings):
-    settings['audit'].update(records=4096, diskBytes=67108864)
+    # The complete managed workload plus independent recovery exhausted the
+    # smaller profile during its last connection. Keep the 64 MiB disk cap.
+    settings['audit'].update(records=8192, diskBytes=67108864)
     require(len(settings['cells']) == 1 and settings['cells'][0]['capacity'] == 1
             and settings['cells'][0]['queueCapacity'] == 2, 'managed-recovery-one-cell')
     providers = settings['providers']

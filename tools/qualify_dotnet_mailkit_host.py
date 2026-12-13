@@ -302,6 +302,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
                            nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed, track_sessions=True,
                            configure_secondary=recovery.configure if recovery_artifact else None)
+        if managed:
+            journal_capacity = read_json(config)['audit']['records']
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -490,7 +492,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         result['foreignRecovery'] = foreign
     if managed:
         result.update(missingActivationGrant='permission-denied', memoryRefusal=memory_refusal, runtimeProfile=MANAGED_SOCKET_PROFILE,
-                      surface=sorted(declarations))
+                      surface=sorted(declarations), journalCapacity=journal_capacity)
     return result
 
 
