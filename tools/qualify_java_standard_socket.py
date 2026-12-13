@@ -87,9 +87,9 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 name = name.removeprefix('examples/')
             recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True, activation=activation)
     if managed_recovery:
-        require(language == 'dotnet' and tls_peer is not None and not activation, 'sslstream-recovery-client')
+        require(language == 'dotnet' and tls_peer is not None, 'dotnet-tls-recovery-client')
         from tools.dotnet_socket_tenant_recovery import configure_tls
-        configure_tls(settings)
+        configure_tls(settings, activation=activation)
     if any(entry['tenant'] == 'foreign' for entry in settings['credentials']):
         settings['providers']['maximumSessionsPerTenant'] = 1
     if worker_capacity is not None:
