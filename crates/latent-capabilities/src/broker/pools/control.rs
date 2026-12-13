@@ -58,6 +58,16 @@ pub struct StreamKernelCloseJob {
     _billing: CloseBilling,
 }
 impl StreamKernelCloseJob {
+    /// Nonblocking maintenance turn. The worker quarantines its connection
+    /// before either publication or sender destruction. Receiving or losing
+    /// this observation never establishes a physical refund.
+    pub fn try_discard(mut self) -> Result<(), Self> {
+        match self.result.try_recv() {
+            Err(oneshot::error::TryRecvError::Empty) => Err(self),
+            Ok(_) | Err(oneshot::error::TryRecvError::Closed) => Ok(()),
+        }
+    }
+
     pub async fn wait(mut self) -> Result<StreamKernelCloseReceipt, PlatformError> {
         let observed = (&mut self.result).await;
         // Destroy the receiving channel half BEFORE exposing the charged value.

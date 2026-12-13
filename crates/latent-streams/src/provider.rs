@@ -734,11 +734,17 @@ impl StreamProvider {
     /// Admission retirement and physical abort are separate. The latter does
     /// not release charges held by a pending operation or retained chunk.
     pub fn retire(&self) {
+        self.retire_before(None);
+    }
+
+    pub(crate) fn retire_before(&self, deadline: Option<Instant>) {
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        let _ = deadline;
         #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
         if let Some(bank) = &self.inner.native_bank {
             // Block new exchanges before walking the registry. Original
             // CLOSE/RETIRED exchanges still belong to their physical owners.
-            bank.request_stop();
+            bank.request_stop(deadline);
         }
         self.inner.installed.retire();
         // Close registration and capture all original owners atomically. A
@@ -776,6 +782,19 @@ impl StreamProvider {
     }
 
     pub(crate) fn closed_and_empty_for_pruning(&self) -> bool {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if self
+            .inner
+            .native_bank
+            .as_ref()
+            .is_some_and(|bank| bank.pending_handoff())
+        {
+            return false;
+        }
+        self.connections_drained()
+    }
+
+    fn connections_drained(&self) -> bool {
         self.inner.connections.closed_and_empty()
             && self.inner.installed.quarantined_connections() == 0
     }
@@ -824,6 +843,10 @@ impl StreamProvider {
                 result.delivered_read_bytes += usage.delivered_read_bytes;
             }
         }
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if let Some(bank) = &self.inner.native_bank {
+            result.owners += usize::from(bank.pending_handoff());
+        }
         let quarantined = self.inner.installed.quarantined_connections();
         result.owners += quarantined;
         result.connections += quarantined;
@@ -849,6 +872,12 @@ impl StreamProvider {
             };
             if let Some(connection) = connection {
                 connection.maintenance_step(now);
+            }
+        }
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        if let Some(bank) = &self.inner.native_bank {
+            if bank.pending_handoff() {
+                bank.maintain_stop(self.connections_drained());
             }
         }
     }

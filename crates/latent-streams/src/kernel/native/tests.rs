@@ -10,13 +10,11 @@ use std::{
 
 // The fd pair controls lost replies, not the kernel trust decision. It supplies
 // no observer file and cannot establish a successful root return.
-async fn interrupted_bank(after_create: bool) {
-    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
-    use std::io::{Read, Write};
+async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
     use std::os::{fd::OwnedFd, unix::net::UnixStream};
 
     let mut fixture = Fixture::for_kernel_accounting(config());
-    let (physical, mut peer) = UnixStream::pair().unwrap();
+    let (physical, peer) = UnixStream::pair().unwrap();
     physical.set_nonblocking(true).unwrap();
     peer.set_nonblocking(true).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -38,6 +36,51 @@ async fn interrupted_bank(after_create: bool) {
     Arc::get_mut(&mut fixture.provider.inner)
         .unwrap()
         .native_bank = Some(bank);
+    (fixture, peer)
+}
+
+#[tokio::test]
+async fn idle_bank_hands_off_once_and_does_not_refund_on_close_ack() {
+    use std::io::{Read, Write};
+
+    let (fixture, mut peer) = descriptor_bank().await;
+    let initial = stable_snapshot(&fixture.pools).await;
+    peer.write_all(&frame(CLOSED, 123)).unwrap();
+    fixture.provider.retire_before(Some(Instant::now()));
+    assert!(!fixture.provider.closed_and_empty_for_pruning());
+    assert_eq!(fixture.provider.usage().unwrap().owners, 1);
+    for _ in 0..2 {
+        fixture.provider.retire();
+        fixture.provider.maintenance_step(Instant::now());
+    }
+    wait_for_handoff(&fixture).await;
+    let mut close = [0; FRAME_BYTES];
+    peer.read_exact(&mut close).unwrap();
+    assert_eq!(close, frame(CLOSE, 123));
+    assert_eq!(peer.read(&mut close).unwrap(), 0);
+    let retained = stable_snapshot(&fixture.pools).await;
+    assert_eq!(retained.connections, initial.connections);
+    assert_eq!(retained.failed_cleanup, initial.failed_cleanup + 1);
+    assert_eq!(fixture.provider.usage().unwrap().connections, 1);
+}
+
+async fn wait_for_handoff(fixture: &Fixture) {
+    let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while bank.pending_handoff() {
+            fixture.provider.maintenance_step(Instant::now());
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("original worker returned the connection to quarantine");
+}
+
+async fn interrupted_bank(after_create: bool) {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use std::io::{Read, Write};
+
+    let (fixture, mut peer) = descriptor_bank().await;
     let (session, control) = fixture.session(5000);
     let request = || StreamConnectRequest {
         endpoint: fixture.provider.inner.config.destinations[0]
@@ -82,7 +125,8 @@ async fn interrupted_bank(after_create: bool) {
     assert!(!refused.may_have_applied);
     fixture.provider.maintenance_step(Instant::now());
     assert!(fixture.provider.usage().unwrap().retired);
-    assert_eq!(fixture.provider.usage().unwrap().connections, 1);
+    wait_for_handoff(&fixture).await;
+    assert_eq!(fixture.provider.usage().unwrap().connections, 2);
     assert!(control.budget.host_memory_bytes() >= 96 * 1024);
     assert_eq!(
         stable_snapshot(&fixture.pools).await.connections,
@@ -100,10 +144,13 @@ async fn interrupted_bank(after_create: bool) {
         assert_eq!(&first[64..128], &second[64..128]);
         assert_eq!(&second[128..132], &[127, 0, 0, 1]);
     }
-    assert_eq!(
-        peer.read(&mut first).unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    // Both the original socket and the bank are still charged. The
+    // descriptor is gone without sending CLOSE on a desynchronized file.
+    let snapshot = stable_snapshot(&fixture.pools).await;
+    assert_eq!(snapshot.failed_cleanup, retained.failed_cleanup + 1);
+    assert_eq!(snapshot.connections, retained.connections);
+    assert_eq!(peer.read(&mut first).unwrap(), 0);
+    assert!(control.budget.host_memory_bytes() >= 96 * 1024);
 }
 
 #[tokio::test]

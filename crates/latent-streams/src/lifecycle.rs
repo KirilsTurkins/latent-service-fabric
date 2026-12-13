@@ -539,6 +539,10 @@ impl StreamLifecycle {
         })
     }
     pub fn retire(&self) {
+        self.retire_before(None);
+    }
+
+    fn retire_before(&self, deadline: Option<Instant>) {
         let (current, retired) = {
             let mut state = self
                 .state
@@ -550,16 +554,18 @@ impl StreamLifecycle {
         // Abort can wake arbitrary waiters; no lifecycle lock is held here.
         // A panic in one generation must not skip the other original owners.
         let mut first_panic = None;
-        crate::provider::attempt_retirement(&mut first_panic, || current.retire());
+        crate::provider::attempt_retirement(&mut first_panic, || current.retire_before(deadline));
         for retired in retired.iter().flatten() {
-            crate::provider::attempt_retirement(&mut first_panic, || retired.retire());
+            crate::provider::attempt_retirement(&mut first_panic, || {
+                retired.retire_before(deadline)
+            });
         }
         crate::provider::finish_retirement(first_panic);
     }
     /// No cleanup task is spawned. A bounded waiter observes actual retained
     /// owners; timeout returns outstanding/quarantined work without refund.
     pub async fn drain(&self, deadline: Instant) -> Result<StreamStatus, StreamError> {
-        self.retire();
+        self.retire_before(Some(deadline));
         loop {
             match self.observe_status() {
                 Ok(status) if status.tracked_owners_drained() || Instant::now() >= deadline => {

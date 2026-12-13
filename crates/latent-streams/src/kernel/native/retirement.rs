@@ -14,7 +14,7 @@ const RETURNED: u32 = 1;
 pub(super) const WIRE_BYTES: usize = 48;
 const METADATA_BYTES: usize = 4096;
 const MAX_INTERRUPTS: usize = 16;
-const MAX_WAIT: Duration = Duration::from_secs(20);
+pub(super) const MAX_WAIT: Duration = Duration::from_secs(20);
 
 // No constructor or value escapes this module. A codec match alone cannot
 // create this affine fact; only the actual protected observation read below.
