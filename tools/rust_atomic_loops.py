@@ -183,14 +183,33 @@ def candidate(row):
             and row.get('metadata', {}).get('ecosystem') == 'cargo')
 
 
+def standard_library(spec, files):
+    """Keep the generated absolute ::std path on ordinary Cargo library targets."""
+    package = spec.get('package', {})
+    library = spec.get('lib', {})
+    if (package.get('edition') not in ('2018', '2021', '2024')
+            or library.get('path', 'src/lib.rs') != 'src/lib.rs' or 'src/lib.rs' not in files
+            or library.get('proc-macro') or library.get('proc_macro')
+            or library.get('name', package.get('name')) == 'std'
+            or package.get('build') or 'build.rs' in files):
+        return False
+    # Cargo passes a dependency's local name via --extern even when it
+    # differs from the package name. Target-specific aliases count too.
+    for table in (spec, *spec.get('target', {}).values()):
+        if 'std' in table.get('dependencies', {}):
+            return False
+    return True
+
+
 def lower(row, files):
     if not candidate(row):
         return {}, None
     spec = tomllib.loads(files['Cargo.toml'].decode('utf-8'))
-    if spec.get('package', {}).get('edition') not in ('2018', '2021', '2024'):
+    if not standard_library(spec, files):
         return {}, None
     sources = {path: raw for path, raw in files.items() if path.endswith('.rs') and path.startswith('src/')}
-    if any(re.search(rb'\b(?:unsafe|no_std|no_core|include|include_str|include_bytes|global_allocator)\b', raw)
+    if any(re.search(rb'\b(?:unsafe|no_std|no_core|include|include_str|include_bytes|global_allocator|extern)\b'
+                     rb'|\b(?:mod|as)\s+(?:r#)?std\b', raw)
            for raw in sources.values()):
         return {}, None
     changes = {}

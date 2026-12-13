@@ -95,6 +95,26 @@ fn lock(held: &AtomicBool) {
         with self.assertRaisesRegex(DevError, 'vendor-input'):
             loops.lower(row, {**files, 'src/lib.rs': b'mod other;'})
 
+    def test_skip_nonstandard_targets_and_shadowed_std(self):
+        for extra in (b'[dependencies]\nstd={package="other",version="1"}',
+                      b'[target.wasm32-unknown-unknown.dependencies]\nstd="1"',
+                      b'[lib]\nname="std"', b'[lib]\npath="custom.rs"',
+                      b'[lib]\nproc-macro=true', b'build="generate.rs"'):
+            inputs = {**FILES, 'Cargo.toml': FILES['Cargo.toml'] + extra}
+            self.assertEqual(loops.lower(ROW, inputs), ({}, None), extra)
+        for declaration in (b'extern crate self as std;', b'mod std;', b'use other as r#std;'):
+            inputs = {**FILES, 'src/lib.rs': declaration + FILES['src/lib.rs']}
+            self.assertEqual(loops.lower(ROW, inputs), ({}, None), declaration)
+        self.assertEqual(loops.lower(ROW, {**FILES, 'build.rs': b'fn main() {}'}), ({}, None))
+
+    def test_worker_dependency_still_emits_all_checkpoints(self):
+        directory = Path(__file__).resolve().parents[1] / 'fixtures' / 'rust-thread-waits'
+        files = {'Cargo.toml': FILES['Cargo.toml'], **{'src/' + name: (directory / name).read_bytes()
+                                                      for name in ('lib.rs', 'condition.rs')}}
+        changes, material = loops.lower(ROW, files)
+        self.assertEqual(list(changes), ['src/condition.rs'])
+        self.assertEqual(len(material['sites']['src/condition.rs']), 7)
+
     def test_replay_from_original_store_binds_sites_and_result(self):
         changes, material = loops.lower(ROW, FILES)
         with tempfile.TemporaryDirectory() as directory:
