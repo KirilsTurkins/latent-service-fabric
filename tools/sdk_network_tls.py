@@ -103,6 +103,28 @@ def c(reports):
     return [client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())}, list(refusals.values()))]
 
 
+def lettre_exchange(signed, rows, stock, versions):
+    refusals = ['wrong-hostname']
+    failed = ['wrong-name']
+    delivered = versions.copy()
+    extra = {}
+    if 'issuerDigests' in signed or any(key in rows or key in stock for key in ('wrong-root', 'restored')):
+        roots = signed.get('issuerDigests', {})
+        require(set(roots) == {'valid', 'alternate'} and digest(roots['valid']) != digest(roots['alternate']),
+                'lettre STARTTLS issuers')
+        require('wrong-root' in rows and 'restored' in rows and 'wrong-root' in stock and 'restored' in stock
+                and list(rows).index('wrong-root') + 1 == list(rows).index('restored')
+                and list(stock).index('wrong-root') + 1 == list(stock).index('restored')
+                and rows['wrong-root']['value'] == [stock['wrong-root']['value']],
+                'lettre STARTTLS issuer recovery')
+        extra['issuerDigests'] = roots
+        failed.append('wrong-root')
+        refusals.append('wrong-root')
+        delivered['restored'] = 'TLSv1.2'
+    smtp_upgrade(rows, stock, delivered, failed)
+    return refusals, extra
+
+
 def rust(reports):
     clients = []
     versions = {'tls12': 'TLSv1.2', 'tls13': 'TLSv1.3'}
@@ -116,9 +138,10 @@ def rust(reports):
         require(signed['status'] == 'passed' and signed['cleanShutdown'] is True
                 and all(zero(row['finalOwners']) and zero(row['quarantined']) for row in rows.values()),
                 'lettre STARTTLS owner retirement')
-        smtp_upgrade(rows, by_case(record['stock']['cases']), versions, ['wrong-name'])
+        refused, exchange = lettre_exchange(signed, rows, by_case(record['stock']['cases']), versions)
         clients.append({**client('lettre', signed['component']['sha256'], {'starttls': list(versions.values())},
-                                  ['wrong-hostname']), **rust_socket_profile(composition, signed, rows, encrypted=True),
+                                  refused), **exchange,
+                        **rust_socket_profile(composition, signed, rows, encrypted=True),
                         **rust_recovery(signed, encrypted=True)})
     return clients
 

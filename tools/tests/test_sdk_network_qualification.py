@@ -9,6 +9,25 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_lettre_refuses_new_issuer_then_delivers_under_original_root(self):
+        from tools.sdk_network_tls import lettre_exchange
+        denied = dict(upgradeRequested=True, authenticatedGreeting=False, dataCommitted=False)
+        accepted = dict(denied, contacts=1, negotiatedTls='TLSv1.2', authenticatedGreeting=True,
+                        dataCommitted=True, messageBytes=5, replyAfterCommit=True)
+        stock = {label: dict(peer=denied, value={'err': label}) for label in ('wrong-name', 'wrong-root')}
+        stock['restored'] = dict(peer=accepted, value={'ok': '250'})
+        rows = {k: dict(v, value=[v['value']]) for k, v in stock.items()}
+        roots = dict(valid='sha256:' + '0' * 64, alternate='sha256:' + '1' * 64)
+        signed = dict(issuerDigests=roots)
+        self.assertIn('wrong-root', lettre_exchange(signed, rows, stock, {})[0])
+        with self.assertRaises(ValueError):
+            lettre_exchange({}, rows, stock, {})
+        with self.assertRaises(ValueError):
+            lettre_exchange(signed, dict(reversed(list(rows.items()))), stock, {})
+        roots['alternate'] = roots['valid']
+        with self.assertRaises(ValueError):
+            lettre_exchange(signed, rows, stock, {})
+
     def test_catalogue_costs_bind_the_same_build_and_show_missing_memory(self):
         from tools import sdk_network_catalogue as catalogue
         sha = 'sha256:' + '3' * 64

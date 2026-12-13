@@ -317,6 +317,8 @@ def rust_recovery(signed, *, encrypted=False):
     from tools.embedded_resource_fixture import EXPECTED
     values = EXPECTED['rust']
     expected = {'after-certificate-refusal': values['independent']} if encrypted else {}
+    if encrypted and 'issuerDigests' in signed:
+        expected['after-root-refusal'] = values['independent']
     expected.update({'after-lost-final-reply': values['text'], 'trap-before-fresh-delivery': None,
                      'after-stream-revocation': values['binary']})
     return {'foreignRecovery': resource_recovery(signed, expected, set())}
