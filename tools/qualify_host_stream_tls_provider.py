@@ -31,6 +31,7 @@ TLS_CASES = frozenset("tests::tls::" + name for name in (
 ACCOUNTING_CASES = frozenset("tests::tls::" + name for name in (
     "current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners",
     "retained_trust_configuration_refunds_only_after_the_last_physical_owner",
+    "abort::held_tls_write_denies_foreign_reuse_until_retirement",
 ))
 ABORT_CASES = frozenset("tests::sockets::" + name for name in (
     "abort_both_wakes_read_and_keeps_the_held_write_owner_until_drop",
@@ -205,6 +206,7 @@ def physical_profiles(command, output: Path, executable: Path, buffer_case: str)
         ("exchange", "tests::tls::direct_host_tls_validates_peer_transfers_and_retires_original_charges"),
         ("denied", "tests::tls::wrong_tls_hostname_fails_closed_without_cleartext_fallback"),
         ("abort", "tests::tls::abort::abort_both_wakes_tls_waiters_and_retains_held_write"),
+        ("reuse", "tests::tls::abort::held_tls_write_denies_foreign_reuse_until_retirement"),
     ):
         prefix = "heap-" + label
         argv = [str(executable), "--exact", case, "--show-output", "--test-threads=1"]
