@@ -8,6 +8,23 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RustThreadRuntimeTests(unittest.TestCase):
+    def test_retired_peak_delta_separates_queued_roots_and_refuses_missing_cleanup(self):
+        from tools.rust_thread_tenant_recovery import KINDS, retired_cost
+        before = {'runtime_roots': '0', 'broker_reusable_session_slots': '128', 'broker_session_limit': '128',
+                  'broker_store_reuse_reports': '4', 'broker_store_quarantine_reports': '0'}
+        for kind in KINDS:
+            for suffix in ('_refused_roots', '_peak_sum'):
+                before['closed_runtime_' + kind + suffix] = '2'
+        after = dict(before, broker_store_reuse_reports='7', closed_runtime_native_owners_peak_sum='9')
+        self.assertEqual(retired_cost(before, after, grouped=True)['peakSums']['native_owners'], 7)
+        with self.assertRaises(WorkflowError):
+            retired_cost(before, after)
+        for change in ({'broker_store_quarantine_reports': '1'}, {'runtime_roots': '1'},
+                       {'broker_reusable_session_slots': '127'}, {'closed_runtime_native_owners_peak_sum': '0'},
+                       {'closed_runtime_tasks_peak_sum': str(2**64 - 1)}, {'closed_runtime_timers_refused_roots': '6'}):
+            with self.assertRaises(WorkflowError):
+                retired_cost(before, {**after, **change}, grouped=True)
+
     def test_timer_capacity_refusal_requires_the_original_typed_trap(self):
         row = {'exitCode': 4, 'decoded': None, 'response': {'category': 'platform-failure',
                'data': {'terminalState': 'guest_trap'}, 'error': {'code': 'guest-trap', 'details': [

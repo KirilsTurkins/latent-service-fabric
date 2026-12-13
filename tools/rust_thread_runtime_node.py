@@ -282,6 +282,8 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                     client, node, work, output, source, component, target, install, IMPORTS[1])
                 owners['foreign'] = (other, foreign)
             revisions = {tenant: selected_revision(*owner) for tenant, owner in owners.items()}
+            if tenant_recovery:
+                counters = idle(client, target)['counters']
             record['programme'] = []
             for argument, activation, code, result in cases:
                 stage = 'ordinary-default-threadpool-' + activation
@@ -316,6 +318,15 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 write_json(output / ('retirement-' + activation + '.json'), retirement)
                 record['programme'].append({'activation': activation, 'argument': argument, 'tenant': tenant,
                     'typedResult': row['decoded'], 'physicalRetirementObserved': True})
+                if tenant_recovery:
+                    settled = retirement['providerUsage']['counters']
+                    cost = recovery.retired_cost(counters, settled, grouped=argument == 'park-held')
+                    counters = settled
+                    metrics = retirement['physical']['os']['metrics']
+                    record['programme'][-1]['cost'] = {
+                        **cost, 'guestPeakBytes': integer(consumption['peakMemoryBytes']),
+                        'cpuFuel': integer(consumption['cpuFuel']), 'clientNanos': int(row['elapsedNanos']),
+                        'retiredNodeRssBytes': metrics['rssBytes'], 'retiredNodeThreads': metrics['threads']}
                 if argument in ('park-empty', 'park-held', 'park-fresh'):
                     record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
                 if code == 4:
@@ -327,6 +338,8 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 require(parked['park-held'] > max(parked['park-empty'], parked['park-fresh']),
                         'rust-parked-capture-charged-to-original-memory')
             if tenant_recovery:
+                write_json(output / 'worker-costs.json', record['programme'])
+                recovery.compare_workers(record['programme'])
                 delete_all(other, [foreign['name']])
                 other.node = None
                 record['tenantRecovery']['cliCalls'] = other.calls
