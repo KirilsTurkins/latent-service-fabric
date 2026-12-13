@@ -21,8 +21,8 @@ def install(directory, providers, consumer):
     for name in (FIRST, SECOND):
         key = directory / (name + '.key')
         certificate = directory / (name + '.pem')
-        subprocess.run([openssl_path(), 'req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt',
-                        'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-sha256',
+        subprocess.run([openssl_path(), 'req', '-new', '-x509', '-newkey', 'ed25519',
+                        '-nodes', '-days', '1',
                         '-subj', '/CN=' + name, '-addext', 'basicConstraints=critical,CA:FALSE',
                         '-addext', 'keyUsage=critical,digitalSignature', '-addext', 'extendedKeyUsage=clientAuth',
                         '-keyout', str(key), '-out', str(certificate)],
