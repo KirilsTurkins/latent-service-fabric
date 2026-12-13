@@ -95,8 +95,9 @@ def portable_path(value: str) -> str:
 
 
 def is_reparse(path: Path) -> bool:
-    return path.is_symlink() or bool(
-        getattr(path.lstat(), "st_file_attributes", 0)
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0)
         & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
     )
 
