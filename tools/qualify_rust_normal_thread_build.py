@@ -17,7 +17,7 @@ from tools.qualify_rust_standard_clocks import source_archive
 from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
-from tools.rust_thread_runtime_node import EXIT_CASES, HEAP_CASES, STACK_CASES, run_normal
+from tools.rust_thread_runtime_node import EXIT_CASES, FLUSH_CASES, HEAP_CASES, STACK_CASES, run_normal
 
 
 def library_reference(work: Path, output: Path, rustc: Path, captured: dict, project: str) -> dict:
@@ -69,6 +69,11 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         record['contendedProbes'] = probes
         record['workerStacks'] = {}
         record['workerExit'] = {}
+        record['bufferedOutput'] = {}
+        for kind, expected_output in (('flush-ok', 'flushed=8'), ('flush-error', 'observed flush panic')):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == expected_output, 'rust-worker-buffered-reference')
+            record['bufferedOutput'][kind] = value
         for kind in ('worker-panic', 'drop-panic', 'detached-panic', 'detached-ok'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == ('joined=42' if kind == 'detached-ok' else 'observed worker panic'),
@@ -151,13 +156,17 @@ def qualify_polling(work, output, application, tools, name, rust_bin, probes):
         entry.write_bytes(original)
     repeat = ('atomic-handshake', 'exchange', 'weak-exchange')
     node = run_normal(package, tools, output / 'node-polling', pool_result='ordinary-default-pools:42',
-                      contended_probes=probes, repeat_probes=repeat)
+                      contended_probes=probes, repeat_probes=repeat, drain_cases=FLUSH_CASES)
     calls = node['programme']
-    require(node['status'] == 'passed' and len(probes) == 12 and len(calls) == 5 + len(probes) + 2 * len(repeat)
+    drain = calls[-len(FLUSH_CASES):]
+    require(node['status'] == 'passed' and len(probes) == 12
+            and len(calls) == 5 + len(probes) + 2 * len(repeat) + len(drain)
             and [row['argument'] for row in calls[5:5 + len(probes)]] == list(probes)
-            and [row['tenant'] for row in calls[5 + len(probes):]] == ['foreign', 'examples'] * len(repeat)
+            and [row['tenant'] for row in calls[5 + len(probes):-len(drain)]] == ['foreign', 'examples'] * len(repeat)
+            and [row['tenant'] for row in drain] == ['examples', 'examples', 'foreign', 'foreign', 'examples']
             and all(row['physicalRetirementObserved'] for row in calls), 'rust-thread-poll-retirement')
     return {'signedCalls': len(calls), 'probes': list(probes), 'repeatProbes': list(repeat),
+            'bufferedOutput': [row['activation'] for row in drain],
             'componentRecord': digest(read_file(package / 'rust-thread-component.json')),
             'buildRecord': digest(read_file(package / 'BUILD-COMPLETE.json')),
             'nodeRecord': digest(read_file(output / 'node-polling/qualified.json', 8 * 1024 * 1024))}

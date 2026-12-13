@@ -47,6 +47,64 @@ pub fn worker_exit(kind: &str, observe_join: bool) -> String {
     }
 }
 
+/// No runtime-visible pool or queue. The original buffered write must settle
+/// even after the only handle that could join its thread has been dropped.
+pub fn buffered_worker(fail: bool, observe_join: bool) -> String {
+    use std::io::{self, BufWriter, Write};
+
+    struct Output {
+        entered: mpsc::SyncSender<()>,
+        release: mpsc::Receiver<()>,
+        written: usize,
+        fail: bool,
+    }
+
+    impl Write for Output {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            // Short writes make a replay or a skipped suffix observable.
+            assert_eq!(data, &b"accepted"[self.written..]);
+            let n = 3.min(data.len());
+            self.written += n;
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            assert_eq!(self.written, 8);
+            self.entered.send(()).unwrap();
+            assert!(self.release.recv().is_err());
+            if self.fail {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            Ok(())
+        }
+    }
+
+    let (entered, ready) = mpsc::sync_channel(0);
+    let (release, wait) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let mut output = BufWriter::with_capacity(64, Output {
+            entered, release: wait, written: 0, fail,
+        });
+        output.write_all(b"accepted").unwrap();
+        assert_eq!(output.buffer().len(), 8);
+        output.flush().expect("late flush failed");
+        output.get_ref().written
+    });
+    ready.recv().unwrap();
+    if observe_join {
+        drop(release);
+        match worker.join() {
+            Ok(bytes) => format!("flushed={bytes}"),
+            Err(_) => "observed flush panic".into(),
+        }
+    } else {
+        drop(worker);
+        // Only scope exit can release flush. The root has chosen the same
+        // result for both paths and can no longer inspect the worker.
+        "flush pending".into()
+    }
+}
+
 pub fn rendezvous(kind: &str) -> String {
     use std::sync::{Barrier, OnceLock};
 
