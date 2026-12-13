@@ -211,7 +211,9 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             for (label, disposition, arguments), native_row in zip(cases, stock['cases'], strict=True):
                 require(label == native_row['case'], 'rust-smtp-original-case-order')
                 peer_settings = {'greeting': b'EHLO [127.0.0.1]', 'message': TLS_MESSAGE} if tls_materials else {}
-                gate = ReplyGate() if label in ('accepted', 'exact-limit') and probe is not None else None
+                gate = ReplyGate() if label == 'accepted' and probe is not None else None
+                if parser:
+                    gate = ReplyGate(prefix_bytes=native_row['peer']['greetingBytes'] - 1)
                 if gate is not None:
                     peer_settings['gate'] = gate
                 pending = pool.submit(*arguments, **peer_settings)
@@ -232,6 +234,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         invoke('revoked', endpoints[0], before_guest=True)
         details = {}
         if parser:
+            details['greetingPrefixSamples'] = True
             details['parserProfile'] = {'transferBytes': parser_limits['maximum_transfer_bytes'],
                                         'grantBytesPerDirection': parser_grant['byte_ceiling'],
                                         'operations': parser_grant['operation_ceiling']}

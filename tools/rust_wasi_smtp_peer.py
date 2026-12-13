@@ -63,7 +63,14 @@ def exchange(peers, disposition, *, gate=None):
             commands.append(text)
 
         banner = greeting(disposition)
-        connection.sendall(banner)
+        if gate is not None and gate.prefix_bytes is not None:
+            require(gate.prefix_bytes == len(banner) - 1, 'rust-smtp-greeting-prefix')
+            connection.sendall(banner[:-1])
+            gate.hold_reply()
+            connection.sendall(banner[-1:])
+            gate = None
+        else:
+            connection.sendall(banner)
         if disposition in ('overlong', 'aggregate', 'partial'):
             connection.shutdown(socket.SHUT_WR)
             require(wire.read(1) == b'', 'rust-smtp-rejected-greeting-contact')
