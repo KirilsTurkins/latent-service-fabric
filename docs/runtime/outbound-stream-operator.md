@@ -339,6 +339,7 @@ no table, leave these observations unknown.
 | --- | --- |
 | `stream_connection_limit` | Maximum slots in the current generation |
 | `stream_occupied_slots` | Slots held now, including pending opens and cleanup |
+| `stream_opening_owners` | While running, opening reservations observed without a live connection object across current and retired generations. Already included in `stream_owners` |
 | `stream_peak_slots` | Highest occupancy in this generation |
 | `stream_retired_slots` | Slots still held in earlier generations |
 | `stream_capacity_refusals` | Attempts refused because the current table was full |

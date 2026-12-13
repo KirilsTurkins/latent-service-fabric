@@ -143,7 +143,10 @@ fn validate_stream_status(usage: &proto::CapabilityResourceUsage) -> Result<(), 
             .counters
             .get("stream_owners")
             .and_then(|owners| owners.checked_sub(*usage.counters.get("stream_connections")?));
-        if usage.scope != "node" || unconnected.is_none_or(|limit| count > limit) {
+        if usage.scope != "node"
+            || usage.counters.get("stream_stopped") != Some(&0)
+            || unconnected.is_none_or(|limit| count > limit)
+        {
             return Err(invalid_response());
         }
     }
@@ -748,7 +751,9 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{proto, usage_key, Project, Tree, LIFECYCLE_KEYS, RUNTIME_KEYS};
+    use super::{
+        proto, usage_key, validate_stream_status, Project, Tree, LIFECYCLE_KEYS, RUNTIME_KEYS,
+    };
 
     #[test]
     fn closed_runtime_refusals_are_a_complete_operator_sample() {
@@ -851,6 +856,30 @@ mod tests {
             .counters
             .insert("broker_stack_unmapped_bytes".into(), 8193);
         assert!(!valid(&usage));
+    }
+
+    #[test]
+    fn stream_openings_are_disjoint_from_connections_and_node_only() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let name = "stream_opening_owners";
+        usage.counters.insert("stream_stopped".into(), 0);
+        assert!(usage_key("node", name));
+        assert!(!usage_key("tenant", name));
+        usage.counters.insert(name.into(), 1);
+        assert!(validate_stream_status(&usage).is_err());
+        usage.counters.insert("stream_owners".into(), 3);
+        usage.counters.insert("stream_connections".into(), 2);
+        assert!(validate_stream_status(&usage).is_ok());
+        usage.counters.insert("stream_stopped".into(), 1);
+        assert!(validate_stream_status(&usage).is_err());
+        usage.counters.insert("stream_stopped".into(), 0);
+        usage.counters.insert(name.into(), 2);
+        assert!(validate_stream_status(&usage).is_err());
+        usage.counters.insert("stream_connections".into(), 4);
+        assert!(validate_stream_status(&usage).is_err());
     }
 
     #[test]

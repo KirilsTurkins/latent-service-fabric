@@ -353,11 +353,15 @@ fn stream_usage(
             .push("outbound-streams-no-retained-observation".into());
         return;
     };
+    // The final management counter slot belongs to opening reservations
+    // while running and to the drain outcome after stop.
     if let Some(openings) = usage.opening_owners.filter(|&count| {
-        usage
-            .owners
-            .checked_sub(usage.connections)
-            .is_some_and(|unconnected| count <= unconnected)
+        !usage.stopped && {
+            usage
+                .owners
+                .checked_sub(usage.connections)
+                .is_some_and(|unconnected| count <= unconnected)
+        }
     }) {
         result
             .counters
@@ -473,7 +477,7 @@ mod tests {
     #[test]
     fn full_stream_observation_fits_the_existing_management_counter_limit() {
         use latent_capabilities::broker::network::{StreamAdmissionUsage, StreamNodeUsage};
-        let full = node_usage(&domain::NodeUsage {
+        let mut current = domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: Some(0),
             session_capacity: Some((128, 127)),
@@ -488,6 +492,7 @@ mod tests {
             streams_configured: true,
             streams: Some(StreamNodeUsage {
                 configuration_epoch: 1,
+                opening_owners: Some(0),
                 available_connection_slots: Some(2),
                 admission: Some(StreamAdmissionUsage {
                     maximum: 2,
@@ -501,9 +506,11 @@ mod tests {
             }),
             audit_capture_dropped: 0,
             audit: Some(Default::default()),
-        });
+        };
+        let full = node_usage(&current);
         assert!(full.unavailable.is_empty());
         assert_eq!(full.counters["stream_peak_slots"], 2);
+        assert_eq!(full.counters["stream_opening_owners"], 0);
         assert_eq!(full.counters["broker_store_reuse_reports"], u64::MAX);
         assert_eq!(full.counters["broker_store_quarantine_reports"], 1);
         assert_eq!(
@@ -523,8 +530,20 @@ mod tests {
         assert_eq!(full.counters["closed_runtime_stale_wake_roots"], 3);
         assert_eq!(full.counters["closed_runtime_retire_blocked_roots"], 1);
         assert_eq!(full.counters["closed_runtime_retired_roots"], u64::MAX);
-        assert!(full.counters.len() <= 107 && full.counters.capacity() <= 112);
+        assert_eq!(full.counters.len(), 108);
+        assert!(full.counters.capacity() <= 112);
         assert!(!full.counters.contains_key("stream_tracked_owners_drained"));
+        let streams = current.streams.as_mut().unwrap();
+        streams.stopped = true;
+        streams.available_connection_slots = Some(0);
+        streams.tracked_owners_drained = Some(false);
+        let stopped = node_usage(&current);
+        assert_eq!(stopped.counters.len(), 108);
+        assert!(stopped.counters.capacity() <= 112);
+        assert_eq!(stopped.counters["stream_tracked_owners_drained"], 0);
+        assert!(!stopped.counters.contains_key("stream_opening_owners"));
+        current.streams.as_mut().unwrap().tracked_owners_drained = None;
+        assert_eq!(node_usage(&current).counters.len(), 107);
     }
 
     #[test]
@@ -678,6 +697,7 @@ mod tests {
             usage.streams = Some(latent_capabilities::broker::network::StreamNodeUsage {
                 owners,
                 connections,
+                opening_owners: Some(4),
                 quarantined_connections: Some(2),
                 waiting_reads: Some(2),
                 configuration_epoch: 2,
@@ -687,6 +707,7 @@ mod tests {
                 ..Default::default()
             });
             let inconsistent = node_usage(&usage);
+            assert!(!inconsistent.counters.contains_key("stream_opening_owners"));
             assert!(inconsistent.stream_quarantined_connections.is_none());
             assert!(inconsistent.stream_waiting_reads.is_none());
             assert!(inconsistent.stream_available_connection_slots.is_none());

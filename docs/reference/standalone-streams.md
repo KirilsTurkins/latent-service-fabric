@@ -92,6 +92,12 @@ Live bytes follow the retained connection owners, not a cumulative audit total.
 The owner total samples registry slots, quarantine and provider generations
 separately. It can miss a moving or reused opening and can count a quarantined
 opening twice, so it is neither a complete lower nor upper bound at one instant.
+The optional node counter `stream_opening_owners` counts opening reservations
+that have no live connection object when their registry row is sampled.
+It can include a TLS handshake or retirement of a cancelled attempt.
+After stop, the drain outcome takes this counter's place.
+These reservations are included in `stream_owners`. Do not add them to
+that total or infer the number of open sockets from them.
 A zero count does not establish physical retirement. An outstanding opening
 does not necessarily mean a physical socket has been created. Each provider's
 32 registry rows are shared by live or retiring connections and openings; a

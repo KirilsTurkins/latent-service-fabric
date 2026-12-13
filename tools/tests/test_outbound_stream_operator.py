@@ -883,11 +883,13 @@ class StreamOperator(unittest.TestCase):
         sample = self.client.inspection
         sample["tenantUsage"]["counters"] = {"session_limit": "4", "occupied_session_slots": "1"}
         sample["nodeUsage"]["counters"] = {"stream_owners": "2", "stream_pending_operations": "0",
+                                            "stream_opening_owners": "1",
                                             "stream_retired_slots": "1", "extra": "private"}
         sample["nodeUsage"]["streamAvailableConnectionSlots"] = "0"
         summary = stream.capacity_summary(operator.inspect("mail-deployment"))
         self.assertEqual(set(summary), {"nodeUsage", "tenantUsage", "executionPermission"})
         self.assertFalse(summary["executionPermission"])
+        self.assertEqual(summary["nodeUsage"]["stream_opening_owners"], "1")
         self.assertEqual(summary["nodeUsage"]["streamAvailableConnectionSlots"], "0")
         self.assertEqual(summary["nodeUsage"]["stream_retired_slots"], "1")
         self.assertIsNone(summary["nodeUsage"]["streamQuarantinedConnections"])
@@ -910,6 +912,7 @@ class StreamOperator(unittest.TestCase):
         self.assertEqual(scoped["tenantUsage"]["runtime_timers_refused_roots"], "1")
         self.assertNotIn("closed_runtime_retired_roots", scoped["tenantUsage"])
         self.assertNotIn("stream_owners", scoped["tenantUsage"])
+        self.assertNotIn("stream_opening_owners", scoped["tenantUsage"])
         for invalid in ("-1", "00", str(2**64), True, 1, None):
             with self.subTest(value=invalid), self.assertRaisesRegex(DevError, "invalid-counter"):
                 sample["tenantUsage"]["counters"]["session_limit"] = invalid
