@@ -7,6 +7,17 @@ Fetch application and its asynchronous tasks run in a separate component.
 The [Rust runtime report](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
 also includes the two default executor pools and the timer capacity cases.
 
+On SDK branches the signed Fetch job also builds two ordinary Promise
+programmes using its existing engine, splicer and five native products.
+The lifecycle programme covers work accepted before the root returns,
+callback failures, unhandled rejections and a recurring timer stopped by
+the invocation deadline. The second programme isolates task, queue,
+native owner, timer and memory pressure. Each boundary call is bracketed
+by successful calls with fresh guest state. The summary keeps these
+observations under `fetch.scheduler` in `http.json`. Its counts describe
+scheduler calls and admissions, separate from the peer's HTTP requests.
+Old archives without this section provide no scheduler result.
+
 Use the GitHub CLI with read access to the repository. Supply the pull
 request head and the actual checkout from its build jobs. GitHub builds
 the merge commit in these jobs, so the two hashes can differ. The report

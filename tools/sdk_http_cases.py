@@ -270,9 +270,47 @@ def java(read, checkout):
     return rows
 
 
-def typescript(read, checkout):
+def scheduler(read, fetch):
+    """Bind the two current scheduler programmes to the original Fetch node."""
+    row = passed(read('scheduler/qualification.json'), 'latent.typescript.signed-scheduler.v1')
+    require(row['native'] == fetch['nativeTuple'] and row['profile'] == fetch['runtimeProfile'],
+            'different scheduler products')
+    summary = {'compiler': {key: component(row['compiler'][key]) for key in
+                           ('engine', 'engineReceipt', 'splicer', 'splicerReceipt')}}
+    for name, count in (('lifecycle', 24), ('limits', 15)):
+        programme = row['programmes'][name]
+        evidence = passed(read(f'scheduler/{name}/node/qualification.json', programme['report']['sha256']))
+        require(len(evidence['cases']) == programme['calls'] == count
+                and evidence['artifact']['component'] == programme['component'], 'scheduler programme')
+        summary[name] = {'component': component(programme['component']), 'source': digest(programme['source']),
+                         'calls': count}
+        if name == 'lifecycle':
+            terminals = {case['name']: case['outcome']['terminal'] for case in evidence['cases']
+                         if case['outcome']['terminal'] is not None}
+            require(terminals == {'opaque-promise': 'guest-trap', 'callback-throw': 'guest-trap',
+                                  'unhandled-rejection': 'guest-trap', 'root-rejection': 'guest-trap',
+                                  'live-interval': 'deadline-exceeded'}, 'lifecycle terminals')
+            summary[name]['terminals'] = terminals
+        else:
+            profiles = ['task', 'queue', 'native', 'timer', 'memory']
+            require([item['name'] for item in evidence['profiles']] == profiles
+                    and [(case['profile'], case['phase']) for case in evidence['cases']] ==
+                    [(key, phase) for key in profiles for phase in ('bootstrap', 'boundary', 'fresh')],
+                    'scheduler recovery missing')
+            summary[name]['admitted'] = {item['name']: item['boundary']['admitted']
+                                         for item in evidence['profiles'][:-1]}
+            memory = evidence['profiles'][-1]['boundary']
+            summary[name]['memory'] = {key: memory[key] for key in
+                                       ('terminal', 'memoryBudget', 'bootstrapPeak', 'negativePeak')}
+    return summary
+
+
+def typescript(read, checkout, *, with_scheduler=False):
     result = passed(read('qualification.json'), 'latent.typescript.signed-fetch-subset.v1')
     node = passed(read('node/qualification.json', result['execution']['sha256']))
     require(node['signedExecution'] == node['providerExecution'] == 'passed'
             and result['cases'] == node['cases'], 'Fetch execution identity')
-    return {'fetch': observed(result['component'], result['cases'], node['peer'])}
+    profile = observed(result['component'], result['cases'], node['peer'])
+    if with_scheduler:
+        profile['scheduler'] = scheduler(read, result)
+    return {'fetch': profile}

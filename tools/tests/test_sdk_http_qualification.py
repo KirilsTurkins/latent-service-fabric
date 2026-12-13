@@ -31,6 +31,35 @@ def peer(committed=False):
 
 
 class HttpReportTests(TestCase):
+    def test_scheduler_uses_same_node_and_needs_fresh_calls_after_refusals(self):
+        terminal = ('opaque-promise', 'callback-throw', 'unhandled-rejection', 'root-rejection')
+        outcomes = [(name, 'guest-trap') for name in terminal] + [('live-interval', 'deadline-exceeded')]
+        profiles = ['task', 'queue', 'native', 'timer', 'memory']
+        fixture = {'status': 'passed', 'schemaVersion': 'latent.typescript.signed-scheduler.v1',
+                   'profile': 'current', 'native': {'node': COMPONENT},
+                   'compiler': dict.fromkeys(('engine', 'engineReceipt', 'splicer', 'splicerReceipt'), COMPONENT),
+                   'programmes': {key: dict(component=COMPONENT, report=COMPONENT, calls=count,
+                                             source=COMPONENT['sha256'])
+                                  for key, count in (('limits', 15), ('lifecycle', 24))}}
+        limits = dict(status='passed', artifact=dict(component=COMPONENT),
+                      cases=[dict(profile=name, phase=phase) for name in profiles
+                             for phase in ('bootstrap', 'boundary', 'fresh')],
+                      profiles=[dict(name=name, boundary=dict(admitted=8)) for name in profiles])
+        limits['profiles'][-1]['boundary'] = dict(terminal='guest-trap', memoryBudget=128,
+                                                 bootstrapPeak=2, negativePeak=100)
+        lifecycle = dict(status='passed', artifact=dict(component=COMPONENT),
+                         cases=[dict(name=name, outcome=dict(terminal=code))
+                                for name, code in outcomes + [('fresh', None)] * 19])
+        reports = {'scheduler/qualification.json': fixture, 'scheduler/lifecycle/node/qualification.json': lifecycle,
+                   'scheduler/limits/node/qualification.json': limits}
+        fetch = dict(nativeTuple=fixture['native'], runtimeProfile='current')
+        self.assertEqual(cases.scheduler(reports.get, fetch)['limits']['admitted']['timer'], 8)
+        with self.assertRaisesRegex(ValueError, 'different scheduler products'):
+            cases.scheduler(reports.get, dict(fetch, nativeTuple={}))
+        limits['cases'][-1]['phase'] = 'bootstrap'
+        with self.assertRaisesRegex(ValueError, 'scheduler recovery missing'):
+            cases.scheduler(reports.get, fetch)
+
     def test_lost_reply_is_one_commit_without_a_completed_response(self):
         source = peer(True)
         row = cases.peer_counts(source, 1)

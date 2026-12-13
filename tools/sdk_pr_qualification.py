@@ -251,6 +251,19 @@ def source_tables(reports):
                   'component identities and the recorded worker outcomes.', '',
                   '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
                   *clients, '']
+    scheduler = reports.get('http', {}).get('languages', {}).get('typescript', {}).get(
+        'observations', {}).get('fetch', {}).get('scheduler')
+    if scheduler:
+        limits = scheduler['limits']
+        admitted = limits['admitted']
+        memory = limits['memory']
+        lines += ['## Signed TypeScript scheduler', '',
+                  f"The Fetch node and engine ran {scheduler['lifecycle']['calls']} lifecycle calls "
+                  f"and {limits['calls']} limit calls. Each refusal was followed by a fresh invocation.",
+                  '', '| Tasks admitted | Queue entries | Native owners | Timers | Memory boundary peak |',
+                  '| ---: | ---: | ---: | ---: | ---: |',
+                  f"| {admitted['task']} | {admitted['queue']} | {admitted['native']} | "
+                  f"{admitted['timer']} | {int(memory['negativePeak']):,} bytes |", '']
     if peers:
         lines += ['## HTTP requests observed by the peer', '',
                   'A peer can commit a POST and close before answering. The client then sees an uncertain outcome.',

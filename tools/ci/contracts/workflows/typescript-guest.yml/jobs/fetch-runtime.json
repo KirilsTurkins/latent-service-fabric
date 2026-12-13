@@ -102,12 +102,17 @@
       },
       {
         "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
+        "name": "Run signed Promise retirement and limit cases on the current Fetch engine",
+        "run": "python3 tools/qualify_typescript_scheduler.py \\\n  --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" \\\n  --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" \\\n  --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" \\\n  --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" \\\n  --output \"$RUNNER_TEMP/typescript-signed-fetch/scheduler\"\n"
+      },
+      {
+        "if": "startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))",
         "name": "Retain the signed HTTP reports without the compiler workspace",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "sdk-http-typescript-${{ github.sha }}",
-          "path": "${{ runner.temp }}/typescript-signed-fetch/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/node/qualification.json\n",
+          "path": "${{ runner.temp }}/typescript-signed-fetch/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/node/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json\n",
           "retention-days": 7
         }
       },
@@ -118,7 +123,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "typescript-signed-fetch-${{ github.sha }}",
-          "path": "${{ runner.temp }}/typescript-signed-fetch/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/logs/**\n${{ runner.temp }}/typescript-signed-fetch/build/component.wasm\n${{ runner.temp }}/typescript-signed-fetch/node/*.json\n${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json\n${{ runner.temp }}/typescript-signed-mime/*.json\n${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json\n${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json\n${{ runner.temp }}/typescript-signed-socket-pipes/qualification.json\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stdout\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stderr\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/BUILD-COMPLETE.json\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/typescript-net-selection.json\n",
+          "path": "${{ runner.temp }}/typescript-signed-fetch/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/logs/**\n${{ runner.temp }}/typescript-signed-fetch/build/component.wasm\n${{ runner.temp }}/typescript-signed-fetch/node/*.json\n${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/FAILED.json\n${{ runner.temp }}/typescript-signed-fetch/scheduler/*/build/BUILD-FAILED.json\n${{ runner.temp }}/typescript-signed-mime/*.json\n${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json\n${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json\n${{ runner.temp }}/typescript-signed-socket-pipes/qualification.json\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stdout\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stderr\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/BUILD-COMPLETE.json\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/typescript-net-selection.json\n",
           "retention-days": 7
         }
       }
@@ -127,7 +132,7 @@
   },
   "jobId": "fetch-runtime",
   "kind": "job",
-  "reviewReason": "Reuse the existing signed typescript HTTP results in the six-language SDK report",
+  "reviewReason": "Reuse the signed Fetch products for current Promise lifecycle and scheduler limit cases",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

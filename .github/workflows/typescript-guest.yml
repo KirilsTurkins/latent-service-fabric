@@ -143,6 +143,7 @@ on:
       - 'sdk/typescript-guest/probes/fetch-buffered-limits/**'
       - 'tools/tests/test_typescript_fetch_component.py'
       - 'tools/qualify_typescript_fetch_runtime.py'
+      - 'tools/qualify_typescript_scheduler.py'
       - 'tools/tests/test_typescript_fetch_runtime.py'
       - 'tools/check_typescript_abort_event_types.py'
       - 'tools/tests/test_typescript_application_dependencies.py'
@@ -302,6 +303,7 @@ on:
       - 'sdk/typescript-guest/probes/fetch-buffered-limits/**'
       - 'tools/tests/test_typescript_fetch_component.py'
       - 'tools/qualify_typescript_fetch_runtime.py'
+      - 'tools/qualify_typescript_scheduler.py'
       - 'tools/tests/test_typescript_fetch_runtime.py'
       - 'tools/check_typescript_abort_event_types.py'
       - 'tools/tests/test_typescript_application_dependencies.py'
@@ -1316,6 +1318,15 @@ jobs:
             --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
             --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
             --output "$RUNNER_TEMP/typescript-signed-socket-pipes"
+      - name: Run signed Promise retirement and limit cases on the current Fetch engine
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        run: |
+          python3 tools/qualify_typescript_scheduler.py \
+            --tools "$RUNNER_TEMP/typescript-signed-fetch-tools" \
+            --engine "$RUNNER_TEMP/typescript-signed-fetch-engine" \
+            --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
+            --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
+            --output "$RUNNER_TEMP/typescript-signed-fetch/scheduler"
       - name: Retain the signed HTTP reports without the compiler workspace
         if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1324,6 +1335,8 @@ jobs:
           path: |
             ${{ runner.temp }}/typescript-signed-fetch/qualification.json
             ${{ runner.temp }}/typescript-signed-fetch/node/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json
           if-no-files-found: error
           retention-days: 7
       - name: Retain finite signed Fetch attempts and exact input identities
@@ -1338,6 +1351,10 @@ jobs:
             ${{ runner.temp }}/typescript-signed-fetch/build/component.wasm
             ${{ runner.temp }}/typescript-signed-fetch/node/*.json
             ${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/node/FAILED.json
+            ${{ runner.temp }}/typescript-signed-fetch/scheduler/*/build/BUILD-FAILED.json
             ${{ runner.temp }}/typescript-signed-mime/*.json
             ${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json
             ${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json
