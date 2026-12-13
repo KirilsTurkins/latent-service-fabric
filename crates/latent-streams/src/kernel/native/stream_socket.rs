@@ -40,6 +40,16 @@ fn uncertain() -> StreamError {
     error(StreamErrorCode::Uncertain).uncertain(true)
 }
 fn failure(response: &p::Response, code: StreamErrorCode) -> StreamError {
+    if matches!(
+        code,
+        StreamErrorCode::ConnectFailed | StreamErrorCode::IoFailed
+    ) && response.status == p::Status::Failed
+        && !response.may_have_applied
+        && response.count == 0
+        && i32::try_from(response.errno) == Ok(rustix::io::Errno::TIMEDOUT.raw_os_error())
+    {
+        return error(StreamErrorCode::Timeout);
+    }
     let mut result = error(code).uncertain(response.may_have_applied);
     result.accepted_prefix_bytes = response.count;
     result
@@ -514,4 +524,33 @@ impl Socket {
             }
         }
     }
+}
+
+#[test]
+fn elapsed_operation_keeps_partial_or_uncertain_results_distinct() {
+    let mut reply = p::Response {
+        identity: p::Identity {
+            slot: 0,
+            generation: 1,
+            lease: 1,
+        },
+        status: p::Status::Failed,
+        errno: u32::try_from(rustix::io::Errno::TIMEDOUT.raw_os_error()).unwrap(),
+        count: 0,
+        ready: 0,
+        may_have_applied: false,
+    };
+    for code in [StreamErrorCode::IoFailed, StreamErrorCode::ConnectFailed] {
+        assert_eq!(failure(&reply, code), error(StreamErrorCode::Timeout));
+    }
+    let code = StreamErrorCode::Uncertain;
+    assert_eq!(failure(&reply, code), error(code));
+    let code = StreamErrorCode::IoFailed;
+    reply.may_have_applied = true;
+    assert_eq!(failure(&reply, code), error(code).uncertain(true));
+    reply.count = 3;
+    let partial = failure(&reply, code);
+    assert_eq!(partial.code, code);
+    assert_eq!(partial.accepted_prefix_bytes, 3);
+    assert!(partial.may_have_applied);
 }

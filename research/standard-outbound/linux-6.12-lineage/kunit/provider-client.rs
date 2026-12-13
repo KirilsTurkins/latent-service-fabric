@@ -65,7 +65,7 @@ impl Client {
         let reply = request
             .exchange(&mut self.file, &wire, input, data)
             .unwrap();
-        if reply.status != Status::Failed {
+        if reply.status != Status::Failed || timed_out(&reply) {
             self.sequence += 1;
             self.key = reply.identity;
         }
@@ -211,6 +211,9 @@ pub extern "C" fn lsf_provider_roundtrip(expiry: u64, mode: i32) -> i32 {
         {
             return 34;
         }
+        if mode == 0 {
+            operation_deadlines(&mut client, &mut peer);
+        }
         if mode == 14 {
             // The peer consumed the original operation, but has not replied.
             // Cancellation fences the read before the peer makes EOF ready.
@@ -325,7 +328,54 @@ fn finish(client: &mut Client, peer: &mut std::net::TcpStream, mode: i32) -> i32
         return 39;
     }
     client.phase.begin_close();
+    if mode == 0 {
+        client.expiry = 1; // Even an elapsed deadline must permit physical retirement.
+    }
     retire(client)
+}
+
+fn timed_out(reply: &Response) -> bool {
+    reply.status == Status::Failed
+        && std::io::Error::from_raw_os_error(reply.errno as i32).kind()
+            == std::io::ErrorKind::TimedOut
+        && reply.count == 0
+        && !reply.may_have_applied
+}
+
+fn operation_deadlines(client: &mut Client, peer: &mut std::net::TcpStream) {
+    // Extending the birth deadline is unauthorized and consumes no sequence.
+    let original = client.expiry;
+    client.expiry = original + 1;
+    let denied = client.exchange(Operation::Ready, &[], &mut []);
+    assert!(denied.status == Status::Failed && denied.errno == 1);
+
+    // Absolute monotonic time 1 has already passed. No timer race or retry.
+    client.expiry = 1;
+    assert!(timed_out(&client.call(
+        Operation::Write,
+        b"expired",
+        &mut []
+    )));
+    let mut buffer = [0xaa; 5];
+    peer.set_nonblocking(true).unwrap();
+    assert_eq!(
+        peer.read(&mut buffer).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    peer.set_nonblocking(false).unwrap();
+
+    // Data actually ready at the socket must survive an expired receive.
+    peer.write_all(b"ready").unwrap();
+    client.expiry = original;
+    assert_ne!(client.wait(Operation::Ready).ready & 1, 0);
+    client.expiry = 1;
+    assert!(timed_out(&client.call(Operation::Read, &[], &mut buffer)));
+    assert_eq!(buffer, [0xaa; 5]);
+    client.expiry = original;
+    let received = client.call(Operation::Read, &[], &mut buffer);
+    assert_eq!(received.status, Status::Complete);
+    assert_eq!(received.count, 5);
+    assert_eq!(&buffer, b"ready");
 }
 
 fn retire(client: &mut Client) -> i32 {

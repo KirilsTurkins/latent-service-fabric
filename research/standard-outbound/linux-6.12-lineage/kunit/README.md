@@ -30,7 +30,9 @@ The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free
 The provider cases compile `crates/latent-streams/src/kernel/native/stream_protocol.rs`
 as a static library for the unprivileged client. It uses the same vectored file I/O and
 reply decoder as the provider. The kernel builds `factory-stream-operations.c` with
-a loopback test consumer. The child receives only the factory descriptor for the
+`stream-operation-deadlines.patch` and a loopback test consumer. The archive retains
+both inputs and the patched file under `compiled/net/core/`. Dated object checks
+continue to bind their original sources. The child receives only the factory descriptor for the
 client side. It opens its own loopback peer.
 
 The client and the native provider share the socket state transitions for
@@ -42,6 +44,9 @@ retirement to check the kernel response independently of the local state.
 
 * `userspace_provider_retires_after_final_free` checks a foreign scope refusal,
   a nonblocking connection, a pending read, split replies, EOF and send shutdown.
+  An attempted extension of the original deadline consumes no sequence number.
+  A shorter expired deadline consumes exactly one authenticated exchange without
+  sending bytes or consuming a queued reply. Close and retirement still work after expiry.
   An independent reference keeps retirement pending after close. The registry can
   recycle the original generation only after its allocation table drains.
 * `userspace_provider_dns_fallback_shares_owner` returns a truncated UDP reply,
