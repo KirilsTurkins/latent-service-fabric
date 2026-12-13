@@ -7,7 +7,7 @@ import time
 
 from tools.dev_workflow.secret_fixture import PROVIDER, SERVICE
 from tools.node_startup_observation import observe as startup_observation
-from tools.phase2_operator_process import Process, require
+from tools.phase2_operator_process import Process, read_json, require, write_json
 from tools.run_oci_registry_tests import openssl_path
 from tools.static_api.node import policy
 
@@ -70,7 +70,13 @@ def startup_refusals(client, binary, config):
                 # Only a synthetic placeholder ever gets a writable group mode.
                 active.write_bytes(b'x' * (4097 if case == 'oversized' else 1))
                 active.chmod(0o620 if case == 'group-writable' else 0o600)
-            node = Process([str(binary), 'serve', '--config', str(config)], directory,
+            # Startup commits supply-chain state before opening the secret store.
+            # Reusing it would test recovery instead of the next changed input.
+            settings = read_json(config)
+            settings['dataDirectory'] = 'refusal-' + case
+            trial = directory / ('refusal-' + case + '.json')
+            write_json(trial, settings)
+            node = Process([str(binary), 'serve', '--config', str(trial)], directory,
                            dict(client.environment, HOME=str(directory)), client.cancellation, maximum=32768)
             try:
                 result = node.complete(min(client.deadline, time.monotonic() + 30))
