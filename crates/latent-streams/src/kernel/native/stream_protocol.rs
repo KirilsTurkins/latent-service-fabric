@@ -332,6 +332,96 @@ impl SocketPhase {
     }
 }
 
+/// One admitted socket's request state. CREATE consumes sequence one on the
+/// factory file. Only a decoded reply can advance a prepared operation.
+pub(super) struct Session {
+    pub phase: SocketPhase,
+    pub purpose: Purpose,
+    pub last_sequence: u64,
+}
+
+pub(super) struct Binding<'a> {
+    pub identity: Identity,
+    pub scope: &'a Scope,
+    pub expiry_nanos: u64,
+    pub peer: std::net::SocketAddr,
+}
+
+pub(super) struct Prepared<'a> {
+    pub request: Request<'a>,
+    session: &'a mut Session,
+}
+
+impl Session {
+    pub fn new(purpose: Purpose) -> Self {
+        Self {
+            phase: SocketPhase::Fresh,
+            purpose,
+            last_sequence: 1,
+        }
+    }
+
+    pub fn prepare<'a>(
+        &'a mut self,
+        binding: Binding<'a>,
+        operation: Operation,
+        payload_bytes: u32,
+        interest: u32,
+    ) -> Result<Prepared<'a>, Rejected> {
+        if !self.phase.allows(operation) {
+            return Err(Rejected::Operation);
+        }
+        let purpose = match operation {
+            Operation::DnsTcpFallback if self.purpose == Purpose::DnsUdp => Purpose::DnsTcp,
+            Operation::DnsTcpFallback => return Err(Rejected::Operation),
+            _ => self.purpose,
+        };
+        let mut address = [0; 16];
+        let mut port = 0;
+        let ip = binding.peer.ip();
+        if operation == Operation::Connect {
+            match ip {
+                std::net::IpAddr::V4(v4) => address[..4].copy_from_slice(&v4.octets()),
+                std::net::IpAddr::V6(v6) => address.copy_from_slice(&v6.octets()),
+            }
+            port = binding.peer.port().into();
+        }
+        let request = Request {
+            operation,
+            family: if ip.is_ipv4() {
+                Family::Ipv4
+            } else {
+                Family::Ipv6
+            },
+            identity: binding.identity,
+            sequence: self.last_sequence.checked_add(1).ok_or(Rejected::Bound)?,
+            expiry_nanos: binding.expiry_nanos,
+            scope: binding.scope,
+            payload_bytes,
+            address,
+            port,
+            purpose,
+            interest,
+        };
+        Ok(Prepared {
+            request,
+            session: self,
+        })
+    }
+}
+
+impl Prepared<'_> {
+    // The file exchange already checked the response against this request.
+    // A busy bank never entered the kernel and simply drops this borrow.
+    pub fn complete(self, reply: &Response) {
+        self.session.last_sequence = self.request.sequence;
+        self.session.phase.observe(self.request.operation, reply);
+        if reply.status == Status::Complete {
+            self.session.purpose = self.request.purpose;
+        }
+    }
+}
+
 /// Native errno is retained privately and mapped through the closed stream
 /// error model. Pending is neither successful zero I/O nor EOF. No response
 /// can certify remote commit, context retirement or physical bank return.
@@ -374,6 +464,81 @@ fn wide<const N: usize>(wire: &[u8; N], at: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Identity, Operation as Op, Response, SocketPhase as Phase, Status};
+
+    #[test]
+    fn prepared_requests_advance_only_after_a_decoded_reply() {
+        use super::{Binding, Family, Purpose, Rejected, Scope, Session};
+        let scope = Scope([1; 8]);
+        let binding = || Binding {
+            identity: reply(Status::Complete).identity,
+            scope: &scope,
+            expiry_nanos: 100,
+            peer: "[::1]:587".parse().unwrap(),
+        };
+        let mut session = Session::new(Purpose::Tcp);
+        {
+            let busy = session.prepare(binding(), Op::Connect, 0, 0).unwrap();
+            assert_eq!(busy.request.sequence, 2);
+            assert_eq!(busy.request.family, Family::Ipv6);
+            assert_eq!(busy.request.port, 587);
+            assert_eq!(busy.request.address, std::net::Ipv6Addr::LOCALHOST.octets());
+        }
+        let attempt = session.prepare(binding(), Op::Connect, 0, 0).unwrap();
+        assert_eq!(attempt.request.sequence, 2);
+        attempt.complete(&reply(Status::Pending));
+        assert!(session.prepare(binding(), Op::Connect, 0, 0).is_err());
+        let finish = session.prepare(binding(), Op::FinishConnect, 0, 0).unwrap();
+        assert_eq!(finish.request.sequence, 3);
+        assert_eq!(finish.request.port, 0);
+        assert_eq!(finish.request.address, [0; 16]);
+        finish.complete(&reply(Status::Complete));
+        assert!(session
+            .prepare(binding(), Op::DnsTcpFallback, 0, 0)
+            .is_err());
+        session.last_sequence = u64::MAX;
+        assert!(matches!(
+            session.prepare(binding(), Op::Read, 1, 0),
+            Err(Rejected::Bound)
+        ));
+    }
+
+    #[test]
+    fn only_a_completed_dns_fallback_changes_the_transport() {
+        use super::{Binding, Purpose, Scope, Session};
+        let scope = Scope([1; 8]);
+        let binding = || Binding {
+            identity: Identity {
+                slot: 2,
+                generation: 1,
+                lease: 1,
+            },
+            scope: &scope,
+            expiry_nanos: 100,
+            peer: "127.0.0.1:53".parse().unwrap(),
+        };
+        for status in [Status::Complete, Status::Failed] {
+            let mut session = Session::new(Purpose::DnsUdp);
+            session.phase = Phase::Connected;
+            let request = session
+                .prepare(binding(), Op::DnsTcpFallback, 0, 0)
+                .unwrap();
+            assert_eq!(request.request.purpose, Purpose::DnsTcp);
+            let mut response = reply(status);
+            response.identity = binding().identity;
+            request.complete(&response);
+            if status == Status::Failed {
+                assert_eq!(session.purpose, Purpose::DnsUdp);
+                assert_eq!(session.phase, Phase::Failed);
+            } else {
+                assert_eq!(session.purpose, Purpose::DnsTcp);
+                assert_eq!(session.phase, Phase::Fresh);
+                session.phase = Phase::Connected;
+            }
+            assert!(session
+                .prepare(binding(), Op::DnsTcpFallback, 0, 0)
+                .is_err());
+        }
+    }
 
     #[test]
     fn poll_allows_only_requested_events_plus_hangup_and_error() {
