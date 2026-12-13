@@ -23,6 +23,9 @@ from tools.rust_thread_runtime_node import EXIT_CASES, HEAP_CASES, STACK_CASES, 
 def library_reference(work: Path, output: Path, rustc: Path, captured: dict, project: str) -> dict:
     source = work / 'source-after-capture/src/lib.rs'
     require(digest(read_file(source)) == captured['source'], 'rust-thread-reference-original-source')
+    if project == 'waits':
+        require(digest(read_file(source.with_name('condition.rs'))) == captured['condition'],
+                'rust-thread-reference-original-atomic-loops')
     commands = Commands(ROOT, fresh(output / 'reference-commands'), build_environment(work),
                         deadline_seconds=90, command_seconds=60)
     library = work / 'libapplication_dependency.rlib'
@@ -59,7 +62,7 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             probes[kind] = value
         record['publicPolling'] = {}
         for kind in ('spin-hint', 'join-poll', 'scoped-join-poll', 'try-recv-empty', 'try-iter-empty', 'try-send-full',
-                     'once-poll', 'once-lock-poll', 'lazy-lock-poll'):
+                     'once-poll', 'once-lock-poll', 'lazy-lock-poll', 'atomic-handshake'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             record['publicPolling'][kind] = value
@@ -149,7 +152,7 @@ def qualify_polling(work, output, application, tools, name, rust_bin, probes):
     node = run_normal(package, tools, output / 'node-polling', pool_result='ordinary-default-pools:42',
                       contended_probes=probes)
     calls = node['programme']
-    require(node['status'] == 'passed' and len(probes) == 9 and len(calls) == 5 + len(probes)
+    require(node['status'] == 'passed' and len(probes) == 10 and len(calls) == 5 + len(probes)
             and [row['argument'] for row in calls[5:]] == list(probes)
             and all(row['physicalRetirementObserved'] for row in calls), 'rust-thread-poll-retirement')
     return {'signedCalls': len(calls), 'probes': list(probes),

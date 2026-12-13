@@ -678,6 +678,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     approval = approve_execution(verified, isolation, executable_recipe, executable_approval)
                 from tools.rust_standard_entropy_profile import verify_capture
                 verify_capture(verified, runtime_profile)
+                from tools import rust_atomic_loops
+                rust_atomic_loops.verify(verified, standard.has_threads(runtime_profile))
                 if standard.has_threads(runtime_profile):
                     from tools.rust_standard_thread_capture import verify_capture as verify_thread_capture
                     verify_thread_capture(verified, runtime_profile)

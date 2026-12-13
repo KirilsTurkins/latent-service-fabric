@@ -1,0 +1,192 @@
+"""Bounded front-end pass for safe atomic polling functions on the owned thread profile.
+
+Recognize complete leaf modules, never expressions found by substring search.
+Each turn follows a completed load and comparison on the taken back edge.
+Inputs, load ordering, successful exit, and the original source CAS stay intact.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import tomllib
+
+from tools.build_snapshot import canonical, digest
+from tools.dev_workflow.common import require
+
+KEY = 'runtimeAtomicLoops'
+LIMIT = 64
+TYPES = {'AtomicBool': 'bool', **{'Atomic' + t.capitalize(): t for t in
+                                 ('u8', 'u16', 'u32', 'usize', 'i8', 'i16', 'i32', 'isize')}}
+# No body temporaries, user calls, implicit drops, pointer mutation, or live
+# read-modify-write sequence may straddle a compiler-inserted checkpoint.
+TURN = (b' #[cfg(all(target_arch = "wasm32", target_os = "unknown", '
+        b'not(target_feature = "atomics")))] ::std::hint::spin_loop(); ')
+TOKEN = re.compile(rb'//[^\r\n]*|\s+|[a-zA-Z_][a-zA-Z_0-9]*|::|==|!=|<=|>=|[!<>{}(),;:.&]|.', re.S)
+
+
+class Unsupported(ValueError):
+    """Anything outside the grammar keeps its original bytes."""
+
+
+def module(source):
+    if len(source) > 65536 or b'while' not in source or not source.isascii():
+        return None
+    tokens = [(match[0].decode('ascii'), match.end()) for match in TOKEN.finditer(source)
+              if not match[0].isspace() and not match[0].startswith(b'//')]
+    pos = 0
+
+    def take(*choices):
+        nonlocal pos
+        if pos == len(tokens) or (choices and tokens[pos][0] not in choices):
+            raise Unsupported
+        pos += 1
+        return tokens[pos - 1][0]
+
+    def maybe(value):
+        if pos < len(tokens) and tokens[pos][0] == value:
+            take(value)
+            return True
+        return False
+
+    def identifier():
+        name = take()
+        if not name.isidentifier():
+            raise Unsupported
+        return name
+
+    def atomic():
+        maybe('::')
+        for token in ('std', '::', 'sync', '::', 'atomic', '::'):
+            take(token)
+
+    imports = set()
+    points = []
+    try:
+        while maybe('use'):
+            atomic()
+            group = maybe('{')
+            imports.add(take(*TYPES, 'Ordering'))
+            if group:
+                while maybe(','):
+                    if tokens[pos][0] == '}':
+                        break
+                    imports.add(take(*TYPES, 'Ordering'))
+                take('}')
+            take(';')
+        while pos < len(tokens):
+            if maybe('pub') and maybe('('):
+                take('crate', 'super')
+                take(')')
+            take('fn')
+            identifier()
+            take('(')
+            value = identifier()
+            take(':')
+            take('&')
+            if pos < len(tokens) and tokens[pos][0] not in imports:
+                atomic()
+            kind = take(*TYPES)
+            other = None
+            if maybe(',') and tokens[pos][0] != ')':
+                other = identifier()
+                take(':')
+                take(TYPES[kind])
+                maybe(',')
+            take(')')
+            take('{')
+            take('while')
+            negated = maybe('!')
+            take(value)
+            take('.')
+            take('load')
+            take('(')
+            if 'Ordering' not in imports or tokens[pos][0] != 'Ordering':
+                atomic()
+            take('Ordering')
+            take('::')
+            order = take('Relaxed', 'Acquire', 'SeqCst')
+            take(')')
+            if other is not None:
+                take('==', '!=', '<', '>', '<=', '>=')
+                take(other)
+            elif kind != 'AtomicBool':
+                raise Unsupported
+            if negated and kind != 'AtomicBool':
+                raise Unsupported
+            take('{')
+            points.append({'offset': tokens[pos - 1][1], 'type': kind, 'order': order})
+            if len(points) > LIMIT:
+                raise Unsupported
+            take('}')
+            take('}')
+    except (Unsupported, IndexError):
+        return None
+    if not points:
+        return None
+    result = source
+    for point in reversed(points):
+        offset = point['offset']
+        result = result[:offset] + TURN + result[offset:]
+    return result, points
+
+
+def candidate(row):
+    return (row.get('role') == 'application' and row.get('format') == 'directory'
+            and row.get('metadata', {}).get('ecosystem') == 'cargo')
+
+
+def lower(row, files):
+    if not candidate(row):
+        return {}, None
+    spec = tomllib.loads(files['Cargo.toml'].decode('utf-8'))
+    if spec.get('package', {}).get('edition') not in ('2018', '2021', '2024'):
+        return {}, None
+    sources = {path: raw for path, raw in files.items() if path.endswith('.rs') and path.startswith('src/')}
+    if any(re.search(rb'\b(?:unsafe|no_std|no_core|include|include_str|include_bytes|global_allocator)\b', raw)
+           for raw in sources.values()):
+        return {}, None
+    changes = {}
+    sites = {}
+    for path in sorted(sources):
+        result = module(sources[path])
+        if result is None:
+            continue
+        changes[path], sites[path] = result
+        if sum(map(len, sites.values())) > LIMIT:
+            return {}, None
+    if not changes:
+        return {}, None
+    if row['metadata'].get('vendorChecksum') is not None:
+        require('.cargo-checksum.json' in files, 'rust-atomic-loops-vendor-input')
+        checksum = json.loads(files['.cargo-checksum.json'])
+        require(checksum['package'] == row['metadata']['vendorChecksum']['package']
+                and checksum['files'] == {path: digest(raw)[7:] for path, raw in files.items()
+                                          if path != '.cargo-checksum.json'}, 'rust-atomic-loops-vendor-input')
+        for path, raw in changes.items():
+            checksum['files'][path] = digest(raw)[7:]
+        changes['.cargo-checksum.json'] = canonical(checksum) + b'\n'
+    elif '.cargo-checksum.json' in files:
+        return {}, None
+    return changes, {'version': 1, 'sites': sites, 'recipe': digest(Path(__file__).read_bytes())}
+
+
+def verify(verified, selected):
+    rows = {row['id']: row for row in verified.lock['artifacts']}
+    for transform in verified.lock['transformations']:
+        if KEY not in transform['selection']:
+            continue
+        row = rows[transform['artifact']]
+        require(selected and candidate(row), 'rust-atomic-loops-profile')
+        original = json.loads(verified.store.get(**row['original']))
+        files = {item['path']: verified.store.get(item['digest'], item['size']) for item in original}
+        changes, material = lower(row, files)
+        require(material is not None and material == transform['selection'][KEY], 'rust-atomic-loops-recipe')
+        actual = {item['path']: item['digest'] for item in row['files']}
+        if '.cargo-checksum.json' in changes and actual['Cargo.toml'] != digest(files['Cargo.toml']):
+            checksum = json.loads(changes['.cargo-checksum.json'])
+            checksum['files']['Cargo.toml'] = actual['Cargo.toml'][7:]
+            changes['.cargo-checksum.json'] = canonical(checksum) + b'\n'
+        require(set(changes) <= {item['path'] for item in transform['changes']} <= {*changes, 'Cargo.toml'}
+                and all(actual[path] == digest(raw) for path, raw in changes.items()),
+                'rust-atomic-loops-output')

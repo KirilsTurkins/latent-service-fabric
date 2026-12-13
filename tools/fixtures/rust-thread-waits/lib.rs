@@ -1,3 +1,5 @@
+mod condition;
+
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -532,6 +534,29 @@ pub fn polling_workers(kind: &str) -> String {
 
     let observed = AtomicUsize::new(0);
     match kind {
+        "atomic-handshake" => {
+            use std::sync::atomic::AtomicBool;
+            let ready = AtomicBool::new(false);
+            let request = AtomicUsize::new(0);
+            let payload = AtomicUsize::new(0);
+            thread::scope(|scope| {
+                let worker = scope.spawn(|| {
+                    condition::started(&ready);
+                    for sequence in 1..=8 {
+                        condition::wait(&request, sequence);
+                        assert_eq!(payload.load(Ordering::Relaxed), sequence * 17);
+                        observed.store(sequence, Ordering::Release);
+                    }
+                });
+                ready.store(true, Ordering::Release);
+                for sequence in 1..=8 {
+                    payload.store(sequence * 17, Ordering::Relaxed);
+                    request.store(sequence, Ordering::Release);
+                    condition::wait(&observed, sequence);
+                }
+                worker.join().unwrap();
+            });
+        }
         "once-poll" | "once-lock-poll" | "lazy-lock-poll" => publication(kind),
         "join-poll" | "scoped-join-poll" => {
             let (send, receive) = mpsc::channel::<usize>();

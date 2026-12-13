@@ -34,6 +34,7 @@ from tools.rust_capsule_project import (
 )
 
 RECIPE = tuple(dict.fromkeys(('tools/compile_rust_owned_thread_application.py',
+    'tools/rust_atomic_loops.py',
     'tools/install_guest_bindgen.py', 'tools/toolchain.toml',
     'tools/toolchain-smoke/examples/tutorial_greeting/component.rs',
     'tools/toolchain-smoke/examples/tutorial_greeting/world.wit',
@@ -156,6 +157,8 @@ def run(output: Path, rust_bin: Path, owned_sysroot: Path, context_tool: Path, *
             verified = verify_inputs(observed.dependency_root, 'rust')
             require(verified is not None, 'rust-thread-app-original-capture-required')
             port.verify_capture(verified, standard.THREAD)
+            from tools import rust_atomic_loops
+            rust_atomic_loops.verify(verified, True)
             runtime = [row for row in verified.lock['artifacts']
                        if row['id'] == captured['runtimeArtifact']]
             require(len(runtime) == 1, 'rust-thread-app-captured-executor-identity')

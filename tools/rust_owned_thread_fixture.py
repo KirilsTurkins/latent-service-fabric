@@ -103,6 +103,8 @@ def prepare_worker_library(destination: Path, cargo: Path, project: str):
         'license = "Apache-2.0"\n').encode())
     fixture = ROOT / 'tools/fixtures' / ('rust-thread-' + project)
     (source / 'src/lib.rs').write_bytes(read_file(fixture / 'lib.rs'))
+    if project == 'waits':
+        (source / 'src/condition.rs').write_bytes(read_file(fixture / 'condition.rs'))
     library = package.replace('-', '_').encode()
     if project == 'waits':
         name = 'outside-timed-workers'
@@ -115,6 +117,14 @@ def prepare_worker_library(destination: Path, cargo: Path, project: str):
                            outside_crate=(package, version, source))
     if project == 'waits':
         # Both entry points use the same reviewed dependency and sysroot.
+        artifact = capture['outsideCrate']
+        transforms = json.loads(read_file(app / LOCK, 8 * 1024 * 1024))['transformations']
+        loops = [row['selection']['runtimeAtomicLoops'] for row in transforms
+                 if row['artifact'] == artifact['artifact'] and 'runtimeAtomicLoops' in row['selection']]
+        require(len(loops) == 1 and len(loops[0]['sites']['src/condition.rs']) == 2,
+                'rust-thread-atomic-checkpoint-capture')
+        artifact['atomicLoops'] = loops[0]
+        artifact['condition'] = digest(read_file(source / 'src/condition.rs'))
         # Link them separately to keep each within the callback verifier's limit.
         original = read_file(app / 'src/lib.rs')
         require(original.count(body) == 1, 'rust-thread-worker-entry-shape')

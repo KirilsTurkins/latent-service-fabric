@@ -35,7 +35,8 @@ fn main() {
         return;
     }
     if let Some(kind @ ("spin-hint" | "join-poll" | "scoped-join-poll" | "try-recv-empty" | "try-iter-empty"
-        | "try-send-full" | "once-poll" | "once-lock-poll" | "lazy-lock-poll")) = argument.as_deref() {
+        | "try-send-full" | "once-poll" | "once-lock-poll" | "lazy-lock-poll"
+        | "atomic-handshake")) = argument.as_deref() {
         println!("{}", application_dependency::polling_workers(kind));
         return;
     }
