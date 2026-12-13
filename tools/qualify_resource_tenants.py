@@ -59,14 +59,17 @@ def signed_inputs(directory, component):
 
 
 def client_for_foreign(original, node, work, evidence):
+    # Keep the independent client within its own RPC limit even when the
+    # primary operator allows longer controls for a large package upload.
+    control_timeout = min(original.control_timeout_millis, 15000)
     work.mkdir(mode=0o700)
     client = RecordingClient(Path(original.executable),work,original.cancellation,original.deadline,
         evidence=evidence,invocation_timeout_millis=original.invocation_timeout_millis,
-        control_timeout_millis=original.control_timeout_millis)
+        control_timeout_millis=control_timeout)
     client.config = work/'client.json'
     write_json(client.config,{'formatVersion':1,'defaultProfile':'operator','profiles':[{
         'name':'operator','endpoint':'http://'+node.startup_record['endpoint'],'tenant':'foreign',
-        'token':tenant_node.FOREIGN_TOKEN,'connectTimeoutMillis':2000,'rpcTimeoutMillis':15000}]})
+        'token':tenant_node.FOREIGN_TOKEN,'connectTimeoutMillis':2000,'rpcTimeoutMillis':control_timeout}]})
     client.node = node
     return client
 
