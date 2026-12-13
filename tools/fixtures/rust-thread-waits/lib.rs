@@ -457,6 +457,62 @@ pub fn sequential_worker_starts() -> String {
     format!("joined={joined}, refused=none")
 }
 
+/// The initializer and observer both poll without spin hints, waits or yields.
+/// Hold initialization open until the observer sees the in-progress state.
+fn publication(kind: &str) {
+    use std::sync::{LazyLock, Once, OnceLock};
+
+    fn until(ready: impl Fn() -> bool) {
+        for _ in 0..10_000_000 {
+            if ready() {
+                return;
+            }
+        }
+        panic!("publisher did not resume");
+    }
+
+    let started = Once::new();
+    let release = Once::new();
+    let calls = AtomicUsize::new(0);
+    let initialize = || {
+        assert_eq!(calls.fetch_add(1, Ordering::Relaxed), 0);
+        started.call_once(|| {});
+        until(|| release.is_completed());
+        String::from("published")
+    };
+    let once = Once::new();
+    let cell = OnceLock::new();
+    let lazy = LazyLock::new(initialize);
+    let published = || match kind {
+        "once-poll" => once.is_completed(),
+        "once-lock-poll" => cell.get().is_some(),
+        "lazy-lock-poll" => LazyLock::get(&lazy).is_some(),
+        _ => unreachable!(),
+    };
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| match kind {
+            "once-poll" => once.call_once(|| drop(initialize())),
+            "once-lock-poll" => assert_eq!(cell.get_or_init(initialize), "published"),
+            "lazy-lock-poll" => assert_eq!(LazyLock::force(&lazy), "published"),
+            _ => unreachable!(),
+        });
+        until(|| started.is_completed());
+        for _ in 0..128 {
+            assert!(!published());
+        }
+        release.call_once(|| {});
+        until(published);
+        match kind {
+            "once-poll" => once.call_once(|| panic!("duplicate initializer")),
+            "once-lock-poll" => assert_eq!(cell.get().unwrap(), "published"),
+            "lazy-lock-poll" => assert_eq!(LazyLock::get(&lazy).unwrap(), "published"),
+            _ => unreachable!(),
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        worker.join().unwrap();
+    });
+}
+
 /// Exercise completed std operations in an ordinary dependency. The atomics
 /// publish progress only. None of the loops calls a scheduler API.
 pub fn polling_workers(kind: &str) -> String {
@@ -476,6 +532,7 @@ pub fn polling_workers(kind: &str) -> String {
 
     let observed = AtomicUsize::new(0);
     match kind {
+        "once-poll" | "once-lock-poll" | "lazy-lock-poll" => publication(kind),
         "join-poll" | "scoped-join-poll" => {
             let (send, receive) = mpsc::channel::<usize>();
             let poll = |finished: &dyn Fn() -> bool| {
