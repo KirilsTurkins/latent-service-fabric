@@ -34,7 +34,7 @@ from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
 from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
-from tools.stream_reachability_drain import capability_usage, node_usage
+from tools.stream_reachability_drain import PendingReadSampler, node_usage
 from tools.sdk_runtime_costs import held_session
 from tools.rust_capsule_project import ROOT, fresh
 
@@ -190,15 +190,21 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
     if duplex_gate or case == 'mail-read-close':
         process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
         gate = allowed.duplex_written if duplex_gate else allowed.held_read
+        sampler = PendingReadSampler()
         try:
             while not process.owner.exited() and time.monotonic() < client.deadline:
                 if not gate.wait(0.01):
                     continue
-                observation = capability_usage(client, target)
+                observation = sampler.sample(client, target)
+                if observation is None:
+                    time.sleep(0.005)
+                    continue
                 usage = observation['nodeUsage']
                 if (not usage['unavailable'] and usage.get('streamWaitingReads') == '1'
                         and int(usage['counters']['stream_connections']) == 1):
-                    overlap = {'waitingReads': 1, 'connections': 1}
+                    require(not process.owner.exited() and time.monotonic() < client.deadline,
+                            'java-socket-read-observation-expired')
+                    overlap = {'waitingReads': 1, 'connections': 1, 'lostStatusSamples': sampler.lost}
                     if probe is not None:
                         overlap['nodeProcessTree'] = recovery.process_metrics(probe)
                         if held_cost:
