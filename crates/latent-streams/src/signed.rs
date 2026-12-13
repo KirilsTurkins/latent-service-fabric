@@ -78,12 +78,14 @@ mod signed_host_tls {
                     .unwrap();
                 let serve = async {
                     let (socket, _) = peer.listener.accept().await.unwrap();
+                    eprintln!("TLS peer accepted {id} {:?}", version.version);
                     if wrong_root {
                         // Keep the address and server name fixed. Only the issuer changes.
                         assert!(other.acceptor.accept(socket).await.is_err());
                         return;
                     }
                     let mut stream = peer.acceptor.accept(socket).await.unwrap();
+                    eprintln!("TLS peer negotiated {id} {:?}", version.version);
                     assert_eq!(stream.get_ref().1.protocol_version(), Some(version.version));
                     let mut bytes = [0; 4];
                     if mode == 1 {
@@ -104,29 +106,33 @@ mod signed_host_tls {
                         stream.shutdown().await.unwrap();
                     }
                 };
-                let (receipt, ()) = tokio::time::timeout(Duration::from_secs(10), async {
-                    tokio::join!(call, serve)
+                let verify = async {
+                    let receipt = call.await;
+                    eprintln!("TLS client completed {id} {:?}", version.version);
+                    if wrong_root {
+                        let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+                            panic!("expected a typed connection failure")
+                        };
+                        // The component returns 1000 + the WIT error discriminant.
+                        assert_eq!(
+                            serde_json::from_slice::<Vec<u32>>(&success.output).unwrap(),
+                            [1007]
+                        );
+                        assert_eq!(success.consumption.outbound_requests, 1);
+                    } else if mode == 1 {
+                        let ActivationOutcome::Failed { error, .. } = receipt.outcome else {
+                            panic!("expected the signed terminal trap")
+                        };
+                        assert_eq!(error.code, latent_core::PlatformErrorCode::GuestTrap);
+                    } else {
+                        outbound::success(receipt);
+                    }
+                };
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    tokio::join!(verify, serve)
                 })
                 .await
-                .expect("component and TLS peer must complete");
-                if wrong_root {
-                    let ActivationOutcome::Succeeded(success) = receipt.outcome else {
-                        panic!("expected a typed connection failure")
-                    };
-                    // The component returns 1000 + the WIT error discriminant.
-                    assert_eq!(
-                        serde_json::from_slice::<Vec<u32>>(&success.output).unwrap(),
-                        [1007]
-                    );
-                    assert_eq!(success.consumption.outbound_requests, 1);
-                } else if mode == 1 {
-                    let ActivationOutcome::Failed { error, .. } = receipt.outcome else {
-                        panic!("expected the signed terminal trap")
-                    };
-                    assert_eq!(error.code, latent_core::PlatformErrorCode::GuestTrap);
-                } else {
-                    outbound::success(receipt);
-                }
+                .unwrap_or_else(|_| panic!("TLS exchange stalled at {id} {:?}", version.version));
                 outbound::idle(&node).await;
             }
             assert_eq!(node.backend.resource_snapshot().stores_created, 5);
