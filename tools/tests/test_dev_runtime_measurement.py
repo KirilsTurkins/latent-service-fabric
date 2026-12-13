@@ -57,7 +57,15 @@ class RuntimeMeasurement(unittest.TestCase):
         self.assertNotIn("broker_memory_registered", str(observed))
         with patch.dict(observed["nativeMemory"], releasedLedgers=0), self.assertRaises(ValueError):
             first_ownership(observed)
-        for key, value in (("broker_memory_released", "10"), ("broker_sessions", "1"),
+        pending = common.DevError("runtime-measurement-pending-release")
+        with patch.object(measurement, 'boundary', side_effect=[pending, measurement.boundary(*args)]), \
+                patch.object(measurement.time, 'sleep') as sleep:
+            self.assertEqual(measurement.finish(*args, before), observed)
+            sleep.assert_called_once()
+        with patch.object(measurement.time, 'monotonic', side_effect=[0, 0, 5]), \
+                patch.dict(self.counters, broker_memory_released="10"):
+            self.assertEqual(measurement.finish(*args, before)["reason"], pending.code)
+        for key, value in (("broker_memory_released", "12"), ("broker_sessions", "1"),
                            ("broker_stack_maps", "3"), ("broker_store_reuse_reports", "12"),
                            ("broker_store_quarantine_reports", "1"), ("broker_session_limit", "00")):
             with patch.dict(self.counters, {key: value}):

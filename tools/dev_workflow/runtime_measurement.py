@@ -1,9 +1,10 @@
 """Opt-in operator measurements around a signed, disposable node invocation."""
 import re
+import time
 
 from . import paths, runtime_costs
 from .client import successful
-from .common import digest, require
+from .common import DevError, digest, require
 
 
 def prepare(cli, selection, signed, phase4):
@@ -13,9 +14,9 @@ def prepare(cli, selection, signed, phase4):
     cli.pin_config(digest(paths.read(cli.config.parent, cli.config.name)))
 
 
-def boundary(cli, target, revision):
+def boundary(cli, target, revision, *, timeout=5):
     page = successful(cli.call("capability", "list", "--deployment", target["deployment"],
-                               "--include-node-usage", "--page-size", "1", timeout=5))
+                               "--include-node-usage", "--page-size", "1", timeout=timeout))
     observed = page.get("revision")
     require(isinstance(observed, dict) and page.get("executionPermission") is False
             and observed.get("deploymentId") == target["deployment"]
@@ -33,10 +34,13 @@ def boundary(cli, target, revision):
                 and int(value) < 2**64 - 1, "runtime-measurement-invalid-counter")
         sample[key] = int(value)
     require(sample["broker_session_limit"] == sample["broker_reusable_session_slots"] > 0
-            and sample["broker_memory_registered"] == sample["broker_memory_released"]
             and sample["broker_sessions"] == sample["runtime_roots"] == 0
             and not any(sample["runtime_" + key] for key in runtime_costs.KINDS),
             "runtime-measurement-node-busy")
+    require(sample["broker_memory_registered"] >= sample["broker_memory_released"],
+            "runtime-measurement-invalid-counter")
+    require(sample["broker_memory_registered"] == sample["broker_memory_released"],
+            "runtime-measurement-pending-release")
     return sample
 
 
@@ -44,10 +48,28 @@ def finish(cli, target, revision, before):
     # A missing second observation cannot erase a result or authorize replay.
     # Return only interval costs. Node totals may include unrelated tenants.
     try:
-        after = boundary(cli, target, revision)
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "runtime-measurement-pending-release")
+            try:
+                after = boundary(cli, target, revision, timeout=remaining)
+                break
+            except DevError as exc:
+                if exc.code != "runtime-measurement-pending-release":
+                    raise
+                time.sleep(0.025)
         require(before["broker_session_limit"] == after["broker_session_limit"],
                 "runtime-measurement-capacity-changed")
         costs = runtime_costs.retired_cost(before, after, require=require, require_stacks=False)
         return {"status": "observed", "scope": "isolated-node-interval", **costs}
-    except Exception:
-        return {"status": "unavailable", "reason": "runtime-measurement-incomplete-interval"}
+    except Exception as exc:
+        reason = "runtime-measurement-incomplete-interval"
+        if isinstance(exc, DevError) and exc.code in (
+                "runtime-measurement-deployment-changed", "runtime-measurement-needs-node-inspection",
+                "runtime-measurement-invalid-counter", "runtime-measurement-node-busy",
+                "runtime-measurement-capacity-changed", "runtime-measurement-pending-release",
+                "sdk-runtime-settled-store-count", "sdk-runtime-native-peak-attribution",
+                "guarded-stack-incomplete-retirement", "sdk-runtime-closed-root-accounting"):
+            reason = exc.code
+        return {"status": "unavailable", "reason": reason}

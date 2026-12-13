@@ -206,10 +206,14 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
     if start is not None:
         result['runtime']['warmBroker'] = {'before': start, 'after': end}
         measurements = initial.get('runtimeMeasurements')
-        require(isinstance(measurements, dict) and set(measurements) == set(initial['selection'])
-                and all(row.get('status') == 'observed' and row.get('scope') == 'isolated-node-interval'
+        require(isinstance(measurements, dict) and set(measurements) == set(initial['selection']),
+                'watch-first-call-measurement-missing')
+        require(all(row.get('status') == 'observed' and row.get('scope') == 'isolated-node-interval'
                         and row['nativeMemory']['releasedLedgers'] == 1 for row in measurements.values()),
-                'watch-first-call-measurement-incomplete')
+                'watch-first-call-measurement-' + next((row['reason'] for row in measurements.values()
+                    if row.get('status') == 'unavailable' and re.fullmatch(
+                        r'(?:sdk-runtime|runtime-measurement|guarded-stack)-[a-z-]{1,48}', row.get('reason', ''))),
+                    'incomplete'))
         result['runtime']['firstOwnership'] = measurements[case]
         if label == 'initial':
             status = front(label + '-tenant-status', 'status', '--runtime', '--wait-idle')
