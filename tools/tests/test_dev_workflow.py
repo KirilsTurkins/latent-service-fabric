@@ -321,7 +321,6 @@ class OwnedCommands(unittest.TestCase):
             with self.assertRaisesRegex(common.DevError, "workspace-changed"):
                 status.runtime_usage(root, client)
 
-    @unittest.skipUnless(sys.platform == "linux", "Linux helper dispatch")
     def test_runtime_idle_dispatch_passes_a_bounded_deadline_to_the_pinned_client(self):
         from tools.dev_workflow import helper, protocol, service, workflow_status
         with tempfile.TemporaryDirectory() as directory:

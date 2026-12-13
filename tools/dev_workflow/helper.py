@@ -5,7 +5,6 @@ import base64
 import copy
 import os
 from pathlib import Path
-import pwd
 import sys
 import time
 
@@ -17,6 +16,7 @@ from .journal import Journal
 
 def root_directory(*, create: bool = True) -> Path:
     require(sys.platform == "linux" and os.geteuid() != 0, "unprivileged-linux-helper-required")
+    import pwd
     home = Path(pwd.getpwuid(os.geteuid()).pw_dir)
     root = home / ".lsf-dev"
     if create and not root.exists():
