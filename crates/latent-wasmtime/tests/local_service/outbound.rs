@@ -1,7 +1,7 @@
 //! Signed stream components through ordinary deployment binding and node
 //! admission. This is shared-host evidence, not a standard-language claim.
 use super::{
-    fixture::{streams, Fixture},
+    fixture::{Fixture, streams},
     packages,
 };
 use latent_activation::ActivationOutcome;
@@ -25,7 +25,7 @@ mod conformance;
 #[path = "outbound/cross_tenant.rs"]
 mod cross_tenant;
 
-fn configuration(port: u16) -> StreamProviderConfig {
+pub(crate) fn configuration(port: u16) -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
         named_ipv4: false,
@@ -53,14 +53,16 @@ async fn configured(root: &std::path::Path, port: u16) -> Fixture {
     configured_with_configuration(root, port, configuration(port)).await
 }
 
-async fn configured_with_configuration(
+pub(crate) async fn configured_with_configuration(
     root: &std::path::Path,
     port: u16,
     config: StreamProviderConfig,
 ) -> Fixture {
-    let caller = packages::outbound_streams(component::bytes_with_contract(
+    let caller = packages::outbound_streams(component::bytes_with_transport(
         port,
         super::component::CALLER,
+        None,
+        config.destinations[0].endpoint.transport == StreamTransport::HostTls,
     ));
     let callee = packages::callee(42);
     let signers = package::Signers::new(latent_signing::PROVENANCE_BUILD_TYPE);
@@ -109,7 +111,9 @@ async fn configured_with_configuration(
     .await
 }
 
-fn success(receipt: latent_node::ActivationReceipt) -> latent_activation::ActivationSuccess {
+pub(crate) fn success(
+    receipt: latent_node::ActivationReceipt,
+) -> latent_activation::ActivationSuccess {
     let ActivationOutcome::Succeeded(success) = receipt.outcome else {
         panic!("{:?}", receipt.outcome)
     };
@@ -146,7 +150,7 @@ async fn complete_peer(listener: &TcpListener) {
     socket.write_all(b"PONG").await.unwrap();
     socket.shutdown().await.unwrap();
 }
-async fn idle(f: &Fixture) {
+pub(crate) async fn idle(f: &Fixture) {
     f.idle().await;
     let owners = f.streams.as_ref().unwrap();
     assert_eq!(

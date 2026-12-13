@@ -6,15 +6,15 @@ use crate::{StreamError, StreamErrorCode, StreamProvider, StreamUsage};
 #[cfg(any(test, feature = "development-outbound"))]
 use latent_capabilities::broker::pools::ProviderPools;
 use latent_capabilities::broker::{
+    CapabilitySession, ProviderReference,
     network::{OutboundStreamInvoker, StreamConnectRequest, StreamInvocation},
     pools::ProviderMetadata,
-    CapabilitySession, ProviderReference,
 };
 use std::sync::Arc;
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
         Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     time::Instant,
 };
@@ -300,6 +300,12 @@ impl StreamLifecycle {
     ) -> Result<Self, StreamError> {
         if id.is_empty() || id.len() > 128 {
             return Err(StreamError::new(StreamErrorCode::InvalidInput));
+        }
+        #[cfg(test)]
+        if crate::SIGNED_TLS_FIXTURE && config.destinations.iter().any(|d| d.tls.is_some()) {
+            let current =
+                StreamProvider::install_tls_for_accounting_reference(pools, id, epoch, 0, config)?;
+            return Self::from_installed_for_qualification(id, current);
         }
         let current = StreamProvider::install_for_qualification(pools, id, epoch, 0, config)?;
         Self::from_installed_for_qualification(id, current)
