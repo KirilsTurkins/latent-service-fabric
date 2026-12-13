@@ -60,7 +60,11 @@ mod signed_host_tls {
 
     use super::peer::Peer;
 
-    async fn cancellation_and_late_reply(node: &crate::fixture::Fixture, peer: &Peer) {
+    async fn interrupted_read(
+        node: &crate::fixture::Fixture,
+        peer: &Peer,
+        replacement: Option<&Peer>,
+    ) {
         let accept_ping = || async {
             let (socket, _) = peer.listener.accept().await.unwrap();
             let mut stream = peer.acceptor.accept(socket).await.unwrap();
@@ -69,7 +73,11 @@ mod signed_host_tls {
             assert_eq!(&input, b"PING");
             stream
         };
-        let id = ActivationId("tls-cancel-read".into());
+        let id = ActivationId(if replacement.is_some() {
+            "tls-rotate-read".into()
+        } else {
+            "tls-cancel-read".into()
+        });
         let mut original = Box::pin(
             node.manager
                 .start(request(node, "tenant-a", &id.0, 2))
@@ -99,6 +107,30 @@ mod signed_host_tls {
             } => {}
         }
         assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+        if let Some(next) = replacement {
+            rotate_trust(node, peer, next);
+            let ActivationOutcome::Failed {
+                error, consumption, ..
+            } = original.await.outcome
+            else {
+                panic!("revoked pending TLS read succeeded")
+            };
+            // Mode 2 traps on a failed operation after connecting.
+            assert_eq!(error.code, PlatformErrorCode::GuestTrap);
+            assert_eq!(consumption.outbound_requests, 1);
+            let mut byte = [0];
+            match old.read(&mut byte).await {
+                Ok(0) => {}
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::UnexpectedEof
+                    ) => {}
+                other => panic!("rotated stream did not close: {other:?}"),
+            }
+            outbound::idle(node).await;
+            return;
+        }
         for (tenant, expected) in [
             ("tenant-b", CancelDisposition::NotFound),
             ("tenant-a", CancelDisposition::Accepted),
@@ -141,6 +173,62 @@ mod signed_host_tls {
         current.shutdown().await.unwrap();
         outbound::success(fresh.await);
         outbound::idle(node).await;
+    }
+
+    fn rotate_trust(node: &crate::fixture::Fixture, peer: &Peer, next: &Peer) {
+        let owners = node.streams.as_ref().unwrap();
+        let lifecycle = &owners.lifecycle;
+        let before = lifecycle.reference().unwrap();
+        let mut config = peer.config();
+        std::fs::copy(&next.root.file, &peer.root.file).unwrap();
+        let stale = lifecycle.rotate_tls_for_accounting_reference(1, 2, config.clone());
+        assert_eq!(stale.err().unwrap().code, crate::StreamErrorCode::TlsFailed);
+        assert_eq!(lifecycle.reference().unwrap().configuration_epoch(), 1);
+        assert_eq!(lifecycle.status().unwrap().usage.pending_operations, 1);
+        config.destinations[0].tls.as_mut().unwrap().roots[0].sha256 = next.root.sha256.clone();
+        let after = lifecycle
+            .rotate_tls_for_accounting_reference(1, 2, config)
+            .unwrap();
+        assert_eq!(after.configuration_epoch(), 2);
+        assert_ne!(before.configuration_digest(), after.configuration_digest());
+        assert_eq!(owners.pools.snapshot().unwrap().connections, 1);
+    }
+
+    async fn recover_trust(node: &crate::fixture::Fixture, peer: &Peer, next: &Peer) {
+        interrupted_read(node, peer, Some(next)).await;
+        let owners = node.streams.as_ref().unwrap();
+        let stores = node.backend.resource_snapshot().stores_created;
+        let stale = node
+            .manager
+            .start(request(node, "tenant-b", "stale-tls-binding", 2))
+            .unwrap()
+            .await;
+        let ActivationOutcome::Failed { error, .. } = stale.outcome else {
+            panic!("stale binding admitted after TLS rotation")
+        };
+        assert_eq!(error.code, PlatformErrorCode::PermissionDenied);
+        assert_eq!(node.backend.resource_snapshot().stores_created, stores);
+        outbound::idle(node).await;
+        owners.adopt_rotation(node).await;
+        for (tenant, id) in [
+            ("tenant-b", "foreign-new-trust"),
+            ("tenant-a", "primary-new-trust"),
+        ] {
+            let call = node.manager.start(request(node, tenant, id, 2)).unwrap();
+            let serve = async {
+                let (socket, _) = peer.listener.accept().await.unwrap();
+                let mut stream = next.acceptor.accept(socket).await.unwrap();
+                let mut request = [0; 4];
+                stream.read_exact(&mut request).await.unwrap();
+                assert_eq!(&request, b"PING");
+                stream.write_all(b"PONG").await.unwrap();
+                stream.shutdown().await.unwrap();
+            };
+            let (receipt, ()) = tokio::join!(call, serve);
+            outbound::success(receipt);
+            outbound::idle(node).await;
+        }
+        assert_eq!(owners.lifecycle.status().unwrap().configuration_epoch, 2);
     }
 
     #[tokio::test]
@@ -231,11 +319,15 @@ mod signed_host_tls {
             assert_eq!(node.backend.resource_snapshot().stores_created, 5);
             tokio::time::timeout(
                 Duration::from_secs(10),
-                cancellation_and_late_reply(&node, &peer),
+                interrupted_read(&node, &peer, None),
             )
             .await
             .expect("signed cancellation or tenant recovery stalled");
             assert_eq!(node.backend.resource_snapshot().stores_created, 7);
+            tokio::time::timeout(Duration::from_secs(10), recover_trust(&node, &peer, &other))
+                .await
+                .expect("signed live trust rotation stalled");
+            assert_eq!(node.backend.resource_snapshot().stores_created, 10);
             node.streams.take().unwrap().shutdown().await;
         }
     }

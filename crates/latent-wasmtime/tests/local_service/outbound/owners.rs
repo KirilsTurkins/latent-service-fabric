@@ -79,6 +79,56 @@ pub struct Owners {
     maintenance: Option<tokio::task::JoinHandle<Result<(), latent_streams::StreamError>>>,
 }
 impl Owners {
+    /// Recompile the same signed two-tenant deployments after an operator
+    /// changes the trust root. Keep their policy and publication IDs intact.
+    pub async fn adopt_rotation(&self, fixture: &super::Fixture) {
+        let current = self.lifecycle.reference().unwrap();
+        let primary = &fixture.identities;
+        let mut providers = vec![ConfiguredBindingProvider {
+            tenant: primary.tenant.clone(),
+            service: primary.callee.clone(),
+            reference: fixture._provider.reference(),
+            local_deployment: Some(latent_core::DeploymentId("callee".into())),
+        }];
+        providers.extend(fixture._guest_runtime.providers(&primary.tenant.0));
+        for tenant in ["tenant-a", "tenant-b"] {
+            let binding = json!({
+                "formatVersion": 1, "tenant": tenant, "capability": STREAM_CAPABILITY,
+                "providerProfile": STREAM_PROFILE,
+                "configurationDigest": current.configuration_digest(),
+                "configurationEpoch": current.configuration_epoch(),
+                "restriction": {"operations": []}
+            });
+            replace_tenant_record(
+                &fixture.policies,
+                tenant,
+                RecordKind::ProviderBinding,
+                BINDING,
+                "adopt-rotated-stream",
+                Some(&serde_json::to_vec(&binding).unwrap()),
+            );
+            providers.push(self.provider_for_tenant(&TenantId(tenant.into())));
+        }
+        let (generation, transaction) = fixture.store.binding_version().unwrap();
+        let update = fixture
+            .store
+            .prepare_binding_update(
+                generation,
+                transaction,
+                fixture.store.binding_definitions().unwrap(),
+                fixture.broker.clone(),
+                providers,
+                latent_control_store::bindings::BindingLimits::default(),
+            )
+            .await
+            .unwrap();
+        fixture.store.commit_binding_update(update).unwrap();
+        assert_ne!(
+            fixture.store.binding_version().unwrap(),
+            (generation, transaction)
+        );
+    }
+
     pub fn install(
         broker: &Arc<ActivationCapabilityBroker>,
         policies: &PolicyStore,
