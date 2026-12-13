@@ -9,6 +9,24 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_catalogue_costs_bind_the_same_build_and_show_missing_memory(self):
+        from tools import sdk_network_catalogue as catalogue
+        sha = 'sha256:' + '3' * 64
+        row = dict(component=sha, buildObservation=sha, node=sha, permitted='echo')
+        points = [dict(phase=name, rootRssBytes=value) for name, value in
+                  [('before', 1048576), ('connected', 2097152), ('after', None)]]
+        resident = dict(node={'executableSha256': sha}, case='held', checkpoints=points)
+        variant = dict(nodeResidency=resident, componentDigest=sha, permittedCase='echo', buildObservation=sha,
+                       invocationCosts={'echo': {'peakGuestBytes': 524288}},
+                       buildCosts=dict(componentBytes=262144, authoringSeconds=4.125))
+        self.assertIn('4.1 | 0.25 | 0.50 | held | 1.00 / 2.00 / —', catalogue.cost_row('c', row, variant))
+        self.assertEqual(list(catalogue.ownership_rows('c', row, resident)), [])
+        with self.assertRaisesRegex(ValueError, 'different build'):
+            catalogue.cost_row('c', row, dict(variant, componentDigest='sha256:' + '4' * 64))
+        points.reverse()
+        with self.assertRaisesRegex(ValueError, 'out of order'):
+            catalogue.cost_row('c', row, variant)
+
     def test_retired_root_refuses_tls_before_mail_and_requires_the_new_root(self):
         from tools.installed_smtp_tls_peer import check_retired_root
         from tools.sdk_network_tls import go

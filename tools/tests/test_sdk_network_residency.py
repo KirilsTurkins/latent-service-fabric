@@ -52,6 +52,17 @@ class ClientResidencyTests(unittest.TestCase):
         cost = verify(measurement)['runtimeCost']
         self.assertEqual((cost['pendingMappedBytes'], cost['guardedStacks']['unmappedBytes']), (4096, 4096))
         self.assertEqual(cost['pendingReservations']['native_owners'], 1)
+        from tools.sdk_runtime_costs import isolated_call
+        from tools.sdk_network_catalogue import ownership_rows
+        from tools.phase2_operator_process import WorkflowError
+        second = dict(settled, broker_store_reuse_reports=6, closed_runtime_timers_peak_sum=1)
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, held, second)
+        pair = isolated_call(baseline, held, second, competing_refusal=True)
+        rounds = list(ownership_rows('typescript', {'component': executable},
+                                     {'case': 'parked', 'runtimeCostWithRefusal': [pair, pair]}))
+        self.assertEqual(len(rounds), 2)
+        self.assertIn('parked + refusal 2 | 4,096 | 4,096 | 1 | 1 | 2', rounds[-1])
         for phase, key, value in (('pendingRead', 'runtime_roots', 2), ('pendingRead', 'broker_store_reuse_reports', 5),
                                   ('pendingRead', 'broker_reusable_session_slots', 128),
                                   ('pendingRead', 'runtime_native_owners', 2), ('after', 'broker_stack_unmaps', 0),
