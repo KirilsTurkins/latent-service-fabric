@@ -949,8 +949,7 @@ mod tests {
         assert!(!usage_key("tenant", "broker_reusable_session_slots"));
     }
 
-    #[test]
-    fn tenant_session_counters_are_optional_but_paired_and_bounded() {
+    fn tenant_base() -> proto::CapabilityResourceUsage {
         let mut usage = proto::CapabilityResourceUsage {
             scope: "tenant".into(),
             ..Default::default()
@@ -969,13 +968,20 @@ mod tests {
         ] {
             usage.counters.insert(key.into(), 0);
         }
-        let valid = |row: &proto::CapabilityResourceUsage| {
-            row.validate(&mut Tree {
-                nodes: 100,
-                bytes: 65_536,
-            })
-            .is_ok()
-        };
+        usage
+    }
+
+    fn valid(row: &proto::CapabilityResourceUsage) -> bool {
+        row.validate(&mut Tree {
+            nodes: 100,
+            bytes: 65_536,
+        })
+        .is_ok()
+    }
+
+    #[test]
+    fn tenant_session_counters_are_optional_but_paired_and_bounded() {
+        let mut usage = tenant_base();
         assert!(valid(&usage));
         usage.counters.insert("session_limit".into(), 1);
         assert!(!valid(&usage));
@@ -1004,6 +1010,12 @@ mod tests {
         sample.counters.remove(memory);
         assert!(!valid(&sample));
         assert!(!super::usage_key("node", memory));
+    }
+
+    fn tenant_root() -> proto::CapabilityResourceUsage {
+        let mut usage = tenant_base();
+        usage.counters.insert("session_limit".into(), 1);
+        usage.counters.insert("occupied_session_slots".into(), 1);
         usage.counters.insert("sessions".into(), 1);
         usage.counters.insert("runtime_roots".into(), 1);
         assert!(!valid(&usage));
@@ -1017,8 +1029,12 @@ mod tests {
             .counters
             .insert("runtime_tasks_max_root_peak".into(), 2);
         assert!(valid(&usage));
-        let mut events = usage.clone();
-        let mut pressure = usage.clone();
+        usage
+    }
+
+    #[test]
+    fn tenant_saturation_requires_complete_and_consistent_limits() {
+        let mut pressure = tenant_root();
         for name in super::RUNTIME_KEYS {
             pressure.counters.insert(format!("{name}_limit_sum"), 0);
             pressure.counters.insert(format!("{name}_full_roots"), 1);
@@ -1042,6 +1058,12 @@ mod tests {
         pressure.counters.remove("runtime_waits_full_roots");
         assert!(!valid(&pressure));
         assert!(!super::usage_key("node", "runtime_tasks_limit_sum"));
+    }
+
+    #[test]
+    fn tenant_events_and_refusals_are_scoped_to_live_roots() {
+        let mut usage = tenant_root();
+        let mut events = usage.clone();
         for (index, key) in super::SESSION_EVENTS.into_iter().enumerate() {
             assert!(!super::usage_key("node", key));
             events.counters.insert(key.into(), 1);
