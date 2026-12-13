@@ -18,7 +18,7 @@ from tools.phase2_operator_process import require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.resource_tenant_node import require_denied_before_guest
-from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy, selected_revision
+from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, digest, read_file, read_json
 
 
@@ -205,7 +205,7 @@ def run(artifact, native, output, *, nonblocking=False, named=False):
             resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': 1}
         config = installed(work / 'node', signed, native, endpoints, service, nonblocking=nonblocking,
                            named_resolver=resolver)
-        client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
+        client = AuditPageRecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
                                  time.monotonic() + 180, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
         owners.callback(node.close)
