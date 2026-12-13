@@ -55,6 +55,22 @@ class PullRequestQualification(unittest.TestCase):
         record['sourceAfter'] = record['sourceBefore']
         with patch.object(src.provider, 'outcomes', return_value=['case']):
             self.assertEqual(set(src.host(record, b'', signed, CHECKOUT)['signedCases']), src.TLS)
+            samples = [f'TLS_{prefix}STACK tls12={tls} phase={phase} mapping=2097152 rss={rss}'
+                       for tls in ('false', 'true') for phase in ('before', 'established', 'retired')
+                       for prefix, rss in (('', 8192), ('PEER_', 4096))]
+            samples.append('test tests::tls::current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners ... ok')
+            samples.extend(f'TLS_SOCKET_BUFFERS tls12={tls} send=32768 receive=65536 allowance=98304'
+                           for tls in ('false', 'true'))
+            log = '\n'.join(samples).encode()
+            measured = dict(record, peerThreadStackResidency=src.provider.worker_stack_residency(log, peer=True),
+                            testThreadStackResidency=src.provider.worker_stack_residency(log),
+                            establishedSocketBuffers=src.provider.established_socket_buffers(log))
+            report = src.host(measured, b'', signed, CHECKOUT, log)
+            lines = src.markdown({src.HOST: dict(report, status='passed', run=1, job=2)})
+            self.assertIn('| TLS 1.3 | Peer | 2,097,152 | 4,096 | 4,096 | 4,096 |', lines)
+            for invalid in (None, log.replace(b'rss=4096', b'rss=8192'), log.replace(b'send=32768', b'send=1')):
+                with self.assertRaises(ValueError):
+                    src.host(measured, b'', signed, CHECKOUT, invalid)
             for change in ({'ignored': ['case']}, {'sourceAfter': {}}, {'sourceRevision': HEAD}):
                 with self.assertRaises(ValueError):
                     src.host({**record, **change}, b'', signed, CHECKOUT)
