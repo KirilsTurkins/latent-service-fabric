@@ -199,6 +199,29 @@ and their selected ceilings. The grant applies only to the named TCP destination
 The node still checks the binding, publication and provider currentness during
 actual admission and operations.
 
+To investigate a call, keep the same private inputs and select its root activation.
+
+```sh
+latent-dev stream-operator audit --root-activation smtp-retired-identity \
+  --cli /path/to/latent --client-config /private/client/config.json \
+  --state-dir "$PWD/stream-operator-state" \
+  --specification /private/operator/stream.json
+```
+
+The client needs tenant audit access. The command matches records for the
+owned publication, consumer, binding, stream capability and provider configuration
+within one retained tenant snapshot. Supply both `--from-unix-millis` and
+`--to-unix-millis` to narrow the window. A scan reads at most 64 pages of up
+to 64 records each. If it cannot reach the end, it fails without a partial total.
+
+`operations` counts attempts and outcomes per operation. An unpaired event can
+mean its counterpart lies outside the retained window. An unknown write can
+have reached the peer. Neither observation authorizes a retry. The `coverage`
+counters, including observation loss and unknown outcomes, describe the tenant
+journal as a whole. Compare those with the activation-specific operation counts
+before drawing conclusions. A committed close says nothing about mail delivery.
+The output contains no request bytes, credentials, raw records or page tokens.
+
 Use the same arguments with `revoke` to publish a durable deny at the last
 confirmed owned policy generation. The helper neither deletes another owner's
 record nor refunds physical resources; inspect actual node usage and retirement

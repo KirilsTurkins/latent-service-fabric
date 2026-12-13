@@ -138,6 +138,21 @@ class NetworkQualificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             go(reports)
 
+    def test_operator_preserves_an_uncertain_last_write(self):
+        from tools.sdk_network_tls import operator_audit
+        journal = dict(scopeUnknownOutcomes=1, events=[])
+        counts = {}
+        for operation in ('connect', 'read', 'write', 'close'):
+            journal['events'].extend([dict(operation=operation), dict(operation=operation)])
+            counts[operation] = dict(attempts=1, committed=int(operation != 'write'), unknown=int(operation == 'write'),
+                                     rejected=0, notStarted=0, unpairedAttempts=0, unpairedOutcomes=0)
+        summary = dict(executionPermission=False, scope='tenant', operations=counts,
+                       coverage=dict(pages=2, timeFiltered=True, scanned=16, unknownOutcomes=1))
+        self.assertEqual(operator_audit(summary, journal)['pages'], 2)
+        counts['write'].update(committed=1, unknown=0)
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            operator_audit(summary, journal)
+
     def test_client_certificates_change_independently_of_the_endpoint_grant(self):
         from types import SimpleNamespace
         from tools.sdk_network_tls import go_client_identity

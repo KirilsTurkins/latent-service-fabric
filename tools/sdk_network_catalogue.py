@@ -217,6 +217,11 @@ def markdown(report):
                               f"Only close followed it, completing at sequence {journal['closeSequence']}."]
                 else:
                     lines += ['', 'The rejected handshake had no unresolved stream operations.']
+            if 'operatorAudit' in encrypted:
+                report = encrypted['operatorAudit']
+                attempts = sum(row['attempts'] for row in report['operations'].values())
+                lines += ['', f"The operator matched {attempts} stream attempts and their outcomes",
+                          f"against {report['pages']} tenant journal page(s) for the refused handshake."]
             if 'foreignRecovery' in encrypted:
                 recovery = encrypted['foreignRecovery']
                 lines += ['', f"A second tenant completed {recovery['reusedStores']} calls on the same cell.",

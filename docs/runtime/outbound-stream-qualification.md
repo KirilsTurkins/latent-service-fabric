@@ -65,6 +65,15 @@ and production host TLS gate remain open.
 
 ## Provider scope and historical evidence
 
+The Linux qualification socket carries the original connection expiry. Each
+read, write, flush and half-close can shorten that deadline. An authenticated
+request that reaches the socket after its own expiry consumes its sequence
+number and returns a timeout before transferring bytes. A later request can
+still read queued data. A request to extend the original expiry is refused.
+Close and retirement remain available after expiry. The booted test exercises
+both elapsed reads and writes, then exchanges data on the same connection.
+Once dispatch has begun, the provider still preserves uncertain write outcomes.
+
 On Linux, the native host-TLS qualification provider accepts a zero-millisecond
 readiness observation on its admitted TCP socket. It first checks the TLS
 reader for buffered plaintext or an observed close. It then samples the

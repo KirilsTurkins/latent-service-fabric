@@ -175,6 +175,25 @@ def rust(reports):
     return clients
 
 
+def operator_audit(summary, journal):
+    """Reconstruct counts from the original node journal, independently of the frontend."""
+    expected = {}
+    for event in journal['events'][::2]:
+        row = expected.setdefault(event['operation'], dict.fromkeys((
+            'attempts', 'committed', 'rejected', 'notStarted', 'unknown', 'unpairedAttempts', 'unpairedOutcomes'), 0))
+        row['attempts'] += 1
+        row['committed'] += 1
+    unknown = journal['scopeUnknownOutcomes']
+    expected['write']['committed'] -= unknown
+    expected['write']['unknown'] = unknown
+    coverage = summary['coverage']
+    require(summary['executionPermission'] is False and summary['scope'] == 'tenant'
+            and summary['operations'] == expected and coverage['timeFiltered'] is True
+            and 1 <= coverage['pages'] <= 64 and coverage['scanned'] >= len(journal['events'])
+            and coverage['unknownOutcomes'] == unknown, 'Go operator audit does not match the journal')
+    return {'operations': expected, 'pages': coverage['pages']}
+
+
 def go_client_identity(reports):
     """Keep the secret-enabled component distinct from both outside mail clients."""
     record = reports.read('mtls/installed/result.json')
@@ -236,12 +255,22 @@ def go_client_identity(reports):
     recovery = go_recovery(record)
     audit = {}
     if 'retiredHandshake' in record or 'mtls/installed/retired-handshake.json' in getattr(reports, 'members', {}):
-        observed = refused_identity_audit(reports.read('mtls/installed/retired-handshake.json'))
+        journal = reports.read('mtls/installed/retired-handshake.json')
+        observed = refused_identity_audit(journal)
         require(record['retiredHandshake'] == observed and record['finalAudit']['audit_unknown_outcomes']
                 == str(observed['unknownOutcomes']), 'Go identity final audit mismatch')
         audit['retiredHandshake'] = observed
+    if 'operatorAudit' in record or 'mtls/installed/operator-audit.json' in getattr(reports, 'members', {}):
+        require('retiredHandshake' in audit and record['operatorAudit'] == reports.read('mtls/installed/operator-audit.json'),
+                'Go operator audit missing its journal or summary')
+        audit['operatorAudit'] = operator_audit(record['operatorAudit'], journal)
     if recovery:
         original = reports.read('outside/original-signed/result.json')
+        if 'operatorAudit' in audit or 'packagedOperator' in record:
+            require('operatorAudit' in audit and record['packagedOperator'] == original['packagedOperator']
+                    and record['operatorCommands'] == ['prepare', 'grant', 'inspect', 'inspect', 'audit', 'revoke'],
+                    'Go packaged audit operator changed')
+            audit['operatorAudit']['build'] = digest(record['packagedOperator']['build'])
         require(original['nativeBinaries'] == record['nativeBinaries']
                 and all(record['foreignRecovery'][key] == original['foreignRecovery'][key]
                         for key in ('component', 'resourceLock')), 'Go SMTP recovery build changed')
