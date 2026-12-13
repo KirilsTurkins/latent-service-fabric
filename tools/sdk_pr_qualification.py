@@ -75,6 +75,55 @@ def collect(head, checkout):
     return summary, reports
 
 
+def source_tables(reports):
+    """Render only completed measurements. Pending jobs stay in the status matrix."""
+    builds, clients = [], []
+    for language in dependencies.LANGUAGES:
+        dep = reports.get('dependencies', {})
+        row = dep.get('languages', {}).get(language, {})
+        if row.get('status') == 'passed':
+            url = f"https://github.com/{sockets.REPOSITORY}/actions/runs/{dep['run']}/job/{row['job']}"
+            for stage in dependencies.STAGES:
+                record = row['builds'][stage]
+                times = record['runtime']
+                peak = times.get('warmConsumption', {}).get('peakMemoryBytes')
+                builds.append(f"| [{language}]({url}) | {stage} | `{record['component'][7:19]}` | "
+                              f"{record['fresh']['componentBytes']:,} | {record['fresh']['elapsedMicros']/1000:.1f} | "
+                              f"{record['reused']['elapsedMicros']/1000:.1f} | {times['deployMicros']/1000:.1f} | "
+                              f"{times['firstClientMicros']/1000:.2f} | {times['warmClientMicros']/1000:.2f} | "
+                              f"{format(peak, ',') if peak is not None else 'unreported'} |")
+        http_job = reports.get('http', {}).get('languages', {}).get(language, {})
+        if http_job.get('status') == 'passed':
+            for name, result in http_job['observations'].items():
+                image = result['component']
+                if 'cases' in result:
+                    coverage = f"{len(result['cases'])} cases"
+                elif 'runtimeCosts' in result:
+                    coverage = f"{len(result['runtimeCosts'])} worker calls"
+                else:
+                    coverage = "worker progress and drain"
+                clients.append(f"| [{language}]({http_job['jobUrl']}) | `{name}` | `{image['sha256'][7:19]}` | "
+                               f"{image['bytes']:,} | {coverage} |")
+    lines = []
+    if builds:
+        lines += ['## Dependency changes on signed nodes', '',
+                  'Each guest adds, updates and removes an outside dependency. Times are milliseconds.',
+                  'Build and cache times include the authoring command. The first call can include preparation.',
+                  'The warm peak comes from the activation ledger. Full identities and node RSS are in',
+                  '[the dependency report](dependencies.json).', '',
+                  '| Guest | Change | Component | Bytes | Build | Cache hit | Deploy | First call | Warm call | Warm peak bytes |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *builds, '']
+    if clients:
+        lines += ['## Signed HTTP programmes', '',
+                  'A single call can make several requests. [The HTTP report](http.json) gives case names,',
+                  'component identities and the recorded worker outcomes.', '',
+                  '| Guest | Programme | Component | Bytes | Coverage |', '| --- | --- | --- | ---: | --- |',
+                  *clients, '']
+    if reports.get('sockets', {}).get('complete') is True:
+        lines += ['See [the signed socket clients](socket-clients.md) for grants, peer waits and retirement.', '']
+    return lines
+
+
 def save(directory, summary, reports):
     directory.mkdir()
     for name, result in reports.items():
@@ -90,6 +139,7 @@ def save(directory, summary, reports):
         lines.append('| ' + ' | '.join([language, *cells]) + ' |')
     lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
                   'Packaged installations and production provider readiness require separate qualification.', ''])
+    lines.extend(source_tables(reports))
     if 'rust-runtime' in reports:
         lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
     (directory / 'README.md').write_text('\n'.join(lines), encoding='utf-8')

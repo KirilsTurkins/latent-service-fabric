@@ -101,6 +101,26 @@ class PullRequestQualification(unittest.TestCase):
             self.assertNotIn('.json)', table)
             self.assertEqual(json.loads((directory / 'summary.json').read_text()), summary)
 
+    def test_tables_keep_unreported_peaks_distinct_from_zero_and_skip_pending_jobs(self):
+        image = 'sha256:' + '7' * 64
+        record = {'component': image, 'fresh': {'elapsedMicros': 2000, 'componentBytes': 4096},
+                  'reused': {'elapsedMicros': 100}, 'runtime': {
+                      'deployMicros': 5000, 'firstClientMicros': 12000, 'warmClientMicros': 250}}
+        builds = dict.fromkeys(('initial', 'updated', 'removed'), record)
+        builds['updated'] = dict(record, runtime=dict(record['runtime'], warmConsumption={'peakMemoryBytes': 0}))
+        dep = {'run': 3, 'languages': {'rust': {'job': 4, 'status': 'passed', 'builds': builds},
+                                       'java': {'status': 'in-progress'}}}
+        worker = {'component': {'sha256': image, 'bytes': 4096}, 'runtimeCosts': {'a': {}, 'b': {}}}
+        http = {'languages': {'rust': {'status': 'passed', 'jobUrl': 'https://example.invalid',
+                                       'observations': {'worker': worker}}}}
+        text = '\n'.join(sdk.source_tables({'dependencies': dep, 'http': http}))
+        self.assertEqual(text.count('unreported'), 2)
+        self.assertEqual(text.count('/actions/runs/3/job/4'), 3)
+        self.assertIn('12.00 | 0.25 | 0 |', text)
+        self.assertIn('2 worker calls', text)
+        self.assertNotIn('socket-clients.md', text)
+        self.assertNotIn('java', text)
+
     def test_only_complete_source_workflows_pass(self):
         reports = results()
         result = sdk.matrix(HEAD, CHECKOUT, reports)
