@@ -35,6 +35,28 @@ class PullRequestQualification(unittest.TestCase):
             self.assertEqual(json.loads((directory / 'rust-runtime.json').read_bytes()), report)
             self.assertIn('Workflow status in-progress', (directory / 'README.md').read_text(encoding='utf-8'))
 
+    def test_detached_flush_must_fail_visibly_before_foreign_reuse(self):
+        names = ['flush-baseline', 'flush-interrupted', 'foreign-after-flush',
+                 'foreign-flush-interrupted', 'original-after-flush']
+        root = {'nativeTimedWaitReference': {'bufferedOutput': {
+            'flush-ok': 'flushed=8', 'flush-error': 'observed flush panic'}}, 'polling': {'bufferedOutput': names}}
+        calls = [{'activation': key, 'tenant': 'foreign' if key.startswith('foreign-') else 'examples',
+                  'argument': 'flush-error' if 'interrupted' in key else 'flush-ok',
+                  'typedResult': None if 'interrupted' in key else [{'ok': 'flush pending'}],
+                  'physicalRetirementObserved': True, 'cost': {'lifecycleRoots': {'retired': 1}}} for key in names]
+        def read(path):
+            return {'exitCode': 4, 'response': {'data': {'terminalState': 'guest_trap'},
+                    'error': {'code': 'guest-trap'}}} if 'interrupted' in path else {'exitCode': 0}
+        check = sdk.sdk_rust_runtime.buffered_output
+        self.assertEqual(check(read, root, calls), names)
+        with self.assertRaisesRegex(ValueError, 'failure lost'):
+            check(lambda _: {'exitCode': 0}, root, calls)
+        with self.assertRaisesRegex(ValueError, 'sequence'):
+            check(read, root, calls[:-1])
+        calls[-1]['physicalRetirementObserved'] = False
+        with self.assertRaisesRegex(ValueError, 'not retired'):
+            check(read, root, calls)
+
     def test_worker_comparison_rejects_leaked_stacks_or_busy_baseline(self):
         runtime = sdk.sdk_rust_runtime
         def call(name, count):

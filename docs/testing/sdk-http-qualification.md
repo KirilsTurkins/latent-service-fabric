@@ -33,6 +33,15 @@ parked samples, resource refusals and recovery. The polling component
 retains the original native results and individual guest costs. A missing
 broker counter in a single-tenant run stays unreported.
 
+The buffered output cases use an ordinary Rust `BufWriter` over a local
+short writer. After all eight bytes have reached the writer, its flush
+waits for the caller to drop the join handle and leave scope. The native
+control joins instead so it can observe success and the late panic directly.
+On the node, both tenants must see a guest trap on the failed flush. A
+successful call in the other tenant follows each trap. Each call retains
+its own memory, fuel and retirement counters. These cases cover worker
+draining and make no claim about delivery to a remote peer.
+
 To collect only HTTP results, specify each workflow run explicitly.
 
 ```sh

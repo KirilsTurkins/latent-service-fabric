@@ -82,6 +82,35 @@ def polling_costs(read, component, calls):
     return result
 
 
+def buffered_output(read, root, calls):
+    reference = root['nativeTimedWaitReference'].get('bufferedOutput')
+    names = root['polling'].get('bufferedOutput')
+    if reference is None and names is None:
+        return []
+    expected = [('flush-baseline', 'examples', 'flush-ok'),
+                ('flush-interrupted', 'examples', 'flush-error'),
+                ('foreign-after-flush', 'foreign', 'flush-ok'),
+                ('foreign-flush-interrupted', 'foreign', 'flush-error'),
+                ('original-after-flush', 'examples', 'flush-ok')]
+    require(reference == {'flush-ok': 'flushed=8', 'flush-error': 'observed flush panic'}
+            and names == [key for key, _, _ in expected]
+            and [(c['activation'], c['tenant'], c['argument']) for c in calls] == expected,
+            'incomplete buffered output sequence')
+    for call in calls:
+        require(call['physicalRetirementObserved'] is True and call['cost']['lifecycleRoots']['retired'] == 1,
+                'buffered output not retired')
+        row = read('polling/node-polling/invocation-' + call['activation'] + '.json')
+        if call['argument'] == 'flush-error':
+            response = row.get('response', {})
+            require(row['exitCode'] == 4 and response.get('data', {}).get('terminalState') == 'guest_trap'
+                    and response.get('error', {}).get('code') == 'guest-trap' and call['typedResult'] is None,
+                    'buffered output failure lost after detach')
+        else:
+            require(row['exitCode'] == 0 and call['typedResult'] == [{'ok': 'flush pending'}],
+                    'buffered output recovery failed')
+    return names
+
+
 def workers(read, root):
     primary, calls = application(read, root, '', 'node')
     require(primary['component'] == root['component'] and calls == root['signedCalls'], 'worker summary differs')
@@ -91,10 +120,12 @@ def workers(read, root):
     expected = [(arg, arg + '-sibling-progress', 'examples') for arg in refs]
     expected.extend((arg, prefix + '-' + arg, tenant) for arg in repeat
                     for prefix, tenant in (('foreign', 'foreign'), ('fresh', 'examples')))
-    require(PROBES <= refs.keys() and root['polling']['signedCalls'] == len(probes) == len(expected) + 5
+    boundary = 5 + len(expected)
+    drain = buffered_output(read, root, probes[boundary:])
+    require(PROBES <= refs.keys() and root['polling']['signedCalls'] == len(probes) == boundary + len(drain)
             and root['polling']['probes'] == list(refs)
-            and [(c['argument'], c['activation'], c['tenant']) for c in probes[5:]] == expected
-            and all(c['typedResult'] == [{'ok': refs[c['argument']]}] for c in probes[5:]),
+            and [(c['argument'], c['activation'], c['tenant']) for c in probes[5:boundary]] == expected
+            and all(c['typedResult'] == [{'ok': refs[c['argument']]}] for c in probes[5:boundary]),
             'Rust signed polling differs from the native reference')
     if 'exchange' in refs:
         require(repeat == ['atomic-handshake', 'exchange', 'weak-exchange'] and all('cost' in c for c in probes),
@@ -106,7 +137,7 @@ def workers(read, root):
             for view in parked.values()), 'Rust parked worker ownership')
     return {'workers': {**primary, 'comparison': compare(calls), 'signedCalls': len(calls)},
             'polling': {**polling, 'costs': polling_costs(read, polling['component']['componentDigest'], probes[5:]),
-                        'signedCalls': len(probes), 'repeatProbes': repeat,
+                        'signedCalls': len(probes), 'repeatProbes': repeat, 'bufferedOutput': drain,
                         'probes': refs, 'atomicLoops': root['outsideCrate'].get('atomicLoops')},
             'dependency': root['outsideCrate'], 'parked': parked, 'parkedGuestDeltaBytes': delta,
             'cellPressure': root['cellPressure']}
