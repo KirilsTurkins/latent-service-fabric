@@ -246,9 +246,11 @@ def dispatch(request: dict) -> dict:
             require(type(original) is bool, "explicit-original-runtime-recovery-required")
             with state.lock(root):
                 return service.start(root, Path(sys.argv[0]).absolute(), original_after_refused_upgrade=original)
-        members(arguments, set(), {"runtime"} if operation == "status" else set())
+        members(arguments, set(), {"runtime", "waitIdle"} if operation == "status" else set())
         runtime = arguments.get("runtime", False)
-        require(type(runtime) is bool, "runtime-status-boolean-required")
+        wait_idle = arguments.get("waitIdle", False)
+        require(type(runtime) is bool and type(wait_idle) is bool, "runtime-status-boolean-required")
+        require(not wait_idle or runtime, "wait-idle-requires-runtime")
         if operation == "down":
             build_control.stop(root)
             from .local_service_fixture import CHILD
@@ -269,8 +271,8 @@ def dispatch(request: dict) -> dict:
             from .workflow_status import observe, runtime_usage
             if runtime:
                 require(result.get("state") == "ready", "runtime-status-node-not-ready")
-                cli, _ = client(root)
-                return runtime_usage(root, cli)
+                cli, _ = client(root, deadline=time.monotonic() + 12)
+                return runtime_usage(root, cli, wait_idle=wait_idle)
             result["workflow"] = observe(root)
         return result
     with state.lock(root):

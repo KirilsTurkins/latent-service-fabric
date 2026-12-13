@@ -164,6 +164,14 @@ deployment and checks its publication, component and route generation against
 the node. A changed deployment, a stopped node or missing tenant accounting
 returns an error. Ordinary `status` still shows the workspace lifecycle.
 
+After a test, add `--wait-idle` to wait for one observation with no tenant
+sessions, occupied slots, live children, delegated bytes, runtime owners or
+retained session memory. The helper samples at most 16 times, 250 ms apart,
+with a 12-second management deadline. A busy tenant, missing idle memory
+counters or changed deployment fails the check. The result includes the
+observation count. It covers the whole tenant at that instant. It neither
+blocks new admissions nor measures provider sockets after session retirement.
+
 The runtime view shows session occupancy, delegated memory and all seven
 resource groups. `memory` is null when the ledger cannot be sampled. Counts
 are decimal strings and optional fields on older nodes can be null. The

@@ -287,6 +287,24 @@ class OwnedCommands(unittest.TestCase):
             self.assertIsNone(result["memory"])
             self.assertIsNone(result["events"]["retired"])
             self.assertEqual(result["resources"]["tasks"]["fullRoots"], "1")
+            empty = dict.fromkeys(counters, "0")
+            empty.update(session_limit="4", session_memory_available="1", session_native_reserved_bytes="0",
+                         session_native_confirmed_bytes="0", session_runtime_peak_sum_bytes="0",
+                         session_pending_growth_bytes="0")
+            with patch.object(status.time, "sleep") as pause, patch.dict(counters):
+                pause.side_effect = lambda _: counters.update(empty)
+                done = status.runtime_usage(root, client, wait_idle=True)
+                self.assertEqual((done["outcome"], done["observations"]), ("tenant-sessions-idle", 2))
+                pause.side_effect = None
+                counters["occupied_session_slots"] = "1"
+                with self.assertRaisesRegex(common.DevError, "still-busy"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                counters.update(empty, session_memory_available="0")
+                with self.assertRaisesRegex(common.DevError, "memory-unavailable"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                counters.update(empty, session_native_reserved_bytes="32")
+                with self.assertRaisesRegex(common.DevError, "still-busy"):
+                    status.runtime_usage(root, client, wait_idle=True)
             for row, key, wrong in ((page, "executionPermission", True), (page, "nodeUsage", {}),
                                     (revision, "routeGeneration", "3"), (revision, "componentDigest", "other"),
                                     (revision, "publicationId", "old"), (counters, "runtime_tasks", "-1"),

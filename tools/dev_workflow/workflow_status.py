@@ -1,24 +1,46 @@
 """Bounded last-confirmed identities, separate from live node readiness."""
 from pathlib import Path
 import re
+import time
 
 from . import build_control, paths, state
-from .common import digest, require
+from .common import DevError, digest, require
 
 
 RESOURCES = ("tasks", "executors", "queued_work", "waits", "timers", "results", "native_owners")
 EVENTS = ("draining", "cancelling", "stale_wake", "retire_blocked", "retired")
 
 
-def runtime_usage(root: Path, cli) -> dict:
-    """One read against a pinned workspace client, without the mutation lock."""
-    from .client import successful
+def runtime_usage(root: Path, cli, *, wait_idle=False) -> dict:
+    """Keep the original client and deployment pinned without locking out a retiring call."""
     require((root / "last-deployment.json").exists(), "runtime-status-deployment-required")
     target = state.load(root, "last-deployment.json")
     def config():
         return digest(paths.read(cli.config.parent, cli.config.name))
     expected = config()
     cli.pin_config(expected)
+    for attempt in range(1, 17):
+        sample = _runtime_sample(root, cli, target, config, expected)
+        if not wait_idle:
+            return sample
+        if _idle(sample):
+            return {**sample, "outcome": "tenant-sessions-idle", "observations": attempt}
+        if attempt < 16:
+            time.sleep(0.25)
+    raise DevError("runtime-status-tenant-still-busy")
+
+
+def _idle(sample):
+    if any(sample[key] != "0" for key in ("sessions", "occupiedSessionSlots", "roots",
+                                           "liveChildren", "delegatedBytes")):
+        return False
+    require(sample["memory"] is not None, "runtime-status-memory-unavailable")
+    return (all(value == "0" for value in sample["memory"].values())
+            and all(item["held"] == "0" for item in sample["resources"].values()))
+
+
+def _runtime_sample(root, cli, target, config, expected):
+    from .client import successful
     page = successful(cli.call("capability", "list", "--deployment", target["deployment"],
                                "--page-size", "1", timeout=5))
     require(config() == expected and state.load(root, "last-deployment.json") == target,
