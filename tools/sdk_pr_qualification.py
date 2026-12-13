@@ -398,7 +398,7 @@ def candidate_table(reports):
     lines = ['## Developer tools candidate', '',
              f"Source `{candidate['checkout']}` from [run {candidate['run']}]({runs}/{candidate['run']}).",
              'The [outside-project builds](candidate.json) used the candidate tool payload.',
-             'The installed tests below use separate applications on clean hosts.',
+             'The installed tests below use separate applications on clean hosts when selected.',
              'Counts cover the selected candidate only.', '',
              '| Guest | Dependency builds | Captured objects (bytes) | WSL node tests | Windows portable tests |',
              '| --- | ---: | ---: | ---: | ---: |']
@@ -421,6 +421,13 @@ def candidate_table(reports):
     if 'runtime' in installed.get('candidateRuns', {}):
         runtime = installed['candidateRuns']['runtime']
         lines.append(f"- [Native runtime candidate {runtime}]({runs}/{runtime})")
+    outside = windows.get('outsideRustProject', {})
+    if outside.get('status') == 'passed':
+        lines += ['', f"The installed WSL Rust tools built a relocated application with {outside['artifacts']} "
+                  f"captured artifacts. All {outside['nodeCases']} node tests passed. The deployed component "
+                  "returned the greeting from the transitive crate."]
+    else:
+        lines += ['', 'No installed WSL outside-project result was recorded.']
     linux = platforms['linux']
     if linux['status'] == 'passed':
         backends = linux['rustBackends']

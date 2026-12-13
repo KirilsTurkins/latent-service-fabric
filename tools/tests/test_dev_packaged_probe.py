@@ -19,6 +19,83 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_wsl_authoring_returns_only_known_edits_and_verified_objects(self):
+        import io
+        from tools.dev_packaged_dependencies import restore_edits
+        from tools.dev_packaged_rust_graph import EDITS
+        raw = b'private application dependency'
+        key = hashlib.sha256(raw).hexdigest()
+        name = f'dependency-inputs/objects/{key[:2]}/{key[2:]}'
+        def restore(name):
+            with zipfile.ZipFile(io.BytesIO(), 'w') as archive:
+                for path in (*EDITS, name):
+                    archive.writestr(path, raw)
+                restore_edits(author, archive)
+
+        author = self.root / 'author'
+        for invalid in ('../outside', 'app/.env', 'app/sdk-lock.json', 'app/src/lib.rs',
+                        name.replace(key[2:], '0' * 62)):
+            with self.subTest(path=invalid), self.assertRaises(ProbeFailure):
+                restore(invalid)
+            self.assertFalse(author.exists())
+        restore(name)
+        self.assertEqual((author / name).read_bytes(), raw)
+
+    def test_cargo_transfer_streams_large_vendor_objects_and_enforces_its_limit(self):
+        from unittest.mock import patch
+        from tools import dev_packaged_rust_graph as graph
+        from tools.dev_packaged_dependencies import CargoTransfer, restore_edits
+        raw = b'abcd' * (1024**2 + 1)
+        key = hashlib.sha256(raw).hexdigest()
+        name = f'dependency-inputs/objects/{key[:2]}/{key[2:]}'
+        for path in (*graph.EDITS, name):
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw if path == name else b'fixture')
+        script = ('import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);'
+                  'import dev_packaged_rust_graph as graph;graph.send(Path.cwd(),sys.stdout.buffer)')
+        argv = [sys.executable, '-I', '-B', '-c', script, Path(graph.__file__).parent]
+        for limit in (graph.MAX_TRANSFER, 4096):
+            with tempfile.TemporaryFile() as output, patch.object(graph, 'MAX_TRANSFER', limit):
+                command = CargoTransfer(argv, self.root, environment(self.root), destination=output)
+                try:
+                    if limit == 4096:
+                        with self.assertRaisesRegex(ProbeFailure, 'conductor-output-limit'):
+                            command.finish(15)
+                        continue
+                    self.assertEqual(command.finish(15), 0)
+                    self.assertEqual(command.raw(), b'')
+                    self.assertGreater(command.receipt()['stdoutBytes'], len(raw))
+                    with zipfile.ZipFile(output) as archive:
+                        restore_edits(self.root / 'copy', archive)
+                    self.assertEqual((self.root / 'copy' / name).read_bytes(), raw)
+                finally:
+                    command.abort_controller()
+
+    def test_wsl_relocated_build_must_match_review_before_start_or_deploy(self):
+        from unittest.mock import Mock, patch
+        from tools.dev_packaged_dependencies import run_wsl
+        api = Mock()
+        record = {'recipe': 'reviewed', 'snapshot': 'copy'}
+        item = {'workspace': 'test-packaged-rust-newcomer',
+                'build': {'recipe': 'template', 'artifacts': {'component': 'hello'}}}
+        build = {'recipe': 'reviewed', 'source': 'copy', 'artifacts': {'component': 'outside'}}
+        responses = [{'code': 'workspace-recipe-trust-required'}, {'trustedRecipe': 'reviewed'}]
+        for changed in ({'recipe': 'old'}, {'source': 'different'}):
+            api.call.side_effect = [*responses, {**build, **changed}]
+            with self.assertRaisesRegex(ProbeFailure, 'outside-project-build-drift'):
+                run_wsl(api, item, self.root, record)
+            api.start.assert_not_called()
+        selected = {'componentDigest': 'outside'}
+        api.call.side_effect = [*responses, build, selected, {'passed': True, 'results': [
+            {'status': 'passed', 'category': value} for value in ('success', 'success', 'declared-error')]}]
+        with patch('tools.dev_packaged_newcomer.greeting') as greet:
+            run_wsl(api, item, self.root, record)
+            greet.assert_called_once_with(api, {'workspace': item['workspace'], 'project': str(self.root)},
+                                          'From local crates, Ada!', selected)
+        api.down.assert_called_once_with(item['workspace'])
+        self.assertTrue(item['outsideProject']['passed'])
+
     def test_disconnected_authoring_checks_publisher_and_stale_review_before_reporting(self):
         from unittest.mock import Mock, patch
         from tools import dev_packaged_dependencies as offline

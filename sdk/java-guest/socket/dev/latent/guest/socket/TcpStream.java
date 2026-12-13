@@ -30,6 +30,7 @@ public final class TcpStream {
     private int activeDirections;
     private int directionWaiters;
     private int remotePort;
+    private java.net.InetAddress remoteAddress;
     private InputStream input;
     private OutputStream output;
 
@@ -58,9 +59,17 @@ public final class TcpStream {
     }
 
     public void connect(String host, int port, int timeout, Peer namedPeer) throws IOException {
+        connect(host, port, timeout, namedPeer, null);
+    }
+
+    public void connect(String host, int port, int timeout, Peer namedPeer, java.net.InetAddress address) throws IOException {
         if (port < 0 || port > 65535) throw new IllegalArgumentException("port out of range");
         if (timeout < 0) throw new IllegalArgumentException("negative connect timeout");
         String destination = host == null ? "127.0.0.1" : host;
+        // Never repeat resolution to answer a Socket metadata query. Only the
+        // original endpoint can use a named peer to establish a connection.
+        if (address == null && NumericIpv4.parse(destination) >= 0)
+            address = java.net.InetAddress.getByName(destination);
         synchronized (this) {
             checkConnectable();
             connecting = true;
@@ -80,6 +89,7 @@ public final class TcpStream {
                     owner = reservation;
                     connection = opened;
                     remotePort = port;
+                    remoteAddress = address;
                     connected = true;
                     return;
                 }
@@ -196,6 +206,11 @@ public final class TcpStream {
     public synchronized boolean isClosed() { return closed; }
     public synchronized boolean isConnected() { return connected; }
     public synchronized int port() { return remotePort; }
+    public synchronized java.net.InetAddress remoteAddress() {
+        if (connected && remoteAddress == null)
+            throw new UnsupportedOperationException("The broker did not expose a numeric peer address");
+        return remoteAddress;
+    }
     public synchronized boolean isInputShutdown() { return inputShutdown; }
     public synchronized boolean isOutputShutdown() { return outputShutdown; }
 

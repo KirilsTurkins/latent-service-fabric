@@ -69,6 +69,18 @@ using an incorrect review digest. Its `separateOfflineAuthoring` entry
 reports transfer only. Both container workspaces build the original
 greeting because nested compiler mounts are outside the container profile.
 
+The Windows schedule uses the authenticated WSL Rust tools to author a
+second copy of this graph from the newcomer template. It returns only the
+Cargo edits, dependency records and content-addressed objects to Windows.
+After WSL removes the original crates, the installed frontend transfers the
+project to a new directory. The old greeting's trust must be refused.
+The conductor trusts the new recipe, checks the build against the transferred
+snapshot and deploys that component under the trusted-local test profile.
+Three node cases and a call returning `From local crates, Ada!` exercise the
+new dependency. The `newcomerApplication.outsideProject` result is separate
+from the Windows portable tests. Earlier receipts without it report
+`not-run` for this application.
+
 The [Linux compiler run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49037287883)
 built and signed the transferred two-crate example with the compiler
 namespace enabled. The installed-CLI transfer covered 135 artifacts and

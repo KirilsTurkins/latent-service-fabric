@@ -45,6 +45,27 @@ def installed(item, source):
     return {'helper': digest(item['helperSha256']), 'nodeCases': len(tests['results'])}
 
 
+def outside_project(item, source):
+    if 'outsideProject' not in item:
+        return {'status': 'not-run'}
+    outside = item['outsideProject']
+    result = installed({**item, 'tests': outside['tests']}, source)
+    transfer, build = outside['transfer'], outside['build']
+    component = digest(build['artifacts']['component'])
+    require(outside['passed'] is True and outside['shutdown']['reaped'] is True
+            and item['profile']['admission'] == 'trusted-local'
+            and result['nodeCases'] == 3 and outside['greeting'] == 'From local crates, Ada!'
+            and transfer['artifacts'] >= 2 and transfer['bytes'] > 0
+            and transfer['platformLock'] == item['authoredSource']['app/sdk-lock.json']
+            and build['source'] == digest(transfer['snapshot'])
+            and build['recipe'] == digest(transfer['recipe']) != item['build']['recipe']
+            and outside['deployment']['componentDigest'] == component != item['build']['artifacts']['component'],
+            'installed outside project did not match the reviewed transfer')
+    return {**result, 'status': 'passed', 'component': component,
+            'lock': digest(transfer['lock']), 'snapshot': build['source'], 'objects': digest(transfer['objects']),
+            'artifacts': transfer['artifacts'], 'bytes': transfer['bytes']}
+
+
 def windows(report, source, languages):
     require(report['distroAfterPurge']['registered'] is False
             and set(report['languages']) == set(languages)
@@ -61,7 +82,8 @@ def windows(report, source, languages):
                 and portable['cleanup'] == 'owned-native-host-reaped'
                 and common(portable) == common(item['tests']), 'portable outcomes differ from WSL')
         results[language] = {**row, 'portableCases': len(portable['results'])}
-    return {'applications': results, 'distributionPurged': True}
+    return {'applications': results, 'distributionPurged': True,
+            'outsideRustProject': outside_project(report.get('newcomerApplication', {}), source)}
 
 
 def linux(report, source):

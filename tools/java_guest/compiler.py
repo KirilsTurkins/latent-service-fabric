@@ -526,7 +526,7 @@ class Compiler:
                 providers += b"dev.latent.guest.tls.compiler.TlsSubstitution\n"
             if not http_client_profile:
                 # The HTTP client and raw TCP profiles share these JDK identities.
-                for name in ("SocketTimeoutException", "SocketAddress"):
+                for name in ("SocketTimeoutException", "SocketAddress", "Proxy"):
                     relative = Path("dev/latent/guest/client/net") / (name + ".java")
                     target = java_root / relative
                     data = read_file(self.sdk / "client" / relative)

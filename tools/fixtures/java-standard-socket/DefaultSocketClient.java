@@ -36,11 +36,17 @@ public final class DefaultSocketClient {
         try (socket) {
             if (mode.equals("factory-staged")) {
                 if (socket.isConnected() || socket.isBound()) throw new IllegalStateException("premature connection");
+                if (socket.getInetAddress() != null || socket.getRemoteSocketAddress() != null)
+                    throw new IllegalStateException("premature peer");
                 var endpoint = new InetSocketAddress(address, port);
                 if (endpoint.getAddress() != address || !endpoint.getHostName().equals("peer.sdk.test")
                         || !endpoint.getHostString().equals("peer.sdk.test")) throw new IllegalStateException("lost address");
                 socket.connect(endpoint, 750);
             }
+            if (!socket.getInetAddress().equals(address)
+                    || !(socket.getRemoteSocketAddress() instanceof InetSocketAddress peer)
+                    || peer.getPort() != port || !peer.getAddress().equals(address))
+                throw new IllegalStateException("wrong peer");
             socket.getOutputStream().write(42);
             socket.shutdownOutput();
             var input = socket.getInputStream();

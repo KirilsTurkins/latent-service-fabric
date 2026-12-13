@@ -49,6 +49,39 @@ class PrintedAuthoringGuideTests(unittest.TestCase):
                         read_authoring_guide(source, language)
 
 
+class DormantObservationTests(unittest.TestCase):
+    @staticmethod
+    def interrupted():
+        return dict(identity='owned', treeComplete=False, disappearedProcesses=[], observedProcesses=1,
+                    processTree=[dict(tasks=None, listeners=1, udpSockets=0, unavailable={'tasksAndDescendants': 'lost'})])
+
+    def test_only_the_interrupted_task_scan_is_repeated_and_preserved(self):
+        from unittest.mock import Mock
+        from tools.rust_capsule_node import dormant_observation
+        lost = self.interrupted()
+        complete = dict(identity='owned', treeComplete=True, metrics={'listeners': 2})
+        probe = Mock()
+        probe.sample.side_effect = [lost, complete]
+        result = dormant_observation(probe, float('inf'))
+        self.assertEqual(result, {'os': complete, 'incompleteOsScans': [lost]})
+        self.assertEqual(probe.sample.call_count, 2)
+
+    def test_never_retry_real_extra_owners_or_exceed_the_original_deadline(self):
+        from unittest.mock import Mock
+        from tools.rust_capsule_node import dormant_observation
+        lost = self.interrupted()
+        root = lost['processTree'][0]
+        for row, deadline, count in ((dict(lost, observedProcesses=2), float('inf'), 1),
+                                     (dict(lost, disappearedProcesses=[9]), float('inf'), 1),
+                                     (dict(lost, processTree=[dict(root, listeners=2)]), float('inf'), 1),
+                                     (dict(lost, processTree=[dict(root, udpSockets=1)]), float('inf'), 1),
+                                     (lost, 0, 1), (lost, float('inf'), 3)):
+            probe = Mock()
+            probe.sample.return_value = row
+            self.assertIs(dormant_observation(probe, deadline)['os'], row)
+            self.assertEqual(probe.sample.call_count, count)
+
+
 class RustFaultFuelBudgetTests(unittest.TestCase):
     def exercise(self, language="rust", ceiling=100_000_000, fault=None):
         from types import SimpleNamespace

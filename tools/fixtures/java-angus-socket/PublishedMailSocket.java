@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.net.Socket;
 import java.net.SocketException;
 import java.util.Arrays;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.eclipse.angus.mail.util.WriteTimeoutSocket;
@@ -104,7 +105,28 @@ public final class PublishedMailSocket {
         return "linked mail and application types";
     }
 
+    private static String events() throws InterruptedException {
+        var inbox = new LinkedBlockingQueue<String>(1);
+        var replies = new LinkedBlockingQueue<String>();
+        inbox.put("connect");
+        if (inbox.offer("overflow", 0, TimeUnit.MILLISECONDS)) throw new IllegalStateException("queue capacity");
+        Thread listener = new Thread(() -> {
+            try {
+                replies.add(inbox.take());
+                replies.add(inbox.take());
+            } catch (InterruptedException stopped) {
+                replies.add("interrupted");
+            }
+        });
+        listener.start();
+        inbox.put("disconnect");
+        listener.join();
+        if (inbox.remainingCapacity() != 1 || replies.size() != 2) throw new IllegalStateException("event count");
+        return replies.take() + "/" + replies.take();
+    }
+
     public static String run(String mode, String host, int port) throws Exception {
+        if ("events".equals(mode)) return events();
         if ("linked-types".equals(mode)) return linkedTypes();
         if (mode.startsWith("cost-")) return SocketSchedulerCost.run(mode, host, port);
         if ("read-close".equals(mode)) return closeDuringRead(host, port);
