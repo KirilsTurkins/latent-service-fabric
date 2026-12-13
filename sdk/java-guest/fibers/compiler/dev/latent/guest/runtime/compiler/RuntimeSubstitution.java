@@ -10,7 +10,7 @@ public final class RuntimeSubstitution implements SubstitutionPolicy {
     static final String SDK = "dev.latent.guest.runtime.concurrent.";
     static final Set<String> API = Set.of("AbstractExecutorService", "ExecutorService", "Executors",
         "ThreadFactory", "Future", "Future$State", "FutureTask", "RunnableFuture",
-        "RejectedExecutionException", "TimeoutException", "TimeUnit",
+        "RejectedExecutionException", "TimeoutException", "TimeUnit", "LinkedBlockingQueue",
         "CompletableFuture", "CompletionStage", "CompletionException",
         "Delayed", "ScheduledFuture", "ScheduledExecutorService", "ScheduledThreadPoolExecutor");
 

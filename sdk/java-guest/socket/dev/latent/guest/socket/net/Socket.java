@@ -14,6 +14,11 @@ public class Socket implements Closeable {
     private final TcpStream stream = new TcpStream();
 
     public Socket() { }
+    public Socket(java.net.Proxy proxy) {
+        if (proxy == null) throw new IllegalArgumentException("Invalid Proxy");
+        if (proxy != java.net.Proxy.NO_PROXY)
+            throw new UnsupportedOperationException("java-proxy-transport-not-qualified");
+    }
     public Socket(String host, int port) throws IOException {
         stream.connect(host, port, 0);
     }
@@ -32,7 +37,7 @@ public class Socket implements Closeable {
             throw new UnknownHostException(address.getHostString());
         }
         if ((Object) address instanceof TcpStream.Address retained) {
-            stream.connect(retained.connectHost(), address.getPort(), timeout, retained.namedPeer());
+            stream.connect(retained.connectHost(), address.getPort(), timeout, retained.namedPeer(), address.getAddress());
         } else {
             stream.connect(address.getHostString(), address.getPort(), timeout);
         }
@@ -64,6 +69,19 @@ public class Socket implements Closeable {
     public boolean isConnected() { return stream.isConnected(); }
     public boolean isBound() { return stream.isConnected(); }
     public int getPort() { return stream.port(); }
+    public java.net.InetAddress getInetAddress() { return stream.remoteAddress(); }
+    public SocketAddress getRemoteSocketAddress() {
+        var address = getInetAddress();
+        return address == null ? null : new InetSocketAddress(address, getPort());
+    }
+    public java.net.InetAddress getLocalAddress() {
+        // The socket profile has no permission to reveal a host interface.
+        try {
+            return java.net.InetAddress.getByAddress(new byte[4]);
+        } catch (UnknownHostException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
     public boolean isInputShutdown() { return stream.isInputShutdown(); }
     public boolean isOutputShutdown() { return stream.isOutputShutdown(); }
     public void shutdownInput() throws IOException { stream.shutdown(false); }
