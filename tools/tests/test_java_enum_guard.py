@@ -76,12 +76,10 @@ alignas(8) E_VT E_Cls = {
                 enum_guard.inventory(self.root, managed_services=True)
 
     def test_service_translation_limit_is_opt_in_and_keeps_guards(self):
-        from tools.java_guest.enum_inventory import MAX_FILE, source_limit
-        self.assertEqual(source_limit(self.root, self.root / 'callsites.c', True), 32 * 1024**2)
-        self.assertEqual(source_limit(self.root, self.root / 'c/callsites.c', True), MAX_FILE)
-        self.assertEqual(source_limit(self.root, self.root / 'callsites.c', False), MAX_FILE)
+        from tools.java_guest.enum_inventory import MAX_FILE
+        self.assertEqual(MAX_FILE, 16 * 1024**2)
         self.assertEqual(enum_guard.unit_limit(False), 16 * 1024**2)
-        self.assertEqual(enum_guard.unit_limit(True), 96 * 1024**2)
+        self.assertEqual(enum_guard.unit_limit(True), 48 * 1024**2)
         sealed, _ = enum_guard.seal(self.preprocessed, self.root, self.index, managed_services=True)
         self.assertEqual(sealed, enum_guard.seal(self.preprocessed, self.root, self.index)[0])
         with self.assertRaisesRegex(ValueError, 'protected-macro'):

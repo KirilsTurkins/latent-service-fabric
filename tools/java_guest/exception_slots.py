@@ -11,7 +11,7 @@ import hashlib
 from pathlib import Path
 import re
 
-from tools.java_guest.enum_inventory import MAX_ENTRIES, MAX_FILES, MAX_FILE, MAX_SOURCE, source_limit
+from tools.java_guest.enum_inventory import MAX_ENTRIES, MAX_FILES, MAX_FILE, MAX_SOURCE
 from tools.rust_capsule_project import read_file
 
 HEADER_SHA256 = '024e4fafa0a2cd330911b5d84d1b929f928a88d74730cc265d08cbbb940eb368'
@@ -176,7 +176,7 @@ def source_paths(generated: Path) -> tuple[Path, ...]:
     return tuple(sorted(paths))
 
 
-def stage(generated: Path, *, managed_services=False) -> dict:
+def stage(generated: Path) -> dict:
     """Validate every input before changing the private generated source tree."""
     paths = source_paths(generated)
     original_header = read_file(generated / 'exceptions.h', 65536)
@@ -187,7 +187,7 @@ def stage(generated: Path, *, managed_services=False) -> dict:
         if path.suffix not in ('.c', '.h'):
             continue
         need(len(originals) < MAX_FILES, 'file-count')
-        raw = read_file(path, source_limit(generated, path, managed_services))
+        raw = read_file(path, MAX_FILE)
         total += len(raw)
         need(total <= MAX_SOURCE, 'source-bound')
         originals[path] = raw
@@ -219,7 +219,7 @@ def stage(generated: Path, *, managed_services=False) -> dict:
     # during planning. Require the original bounded inventory before any write.
     need(source_paths(generated) == paths, 'source-inventory-drift')
     for path, raw in originals.items():
-        need(read_file(path, source_limit(generated, path, managed_services)) == raw, 'source-drift')
+        need(read_file(path, MAX_FILE) == raw, 'source-drift')
     for path, data in outputs.items():
         path.write_bytes(data)
     return {'schemaVersion': 'latent.java.exception-slots.v1',

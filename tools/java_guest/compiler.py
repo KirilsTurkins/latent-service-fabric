@@ -421,6 +421,10 @@ class Compiler:
         # Build script is owned by the SDK; applications supply Java and WIT,
         # never arbitrary Gradle plugins or unrecorded repository dependencies.
         gradle_source = read_file(self.sdk / "compiler.gradle")
+        if managed_services:
+            # Limit inlining before the coroutine transform. Each copied wait
+            # point otherwise expands into another save/restore sequence.
+            gradle_source += b"\nteavm { c { optimization = org.teavm.gradle.api.OptimizationLevel.BALANCED } }\n"
         if managed_heap_bytes is not None:
             maximum = heap_mebibytes(managed_heap_bytes)
             gradle_source += f"\nteavm {{ c {{ maxHeapSize = {maximum} }} }}\n".encode("ascii")
@@ -555,6 +559,7 @@ class Compiler:
                 raise ValueError("Java service marker source collision")
             self.run("java-service-markers", "java", self.sdk / "fibers/analysis/ServiceAnnotations.java",
                      project / "captured-application/jars", application_resources / "META-INF/services", markers, initializers)
+            standard_socket["teaVMOptimization"] = "BALANCED"
             standard_socket["serviceMarkersDigest"] = digest(read_file(markers))
             standard_socket["serviceInitializersDigest"] = digest(read_file(initializers))
         application_source_names = set()

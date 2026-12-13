@@ -13,7 +13,7 @@ from tools.rust_capsule_project import read_file
 MAX_INPUT = 16 * 1024 * 1024
 # One preprocessed translation unit includes every linked class. Individual files,
 # bindings, diagnostics and the combined source budget retain their original bounds.
-MAX_SERVICE_UNIT = 96 * 1024 * 1024
+MAX_SERVICE_UNIT = 48 * 1024 * 1024
 
 
 def unit_limit(managed_services: bool) -> int:
@@ -502,7 +502,7 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
     graph_receipt = _date_graph(date_index)
     from tools.java_guest.exception_slots import stage as stage_exception_slots
     managed = getattr(compiler, '_managed_services', False) is True
-    exception_slots = stage_exception_slots(generated, managed_services=managed)
+    exception_slots = stage_exception_slots(generated)
     source_before = inventory(generated, managed_services=managed)[-1]
     preprocessed = compiler.capture_preprocessed('-target', 'wasm32-wasip1', '-std=c11', '-O2',
         '-DLSF_JAVA_ACTIVATION_PROFILE=1', '-DLSF_TEAVM_WASM=1', '-DTEAVM_CUSTOM_LOG=1',

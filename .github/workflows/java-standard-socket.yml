@@ -153,6 +153,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -B -m unittest tools.tests.test_java_enum_guard tools.tests.test_java_date_guard \
+            tools.tests.test_java_exception_slots tools.tests.test_java_guest_tls
           javac --release 25 -proc:none -d "$RUNNER_TEMP/initialization-control" \
             sdk/java-guest/fibers/dev/latent/guest/runtime/{Initialization,ServiceRuntime}.java \
             sdk/java-guest/fibers/conformance/ServiceInitializationControl.java
