@@ -85,6 +85,28 @@ with open({str(events)!r}, 'ab', buffering=0) as observed:
     destination.chmod(0o700)
 
 
+def review_for_watch(report, label, author, application, candidate, *, native_lock):
+    """Time the original authoring commands, including CLI startup and exit."""
+    from tools.application_dependencies import LOCK, MAX_LOCK
+
+    sample = {}
+
+    def measure(name, field, *arguments):
+        start = time.monotonic_ns()
+        author(label + '-' + name, *arguments)
+        sample[field] = (time.monotonic_ns() - start) // 1000
+
+    if native_lock:
+        measure('native-lock', 'nativeLockMicros', 'lock', application)
+    measure('resolve', 'resolveMicros', 'resolve', application, '--candidate', candidate)
+    raw = paths.read(candidate.parent, candidate.name, MAX_LOCK)
+    expected = digest(raw)
+    measure('review', 'reviewMicros', 'review-lock', application, '--candidate', candidate, '--expect', expected)
+    measure('offline-status', 'offlineMicros', 'dependencies', application)
+    require(paths.read(application, LOCK, MAX_LOCK) == raw, 'watch-reviewed-lock-changed')
+    report.setdefault('resolutionCosts', {})[label] = {**sample, 'lock': expected, 'lockBytes': len(raw)}
+
+
 def observe_build(report, label, build):
     from tools.dev_workflow.common import sha
 
@@ -95,6 +117,8 @@ def observe_build(report, label, build):
         'buildKey': sha(receipt['buildKey']), 'component': sha(receipt['artifacts']['component']),
         'recipe': sha(receipt['recipe']), 'source': sha(receipt['source']),
         'fresh': build_costs(observation)}
+    if 'resolutionCosts' in report:
+        report['buildCosts'][label]['resolution'] = report['resolutionCosts'][label]
 
 
 def build_costs(value):

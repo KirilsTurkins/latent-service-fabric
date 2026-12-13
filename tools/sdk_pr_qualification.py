@@ -77,7 +77,7 @@ def collect(head, checkout):
 
 def source_tables(reports):
     """Render only completed measurements. Pending jobs stay in the status matrix."""
-    builds, clients = [], []
+    builds, clients, resolutions = [], [], []
     for language in dependencies.LANGUAGES:
         dep = reports.get('dependencies', {})
         row = dep.get('languages', {}).get(language, {})
@@ -85,6 +85,12 @@ def source_tables(reports):
             url = f"https://github.com/{sockets.REPOSITORY}/actions/runs/{dep['run']}/job/{row['job']}"
             for stage in dependencies.STAGES:
                 record = row['builds'][stage]
+                if 'resolution' in record:
+                    sample = record['resolution']
+                    steps = ('nativeLockMicros', 'resolveMicros', 'reviewMicros', 'offlineMicros')
+                    cells = ' | '.join(f"{sample[k]/1000:.2f}" if k in sample else 'n/a' for k in steps)
+                    resolutions.append(f"| [{language}]({url}) | {stage} | `{sample['lock'][7:19]}` | "
+                                       f"{sample['lockBytes']:,} | {cells} |")
                 times = record['runtime']
                 peak = times.get('warmConsumption', {}).get('peakMemoryBytes')
                 builds.append(f"| [{language}]({url}) | {stage} | `{record['component'][7:19]}` | "
@@ -105,6 +111,12 @@ def source_tables(reports):
                 clients.append(f"| [{language}]({http_job['jobUrl']}) | `{name}` | `{image['sha256'][7:19]}` | "
                                f"{image['bytes']:,} | {coverage} |")
     lines = []
+    if resolutions:
+        lines += ['## Dependency resolution and review', '',
+                  'Times in milliseconds include CLI startup. A native lock step applies to Cargo, Go and npm.',
+                  'The offline check reads the installed lock after review. Sizes refer to the lock file alone.', '',
+                  '| Guest | Change | Lock | Bytes | Native lock | Resolve | Review | Offline check |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *resolutions, '']
     if builds:
         lines += ['## Dependency changes on signed nodes', '',
                   'Each guest adds, updates and removes an outside dependency. Times are milliseconds.',

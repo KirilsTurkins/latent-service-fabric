@@ -116,6 +116,10 @@ class PullRequestQualification(unittest.TestCase):
         text = '\n'.join(sdk.source_tables({'dependencies': dep, 'http': http}))
         self.assertEqual(text.count('unreported'), 2)
         self.assertEqual(text.count('/actions/runs/3/job/4'), 3)
+        record['resolution'] = dict(lock=image, lockBytes=127, nativeLockMicros=2120,
+                                    resolveMicros=2090, reviewMicros=5120, offlineMicros=790)
+        table = '\n'.join(sdk.source_tables({'dependencies': dep}))
+        self.assertIn('127 | 2.12 | 2.09 | 5.12 | 0.79 |', table)
         self.assertIn('12.00 | 0.25 | 0 |', text)
         self.assertIn('2 worker calls', text)
         self.assertNotIn('socket-clients.md', text)

@@ -21,6 +21,16 @@ Ambiguous runs and mixed revisions stop collection. The table covers
 source workflows only. Packaged installation and production provider
 qualification remain separate.
 
+The dependency table separates cold authoring, verified cache reuse,
+deployment, first invocation and warm invocation. For jobs with resolution
+timings, the preceding table shows the time spent creating a native lock
+where applicable, resolving inputs, reviewing the candidate and checking
+the installed lock offline. Each measurement includes the original CLI
+process. The six guests use local fixtures, so these numbers do not estimate
+public registry latency. Each stage records its own reviewed lock size and
+SHA-256. The initial digest must match the one transferred to the offline
+workspace. Earlier archives omit these measurements.
+
 When the PR runs the Rust thread workflow, `rust-runtime.json` compares the
 first and second pool call with a warm greeting on the same component.
 The timer report preserves two node runs for each timer application.

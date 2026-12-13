@@ -136,6 +136,18 @@ def project(language, report, checkout):
         if 'warmBroker' in value['runtime']:
             runtime['warmOwnership'] = warm_ownership(value['runtime']['warmBroker'])
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
+        if 'resolution' in value:
+            sample = value['resolution']
+            fields = {'resolveMicros', 'reviewMicros', 'offlineMicros'}
+            if language in ('go', 'rust', 'typescript'):
+                fields.add('nativeLockMicros')
+            require(set(sample) == fields | {'lock', 'lockBytes'}, 'incomplete resolution measurements')
+            costs[stage]['resolution'] = {'lock': digest(sample['lock']), 'lockBytes': number(sample['lockBytes'], 1),
+                                          **{key: number(sample[key]) for key in sorted(fields)}}
+    if any('resolution' in item for item in costs.values()):
+        require(all('resolution' in item for item in costs.values())
+                and costs['initial']['resolution']['lock'] == transfer['lock'],
+                'missing or mismatched reviewed lock')
     require(all(costs['initial'][key] == transfer[field] for key, field in (('source', 'snapshot'), ('recipe', 'recipe')))
             and len({row['buildKey'] for row in costs.values()}) == 3, 'reviewed build identities differ')
     measured = [stage for stage, item in costs.items() if 'firstConsumption' in item['runtime']]
