@@ -1,0 +1,58 @@
+{
+  "canaries": [
+    "clean text accepted",
+    "synthetic marker detected despite allow comment"
+  ],
+  "created": "2026-12-13",
+  "exceptionsAppliedDuringScan": false,
+  "expiresExclusive": "2026-12-27",
+  "files": [
+    {
+      "normalizedSha256": "7709ab177a0d5e1fe8e64967236a94a5947abf5f51a8aa92795844313e9ac963",
+      "path": "benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f/README.md",
+      "reproduced": 1,
+      "unchangedFromPr2248": true
+    },
+    {
+      "normalizedSha256": "9a23855482dc2b23fcf0fe912a3a2cc89c4e6aa13e76ebdbfff9f2e74b71177b",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "reproduced": 14,
+      "unchangedFromPr2248": true
+    },
+    {
+      "normalizedSha256": "67cc2d0e4cf0d8d773edc973cb1123c17d3e400b657bdd988450195d6e6b1df0",
+      "path": "crates/latent-wasmtime/tests/local_secrets/environment.rs",
+      "reproduced": 0,
+      "unchangedFromPr2248": false
+    },
+    {
+      "normalizedSha256": "dd8ca87b7d331667e643d0c23e46a75cfab855875d8dd4765a3548996c581397",
+      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
+      "reproduced": 2,
+      "unchangedFromPr2248": true
+    },
+    {
+      "normalizedSha256": "a21182d98cffdff732f0602846e6d30b023eb540626ad6b52870ae18e3a49560",
+      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
+      "reproduced": 2,
+      "unchangedFromPr2248": true
+    },
+    {
+      "normalizedSha256": "406a4e6242f8cdc6068f428944cf838fdb84572d43ac0f3f2e0c7fb867bc1593",
+      "path": "sdk/c-guest/runtime-fixtures/libucl/upstream/src/mum.h",
+      "reproduced": 1,
+      "unchangedFromPr2248": true
+    },
+    {
+      "normalizedSha256": "fa8aaf2d541731bfaba68d9b90e7ec4f0d36b903c126db0788c4e58431dd956a",
+      "path": "tools/qualify_c_http_media.py",
+      "reproduced": 1,
+      "unchangedFromPr2248": true
+    }
+  ],
+  "previousReview": "security-false-positive-review-2026-11-29.json",
+  "rejectedMutations": 105,
+  "review": "Automated exact identity comparison with PR 2248. The changed environment fixture no longer matched. Its exception was removed.",
+  "scanner": "gitleaks 8.30.1",
+  "sourceCommit": "5555d694fefffa3eeefa1ade80ec0f1d9f58a215"
+}
