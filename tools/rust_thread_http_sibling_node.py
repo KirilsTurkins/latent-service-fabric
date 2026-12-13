@@ -23,8 +23,8 @@ def current(observation, offset):
     return {**observation, 'requests': rows, 'events': events}
 
 
-def active_owner(client, probe, target):
-    physical = sample(client, probe, 'rust-thread-http-pending', 1, active=True)
+def active_owner(client, probe, target, population=1):
+    physical = sample(client, probe, 'rust-thread-http-pending', population, active=True)
     topology = physical['inventory']['topology']
     rows = {row['name']: row for row in topology['entries']}
     require(topology['available'] is True and topology['complete'] is True
@@ -91,7 +91,7 @@ def check_terminal(row, activation, selected, drain, interruption):
 
 
 def invoke(client, node, target, peer, probe, output: Path, component_digest: str, *, drain=False,
-           interruption=None, fresh=False, measure=False):
+           interruption=None, fresh=False, measure=False, population=1, recovery=None):
     from tools.sdk_runtime_costs import retired_cost
     require(interruption in (None, 'cancel', 'deadline') and (interruption is None or drain and not fresh),
             'rust-thread-http-interruption-profile')
@@ -110,6 +110,8 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
     endpoint = f"{origin['scheme']}://{origin['host']}:{origin['port']}"
     prefix = 'thread-drain|' if drain else 'thread-http|'
     label = interruption or ('fresh' if fresh else 'drain' if drain else 'sibling')
+    if recovery is not None:
+        label = 'foreign-after-' + recovery
     activation = 'rust-thread-http-' + label
     process = start_call(client, target, 'greeting', 'greet', [prefix + endpoint], activation)
     cancellation = None
@@ -128,7 +130,7 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
                 step = decision_with_failure_evidence(observed, gates, output, body_released=body_released)
                 if step is not None and step['action'] == 'release-sibling-body':
                     require(not body_released, 'rust-thread-http-duplicate-body-release')
-                    pending = {'peer': observed, 'owner': active_owner(client, probe, target)}
+                    pending = {'peer': observed, 'owner': active_owner(client, probe, target, population)}
                     write_json(output / 'rust-thread-http-pending.json', pending)
                     if interruption == 'cancel':
                         cancellation = client.call('activation', 'cancel', activation,
@@ -145,7 +147,7 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
                             'rust-thread-http-sibling-without-pending-owner')
                     causal = {key: value for key, value in step.items() if key != 'gate'}
                     causal['peer'] = observed
-                    causal['owner'] = active_owner(client, probe, target)
+                    causal['owner'] = active_owner(client, probe, target, population)
                     write_json(output / 'rust-thread-http-sibling-before-release.json', causal)
                     if interruption is None:
                         peer.release(step['gate'])
@@ -173,7 +175,7 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
             break
     require(peer.observation()['openConnections'] == 0 and not peer.gates(),
             'rust-thread-http-peer-not-retired')
-    retired = sample(client, probe, 'rust-thread-http-retired', 1)
+    retired = sample(client, probe, 'rust-thread-http-retired', population)
     counters = usage(client, target)
     require(all(unsigned(counters['nodeUsage']['counters'][name]) == 0 for name in ACTIVE_COUNTERS),
             'rust-thread-http-provider-not-retired')

@@ -78,26 +78,35 @@ def configure(directory, releases, peers, credentials, *, profile=PROFILE):
         'contract': NATIVE, 'providerBinding': 'native-examples-installed'})
     require(len(providers['bindings']) == 7 and value['cache']['sourceBytes'] == 128 * 1024 * 1024,
             'rust-combined-original-ledger-and-four-explicit-bindings')
+    if profile == WORKER_PROFILE:
+        providers['scalarAliases'].append({'source': activation['identity']['id'], 'nativeThreadsOnly': True,
+            'identity': {'tenant': 'foreign', 'service': 'worker-foreign', 'id': 'native-foreign', 'epoch': 1}})
+        providers['bindings'].append({'name': 'native-foreign', 'tenant': 'foreign',
+            'consumerService': http.SERVICE, 'providerService': 'worker-foreign', 'contract': NATIVE,
+            'providerBinding': 'native-foreign-installed'})
     path.write_text(json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
     return path
 
 
-def grant(client, node, publication, peer):
+def grant(client, node, publication, peer, *, tenant='examples'):
     # Both activation and native registrations have the same provider id;
     # match the capability too, and authenticate all descriptors before writes.
+    require(tenant in http.TENANTS, 'rust-combined-tenant')
     selected = []
     for identity, capability, operations, profile, kind in PROVIDERS:
+        if tenant == 'foreign':
+            identity = {NATIVE: 'native-foreign', http.HTTP: 'http-foreign'}.get(capability, identity + '-foreign')
         rows = [row for row in node.startup_record['providers']
                 if row['id'] == identity and row['capability'] == capability]
-        require(len(rows) == 1 and rows[0]['tenant'] == 'examples'
+        require(len(rows) == 1 and rows[0]['tenant'] == tenant
                 and rows[0]['profile'] == profile and rows[0]['configurationEpoch'] == '1',
                 'rust-combined-exact-provider-descriptor')
         selected.append((rows[0], capability, operations, profile, kind))
     result = []
     for descriptor, capability, operations, profile, kind in selected:
-        identity = 'native' if capability == NATIVE else descriptor['id']
-        name = identity + '-examples'
-        policy(client, 'provider-binding', name + '-installed', {'formatVersion': 1, 'tenant': 'examples',
+        identity = 'native' if capability == NATIVE else 'http-standard' if kind == 'http' else descriptor['id'].removesuffix('-foreign')
+        name = identity + '-' + tenant
+        policy(client, 'provider-binding', name + '-installed', {'formatVersion': 1, 'tenant': tenant,
             'capability': capability, 'providerProfile': profile,
             'configurationDigest': descriptor['configurationDigest'], 'configurationEpoch': 1,
             'restriction': {'operations': [] if kind == 'http' else operations}})
@@ -108,9 +117,9 @@ def grant(client, node, publication, peer):
         else:
             resources = {'kind': kind}
             ceiling = {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768, 'wallTimeMillis': 5000}
-        policy(client, 'policy', name + '-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
+        policy(client, 'policy', name + '-allow', {'formatVersion': 1, 'tenant': tenant, 'rules': [{
             'id': 'ordinary-combined', 'effect': 'allow',
-            'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+            'principals': [{'kind': 'administrator', 'subject': http.SUBJECTS[tenant]}],
             'services': [http.SERVICE], 'publications': [publication], 'capability': capability,
             'operations': operations, 'resources': resources, 'ceiling': ceiling}]})
         result.append({'capability': capability, 'policy': name + '-allow'})
@@ -184,6 +193,24 @@ def check_exchanges(vectors, count):
         require(vectors[start:start + 4] in (['pending-headers', 'partial-body', 'domain-json', 'domain-json'],
                                              ['partial-body', 'pending-headers', 'domain-json', 'domain-json']),
                 'rust-combined-only-four-expected-peer-vectors')
+
+
+def install_foreign(client, node, work, output, source, component, publication, peer):
+    from tools.java_http_release_preparation import prepare
+    other = http.client_for_foreign(client, node, work / 'foreign', output / 'foreign-controls')
+    published = other.call('release', 'publish-package', source / 'package',
+                           '--evidence', source / 'evidence/index.json', '--operation-id', 'worker-publish-foreign',
+                           '--expected-generation', '0')
+    second = published['data']['operation']['publication']['id']
+    require(published['outcomeKnown'] is True and published['data']['release']['digest'] == component
+            and second != publication, 'rust-combined-foreign-publication')
+    prepared = prepare(other, second, 'foreign', component, output)
+    manifest = other.directory / 'deployment.json'
+    write_json(manifest, http.deployment(read_json(source / 'deployment.json'), 'foreign'))
+    target = deploy(other, manifest, second)
+    grants = grant(other, node, second, peer, tenant='foreign')
+    target = deploy(other, manifest, second, generation=str(target['generation']), grants=grants)
+    return other, target, prepared
 
 
 def signed_programme(artifact, native, output, component, projection, profile):
@@ -269,12 +296,26 @@ def signed_programme(artifact, native, output, component, projection, profile):
             record['witness'] = invoke(client, node, target, peers['examples'], probe, output, component['sha256'],
                                        measure=profile == WORKER_PROFILE)
             if profile == WORKER_PROFILE:
+                stage = 'independent-worker-publication'
+                other, second, record['foreignPreparation'] = install_foreign(
+                    client, node, work, output, source, component['sha256'], publication, peers['foreign'])
+                record['foreignRecovery'] = {}
                 for case in ('cancel', 'drain', 'deadline', 'fresh'):
                     stage = 'signed-accepted-worker-' + case
                     directory = fresh(output / case)
                     record[case] = invoke(client, node, target, peers['examples'], probe, directory,
                                           component['sha256'], drain=case != 'fresh', fresh=case == 'fresh',
-                                          interruption=case if case in ('cancel', 'deadline') else None, measure=True)
+                                          interruption=case if case in ('cancel', 'deadline') else None, measure=True,
+                                          population=2)
+                    if case in ('cancel', 'deadline'):
+                        stage = 'foreign-recovery-after-' + case
+                        quiet = peers['examples'].observation()
+                        record['foreignRecovery'][case] = invoke(
+                            other, node, second, peers['foreign'], probe, fresh(output / stage), component['sha256'],
+                            measure=True, population=2, recovery=case)
+                        peers['examples'].poll(0)
+                        require_zero_contact(quiet, peers['examples'].observation())
+                delete_all(other, [second['name']])
             stage = 'physical-retirement-and-node-shutdown'
             delete_all(client, [target['name']])
             record['afterDelete'] = sample(client, probe, 'rust-combined-after-delete', 0)
@@ -297,6 +338,9 @@ def signed_programme(artifact, native, output, component, projection, profile):
                     else:
                         check_exchanges(vectors, 1)
                     record['acceptedPeerRequests'] = len(vectors)
+                elif profile == WORKER_PROFILE:
+                    check_exchanges(vectors, 2)
+                    record['foreignPeerRequests'] = len(vectors)
                 else:
                     require(vectors == [], 'rust-combined-foreign-peer-not-contacted')
                 record['peers'][tenant] = http.check_peer_final(observed, vectors)
