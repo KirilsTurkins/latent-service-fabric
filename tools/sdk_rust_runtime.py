@@ -61,8 +61,8 @@ def polling_costs(read, component, calls):
     before = read(prefix + 'retirement-pools-after-error.json')['providerUsage']['counters']
     result = {}
     for call in calls:
-        key = call['argument']
-        require(call['activation'] == key + '-sibling-progress' and call['physicalRetirementObserved'] is True,
+        key = call['activation']
+        require(call['physicalRetirementObserved'] is True and key not in result,
                 'unexpected polling activation')
         invocation = read(prefix + 'invocation-' + call['activation'] + '.json')
         after = read(prefix + 'retirement-' + call['activation'] + '.json')['providerUsage']['counters']
@@ -87,10 +87,18 @@ def workers(read, root):
     require(primary['component'] == root['component'] and calls == root['signedCalls'], 'worker summary differs')
     refs = root['nativeTimedWaitReference']['publicPolling']
     polling, probes = application(read, root, 'polling/', 'node-polling', root['polling'])
-    require(PROBES <= refs.keys() and root['polling']['signedCalls'] == len(probes) == len(refs) + 5
-            and root['polling']['probes'] == [c['argument'] for c in probes[5:]] == list(refs)
+    repeat = root['polling'].get('repeatProbes', [])
+    expected = [(arg, arg + '-sibling-progress', 'examples') for arg in refs]
+    expected.extend((arg, prefix + '-' + arg, tenant) for arg in repeat
+                    for prefix, tenant in (('foreign', 'foreign'), ('fresh', 'examples')))
+    require(PROBES <= refs.keys() and root['polling']['signedCalls'] == len(probes) == len(expected) + 5
+            and root['polling']['probes'] == list(refs)
+            and [(c['argument'], c['activation'], c['tenant']) for c in probes[5:]] == expected
             and all(c['typedResult'] == [{'ok': refs[c['argument']]}] for c in probes[5:]),
             'Rust signed polling differs from the native reference')
+    if 'exchange' in refs:
+        require(repeat == ['atomic-handshake', 'exchange', 'weak-exchange'] and all('cost' in c for c in probes),
+                'missing cross-tenant atomic polling')
     parked = root['parkedWorkers']
     delta = parked['park-held']['guestPeakBytes'] - parked['park-empty']['guestPeakBytes']
     require(delta >= 2 * 1024**2 and all(view['runtime']['runtime_roots'] == 1
@@ -98,7 +106,7 @@ def workers(read, root):
             for view in parked.values()), 'Rust parked worker ownership')
     return {'workers': {**primary, 'comparison': compare(calls), 'signedCalls': len(calls)},
             'polling': {**polling, 'costs': polling_costs(read, polling['component']['componentDigest'], probes[5:]),
-                        'signedCalls': len(probes),
+                        'signedCalls': len(probes), 'repeatProbes': repeat,
                         'probes': refs, 'atomicLoops': root['outsideCrate'].get('atomicLoops')},
             'dependency': root['outsideCrate'], 'parked': parked, 'parkedGuestDeltaBytes': delta,
             'cellPressure': root['cellPressure']}

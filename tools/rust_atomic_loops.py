@@ -1,7 +1,7 @@
 """Bounded front-end pass for safe atomic polling functions on the owned thread profile.
 
 Recognize complete leaf modules, never expressions found by substring search.
-Each turn follows a completed load and comparison on the taken back edge.
+Each turn follows a completed comparison or failed exchange on a taken back edge.
 Inputs, load ordering, successful exit, and the original source CAS stay intact.
 """
 from __future__ import annotations
@@ -60,6 +60,47 @@ def module(source):
         for token in ('std', '::', 'sync', '::', 'atomic', '::'):
             take(token)
 
+    def ordering(*choices):
+        if 'Ordering' not in imports or tokens[pos][0] != 'Ordering':
+            atomic()
+        take('Ordering')
+        take('::')
+        return take(*choices)
+
+    def condition(value, kind, other):
+        negated = maybe('!')
+        take(value)
+        take('.')
+        if maybe('load'):
+            take('(')
+            order = ordering('Relaxed', 'Acquire', 'SeqCst')
+            take(')')
+            if other is not None:
+                take('==', '!=', '<', '>', '<=', '>=')
+                take(other)
+            elif kind != 'AtomicBool':
+                raise Unsupported
+            if negated and kind != 'AtomicBool':
+                raise Unsupported
+            return {'order': order}
+        # Only a failed boolean exchange can reach the back edge. Successful
+        # lock acquisition leaves immediately, with no turn inside the RMW.
+        if kind != 'AtomicBool' or negated or other is not None:
+            raise Unsupported
+        method = take('compare_exchange', 'compare_exchange_weak')
+        take('(')
+        expected = take('true', 'false')
+        take(',')
+        take('false' if expected == 'true' else 'true')
+        take(',')
+        order = ordering('Acquire', 'AcqRel', 'SeqCst')
+        take(',')
+        failure = ordering('Relaxed', 'Acquire', 'SeqCst')
+        maybe(',')
+        for token in (')', '.', 'is_err', '(', ')'):
+            take(token)
+        return {'method': method, 'order': order, 'failureOrder': failure}
+
     imports = set()
     points = []
     try:
@@ -96,26 +137,9 @@ def module(source):
             take(')')
             take('{')
             take('while')
-            negated = maybe('!')
-            take(value)
-            take('.')
-            take('load')
-            take('(')
-            if 'Ordering' not in imports or tokens[pos][0] != 'Ordering':
-                atomic()
-            take('Ordering')
-            take('::')
-            order = take('Relaxed', 'Acquire', 'SeqCst')
-            take(')')
-            if other is not None:
-                take('==', '!=', '<', '>', '<=', '>=')
-                take(other)
-            elif kind != 'AtomicBool':
-                raise Unsupported
-            if negated and kind != 'AtomicBool':
-                raise Unsupported
+            site = condition(value, kind, other)
             take('{')
-            points.append({'offset': tokens[pos - 1][1], 'type': kind, 'order': order})
+            points.append({'offset': tokens[pos - 1][1], 'type': kind, **site})
             if len(points) > LIMIT:
                 raise Unsupported
             take('}')

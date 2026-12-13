@@ -177,7 +177,7 @@ STACK_CASES = (('single-stack', 'worker-stack-baseline', 0, 'joined 16MiB stacks
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                scoped_result: str | None = None, guard_progress: str | None = None,
                contended_probes: dict | None = None, parked_capacity: dict | None = None,
-               runtime_limits=None, programme=CASES):
+               runtime_limits=None, programme=CASES, repeat_probes=()):
     """Exercise an assembled SDK package under the same signed retirement controls."""
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
@@ -204,6 +204,8 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
         cases += (('guard-progress', 'guard-release-sibling-progress', 0, guard_progress),)
     if contended_probes:
         cases += tuple((kind, kind + '-sibling-progress', 0, result) for kind, result in contended_probes.items())
+        cases += tuple((kind, owner + '-' + kind, 0, contended_probes[kind])
+                       for kind in repeat_probes for owner in ('foreign', 'fresh'))
     if parked_capacity:
         cases += (('sequential-starts', 'sequential-bounded-starts', 0, 'sequential-starts-refusal'),
                   ('sequential-starts', 'sequential-fresh-starts', 0, 'sequential-starts-refusal'),

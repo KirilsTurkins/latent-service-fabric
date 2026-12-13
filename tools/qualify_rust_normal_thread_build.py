@@ -62,7 +62,7 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             probes[kind] = value
         record['publicPolling'] = {}
         for kind in ('spin-hint', 'join-poll', 'scoped-join-poll', 'try-recv-empty', 'try-iter-empty', 'try-send-full',
-                     'once-poll', 'once-lock-poll', 'lazy-lock-poll', 'atomic-handshake'):
+                     'once-poll', 'once-lock-poll', 'lazy-lock-poll', 'atomic-handshake', 'exchange', 'weak-exchange'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             record['publicPolling'][kind] = value
@@ -149,13 +149,15 @@ def qualify_polling(work, output, application, tools, name, rust_bin, probes):
         package = ordinary_build(work, output, application, tools, name, rust_bin)
     finally:
         entry.write_bytes(original)
+    repeat = ('atomic-handshake', 'exchange', 'weak-exchange')
     node = run_normal(package, tools, output / 'node-polling', pool_result='ordinary-default-pools:42',
-                      contended_probes=probes)
+                      contended_probes=probes, repeat_probes=repeat)
     calls = node['programme']
-    require(node['status'] == 'passed' and len(probes) == 10 and len(calls) == 5 + len(probes)
-            and [row['argument'] for row in calls[5:]] == list(probes)
+    require(node['status'] == 'passed' and len(probes) == 12 and len(calls) == 5 + len(probes) + 2 * len(repeat)
+            and [row['argument'] for row in calls[5:5 + len(probes)]] == list(probes)
+            and [row['tenant'] for row in calls[5 + len(probes):]] == ['foreign', 'examples'] * len(repeat)
             and all(row['physicalRetirementObserved'] for row in calls), 'rust-thread-poll-retirement')
-    return {'signedCalls': len(calls), 'probes': list(probes),
+    return {'signedCalls': len(calls), 'probes': list(probes), 'repeatProbes': list(repeat),
             'componentRecord': digest(read_file(package / 'rust-thread-component.json')),
             'buildRecord': digest(read_file(package / 'BUILD-COMPLETE.json')),
             'nodeRecord': digest(read_file(output / 'node-polling/qualified.json', 8 * 1024 * 1024))}

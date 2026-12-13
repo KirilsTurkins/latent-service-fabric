@@ -7,3 +7,17 @@ pub fn started(ready: &AtomicBool) {
 pub fn wait(counter: &AtomicUsize, sequence: usize) {
     while counter.load(Ordering::Acquire) != sequence {}
 }
+
+pub fn acquire(locked: &AtomicBool) {
+    while locked
+        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {}
+}
+
+pub fn acquire_weak(locked: &AtomicBool) {
+    while locked
+        .compare_exchange_weak(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {}
+}

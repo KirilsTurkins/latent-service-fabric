@@ -54,7 +54,10 @@ an empty `while` loop on a borrowed atomic. The test may load a flag or
 compare an integer to a scalar parameter. A successful comparison exits
 without a turn. A taken back edge reaches the same 64-probe scheduling
 point as the standard spin hint. Acquire, relaxed and sequentially consistent
-loads retain their original ordering. The pass never splits a read-modify-write.
+loads retain their original ordering. A boolean lock acquisition using
+`compare_exchange` or `compare_exchange_weak` may also loop on `is_err()`.
+The turn follows a failed exchange. Acquiring the lock exits immediately.
+The pass never splits a read-modify-write.
 
 The [compiler pass](../../tools/rust_atomic_loops.py) records the source byte
 offset, atomic type, ordering and recipe digest for each insertion. Capture
@@ -71,7 +74,11 @@ limit. Its polling component runs an eight-round release/acquire handshake
 in both directions. The original dependency has no yields, spin hints or
 runtime references in either wait function. Native Rust runs the original
 source. The signed case checks the published data on every round and waits
-for the worker to join before the node checks physical retirement.
+for the worker to join before the node checks physical retirement. The
+exchange cases hold a lock while a sibling starts its acquisition loop.
+After release the worker reads the published value and writes its reply.
+All three atomic cases repeat under a foreign tenant and again under the
+original tenant on the same node.
 
 The owned-thread build also recognizes `std::hint::spin_loop` and completed
 empty or full public channel probes. A captured crate alternated 16 turns per

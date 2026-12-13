@@ -27,6 +27,21 @@ def identity(files):
 
 
 class AtomicLoops(unittest.TestCase):
+    def test_only_failed_lock_acquisitions_admit_a_turn(self):
+        strong = b'''use std::sync::atomic::{AtomicBool, Ordering};
+fn lock(held: &AtomicBool) {
+    while held.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {}
+}'''
+        for method in (b'compare_exchange', b'compare_exchange_weak'):
+            source = strong.replace(b'compare_exchange', method)
+            lowered, sites = loops.module(source)
+            self.assertEqual(lowered, source.replace(b'{}', b'{' + loops.TURN + b'}'))
+            self.assertEqual(sites[0]['method'], method.decode())
+            self.assertEqual(sites[0]['failureOrder'], 'Relaxed')
+            for old, new in ((b'is_err', b'is_ok'), (b'while held', b'while !held'), (b'true', b'false'),
+                             (b'Acquire', b'Release'), (b'Relaxed', b'Release'), (b'{}', b'{ f(); }')):
+                self.assertIsNone(loops.module(source.replace(old, new)))
+
     def test_only_taken_edges_and_order_is_preserved(self):
         for order in (b'Relaxed', b'Acquire', b'SeqCst'):
             source = MODULE.replace(b'Acquire', order)

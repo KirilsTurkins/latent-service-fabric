@@ -534,6 +534,31 @@ pub fn polling_workers(kind: &str) -> String {
 
     let observed = AtomicUsize::new(0);
     match kind {
+        "exchange" | "weak-exchange" => {
+            use std::sync::atomic::AtomicBool;
+            let locked = AtomicBool::new(true);
+            let entered = AtomicBool::new(false);
+            thread::scope(|scope| {
+                let worker = scope.spawn(|| {
+                    entered.store(true, Ordering::Release);
+                    if kind == "exchange" {
+                        condition::acquire(&locked);
+                    } else {
+                        condition::acquire_weak(&locked);
+                    }
+                    assert_eq!(observed.load(Ordering::Relaxed), 71);
+                    observed.store(93, Ordering::Relaxed);
+                    locked.store(false, Ordering::Release);
+                });
+                condition::started(&entered);
+                assert!(locked.load(Ordering::Acquire));
+                observed.store(71, Ordering::Relaxed);
+                locked.store(false, Ordering::Release);
+                worker.join().unwrap();
+                assert!(!locked.load(Ordering::Acquire));
+                assert_eq!(observed.load(Ordering::Relaxed), 93);
+            });
+        }
         "atomic-handshake" => {
             use std::sync::atomic::AtomicBool;
             let ready = AtomicBool::new(false);
