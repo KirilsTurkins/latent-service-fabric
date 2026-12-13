@@ -209,6 +209,7 @@ def markdown(report):
     java = report['programmes'][report['languages']['java']['workflow']]
     if transport := java.get('smtpTransport'):
         lines += ['', '## Java SMTP connection', '',
+                  'An ungranted port returned a catchable denial with no peer contact. The next invocation succeeded.',
                   f"The stock JDK and signed component `{transport['componentDigest']}` each opened one TCP connection.",
                   f"The public `{transport['client']}` exchanged EHLO, NOOP and QUIT with a loopback peer.",
                   'This case covers session setup and shutdown. Message delivery and TLS are outside this exchange.']

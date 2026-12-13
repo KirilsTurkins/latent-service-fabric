@@ -343,11 +343,14 @@ def java_smtp(reports, encrypted, raw):
             and result['protocol'] == 'SMTP over TCP'
             and result['dialogue'] == ['EHLO client.example.test', 'NOOP', 'QUIT']
             and result['jdk25']['jars'] == {key: 'sha256:' + value for key, value in JARS.items()}
-            and result['jdk25']['result'] == 'connected' and result['signedComponent'] == ['connected'],
+            and result['jdk25']['result'] == 'connected'
+            and result['signedComponent'] == ['permission-denied', 'connected']
+            and type(result['deniedContacts']) is int and result['deniedContacts'] == 0,
             'Java SMTP connection mismatch')
     return {'smtpTransport': {'client': result['transport'], 'componentDigest': component,
                               'jars': result['jdk25']['jars'], 'dialogue': result['dialogue'],
-                              'transport': 'tcp', 'encrypted': False, 'delivery': False}}
+                              'deniedContacts': result['deniedContacts'], 'transport': 'tcp',
+                              'encrypted': False, 'delivery': False}}
 
 
 def mail_delivery(reports, encrypted):

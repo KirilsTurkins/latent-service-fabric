@@ -36,11 +36,6 @@ class GreetingPeer(socketserver.StreamRequestHandler):
             self.wfile.write(response + b'\r\n')
 
 
-def signed(client, target, i, mode, host, name, port, expected):
-    result = call(client, target, 'greeting', 'greet', [str(port)], 'java-mail-' + str(i))
-    return result, result['exitCode'] == 0 and result.get('decoded') == [{'ok': expected}]
-
-
 def run(args, work: Path, cert: Path, output: Path):
     output = fresh(output)
     project = java_capsule_project.create(work / 'mail', 'greeting', tls_ca=cert)
@@ -74,10 +69,22 @@ def run(args, work: Path, cert: Path, output: Path):
         require(value == 'connected', 'java-stock-smtp')
         return {'result': value, 'jars': {key: value['digest'] for key, value in jars.items()}}
 
-    result = shared.execute(artifact, args.native, work, output / 'node', language='java',
-        reference_name='jdk25', reference=stock, invoke=signed, hostname=True, connect_host='127.0.0.1',
-        cases=(('smtp-connect', 'mx.test', 'connected'),), peer_factory=peer, expected_exchanges=DIALOGUE)
+    with shared.loopback(GreetingPeer) as (alternate, denied):
+        def signed(client, target, i, mode, host, name, port, expected):
+            rejected = mode == 'smtp-denied'
+            selected = alternate if rejected else port
+            row = call(client, target, 'greeting', 'greet', [str(selected)], 'java-mail-' + str(i))
+            if rejected:
+                return row, row.get('decoded') == [{'err': expected}] and denied.accepted == 0
+            return row, row['exitCode'] == 0 and row.get('decoded') == [{'ok': expected}]
+
+        result = shared.execute(artifact, args.native, work, output / 'node', language='java',
+            reference_name='jdk25', reference=stock, invoke=signed, hostname=True, connect_host='127.0.0.1',
+            cases=(('smtp-denied', 'mx.test', 'permission-denied'), ('smtp-connect', 'mx.test', 'connected')),
+            peer_factory=peer, expected_exchanges=DIALOGUE)
+    require(denied.accepted == 0 and not denied, 'java-smtp-contact-before-authorization')
     write_json(output / 'result.json', {**result, 'protocol': 'SMTP over TCP', 'dialogue': list(DIALOGUE),
+                                      'deniedContacts': denied.accepted,
                                       'transport': 'org.eclipse.angus.mail.smtp.SMTPTransport'})
 
 

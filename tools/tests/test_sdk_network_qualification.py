@@ -562,7 +562,7 @@ class NetworkQualificationTests(unittest.TestCase):
         result = {'component': component, 'transport': 'org.eclipse.angus.mail.smtp.SMTPTransport',
                   'protocol': 'SMTP over TCP', 'dialogue': ['EHLO client.example.test', 'NOOP', 'QUIT'],
                   'jdk25': {'result': 'connected', 'jars': {k: 'sha256:' + v for k, v in JARS.items()}},
-                  'signedComponent': ['connected']}
+                  'signedComponent': ['permission-denied', 'connected'], 'deniedContacts': 0}
 
         def collect(record):
             with io.BytesIO() as data:
@@ -579,7 +579,8 @@ class NetworkQualificationTests(unittest.TestCase):
         for change in (tls[0]['componentDigest'], raw[0]['componentDigest']):
             with self.assertRaisesRegex(ValueError, 'SMTP connection'):
                 collect(dict(result, component=change))
-        for mutation in ({'dialogue': ['QUIT']}, {'signedComponent': []}, {'jdk25': {'jars': {}}}):
+        for mutation in ({'dialogue': ['QUIT']}, {'signedComponent': ['connected']}, {'jdk25': {'jars': {}}},
+                         {'deniedContacts': 1}, {'deniedContacts': False}):
             with self.assertRaisesRegex(ValueError, 'SMTP connection'):
                 collect({**result, **mutation})
 
