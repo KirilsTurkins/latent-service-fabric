@@ -129,6 +129,12 @@ class BoundedTlsProviderReference(unittest.TestCase):
                    for phase, rss in (("before", 8192), ("established", 32768), ("retired", 28672))]
         run = b"".join(samples)
         observed = reference.worker_stack_residency(run)
+        peer = run.replace(b"TLS_STACK", b"TLS_PEER_STACK").replace(b"8192", b"4096")
+        self.assertEqual(reference.worker_stack_residency(peer + run), observed)
+        self.assertEqual(reference.worker_stack_residency(run + peer, peer=True)["TLS 1.2"]["residentBytes"]["before"], 4096)
+        for invalid in (run, run + peer + peer, run + peer.replace(b"retired", b"closed")):
+            with self.assertRaises(ValueError):
+                reference.worker_stack_residency(invalid, peer=True)
         self.assertEqual(observed["TLS 1.2"]["residentBytes"]["established"], 32768)
         self.assertEqual(observed["TLS 1.3"]["residentBytes"]["retired"], 28672)
         for invalid in (run + samples[0], b"".join(samples[1:]), b"".join(reversed(samples)),

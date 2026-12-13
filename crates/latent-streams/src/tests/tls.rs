@@ -21,7 +21,7 @@ use tokio_rustls::TlsAcceptor;
 mod abort;
 
 #[cfg(target_os = "linux")]
-fn stack_sample(tls12: bool, phase: &str) {
+fn stack_sample(label: &str, tls12: bool, phase: &str) {
     use std::io::{BufRead, BufReader};
     if std::env::var_os("LSF_TEST_TLS_STACK_RESIDENCY").is_none() {
         return;
@@ -46,7 +46,7 @@ fn stack_sample(tls12: bool, phase: &str) {
             let resident = fields.next().unwrap().parse::<usize>().unwrap() * 1024;
             assert_eq!(fields.next(), Some("kB"));
             assert!((1..=size).contains(&resident));
-            println!("TLS_STACK tls12={tls12} phase={phase} mapping={size} rss={resident}");
+            println!("{label} tls12={tls12} phase={phase} mapping={size} rss={resident}");
             return;
         }
     }
@@ -418,63 +418,131 @@ async fn rotated_host_tls_root_authenticates_the_new_peer_on_the_same_endpoint()
 #[path = "maximum_tls.rs"]
 mod maximum_tls;
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one real maximum-valid profile preserves every setup and retirement barrier"
-)]
+struct MaximumPeer {
+    port: u16,
+    thread: std::thread::ThreadId,
+    certificates: Vec<rustls::pki_types::CertificateDer<'static>>,
+}
+
+async fn maximum_peer(tls12: bool, ready: tokio::sync::oneshot::Sender<MaximumPeer>) {
+    #[cfg(target_os = "linux")]
+    stack_sample("TLS_PEER_STACK", tls12, "before");
+    let maximum_tls::Identity {
+        roots: certificates,
+        chain,
+        key,
+    } = maximum_tls::generate();
+    let version = if tls12 {
+        &rustls::version::TLS12
+    } else {
+        &rustls::version::TLS13
+    };
+    // TLS1.3 per-entry encoded extension overhead is eight bytes, so 4088
+    // OCSP payload bytes fill the unchanged 4096-byte entry-extension cap.
+    let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_protocol_versions(&[version])
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert_with_ocsp(chain, key, vec![0; 4088])
+    .unwrap();
+    server.send_tls13_tickets = 0;
+    let acceptor = TlsAcceptor::from(Arc::new(server));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    ready
+        .send(MaximumPeer {
+            port,
+            thread: std::thread::current().id(),
+            certificates,
+        })
+        .unwrap_or_else(|_| panic!("missing maximum TLS client"));
+    let (socket, _) = listener.accept().await.unwrap();
+    let mut tls = acceptor.accept(socket).await.unwrap();
+    assert_eq!(
+        tls.get_ref().1.protocol_version(),
+        Some(if tls12 {
+            rustls::ProtocolVersion::TLSv1_2
+        } else {
+            rustls::ProtocolVersion::TLSv1_3
+        })
+    );
+
+    #[cfg(target_os = "linux")]
+    stack_sample("TLS_PEER_STACK", tls12, "established");
+    let mut message = [0; 4];
+    tls.read_exact(&mut message).await.unwrap();
+    assert_eq!(&message, b"PING");
+    tls.write_all(b"PONG").await.unwrap();
+    tls.shutdown().await.unwrap();
+
+    drop(tls);
+    drop(acceptor);
+    drop(listener);
+    #[cfg(target_os = "linux")]
+    stack_sample("TLS_PEER_STACK", tls12, "retired");
+}
+
+fn maximum_roots(
+    directory: &std::path::Path,
+    certificates: &[rustls::pki_types::CertificateDer<'static>],
+) -> Vec<crate::StreamTrustRoot> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut roots = Vec::new();
+    for (ordinal, cert) in certificates.iter().enumerate() {
+        let file = directory.join(format!("root-{ordinal}.der"));
+        std::fs::write(&file, cert).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        roots.push(crate::StreamTrustRoot {
+            file,
+            sha256: format!(
+                "sha256:{:x}",
+                latent_core::digest::HexDigest(Sha256::digest(cert))
+            ),
+        });
+    }
+    assert_eq!(roots.len(), 8);
+    assert_eq!(
+        roots
+            .iter()
+            .map(|root| std::fs::metadata(&root.file).unwrap().len())
+            .sum::<u64>(),
+        32768
+    );
+    roots
+}
+
 #[tokio::test]
 async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners() {
     use std::os::unix::fs::PermissionsExt;
     for tls12 in [false, true] {
         #[cfg(target_os = "linux")]
-        stack_sample(tls12, "before");
+        stack_sample("TLS_STACK", tls12, "before");
         let directory = tempfile::tempdir().unwrap();
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        let maximum_tls::Identity {
-            roots: certificates,
-            chain,
-            key,
-        } = maximum_tls::generate();
-        let mut roots = Vec::new();
-        for (ordinal, cert) in certificates.iter().enumerate() {
-            let file = directory.path().join(format!("root-{ordinal}.der"));
-            std::fs::write(&file, cert).unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
-            roots.push(crate::StreamTrustRoot {
-                file,
-                sha256: format!(
-                    "sha256:{:x}",
-                    latent_core::digest::HexDigest(Sha256::digest(cert))
-                ),
-            });
-        }
-        assert_eq!(roots.len(), 8);
-        assert_eq!(
-            roots
-                .iter()
-                .map(|root| std::fs::metadata(&root.file).unwrap().len())
-                .sum::<u64>(),
-            32768
-        );
-        let version = if tls12 {
-            &rustls::version::TLS12
-        } else {
-            &rustls::version::TLS13
-        };
-        // TLS1.3 per-entry encoded extension overhead is eight bytes, so 4088
-        // OCSP payload bytes fill the unchanged 4096-byte entry-extension cap.
-        let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_protocol_versions(&[version])
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert_with_ocsp(chain, key, vec![0; 4088])
-        .unwrap();
-        server.send_tls13_tickets = 0;
-        let acceptor = TlsAcceptor::from(Arc::new(server));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+
+        // Keep certificate generation and the upstream peer off the provider stack.
+        let (ready, endpoint) = tokio::sync::oneshot::channel();
+        let peer = tokio::task::spawn_blocking(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async {
+                    tokio::time::timeout(Duration::from_secs(10), maximum_peer(tls12, ready))
+                        .await
+                        .unwrap();
+                });
+        });
+        let MaximumPeer {
+            port,
+            thread,
+            certificates,
+        } = endpoint.await.unwrap();
+        assert_ne!(thread, std::thread::current().id());
+        let roots = maximum_roots(directory.path(), &certificates);
         let mut configuration = config();
         configuration.destinations[0].endpoint.host = "stream.test".into();
         configuration.destinations[0].endpoint.port = port;
@@ -484,23 +552,6 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
             roots,
         });
         let fixture = Fixture::for_tls_accounting(configuration);
-        let peer = tokio::spawn(async move {
-            let (socket, _) = listener.accept().await.unwrap();
-            let mut tls = acceptor.accept(socket).await.unwrap();
-            assert_eq!(
-                tls.get_ref().1.protocol_version(),
-                Some(if tls12 {
-                    rustls::ProtocolVersion::TLSv1_2
-                } else {
-                    rustls::ProtocolVersion::TLSv1_3
-                })
-            );
-            let mut message = [0; 4];
-            tls.read_exact(&mut message).await.unwrap();
-            assert_eq!(&message, b"PING");
-            tls.write_all(b"PONG").await.unwrap();
-            tls.shutdown().await.unwrap();
-        });
         let (session, control) = fixture.session(5000);
         let control_session_bytes = control.native_session_bytes();
         let stream = fixture
@@ -510,7 +561,7 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
             .await
             .unwrap();
         #[cfg(target_os = "linux")]
-        stack_sample(tls12, "established");
+        stack_sample("TLS_STACK", tls12, "established");
         let socket_buffers = || {
             let mut active = (0..crate::connection_registry::CAPACITY)
                 .filter_map(|index| fixture.provider.inner.connections.snapshot(index).unwrap());
@@ -551,7 +602,7 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
         drop(fixture);
         control.assert_native_settled();
         #[cfg(target_os = "linux")]
-        stack_sample(tls12, "retired");
+        stack_sample("TLS_STACK", tls12, "retired");
     }
 }
 
