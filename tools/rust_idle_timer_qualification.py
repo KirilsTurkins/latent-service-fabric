@@ -93,7 +93,7 @@ def stock_reference(work: Path, source: Path, crate: str, cargo: Path, output: P
 
 def qualify(work: Path, output: Path, rust_bin: Path, tools: dict, native: dict, prepared: dict):
     records = []
-    for case, expected in (('reuse', 53), ('overlap', 48)):
+    for case, expected in (('reuse', 117), ('overlap', 48)):
         directory = fresh(work / case)
         result = fresh(output / case)
         name = 'outside-timer-' + case
