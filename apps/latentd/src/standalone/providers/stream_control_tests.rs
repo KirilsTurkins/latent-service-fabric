@@ -74,6 +74,14 @@ impl Fixture {
         self.rewrite(&document);
     }
 
+    fn endpoint(&self) -> latent_policy::capability::StreamEndpoint {
+        latent_policy::capability::StreamEndpoint {
+            host: "127.0.0.1".into(),
+            port: self.listener.local_addr().unwrap().port(),
+            transport: latent_policy::capability::StreamTransport::Tcp,
+        }
+    }
+
     fn untouched_peer(&self) {
         assert_eq!(
             self.listener.accept().err().unwrap().kind(),
@@ -215,16 +223,11 @@ fn protected_reload_publishes_actual_new_reference_and_never_repeats_an_epoch() 
 )]
 fn catalog_contention_preserves_configured_and_confirmed_generations_until_explicit_publication() {
     use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
-    use latent_policy::capability::{StreamEndpoint, StreamTransport};
     use std::io::Read;
     let fixture = Fixture::new();
     let (control, invocation) = runtimes();
     let (mut node, artifacts) = physical::node(&fixture, &control, &invocation);
-    let endpoint = StreamEndpoint {
-        host: "127.0.0.1".into(),
-        port: fixture.listener.local_addr().unwrap().port(),
-        transport: StreamTransport::Tcp,
-    };
+    let endpoint = fixture.endpoint();
     let (session, execution) =
         invocation.block_on(physical::session(&node, &artifacts, endpoint.clone()));
     let session_bytes = session_native_bytes(&execution.budget);
@@ -484,7 +487,6 @@ fn assert_original_drain_report(node: &StandaloneNode, at_deadline: latent_strea
 #[test]
 fn explicit_drain_retires_current_owner_and_requires_a_normal_restart_for_fresh_work() {
     use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
-    use latent_policy::capability::{StreamEndpoint, StreamTransport};
     use std::{
         future::{poll_fn, Future},
         task::Poll,
@@ -492,11 +494,7 @@ fn explicit_drain_retires_current_owner_and_requires_a_normal_restart_for_fresh_
     let fixture = Fixture::new();
     let (control, invocation) = runtimes();
     let (mut node, artifacts) = physical::node(&fixture, &control, &invocation);
-    let endpoint = StreamEndpoint {
-        host: "127.0.0.1".into(),
-        port: fixture.listener.local_addr().unwrap().port(),
-        transport: StreamTransport::Tcp,
-    };
+    let endpoint = fixture.endpoint();
     let (session, execution) =
         invocation.block_on(physical::session(&node, &artifacts, endpoint.clone()));
     let session_bytes = session_native_bytes(&execution.budget);
@@ -777,7 +775,6 @@ fn busy_status_observation_is_bounded_and_never_probes_after_its_deadline() {
     reason = "one actual node and TCP peer retain their original owners across a panicking wake"
 )]
 fn stream_wake_panic_does_not_skip_node_pool_retirement() {
-    use latent_policy::capability::{StreamEndpoint, StreamTransport};
     use std::{
         future::{poll_fn, Future},
         panic::{catch_unwind, AssertUnwindSafe},
@@ -807,11 +804,7 @@ fn stream_wake_panic_does_not_skip_node_pool_retirement() {
     let fixture = Fixture::new();
     let (control, invocation) = runtimes();
     let (node, artifacts) = physical::node(&fixture, &control, &invocation);
-    let endpoint = StreamEndpoint {
-        host: "127.0.0.1".into(),
-        port: fixture.listener.local_addr().unwrap().port(),
-        transport: StreamTransport::Tcp,
-    };
+    let endpoint = fixture.endpoint();
     // This permitted policy does not require audit; retain the normal audited
     // 1 MiB fixture separately and keep this test's larger grant explicit.
     let (session, execution) = invocation.block_on(physical::session_with_profile(
@@ -901,7 +894,6 @@ fn stream_wake_panic_does_not_skip_node_pool_retirement() {
 )]
 fn provider_retirement_panic_still_stops_node_admission() {
     use latent_admission::NodeLoadSource;
-    use latent_policy::capability::{StreamEndpoint, StreamTransport};
     use std::{
         future::{poll_fn, Future},
         panic::{catch_unwind, AssertUnwindSafe},
@@ -931,11 +923,7 @@ fn provider_retirement_panic_still_stops_node_admission() {
     let fixture = Fixture::new();
     let (control, invocation) = runtimes();
     let (node, artifacts) = physical::node(&fixture, &control, &invocation);
-    let endpoint = StreamEndpoint {
-        host: "127.0.0.1".into(),
-        port: fixture.listener.local_addr().unwrap().port(),
-        transport: StreamTransport::Tcp,
-    };
+    let endpoint = fixture.endpoint();
     let (session, execution) = invocation.block_on(physical::session_with_profile(
         &node,
         &artifacts,
