@@ -210,6 +210,12 @@ def markdown(report):
                           'the original TLS 1.2 NOOP and before replying. The original session',
                           'completed QUIT with its existing identity. The next handshake with that',
                           'identity failed before the peer accepted an encrypted SMTP command.']
+            if 'foreignRecovery' in encrypted:
+                recovery = encrypted['foreignRecovery']
+                lines += ['', f"A second tenant completed {recovery['reusedStores']} calls on the same cell.",
+                          'It held no stream or secret grant. It read its own resource after each refusal,',
+                          'trapped after the retired certificate was rejected and read the resource again',
+                          'without contacting either peer.']
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

@@ -443,7 +443,11 @@ def go_recovery(signed):
     rows = by_case(recovery['cases'])
     order = ['after-missing-grant', 'after-http-only', 'after-alternate', 'after-recipient-refusal',
              'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation']
-    if 'guestTrustRotation' in signed:
+    if 'guestClientAuthentication' in signed:
+        order = ['after-missing-grant', 'after-http-only', 'after-ungranted-identity', 'after-ungranted-port',
+                 'after-retired-identity', 'trap-after-retired-identity', 'after-trap',
+                 'after-superseded-grant', 'after-revocation']
+    elif 'guestTrustRotation' in signed:
         order.insert(-1, 'after-retired-root')
     require(list(rows) == order and recovery['cellCapacity'] == 1 and recovery['withoutActivation'] == 'permission-denied'
             and component != signed['componentDigest'] and recovery['publication'] != signed['publication']
@@ -458,7 +462,7 @@ def go_recovery(signed):
                                                    'quarantinedConnections'))
                 and zero(row['consumption']['outboundRequests'])
                 and row['storeCleanupReports'] == {'reuse': 1, 'quarantine': 0}, 'Go SMTP recovery retirement')
-        if phase == 'trap-after-lost-reply':
+        if phase in ('trap-after-lost-reply', 'trap-after-retired-identity'):
             require(row['exitCode'] == 4 and row['terminalState'] == 'guest_trap', 'Go SMTP recovery trap')
         else:
             require(row['exitCode'] == 0 and row['category'] == 'success'

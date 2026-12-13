@@ -304,6 +304,20 @@ class NetworkQualificationTests(unittest.TestCase):
             with self.subTest(field=field), patch.dict(rows[6], {field: value}), self.assertRaises(ValueError):
                 cases.go_recovery(receipt)
 
+        recovery = receipt['foreignRecovery']
+        receipt['guestClientAuthentication'] = {}
+        with self.assertRaises(ValueError):
+            cases.go_recovery(receipt)
+        recovery['cases'] = [result(key) for key in ('after-missing-grant', 'after-http-only',
+            'after-ungranted-identity', 'after-ungranted-port', 'after-retired-identity',
+            'trap-after-retired-identity', 'after-trap', 'after-superseded-grant', 'after-revocation')]
+        recovery['cases'][5].update(exitCode=4, terminalState='guest_trap', category='platform-failure', value=None)
+        self.assertEqual(cases.go_recovery(receipt)['foreignRecovery']['reusedStores'], 9)
+        with patch.dict(recovery['cases'][6], contacts=1), self.assertRaises(ValueError):
+            cases.go_recovery(receipt)
+        with patch.dict(recovery['grants'][0], capability='latent:secrets/reader@0.1.0'), self.assertRaises(ValueError):
+            cases.go_recovery(receipt)
+
     def test_go_recovery_requires_original_ownership_and_fresh_contact(self):
         held = {'peerContacts': [1, 0], 'originalPeerEof': True, 'observedOwners': 2, 'observedConnections': 1,
                 'observedPendingOperations': 1, 'pendingRuntime': {'roots': 1}, 'readAudit': {'reason': 'mutation-uncertain'}}

@@ -191,17 +191,23 @@ jobs:
             --output "$RUNNER_TEMP/go-smtp-tls-runtime/outside" "${options[@]}"
       - name: Rotate the authenticated Go client identity through protected guest secrets
         if: github.event_name == 'pull_request' || inputs.qualify-installed-smtp
+        env:
+          WITH_RECOVERY: ${{ github.event_name == 'pull_request' || inputs.qualify-outside-smtp }}
         run: |
           set -euo pipefail
           umask 077
           native="$RUNNER_TEMP/go-smtp-installed-tools"
           work="$RUNNER_TEMP/go-smtp-tls-runtime/mtls"
+          recovery=()
+          if [ "$WITH_RECOVERY" = true ]; then
+            recovery+=(--recovery-from "$RUNNER_TEMP/go-smtp-tls-runtime/outside")
+          fi
           python3 -B tools/qualify_go_published_smtp.py --guest-mtls \
             --contracts-tool "$native/capsule_contracts" --packager "$native/package" \
             --output "$work/fixture"
           python3 -B tools/qualify_installed_go_smtp.py --guest-mtls --fixture "$work/fixture" \
             --cli "$native/latent" --node "$native/latentd" --signer "$native/capsule_authoring" \
-            --output "$work/installed"
+            --output "$work/installed" "${recovery[@]}"
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

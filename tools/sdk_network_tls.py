@@ -1,5 +1,6 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, rust_recovery, rust_socket_profile, zero
+from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, require,
+                                     rust_recovery, rust_socket_profile, zero)
 
 
 def client(name, component, exchanges, refusals):
@@ -232,7 +233,13 @@ def go_client_identity(reports):
                 and [index for index, session in enumerate(sessions) if 'nextClientCertificate' in session] == [1]
                 and 'sha256:' + sessions[1]['nextClientCertificate'] == current,
                 'Go client trust handoff did not precede the original reply')
-    return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)),
+    recovery = go_recovery(record)
+    if recovery:
+        original = reports.read('outside/original-signed/result.json')
+        require(original['nativeBinaries'] == record['nativeBinaries']
+                and all(record['foreignRecovery'][key] == original['foreignRecovery'][key]
+                        for key in ('component', 'resourceLock')), 'Go SMTP recovery build changed')
+    return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)), **recovery,
             **({'liveRotation': live} if live else {}),
             'guestVisible': True, 'previousCertificate': previous, 'currentCertificate': current,
             'sourceDigest': digest(build['sourceDigest']), 'lockDigest': digest(closure['lockDigest'])}
