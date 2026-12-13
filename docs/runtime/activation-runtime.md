@@ -340,15 +340,15 @@ The [retained default HttpClient diagnostic](../testing/evidence/activation-runt
 places an original-component trap in timer subscription after activation
 registration authority was allowed. Source inspection found that the bridge
 omitted the installed profile's required fuel charge. The matching minimum is
-now enforced by the ten passing normal host cases. The unchanged default
-HttpClient signed-node replay remains pending physical capacity. The private
-trace used an explicitly older observer and proves neither corrected normal-node
-execution nor the ordinary CLR Task/ThreadPool profile. Original failed normal
-and private attempts remain retained.
+now enforced by the ten passing normal host cases. The original failed normal
+and private attempts remain available alongside the historical trace.
 
-The initial [Java fiber integration](java-activation-fibers.md) exercises ordinary
-threads in signed components through this bridge. Its broader standard-runtime
-profile remains unqualified.
+The [signed .NET replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066612/job/150979223005)
+passed 14 asynchronous, 15 synchronous and 15 pre-cancellation cases on the
+normal node. The [HTTP report](../testing/evidence/sdk-pr-2409-c11b41d/http.json)
+identifies each component and its observed outcomes. These results cover the
+default HttpClient paths on that build. The [Java fiber integration](java-activation-fibers.md)
+describes the Java thread and scheduling profile separately.
 
 [Continuation eviction](continuation-eviction-research.md) is separate research.
 These Store-local tokens, timers and language continuations do not provide a

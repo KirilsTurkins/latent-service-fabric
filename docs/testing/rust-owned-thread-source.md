@@ -143,8 +143,10 @@ The signed scalar test publishes a request immediately before hashing 8,192
 bytes and a second one before summing a weighted range. Each reply must be
 visible when the computation returns, before the next wait or join. The
 stock build checks the same two results without assuming a fixed operating
-system scheduling interval. Other CPU loops still need a separate progress
-mechanism.
+system scheduling interval. The [signed scalar trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49093701475)
+exercised both reductions. The [subsequent lock trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49096854975)
+also covered the wrapped ticket counter and the integer lock in captured
+code. Other CPU loops still need a separate progress mechanism.
 
 The outside project `neighbourhood-quantities` builds through the published
 `futures-executor` thread-pool API. Two default pools exchange 83 over a

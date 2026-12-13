@@ -192,7 +192,10 @@ for the source of the callback registrations.
 
 The native lifecycle controls measure ownership order and counts using their
 test scheduler. The signed workloads measure named applications under the
-selected cooperative runtime. General compiler preemption, runtime-wide
-allocation coverage and other executor integrations remain open in #743.
+selected cooperative runtime. The [signed resource trials](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
+include both timer applications, refusals across seven resource dimensions
+and fresh invocations after each refusal. The [thread profile](rust-owned-thread-source.md)
+describes the compiler checkpoints available in this runtime. General
+preemption and other executor integrations are outside these measurements.
 The [earlier signed timer receipt](evidence/rust-futures-timer-standard-library-2026-12-06.json)
 records its own compiler, component and callback identities.
