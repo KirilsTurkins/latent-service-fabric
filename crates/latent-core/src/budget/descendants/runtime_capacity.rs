@@ -8,6 +8,7 @@ use std::sync::{
 pub(super) struct Capacity {
     limits: OnceLock<[u32; 7]>,
     slots: [SlotCounter; 7],
+    lifecycle: AtomicU32,
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +68,28 @@ impl Drop for PendingSlot<'_> {
 }
 
 impl ActivationBudget {
+    /// Once per root, including events in delegated budgets. The five flags
+    /// record drain entry, cancellation, stale wake rejection, retirement
+    /// blocked by owners, and completed retirement, respectively. They can
+    /// overlap and never authorize reuse or change capacity.
+    #[must_use]
+    pub fn root_runtime_lifecycle(&self) -> Option<[bool; 5]> {
+        let lineage = self.inner.lineage.get()?;
+        if lineage.parent.is_some() {
+            return None;
+        }
+        let capacity = &lineage.tree.runtime;
+        capacity.limits.get()?;
+        let bits = capacity.lifecycle.load(Ordering::Relaxed);
+        Some(std::array::from_fn(|i| bits & (1 << i) != 0))
+    }
+
+    pub(crate) fn observe_runtime_event(&self, event: crate::activation_runtime::RuntimeEvent) {
+        self.runtime_capacity()
+            .lifecycle
+            .fetch_or(1 << (event as u32), Ordering::Relaxed);
+    }
+
     /// Sample live reservations across a root and its descendants. A delegated
     /// budget shares this tree and must not contribute a second sample.
     /// The order is tasks, executors, queued work, waits, timers, results and

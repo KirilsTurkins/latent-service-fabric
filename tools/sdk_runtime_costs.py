@@ -19,6 +19,7 @@ def guarded_stacks(before, after):
 
 
 KINDS = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+EVENTS = ('draining', 'cancelling', 'stale_wake', 'retire_blocked', 'retired')
 
 
 def retired_cost(before, after, *, roots=1, require_stacks=True):
@@ -35,17 +36,21 @@ def retired_cost(before, after, *, roots=1, require_stacks=True):
                     for row in (before, after)), 'sdk-runtime-settled-store-count')
     peaks = {name: delta('closed_runtime_' + name + '_peak_sum') for name in KINDS}
     refused = {name: delta('closed_runtime_' + name + '_refused_roots') for name in KINDS}
-    require(all(count <= roots for count in refused.values()) and sum(peaks.values()) <= 8192 * roots,
+    lifecycle = {name: delta('closed_runtime_' + name + '_roots') for name in EVENTS}
+    require(all(count <= roots for count in (*refused.values(), *lifecycle.values()))
+            and sum(peaks.values()) <= 8192 * roots,
             'sdk-runtime-closed-root-accounting')
     stacks = guarded_stacks(before, after)
     require(not require_stacks or stacks['mappings'] >= roots, 'sdk-runtime-guarded-stack-retirement')
-    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks}
+    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks,
+            'lifecycleRoots': lifecycle}
 
 
 STACKS = ('broker_stack_maps', 'broker_stack_mapped_bytes', 'broker_stack_unmaps', 'broker_stack_unmapped_bytes')
 STORE = ('broker_store_reuse_reports', 'broker_store_quarantine_reports')
 CLOSED = tuple('closed_runtime_' + name + suffix for name in KINDS for suffix in ('_peak_sum', '_refused_roots'))
-CUMULATIVE = (*STACKS, *STORE, *CLOSED)
+LIFECYCLE = tuple('closed_runtime_' + event + '_roots' for event in EVENTS)
+CUMULATIVE = (*STACKS, *STORE, *CLOSED, *LIFECYCLE)
 FIELDS = (*CUMULATIVE, 'runtime_roots', 'broker_session_limit', 'broker_reusable_session_slots',
           *('runtime_' + kind for kind in KINDS))
 
@@ -61,7 +66,7 @@ def isolated_call(before, held, after, *, competing_refusal=False):
         require(isinstance(row, dict) and all(type(row.get(key)) is int and 0 <= row[key] < 2**64 - 1
                                               for key in FIELDS), 'sdk-runtime-invalid-sample')
     require(all(before[key] <= held[key] <= after[key] for key in CUMULATIVE)
-            and all(before[key] == held[key] for key in (*STORE, *CLOSED)), 'sdk-runtime-overlapping-call')
+            and all(before[key] == held[key] for key in (*STORE, *CLOSED, *LIFECYCLE)), 'sdk-runtime-overlapping-call')
     limit = held['broker_session_limit']
     require(0 < limit == before['broker_session_limit'] == after['broker_session_limit']
             and held['runtime_roots'] == 1 and held['broker_reusable_session_slots'] == limit - 1,

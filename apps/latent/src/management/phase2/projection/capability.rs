@@ -141,7 +141,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 102
+            || self.counters.len() > 107
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -287,6 +287,14 @@ fn validate_stream_admission(usage: &proto::CapabilityResourceUsage) -> Result<(
     Ok(())
 }
 
+const LIFECYCLE_KEYS: [&str; 5] = [
+    "closed_runtime_draining_roots",
+    "closed_runtime_cancelling_roots",
+    "closed_runtime_stale_wake_roots",
+    "closed_runtime_retire_blocked_roots",
+    "closed_runtime_retired_roots",
+];
+
 const RUNTIME_KEYS: [&str; 7] = [
     "runtime_tasks",
     "runtime_executors",
@@ -360,6 +368,13 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
         (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
         _ => return Err(invalid_response()),
     }
+    let events = LIFECYCLE_KEYS
+        .iter()
+        .filter(|key| c.contains_key(**key))
+        .count();
+    if events != 0 && (events != LIFECYCLE_KEYS.len() || !c.contains_key("runtime_roots")) {
+        return Err(invalid_response());
+    }
     for suffix in ["_refused_roots", "_peak_sum"] {
         let closed = usage
             .counters
@@ -376,6 +391,9 @@ fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<()
 }
 
 fn usage_key(scope: &str, key: &str) -> bool {
+    if LIFECYCLE_KEYS.contains(&key) {
+        return scope == "node";
+    }
     if let Some(kind) = key.strip_prefix("closed_").and_then(|k| {
         k.strip_suffix("_refused_roots")
             .or_else(|| k.strip_suffix("_peak_sum"))
@@ -669,6 +687,11 @@ mod tests {
             "tenant",
             "closed_runtime_native_owners_peak_sum"
         ));
+        for (index, key) in LIFECYCLE_KEYS.into_iter().enumerate() {
+            assert!(!usage_key("tenant", key));
+            usage.counters.insert(key.into(), u64::MAX);
+            assert_eq!(valid(&usage), index + 1 == LIFECYCLE_KEYS.len());
+        }
         usage.counters.remove("runtime_roots");
         assert!(!valid(&usage));
         assert!(!usage_key("tenant", "closed_runtime_tasks_refused_roots"));

@@ -84,9 +84,20 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     assert_eq!(held.runtime_max_root_peaks[0], 2);
     assert_eq!(sample("b").runtime_roots, 0);
     assert_eq!(sample("b").runtime_max_root_peaks, [0; 7]);
+    second.1.begin_drain();
+    assert!(second.1.retire().is_err());
+    assert!(second.1.retire().is_err());
     a.settle();
     b.settle();
     c.settle();
+    second.1.retire().unwrap();
+    let lifecycle = || {
+        f.broker
+            .inspect_node_usage()
+            .unwrap()
+            .closed_runtime_lifecycle
+            .unwrap()
+    };
     assert_eq!(sample("a").runtime_reservations, [0; 7]);
     assert_eq!(sample("a").runtime_max_root_peaks[0], 2);
     let closed = || {
@@ -107,9 +118,11 @@ fn scoped_runtime_samples_sum_live_owners_but_keep_the_largest_single_root_peak(
     assert_eq!(peaks(), [0; 7]);
     let held = second.0.core.clone();
     drop(second);
+    assert_eq!(lifecycle(), [0; 5]);
     assert_eq!(closed(), [0; 7]);
     assert_eq!(peaks(), [0; 7]);
     drop(held);
+    assert_eq!(lifecycle(), [1, 0, 0, 1, 1]);
     assert_eq!(peaks(), [2, 0, 0, 0, 0, 0, 0]);
     assert_eq!(closed(), [1, 0, 0, 0, 0, 0, 0]);
     assert_eq!(sample("a").runtime_refused_roots, [0, 0, 0, 0, 1, 0, 0]);

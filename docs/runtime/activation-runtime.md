@@ -309,3 +309,18 @@ connection. With bounded settlement admission, 12 new nodes completed 72
 invocations of the same Java component. The peers accepted 36 connections.
 Each node rejected the ungranted, alternate-port and revoked calls, retained
 one audited timeout after the peer received its request, and shut down cleanly.
+
+### Reading lifecycle counters after a call
+
+With tenant session limits enabled, node usage samples the activation tree
+when the last reference to the closed root session drops. The five
+`closed_runtime_*_roots` counters for `draining`, `cancelling`, `stale_wake`,
+`retire_blocked` and `retired` count roots that observed each event. Repeated
+events and delegated work count once per root. A blocked retirement followed
+by successful settlement increments both counters. The stale wake counter
+covers rejected tokens on a live runtime. A weak wake after destruction has
+no ledger to update. An unused runtime can leave all five counters unchanged.
+
+These process-local counts retain no tenant or task identifiers. Compare
+before and after values on an isolated node to attribute a change to one
+call. Use the separate Store cleanup reports for actual reuse decisions.

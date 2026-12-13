@@ -45,6 +45,7 @@ class ClientResidencyTests(unittest.TestCase):
         held = dict(baseline, runtime_roots=1, broker_reusable_session_slots=127, runtime_native_owners=1,
                     broker_stack_maps=1, broker_stack_mapped_bytes=4096)
         settled = dict(baseline, broker_store_reuse_reports=5, closed_runtime_native_owners_peak_sum=1,
+                       closed_runtime_retired_roots=1, closed_runtime_draining_roots=1,
                        broker_stack_maps=1, broker_stack_mapped_bytes=4096, broker_stack_unmaps=1,
                        broker_stack_unmapped_bytes=4096)
         for key, counters in zip(('before', 'pendingRead', 'after'), (baseline, held, settled)):
@@ -52,9 +53,12 @@ class ClientResidencyTests(unittest.TestCase):
         cost = verify(measurement)['runtimeCost']
         self.assertEqual((cost['pendingMappedBytes'], cost['guardedStacks']['unmappedBytes']), (4096, 4096))
         self.assertEqual(cost['pendingReservations']['native_owners'], 1)
+        self.assertEqual(cost['lifecycleRoots']['retired'], 1)
         from tools.sdk_runtime_costs import isolated_call
         from tools.sdk_network_catalogue import ownership_rows
         from tools.phase2_operator_process import WorkflowError
+        with self.assertRaises(WorkflowError):
+            isolated_call(baseline, held, dict(settled, closed_runtime_retired_roots=2))
         second = dict(settled, broker_store_reuse_reports=6, closed_runtime_timers_peak_sum=1)
         with self.assertRaises(WorkflowError):
             isolated_call(baseline, held, second)

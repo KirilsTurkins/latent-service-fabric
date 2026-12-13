@@ -1571,12 +1571,17 @@ fn waking_a_parked_thread_leaves_runnable_sibling_and_fences_reused_slots() {
     let replacement = runtime.register(OwnerKind::Task, None).unwrap();
     assert!(!stale.wake());
     assert_eq!(runtime.snapshot().stale_wakes, 1);
+    let lifecycle = || runtime.inner.budget.root_runtime_lifecycle().unwrap();
+    assert_eq!(lifecycle(), [false, false, true, false, false]);
+    runtime.begin_drain();
     runtime.cancel();
     assert!(!wake.wake());
     assert!(runtime.retire().is_err());
     drop(second);
     drop(replacement);
+    assert_eq!(lifecycle(), [true, true, true, true, false]);
     runtime.retire().unwrap();
+    assert_eq!(lifecycle(), [true; 5]);
 }
 
 fn exhausted_wait_generation_cannot_alias_an_old_registration() {

@@ -119,6 +119,14 @@ impl Drop for SessionCore {
             return;
         }
         // Descendants share the root's ledger and return no sample.
+        if let Some(events) = self.budget.root_runtime_lifecycle() {
+            for (counter, seen) in self.owner.closed_runtime_lifecycle.iter().zip(events) {
+                if seen {
+                    let _ = counter
+                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1));
+                }
+            }
+        }
         if let Some(samples) = self.budget.root_runtime_samples() {
             for (index, (_, peak, refused)) in samples.into_iter().enumerate() {
                 if peak != 0 {
