@@ -9,18 +9,23 @@ from . import paths
 from .common import MAX_FILES, MAX_SNAPSHOT, decode, digest, encode, members, require, sha
 
 
-def check_review(record: dict, expected: str | None) -> None:
-    if expected is not None:
-        require(sha(expected) == record["identity"], "project-snapshot-identity-mismatch")
-
-
 def observe_project(root: Path, descriptor: dict, original: str, expected: str | None):
     record, content = observe(root, descriptor["inputRoots"], tuple(descriptor["exclude"]))
-    check_review(record, expected)
     if expected is not None:
-        # The recipe came from an earlier read. Bind it to these exact bytes
-        # before recording trust or sending any inputs to the build helper.
-        require(digest(content["latent.project.json"]) == original, "project-snapshot-identity-mismatch")
+        from tools import application_dependencies as capture, guest_resources
+
+        # project.load derives recipe bindings from separate reads. Reuse
+        # the snapshot's digests to check that the recipe describes this
+        # same revision before copy, trust or build.
+        selected = {"latent.project.json": original}
+        if binding := descriptor.get("dependencyInputs"):
+            selected[capture.MANIFEST] = binding["applicationManifest"]
+            selected[capture.LOCK] = binding["applicationLock"]
+        if resources := descriptor.get("resourceInputs"):
+            selected[guest_resources.MANIFEST] = resources["manifestDigest"]
+        observed = {item["path"]: item["sha256"] for item in record["files"]}
+        require(sha(expected) == record["identity"] and selected.items() <= observed.items(),
+                "project-snapshot-identity-mismatch")
     return record, content
 
 

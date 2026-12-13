@@ -186,6 +186,15 @@ class DependencyWorkflow(unittest.TestCase):
         self.assertFalse((workspace / "trust.json").exists())
         backend.call.assert_not_called()
 
+    def test_review_uses_the_same_dependency_binding_as_the_selected_snapshot(self):
+        bound, identity = project.load(self.source)
+        record, _ = snapshot.observe_project(self.source, bound, identity, None)
+        for field in ("applicationLock", "applicationManifest"):
+            changed = copy.deepcopy(bound)
+            changed["dependencyInputs"][field] = "sha256:" + "f" * 64
+            with self.subTest(field=field), self.assertRaisesRegex(common.DevError, "snapshot-identity"):
+                snapshot.observe_project(self.source, changed, identity, record["identity"])
+
     def test_offline_copy_rejects_drift_and_existing_or_nested_destinations(self):
         from tools.dev_workflow.dependency_transfer import transfer
         destination = self.root / "absent"
