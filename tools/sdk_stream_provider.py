@@ -34,6 +34,7 @@ NODE = {
     'outbound::conformance::signed_lost_reply_preserves_peer_mutation_without_implicit_replay',
     'outbound::cross_tenant::signed_resource_failures_and_root_expiry_allow_a_fresh_other_tenant',
     'outbound::cross_tenant::signed_connection_limits_distinguish_tenant_and_provider_pressure',
+    'outbound::cross_tenant::signed_full_queue_refuses_before_dial_then_resumes_the_original_waiter',
     'outbound::cross_tenant::signed_tenant_b_succeeds_after_tenant_a_cancel_and_policy_retirement',
     'outbound::cross_tenant::signed_tenant_cannot_substitute_another_tenants_current_stream_grant',
 }

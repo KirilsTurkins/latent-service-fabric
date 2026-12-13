@@ -140,6 +140,7 @@ impl Owners {
             policies,
             &[(TenantId("tenant-a".into()), publication.clone())],
             configuration,
+            false,
         )
     }
 
@@ -148,15 +149,27 @@ impl Owners {
         policies: &PolicyStore,
         tenants: &[(TenantId, PublicationId)],
         configuration: &StreamProviderConfig,
+        single_stream: bool,
     ) -> Self {
         assert!(!tenants.is_empty());
         let io = Arc::new(IoRuntime::new(IoLimits::default()).unwrap());
+        let limits = if single_stream {
+            ProviderPoolLimits {
+                maximum_pending_requests: 1,
+                maximum_running_requests: 1,
+                maximum_running_per_tenant: 1,
+                maximum_running_per_provider: 1,
+                ..ProviderPoolLimits::default()
+            }
+        } else {
+            ProviderPoolLimits::default()
+        };
         let pools = Arc::new(
             ProviderPools::new(
                 broker.clone(),
                 io.clone(),
                 tokio::runtime::Handle::current(),
-                ProviderPoolLimits::default(),
+                limits,
             )
             .unwrap(),
         );
