@@ -60,6 +60,70 @@ mod signed_host_tls {
 
     use super::peer::Peer;
 
+    // Prove the same listener can resume a standard client before checking
+    // the provider. Keep all resumable state confined to the control client.
+    async fn resumable_peer(version: &'static rustls::SupportedProtocolVersion) -> Peer {
+        use rustls::pki_types::{CertificateDer, ServerName};
+        use rustls::HandshakeKind::{Full, Resumed};
+        use std::sync::Arc;
+        let peer = Peer::with_tickets(&[version], 2).await;
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(
+                std::fs::read(&peer.root.file).unwrap(),
+            ))
+            .unwrap();
+        let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[version])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        config.resumption = rustls::client::Resumption::in_memory_sessions(1);
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        for expected in [Full, Resumed] {
+            let client = async {
+                let socket = tokio::net::TcpStream::connect(peer.listener.local_addr().unwrap())
+                    .await
+                    .unwrap();
+                let name = ServerName::try_from("stream.test").unwrap();
+                let mut stream = connector.connect(name, socket).await.unwrap();
+                // Reading application data also consumes preceding TLS 1.3 tickets.
+                assert_eq!(stream.read_u8().await.unwrap(), 42);
+                assert_eq!(stream.get_ref().1.handshake_kind(), Some(expected));
+                stream.write_u8(43).await.unwrap();
+                stream.flush().await.unwrap();
+            };
+            let server = async {
+                let (socket, _) = peer.listener.accept().await.unwrap();
+                let mut stream = peer.acceptor.accept(socket).await.unwrap();
+                assert_eq!(stream.get_ref().1.handshake_kind(), Some(expected));
+                stream.write_u8(42).await.unwrap();
+                stream.flush().await.unwrap();
+                assert_eq!(stream.read_u8().await.unwrap(), 43);
+            };
+            tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(client, server)
+            })
+            .await
+            .expect("TLS resumption control stalled");
+        }
+        peer
+    }
+
+    fn assert_fresh(server: &rustls::ServerConnection) {
+        assert!(
+            matches!(
+                server.handshake_kind(),
+                Some(
+                    rustls::HandshakeKind::Full | rustls::HandshakeKind::FullWithHelloRetryRequest
+                )
+            ),
+            "a signed activation must perform its own handshake"
+        );
+    }
+
     async fn interrupted_read(
         node: &crate::fixture::Fixture,
         peer: &Peer,
@@ -68,6 +132,7 @@ mod signed_host_tls {
         let accept_ping = || async {
             let (socket, _) = peer.listener.accept().await.unwrap();
             let mut stream = peer.acceptor.accept(socket).await.unwrap();
+            assert_fresh(stream.get_ref().1);
             let mut input = [0; 4];
             stream.read_exact(&mut input).await.unwrap();
             assert_eq!(&input, b"PING");
@@ -249,6 +314,7 @@ mod signed_host_tls {
             let serve = async {
                 let (socket, _) = peer.listener.accept().await.unwrap();
                 let mut stream = trusted.acceptor.accept(socket).await.unwrap();
+                assert_fresh(stream.get_ref().1);
                 let mut request = [0; 4];
                 stream.read_exact(&mut request).await.unwrap();
                 assert_eq!(&request, b"PING");
@@ -289,9 +355,9 @@ mod signed_host_tls {
     #[tokio::test]
     async fn signed_tls_handshake_trap_and_recovery() {
         for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
-            let peer = Peer::with_versions(&[version]).await;
+            let peer = resumable_peer(version).await;
             let root = tempfile::tempdir().unwrap();
-            let other = Peer::with_versions(&[version]).await;
+            let other = resumable_peer(version).await;
             let mut node = configured_pair(root.path(), peer.config()).await;
             for (tenant, id, mode, wrong_root) in [
                 ("tenant-a", "signed-tls-open", 2, false),
@@ -312,6 +378,7 @@ mod signed_host_tls {
                         return;
                     }
                     let mut stream = peer.acceptor.accept(socket).await.unwrap();
+                    assert_fresh(stream.get_ref().1);
                     assert_eq!(stream.get_ref().1.protocol_version(), Some(version.version));
                     let mut bytes = [0; 4];
                     if mode == 1 {
