@@ -183,6 +183,9 @@ class BoundedTlsProviderSource(unittest.TestCase):
         self.assertIn("latent-streams", graph)
         self.assertNotIn(provider.NAME, graph)
         self.assertNotIn(provider.NAME, graph["latent-streams"].dependencies)
+        coupled = graph["latent-streams-coupled"].dependencies
+        self.assertIn("latent-streams", coupled)
+        self.assertNotIn(provider.NAME, coupled)
         with patch.object(provider, "verify", side_effect=ValueError("tampered-vendor-source")), \
                 self.assertRaisesRegex(ValueError, "tampered-vendor-source"):
             registry.workspace(provider.ROOT)

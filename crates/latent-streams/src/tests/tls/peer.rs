@@ -1,14 +1,24 @@
-struct Peer {
-    listener: TcpListener,
-    acceptor: TlsAcceptor,
-    directory: tempfile::TempDir,
-    root: StreamTrustRoot,
+use crate::{tests::config, StreamTlsConfig, StreamTrustRoot};
+use latent_policy::capability::StreamTransport;
+use rustls_upstream as rustls;
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
+use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
+
+pub(super) struct Peer {
+    pub(super) listener: TcpListener,
+    pub(super) acceptor: TlsAcceptor,
+    pub(super) directory: tempfile::TempDir,
+    pub(super) root: StreamTrustRoot,
 }
 impl Peer {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::with_versions(&[&rustls::version::TLS13, &rustls::version::TLS12]).await
     }
-    async fn with_versions(versions: &[&'static rustls::SupportedProtocolVersion]) -> Self {
+    pub(super) async fn with_versions(
+        versions: &[&'static rustls::SupportedProtocolVersion],
+    ) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let certified = rcgen::generate_simple_self_signed(vec!["stream.test".into()]).unwrap();
         let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
@@ -42,7 +52,7 @@ impl Peer {
             root,
         }
     }
-    fn config(&self) -> crate::StreamProviderConfig {
+    pub(super) fn config(&self) -> crate::StreamProviderConfig {
         let mut value = config();
         let destination = &mut value.destinations[0];
         destination.endpoint.host = "stream.test".into();

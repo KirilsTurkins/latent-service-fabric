@@ -3,7 +3,19 @@
 #![forbid(unsafe_code)]
 extern crate self as latent_streams;
 
-include!("implementation.rs");
+mod config;
+mod connection;
+mod connection_registry;
+mod implementation;
+mod kernel;
+mod lifecycle;
+mod maintenance;
+mod provider;
+mod strong_owner;
+mod tls;
+mod transport;
+
+pub use implementation::*;
 const SIGNED_TLS_FIXTURE: bool = true;
 
 mod tests {
@@ -31,37 +43,46 @@ mod runtime {
     pub(super) use crate::{package, provenance};
 }
 
-mod signed_host_tls {
-    use crate::{StreamTlsConfig, StreamTrustRoot, outbound, tests::config};
-    use latent_activation::ActivationOutcome;
-    use latent_policy::capability::StreamTransport;
-    use rustls_upstream as rustls;
-    use sha2::{Digest, Sha256};
-    use std::{sync::Arc, time::Duration};
-    use tokio::{
-        io::{AsyncReadExt, AsyncWriteExt},
-        net::TcpListener,
-    };
-    use tokio_rustls::TlsAcceptor;
+#[path = "tests/tls/peer.rs"]
+mod peer;
 
-    include!("tests/tls/peer.rs");
+mod signed_host_tls {
+    use crate::outbound::{
+        self,
+        cross_tenant::{configured_pair, request},
+    };
+    use latent_activation::ActivationOutcome;
+    use rustls_upstream as rustls;
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    use super::peer::Peer;
 
     #[tokio::test]
     async fn signed_tls_handshake_trap_and_recovery() {
         for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
             let peer = Peer::with_versions(&[version]).await;
             let root = tempfile::tempdir().unwrap();
-            let port = peer.listener.local_addr().unwrap().port();
-            let mut node =
-                outbound::configured_with_configuration(root.path(), port, peer.config()).await;
-            for (id, mode) in [
-                ("signed-tls-open", 2),
-                ("signed-tls-trap", 1),
-                ("signed-tls-fresh", 2),
+            let other = Peer::with_versions(&[version]).await;
+            let mut node = configured_pair(root.path(), peer.config()).await;
+            for (tenant, id, mode, wrong_root) in [
+                ("tenant-a", "signed-tls-open", 2, false),
+                ("tenant-a", "signed-tls-trap", 1, false),
+                ("tenant-b", "signed-tls-after-trap", 2, false),
+                ("tenant-b", "signed-tls-bad-root", 2, true),
+                ("tenant-a", "signed-tls-after-refusal", 2, false),
             ] {
-                let call = node.manager.start(node.request(id, mode)).unwrap();
+                let call = node
+                    .manager
+                    .start(request(&node, tenant, id, mode))
+                    .unwrap();
                 let serve = async {
                     let (socket, _) = peer.listener.accept().await.unwrap();
+                    if wrong_root {
+                        // Keep the address and server name fixed. Only the issuer changes.
+                        assert!(other.acceptor.accept(socket).await.is_err());
+                        return;
+                    }
                     let mut stream = peer.acceptor.accept(socket).await.unwrap();
                     assert_eq!(stream.get_ref().1.protocol_version(), Some(version.version));
                     let mut bytes = [0; 4];
@@ -88,7 +109,17 @@ mod signed_host_tls {
                 })
                 .await
                 .expect("component and TLS peer must complete");
-                if mode == 1 {
+                if wrong_root {
+                    let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+                        panic!("expected a typed connection failure")
+                    };
+                    // The component returns 1000 + the WIT error discriminant.
+                    assert_eq!(
+                        serde_json::from_slice::<Vec<u32>>(&success.output).unwrap(),
+                        [1007]
+                    );
+                    assert_eq!(success.consumption.outbound_requests, 1);
+                } else if mode == 1 {
                     let ActivationOutcome::Failed { error, .. } = receipt.outcome else {
                         panic!("expected the signed terminal trap")
                     };
@@ -98,7 +129,7 @@ mod signed_host_tls {
                 }
                 outbound::idle(&node).await;
             }
-            assert_eq!(node.backend.resource_snapshot().stores_created, 3);
+            assert_eq!(node.backend.resource_snapshot().stores_created, 5);
             node.streams.take().unwrap().shutdown().await;
         }
     }
