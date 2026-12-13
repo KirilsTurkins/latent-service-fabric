@@ -38,7 +38,7 @@ RECIPE = ("tools/java_capsule.py", "tools/java_capsule_project.py", "tools/java_
           "tools/java_guest/compiler.py", "tools/java_guest/resources.py", "tools/java_guest/class_origin.py", "tools/java_guest/bindings.py", "tools/java_guest/model.py",
           "tools/java_guest/compiler_diagnostics.py", "tools/java_guest/c_failure_context.py", "tools/java_guest/coroutine_patch.py", "tools/java_guest/field_read_patch.py",
           "tools/java_guest/enum_guard.py", "tools/java_guest/enum_inventory.py",
-          "tools/java_guest/exception_slots.py",
+          "tools/java_guest/exception_slots.py", "tools/java_guest/service_exceptions.py",
           "tools/java_guest/date_guard.py", "tools/java_guest/date_link_guard.py",
           "tools/c_application_dependencies.py", "tools/c_static_symbols.py",
           "tools/java_guest/reachability.py",
@@ -236,6 +236,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 profile_selection = {"activation_profile": True} if runtime_profile in ACTIVATION_PROFILES else {}
                 if guest_tls_source is not None:
                     profile_selection["guest_tls"] = (guest_tls_source, files[guest_tls.CA_PATH])
+                if "libraryInitialization" in project:
+                    profile_selection["managed_services"] = True
                 if "managedHeapBytes" in project:
                     profile_selection["managed_heap_bytes"] = project["managedHeapBytes"]
                 if failure_contexts: profile_selection['failure_contexts'] = failure_contexts

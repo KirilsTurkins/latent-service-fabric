@@ -628,6 +628,41 @@ It qualifies this finite public fixture, not the full Java concurrency profile,
 GC/accounting matrix, published worker/timer library requirement or separately
 gated standard socket/DNS/stream integration. Issue #741 remains open.
 
+## Managed library initialization and exception handling
+
+The [managed service option](../component-development/java-dependencies.md#managed-service-initialization)
+lets a captured library initialize on the first guest thread that uses it.
+A second thread waits for that initialization to finish. An interrupt during
+the wait is restored on return. Recursive use by the initializing thread
+does not restart the initializer. Other calls to a failed class see
+`NoClassDefFoundError`. Each new Store begins with fresh class state.
+
+When a generated method contains many exception handlers, saving the native
+return point at every try block can dominate compilation. For the opt-in
+profile, the [compiler](../../tools/java_guest/service_exceptions.py) recognizes
+the pinned TeaVM output after preprocessing. It shares one return point per
+invocation for methods with at least four eligible regions. A stack of tags
+identifies the active tries. The original handler switches still choose the
+Java catch clause. A miss continues at the next enclosing try. The generated
+spill variables, GC root operations and call-site IDs remain in place.
+
+The root array has fixed-size storage on the same native stack. Modified
+registers and parameters are volatile across a nonlocal return. Recursive
+invocations and resumed fibers get independent frames. Unknown handler IDs
+or inconsistent nesting trap. This optimization does not intercept a
+WebAssembly trap or imply that guest cleanup ran after an aborted call.
+
+The asynchronous import path keeps the request byte array in the fiber
+frame. The native bridge gets a pointer to its contents only for the
+synchronous copy at the start of the operation. This lets collection move
+the array while a wait is pending. The writer holds its resource borrows
+until the call finishes and clears the array on close.
+
+During construction, the managed profile applies the initial pattern with
+the base `SimpleDateFormat` implementation, as on the JDK. Later calls still
+dispatch to the subclass. Jakarta Mail relies on this distinction to
+construct a formatter that rejects subsequent pattern changes.
+
 ## Standard Socket on a protected TCP endpoint
 
 An ordinary Java dependency can construct `new Socket(host, port)` on the

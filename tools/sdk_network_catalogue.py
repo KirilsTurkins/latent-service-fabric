@@ -206,6 +206,31 @@ def markdown(report):
                   'measurement appears as n/a. The peak sums can exceed simultaneous usage.', '',
                   '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores | Reserved bytes | Confirmed bytes |',
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *ownership]
+    java = report['programmes'][report['languages']['java']['workflow']]
+    if transport := java.get('smtpTransport'):
+        lines += ['', '## Java SMTP connection', '',
+                  'An ungranted port returned a catchable denial with no peer contact. The next invocation succeeded.',
+                  f"The stock JDK and signed component `{transport['componentDigest']}` each opened one TCP connection.",
+                  f"The public `{transport['client']}` exchanged EHLO, NOOP and QUIT with a loopback peer."]
+        if transport['delivery']:
+            lines += ['The local peer accepted one fixed message per connection, including the escaped leading dot.',
+                      'The transport used cleartext TCP without credentials. The peer has no relay.']
+        else:
+            lines += ['This case covers session setup and shutdown. Message delivery and TLS are outside this exchange.']
+        if source := transport.get('sourceResolution'):
+            costs = transport['buildCosts']
+            lines += ['', f"The {costs['componentBytes']:,}-byte component used `{transport['profile']}` "
+                      f"with TeaVM `{transport['optimization']}`. The build took {costs['authoringSeconds']:.1f} seconds.",
+                      f"The captured files totaled {source['uniqueFileBytes']:,} bytes after deduplication "
+                      f"under lock `{source['lockDigest']}`."]
+        if samples := transport.get('invocations'):
+            lines += ['', 'The client time includes the CLI call. The node reports guest peak memory separately.',
+                      '', '| Java SMTP call | Client ms | CPU fuel | Guest peak bytes | Outbound requests |',
+                      '| --- | ---: | ---: | ---: | ---: |']
+            for name in ('denied', 'send'):
+                row = samples[name]
+                lines.append(f"| {name} | {row['clientNanos'] / 1e6:.2f} | {row['cpuFuel']:,} | "
+                             f"{row['peakMemoryBytes']:,} | {row['outboundRequests']} |")
     go = report['programmes'][report['languages']['go']['workflow']]
     for encrypted in go.get('guestTls', {}).get('go', []):
         if 'mutualStarttls' in encrypted['exchanges']:

@@ -14,6 +14,37 @@ public final class LinkedClasses {
     @Import(name = "lsf_java_linked_class_at")
     private static native ClassInfo at(int index);
 
+    public static Class<?> forName(String name, boolean initialize, ClassLoader loader)
+            throws ClassNotFoundException {
+        Class<?> type = lookup(loader == null ? ClassLoader.getSystemClassLoader() : loader, name);
+        if (initialize) throw new UnsupportedOperationException("dynamic class initialization");
+        return type;
+    }
+
+    public static Class<?> forName(String name) throws ClassNotFoundException {
+        return forName(name, true, ClassLoader.getSystemClassLoader());
+    }
+
+    public static java.lang.reflect.Method getMethod(Class<?> type, String name, Class<?>[] parameters) {
+        Objects.requireNonNull(type);
+        throw new UnsupportedOperationException("dynamic method lookup");
+    }
+
+    public static java.lang.reflect.Constructor<?> getConstructor(Class<?> type, Class<?>[] parameters) {
+        Objects.requireNonNull(type);
+        throw new UnsupportedOperationException("dynamic constructor lookup");
+    }
+
+    public static Object invoke(java.lang.reflect.Method method, Object target, Object[] arguments) {
+        Objects.requireNonNull(method);
+        throw new UnsupportedOperationException("dynamic method invocation");
+    }
+
+    public static Object newInstance(java.lang.reflect.Constructor<?> constructor, Object[] arguments) {
+        Objects.requireNonNull(constructor);
+        throw new UnsupportedOperationException("dynamic constructor invocation");
+    }
+
     public static Class<?> lookup(ClassLoader loader, String name) throws ClassNotFoundException {
         Objects.requireNonNull(loader);
         Objects.requireNonNull(name);

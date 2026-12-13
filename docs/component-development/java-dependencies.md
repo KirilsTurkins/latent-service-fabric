@@ -268,9 +268,49 @@ Both forms of `System.setSecurityManager`, including the null argument, throw
 `UnsupportedOperationException`. Calling `checkPackageAccess` on a constructed
 `SecurityManager` throws `SecurityException` for every package name, including
 a null argument. The signed Angus reader compares these results with the
-reference JDK. The full Angus SMTP factory currently reaches a scheduling
-checkpoint from the static initializer of `jakarta.mail.Session`, which the
-activation compiler refuses.
+reference JDK. The default activation profile refuses a reachable scheduling
+checkpoint from a class initializer, including the startup path of Jakarta Mail.
+
+### Managed service initialization
+
+For a Java guest TLS project with captured service descriptors, set
+`"libraryInitialization": "managed-services-v1"` in `capsule-project.json` before
+reviewing the project snapshot. The setting selects a managed entry point for
+captured dependency initializers. Application and platform initializers keep
+their normal compiler checks. No transport permission is added.
+
+The compiler reads the selected class files and service resources without loading
+the application on the build JVM. It records the initializer plan and provider
+marker digests in `java-socket-profile.json`. Each Store owns its class states.
+The first thread runs the initializer, recursive use by that thread can proceed,
+and competing threads wait for success or failure. A failed initialization
+prevents another attempt in that Store. Initialization code runs as ordinary
+managed code with the existing loop checkpoints.
+
+The [SMTP example](../../tools/fixtures/java-angus-socket/OutsideMail.java)
+uses `Session.getInstance(properties)` and the public Angus `SMTPTransport`
+constructor. It checks a connection, requests a liveness response, sends one
+fixed MIME message and closes the session. The loopback peer checks the
+envelope and exact message bytes, including a line beginning with a dot. The
+example uses plain TCP without credentials and the peer cannot relay mail.
+Its TLS-capable project
+allows the library's optional TLS code to link. The existing JSSE exchanges
+exercise peer verification separately.
+
+This profile recognizes marker annotations on captured public service providers.
+Arbitrary reflective construction, dynamic method calls and custom key or trust
+providers are unavailable. The reflective factory `session.getTransport("smtp")`
+cannot instantiate a class by name in this profile. System entropy
+requires the declared random capability and a grant. The build uses a 1 GiB
+Gradle heap for TeaVM's larger class graph. It uses TeaVM's balanced optimization
+level to limit duplication of fiber save and restore code. The normal 16 MiB
+per-file limit still applies, including the shared call-site table. The combined
+preprocessed C translation unit can occupy up to 48 MiB. Projects reaching
+Java date initialization require the [promoted compiler](../runtime/java-activation-fibers.md).
+The 256 MiB aggregate source budget, guest heap and invocation limit still apply.
+The compiled library object shares the 48 MiB limit, within the original 64 MiB
+total for link inputs. The mail test explicitly configures a 32 MiB component
+upload limit on its client and node. It keeps the standard socket budgets.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node

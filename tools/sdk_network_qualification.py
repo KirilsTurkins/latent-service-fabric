@@ -220,6 +220,8 @@ def inspect_clients(run_id, commit, programme, job, artifact_prefix, readers, ca
                 programme.setdefault('socketCatalogue', {})[reader.__name__] = entries(read, reader.__name__, variants)
             encrypted[reader.__name__] = sdk_network_tls.observations(reader.__name__, reports)
         mail = sdk_network_tls.mail_delivery(reports, encrypted['typescript']) if 'typescript' in encrypted else {}
+        if 'java' in encrypted:
+            mail.update(sdk_network_tls.java_smtp(reports, encrypted['java'], observations['java']))
         curl = cases.curl_recovery(reports) if 'c' in observations else {}
     return {**programme, 'status': 'passed', 'checkout': commit, 'jobLogDigest': sha(log),
             'artifact': artifact['id'], 'archiveDigest': artifact['digest'],

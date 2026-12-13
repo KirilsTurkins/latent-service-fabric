@@ -552,6 +552,79 @@ class NetworkQualificationTests(unittest.TestCase):
                 qualification.inspect_run(run, commit)
         self.assertEqual(read.call_count, 3)
 
+    def test_java_smtp_is_distinct_from_adapter_and_jsse(self):
+        from tools import sdk_network_tls
+        from tools.qualify_java_angus_reader import JARS
+        path = 'java-smtp/transport/result.json'
+        component = 'sha256:' + 'a' * 64
+        tls = [{'componentDigest': 'sha256:' + 'b' * 64}]
+        raw = [{'componentDigest': 'sha256:' + 'c' * 64}]
+        result = {'component': component, 'transport': 'org.eclipse.angus.mail.smtp.SMTPTransport',
+                  'protocol': 'SMTP over TCP', 'dialogue': ['EHLO client.example.test', 'NOOP', 'QUIT'],
+                  'jdk25': {'result': 'connected', 'jars': {k: 'sha256:' + v for k, v in JARS.items()}},
+                  'signedComponent': ['permission-denied', 'connected'], 'deniedContacts': 0}
+
+        def collect(record, files=None, cases=()):
+            with io.BytesIO() as data:
+                with zipfile.ZipFile(data, 'w') as archive:
+                    if record:
+                        archive.writestr(path, json.dumps(record))
+                    for name, value in (files or {}).items():
+                        archive.writestr('java-smtp/transport/authoring/' + name, json.dumps(value))
+                    for i, case in enumerate(cases):
+                        archive.writestr(f'java-smtp/transport/node/case-{i}.json', json.dumps(case))
+                with zipfile.ZipFile(data) as archive:
+                    return sdk_network_tls.java_smtp(qualification.Reports(archive), tls, raw)
+
+        self.assertEqual(collect(None), {})
+        report = collect(result)['smtpTransport']
+        self.assertIs(report['encrypted'], False)
+        self.assertIs(report['delivery'], False)
+        delivery = {**result, 'jdk25': {**result['jdk25'], 'result': 'delivered'},
+                    'signedComponent': ['permission-denied', 'delivered']}
+        with self.assertRaisesRegex(ValueError, 'SMTP connection'):
+            collect(delivery)
+        delivery['dialogue'] = ['EHLO client.example.test', 'NOOP', 'MAIL FROM:<sender@example.test>',
+                                'RCPT TO:<receiver@example.test>', 'DATA', 'message-accepted', 'QUIT']
+        self.assertIs(collect(delivery)['smtpTransport']['delivery'], True)
+        from tools.sdk_resolution_cost import selected_files
+        jars = result['jdk25']['jars']
+        graph = {'language': 'java', 'lockDigest': component, 'inputIdentity': component,
+                 'artifacts': [{'files': [{'digest': jar, 'size': 20}]} for jar in jars.values()]}
+        measured = {**selected_files(graph['artifacts']), 'componentDigest': component,
+                    'language': 'java', 'lockDigest': component, 'inputIdentity': component,
+                    'lockBytes': 100, 'elapsedNanos': 123,
+                    'captureReceiptDigest': qualification.sha(json.dumps(graph).encode())}
+        files = {'application-dependencies.json': graph,
+                 'java-socket-profile.json': {'implicitGrant': False, 'profile': 'java-net-socket-tcp-v1',
+                     'teaVMOptimization': 'BALANCED', 'serviceInitializersDigest': component,
+                     'serviceMarkersDigest': component},
+                 'BUILD-COMPLETE.json': {'packageAssembled': True, 'componentDigest': component,
+                                        'buildSeconds': 34, 'observationDigest': component}}
+        record = {**delivery, 'componentBytes': 1000, 'sourceResolution': measured}
+        cases = [{'activation': 'java-mail-' + str(i), 'processReaped': True, 'decoded': [payload],
+                  'elapsedNanos': '1250000', 'response': {'requestDispatched': True, 'outcomeKnown': True,
+                  'data': {'resolvedRevision': 'same', 'consumption': {'outboundRequests': str(i),
+                           'cpuFuel': '1421', 'peakMemoryBytes': '65536'}}}}
+                 for i, payload in enumerate(({'err': 'permission-denied'}, {'ok': 'delivered'}))]
+        assembled = collect(record, files, cases)['smtpTransport']
+        self.assertEqual(assembled['invocations']['send']['peakMemoryBytes'], 65536)
+        with self.assertRaisesRegex(ValueError, 'SMTP invocation'):
+            collect(record, files, cases[::-1])
+        cases[0]['response']['data']['consumption']['outboundRequests'] = '1'
+        with self.assertRaisesRegex(ValueError, 'SMTP usage'):
+            collect(record, files, cases)
+        self.assertEqual(assembled['sourceResolution']['artifacts'], len(jars))
+        self.assertEqual(assembled['buildCosts']['componentBytes'], 1000)
+        for change in (tls[0]['componentDigest'], raw[0]['componentDigest']):
+            with self.assertRaisesRegex(ValueError, 'SMTP connection'):
+                collect(dict(result, component=change))
+        for mutation in ({'dialogue': ['QUIT']}, {'signedComponent': ['connected']},
+                         {'jdk25': {'result': 'connected', 'jars': {}}},
+                         {'deniedContacts': 1}, {'deniedContacts': False}):
+            with self.assertRaisesRegex(ValueError, 'SMTP connection'):
+                collect({**result, **mutation})
+
     def test_mail_receipt_requires_separate_component_and_marks_cleartext(self):
         from tools import sdk_network_tls
         path = 'tls/node/smtp/result.json'

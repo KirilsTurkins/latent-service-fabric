@@ -20,7 +20,7 @@ public final class HostCalls {
         boolean closed;
         boolean complete;
         private Call() { }
-        public Address call(int operation, Address bytes, int length) {
+        public Address call(int operation, byte[] bytes, int length) {
             if (closed || invoked) throw new IllegalStateException("host-import-call-already-used");
             // Native acceptance becomes uncertain once suspension is entered.
             // A later exception must not refund this reservation prematurely.
@@ -47,10 +47,13 @@ public final class HostCalls {
         owner.wait = Activation.owner(Bindings.LatentRuntimeActivationOwnerKind.Wait);
         return owner;
     }
-    @Async private static native int suspend(int operation, Address bytes, int length, Call owner);
-    private static void suspend(int operation, Address bytes, int length, Call owner, AsyncCallback<Integer> callback) {
+    // TeaVM spills reference arguments to the fiber's managed stack. Keep the
+    // array there, since an interior Address is neither a GC root nor stable
+    // across compaction. Only begin() consumes the pointer, synchronously.
+    @Async private static native int suspend(int operation, byte[] bytes, int length, Call owner);
+    private static void suspend(int operation, byte[] bytes, int length, Call owner, AsyncCallback<Integer> callback) {
         owner.callback = callback;
-        owner.nativeCall = begin(operation, bytes, length);
+        owner.nativeCall = begin(operation, Address.ofData(bytes), length);
         if (state(owner.nativeCall) == 2) finish(owner);
         else pending.add(owner);
     }
@@ -83,9 +86,9 @@ public final class HostCalls {
         if (!readyCaller()) waitNative();
         return true;
     }
-    public static Address waitRoot(int operation, Address bytes, int length) {
+    public static Address waitRoot(int operation, byte[] bytes, int length) {
         if (Fiber.current() != null) throw new IllegalStateException("root-host-wait-outside-java-fiber-required");
-        Address call = begin(operation, bytes, length);
+        Address call = begin(operation, Address.ofData(bytes), length);
         while (state(call) < 2) {
             if (readyCaller()) {
                 cancelRootWait(call);

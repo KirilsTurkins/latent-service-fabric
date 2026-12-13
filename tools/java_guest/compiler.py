@@ -242,9 +242,10 @@ class Compiler:
                 result = run_bounded_result(argv, cwd or self.directory, self.environment,
                                             timeout_seconds=timeout, max_output_bytes=4 * 1024 * 1024)
             else:
+                from tools.java_guest.enum_guard import unit_limit
                 result = run_bounded_input_result(argv, cwd or self.directory, self.environment,
                     timeout_seconds=timeout, max_output_bytes=4 * 1024 * 1024,
-                    payload=input_bytes, max_input_bytes=16 * 1024 * 1024)
+                    payload=input_bytes, max_input_bytes=unit_limit(getattr(self, '_managed_services', False)))
             exit_code = result.returncode
             log = result.stdout + b"\n" + result.stderr
             self.retained_bytes += len(log)
@@ -271,6 +272,7 @@ class Compiler:
 
     def capture_preprocessed(self, *arguments, cwd: Path | None = None) -> bytes:
         """Capture C preprocessor output as bounded source, not diagnostic log."""
+        from tools.java_guest.enum_guard import unit_limit
         if getattr(self, '_parent_deadline', None) is not None:
             self.deadline = min(self.deadline, self._parent_deadline - 5)
         remaining = self.deadline - time.monotonic()
@@ -283,7 +285,7 @@ class Compiler:
         try:
             result = run_bounded_result(argv, cwd or self.directory, self.environment,
                 timeout_seconds=min(remaining, 595 if getattr(self, '_parent_deadline', None) is not None else 600),
-                max_output_bytes=16 * 1024 * 1024)
+                max_output_bytes=unit_limit(getattr(self, '_managed_services', False)))
             exit_code = result.returncode
             self.retained_bytes += len(result.stderr)
             if self.retained_bytes > 16 * 1024 * 1024:
@@ -349,9 +351,10 @@ class Compiler:
                 application_classpath: tuple[Path, ...] = (), application_resources: Path | None = None,
                 activation_profile: bool = False, server_profile: bool = False, fiber_io_profile: bool = False,
                 server_bridge: bytes | None = None, http_client_profile: bool = False,
-                http_client_phase_profile: bool = False,
+                http_client_phase_profile: bool = False, managed_services: bool = False,
                 processor_stage=None, failure_contexts: tuple[str, ...] = (),
                 managed_heap_bytes: int | None = None, guest_tls: tuple[Path, bytes] | None = None) -> tuple[Path, dict]:
+        self._managed_services = managed_services
         c_failure_context.selection(failure_contexts)
         if type(activation_profile) is not bool:
             raise ValueError("Java activation profile requires an explicit boolean selection")
@@ -418,6 +421,10 @@ class Compiler:
         # Build script is owned by the SDK; applications supply Java and WIT,
         # never arbitrary Gradle plugins or unrecorded repository dependencies.
         gradle_source = read_file(self.sdk / "compiler.gradle")
+        if managed_services:
+            # Limit inlining before the coroutine transform. Each copied wait
+            # point otherwise expands into another save/restore sequence.
+            gradle_source += b"\nteavm { c { optimization = org.teavm.gradle.api.OptimizationLevel.BALANCED } }\n"
         if managed_heap_bytes is not None:
             maximum = heap_mebibytes(managed_heap_bytes)
             gradle_source += f"\nteavm {{ c {{ maxHeapSize = {maximum} }} }}\n".encode("ascii")
@@ -438,7 +445,9 @@ class Compiler:
         (project / "gradle.properties").write_text(
             "org.gradle.java.installations.auto-detect=false\n"
             "org.gradle.java.installations.auto-download=false\n"
-            "org.gradle.java.installations.fromEnv=JAVA_HOME\n", encoding="utf-8")
+            "org.gradle.java.installations.fromEnv=JAVA_HOME\n"
+            + ("org.gradle.jvmargs=-Xmx1024m -XX:MaxMetaspaceSize=384m\n" if managed_services else ""),
+            encoding="utf-8")
         java_root = project / "src/main/java"
         shutil.copytree(self.sdk / "runtime/dev", java_root / "dev")
         for folder in ('facilities/dev', 'facilities/compiler/dev'):
@@ -540,6 +549,19 @@ class Compiler:
             stage_sdk_service(project / "src/main/resources" / policy, policy, providers)
             standard_socket["sourceDigest"] = digest(inventory(socket_sources))
             standard_socket["substitutionDigest"] = digest(providers)
+        if managed_services:
+            if not (activation_profile and guest_tls is not None and application_classpath
+                    and application_resources is not None and (application_resources / "META-INF/services").is_dir()):
+                raise ValueError("managed services require captured Java service providers and guest TLS")
+            markers = java_root / "dev/latent/guest/runtime/ServiceMarkers.java"
+            initializers = project / "service-initializers"
+            if markers.exists():
+                raise ValueError("Java service marker source collision")
+            self.run("java-service-markers", "java", self.sdk / "fibers/analysis/ServiceAnnotations.java",
+                     project / "captured-application/jars", application_resources / "META-INF/services", markers, initializers)
+            standard_socket["teaVMOptimization"] = "BALANCED"
+            standard_socket["serviceMarkersDigest"] = digest(read_file(markers))
+            standard_socket["serviceInitializersDigest"] = digest(read_file(initializers))
         application_source_names = set()
         for path in sorted(sources.rglob("*.java")):
             if path.is_symlink(): raise ValueError("Java sources cannot be symlinks")
@@ -590,12 +612,18 @@ class Compiler:
         if activation_profile:
             index = checkpoint_index(project / "build/classes/java/main", source_packages, application_classpath)
             target = project / "src/main/resources/META-INF/latent/runtime-checkpoints.classes"
-            target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(index)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            manifest = index
+            if managed_services:
+                # Only the owned checkpoint manifest can select managed service initialization.
+                manifest = b"!managed-services-v1\n" + index
+                target.with_name("service-initializers").write_bytes(read_file(initializers))
+            target.write_bytes(manifest)
             write_json(destination / "runtime-profile.json", {
                 "profile": "teavm-activation-fibers-io-v1" if fiber_io_profile else "teavm-activation-fibers-v1", "qualification": "pending",
                 "sourceOverrides": overrides,
                 "sourceOriginDigest": digest(canonical(origins)),
-                "checkpointClassIndexDigest": digest(index), "checkpointClasses": index.decode("utf-8").splitlines(),
+                "checkpointClassIndexDigest": digest(manifest), "checkpointClasses": index.decode("utf-8").splitlines(),
             })
             self._guarded_enum_compile = True
             coroutine_profile = coroutine_patch.stage(self, project, destination)

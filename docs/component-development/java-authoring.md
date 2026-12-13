@@ -176,7 +176,10 @@ and grants remain separate requirements.
 
 For this activation profile, the enum reflection guard accepts at most 256 enum
 classes, 256 constants per class and 4096 constants in total. The preprocessed
-and sealed C input is limited to 16 MiB. Builds exceeding these bounds, or using
+and sealed C input is limited to 16 MiB by default. The opt-in
+[managed service profile](java-dependencies.md#managed-service-initialization)
+accepts a translation unit up to 96 MiB under the same enum limits.
+Builds exceeding these bounds, or using
 generated C syntax the guard cannot verify, are refused; other Java compiler
 profiles are unaffected. The separate experimental diagnostic compiler variants
 are not qualified for this guarded activation build.
