@@ -353,6 +353,16 @@ fn stream_usage(
             .push("outbound-streams-no-retained-observation".into());
         return;
     };
+    if let Some(openings) = usage.opening_owners.filter(|&count| {
+        usage
+            .owners
+            .checked_sub(usage.connections)
+            .is_some_and(|unconnected| count <= unconnected)
+    }) {
+        result
+            .counters
+            .insert("stream_opening_owners".into(), openings as u64);
+    }
     // This optional protobuf field is deliberately outside the fixed counter
     // map: older clients can ignore its tag, and missing observations stay absent.
     result.stream_quarantined_connections = usage

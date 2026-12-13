@@ -134,6 +134,9 @@ pub struct StreamNodeUsage {
     /// Only a stopped lifecycle owner can observe registry closure and retirement.
     pub tracked_owners_drained: Option<bool>,
     pub owners: usize,
+    /// Subset of owners still represented by an opening reservation.
+    /// May include a pending handshake or retirement after a cancelled dial.
+    pub opening_owners: Option<usize>,
     pub connections: usize,
     /// Retained quarantines already included in owners and connections.
     /// `None` means this invoker cannot observe them, not a zero count.

@@ -17,6 +17,9 @@ pub use provider::{NodeCapacityFacts, NodeCapacityQualification};
 #[serde(rename_all = "camelCase")]
 pub struct StreamUsage {
     pub owners: usize,
+    /// Opening reservations without a live connection object. Included in owners.
+    #[serde(skip)]
+    pub opening_owners: usize,
     pub connections: usize,
     pub pending_operations: usize,
     /// Authorized blocking reads waiting for readiness on their original socket.

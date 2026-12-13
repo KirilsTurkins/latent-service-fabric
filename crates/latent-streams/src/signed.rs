@@ -124,6 +124,104 @@ mod signed_host_tls {
         );
     }
 
+    async fn cancel_opening(peer: &Peer, node: &crate::fixture::Fixture) {
+        let lifecycle = &node.streams.as_ref().unwrap().lifecycle;
+        let id = ActivationId("cancel-opening".into());
+        let mut call = Box::pin(
+            node.manager
+                .start(request(node, "tenant-a", &id.0, 2))
+                .unwrap(),
+        );
+        // Parse the actual ClientHello but don't send the server flight yet.
+        // No connection handle has been returned to the calling guest.
+        let hello = tokio::select! {
+            receipt = &mut call => panic!("early terminal result: {:?}", receipt.outcome),
+            hello = async {
+                let (socket, _) = peer.listener.accept().await.unwrap();
+                tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket)
+                    .await.unwrap()
+            } => hello,
+        };
+        assert_eq!(hello.client_hello().server_name(), Some("stream.test"));
+        let held = lifecycle.status().unwrap();
+        assert_eq!(held.occupied_connection_slots, 1);
+        assert_eq!(held.available_connection_slots, 0);
+        assert_eq!(held.usage.opening_owners, 1);
+        assert_eq!(held.usage.owners, 1);
+        assert_eq!(held.usage.connections, 0);
+        assert_eq!(held.usage.accepted_write_bytes, 0);
+        assert_eq!(held.usage.delivered_read_bytes, 0);
+        assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+        for (tenant, expected) in [
+            ("tenant-b", CancelDisposition::NotFound),
+            ("tenant-a", CancelDisposition::Accepted),
+        ] {
+            assert_eq!(
+                node.manager
+                    .cancel_for(&TenantId(tenant.into()), &id, "handshake")
+                    .unwrap(),
+                expected
+            );
+        }
+        let ActivationOutcome::Failed { error, .. } = call.await.outcome else {
+            panic!("cancelled handshake succeeded")
+        };
+        assert_eq!(error.code, PlatformErrorCode::Cancelled);
+        outbound::idle(node).await;
+        let released = lifecycle.status().unwrap();
+        assert_eq!(released.usage.opening_owners, 0);
+        assert_eq!(released.available_connection_slots, 1);
+        assert_eq!(released.occupied_connection_slots, 0);
+        assert!(tokio::time::timeout(
+            ProviderPoolLimits::default().initial_backoff,
+            peer.listener.accept()
+        )
+        .await
+        .is_err());
+
+        let fresh = node
+            .manager
+            .start(request(node, "tenant-b", "after-opening", 2))
+            .unwrap();
+        let recover = async {
+            let (socket, _) = peer.listener.accept().await.unwrap();
+            let mut stream = peer.acceptor.accept(socket).await.unwrap();
+            assert_fresh(stream.get_ref().1);
+            let mut input = [0; 4];
+            stream.read_exact(&mut input).await.unwrap();
+            assert_eq!(&input, b"PING");
+            // Resume the stale server flight only while the new Store is live.
+            assert!(hello
+                .into_stream(peer.acceptor.config().clone())
+                .await
+                .is_err());
+            assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+            stream.write_all(b"PONG").await.unwrap();
+            stream.shutdown().await.unwrap();
+        };
+        let (receipt, ()) = tokio::join!(fresh, recover);
+        outbound::success(receipt);
+        outbound::idle(node).await;
+        assert_eq!(node.backend.resource_snapshot().stores_created, 2);
+    }
+
+    #[tokio::test]
+    async fn signed_tls_cancel_before_handle_releases_only_the_original_opening() {
+        for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
+            let peer = resumable_peer(version).await;
+            let root = tempfile::tempdir().unwrap();
+            let mut config = peer.config();
+            config.limits.maximum_connections = 1;
+            config.limits.maximum_connections_per_tenant = 1;
+            config.limits.maximum_connections_per_activation = 1;
+            let mut node = configured_pair(root.path(), config).await;
+            tokio::time::timeout(Duration::from_secs(10), cancel_opening(&peer, &node))
+                .await
+                .expect("cancelled opening or fresh connection stalled");
+            node.streams.take().unwrap().shutdown().await;
+        }
+    }
+
     async fn interrupted_read(
         node: &crate::fixture::Fixture,
         peer: &Peer,

@@ -138,6 +138,15 @@ impl Project for proto::CapabilityDescriptor {
 }
 
 fn validate_stream_status(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
+    if let Some(&count) = usage.counters.get("stream_opening_owners") {
+        let unconnected = usage
+            .counters
+            .get("stream_owners")
+            .and_then(|owners| owners.checked_sub(*usage.counters.get("stream_connections")?));
+        if usage.scope != "node" || unconnected.is_none_or(|limit| count > limit) {
+            return Err(invalid_response());
+        }
+    }
     if let Some(&drained) = usage.counters.get("stream_tracked_owners_drained") {
         if usage.scope != "node"
             || drained > 1
@@ -585,6 +594,7 @@ fn node_usage_key(key: &str) -> bool {
                     | "stopped"
                     | "tracked_owners_drained"
                     | "owners"
+                    | "opening_owners"
                     | "connections"
                     | "pending_operations"
                     | "retained_chunks"

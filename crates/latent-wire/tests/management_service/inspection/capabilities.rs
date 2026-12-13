@@ -38,6 +38,7 @@ async fn quarantine_diagnostic_is_only_returned_to_the_node_operator() {
         ) -> Result<Option<StreamNodeUsage>, latent_core::PlatformError> {
             Ok(Some(StreamNodeUsage {
                 owners: 3,
+                opening_owners: Some(1),
                 connections: 2,
                 quarantined_connections: Some(self.0.load(Ordering::Acquire)),
                 ..Default::default()
@@ -74,6 +75,7 @@ async fn quarantine_diagnostic_is_only_returned_to_the_node_operator() {
         .unwrap();
     assert_eq!(node.stream_quarantined_connections, Some(2));
     assert_eq!(node.counters["stream_owners"], 3);
+    assert_eq!(node.counters["stream_opening_owners"], 1);
     assert_eq!(node.counters["stream_connections"], 2);
     assert!(!node.counters.contains_key("stream_quarantined_connections"));
     observed.0.store(3, Ordering::Release);
