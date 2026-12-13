@@ -144,9 +144,9 @@ jobs:
       - name: Run signed host TLS across tenant changes on the same node
         run: |
           set -euo pipefail
-          cargo test --locked -p latent-streams-coupled --features signed-host-tls --test signed_host_tls \
+          cargo test --locked -p latent-streams-coupled --features signed-host-tls --test signed_host_tls -- --exact \
             signed_host_tls::signed_tls_handshake_trap_and_recovery \
-            signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening -- --exact \
+            signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening \
             | tee "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
           grep -Fqx 'test signed_host_tls::signed_tls_handshake_trap_and_recovery ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
           grep -Fqx 'test signed_host_tls::signed_tls_cancel_before_handle_releases_only_the_original_opening ... ok' "$RUNNER_TEMP/host-tls-provider-reference/signed-component.log"
