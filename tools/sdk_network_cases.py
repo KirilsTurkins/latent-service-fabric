@@ -242,6 +242,20 @@ def go_lifecycle(read, variant, signed):
             **revoked}}
 
 
+def recovery_stacks(rows):
+    if not any('guardedStacks' in row for row in rows.values()):
+        return {}
+    observed = {}
+    for phase, row in rows.items():
+        sample = row.get('guardedStacks')
+        require(isinstance(sample, dict), 'incomplete recovery stack series')
+        values = {key: counter(sample.get(key)) for key in ('mappings', 'mappedBytes', 'unmaps', 'unmappedBytes')}
+        require(values['mappings'] == values['unmaps'] and values['mappedBytes'] == values['unmappedBytes']
+                and bool(values['mappings']) == bool(values['mappedBytes']), 'unreleased recovery stack')
+        observed[phase] = values
+    return {'guardedStacks': observed}
+
+
 def go_recovery(signed):
     if 'foreignRecovery' not in signed:
         return {}
@@ -270,7 +284,8 @@ def go_recovery(signed):
                     and row['value'] == [{'ok': 'resource-go|' + mode + '=00ff80410d0a|empty=0|fresh=1'}],
                     'Go SMTP fresh tenant lost its resource')
     return {'foreignRecovery': {'componentDigest': component, 'resourceLock': digest(recovery['resourceLock']),
-            'cases': order, 'reusedStores': len(rows), 'foreignContacts': 0, 'cellCapacity': 1}}
+            'cases': order, 'reusedStores': len(rows), 'foreignContacts': 0, 'cellCapacity': 1,
+            **recovery_stacks(rows)}}
 
 
 def go(read):

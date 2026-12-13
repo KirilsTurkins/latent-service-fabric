@@ -1,5 +1,5 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import by_case, digest, require, zero
+from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, zero
 
 
 def client(name, component, exchanges, refusals):
@@ -37,6 +37,7 @@ def tls_recovery(value, primary, name):
         require(all(counts == {'reuse': 1, 'quarantine': 0} for counts in cleanup.values()),
                 'TLS tenant Store retirement incomplete')
         result['storeCleanupReports'] = cleanup
+    result.update(recovery_stacks(rows))
     return result
 
 

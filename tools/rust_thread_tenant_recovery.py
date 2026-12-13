@@ -6,7 +6,7 @@ from tools import resource_tenant_node
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.qualify_resource_tenants import client_for_foreign
 from tools.rust_capsule_node import NODE_ID, call, deploy, finish_call, sample, start_call
-from tools.socket_client_tenant_recovery import credential
+from tools.socket_client_tenant_recovery import credential, guarded_stacks
 
 KINDS = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
 
@@ -28,15 +28,9 @@ def retired_cost(before, after, *, grouped=False):
     refused = {name: delta('closed_runtime_' + name + '_refused_roots') for name in KINDS}
     require(all(count <= roots for count in refused.values()) and sum(peaks.values()) <= 8192 * roots,
             'rust-worker-closed-root-accounting')
-    maps = delta('broker_stack_maps')
-    mapped = delta('broker_stack_mapped_bytes')
-    require(maps >= roots and mapped > 0 and maps == delta('broker_stack_unmaps')
-            and mapped == delta('broker_stack_unmapped_bytes')
-            and all(int(row['broker_stack_maps']) == int(row['broker_stack_unmaps'])
-                    and int(row['broker_stack_mapped_bytes']) == int(row['broker_stack_unmapped_bytes'])
-                    for row in (before, after)), 'rust-worker-guarded-stack-retirement')
-    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused,
-            'guardedStacks': {'mappings': maps, 'mappedBytes': mapped, 'unmappedBytes': mapped}}
+    stacks = guarded_stacks(before, after)
+    require(stacks['mappings'] >= roots, 'rust-worker-guarded-stack-retirement')
+    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks}
 
 
 def compare_workers(programme):

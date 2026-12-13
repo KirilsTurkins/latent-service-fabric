@@ -36,6 +36,12 @@ the intentional trap. No quarantine decision or runtime root may remain.
 An import-free Rust component can execute without opening a broker session.
 Its report preserves the measured count even when it is zero.
 
+Where available, `guardedStacks` records the change in broker stack mappings,
+unmaps and their virtual byte counts for each recovery call, including traps.
+Both idle samples must balance. A zero delta means that no guarded stack was
+mapped for a session on this broker during that interval. Older reports without
+the counters omit the field. Process residency is measured separately.
+
 The Java TLS job reuses the resource component built for the mail client.
 After the signed JSSE client rejects the peer name, a separately authorized
 tenant reads two resource streams, traps on purpose and reads a binary

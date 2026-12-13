@@ -9,6 +9,28 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_stack_recovery_distinguishes_unused_from_missing_or_partially_released(self):
+        from tools.socket_client_tenant_recovery import guarded_stacks
+        from tools.phase2_operator_process import WorkflowError
+        idle = dict(broker_stack_maps='2', broker_stack_mapped_bytes='16384',
+                    broker_stack_unmaps='2', broker_stack_unmapped_bytes='16384')
+        retired = dict(broker_stack_maps='3', broker_stack_mapped_bytes='24576',
+                       broker_stack_unmaps='3', broker_stack_unmapped_bytes='24576')
+        rows = {'trap': {}, 'fresh': {}}
+        self.assertEqual(cases.recovery_stacks(rows), {})
+        rows['trap']['guardedStacks'] = guarded_stacks(idle, retired)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            cases.recovery_stacks(rows)
+        rows['fresh']['guardedStacks'] = guarded_stacks(retired, retired)
+        report = cases.recovery_stacks(rows)['guardedStacks']
+        self.assertEqual(report['trap']['mappedBytes'], 8192)
+        self.assertEqual(report['fresh']['mappings'], 0)
+        with self.assertRaises(WorkflowError):
+            guarded_stacks(idle, dict(retired, broker_stack_unmapped_bytes='16384'))
+        rows['trap']['guardedStacks']['unmaps'] = 0
+        with self.assertRaisesRegex(ValueError, 'unreleased'):
+            cases.recovery_stacks(rows)
+
     def test_go_foreign_resource_is_independent_and_reusable_after_the_trap(self):
         from tools import go_smtp_tenant_recovery as recovery, resource_runtime_node as runtime
         from tools.guest_runtime_grants import configure
