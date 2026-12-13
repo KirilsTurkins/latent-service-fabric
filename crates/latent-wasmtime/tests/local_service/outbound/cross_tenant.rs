@@ -141,6 +141,51 @@ async fn signed_full_queue_refuses_before_dial_then_resumes_the_original_waiter(
     fixture.streams.take().unwrap().shutdown().await;
 }
 
+async fn wait_for_queue(fixture: &Fixture, occupied: bool) {
+    // The test watchdog bounds the wait. Only the original pool can
+    // confirm admission and return of the queued request.
+    let owners = fixture.streams.as_ref().unwrap();
+    loop {
+        if owners.pools.snapshot().is_ok_and(|usage| {
+            usage.pending_requests == usize::from(occupied)
+                && usage.running_requests == 1
+                && usage.connections == 1
+        }) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn cancel_waiter(fixture: &Fixture) {
+    let id = ActivationId("cancel-before-dial".into());
+    let mut waiting = Box::pin(
+        fixture
+            .manager
+            .start(request(fixture, "tenant-b", &id.0, 8))
+            .unwrap(),
+    );
+    tokio::select! {
+        receipt = &mut waiting => panic!("waiter ended early: {:?}", receipt.outcome),
+        () = wait_for_queue(fixture, true) => (),
+    }
+    for (tenant, expected) in [
+        ("tenant-a", CancelDisposition::NotFound),
+        ("tenant-b", CancelDisposition::Accepted),
+    ] {
+        assert_eq!(
+            fixture
+                .manager
+                .cancel_for(&TenantId(tenant.into()), &id, "withdraw-queued")
+                .unwrap(),
+            expected
+        );
+    }
+    assert_eq!(failure(waiting.await).code, PlatformErrorCode::Cancelled);
+    wait_for_queue(fixture, false).await;
+    assert_eq!(fixture.backend.resource_snapshot().live_stores, 1);
+}
+
 async fn queue_pressure(fixture: &Fixture, listener: &TcpListener) {
     let owners = fixture.streams.as_ref().unwrap();
     let id = ActivationId("running-before-queue".into());
@@ -154,6 +199,11 @@ async fn queue_pressure(fixture: &Fixture, listener: &TcpListener) {
         receipt = &mut held => panic!("first call ended early: {:?}", receipt.outcome),
         peer = waiting_peer(listener) => peer,
     };
+    tokio::select! {
+        receipt = &mut held => panic!("original owner lost: {:?}", receipt.outcome),
+        _ = listener.accept() => panic!("cancelled waiter contacted the peer"),
+        () = cancel_waiter(fixture) => (),
+    }
     let mut queued = Box::pin(
         fixture
             .manager
@@ -161,16 +211,7 @@ async fn queue_pressure(fixture: &Fixture, listener: &TcpListener) {
             .unwrap(),
     );
     let pressure = async {
-        // Wait for the pool to register the original signed call. A timer
-        // or a spawned task is not evidence that the queue is occupied.
-        loop {
-            if let Ok(usage) = owners.pools.snapshot() {
-                if usage.pending_requests == 1 && usage.running_requests == 1 {
-                    break;
-                }
-            }
-            tokio::task::yield_now().await;
-        }
+        wait_for_queue(fixture, true).await;
         for round in 1..=3 {
             let denied = request(fixture, "tenant-a", &format!("full-queue-{round}"), 0);
             let receipt = fixture.manager.start(denied).unwrap().await;
@@ -218,7 +259,7 @@ async fn queue_pressure(fixture: &Fixture, listener: &TcpListener) {
     success(resumed);
     idle(fixture).await;
     assert_eq!(owners.pools.snapshot().unwrap().pending_requests, 0);
-    assert_eq!(fixture.backend.resource_snapshot().stores_created, 5);
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, 6);
 }
 
 async fn connection_pressure(fixture: &Fixture, listener: &TcpListener, capacity: usize) {
