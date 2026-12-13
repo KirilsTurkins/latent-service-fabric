@@ -41,6 +41,47 @@ def c(read, checkout):
     return rows
 
 
+def worker_retirement(witness):
+    if not any(key in witness for key in ('cancel', 'deadline', 'fresh')):
+        return {}
+    recovery = witness['foreignRecovery']
+    require(witness['acceptedPeerRequests'] == 18 and witness['foreignPeerRequests'] == 8
+            and set(recovery) == {'cancel', 'deadline'}, 'unexpected Rust HTTP contact count')
+    primary = witness['witness']['selectedRevision']
+    foreign = recovery['cancel']['selectedRevision']
+    require(primary['publicationId'] != foreign['publicationId'], 'Rust HTTP shared publication')
+    costs = {}
+    observations = {key: witness[key] for key in ('witness', 'cancel', 'drain', 'deadline', 'fresh')}
+    observations.update({'foreign-' + key: row for key, row in recovery.items()})
+    for key, row in observations.items():
+        passed(row)
+        call = row['invocation']
+        data = call['response']['data']
+        expected = foreign if key.startswith('foreign-') else primary
+        require(row['selectedRevision'] == expected == data['resolvedRevision']
+                and data['resolvedRevision']['releaseDigest'] == witness['component']['sha256']
+                and data['consumption']['outboundRequests'] == (2 if key == 'cancel' else 4)
+                and row['unjoinedAtReturn'] is (key in ('cancel', 'deadline', 'drain'))
+                and call['processReaped'] is True and call['response']['outcomeKnown'] is True,
+                'Rust HTTP changed revision, owner or dispatch count')
+        if key in ('cancel', 'deadline'):
+            code = 'cancelled' if key == 'cancel' else 'deadline-exceeded'
+            require(row['interruption'] == {'kind': key, 'headersReleased': False, 'bodyReleased': key == 'deadline',
+                                            'cancellation': 'accepted' if key == 'cancel' else None}
+                    and call['exitCode'] == 4 and call['decoded'] is None and call['response']['error']['code'] == code
+                    and data['terminalState'] == code.replace('-', '_'), 'Rust HTTP interrupted worker result')
+        else:
+            require(call['exitCode'] == 0 and list(call['decoded'][0]) == ['ok'], 'Rust HTTP fresh result')
+        cost = row['runtimeCost']
+        stacks = cost['guardedStacks']
+        require(cost['reusableStores'] == 1 and cost['lifecycleRoots']['retired'] == 1
+                and 0 < stacks['mappings'] == stacks['unmaps'] and 0 < stacks['mappedBytes'] == stacks['unmappedBytes'],
+                'Rust HTTP worker physical retirement')
+        costs[key] = cost
+    return {'runtimeCosts': costs, 'acceptedRequests': 18, 'foreignRequests': 8,
+            'interrupted': ['cancelled', 'deadline-exceeded']}
+
+
 def rust(read, checkout):
     result = passed(read('qualified.json'))
     witness = passed(read('node/witness.json', result['signedWitness']['sha256']))
@@ -52,7 +93,7 @@ def rust(read, checkout):
     clients = {entry['package']: digest(entry['archiveSha256']) for entry in result['clients']}
     require(set(clients) == {'waki', 'golem-wasi-http'}, 'missing Rust clients')
     return {'worker': {'component': component(result['component']), 'archives': clients,
-                       'siblingProgress': True, 'unjoinedAtReturn': True}}
+                       'siblingProgress': True, 'unjoinedAtReturn': True, **worker_retirement(witness)}}
 
 
 def go(read, checkout):

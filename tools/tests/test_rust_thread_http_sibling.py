@@ -218,10 +218,11 @@ class RustThreadHttpSiblingTests(unittest.TestCase):
         selected = {'releaseDigest': 'sha256:' + '1' * 64}
         budget = {'outboundRequests': 8, 'memoryBytes': 16_777_216,
                   'cpuFuel': 1_000_000_000, 'wallTimeLimitMillis': 5000}
-        row = {'processReaped': True, 'exitCode': 0, 'decoded': [{'ok': node.EXPECTED}],
+        row = {'activation': 'rust-thread-http-sibling',
+               'processReaped': True, 'exitCode': 0, 'decoded': [{'ok': node.EXPECTED}],
                'response': {'outcomeKnown': True, 'requestDispatched': True,
                             'data': {'resolvedRevision': selected, 'consumption': {
-                                'outboundRequests': 4, 'cpuFuel': 1, 'peakMemoryBytes': 1}}}}
+                                'outboundRequests': 4, 'effectCount': 0, 'cpuFuel': 1, 'peakMemoryBytes': 1}}}}
         def start(*args, **kwargs):
             state['started'] = True
             return process
@@ -238,6 +239,22 @@ class RustThreadHttpSiblingTests(unittest.TestCase):
         self.assertEqual(state['releases'], [partial, held])
         self.assertEqual(result['status'], 'passed')
         self.assertFalse(result['applicationYieldInserted'])
+
+    def test_queued_worker_result_never_wins_after_cancellation_or_deadline(self):
+        from tools import rust_thread_http_sibling_node as node
+        from tools.phase2_operator_process import WorkflowError
+        selected = {'releaseDigest': 'sha256:' + '1' * 64}
+        for interrupted, code in [('cancel', 'cancelled'), ('deadline', 'deadline-exceeded')]:
+            response = dict(outcomeKnown=True, requestDispatched=True, category='platform-failure',
+                            data=dict(resolvedRevision=selected, terminalState=code.replace('-', '_')),
+                            error=dict(code=code))
+            row = dict(activation='worker', exitCode=4, processReaped=True, decoded=None, response=response)
+            node.check_terminal(row, 'worker', selected, True, interrupted)
+            for change in (dict(activation='wrong'), dict(processReaped=False),
+                           dict(exitCode=0, decoded=[{'ok': 'queued'}]), dict(response=dict(response, outcomeKnown=False)),
+                           dict(response=dict(response, error=dict(code='guest-trap')))):
+                with self.assertRaises(WorkflowError):
+                    node.check_terminal({**row, **change}, 'worker', selected, True, interrupted)
 
     def test_native_grant_refusal_requires_known_terminal_zero_work(self):
         from tools.resource_tenant_node import require_denied_before_guest

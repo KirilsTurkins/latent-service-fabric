@@ -227,6 +227,29 @@ class CombinedCapacityControls(unittest.TestCase):
                         node.configure(None, None, None, None)
                 self.assertEqual(path.read_bytes(), before)
 
+    def test_foreign_worker_grants_use_only_own_publication_bindings_and_peer(self):
+        ids = ['clockMonotonic-foreign', 'activation-foreign', 'native-foreign', 'http-foreign']
+        rows = [dict(row, id=identity, tenant='foreign') for row, identity in zip(descriptors(), ids, strict=True)]
+        origin = {'scheme': 'http', 'host': '127.0.0.1', 'port': 5678}
+        server = SimpleNamespace(startup_record={'providers': [*descriptors(), *rows]})
+        peer = SimpleNamespace(origin=lambda _: origin)
+        with patch.object(node, 'policy') as policy:
+            grants = node.grant(object(), server, 'second', peer, tenant='foreign')
+        self.assertEqual({row['policy'] for row in grants}, {name + '-foreign-allow' for name in
+                         ('clockMonotonic', 'activation', 'native', 'http-standard')})
+        for call in policy.call_args_list:
+            record = call.args[3]
+            self.assertEqual(record['tenant'], 'foreign')
+            for rule in record.get('rules', ()):
+                self.assertEqual(rule['publications'], ['second'])
+                self.assertEqual(rule['principals'][0]['subject'], node.http.SUBJECTS['foreign'])
+                if rule['capability'] == node.http.HTTP:
+                    self.assertEqual(rule['resources']['origins'], [origin])
+        rows[2]['tenant'] = 'examples'
+        with patch.object(node, 'policy') as policy, self.assertRaises(WorkflowError):
+            node.grant(object(), server, 'second', peer, tenant='foreign')
+        policy.assert_not_called()
+
     def test_host_capacity_does_not_enlarge_provider_grants(self):
         descriptors = [{'id': identity, 'capability': capability, 'tenant': 'examples',
                         'profile': profile, 'configurationEpoch': '1',
