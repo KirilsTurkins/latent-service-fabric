@@ -168,7 +168,7 @@ def clock_and_seed_grants(client, node, publication, service, *, clock_policy):
 
 
 def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False,
-                    byte_ceiling=32768, named=False):
+                    byte_ceiling=32768, named=False, operation_ceiling=64):
     descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
     provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                            'configurationDigest', 'configurationEpoch')}
@@ -180,7 +180,8 @@ def stream_operator(work, client, node, native, service, publication, endpoint, 
         binding_id='stream-installed', policy_id=policy_id,
         operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'] + (['ready'] if nonblocking else [])
                    + (['resolve-ipv4'] if named else []),
-        ceiling={'operations': 64, 'inputBytes': byte_ceiling, 'outputBytes': byte_ceiling, 'wallTimeMillis': 5000})
+        ceiling={'operations': operation_ceiling, 'inputBytes': byte_ceiling, 'outputBytes': byte_ceiling,
+                 'wallTimeMillis': 5000})
 
 
 def run(artifact, native, output, *, nonblocking=False, named=False):
