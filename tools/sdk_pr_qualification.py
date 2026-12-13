@@ -75,6 +75,41 @@ def collect(head, checkout):
     return summary, reports
 
 
+def ownership_table(dependencies_report):
+    """Show warm owner peaks with and without the outside dependency on the same runner."""
+    rows = []
+    for language in dependencies.LANGUAGES:
+        row = dependencies_report.get('languages', {}).get(language, {})
+        if row.get('status') != 'passed' or 'runtimeProfile' not in row:
+            continue
+        for stage in ('initial', 'removed'):
+            call = row['builds'][stage]['runtime']
+            if 'warmConsumption' not in call:
+                continue
+            charge = call['warmConsumption']
+            measured = call.get('warmOwnership')
+            if measured is None:
+                owners = ' | '.join(['n/a'] * 8)
+            else:
+                counts = measured['peakSums']
+                names = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+                owners = ' | '.join([*(str(counts[name]) for name in names),
+                                     f"{measured['guardedStacks']['mappedBytes']:,}"])
+            rows.append(f"| {language} | `{row['runtimeProfile']}` | {stage} | {charge['cpuFuel']:,} | "
+                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} |")
+    if not rows:
+        return []
+    return ['## Warm calls with and without the dependency', '',
+            'Each pair compares two builds. The removed build runs the plain application on the selected runtime.',
+            'The work and component both change, so their difference does not isolate scheduler overhead.',
+            'Peak bytes come from the activation ledger. RSS covers the whole node after the call.',
+            'The seven counts are per-call peaks. Stack bytes are guarded mappings created and released',
+            'during the call. A missing broker observation is shown as n/a.', '',
+            '| Guest | Runtime | Change | Fuel | Peak bytes | RSS bytes | Tasks | Executors | Queued | Waits | Timers | Results | Native | Stack bytes |',
+            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+            *rows, '']
+
+
 def source_tables(reports):
     """Render only completed measurements. Pending jobs stay in the status matrix."""
     builds, clients, resolutions = [], [], []
@@ -125,6 +160,7 @@ def source_tables(reports):
                   '[the dependency report](dependencies.json).', '',
                   '| Guest | Change | Component | Bytes | Build | Cache hit | Deploy | First call | Warm call | Warm peak bytes |',
                   '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *builds, '']
+    lines.extend(ownership_table(reports.get('dependencies', {})))
     if clients:
         lines += ['## Signed HTTP programmes', '',
                   'A single call can make several requests. [The HTTP report](http.json) gives case names,',
