@@ -28,6 +28,14 @@ Ambiguous runs and mixed revisions stop collection. The table covers
 source workflows only. Packaged installation and production provider
 qualification remain separate.
 
+When available, the first-call and warm-call tables use the same seven owner
+categories and native memory counters. The first interval surrounds the
+selected invocation in the watch hook. A subsequent command repeats that case
+on the same signed deployment. Each interval requires exactly one reusable
+Store and a complete budget release. The removed build keeps the selected
+runtime but changes the application. Changes in time and memory include the
+work performed by the dependency itself.
+
 The dependency table separates cold authoring, verified cache reuse,
 deployment, first invocation and warm invocation. For jobs with resolution
 timings, the preceding table shows the time spent creating a native lock
