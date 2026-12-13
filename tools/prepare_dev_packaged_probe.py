@@ -21,7 +21,7 @@ VERIFIERS = {
     'linux': ('gh_2.96.0_linux_amd64.tar.gz', '83d5c2ccad5498f58bf6368acb1ab32588cf43ab3a4b1c301bf36328b1c8bd60')}
 CONDUCTORS = ('dev_packaged_probe', 'dev_packaged_process', 'dev_packaged_bootstrap', 'dev_packaged_windows',
     'dev_packaged_guest', 'dev_packaged_watch', 'dev_packaged_linux', 'dev_packaged_linux_host',
-    'dev_packaged_dependencies',
+    'dev_packaged_dependencies', 'dev_packaged_rust_graph',
     'dev_packaged_linux_entry', 'dev_packaged_recovery', 'dev_packaged_wsl_lifecycle', 'dev_node_fault_probe',
     'dev_packaged_container_host', 'dev_packaged_container_peer', 'dev_packaged_container_client',
     'dev_packaged_failures', 'dev_failure_case_inputs', 'dev_clock_case_inputs', 'dev_packaged_security',

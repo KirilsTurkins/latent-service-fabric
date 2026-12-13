@@ -318,8 +318,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                     'java-queued-readers-only-dispatched-the-three-delivered-reads')
             pending_close(journal['events'], 'read')
             observation['originalStreamEvents'] = journal['events']
-        if case == 'mail-linked-types':
-            require(not journal['events'], 'java-mail-class-lookup-made-no-stream-calls')
+        if case in ('mail-linked-types', 'mail-events'):
+            require(not journal['events'], 'java-mail-local-control-made-stream-calls-' + case)
         if entry in ('mail-missing', 'mail-revoked'):
             require(not journal['events'], 'java-mail-admission-refused-before-stream-' + case)
         if cost_case:
@@ -451,6 +451,7 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
             observe('mail-gc-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif published_mail:
             observe('mail-linked-types', allowed.port, [{'ok': 'linked mail and application types'}])
+            observe('mail-events', allowed.port, [{'ok': 'connect/disconnect'}])
             if foreign:
                 for mode, wire in fixture.COST_CASES.items():
                     if mode != 'cost-gc-scheduled':

@@ -325,6 +325,24 @@ def assert_value(client, result, expected, code=0):
     require(matched, "authoring-application-result")
 
 
+def dormant_observation(probe, deadline):
+    """A pool thread can exit between listing /proc tasks and reading its children."""
+    observed = probe.sample()
+    interrupted = []
+    while (observed['treeComplete'] is False and not observed['disappearedProcesses']
+           and observed['observedProcesses'] == 1 and len(observed['processTree']) == 1):
+        root = observed['processTree'][0]
+        # Never replace an observed extra process, listener or UDP socket.
+        if (root['tasks'] is not None or root['listeners'] != 1 or root['udpSockets'] != 0
+                or 'tasksAndDescendants' not in root['unavailable']
+                or len(interrupted) >= 2 or time.monotonic() >= deadline):
+            break
+        interrupted.append(observed)
+        observed = probe.sample()
+        require(observed['identity'] == interrupted[0]['identity'], 'authoring-dormant-process-changed')
+    return {'os': observed, **({'incompleteOsScans': interrupted} if interrupted else {})}
+
+
 def sample(client, probe: Probe, phase, population, *, active=False, first_inventory=None):
     deadline = min(client.deadline, time.monotonic() + 3)
     for attempt in range(64):
@@ -349,8 +367,9 @@ def sample(client, probe: Probe, phase, population, *, active=False, first_inven
             cache = inventory["cacheSummary"]
             require(cache["available"] and int(cache["entries"]) <= 2 and int(cache["preparing"]) <= 1,
                     "authoring-cache-bound")
+            physical = dormant_observation(probe, deadline) if phase == 'dormant' and not active else {'os': probe.sample()}
             return {"phase": phase, "dormantDeployments": population, "settlingObservations": attempt + 1,
-                    "inventory": inventory, "os": probe.sample()}
+                    "inventory": inventory, **physical}
         require(time.monotonic() < deadline, "authoring-reclamation-deadline")
         time.sleep(0.01)
     raise ValueError("authoring-reclamation-observation-bound")

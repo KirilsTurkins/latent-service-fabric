@@ -227,7 +227,7 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
             from dev_packaged_dependencies import prepare as capture
         # The disconnected Docker schedule has no nested compiler mount
         # namespace. Keep its transfer separate from the application under
-        # test. The developer-tools Linux job builds the relocated graph.
+        # test. The WSL newcomer schedule builds its own relocated graph.
         offline = api.root / 'Offline author'
         api.call('init', offline, *template_args)
         transfer = capture(api, offline, selected)
