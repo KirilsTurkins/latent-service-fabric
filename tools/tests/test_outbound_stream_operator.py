@@ -918,6 +918,37 @@ class StreamOperator(unittest.TestCase):
                 sample["tenantUsage"]["counters"]["session_limit"] = invalid
                 stream.capacity_summary(sample)
 
+    def test_current_plan_requires_live_binding_policy_provider_and_complete_page(self):
+        operator = self.operator()
+        check = lambda: operator.inspect("mail-deployment", require_current=True)
+        with self.assertRaisesRegex(DevError, "no-owned-plan"):
+            check()
+        operator.grant()
+        page = self.client.inspection
+        node = page["nodeUsage"]
+        node.update(unavailable=[], counters={"stream_configuration_epoch": "1", "stream_stopped": "0"})
+        plan = page["capabilities"][0]["inspection"]
+        records = operator._records()
+        for key, stamp in (("provider-binding:stream-installed", plan["providerBinding"]),
+                           ("policy:stream-allow", plan["policies"][0])):
+            stamp["digest"] = records[key]["receipt"]["contentDigest"]
+        self.assertIs(check()["executionPermission"], False)
+        with self.assertRaisesRegex(DevError, "requires-node"):
+            operator.inspect("mail-deployment", tenant_only=True, require_current=True)
+        for row, name, changed in (
+                (page, "nextPageToken", "another"), (page, "capabilities", []),
+                (plan, "state", "policy-changed"), (plan, "policies", []),
+                (plan["policies"][0], "revision", "2"), (plan["providerBinding"], "digest", "changed"),
+                (plan, "providerConfigurationDigest", "sha256:" + "f" * 64),
+                (plan, "providerConfigurationEpoch", "2"), (node, "unavailable", ["missing"]),
+                (node["counters"], "stream_configuration_epoch", "2"), (node["counters"], "stream_stopped", "1")):
+            with self.subTest(field=name), patch.dict(row, {name: changed}), self.assertRaisesRegex(
+                    DevError, "plan-(unavailable|revision-changed|provider-changed)"):
+                check()
+        operator.revoke()
+        with self.assertRaisesRegex(DevError, "no-owned-plan"):
+            check()
+
     def test_bounded_wait_rechecks_held_bytes_quarantine_epoch_and_revision(self):
         from unittest.mock import Mock
         operator = self.operator()

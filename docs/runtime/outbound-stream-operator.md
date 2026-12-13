@@ -236,6 +236,20 @@ delegated envelopes separate from direct charges on child sessions.
 When `session_memory_available` is zero, the ledger could not supply a
 complete observation. The byte fields then have no value.
 
+Use `inspect --capacity --require-current` before a planned rotation and again
+after adopting the new provider, applying the grant and publishing the binding.
+It requires the original operator state directory and node inspection rights.
+The installed plan must identify the same publication, binding revision,
+allow-policy revision and provider configuration digest as the retained records.
+The running provider and the plan must report the recorded epoch. A pending
+operation, a retained deny, a stopped provider or incomplete observations fail
+the check. Ordinary inspection remains available to diagnose mismatches.
+
+The result contains capacity counters and `ownedPlanCurrent: true`. It grants
+no execution permission and cannot reserve the generation against a concurrent
+change. With `--wait-idle`, each sample must also pass this check. A current
+plan can have busy or quarantined connections.
+
 Use `inspect --capacity --wait-idle` with node inspection rights after a restart
 or after adopting a rotation. It reads up to 16 snapshots with a quarter-second
 pause between busy results, under the command's existing 90-second deadline.
