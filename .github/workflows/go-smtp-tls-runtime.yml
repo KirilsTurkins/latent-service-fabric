@@ -85,6 +85,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/operator-build"
           "$RUNNER_TEMP/operator-build/bin/python" -m pip install --require-hashes -r tools/dev-frontend-linux.lock
           "$RUNNER_TEMP/operator-build/bin/python" tools/build_dev_frontend.py --output target/operator-frontend
+          # A Rust cache hit can replace target/. Keep this checkout's verified
+          # build and receipt together outside the cache for both installations.
+          test -f target/operator-frontend/build.json
+          test ! -e "$RUNNER_TEMP/operator-frontend"
+          mv target/operator-frontend "$RUNNER_TEMP/operator-frontend"
       - name: Install captured Go compiler namespace for published client
         if: ${{ github.event_name == 'pull_request' || github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}
         run: |
@@ -179,7 +184,7 @@ jobs:
             options+=(--reviewed-project "$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project")
           fi
           python3 -B tools/qualify_go_outside_smtp.py --native "$RUNNER_TEMP/go-smtp-installed-tools" \
-            --frontend target/operator-frontend \
+            --frontend "$RUNNER_TEMP/operator-frontend" \
             --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" \
             --output "$RUNNER_TEMP/go-smtp-tls-runtime/outside" "${options[@]}"
       - name: Retain bounded compiler and owner evidence including failures

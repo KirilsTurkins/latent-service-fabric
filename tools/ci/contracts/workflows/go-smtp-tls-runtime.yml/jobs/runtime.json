@@ -24,7 +24,7 @@
       {
         "if": "github.event_name == 'pull_request' || inputs.qualify-outside-smtp",
         "name": "Package the Linux stream operator for both outside Go clients",
-        "run": "python3 -m venv \"$RUNNER_TEMP/operator-build\"\n\"$RUNNER_TEMP/operator-build/bin/python\" -m pip install --require-hashes -r tools/dev-frontend-linux.lock\n\"$RUNNER_TEMP/operator-build/bin/python\" tools/build_dev_frontend.py --output target/operator-frontend\n"
+        "run": "python3 -m venv \"$RUNNER_TEMP/operator-build\"\n\"$RUNNER_TEMP/operator-build/bin/python\" -m pip install --require-hashes -r tools/dev-frontend-linux.lock\n\"$RUNNER_TEMP/operator-build/bin/python\" tools/build_dev_frontend.py --output target/operator-frontend\n# A Rust cache hit can replace target/. Keep this checkout's verified\n# build and receipt together outside the cache for both installations.\ntest -f target/operator-frontend/build.json\ntest ! -e \"$RUNNER_TEMP/operator-frontend\"\nmv target/operator-frontend \"$RUNNER_TEMP/operator-frontend\"\n"
       },
       {
         "if": "${{ github.event_name == 'pull_request' || github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}",
@@ -102,7 +102,7 @@
         },
         "if": "github.event_name == 'pull_request' || inputs.qualify-outside-smtp",
         "name": "Capture the private Go SMTP client at two coordinates and build after source removal",
-        "run": "set -euo pipefail\noptions=()\nif [ \"$WORKFLOW_EVENT\" != pull_request ]; then\n  options+=(--reviewed-project \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project\")\nfi\npython3 -B tools/qualify_go_outside_smtp.py --native \"$RUNNER_TEMP/go-smtp-installed-tools\" \\\n  --frontend target/operator-frontend \\\n  --reference-go \"$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\" \"${options[@]}\"\n"
+        "run": "set -euo pipefail\noptions=()\nif [ \"$WORKFLOW_EVENT\" != pull_request ]; then\n  options+=(--reviewed-project \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project\")\nfi\npython3 -B tools/qualify_go_outside_smtp.py --native \"$RUNNER_TEMP/go-smtp-installed-tools\" \\\n  --frontend \"$RUNNER_TEMP/operator-frontend\" \\\n  --reference-go \"$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\" \"${options[@]}\"\n"
       },
       {
         "if": "always()",
@@ -120,7 +120,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Exercise the packaged Linux operator for issuer replacement and live read revocation",
+  "reviewReason": "Keep both Go installations bound to this frontend after Rust cache restoration",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
