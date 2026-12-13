@@ -1,11 +1,43 @@
 import copy
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tools import sdk_client_residency as live, sdk_network_residency as receipts
+from tools.phase2_operator_process import WorkflowError
 
 
 class ClientResidencyTests(unittest.TestCase):
+    def test_interrupted_scan_is_discarded_with_one_shared_status_loss_limit(self):
+        client, process = Mock(), Mock()
+        process.owner.exited.return_value = False
+        missed = {'category': 'transport-failure'}
+        def held(count):
+            return {'category': 'success', 'data': {'nodeUsage': {'unavailable': False,
+                'streamQuarantinedConnections': 0, 'streamWaitingReads': 1,
+                'counters': {'stream_connections': 1, 'stream_pending_operations': 1, 'stream_owners': count}}}}
+        with patch.object(live, 'snapshot', return_value={}), patch.object(live, 'held_session', return_value={}), \
+                patch.object(live, 'process_metrics', side_effect=[{'scan': 1}, {'scan': 2}, {'scan': 3}]), \
+                patch.object(live.time, 'sleep'):
+            client.call.side_effect = [missed, held(1), missed, held(2), held(3)]
+            result = live.connected_sample(None, client, {'name': 'client'}, process, live.time.monotonic() + 2)
+            self.assertEqual(result['pendingRead']['scan'], 2)
+            self.assertEqual(result['providerBeforeSample']['owners'], 2)
+            self.assertEqual(result['providerAfterSample']['owners'], 3)
+            client.call.side_effect = [missed, held(1), missed, missed]
+            with self.assertRaisesRegex(WorkflowError, 'stream-memory-usage-transport'):
+                live.connected_sample(None, client, {'name': 'client'}, process, live.time.monotonic() + 2)
+        self.assertTrue(all(call.args[:2] == ('capability', 'list') for call in client.call.call_args_list))
+
+    def test_completed_client_cannot_reuse_a_partial_sample(self):
+        process = Mock()
+        process.owner.exited.side_effect = [False, True]
+        before = dict(connections=1, pendingOperations=1, quarantined=0)
+        with patch.object(live, 'stream_counts', return_value=({}, before)) as observe, \
+                patch.object(live, 'process_metrics', return_value={}), \
+                self.assertRaisesRegex(ValueError, 'original-pending-operation-not-observed'):
+            live.connected_sample(None, Mock(), {}, process, live.time.monotonic() + 2)
+        observe.assert_called_once()
+
     def test_receipt_requires_same_process_original_intervals_and_live_provider(self):
         executable = 'sha256:' + '3' * 64
         node = {'executableSha256': executable, 'processId': 12, 'startTimeTicks': '22'}
