@@ -138,6 +138,9 @@ matching shutdowns, offline transfers, packaged frontends and measured
 builds. It covers this developer workflow only. It does not confer trust on
 a release or cover the separate networking and runtime tests.
 
+The [combined SDK report](../testing/sdk-http-qualification.md) discovers
+these jobs alongside the HTTP and socket workflows for a single PR head.
+
 ### Run a dependency with active workers
 
 The Go watch test uses the installed `go_capsule.py new` command with

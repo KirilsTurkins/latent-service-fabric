@@ -1,0 +1,75 @@
+"""One source report must use one PR head and one integration checkout."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools import sdk_pr_qualification as sdk
+
+
+HEAD = 'a' * 40
+CHECKOUT = 'b' * 40
+
+
+def results():
+    return {suite: {'languages': {name: {'status': 'passed'} for name in sdk.dependencies.LANGUAGES},
+                    'complete': True, 'head': HEAD, 'checkout': CHECKOUT, 'commit': HEAD}
+            for suite in ('dependencies', 'sockets', 'http')}
+
+
+class PullRequestQualification(unittest.TestCase):
+    def discover(self, rows):
+        response = json.dumps({'total_count': len(rows), 'workflow_runs': rows})
+        with patch.object(sdk.sockets, 'api', return_value=response):
+            return sdk.discover(HEAD)
+
+    def test_select_known_pull_request_workflows_once(self):
+        run = {'path': '.github/workflows/developer-tools.yml', 'event': 'pull_request',
+               'id': 42, 'head_sha': HEAD, 'repository': {'full_name': sdk.sockets.REPOSITORY}}
+        self.assertEqual(self.discover([run, dict(run, path='.github/workflows/unrelated.yml')]),
+                         {'developer-tools': 42})
+        for altered in (dict(run, id=43), dict(run, event='push'), dict(run, head_sha=CHECKOUT),
+                        dict(run, repository={'full_name': 'another/repo'})):
+            with self.assertRaises(ValueError):
+                self.discover([altered, run])
+
+    def test_no_runs_leave_a_readable_table_without_dead_links(self):
+        with patch.object(sdk, 'discover', return_value={}):
+            summary, reports = sdk.collect(HEAD, CHECKOUT)
+        self.assertFalse(summary['sourceSuitesPassed'])
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / 'sdk'
+            sdk.save(directory, summary, reports)
+            table = (directory / 'README.md').read_text(encoding='utf-8')
+            self.assertEqual(table.count('not-run'), 18)
+            self.assertNotIn('.json)', table)
+            self.assertEqual(json.loads((directory / 'summary.json').read_text()), summary)
+
+    def test_only_complete_source_workflows_pass(self):
+        reports = results()
+        result = sdk.matrix(HEAD, CHECKOUT, reports)
+        self.assertTrue(result['sourceSuitesPassed'])
+        self.assertEqual(result['packagedInstallation'], 'not-assessed')
+        self.assertEqual(result['productionProvider'], 'not-assessed')
+        for suite, report in reports.items():
+            for value in (False, 1, 'true'):
+                report['complete'] = value
+                self.assertFalse(sdk.matrix(HEAD, CHECKOUT, reports)['sourceSuitesPassed'])
+            report['complete'] = True
+            row = report['languages'].pop('java')
+            self.assertEqual(sdk.matrix(HEAD, CHECKOUT, reports)['languages']['java'][suite], 'not-run')
+            report['languages']['java'] = {'status': 'in-progress'}
+            self.assertFalse(sdk.matrix(HEAD, CHECKOUT, reports)['sourceSuitesPassed'])
+            report['languages']['java'] = row
+
+    def test_reject_mixed_revisions_and_unknown_languages(self):
+        for suite, field in [('sockets', 'commit'), ('http', 'checkout'), ('dependencies', 'head')]:
+            reports = results()
+            reports[suite][field] = 'c' * 40
+            with self.assertRaisesRegex(ValueError, 'mixed'):
+                sdk.matrix(HEAD, CHECKOUT, reports)
+        reports = results()
+        reports['http']['languages']['unknown'] = {'status': 'passed'}
+        with self.assertRaisesRegex(ValueError, 'unknown'):
+            sdk.matrix(HEAD, CHECKOUT, reports)

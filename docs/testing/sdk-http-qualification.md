@@ -5,6 +5,23 @@ request head and the actual checkout from its build jobs. GitHub builds
 the merge commit in these jobs, so the two hashes can differ. The report
 only combines runs with the same head and the same checkout.
 
+To see all six guests across dependency builds, typed HTTP and outbound
+sockets, use a fresh directory and let the collector find the PR workflows.
+
+```sh
+python tools/sdk_pr_qualification.py --head "$head" --checkout "$checkout" --output sdk-results
+```
+
+Open `sdk-results/README.md` for the table or read `summary.json` in a
+script. Exit code 2 means the table has gaps or a workflow did not pass.
+Exit code 0 requires all 18 cells and their workflows to pass. Socket jobs
+test the PR head directly. The other jobs test the integration checkout.
+Ambiguous runs and mixed revisions stop collection. The table covers
+source workflows only. Packaged installation and production provider
+qualification remain separate.
+
+To collect only HTTP results, specify each workflow run explicitly.
+
 ```sh
 python tools/sdk_http_qualification.py --head "$head" --checkout "$checkout" \
   --run "$c" --run "$dotnet" --run "$go" --run "$java" \
