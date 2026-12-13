@@ -96,7 +96,7 @@ pub fn bytes_with_transport(
     canonical.subtask_drop();
     canonical.waitable_set_drop();
     component.section(&canonical);
-    component.section(&ModuleSection(&caller()));
+    component.section(&ModuleSection(&caller(host_tls)));
     let mut instances = InstanceSection::new();
     let exports = OPS
         .into_iter()
@@ -309,7 +309,7 @@ fn mode(body: &mut Function, which: i32) {
     clippy::too_many_lines,
     reason = "finite encoded guest keeps canonical calls and owner drops in execution order"
 )]
-fn caller() -> Module {
+fn caller(host_tls: bool) -> Module {
     let mut module = Module::new();
     let mut types = TypeSection::new();
     for count in [2, 5, 2, 5] {
@@ -493,6 +493,36 @@ fn caller() -> Module {
     );
     call(&mut body, 7, [Instruction::LocalGet(2)]);
     require_ok(&mut body);
+    if host_tls {
+        // Keep the actual split reply inside the guest, before the next
+        // canonical call overwrites the result. A byte count alone cannot
+        // distinguish a fresh tenant's response from a previous payload.
+        instructions(
+            &mut body,
+            [
+                Instruction::LocalGet(3),
+                Instruction::I32Const(RESULT),
+                Instruction::I32Load(mem(8)),
+                Instruction::I32Add,
+                Instruction::I32Const(4),
+                Instruction::I32GtU,
+                Instruction::If(BlockType::Empty),
+                Instruction::Unreachable,
+                Instruction::End,
+                Instruction::I32Const(1056),
+                Instruction::LocalGet(3),
+                Instruction::I32Add,
+                Instruction::I32Const(RESULT),
+                Instruction::I32Load(mem(4)),
+                Instruction::I32Const(RESULT),
+                Instruction::I32Load(mem(8)),
+                Instruction::MemoryCopy {
+                    src_mem: 0,
+                    dst_mem: 0,
+                },
+            ],
+        );
+    }
     instructions(
         &mut body,
         [
@@ -534,6 +564,20 @@ fn caller() -> Module {
             Instruction::End,
         ],
     );
+    if host_tls {
+        instructions(
+            &mut body,
+            [
+                Instruction::I32Const(1056),
+                Instruction::I32Load(mem(0)),
+                Instruction::I32Const(i32::from_le_bytes(*b"PONG")),
+                Instruction::I32Ne,
+                Instruction::If(BlockType::Empty),
+                Instruction::Unreachable,
+                Instruction::End,
+            ],
+        );
+    }
     instructions(&mut body, [Instruction::LocalGet(3), Instruction::End]);
     let wait = wait_for_subtask(10);
     let mut code = CodeSection::new();

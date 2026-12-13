@@ -53,11 +53,95 @@ mod signed_host_tls {
     };
     use latent_activation::ActivationOutcome;
     use latent_capabilities::broker::pools::ProviderPoolLimits;
+    use latent_core::{ActivationId, CancelDisposition, PlatformErrorCode, TenantId};
     use rustls_upstream as rustls;
     use std::time::Duration;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     use super::peer::Peer;
+
+    async fn cancellation_and_late_reply(node: &crate::fixture::Fixture, peer: &Peer) {
+        let accept_ping = || async {
+            let (socket, _) = peer.listener.accept().await.unwrap();
+            let mut stream = peer.acceptor.accept(socket).await.unwrap();
+            let mut input = [0; 4];
+            stream.read_exact(&mut input).await.unwrap();
+            assert_eq!(&input, b"PING");
+            stream
+        };
+        let id = ActivationId("tls-cancel-read".into());
+        let mut original = Box::pin(
+            node.manager
+                .start(request(node, "tenant-a", &id.0, 2))
+                .unwrap(),
+        );
+        let mut old = tokio::select! {
+            receipt = &mut original => panic!("early terminal result: {:?}", receipt.outcome),
+            stream = accept_ping() => stream,
+        };
+        old.write_all(b"P").await.unwrap();
+        old.flush().await.unwrap();
+        let lifecycle = &node.streams.as_ref().unwrap().lifecycle;
+        tokio::select! {
+            receipt = &mut original => panic!("did not wait for the rest: {:?}", receipt.outcome),
+            () = async {
+                loop {
+                    if let Ok(status) = lifecycle.status() {
+                        let usage = status.usage;
+                        if usage.delivered_read_bytes == 1 && usage.pending_operations == 1 {
+                            assert_eq!(usage.connections, 1);
+                            assert_eq!(usage.accepted_write_bytes, 4);
+                            break;
+                        }
+                    }
+                    tokio::task::yield_now().await;
+                }
+            } => {}
+        }
+        assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+        for (tenant, expected) in [
+            ("tenant-b", CancelDisposition::NotFound),
+            ("tenant-a", CancelDisposition::Accepted),
+        ] {
+            assert_eq!(
+                node.manager
+                    .cancel_for(&TenantId(tenant.into()), &id, "tls-read")
+                    .unwrap(),
+                expected
+            );
+        }
+        let ActivationOutcome::Failed {
+            error, consumption, ..
+        } = original.await.outcome
+        else {
+            panic!("expected cancelled TLS read")
+        };
+        assert_eq!(error.code, PlatformErrorCode::Cancelled);
+        assert_eq!(consumption.outbound_requests, 1);
+        outbound::idle(node).await;
+        assert_eq!(node.backend.resource_snapshot().live_stores, 0);
+
+        let mut fresh = Box::pin(
+            node.manager
+                .start(request(node, "tenant-b", "tls-after-cancel", 2))
+                .unwrap(),
+        );
+        let mut current = tokio::select! {
+            receipt = &mut fresh => panic!("early fresh result: {:?}", receipt.outcome),
+            stream = accept_ping() => stream,
+        };
+        assert_eq!(node.backend.resource_snapshot().live_stores, 1);
+        // The peer can still try to send after the original Store is gone.
+        // Either a local write or a transport error is possible. Only the
+        // new peer's exact reply may satisfy the new Store.
+        let _ = old.write_all(b"AST").await;
+        let _ = old.flush().await;
+        drop(old);
+        current.write_all(b"PONG").await.unwrap();
+        current.shutdown().await.unwrap();
+        outbound::success(fresh.await);
+        outbound::idle(node).await;
+    }
 
     #[tokio::test]
     async fn signed_tls_handshake_trap_and_recovery() {
@@ -145,6 +229,13 @@ mod signed_host_tls {
                 }
             }
             assert_eq!(node.backend.resource_snapshot().stores_created, 5);
+            tokio::time::timeout(
+                Duration::from_secs(10),
+                cancellation_and_late_reply(&node, &peer),
+            )
+            .await
+            .expect("signed cancellation or tenant recovery stalled");
+            assert_eq!(node.backend.resource_snapshot().stores_created, 7);
             node.streams.take().unwrap().shutdown().await;
         }
     }
