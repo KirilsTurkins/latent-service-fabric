@@ -4,6 +4,8 @@ The [signed socket programmes](../testing/sdk-network-qualification.md)
 can also emit an optional catalogue directly from the five workflow archives
 for one commit. Each row links to its signed job. Use the companion JSON to
 trace the selected package, component, node and runtime profile.
+See the [nine signed socket builds](socket-clients-2026-12-13.md) and
+[corresponding observations](../testing/evidence/sdk-network-installed-2026-12-13.json).
 
 Version 4 records eleven package observations across all six SDK languages.
 Each entry identifies the original workflow and binds its claims to retained

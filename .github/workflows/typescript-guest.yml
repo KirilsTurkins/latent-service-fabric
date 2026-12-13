@@ -20,12 +20,14 @@ on:
       - 'tools/qualify_typescript_guest_tls.py'
       - 'tools/typescript_socket_tenant_recovery.py'
       - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/sdk_runtime_costs.py'
       - 'tools/qualify_typescript_heap.py'
       - 'tools/guest_tls*.py'
       - 'tools/fixtures/typescript-standard-tls/**'
       - 'sdk/guest-tls/**'
       - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/qualify_stream_reachability.py'
+      - 'tools/stream_operator_client.py'
       - 'tools/sdk_resolution_cost.py'
       - 'tools/sdk_network_residency.py'
       - 'tools/stream_reachability_*.py'
@@ -177,12 +179,14 @@ on:
       - 'tools/qualify_typescript_guest_tls.py'
       - 'tools/typescript_socket_tenant_recovery.py'
       - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/sdk_runtime_costs.py'
       - 'tools/qualify_typescript_heap.py'
       - 'tools/guest_tls*.py'
       - 'tools/fixtures/typescript-standard-tls/**'
       - 'sdk/guest-tls/**'
       - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/qualify_stream_reachability.py'
+      - 'tools/stream_operator_client.py'
       - 'tools/sdk_resolution_cost.py'
       - 'tools/sdk_network_residency.py'
       - 'tools/stream_reachability_*.py'
@@ -1104,8 +1108,6 @@ jobs:
           python3 tools/qualify_typescript_dependencies.py --offline --output "$RUNNER_TEMP/typescript-library-integrity" --tools "$RUNNER_TEMP/typescript-guest-tools" --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies"
       - name: Test explicit registry trust and private campaign controls
         run: python3 -m unittest tools.tests.test_typescript_registry_tls tools.tests.test_npm_private_registry
-      - name: Qualify authenticated npm lifecycle with original native products
-        run: python3 tools/qualify_npm_private_dependencies.py --native-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/npm-private-dependencies"
       - name: Validate explicit TypeScript runtime selection and preserved public contracts
         run: |
           python3 -m unittest tools.tests.test_typescript_runtime_profile tools.tests.test_typescript_event_ownership tools.tests.test_typescript_record_retirement tools.tests.test_typescript_abort_any_ownership tools.tests.test_typescript_clock_source tools.tests.test_typescript_import_source tools.tests.test_typescript_splicer_input tools.tests.test_typescript_import_adapter tools.tests.test_typescript_import_selection tools.tests.test_typescript_source_splicer tools.tests.test_typescript_host_tools tools.tests.test_typescript_runtime_materials tools.tests.test_typescript_runtime_bundle tools.tests.test_typescript_text_codec_source tools.tests.test_typescript_async_waiters tools.tests.test_typescript_runtime_packaging
@@ -1119,8 +1121,19 @@ jobs:
         run: python3 -B -m unittest tools.tests.test_typescript_entropy tools.tests.test_typescript_entropy_campaign -v
       - name: Check original scalar canonical lowering and physical call retirement
         run: cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --test random
-      - name: Sign approved and undeclared Math.random components with the exact normal products
-        run: python3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/typescript-standard-entropy"
+      - name: Qualify private npm and signed Math.random with the same frozen products
+        id: signed_npm_and_entropy
+        run: |
+          # Both suites verify the read-only products and own separate nodes and outputs.
+          # Wait for both cleanups even on failure so each original diagnostic survives.
+          python3 tools/qualify_npm_private_dependencies.py --native-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/npm-private-dependencies" &
+          npm_pid=$!
+          python3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/typescript-standard-entropy" &
+          entropy_pid=$!
+          status=0
+          wait "$entropy_pid" || status=$?
+          wait "$npm_pid" || status=$?
+          exit "$status"
       - name: Build the signed Socket test harness alongside the current native products
         shell: bash
         run: |
@@ -1303,6 +1316,16 @@ jobs:
             --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
             --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
             --output "$RUNNER_TEMP/typescript-signed-socket-pipes"
+      - name: Retain the signed HTTP reports without the compiler workspace
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-http-typescript-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/typescript-signed-fetch/qualification.json
+            ${{ runner.temp }}/typescript-signed-fetch/node/qualification.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain finite signed Fetch attempts and exact input identities
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -505,6 +505,16 @@ jobs:
           --native-tuple "$RUNNER_TEMP/java-server-lifecycle/native/native-tuple.json"
           --read-only-cache "$RUNNER_TEMP/java-activation-fibers/compiler/gradle-home/caches/modules-2"
           --wasi-sdk "$LSF_JAVA_WASI_SDK"
+      - name: Retain the signed HTTP reports without the compiler workspace
+        if: startsWith(github.head_ref, 'sdk/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'sdk/'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-http-java-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/java-private-http/qualification.json
+            ${{ runner.temp }}/java-published-http/qualification.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain diagnostics, generated source and component candidates
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

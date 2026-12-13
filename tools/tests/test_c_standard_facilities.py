@@ -16,6 +16,21 @@ class StandardFacilities(unittest.TestCase):
         owned = tempfile.TemporaryDirectory(); self.addCleanup(owned.cleanup)
         self.root = Path(owned.name)
 
+    def test_http_pair_rejects_reuse_across_revision_tree_or_native_sources(self):
+        from tools.qualify_c_standard_facilities import http_native_tuple
+        from tools.phase2_operator_process import WorkflowError
+        from tools.rust_capsule_project import write_json
+        path = self.root / 'native-tuple.json'
+        source = {'sha256': 'a' * 64}
+        head = ['1' * 40, '2' * 40]
+        write_json(path, dict(status='passed', features=[], tupleRole='ordinary-defaults',
+            hostAbiProfile='lsf-host-abi-phase3-v5', wasmtimeVersion='48.0.11', binaries={},
+            head=head[0], tree=head[1], sourceIdentity=source))
+        self.assertEqual(http_native_tuple(path, {}, head, source)['sourceHead'], head[0])
+        for revision, original in (([head[1], head[1]], source), ([head[0], head[0]], source), (head, {})):
+            with self.assertRaisesRegex(WorkflowError, 'current-native-source'):
+                http_native_tuple(path, {}, revision, original)
+
     def test_missing_runtime_grant_requires_rejected_zero_execution_receipt(self):
         from tools.c_standard_facilities_probe import require_denied_before_guest
         from tools.phase2_operator_process import WorkflowError

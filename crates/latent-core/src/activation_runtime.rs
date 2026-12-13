@@ -10,6 +10,14 @@ use std::sync::{
 use std::time::Instant;
 
 mod owner_refusal;
+
+pub(crate) enum RuntimeEvent {
+    Draining = 0,
+    Cancelling = 1,
+    StaleWake = 2,
+    RetirementBlocked = 3,
+    Retired = 4,
+}
 mod shared;
 use shared::{Shared, SharedWeak};
 mod timer;
@@ -184,6 +192,11 @@ impl std::fmt::Debug for Inner {
 }
 
 impl Inner {
+    fn start_cancelling(&self, state: &mut State) {
+        state.phase = RuntimePhase::Cancelling;
+        self.budget.observe_runtime_event(RuntimeEvent::Cancelling);
+    }
+
     fn monotonic_now(&self) -> Instant {
         self.clock
             .as_deref()
@@ -524,7 +537,7 @@ impl ActivationRuntime {
             .consume_cpu_fuel(amount)
             .map_err(|failure| match failure {
                 crate::BudgetError::AccountingFinalized => {
-                    state.phase = RuntimePhase::Cancelling;
+                    self.inner.start_cancelling(state);
                     error(PlatformErrorCode::Cancelled, "runtime-cancelled")
                 }
                 other => other.to_platform_error(),
@@ -550,7 +563,7 @@ impl ActivationRuntime {
                     .reserve_host_memory(bytes)
                     .map_err(|failure| match failure {
                         crate::BudgetError::AccountingFinalized => {
-                            state.phase = RuntimePhase::Cancelling;
+                            self.inner.start_cancelling(state);
                             error(PlatformErrorCode::Cancelled, "runtime-cancelled")
                         }
                         other => other.to_host_memory_error(),
@@ -652,7 +665,7 @@ impl ActivationRuntime {
             state.slab.as_mut().expect("reserved slab").records.pop();
             state.next_id = token.id;
             state.owners[index] -= 1;
-            state.phase = RuntimePhase::Cancelling;
+            self.inner.start_cancelling(state);
             return Err(error(PlatformErrorCode::Cancelled, "runtime-cancelled"));
         }
         if kind == OwnerKind::ManagedIdleWorker {
@@ -758,7 +771,7 @@ impl ActivationRuntime {
         // it with closure; on failure retain the existing owner.
         if !publication.commit_while_open() {
             state.slab.as_mut().expect("checked slab").records[slot] = record;
-            state.phase = RuntimePhase::Cancelling;
+            self.inner.start_cancelling(&mut state);
             drop(publication);
             return Err(error(PlatformErrorCode::Cancelled, "runtime-cancelled"));
         }
@@ -803,6 +816,9 @@ impl ActivationRuntime {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.phase == RuntimePhase::Closing {
             state.phase = RuntimePhase::Draining;
+            self.inner
+                .budget
+                .observe_runtime_event(RuntimeEvent::Draining);
         }
     }
     pub fn cancel(&self) {
@@ -812,7 +828,7 @@ impl ActivationRuntime {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.phase != RuntimePhase::Retired {
-            state.phase = RuntimePhase::Cancelling;
+            self.inner.start_cancelling(&mut state);
             drop(state);
             // The original tree signals accepted child/provider work without
             // finalizing or releasing its actual reservations.
@@ -832,6 +848,9 @@ impl ActivationRuntime {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.owners.iter().any(|n| *n != 0) {
             let owners = state.owners.map(u32::from);
+            self.inner
+                .budget
+                .observe_runtime_event(RuntimeEvent::RetirementBlocked);
             drop(state);
             owner_refusal::record(owners);
             let failure = error(PlatformErrorCode::Internal, "runtime-lifecycle-unproven");
@@ -841,6 +860,9 @@ impl ActivationRuntime {
             );
         }
         state.phase = RuntimePhase::Retired;
+        self.inner
+            .budget
+            .observe_runtime_event(RuntimeEvent::Retired);
         drop(state.slab.take());
         Ok(())
     }
@@ -894,7 +916,7 @@ impl ActivationRuntime {
         #[cfg(test)]
         hook(ReadinessStep::Guarded);
         if !publication.commit_while_open() {
-            state.phase = RuntimePhase::Cancelling;
+            self.inner.start_cancelling(&mut state);
             drop(publication);
             drop(state);
             return Err(error(PlatformErrorCode::Cancelled, "runtime-cancelled"));
@@ -951,7 +973,7 @@ impl ActivationRuntime {
         {
             // The original/ancestor ledger owns terminal signalling. Do not
             // invoke that callback here: callers may hold other native locks.
-            state.phase = RuntimePhase::Cancelling;
+            self.inner.start_cancelling(state);
         }
         result
     }
@@ -1092,6 +1114,10 @@ impl RuntimeWake {
         });
         if self.token.generation != runtime.inner.generation || slot.is_none() {
             state.stale_wakes = state.stale_wakes.saturating_add(1);
+            runtime
+                .inner
+                .budget
+                .observe_runtime_event(RuntimeEvent::StaleWake);
             return false;
         }
         // Keep stale-token accounting above, then fence cancellation that won
@@ -1124,7 +1150,7 @@ impl RuntimeWake {
         hook(ReadinessStep::Tentative);
         if !publication.commit_while_open() {
             state.slab.as_mut().expect("checked slab").records[slot].parked = record.parked;
-            state.phase = RuntimePhase::Cancelling;
+            runtime.inner.start_cancelling(&mut state);
             return false;
         }
         if record.kind.index() == 0 && record.parked {

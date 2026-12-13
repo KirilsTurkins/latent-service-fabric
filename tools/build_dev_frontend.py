@@ -251,8 +251,8 @@ def helper(output: Path, resource_snapshot=None) -> str:
         entries[f"tools/{name}.py"] = (ROOT / f"tools/{name}.py").read_bytes()
     # The helper only inspects Rust builds. Freeze the matching producer's
     # recipe names here so an installed viewer never needs a source checkout.
-    from tools.rust_capsule_build import selected_recipe
-    entries["tools/dev_workflow/rust-approval-recipe.json"] = encode(sorted(selected_recipe(ROOT)))
+    from tools.dev_workflow.executable_approval_request import rust_recipes
+    entries["tools/dev_workflow/rust-approval-recipe.json"] = encode(rust_recipes(ROOT))
     entries["tools/typescript_guest/__init__.py"] = b""
     entries["tools/typescript_guest/buffer_profile.py"] = (ROOT / "tools/typescript_guest/buffer_profile.py").read_bytes()
     for name in ("net_profile", "runtime_profile"):

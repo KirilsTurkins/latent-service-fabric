@@ -1,12 +1,25 @@
 # Signed socket programmes across six SDKs
 
+For typed HTTP clients use the [separate HTTP report](sdk-http-qualification.md).
+An HTTP grant authorizes only the declared HTTP operations.
+
+The [13 December catalogue](../compatibility-catalogue/socket-clients-2026-12-13.md)
+and [machine-readable results](evidence/sdk-network-installed-2026-12-13.json)
+cover nine signed builds across all six languages on the head of
+[#2408](https://github.com/KirilsTurkins/latent-service-fabric/pull/2408).
+Each programme links to its original job. The observations describe the
+selected implementations and grants at that revision.
+
 The two Rust cleartext clients now exercise an activation timer before
 opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
 used one wait per invocation. Both clients rejected missing timer authority
 before contacting either peer. The collector reads the profile from the
 digest-checked socket composition and retains the wait ceiling alongside
-the refusal. Earlier numeric clients omit the timer observations. STARTTLS
-continues to use the separate wall clock and entropy profile.
+the refusal. Earlier numeric clients omit the timer observations. The
+catalogue's STARTTLS clients used the separate wall clock and entropy profile.
+A [second trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056748923)
+combined those grants with timers. It checked each missing grant before
+contact for both package coordinates.
 
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
@@ -139,3 +152,21 @@ Where the installed client ran an explicit `release prepare`, the report records
 The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
 
 The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
+
+## Certificate replacement controls
+
+The SSLSocket, SslStream and Node TLS clients use one loopback listener.
+Both stock and signed clients first complete direct TLS and STARTTLS, then
+reject a wrong hostname. For the fourth connection the server selects a
+certificate for the correct hostname issued by a different test CA. The client
+must reject it. The original chain must succeed on the fifth connection.
+The .NET client also enforces its leaf pin, so the result does not isolate a
+chain failure from a pin mismatch. Each failed signed handshake is followed
+by an independent tenant call, a trap and a fresh call on that installation.
+Java and .NET start a second installation for the issuer case. TypeScript
+keeps its separate journal per handshake.
+
+The `trustChallenge` field records the four public certificate digests and
+the leaf sequence for both runs. Earlier three-case reports cover wrong
+hostnames only. The Go STARTTLS client separately replaces its explicit
+guest trust root and verifies successful delivery under the new authority.

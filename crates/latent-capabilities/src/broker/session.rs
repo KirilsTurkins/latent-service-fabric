@@ -119,6 +119,8 @@ impl Drop for SessionCore {
             return;
         }
         // Descendants share the root's ledger and return no sample.
+        self.budget
+            .report_closed_runtime(&self.owner.closed_runtime_lifecycle);
         if let Some(samples) = self.budget.root_runtime_samples() {
             for (index, (_, peak, refused)) in samples.into_iter().enumerate() {
                 if peak != 0 {

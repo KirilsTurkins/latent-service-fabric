@@ -17,6 +17,7 @@ result-payload = ["transaction", "latent-component-bindings/guest-result-payload
 standard-logging = ["dep:latent-standard-stdio"]
 standard-tcp = ["dep:latent-standard-network"]
 standard-tcp-nonblocking = ["standard-tcp", "latent-standard-network/nonblocking"]
+standard-tcp-named-ipv4 = ["standard-tcp-nonblocking", "latent-standard-network/named-ipv4"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 latent-component-bindings = { path = "../../crates/latent-component-bindings" }

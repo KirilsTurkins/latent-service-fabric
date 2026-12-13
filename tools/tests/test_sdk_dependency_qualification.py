@@ -41,6 +41,19 @@ class DependencyCampaignTests(unittest.TestCase):
         self.assertEqual(value['status'], 'passed')
         self.assertNotIn('/tmp/', json.dumps(value))
         self.assertEqual(value['builds']['updated']['runtime'], runtime)
+        from tools.sdk_runtime_costs import FIELDS
+        start = dict.fromkeys(FIELDS, 0)
+        start.update(broker_session_limit=128, broker_reusable_session_slots=128)
+        end = dict(start, broker_store_reuse_reports=1, closed_runtime_timers_peak_sum=2,
+                   closed_runtime_retired_roots=1)
+        with patch.dict(runtime, warmBroker={'before': start, 'after': end}):
+            warm = self.project()['builds']['updated']['runtime']['warmOwnership']
+            self.assertEqual(warm['peakSums']['timers'], 2)
+            self.assertEqual(warm['lifecycleRoots']['retired'], 1)
+            with patch.dict(end, broker_store_quarantine_reports=1), self.assertRaises(ValueError):
+                self.project()
+            with patch.dict(end, runtime_timers=1), self.assertRaises(ValueError):
+                self.project()
         sample = dict(cpuFuel=22, peakMemoryBytes=1234, wallTimeMicros=45, childCalls=0, outboundRequests=0)
         with patch.dict(runtime, firstConsumption=sample), self.assertRaisesRegex(ValueError, 'incomplete'):
             self.project()

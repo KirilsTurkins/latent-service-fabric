@@ -140,16 +140,45 @@ def failed_invocation(report):
     return record
 
 
+def broker_sample(root):
+    """Keep the private watch probe independent of checkout-only test modules."""
+    layout, _ = helper.installation(root)
+    providers = decode(paths.read(layout.node.parent, layout.node.name)).get('providers', {})
+    if 'activationRuntime' not in providers:
+        return None
+    require(providers.get('maximumSessionsPerTenant') == 128, 'watch-broker-scope')
+    deployment = state.load(root, 'last-deployment.json')['deployment']
+    client, _ = helper.client(root, deadline=time.monotonic() + 8)
+    reply = client.call('capability', 'list', '--deployment', deployment, '--include-node-usage', timeout=5)
+    require(reply['category'] == 'success' and reply['outcomeKnown'] is True, 'watch-broker-usage')
+    usage = reply['data']['nodeUsage']
+    require(not usage['unavailable'], 'watch-broker-usage-unavailable')
+    kinds = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+    events = ('draining', 'cancelling', 'stale_wake', 'retire_blocked', 'retired')
+    keys = ('broker_session_limit', 'broker_reusable_session_slots', 'runtime_roots',
+            'broker_store_reuse_reports', 'broker_store_quarantine_reports',
+            'broker_stack_maps', 'broker_stack_unmaps', 'broker_stack_mapped_bytes', 'broker_stack_unmapped_bytes',
+            *('runtime_' + name for name in kinds),
+            *('closed_runtime_' + name + suffix for name in kinds for suffix in ('_peak_sum', '_refused_roots')),
+            *('closed_runtime_' + event + '_roots' for event in events))
+    return {key: int(usage['counters'][key]) for key in keys}
+
+
 def observe_runtime(report, label, workspace, front, deployed, initial):
     """Repeat one successful, read-only greeting on the existing reviewed deployment."""
     root = helper.root_directory() / workspace
     before = service.request(root, 'usage', timeout=5)
+    start = broker_sample(root)
     case = initial['selection'][0]
     reply = front(label + '-warm-node-test', 'test', '--environment', 'node', '--select', case)
     repeated = decode(reply.stdout, 1024 * 1024)['result']
     after = service.request(root, 'usage', timeout=5)
+    end = broker_sample(root)
     result = report['buildCosts'][label]
     result['runtime'] = runtime_costs(result, deployed, initial, repeated, before, after)
+    require((start is None) == (end is None), 'watch-broker-scope-changed')
+    if start is not None:
+        result['runtime']['warmBroker'] = {'before': start, 'after': end}
 
 
 def runtime_costs(build, deployed, initial, repeated, before, after):

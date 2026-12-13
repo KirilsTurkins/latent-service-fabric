@@ -9,6 +9,7 @@ from tools.phase2_operator_scenario import NODE_ID
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_resource_tenants import client_for_foreign
 from tools.rust_capsule_node import delete_all, deploy
+from tools.sdk_runtime_costs import guarded_stacks
 
 
 def credential():
@@ -28,22 +29,6 @@ def store_cleanup(before, after, *, has_grants):
             and int(before['runtime_roots']) == int(after['runtime_roots']) == 0,
             'recovery-foreign-store-cleanup')
     return counts
-
-
-def guarded_stacks(before, after):
-    """Measure guarded mappings across quiescent boundaries on an isolated broker."""
-    counts = {}
-    for suffix in ('maps', 'mapped_bytes', 'unmaps', 'unmapped_bytes'):
-        key = 'broker_stack_' + suffix
-        start, end = int(before[key]), int(after[key])
-        require(0 <= start <= end < 2**64 - 1, 'guarded-stack-reset-or-saturation')
-        counts[suffix] = end - start
-    require(all(int(row['broker_stack_maps']) == int(row['broker_stack_unmaps'])
-                and int(row['broker_stack_mapped_bytes']) == int(row['broker_stack_unmapped_bytes'])
-                for row in (before, after)) and bool(counts['maps']) == bool(counts['mapped_bytes']),
-            'guarded-stack-incomplete-retirement')
-    return {'mappings': counts['maps'], 'mappedBytes': counts['mapped_bytes'],
-            'unmaps': counts['unmaps'], 'unmappedBytes': counts['unmapped_bytes']}
 
 
 class ResourceService:

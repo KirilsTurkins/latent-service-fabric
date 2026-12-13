@@ -217,6 +217,15 @@ This requests the deployment and its tenant usage through the tenant-scoped
 capability RPC. The response contains `nodeUsage: null`. Omit `--tenant-only`
 with a node-operator credential to include node-wide usage and quarantine counts.
 
+Add `--capacity` to either inspection command to print only the session and
+stream counts. This view omits publication, tenant and endpoint identifiers.
+For example, compare `streamAvailableConnectionSlots`, `stream_retired_slots`,
+`stream_pending_operations` and `streamQuarantinedConnections` during rotation.
+The node reports these as decimal strings. A null count means that measurement
+was unavailable. `unavailableCount` counts the scope's unavailable diagnostics.
+Use the full inspection to see their reasons. The snapshot reserves no capacity
+and grants no execution permission.
+
 An authenticated tenant administrator inspected its deployment through the frozen
 Linux frontend on a standalone node. The response identified the tenant scope
 and returned `nodeUsage: null`. The same credential received a permission
@@ -583,6 +592,28 @@ digests and the ordered command names, without the management credentials.
 This tests local packaging against a development node. Distribution signing
 and production enablement have separate requirements.
 
-Host TLS credential rotation, actual signed standard-library workflows, and the
-complete operator acceptance matrix remain separate required observations for
+The outside Go SMTP workflow uses the same packaged operator runner. The
+original and renamed clients each use `prepare`, `grant`, `inspect` and
+`revoke`. A separate installation of the original component also uses
+`prepare-rotation` to validate the private replacement before reload and
+`adopt` to select the new descriptor. A new grant and binding publication
+are still required. The same binary inspects the restarted process and
+revokes the grant while a read is pending. The controller checks the package
+inventory at both ends of each installation and records the command order.
+
+The Go STARTTLS workload rotates the peer certificate and issuing CA between
+calls without changing the listener, destination, signed guest or stream grant.
+The next client still uses the former public root. Its handshake must fail
+before the first encrypted mail command. A separate tenant runs on the same
+cell before the original client supplies the new public root and delivers a
+fresh message. Only root fingerprints belong in the rotation receipt.
+
+This exercises the guest trust boundary. Host TLS installation and rotation
+still depend on the host TLS accounting profile tracked in
 [#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739).
+
+Before rotation, the installed Go SMTP probe holds the server greeting until
+the node reports one pending operation. The operator then runs
+`inspect --tenant-only` on that deployment. The sole tenant slot must still
+hold one activation root, with no node usage or node counters in the result.
+The receipt keeps only the scope, the two counts and the null node view.

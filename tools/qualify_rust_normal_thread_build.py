@@ -17,7 +17,7 @@ from tools.qualify_rust_standard_clocks import source_archive
 from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
-from tools.rust_thread_runtime_node import run_normal
+from tools.rust_thread_runtime_node import HEAP_CASES, run_normal
 
 
 def library_reference(work: Path, output: Path, rustc: Path, captured: dict, project: str) -> dict:
@@ -47,6 +47,12 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         require(progress == 'mutex=32, rwlock=32', 'rust-guard-progress-reference-result')
         record['guardProgress'] = progress
         probes = {}
+        for kind, expected_result in (('barrier', '16 generations, one leader each'),
+                                      ('once-wait', 'published:published'),
+                                      ('channel-timeout', 'timeout, received 42, disconnected')):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == expected_result, 'rust-worker-rendezvous-reference')
+            probes[kind] = value
         for kind in ('try-lock', 'try-read', 'try-write'):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
             require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
@@ -56,6 +62,11 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             require(value == f'{kind}: independently scheduled', 'rust-public-polling-reference')
             probes[kind] = value
         record['contendedProbes'] = probes
+        record['workerHeap'] = {}
+        for kind, pages in (('single-heap', 4096), ('shared-heap', 8192)):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == f'touched 4KiB blocks={pages}', 'rust-worker-heap-reference')
+            record['workerHeap'][kind] = value
         parked = {}
         for kind, size in (('park-empty', 0), ('park-held', 2 * 1024 * 1024)):
             value = commands.run('native-' + kind, binary, kind).decode().strip()
@@ -72,6 +83,26 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         record['sequentialStarts'] = sequential
         record['parkedCapacity'] = parked
     return record
+
+
+def check_calls(node, scoped):
+    calls = node['programme']
+    if not scoped:
+        require(node['status'] == 'passed' and len(calls) == 5, 'rust-normal-authoring-signed-cases')
+        return
+    require(node['status'] == 'passed' and len(calls) == 34 + len(HEAP_CASES),
+            'rust-normal-authoring-signed-cases')
+    heap = [row for row in calls if row['argument'] in ('single-heap', 'shared-heap')]
+    require([row['activation'] for row in heap] == [case[1] for case in HEAP_CASES]
+            and heap[1]['exhaustedDimension'] == 'memory-bytes'
+            and all(row['cost']['lifecycleRoots']['retired'] == 1 for row in heap)
+            and heap[1]['cost']['guardedStacks']['mappings'] > heap[0]['cost']['guardedStacks']['mappings'],
+            'rust-worker-heap-cross-tenant-recovery')
+    require([row['tenant'] for row in calls[-6:]] ==
+            ['examples', 'examples', 'foreign', 'foreign', 'foreign', 'examples'],
+            'rust-thread-bidirectional-tenant-recovery')
+    joined = {row['argument'] for row in calls if row['physicalRetirementObserved']}
+    require({'join-poll', 'scoped-join-poll'} <= joined, 'rust-thread-join-poll-retirement')
 
 
 def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='outside'):
@@ -126,14 +157,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                               guard_progress=native_reference.get('guardProgress') if native_reference else None,
                               contended_probes=native_reference.get('contendedProbes') if native_reference else None,
                               parked_capacity=native_reference.get('parkedCapacity') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (31 if scoped else 5),
-                    'rust-normal-authoring-signed-cases')
-            if scoped:
-                require([row['tenant'] for row in node['programme'][-6:]] ==
-                        ['examples', 'examples', 'foreign', 'foreign', 'foreign', 'examples'],
-                        'rust-thread-bidirectional-tenant-recovery')
-                joined = {row['argument'] for row in node['programme'] if row['physicalRetirementObserved']}
-                require({'join-poll', 'scoped-join-poll'} <= joined, 'rust-thread-join-poll-retirement')
+            check_calls(node, scoped)
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,
                 'capturedRuntimeArtifact': capture['runtimeArtifact'], 'projectLimits': project['limits'],

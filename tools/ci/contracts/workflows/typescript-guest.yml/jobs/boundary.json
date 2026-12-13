@@ -146,10 +146,6 @@
         "run": "python3 -m unittest tools.tests.test_typescript_registry_tls tools.tests.test_npm_private_registry"
       },
       {
-        "name": "Qualify authenticated npm lifecycle with original native products",
-        "run": "python3 tools/qualify_npm_private_dependencies.py --native-qualification \"$RUNNER_TEMP/typescript-capsule-dependencies\" --tools \"$RUNNER_TEMP/typescript-guest-tools\" --output \"$RUNNER_TEMP/npm-private-dependencies\""
-      },
-      {
         "name": "Validate explicit TypeScript runtime selection and preserved public contracts",
         "run": "python3 -m unittest tools.tests.test_typescript_runtime_profile tools.tests.test_typescript_event_ownership tools.tests.test_typescript_record_retirement tools.tests.test_typescript_abort_any_ownership tools.tests.test_typescript_clock_source tools.tests.test_typescript_import_source tools.tests.test_typescript_splicer_input tools.tests.test_typescript_import_adapter tools.tests.test_typescript_import_selection tools.tests.test_typescript_source_splicer tools.tests.test_typescript_host_tools tools.tests.test_typescript_runtime_materials tools.tests.test_typescript_runtime_bundle tools.tests.test_typescript_text_codec_source tools.tests.test_typescript_async_waiters tools.tests.test_typescript_runtime_packaging\n"
       },
@@ -174,8 +170,9 @@
         "run": "cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --test random"
       },
       {
-        "name": "Sign approved and undeclared Math.random components with the exact normal products",
-        "run": "python3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification \"$RUNNER_TEMP/typescript-capsule-dependencies\" --tools \"$RUNNER_TEMP/typescript-guest-tools\" --output \"$RUNNER_TEMP/typescript-standard-entropy\""
+        "id": "signed_npm_and_entropy",
+        "name": "Qualify private npm and signed Math.random with the same frozen products",
+        "run": "# Both suites verify the read-only products and own separate nodes and outputs.\n# Wait for both cleanups even on failure so each original diagnostic survives.\npython3 tools/qualify_npm_private_dependencies.py --native-qualification \"$RUNNER_TEMP/typescript-capsule-dependencies\" --tools \"$RUNNER_TEMP/typescript-guest-tools\" --output \"$RUNNER_TEMP/npm-private-dependencies\" &\nnpm_pid=$!\npython3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification \"$RUNNER_TEMP/typescript-capsule-dependencies\" --tools \"$RUNNER_TEMP/typescript-guest-tools\" --output \"$RUNNER_TEMP/typescript-standard-entropy\" &\nentropy_pid=$!\nstatus=0\nwait \"$entropy_pid\" || status=$?\nwait \"$npm_pid\" || status=$?\nexit \"$status\"\n"
       },
       {
         "name": "Build the signed Socket test harness alongside the current native products",
@@ -208,7 +205,7 @@
   },
   "jobId": "boundary",
   "kind": "job",
-  "reviewReason": "Share the existing source compiler and engine for source-identical socket pull requests and skip the independent value suite during a socket-only dispatch.",
+  "reviewReason": "Combine the private npm and signed Math.random steps after both prerequisite suites. Preserve both command lines and output paths, wait for both processes and propagate either failure.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

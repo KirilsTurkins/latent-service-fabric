@@ -101,6 +101,39 @@ def entries(read, language, variants):
     return rows
 
 
+def cost_row(language, row, variant):
+    """Keep the guest budget observation and process samples on their original calls."""
+    resident = variant['nodeResidency']
+    require(row['component'] == variant['componentDigest'] and row['buildObservation'] == variant['buildObservation']
+            and row['node'] == resident['node']['executableSha256'] and row['permitted'] == variant['permittedCase'],
+            'catalogue costs belong to a different build')
+    guest = variant['invocationCosts'][row['permitted']]['peakGuestBytes']
+    before, held, after = resident['checkpoints'][-3:]
+    require([p['phase'] for p in (before, held, after)] == (
+        ['after-first-calls', 'parked', 'retired'] if language == 'typescript' else ['before', 'connected', 'after']),
+        'catalogue process samples out of order')
+    def mib(size):
+        return '—' if size is None else f'{size / 1048576:.2f}'
+    size = mib(variant['buildCosts']['componentBytes'])
+    seconds = variant['buildCosts']['authoringSeconds']
+    build = '—' if seconds is None else f'{seconds:.1f}'
+    rss = ' / '.join(mib(point['rootRssBytes']) for point in (before, held, after))
+    return (f"| {language} | `{row['component'][7:19]}` | {build} | {size} | {mib(guest)} | "
+            f"{resident['case']} | {rss} |")
+
+
+def ownership_rows(language, row, resident):
+    samples = resident.get('runtimeCostWithRefusal', [])
+    if 'runtimeCost' in resident:
+        samples = [resident['runtimeCost']]
+    for index, sample in enumerate(samples, 1):
+        peak = sample['peakSums']
+        call = resident['case'] + (f' + refusal {index}' if 'runtimeCostWithRefusal' in resident else '')
+        yield (f"| {language} | `{row['component'][7:19]}` | {call} | {sample['pendingMappedBytes']:,} | "
+               f"{sample['guardedStacks']['unmappedBytes']:,} | {peak['timers']} | {peak['native_owners']} | "
+               f"{sample['reusableStores']} |")
+
+
 def markdown(report):
     """Render a complete signed report without opening another archive."""
     require(report['complete'] and set(report['languages']) == set(CLIENTS), 'catalogue needs all six languages')
@@ -111,17 +144,35 @@ def markdown(report):
              'The linked job supplies the runtime measurements and peer outcomes.', '',
              '| Guest | Published client | Runtime profile | Permitted case | Denied case | Component |',
              '| --- | --- | --- | --- | --- | --- |']
+    costs, ownership = [], []
     for language in CLIENTS:
         programme = report['programmes'][report['languages'][language]['workflow']]
         rows = programme['socketCatalogue'][language]
         require(programme['status'] == 'passed' and programme['checkout'] == report['commit']
                 and len(rows) == len(DIRECTORIES[language]), 'incomplete catalogue programme')
-        for row in rows:
+        for row, variant in zip(rows, programme['languages'][language], strict=True):
             require(row['identity'] == identity({k: v for k, v in row.items() if k != 'identity'}),
                     'catalogue identity changed')
             package_id = row['package']['coordinate'] + ' ' + row['package']['version']
+            costs.append(cost_row(language, row, variant))
+            ownership.extend(ownership_rows(language, row, variant['nodeResidency']))
             lines.append(f"| {language} | [{package_id}]({programme['jobUrl']}) | `{row['profile']}` | "
                          f"{row['permitted']} | {row['denied']} | `{row['component'][7:19]}` |")
+    lines += ['', '## Build and memory observations', '',
+              'Authoring time is in seconds. Sizes are in MiB. The guest peak belongs to the permitted case above.',
+              'RSS covers the entire node process before, during and after the indicated peer wait.',
+              'TypeScript uses the warm baseline after the first calls. A dash means no sample was recorded.',
+              'These are individual measurements on different runners. RSS includes shared code and caches.', '',
+              '| Guest | Component | Build (s) | Binary | Guest peak | Peer wait | Node RSS before / held / after |',
+              '| --- | --- | ---: | ---: | ---: | --- | --- |', *costs]
+    if ownership:
+        lines += ['', '## Runtime ownership', '',
+                  'The stack columns count bytes held and released by the guarded stack allocator.',
+                  'Zero means this allocator recorded no such bytes. Other stacks can contribute to RSS.',
+                  'Peaks are sums of per-root reservation peaks. Each TypeScript round includes a competing',
+                  'request refused by the provider after the held sample. Store counts reflect reuse decisions.', '',
+                  '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *ownership]
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

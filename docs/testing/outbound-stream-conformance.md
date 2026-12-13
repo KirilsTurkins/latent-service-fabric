@@ -296,11 +296,15 @@ transaction lost its final reply. [Bounded HTTPS and STARTTLS runs](evidence/c-l
 
 ## Remaining completion gates
 
-The full issue still requires implementation-backed language/default-path
-receipts, supported TLS/trust/credential isolation, protected operator rotation,
-all specified authority/handle/queue/timer/resource failures, fresh cross-tenant
-work, and physical guest/native/TLS/kernel peak and scheduling measurements.
-The shared controls above do not waive those requirements or enable production
-installation. In particular, bounded wire responses do not bound an arbitrary
-guest parser, logical memory charges are not allocator/RSS measurements, and
-local EOF/descriptor closure is not a kernel final-free certificate.
+The [signed client catalogue](../compatibility-catalogue/socket-clients-2026-12-13.md)
+covers all six languages. Its [source observations](evidence/sdk-network-installed-2026-12-13.json)
+include guest TLS, operator recovery, provider replacement and fresh tenant
+calls where those cases ran. Read the [provider measurements](../runtime/outbound-stream-qualification.md)
+separately. Each result applies to its recorded build, limits and failure cases.
+
+The [host TLS accounting plan](../runtime/outbound-stream-host-tls-accounting-plan.md)
+and [kernel accounting requirements](../runtime/outbound-stream-kernel-accounting.md)
+remain open. Bounded wire responses alone cannot bound a guest parser.
+Logical charges and resident memory have different units and scopes. Local
+EOF and descriptor closure cannot establish kernel final free. Production
+installation remains disabled.

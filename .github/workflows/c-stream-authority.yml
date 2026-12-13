@@ -102,6 +102,7 @@ on:
       - 'tools/c_compiled_resource_fixture.py'
       - 'tools/resource_tenant_node.py'
       - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/sdk_runtime_costs.py'
       - 'tools/embedded_resource_fixture.py'
       - 'examples/embedded-resource-conformance/rust/**'
       - 'tools/installed_smtp_rotation.py'
@@ -247,11 +248,11 @@ jobs:
           set -euo pipefail
           rustup target add wasm32-unknown-unknown wasm32-wasip2
           cargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml
-          python3 -B tools/qualify_rust_standard_tcp.py --include-nonblocking --native "$RUNNER_TEMP/c-stream-native" \
+          python3 -B tools/qualify_rust_standard_tcp.py --include-nonblocking --include-named --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --output "$RUNNER_TEMP/rust-standard-tcp"
           python3 -B tools/qualify_rust_wasi_smtp.py --activation-timers --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
-            --activation-timers --output "$RUNNER_TEMP/rust-wasi-smtp"
+            --output "$RUNNER_TEMP/rust-wasi-smtp"
       - name: Qualify required Rust STARTTLS with the original WASI SDK C compiler
         shell: bash
         run: |
@@ -264,7 +265,7 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP"
           python3 -B tools/qualify_rust_wasi_smtp.py --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
-            --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" --output "$RUNNER_TEMP/rust-wasi-starttls"
+            --activation-timers --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" --output "$RUNNER_TEMP/rust-wasi-starttls"
       - name: Retain the stream packages and signed policy observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -301,6 +302,10 @@ jobs:
             ${{ runner.temp }}/c-hiredis/client-*/authoring/BUILD-*.json
             ${{ runner.temp }}/c-hiredis/client-*/authoring/application-dependencies.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/qualified.json
+            ${{ runner.temp }}/rust-standard-tcp/named/qualified.json
+            ${{ runner.temp }}/rust-standard-tcp/named/authoring/BUILD-*.json
+            ${{ runner.temp }}/rust-standard-tcp/named/authoring/standard-runtime-selection.json
+            ${{ runner.temp }}/rust-standard-tcp/named/controls/rust-tcp-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/authoring/BUILD-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/controls/rust-tcp-*.json
             ${{ runner.temp }}/rust-standard-tcp/std/std-sysroot-build.json

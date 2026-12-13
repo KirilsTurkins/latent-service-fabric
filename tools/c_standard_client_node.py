@@ -42,7 +42,7 @@ def signed(artifact, native, output, stock, *, name, mode_for, exchange, denied,
         endpoint = endpoints[0]
         directory = work / 'node'
         config = authority.configuration(directory, signed_package, native / 'latentd', endpoint,
-                                         nonblocking=True, additional_endpoints=endpoints[1:])
+                                         nonblocking=True, additional_endpoints=endpoints[1:], track_sessions=True)
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
                                  evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', directory, config, 'examples', 0)

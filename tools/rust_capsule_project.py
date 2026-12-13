@@ -376,7 +376,7 @@ panic = "abort"
         files['src/lib.rs'] = binding_source.encode()
     if standard.has_tcp(selected_runtime):
         from tools.rust_standard_tcp import declare
-        declare(files, nonblocking=selected_runtime in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS},
+        declare(files, nonblocking=selected_runtime != standard.TCP, named=selected_runtime == standard.TCP_NAMED,
                 wasi=selected_runtime in standard.WASI_SOCKETS, wall=selected_runtime in standard.WASI_WITH_WALL)
         if selected_runtime in standard.WASI_WITH_TIMERS:
             files['wit/world.wit'] = files['wit/world.wit'].replace(

@@ -125,10 +125,18 @@ prove complete allocator, native-stack or kernel bounds; production refusal and
 ## Native provider allocation profiles
 
 The Linux provider job uses Heaptrack 1.5.0 and zstd on the same test
-executable that completed the full ownership suite. It records four separate
+executable that completed the full ownership suite. It records five separate
 processes for ordinary exchange, the maximum TLS 1.2 and 1.3 chains, hostname
-denial and cancellation while the transport retains a write. The maximum case
+denial, cancellation while the transport retains a write and cross-tenant
+reuse after retirement. The maximum case
 must still report the original socket bounds for both protocol versions.
+
+The reuse case limits the provider to one connection. An accepted write stays
+alive through local abort and handle drop. Four calls from another tenant
+must fail before contact while the original allocation stays charged.
+Releasing the write must return the slot and the original budget. A new
+handshake on the same endpoint then carries only the second tenant's data.
+This case uses the private accounting fixture for both TLS versions.
 
 Each format-3 recording must identify the exact test command, end with complete
 tables and contain both transport and trust configuration allocations. Replay
@@ -151,6 +159,15 @@ samples. Each group returned to zero in every sample. The largest whole-process
 peak was 409,548 bytes. These peaks were sampled independently.
 
 ## Functional and coupled proof
+
+Two reuse cases distinguish the lifetime of a socket from the lifetime of
+decrypted data. An outstanding write keeps the single connection slot occupied
+after local abort. A retained plaintext copy keeps the original reader's slot
+and memory charged after the socket has closed. With one slot a second tenant
+must be refused before dialing until the copy drops. With two slots the
+second tenant must reach a fresh connection, receive a different byte and keep
+its charge unchanged when the first copy drops. Both cases run on TLS 1.2
+and 1.3 with separate Heaptrack traces for the write and read scenarios.
 
 First compile the actual bounded provider and retain exact Cargo/source identity.
 Then run owned real-peer positive/refusal and maximum-valid/hostile controls

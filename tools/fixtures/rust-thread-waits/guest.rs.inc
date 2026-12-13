@@ -1,3 +1,9 @@
+    if matches!(name.as_str(), "single-heap" | "shared-heap") {
+        return Ok(application_dependency::shared_heap(name == "shared-heap"));
+    }
+    if matches!(name.as_str(), "barrier" | "once-wait" | "channel-timeout") {
+        return Ok(application_dependency::rendezvous(&name));
+    }
     if matches!(name.as_str(), "handoff" | "trap-with-worker") {
         return application_dependency::worker_handoff(name == "trap-with-worker");
     }

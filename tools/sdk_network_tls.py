@@ -7,7 +7,7 @@ def client(name, component, exchanges, refusals):
             'verifiedRefusals': refusals}
 
 
-def tls_recovery(value, primary, name):
+def tls_recovery(value, primary, name, connections=6):
     rows = by_case(value['cases'])
     order = ['after-tls-rejection', 'trap-after-tls', 'fresh-after-trap']
     require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS recovery profile')
@@ -20,7 +20,7 @@ def tls_recovery(value, primary, name):
         order.insert(0, 'secure-random-before-grant')
     component = digest(value['component'])
     require(component != primary and value['cellCapacity'] == 1 and value['cleanShutdown'] is True
-            and value['peerConnections'] == 6 and list(rows) == order,
+            and value['peerConnections'] == connections and list(rows) == order,
             'incomplete TLS tenant recovery')
     for phase in order:
         row = rows[phase]
@@ -30,7 +30,7 @@ def tls_recovery(value, primary, name):
                 and (row['exitCode'] == 4 and row['terminalState'] == 'guest_trap' if trapped else
                      row['exitCode'] == 0 and row['category'] == 'success'),
                 'TLS tenant recovery failed')
-    result = {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': 6,
+    result = {'componentDigest': component, 'cases': order, 'cellCapacity': 1, 'peerConnections': connections,
               'foreignContacts': 0, 'cleanShutdown': True}
     if any('storeCleanupReports' in row for row in rows.values()):
         cleanup = {phase: rows[phase].get('storeCleanupReports') for phase in order}
@@ -44,9 +44,25 @@ def tls_recovery(value, primary, name):
 def standard(reports, path, stock, name, accepted):
     record = reports.read(path)
     expected = [*accepted, 'TLS peer rejected']
+    challenge = record.get('trustChallenge')
+    if challenge is not None:
+        require(name in ('SSLSocket', 'SslStream', 'node:tls'), 'unexpected TLS trust profile')
+        original, alternate = challenge['trusted'], challenge['alternate']
+        leaf, other = digest(original['leaf']), digest(alternate['leaf'])
+        require(len({leaf, other, digest(original['root']), digest(alternate['root'])}) == 4
+                and challenge['presented'] == [leaf, leaf, leaf, other, leaf] * 2,
+                'TLS alternate issuer sequence')
+        expected.extend(['TLS peer rejected', accepted[0]])
     require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
     result = client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
-    if 'foreignRecovery' in record:
+    if challenge is not None:
+        result['verifiedRefusals'].append('same-host-untrusted-certificate')
+        result['trustChallenge'] = challenge
+        for key in ('foreignRecovery', 'untrustedPeerRecovery'):
+            result[key] = tls_recovery(record[key], result['componentDigest'], name, 2 * len(expected))
+        require(result['foreignRecovery']['componentDigest'] == result['untrustedPeerRecovery']['componentDigest'],
+                'different TLS recovery components')
+    elif 'foreignRecovery' in record:
         result['foreignRecovery'] = tls_recovery(record['foreignRecovery'], result['componentDigest'], name)
     if 'nodeStorage' in record:
         storage = record['nodeStorage']
@@ -120,7 +136,20 @@ def go(reports):
             require(peer == stock[label]['peerSession'] and peer['transport'] == 'tcp' and peer['upgraded'] is True
                     and peer['version'] == 'TLSv1.3' and peer['acknowledged'] is True and peer['committedBytes'] > 0,
                     'Go SMTP upgrade did not deliver over TLS')
-        clients.append(client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, []))
+        observed = client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, [])
+        if 'guestTrustRotation' in record or 'delivery-retired-root' in rows:
+            from tools.installed_smtp_tls_peer import check_retired_root
+            rotation = record['guestTrustRotation']
+            previous, current = digest(rotation['previousRoot']), digest(rotation['currentRoot'])
+            retired = rows['delivery-retired-root']
+            require(previous != current and retired['value'] == ['published-smtp-error']
+                    and retired['peerContacts'] == [1, 0] and retired['consumption']['outboundRequests'] == 1
+                    and retired['peerSession'] == stock['delivery-retired-root']['peerSession'],
+                    'Go SMTP retired trust root')
+            check_retired_root(retired['peerSession'])
+            observed['verifiedRefusals'].append('retired-root')
+            observed['guestTrustRotation'] = {'previousRoot': previous, 'currentRoot': current}
+        clients.append(observed)
     return clients
 
 

@@ -326,7 +326,7 @@ with the same `--standard-runtime "$LSF_RUST_PROJECTS/socket-runtime"` directory
 captured build scripts or procedural macros also needs its exact executable-input review.
 
 When assembling the Linux Rust developer toolkit with `tools/build_dev_guest_tools.py`,
-add `--build-rust-socket-runtimes` to prepare all three providers from one locked fetch.
+add `--build-rust-socket-runtimes` to prepare all four providers from one locked fetch.
 To package a subset instead, pass `--rust-socket-runtime "$LSF_RUST_PROJECTS/socket-runtime"`
 once for each prepared directory. Install the `wasm32-wasip2` target
 in the toolkit's Rust 1.97.1 toolchain before assembly. The installed build reads
@@ -354,6 +354,30 @@ It covers message submission, refusal during the envelope, a missing final SMTP 
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
 separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
 
+### A named IPv4 endpoint on the rebuilt standard library
+
+For an ordinary Rust dependency that calls `TcpStream::connect((hostname, port))`,
+use the rebuilt TCP sysroot and `rust-standard-tcp-named-ipv4-v1`. Its target
+is `wasm32-unknown-unknown`. Budget one lookup and one connection. The installed
+development provider must enable both companion interfaces and authorize the
+same host and port for both operations. See the [one-attempt and address-copy
+limits](../../sdk/rust-standard-runtime/README.md#named-ipv4-tcp).
+
+The Linux developer tool builder prepares this sysroot from the same
+`--rust-thread-source` archive used for the worker profiles. The installed
+compiler selects `sdk/rust-tcp-runtime` for the numeric, nonblocking and named
+TCP projects. Project features choose the bridge. The tool checks the original
+compiler identity, receipt and libraries before linking. A missing TCP receipt
+stops the build.
+
+The same Linux kit includes a separate standard library for each of
+`rust-standard-closed-v1`, `rust-standard-logging-v1`,
+`rust-standard-entropy-v1` and `rust-standard-logging-entropy-v1`. The
+installed build reads the project's `runtimeProfile` and checks that exact
+member under `sdk/rust-standard-runtimes`. Choosing a library supplies no
+runtime grants. Install and authorize the providers the component imports.
+Projects without a runtime selection still use the default compiler target.
+
 ### Timer waits without a socket
 
 For code that calls `std::thread::sleep` before connecting or between requests,
@@ -371,6 +395,14 @@ In addition to the numeric TCP grants, bind the activation runtime and grant
 The host waits for the earliest pending timer, then the provider checks the
 monotonic clock again. A refused wait traps because WASI poll has no error
 result. This profile does not include wall time, guest TLS or worker threads.
+
+For a guest that also needs STARTTLS, select
+`rust-wasi-p2-tcp-wall-entropy-timers-v1` for the project and provider. Use the
+`https://latent.dev/build/rust-wasi-socket-wall-entropy-timers-capsule/v3`
+build predicate, the activation grant above and the wall clock and entropy
+grants below. Both [signed lettre clients](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056748923)
+waited before contacting the peer. Losing any one of the four required grants
+prevented contact.
 
 ### Wall clock and system entropy for socket clients
 

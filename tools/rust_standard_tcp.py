@@ -9,8 +9,10 @@ SHA256 = '1fbabd9bf68d45d8fb865f229182f03cd7fa7858f17ec6b711ae433f6202fa14'
 PAL = 'sdk/rust-standard-runtime/tcp.rs'
 CAPABILITY = 'latent:network/streams@0.1.0'
 NONBLOCKING = 'latent:network-nonblocking/streams@0.2.0'
+NAMED = 'latent:network-named-ipv4/addresses@0.1.0'
 RECIPE = ('tools/rust_standard_tcp.py', PAL, 'wit/platform/network/package.wit',
-          'wit/platform/network-nonblocking/package.wit', 'sdk/rust-standard-network/wit/world.wit',
+          'wit/platform/network-nonblocking/package.wit', 'wit/platform/network-named-ipv4/package.wit',
+          'sdk/rust-standard-network/wit/world.wit',
           'sdk/rust-standard-network/Cargo.toml', 'sdk/rust-standard-network/src/lib.rs')
 
 
@@ -19,10 +21,11 @@ def overlay(original, inputs):
     require(hashlib.sha256(raw).hexdigest() == SHA256, 'rust-standard-tcp-upstream-preimage')
     first = raw.index(b'pub struct TcpStream(!);')
     last = raw.index(b'pub struct TcpListener(!);', first)
-    return {ORIGINAL: raw[:first] + b'include!("lsf_tcp.rs");\n\n' + raw[last:],
+    lookup = raw.index(b'pub struct LookupHost(!);', last)
+    return {ORIGINAL: raw[:first] + b'include!("lsf_tcp.rs");\n\n' + raw[last:lookup],
             'std/src/sys/net/connection/lsf_tcp.rs': inputs[PAL]}
 
-def declare(files, *, nonblocking=False, wasi=False, wall=False):
+def declare(files, *, nonblocking=False, wasi=False, wall=False, named=False):
     from tools.rust_capsule_project import ROOT, read_file
     marker = b'world service {'
     current = files['wit/world.wit']
@@ -33,6 +36,9 @@ def declare(files, *, nonblocking=False, wasi=False, wall=False):
     packages = [('network', CAPABILITY, 'streams')]
     if nonblocking:
         packages.append(('network-nonblocking', NONBLOCKING, 'nonblocking'))
+    if named:
+        require(nonblocking and not wasi, 'rust-standard-named-tcp-profile')
+        packages.append(('network-named-ipv4', NAMED, 'addresses'))
     if wasi:
         packages.extend([('clock', 'latent:clock/monotonic@0.1.0', 'monotonic'),
                          ('random', 'latent:random/random@0.1.0', 'random')])

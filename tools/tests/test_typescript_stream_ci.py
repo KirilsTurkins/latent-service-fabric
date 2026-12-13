@@ -43,6 +43,12 @@ class SocketProgrammeSelectionTests(unittest.TestCase):
             git('checkout', '-qb', 'advanced-merge', other)
             git('merge', '--no-ff', '-qm', 'different source', head)
             self.assertFalse(selected(root, head))
+            for index, path in enumerate(('tools/stream_operator_client.py', 'tools/sdk_runtime_costs.py')):
+                git('checkout', '-qb', f'input-{index}', base)
+                shared = change(path, 'shared input')
+                git('checkout', '-qb', f'input-merge-{index}', base)
+                git('merge', '--no-ff', '-qm', 'shared control', shared)
+                self.assertTrue(selected(root, shared))
 
 
 if __name__ == '__main__':

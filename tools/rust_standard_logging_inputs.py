@@ -23,6 +23,7 @@ ENTROPY = 'rust-standard-entropy-v1'
 LOGGING_ENTROPY = 'rust-standard-logging-entropy-v1'
 TCP = 'rust-standard-tcp-v1'
 TCP_NONBLOCKING = 'rust-standard-tcp-nonblocking-v2'
+TCP_NAMED = 'rust-standard-tcp-named-ipv4-v1'
 WASI_TCP = 'rust-wasi-p2-tcp-v1'
 WASI_WALL_ENTROPY = 'rust-wasi-p2-tcp-wall-entropy-v1'
 WASI_TIMERS = 'rust-wasi-p2-tcp-timers-v1'
@@ -32,7 +33,7 @@ WASI_WITH_TIMERS = frozenset({WASI_TIMERS, WASI_WALL_ENTROPY_TIMERS})
 WASI_SOCKETS = frozenset({WASI_TCP, *WASI_WITH_WALL, *WASI_WITH_TIMERS})
 THREAD = 'rust-standard-owned-thread-v1'
 SINGLE_ROOT = 'rust-standard-single-root-async-v1'  # Internal member of an explicitly prepared thread runtime.
-PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD, TCP, TCP_NONBLOCKING})
+PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD, TCP, TCP_NONBLOCKING, TCP_NAMED})
 LOG = 'latent:log/log@0.1.0'
 # Workspace metadata authenticates the explicit std source build. It is not
 # a required input to the normal compiler recipe or its minimal offline CLI.
@@ -59,10 +60,12 @@ def has_entropy(profile):
 
 
 def has_tcp(profile):
-    return profile in {TCP, TCP_NONBLOCKING, *WASI_SOCKETS}
+    return profile in {TCP, TCP_NONBLOCKING, TCP_NAMED, *WASI_SOCKETS}
 
 
 def tcp_feature(profile):
+    if profile == TCP_NAMED:
+        return 'standard-tcp-named-ipv4'
     return 'standard-tcp-nonblocking' if profile in {TCP_NONBLOCKING, *WASI_SOCKETS} else 'standard-tcp'
 
 

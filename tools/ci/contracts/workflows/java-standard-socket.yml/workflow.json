@@ -26,6 +26,7 @@
           "tools/java_standard_socket_fixture.py",
           "tools/java_socket_tenant_recovery.py",
           "tools/socket_client_tenant_recovery.py",
+          "tools/sdk_runtime_costs.py",
           "tools/java_resource_fixture.py",
           "tools/resource_tenant_node.py",
           "examples/java-resource-conformance/**",
@@ -65,7 +66,7 @@
   "requiredJobs": [
     "signed-socket"
   ],
-  "reviewReason": "Run the signed Java socket and TLS cases when their shared peer or admission harness changes.",
+  "reviewReason": "Run the existing signed client checks on shared runtime measurement changes",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-standard-socket.yml"
 }

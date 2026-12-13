@@ -105,6 +105,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
         config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True,
                            clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None,
+                           track_sessions=tls_materials is None,
                            configure_secondary=(lambda settings: timer_provider(settings, service)) if timers else None,
                            extra_credentials=[socket_client_tenant_recovery.credential()] if recovery_artifact else [])
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),

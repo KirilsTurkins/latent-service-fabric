@@ -1,6 +1,7 @@
 """Admit signed guest TLS clients and run direct, STARTTLS and hostname-verification exchanges."""
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+import hashlib
 import socket
 import socketserver
 import ssl
@@ -19,37 +20,62 @@ from tools.phase2_operator_process import read_json, require, stopped_record, wr
 from tools.phase2_operator_scenario import connect, stop
 from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, delete_all, deploy
 from tools.rust_capsule_project import fresh
+from tools.run_oci_registry_tests import tls_certificates
 
 HOST = 'mail.capsule.test'
 RANDOM = 'latent:random/random@0.1.0'
 CASES = (('direct', HOST, 'TLSv1.3:pong'), ('starttls', HOST, 'TLSv1.2:pong'),
-         ('starttls', 'other.capsule.test', 'TLS peer rejected'))
+         ('starttls', 'other.capsule.test', 'TLS peer rejected'),
+         ('direct', HOST, 'TLS peer rejected'), ('direct', HOST, 'TLSv1.3:pong'))
+REPLACEMENT = 3
+
+
+def _identity(pki):
+    def fingerprint(name):
+        der = ssl.PEM_cert_to_DER_cert((pki / name).read_text(encoding='ascii'))
+        return 'sha256:' + hashlib.sha256(der).hexdigest()
+
+    return {'root': fingerprint('ca.pem'), 'leaf': fingerprint('server.pem')}
 
 
 @contextmanager
 def peer(pki):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(pki / 'server.pem', pki / 'server.key')
+    with tempfile.TemporaryDirectory(prefix='lsf-other-issuer-') as name:
+        other = Path(name)
+        tls_certificates(other, dns_names=(HOST,))
+        replacement = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        replacement.load_cert_chain(other / 'server.pem', other / 'server.key')
+        trusted, alternate = _identity(pki), _identity(other)
+        require(all(trusted[key] != alternate[key] for key in trusted), 'tls-duplicate-peer-identity')
+    presented = []
 
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):
             self.request.settimeout(8)
+            # The stock and signed clients each run the same sequential series.
+            # Pick the chain before any I/O. Extra connections fail the final trace.
+            changed = len(presented) % len(CASES) == REPLACEMENT
+            selected = replacement if changed else context
             try:
                 if self.request.recv(1, socket.MSG_PEEK) != b'\x16':
                     plain = self.request.makefile('rb', buffering=0)
                     with plain:
                         if plain.readline(32) != b'STARTTLS\n': return
                     self.request.sendall(b'OK\n')
-                with context.wrap_socket(self.request, server_side=True) as channel:
+                presented.append((alternate if changed else trusted)['leaf'])
+                with selected.wrap_socket(self.request, server_side=True) as channel:
                     with channel.makefile('rb') as incoming:
                         if incoming.readline(32) == b'ping\n':
                             channel.sendall(b'pong\n')
                             self.server.exchanges.append(channel.version())
                     channel.unwrap().close()
             except (ssl.SSLError, ConnectionError):
-                pass  # The wrong-name control terminates before application data.
+                pass  # Failed verification terminates before application data.
 
     with loopback(Handler) as listener:
+        listener[1].trust = {'trusted': trusted, 'alternate': alternate, 'presented': presented}
         yield listener
 
 
@@ -250,10 +276,15 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             require(language == 'typescript', 'guest-tls-volatile-installation-profile')
             installations = Path(owners.enter_context(
                 tempfile.TemporaryDirectory(prefix='lsf-tls-node-', dir='/dev/shm')))
-        groups = [(case,) for case in cases] if language == 'typescript' else [cases]
+        if language == 'typescript':
+            groups = [(case,) for case in cases]
+        elif peer_factory is peer:
+            groups = [cases[:REPLACEMENT], cases[REPLACEMENT:]]
+        else:
+            groups = [cases]
         rows = []
         capsule = read_json(artifact / 'capsule.json')
-        recovery = None
+        recoveries = []
         for index, group in enumerate(groups):
             installation = fresh(installations / ('installation-' + str(index)))
             preparation = fresh(output / ('installation-' + str(index))) if len(groups) > 1 else output
@@ -264,16 +295,20 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
                 package, manifest, capsule, component, service, port, language, hostname, connect_host, group,
                 invoke, second, exchanges)
             if recovered is not None:
-                require(recovery is None, 'duplicate-tls-recovery')
-                recovery = recovered
+                recoveries.append(recovered)
             rows.extend(observed)
+        if peer_factory is peer:
+            expected_exchanges = (*expected_exchanges, 'TLSv1.3')
+            require(exchanges.accepted == len(exchanges.trust['presented']) == 2 * len(CASES), 'tls-no-replay')
         require(exchanges == list(expected_exchanges) * 2, 'guest-peer-application-records')
     result = {'component': component, reference_name: stock, 'signedComponent': rows}
+    if peer_factory is peer:
+        result['trustChallenge'] = exchanges.trust
     if recovery_artifact is not None:
         count = 4 if language == 'dotnet' else 3
-        require(exchanges.accepted == 2 * len(CASES) and recovery is not None
-                and len(recovery['cases']) == count, 'tls-no-replay')
-        result['foreignRecovery'] = {**recovery, 'peerConnections': exchanges.accepted, 'cleanShutdown': True}
+        require(len(recoveries) == 2 and all(len(r['cases']) == count for r in recoveries), 'tls-both-recoveries')
+        for key, recovery in zip(('foreignRecovery', 'untrustedPeerRecovery'), recoveries):
+            result[key] = {**recovery, 'peerConnections': exchanges.accepted, 'cleanShutdown': True}
     if mail:
         result['budget'] = read_json(output / 'case-smtp-budget.json')
         result['peer'] = {'stock': exchanges[:len(expected_exchanges)], 'signed': exchanges[len(expected_exchanges):]}

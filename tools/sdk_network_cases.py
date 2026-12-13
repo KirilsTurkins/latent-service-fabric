@@ -200,8 +200,28 @@ def go_lifecycle(read, variant, signed):
     if 'lifecycleDigest' not in variant:
         return {}
     lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
+    commands = {}
+    if 'packagedOperator' in signed or 'packagedOperator' in lifecycle:
+        expected = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
+                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        require(lifecycle.get('packagedOperator') == signed.get('packagedOperator')
+                and lifecycle.get('operatorCommands') == expected, 'Go operator rotation sequence')
+        commands['operatorCommands'] = expected
     rotation, restart = lifecycle['rotation'], lifecycle['restart']
+    if commands or 'tenantInspection' in rotation:
+        scope = rotation.get('tenantInspection')
+        require(scope == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
+                and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
+        commands['tenantInspection'] = scope
     stopped = restart['shutdown']
+    if 'capacity' in restart:
+        counts = restart['capacity']
+        slots = int(counts['stream_connection_limit'])
+        require(slots > 0 and int(counts['streamAvailableConnectionSlots']) == slots
+                and all(int(counts[field]) == 0 for field in ('stream_occupied_slots', 'stream_pending_operations',
+                    'stream_owners', 'stream_connections', 'runtime_roots', 'streamQuarantinedConnections',
+                    'unavailableCount')), 'Go restart capacity')
+        commands['restoredConnectionSlots'] = slots
     rows = by_case(lifecycle['cases'])
     # Startup descriptors serialize uint64 as decimal text. The rotation
     # control reports numeric epochs. Compare only canonical representations.
@@ -241,7 +261,7 @@ def go_lifecycle(read, variant, signed):
     return {'providerLifecycle': {'restoredEpoch': rotation['replacementEpoch'], 'shutdown': stopped,
             'rotationRead': rotation['readAudit'], 'interruptedRead': restart['readAudit'],
             'pendingRuntime': restart['pendingRuntime'], 'freshContacts': rows['fresh-after-restart']['peerContacts'],
-            **revoked}}
+            **commands, **revoked}}
 
 
 def recovery_stacks(rows):
@@ -326,6 +346,8 @@ def go_recovery(signed):
     rows = by_case(recovery['cases'])
     order = ['after-missing-grant', 'after-http-only', 'after-alternate', 'after-recipient-refusal',
              'after-lost-reply', 'trap-after-lost-reply', 'after-trap', 'after-revocation']
+    if 'guestTrustRotation' in signed:
+        order.insert(-1, 'after-retired-root')
     require(list(rows) == order and recovery['cellCapacity'] == 1 and recovery['withoutActivation'] == 'permission-denied'
             and component != signed['componentDigest'] and recovery['publication'] != signed['publication']
             and len(recovery['grants']) == 5 and {grant['capability'] for grant in recovery['grants']} == {
@@ -350,12 +372,21 @@ def go_recovery(signed):
             **recovery_stacks(rows)}}
 
 
-def go(read):
+def go(read, *, checkout=None):
     summary = read('outside/result.json')
     require(summary['status'] == 'passed', 'outside Go SMTP qualification failed')
     observations = []
     for name in ('original', 'renamed'):
         signed = read('outside/' + name + '-signed/result.json')
+        operator = {}
+        if 'packagedOperator' in signed:
+            frontend = signed['packagedOperator']
+            commands = signed['operatorCommands']
+            require(frontend['source'] == checkout and frontend['target'] == 'linux-x86_64'
+                    and type(frontend['fileCount']) is int and frontend['fileCount'] > 0
+                    and commands == ['prepare', 'grant', 'inspect', 'revoke'], 'Go operator package or commands')
+            operator['packagedOperator'] = {'build': digest(frontend['build']), 'source': checkout,
+                                            'executable': digest(frontend['executable']), 'commands': commands}
         rows = by_case(signed['cases'])
         granted, denied = rows['delivery-accepted'], rows['alternate']
         component = signed['componentDigest']
@@ -371,6 +402,7 @@ def go(read):
                 and summary['variants'][name]['authoringObservationDigest'] == compiler['authoringObservationDigest'],
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             **operator,
                              **go_lifecycle(read, summary['variants'][name], signed),
                              **go_recovery(signed),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
@@ -381,6 +413,8 @@ def go(read):
                                                                    component, compiler['dependencyClosure']['lockDigest']),
                              'coordinate': summary['variants'][name]['library']['module'],
                              'sourceDigest': digest(compiler['sourceDigest'])})
+    require(observations[0].get('packagedOperator') == observations[1].get('packagedOperator'),
+            'different Go operator packages')
     return observations
 
 
@@ -521,6 +555,8 @@ def typescript(read, checkout=None):
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
              **operator_recovery(signed, checkout),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
-             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component, signed.get('nativeBinaries', {}).get('latentd')),
+             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component,
+                                                   signed.get('nativeBinaries', {}).get('latentd'),
+                                                   signed.get('providerCapacity', {}).get('rounds')),
              **build(read, 'artifact', component, read_observation=True),
              'sourceResolution': source_resolution(read, 'artifact', signed, 'typescript', component), 'coordinate': signed['sourcePackage']}]

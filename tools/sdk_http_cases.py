@@ -1,0 +1,115 @@
+"""Read the language-owned signed HTTP observations without exporting request data."""
+from tools.sdk_network_cases import digest, require
+
+
+def passed(row, schema=None):
+    require(row['status'] == 'passed' and (not schema or row['schemaVersion'] == schema),
+            'unexpected or unsuccessful HTTP observation')
+    return row
+
+
+def component(identity):
+    require(type(identity['bytes']) is int and identity['bytes'] > 0, 'missing component size')
+    return {'sha256': digest(identity['sha256']), 'bytes': identity['bytes']}
+
+
+def observed(identity, cases):
+    require(isinstance(cases, list) and 0 < len(cases) <= 128 and
+            all(isinstance(case, str) and 0 < len(case) <= 96 and case.isprintable() for case in cases),
+            'missing HTTP case list')
+    return {'component': component(identity), 'cases': cases}
+
+
+def c(read, checkout):
+    result = passed(read('qualified.json'), 'latent.c.http-pair.qualification.v1')
+    require(result['source']['head'] == checkout == result['nativeTuple']['sourceHead']
+            and result['source']['tree'] == result['nativeTuple']['sourceTree']
+            and result['independentClientCount'] == 2, 'C pair source or count')
+    clients = result['clients']
+    require([entry['client'] for entry in clients] == ['libfetch', 'libucl']
+            and len({digest(entry['runtimeInputsDigest']) for entry in clients}) == 1,
+            'C pair runtime identity')
+    rows = {}
+    for entry in clients:
+        node = passed(entry['node'])
+        name = entry['client']
+        cases = [row['case'] for row in node['cases']]
+        tail = ['early-close', 'sibling'] if name == 'libfetch' else ['file', 'glob']
+        require(node['client'] == name and cases == ['normal', 'not-found', 'denied', *tail],
+                'C typed HTTP cases')
+        rows[name] = observed(node['component'], cases)
+    return rows
+
+
+def rust(read, checkout):
+    result = passed(read('qualified.json'))
+    witness = passed(read('node/witness.json', result['signedWitness']['sha256']))
+    require(result['formatVersion'] == 1 and witness['component'] == result['component']
+            and witness['actualSignedSiblingProgress'] is True
+            and passed(witness['drain'])['unjoinedAtReturn'] is True
+            and witness['drain']['applicationYieldInserted'] is False,
+            'Rust sibling or drain evidence')
+    clients = {entry['package']: digest(entry['archiveSha256']) for entry in result['clients']}
+    require(set(clients) == {'waki', 'golem-wasi-http'}, 'missing Rust clients')
+    return {'worker': {'component': component(result['component']), 'archives': clients,
+                       'siblingProgress': True, 'unjoinedAtReturn': True}}
+
+
+def go(read, checkout):
+    rows = {}
+    for name, folder, count in (('standard', 'go-standard-http-signed', 33),
+                                ('adversarial', 'go-http-adversarial', 9)):
+        node = passed(passed(read(folder + '/qualification.json'))['node'])
+        require(node['suite'] == name and len(node['cases']) == count, 'Go HTTP suite')
+        rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
+    require(rows['standard']['component'] == rows['adversarial']['component'], 'Go HTTP component drift')
+    libraries = passed(read('go-http-libraries/qualification.json'), 'latent.go.http-libraries.qualification.v1')
+    require(len(libraries['variants']) == 2, 'Go HTTP coordinate pair')
+    for index, variant in enumerate(libraries['variants']):
+        node = passed(variant['node'])
+        require(node['suite'] == 'libraries' and node['artifact']['component.wasm'] == variant['component'],
+                'Go HTTP library identity')
+        rows['libraries-' + str(index)] = observed(variant['component'], node['cases'])
+    return rows
+
+
+def dotnet(read, checkout):
+    rows = {}
+    for name, suffix in (('async', ''), ('send', '-send'), ('pre-cancelled', '-async-cancel')):
+        result = passed(read('dotnet-standard-http' + suffix + '/qualification.json'),
+                        'latent.dotnet.standard-http.build-qualification.v1')
+        node = passed(result['node'])
+        require(result['requestApi'] == ('HttpClient.Send' if name == 'send' else 'HttpClient.SendAsync')
+                and {'json', 'alternate-denied', 'uncertain', 'fresh'} <= set(node['cases'])
+                and ('pre-cancelled' in node['cases']) == (name != 'async'), 'HttpClient method or cases')
+        rows[name] = observed(node['artifact']['component.wasm'], node['cases'])
+    return rows
+
+
+def java(read, checkout):
+    published = passed(read('java-published-http/qualification.json'), 'latent.java.published-http.qualification.v1')
+    private = passed(read('java-private-http/qualification.json'), 'latent.java.private-http.qualification.v1')
+    require(published['publishedClientInvocations'] == 26 and published['applicationTransportInjected'] is False
+            and len(private['variants']) == 2, 'Java client coverage')
+    rows = {}
+    for key in ('httpRequest', 'webb'):
+        client = published[key]
+        require(len(client['cases']) == 13 and {'uncertain', 'redirect', 'fresh'} <= set(client['cases']),
+                'Java HTTP factory cases')
+        rows[key] = observed(client['component'], client['cases'])
+    for variant in private['variants']:
+        require(variant['originalsRemovedBeforeBuild'] is True and not variant['catalogueDataInputs']
+                and variant['defaultClientTransportInjected'] is False
+                and {'uncertain', 'redirect', 'private-handler-denied', 'fresh'} <= set(variant['cases']),
+                'Java HTTP outside capture')
+        rows['private-' + str(variant['ordinal'])] = observed(variant['component'], variant['cases'])
+    require(len(rows) == 4, 'Java duplicate variant')
+    return rows
+
+
+def typescript(read, checkout):
+    result = passed(read('qualification.json'), 'latent.typescript.signed-fetch-subset.v1')
+    node = passed(read('node/qualification.json', result['execution']['sha256']))
+    require(node['signedExecution'] == node['providerExecution'] == 'passed'
+            and result['cases'] == node['cases'], 'Fetch execution identity')
+    return {'fetch': observed(result['component'], result['cases'])}

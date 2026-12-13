@@ -1,0 +1,67 @@
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from tools import sdk_http_qualification as http
+from tools import sdk_http_cases as cases
+
+HEAD = 'a' * 40
+CHECKOUT = 'b' * 40
+COMPONENT = {'sha256': 'sha256:' + '3' * 64, 'bytes': 65536}
+
+
+def workflow(**fields):
+    return json.dumps(dict({'id': 42, 'head_sha': HEAD, 'event': 'pull_request',
+        'repository': {'full_name': http.actions.REPOSITORY}, 'status': 'completed', 'conclusion': 'success',
+        'run_attempt': 2, 'html_url': 'https://example.invalid', 'path': '.github/workflows/go-guest.yml'},
+        **fields)).encode()
+
+
+class HttpReportTests(TestCase):
+    def test_partial_runs_remain_distinct(self):
+        for run, conclusion, expected in (
+                (workflow(status='in_progress'), None, 'in-progress'),
+                (workflow(conclusion='failure'), 'failure', 'workflow-failed'),
+                (workflow(), 'skipped', 'not-run'),
+                (workflow(), 'success', 'report-not-produced')):
+            job = {'id': 7, 'html_url': 'https://example.invalid', 'conclusion': conclusion, 'steps': []}
+            with self.subTest(expected=expected), patch.object(http.actions, 'api', return_value=run), \
+                    patch.object(http.actions, 'completed_job', return_value=job):
+                result = http.collect(HEAD, CHECKOUT, [42])
+                self.assertFalse(result['complete'])
+                self.assertEqual(result['languages']['go']['status'], expected)
+                self.assertEqual(result['languages']['rust']['status'], 'not-run')
+
+    def test_wrong_head_dispatch_checkout_and_duplicate_owner(self):
+        for run, ids in ((workflow(head_sha=CHECKOUT), [42]), (workflow(event='workflow_dispatch'), [42]),
+                         (workflow(), [42, 42])):
+            with patch.object(http.actions, 'api', return_value=run), self.assertRaises(ValueError):
+                http.collect(HEAD, CHECKOUT, ids)
+
+    def test_c_pair_must_share_checkout_and_runtime(self):
+        clients = []
+        for name, tail in [('libfetch', ['early-close', 'sibling']), ('libucl', ['file', 'glob'])]:
+            clients.append({'client': name, 'runtimeInputsDigest': COMPONENT['sha256'],
+                'node': {'status': 'passed', 'client': name, 'component': COMPONENT,
+                         'cases': [{'case': case} for case in ['normal', 'not-found', 'denied', *tail]]}})
+        result = {'schemaVersion': 'latent.c.http-pair.qualification.v1', 'status': 'passed',
+                  'source': {'head': CHECKOUT, 'tree': HEAD}, 'independentClientCount': 2,
+                  'nativeTuple': {'sourceHead': CHECKOUT, 'sourceTree': HEAD}, 'clients': clients}
+        self.assertEqual(len(cases.c(lambda _: result, CHECKOUT)), 2)
+        with self.assertRaises(ValueError):
+            cases.c(lambda _: result, HEAD)
+        clients[1]['runtimeInputsDigest'] = 'sha256:' + '4' * 64
+        with self.assertRaises(ValueError):
+            cases.c(lambda _: result, CHECKOUT)
+
+    def test_two_pools_must_drain_unjoined_worker(self):
+        data = {'qualified.json': {'status': 'passed', 'formatVersion': 1, 'signedWitness': COMPONENT,
+                'component': COMPONENT, 'clients': [{'package': name, 'archiveSha256': COMPONENT['sha256']}
+                                                  for name in ('waki', 'golem-wasi-http')]},
+                'node/witness.json': {'status': 'passed', 'actualSignedSiblingProgress': True,
+                'component': COMPONENT, 'drain': {'status': 'passed', 'unjoinedAtReturn': True,
+                                                 'applicationYieldInserted': False}}}
+        self.assertTrue(cases.rust(data.get, CHECKOUT)['worker']['siblingProgress'])
+        data['node/witness.json']['drain']['unjoinedAtReturn'] = False
+        with self.assertRaises(ValueError):
+            cases.rust(data.get, CHECKOUT)

@@ -18,7 +18,7 @@ from tools import c_capsule_build, c_capsule_project
 from tools.c_guest.standard_facilities import (COMBINED_PROFILE, DEFAULT, LOGGING_PROFILE, PROFILE,
     FETCH_PROFILE, FETCH_STANDARD_PROFILE)
 from tools.c_standard_facilities_probe import prepare
-from tools.build_observation import build_environment
+from tools.build_observation import build_environment, resolve_tools
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_java_server_lifecycle import ordinary_tuple
@@ -92,12 +92,12 @@ def main(argv=None):
     profile.add_argument('--libucl-http', action='store_true')
     profile.add_argument('--outside-capture', action='store_true')
     args = parser.parse_args(argv)
+    require((args.native_directory is None) == (args.native_tuple is None)
+            and args.build_native == (args.native_directory is None), 'c-standard-select-one-complete-native-source')
     if args.libfetch_http or args.libucl_http or args.outside_capture:
         return qualify_http(args)
     require(sys.platform == 'linux' and sys.version_info >= (3, 13) and os.geteuid() != 0,
             'c-standard-unprivileged-linux-python313-required')
-    require((args.native_directory is None) == (args.native_tuple is None)
-            and args.build_native == (args.native_directory is None), 'c-standard-select-one-complete-native-source')
     destination = args.output.absolute()
     require(destination != ROOT and ROOT not in destination.parents and destination not in ROOT.parents,
             'c-standard-qualification-must-be-outside-checkout')
@@ -343,7 +343,7 @@ def http_routing_controls(commands, pins):
     commands.deadline = min(original_deadline, time.monotonic() + 120)
     commands.command_seconds = min(original_seconds, 120)
     try:
-        # build_native already selected/validated the pinned direct rustc.
+        # Both native input paths already selected the pinned direct rustc.
         # Its canonical toolchain bin directory also contains direct cargo;
         # do not repeat rustup/wasm/compiler probes outside this command owner.
         rustc = Path(commands.environment.get('RUSTC', ''))
@@ -424,6 +424,13 @@ def outside_capture_evidence(project, artifact, variant):
             'independentlyMaintainedClient': False, 'qualificationBorrowed': False}
 
 
+def http_native_tuple(receipt, native_paths, head, source):
+    native = ordinary_tuple(receipt, native_paths)
+    require([native['sourceHead'], native['sourceTree']] == head
+            and read_json(receipt)['sourceIdentity'] == source, 'c-http-current-native-source-required')
+    return native
+
+
 def qualify_http(args):
     import time
     outside = getattr(args, 'outside_capture', False)
@@ -436,7 +443,7 @@ def qualify_http(args):
     from tools.rust_capsule_project import snapshot, inventory
     require(sys.platform == 'linux' and sys.version_info >= (3, 13) and os.geteuid() != 0,
             'c-libfetch-unprivileged-linux-python313')
-    require(args.build_native and args.native_directory is None and args.native_tuple is None,
+    require(args.build_native or (args.libucl_http and not outside),
             'c-libfetch-one-current-native-build')
     stamp = os.environ.get('LSF_C_LIBFETCH_STARTED_NS', '')
     require(stamp.isascii() and stamp.isdigit() and len(stamp) <= 20, 'c-libfetch-setup-clock-required')
@@ -476,12 +483,18 @@ def qualify_http(args):
         original_source = source_identity(ROOT)
         result['source'] = {'head': head[0], 'tree': head[1], 'native': original_source, 'helpers': helpers}
         stage = 'current-native'
-        build_root = output / 'native-build'; build_root.mkdir(mode=0o700)
         pins = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml').decode('utf-8'))
-        directory, receipt = build_native(commands, build_root, pins)
+        directory, receipt = args.native_directory, args.native_tuple
+        if args.build_native:
+            build_root = output / 'native-build'
+            build_root.mkdir(mode=0o700)
+            directory, receipt = build_native(commands, build_root, pins)
+        else:
+            paths, _ = resolve_tools(pins, ROOT, commands.environment)
+            commands.environment['RUSTC'] = str(paths['rustc'])
         native_paths = {name: directory / name for name in
                         ('latent', 'latentd', 'package', 'capsule_contracts', 'capsule_authoring')}
-        native = ordinary_tuple(receipt, native_paths)
+        native = http_native_tuple(receipt, native_paths, head, original_source)
         result['nativeTuple'] = native
         stage = 'four-exact-c-routing-controls'
         result['routingControls'] = http_routing_controls(commands, pins)

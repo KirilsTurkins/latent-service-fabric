@@ -24,6 +24,28 @@ class FrontendPreflightPackagingTests(unittest.TestCase):
         frontend.helper(selected)
         return selected
 
+    def test_packaged_approval_matches_the_selected_rust_producer_without_compiler_modules(self):
+        from tools import rust_standard_logging_inputs as runtime
+        from tools.rust_capsule_build import selected_recipe
+        profiles = sorted({runtime.DEFAULT, *runtime.PREPARED, *runtime.WASI_SOCKETS})
+        code = """
+import sys, json
+sys.path.insert(0, sys.argv[1])
+from tools.dev_workflow.executable_approval_request import _rust_recipe
+for profile in json.loads(sys.argv[2]):
+    print(json.dumps(sorted(_rust_recipe({'runtimeProfile': profile}, {'tools/rust_wasi_cc.py': {}}))))
+assert 'tools.rust_capsule_build' not in sys.modules
+assert 'tools.rust_standard_logging_inputs' not in sys.modules
+"""
+        output = subprocess.check_output([sys.executable, "-I", "-B", "-c", code,
+                                          str(self.archive()), json.dumps(profiles)], cwd=self.root, timeout=30)
+        base = set(selected_recipe())
+        for profile, values in zip(profiles, output.splitlines(), strict=True):
+            expected = base.union(runtime.source_build_inputs(profile))
+            if profile in runtime.WASI_SOCKETS:
+                expected.add('tools/rust_wasi_cc.py')
+            self.assertEqual(json.loads(values), sorted(expected), profile)
+
     def test_dependency_transport_probe_uses_an_isolated_controller(self):
         from tools.dev_dependency_smoke import exercise
         command = [sys.executable, "-B", str(frontend.ROOT / "tools/latent_dev.py")]

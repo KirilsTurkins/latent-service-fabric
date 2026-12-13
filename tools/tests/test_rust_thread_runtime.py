@@ -10,8 +10,10 @@ from tools.phase2_operator_process import WorkflowError
 class RustThreadRuntimeTests(unittest.TestCase):
     def test_retired_peak_delta_separates_queued_roots_and_refuses_missing_cleanup(self):
         from tools.rust_thread_tenant_recovery import KINDS, retired_cost
+        from tools.sdk_runtime_costs import LIFECYCLE
         before = {'runtime_roots': '0', 'broker_reusable_session_slots': '128', 'broker_session_limit': '128',
                   'broker_store_reuse_reports': '4', 'broker_store_quarantine_reports': '0'}
+        before.update(dict.fromkeys(LIFECYCLE, '0'))
         for kind in KINDS:
             for suffix in ('_refused_roots', '_peak_sum'):
                 before['closed_runtime_' + kind + suffix] = '2'
