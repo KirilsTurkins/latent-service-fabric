@@ -10,7 +10,7 @@ from tools.java_guest import c_failure_context
 from tools.java_guest.compiler import sdk_snapshot
 from tools.java_guest.compiler_profile import admit
 from tools.java_guest.date_guard import LIBC_SYMBOLS
-from tools.java_guest.enum_guard import ACTIVATION_C_STACK_FLAGS, MAX_INPUT, _bindings_identity
+from tools.java_guest.enum_guard import ACTIVATION_C_STACK_FLAGS, MAX_INPUT, _bindings_identity, unit_limit
 from tools.rust_capsule_project import read_file
 
 MAX_OWNED = 64 * 1024 * 1024
@@ -37,12 +37,18 @@ def identity(data: bytes) -> dict:
     return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
-def inspect_objects(objects: dict[str, bytes]) -> dict:
+def object_limit(name: str, managed_services: bool) -> int:
+    # Only the single relocatable object for the sealed service unit contains
+    # the complete library graph. Libraries and generated bridges stay small.
+    return unit_limit(managed_services) if name == 'main.o' else MAX_INPUT
+
+
+def inspect_objects(objects: dict[str, bytes], *, managed_services=False) -> dict:
     need(set(objects) == set(OBJECTS), 'object-set')
     result = {}
     for name in OBJECTS:
         data = objects[name]
-        need(0 < len(data) <= MAX_INPUT, 'object-bound')
+        need(0 < len(data) <= object_limit(name, managed_services), 'object-bound')
         profile = wasm_object(data, include_all_symbols=True, allow_exception_tags=True)
         defined = set(profile['definedSymbols']) & PROTECTED
         need(defined == ({'teavm_date_init'} if name == 'main.o' else set()), 'object-symbols')
@@ -94,10 +100,11 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
         compiler.run('date-' + name.removesuffix('.o') + '-object', 'clang',
                      *common, '-c', '-x', 'c', source, '-o', owned / name)
     _write_new(owned / 'component.o', read_file(bindings / 'probe_component_type.o', MAX_INPUT))
-    objects = {name: read_file(owned / name, MAX_INPUT) for name in OBJECTS}
+    managed = getattr(compiler, '_managed_services', False) is True
+    objects = {name: read_file(owned / name, object_limit(name, managed)) for name in OBJECTS}
     need(sum(map(len, objects.values())) + sum(map(len, libraries.values())) <= MAX_OWNED,
          'owned-bound')
-    observations = inspect_objects(objects)
+    observations = inspect_objects(objects, managed_services=managed)
     if tls_object is not None:
         data = read_file(tls_object, MAX_INPUT)
         symbols = wasm_object(data, include_all_symbols=True, allow_exception_tags=True)
@@ -113,7 +120,7 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
     def recheck() -> None:
         need(time.monotonic() < compiler.deadline, 'deadline')
         for name, data in {**libraries, **objects}.items():
-            need(read_file(owned / name, MAX_INPUT) == data, 'owned-drift')
+            need(read_file(owned / name, object_limit(name, managed)) == data, 'owned-drift')
 
     recheck()
     # Keep the fixed downward-growing C stack below static data. An overflow

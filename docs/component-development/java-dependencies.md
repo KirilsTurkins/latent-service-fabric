@@ -308,6 +308,9 @@ per-file limit still applies, including the shared call-site table. The combined
 preprocessed C translation unit can occupy up to 48 MiB. Projects reaching
 Java date initialization require the [promoted compiler](../runtime/java-activation-fibers.md).
 The 256 MiB aggregate source budget, guest heap and invocation limit still apply.
+The compiled library object shares the 48 MiB limit, within the original 64 MiB
+total for link inputs. The mail test explicitly configures a 32 MiB component
+upload limit on its client and node. It keeps the standard socket budgets.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node
