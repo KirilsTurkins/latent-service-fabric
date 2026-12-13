@@ -328,6 +328,8 @@ jobs:
             ${{ runner.temp }}/c-libcurl-guest-https/release-selection.json
             ${{ runner.temp }}/c-libcurl-guest-https/qualification.json
             ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-https-*.json
+            ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-interleaved-early-free*.json
+            ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-unchanged-easy-dns.json
             ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-starttls-*.json
             ${{ runner.temp }}/c-libcurl-guest-https/starttls/controls/named-curl-starttls-*.json
             ${{ runner.temp }}/c-libcurl-guest-https/https-responses/controls/named-curl-https-*.json
