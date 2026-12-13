@@ -165,14 +165,6 @@ def rust_socket_profile(composition, signed, rows, *, encrypted=False):
     return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
 
 
-def checked_memory(memory, context):
-    from tools.sdk_runtime_costs import SESSION_BYTES
-    require(type(memory) is dict and set(memory) == set(SESSION_BYTES)
-            and all(type(value) is int and 0 <= value < 2**64 for value in memory.values())
-            and memory['session_native_confirmed_bytes'] <= memory['session_native_reserved_bytes'], context)
-    return memory
-
-
 def greeting_samples(row, size, executable):
     raw = row.get('nodeProcessTree', {})
     prefix = raw.get('parserPrefix')
@@ -181,7 +173,7 @@ def greeting_samples(row, size, executable):
     for sample in prefix.values():
         require(sample['deliveredBytes'] == size - 1 and zero(sample['writtenBytes']),
                 'unexpected greeting prefix or early command')
-        checked_memory(sample['sessionMemory'], 'held greeting session memory')
+        residency.checked_memory(sample['sessionMemory'], 'held greeting session memory')
     tree = residency.client(row['case'], row, executable)
     require(tree and tree.get('runtimeCost'), 'missing held greeting runtime')
     return {'prefix': prefix, 'nodeResidency': tree}
@@ -284,7 +276,7 @@ def go_lifecycle(read, variant, signed):
                 == {'scope': 'tenant', 'nodeUsage': None, 'occupied': 1, 'roots': 1}
                 and type(scope['occupied']) is type(scope['roots']) is int, 'Go held tenant inspection')
         if 'sessionMemory' in scope:
-            checked_memory(scope['sessionMemory'], 'Go held tenant memory')
+            residency.checked_memory(scope['sessionMemory'], 'Go held tenant memory')
         commands['tenantInspection'] = scope
     stopped = restart['shutdown']
     if 'capacity' in restart:

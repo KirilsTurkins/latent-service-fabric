@@ -4,7 +4,7 @@ import time
 
 from tools.phase2_operator_process import require
 from tools.rust_capsule_node import finish_call, start_call
-from tools.sdk_runtime_costs import session_memory, snapshot
+from tools.sdk_runtime_costs import held_session, snapshot
 from tools.stream_reachability_drain import capability_usage
 
 
@@ -38,18 +38,16 @@ def stream_counts(client, target, *, prefix_bytes=None):
     require(not value['unavailable'], 'sdk-client-stream-usage-unavailable')
     counters = value['counters']
     held = {}
+    if int(counters['stream_connections']) == int(counters['stream_pending_operations']) == 1:
+        held['memory'] = held_session(usage)
     if prefix_bytes is not None:
         delivered = int(counters['stream_live_delivered_read_bytes'])
         written = int(counters['stream_live_accepted_write_bytes'])
         require(delivered <= prefix_bytes and written == 0, 'sdk-client-early-protocol-command')
-        tenant = usage['tenantUsage']
-        if (delivered != prefix_bytes or tenant['unavailable']
-                or tenant['counters'].get('session_memory_available') != '1'):
+        if delivered != prefix_bytes or 'memory' not in held or 'unavailable' in held['memory']:
             return None, None
-        require(tenant['scope'] == 'tenant' and int(tenant['counters']['occupied_session_slots']) == 1,
-                'sdk-client-held-session')
         held['parser'] = {'deliveredBytes': delivered, 'writtenBytes': written,
-                          'sessionMemory': session_memory(tenant['counters'])}
+                          'sessionMemory': held['memory']}
     return snapshot(value), {**held, 'connections': int(counters['stream_connections']),
             'owners': int(counters['stream_owners']),
             'pendingOperations': int(counters['stream_pending_operations']),
@@ -79,7 +77,9 @@ def connected_sample(probe, client, target, process, deadline, *, prefix_bytes=N
                     and min(before['owners'], after['owners']) > 0 and not process.owner.exited()):
                 parser = {} if prefix_bytes is None else {
                     'parserPrefix': {'before': before.pop('parser'), 'after': after.pop('parser')}}
-                return {**parser, 'pendingRead': {**tree, 'runtimeCounters': runtime}, 'connections': 1, 'pendingOperations': 1,
+                before.pop('memory')
+                return {**parser, 'pendingRead': {**tree, 'runtimeCounters': runtime,
+                        'sessionMemory': after.pop('memory')}, 'connections': 1, 'pendingOperations': 1,
                         'waitingReads': after['waitingReads'], 'providerBeforeSample': before,
                         'providerAfterSample': after}
         client.cancellation.check()

@@ -21,6 +21,18 @@ def session_memory(counters):
     return result
 
 
+def held_session(usage):
+    """Report one occupied tenant slot without attributing process RSS to a guest."""
+    tenant = usage['tenantUsage']
+    counters = tenant['counters']
+    require(tenant['scope'] == 'tenant' and not tenant['unavailable']
+            and counters['occupied_session_slots'] == counters['sessions'] == '1',
+            'held-session-ownership')
+    if counters.get('session_memory_available') == '0':
+        return {'unavailable': 'accounting-busy'}
+    return session_memory(counters)
+
+
 def guarded_stacks(before, after):
     """Measure guarded mappings across quiescent boundaries on an isolated broker."""
     counts = {}

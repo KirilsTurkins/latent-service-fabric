@@ -21,6 +21,21 @@ class ClientResidencyTests(unittest.TestCase):
         def verify(value):
             return receipts.client('accepted', {'nodeProcessTree': value}, executable)
         saved = verify(measurement)
+        counters = dict.fromkeys(receipts.SESSION_BYTES, '1024')
+        counters.update(sessions='1', occupied_session_slots='1', session_memory_available='1')
+        observation = {'tenantUsage': {'scope': 'tenant', 'unavailable': [], 'counters': counters}}
+        measured = copy.deepcopy(measurement)
+        measured['pendingRead']['sessionMemory'] = live.held_session(observation)
+        self.assertEqual(verify(measured)['sessionMemory']['session_native_confirmed_bytes'], 1024)
+        measured['pendingRead']['sessionMemory']['session_native_confirmed_bytes'] += 1
+        with self.assertRaisesRegex(ValueError, 'held session memory'):
+            verify(measured)
+        counters['session_memory_available'] = '0'
+        measured['pendingRead']['sessionMemory'] = live.held_session(observation)
+        self.assertEqual(verify(measured)['sessionMemory'], {'unavailable': 'accounting-busy'})
+        counters['sessions'] = '2'
+        with self.assertRaisesRegex(Exception, 'held-session-ownership'):
+            live.held_session(observation)
         self.assertEqual(saved['node'], node)
         self.assertEqual(saved['checkpoints'][1]['rootRollup'], {'unavailable': 'permission-denied'})
         self.assertIsNone(receipts.client('accepted', {}, None))

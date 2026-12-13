@@ -111,7 +111,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         parser_grant = {'byte_ceiling': 262144, 'operation_ceiling': 128} if parser else {}
         config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True, **parser_limits,
                            clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None,
-                           track_sessions=tls_materials is None,
+                           track_sessions=True,
                            configure_secondary=(lambda settings: timer_provider(settings, service)) if timers else None,
                            extra_credentials=[socket_client_tenant_recovery.credential()] if recovery_artifact else [])
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),

@@ -202,6 +202,17 @@ the leaf sequence for both runs. Earlier three-case reports cover wrong
 hostnames only. The Go STARTTLS client separately replaces its explicit
 guest trust root and verifies successful delivery under the new authority.
 
+## Reading the tenant memory table
+
+The six clients use the same tenant counters while their peer holds a reply.
+The signed service must occupy the only active session in that tenant.
+The table pairs the broker reading with the process sample for that wait.
+The native reservation covers the confirmed live allocations. The runtime
+peak sum records each session's high-water mark. Pending growth is capacity
+held during a growth request. Adding the columns would count some bytes twice.
+A busy ledger has no byte reading. Older reports without these counters
+keep their original process measurements.
+
 ## Synchronous and managed sessions
 
 Both .NET profiles occupy a broker session while waiting for the peer.
