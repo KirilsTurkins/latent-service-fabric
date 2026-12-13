@@ -128,6 +128,23 @@ def plain_control(sample, component, measured):
             **({'ownership': first_ownership(sample['ownership'])} if measured else {})}
 
 
+def resident_pages(samples):
+    phases = ('first', 'warm', 'plain')
+    fields = ('residentBytes', 'proportionalBytes', 'anonymousBytes', 'privateBytes', 'sharedBytes', 'swapBytes')
+    require(isinstance(samples, dict) and set(samples) == set(phases), 'incomplete node memory comparison')
+    result = {}
+    for phase in phases:
+        sample = samples[phase]
+        require(isinstance(sample, dict) and set(sample) == set(fields), 'unexpected memory fields')
+        counts = {key: number(sample[key]) for key in fields}
+        rss = counts['residentBytes']
+        require(counts['privateBytes'] + counts['sharedBytes'] == rss
+                and 0 < counts['proportionalBytes'] <= rss and counts['anonymousBytes'] <= rss
+                and all(value % 1024 == 0 for value in counts.values()), 'inconsistent node memory')
+        result[phase] = counts
+    return result
+
+
 def project(language, report, checkout):
     require(report['schemaVersion'] == f'latent.{language}.dependency-watch-qualification.v1'
             and report['passed'] is True and report['phase'] == 'complete'
@@ -199,6 +216,9 @@ def project(language, report, checkout):
             require('warmConsumption' in runtime, 'missing warm call for plain control')
             runtime['plainControl'] = plain_control(value['runtime']['plainControl'], item['component'],
                                                     'firstOwnership' in runtime)
+        if 'residentPages' in value['runtime']:
+            require('plainControl' in runtime, 'missing control for resident memory')
+            runtime['residentPages'] = resident_pages(value['runtime']['residentPages'])
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
         if 'resolution' in value:
             sample = value['resolution']
@@ -222,6 +242,8 @@ def project(language, report, checkout):
     require(not first or len(first) == len(STAGES), 'incomplete first ownership measurements')
     controls = [stage for stage, item in costs.items() if 'plainControl' in item['runtime']]
     require(not controls or len(controls) == len(STAGES), 'incomplete same-component control measurements')
+    pages = [stage for stage, item in costs.items() if 'residentPages' in item['runtime']]
+    require(not pages or len(pages) == len(STAGES), 'incomplete node memory measurements')
     result.update(status='passed', builds=costs)
     return result
 

@@ -160,6 +160,31 @@ def same_component_table(report):
             '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
 
 
+def resident_table(report):
+    rows = []
+    for language in dependencies.LANGUAGES:
+        result = report.get('languages', {}).get(language, {})
+        if result.get('status') != 'passed':
+            continue
+        for stage, build in result.get('builds', {}).items():
+            pages = build['runtime'].get('residentPages')
+            if not pages:
+                continue
+            for name in ('first', 'warm', 'plain'):
+                cells = ' | '.join(f"{pages[name][key + 'Bytes'] // 1024:,}" for key in
+                                    ('resident', 'proportional', 'private', 'shared', 'anonymous', 'swap'))
+                rows.append(f"| {language} | {stage} | {name} | {cells} |")
+    if not rows:
+        return []
+    return ['## Linux node memory after each call', '',
+            'Each row samples the live node through smaps_rollup in KiB. Private and shared pages',
+            'sum to RSS. PSS apportions shared pages. Anonymous pages overlap those counts.',
+            'The same node runs all three calls in order. These samples include the engine and caches',
+            'and cannot attribute individual allocations to a guest or establish a peak.', '',
+            '| Guest | Build | Call | RSS | PSS | Private | Shared | Anonymous | Swap |',
+            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
+
+
 def retirement_table(report):
     rows = []
     for language in dependencies.LANGUAGES:
@@ -244,6 +269,7 @@ def source_tables(reports):
     lines.extend(ownership_table(reports.get('dependencies', {}), first=True))
     lines.extend(ownership_table(reports.get('dependencies', {})))
     lines.extend(same_component_table(reports.get('dependencies', {})))
+    lines.extend(resident_table(reports.get('dependencies', {})))
     lines.extend(retirement_table(reports.get('dependencies', {})))
     if clients:
         lines += ['## Signed HTTP programmes', '',

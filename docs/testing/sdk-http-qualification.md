@@ -64,6 +64,16 @@ Runtime initialization, including any implicit workers, still counts.
 The synchronous TypeScript profile reports fuel and guest memory without
 claiming a worker observation. Earlier runs omit the table.
 
+The Linux supervisor reads the live child’s `smaps_rollup` after the first,
+warm and plain calls. It returns counts only and checks that the child is
+still running after the read. The qualification requires all three samples
+for every deployment. Private and shared pages account for the resident set.
+PSS divides the cost of shared pages among processes. Anonymous pages may
+also be private or shared. The counts cover the entire node, including
+engine setup, mappings and caches, even for the synchronous TypeScript
+fixture that has no capability broker. The three observations cannot
+isolate a single allocation or show how much memory peaked during a call.
+
 The retirement table reports how long it took to **observe** release after
 the invocation result arrived. Each management query and any wait between
 queries contributes to this interval. A single query means the first sample
