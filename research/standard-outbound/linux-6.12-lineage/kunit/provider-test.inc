@@ -382,6 +382,7 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     if (broker_case) {
         const char *line = strstr(broker_report, "LSFBUDGET ");
         const char *cancel = strstr(broker_report, "LSFCANCEL ");
+        const char *bank = strstr(broker_report, "LSFBANK ");
         bool encrypted = generation == 46;
         unsigned long long minimum = encrypted ? 262144ULL : 98304ULL;
         unsigned long long baseline, charged;
@@ -390,6 +391,9 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
         KUNIT_ASSERT_GT(test, owner.generation, first_broker_generation);
         KUNIT_ASSERT_EQ(test, factory.last_lease, 2ULL);
         KUNIT_ASSERT_EQ(test, loan.key.generation, 3ULL);
+        KUNIT_ASSERT_NOT_NULL(test, bank);
+        KUNIT_ASSERT_TRUE(test, strstarts(bank, "LSFBANK 1 1\n"));
+        kunit_info(test, "Root observer unavailable, one bank quarantined with one maintenance owner");
         KUNIT_ASSERT_NOT_NULL(test, cancel);
         KUNIT_ASSERT_EQ(test, sscanf(cancel, "LSFCANCEL %llu %llu", &baseline, &charged), 2);
         KUNIT_ASSERT_GE(test, charged, minimum);

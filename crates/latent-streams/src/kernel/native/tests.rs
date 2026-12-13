@@ -96,6 +96,16 @@ async fn broker_handoff(
     trait PeerIo: AsyncRead + AsyncWrite + Unpin {}
     impl<T: AsyncRead + AsyncWrite + Unpin> PeerIo for T {}
 
+    let lifecycle = Arc::new(
+        crate::StreamLifecycle::from_installed_for_qualification(
+            "streams",
+            fixture.provider.clone(),
+        )
+        .unwrap(),
+    );
+    let maintenance = lifecycle.maintenance().unwrap();
+    let stop = maintenance.stop_handle();
+    let driver = tokio::spawn(maintenance.run());
     for cancelled in [true, false] {
         let (session, control) = if cancelled {
             fixture.session(8000)
@@ -110,7 +120,7 @@ async fn broker_handoff(
                 .clone(),
             timeout_millis: None,
         };
-        let connect = fixture.provider.start(&session, request).unwrap();
+        let connect = lifecycle.start(&session, request).unwrap();
         let accept = async {
             let (socket, _) = listener.accept().await.unwrap();
             let peer: Box<dyn PeerIo> = match &acceptor {
@@ -168,7 +178,7 @@ async fn broker_handoff(
         // retirement response. Maintenance must consume the later final free.
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                fixture.provider.maintenance_step(Instant::now());
+                assert!(!driver.is_finished());
                 if control.budget.host_memory_bytes() == baseline
                     && stable_snapshot(&fixture.pools).await.connections == initial.connections
                 {
@@ -179,7 +189,10 @@ async fn broker_handoff(
         })
         .await
         .expect("original socket and activation charge returned");
-        assert_eq!(fixture.provider.usage().unwrap().connections, 0);
+        let status = lifecycle.status().unwrap();
+        assert_eq!(status.usage.connections, 0);
+        assert_eq!(status.maintenance_owners, 1);
+        assert_eq!(status.occupied_connection_slots, 0);
         drop(session);
         if boot {
             if cancelled {
@@ -189,6 +202,39 @@ async fn broker_handoff(
             }
         }
     }
+    lifecycle.retire();
+    stop.stop();
+    if boot {
+        // Per-socket releases are observed above. The test image supplies
+        // no root observer. The bank must still be billed and visible to
+        // the node when its original worker relinquishes the descriptor.
+        let bank = fixture.provider.inner.native_bank.as_ref().unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while bank.pending_handoff() {
+                assert!(!driver.is_finished());
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("bank handoff at shutdown");
+        let status = lifecycle.drain(Instant::now()).await.unwrap();
+        assert!(!status.tracked_owners_drained());
+        assert_eq!(status.maintenance_owners, 1);
+        assert_eq!(status.quarantined_connections, 1);
+        assert_eq!(status.usage.owners, 1);
+        assert_eq!(status.occupied_connection_slots, 0);
+        println!(
+            "LSFBANK {} {}",
+            status.quarantined_connections, status.maintenance_owners
+        );
+    }
+    drop(lifecycle);
+    drop(stop);
+    tokio::time::timeout(Duration::from_secs(2), driver)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     if !boot {
         fixture.clean().await;
     }
