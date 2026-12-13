@@ -24,7 +24,7 @@ from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
 from tools.installed_smtp_rotation import (adopt_generation, control_result, original_stream_operations,
-    pending_rotation, pin_restart_endpoint, rotation_read_outcome, signal_control, stop_with_pending_read)
+    pending_revocation, pending_rotation, pin_restart_endpoint, rotation_read_outcome, signal_control, stop_with_pending_read)
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import WorkflowError, read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
@@ -432,7 +432,12 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             expected_unknown += stopped['readAudit']['unknownOutcomes']
             report['restart'] = {**stopped, 'newProcess': node.owner.process.pid, 'restoredEpoch': descriptor['configurationEpoch']}
             observe('fresh-after-restart', allowed.port, ['published-smtp-plain'], None, [1, 0])
-        operator('revoke', *arguments)
+            report['revocation'] = pending_revocation(
+                client, config, target, selector, peers, step_peers, output,
+                lambda: operator('revoke', *arguments), expected_unknown)
+            expected_unknown += report['revocation']['readAudit']['unknownOutcomes']
+        else:
+            operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
         if foreign:
             foreign.check(peers, 'after-revocation')

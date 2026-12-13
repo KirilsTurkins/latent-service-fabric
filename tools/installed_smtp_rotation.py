@@ -151,25 +151,45 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
                         'expectedEpoch': 1, 'newEpoch': 2, 'limits': {**limits, 'absoluteTimeoutMillis': 4800}})
     prepared = stream.prepare_rotation_configuration(config, record, candidate, node_binary, development_profile=True)
     require(prepared['executionPermission'] is False, 'installed-rotation-only-prepared')
-    result, status, held, start_millis = _held_greeting(
-        client, node, config, target, selector, peers, advance, output, limits,
-        'smtp-rotated-while-connected', candidate=candidate)
-    data = result['response']['data']
-    require(data['activationId'] == 'smtp-rotated-while-connected', 'installed-rotation-original-activation')
-    read_outcome = rotation_read_outcome(client, data['activationId'], start_millis, time.time_ns() // 1_000_000)
-    consumption = data['consumption']
-    row = {'value': result['decoded'], 'exitCode': result['exitCode'],
-           'errorCode': (result['response'].get('error') or {}).get('code'), 'consumption': consumption,
-           **held, 'readAudit': read_outcome,
+    def rotate():
+        os.replace(candidate, config)
+        signal_control(node, signal.SIGHUP)
+
+    key = 'smtp-rotated-while-connected'
+    result, held, start_millis = _held_greeting(
+        client, target, selector, peers, advance, output / 'held-peer.json', limits, key, rotate)
+    status = control_result(node, client, 'reload', output)
+    row = {**_interrupted_read(client, key, result, held, start_millis, 0),
            'sourceEpoch': 1, 'replacementEpoch': status['configuredGeneration'],
            'installedBindingGeneration': status['installedBindingGeneration'],
            'bindingPublicationPending': status['bindingPublicationPending'], 'bindingOutcome': status['outcome']}
     write_json(output / 'rotated-while-connected.json', row)
+    return status['provider'], row
+
+
+def _interrupted_read(client, key, result, held, started, prior_unknown):
+    data = result['response']['data']
+    require(data['activationId'] == key, 'installed-rotation-original-activation')
+    read_outcome = rotation_read_outcome(client, key, started, time.time_ns() // 1_000_000, prior_unknown=prior_unknown)
+    consumption = data['consumption']
+    row = {'activation': key, 'value': result['decoded'], 'exitCode': result['exitCode'],
+           'errorCode': (result['response'].get('error') or {}).get('code'), 'consumption': consumption,
+           **held, 'readAudit': read_outcome}
     require(result['processReaped'] and result['response']['outcomeKnown'] and row['exitCode'] == 0
             and row['value'] == ['published-smtp-error'] and row['errorCode'] is None
             and int(consumption['outboundRequests']) == 1,
             'installed-rotation-signed-original-outcome')
-    return status['provider'], row
+    return row
+
+
+def pending_revocation(client, config, target, selector, peers, advance, output, revoke, prior_unknown):
+    limits = read_json(config)['providers']['outboundStreams']['configuration']['limits']
+    key = 'smtp-revoked-while-connected'
+    result, held, started = _held_greeting(
+        client, target, selector, peers, advance, output / 'held-revoke-peer.json', limits, key, revoke)
+    row = _interrupted_read(client, key, result, held, started, prior_unknown)
+    write_json(output / 'revoked-while-connected.json', row)
+    return row
 
 
 def pending_runtime(usage):
@@ -191,7 +211,7 @@ def pending_runtime(usage):
     return {'roots': 1, 'reservations': observed}
 
 
-def _held_greeting(client, node, config, target, selector, peers, advance, output, limits, activation, *, candidate):
+def _held_greeting(client, target, selector, peers, advance, receipt, limits, activation, interrupt):
     peer, alternate = peers
     before, other = peer.attempts, alternate.attempts
     peer.scenario = 'greeting'
@@ -225,18 +245,13 @@ def _held_greeting(client, node, config, target, selector, peers, advance, outpu
                 break
             process.drain()
             advance(selector, peers, 0.005)
-        if candidate is None:
-            signal_control(node, signal.SIGTERM)
-        else:
-            os.replace(candidate, config)
-            signal_control(node, signal.SIGHUP)
+        interrupt()
         while not any(e['kind'] == 'client-send-eof' and e['attempt'] == before + 1 for e in peer.events):
             require(time.monotonic() < until and not peer.failure, 'installed-smtp-live-original-connection-eof')
             process.drain()
             advance(selector, peers, 0.005)
         elapsed = (time.monotonic() - opened) * 1000
         peer.release(barrier['attempt'], barrier['sequence'], 'close')
-        status = control_result(node, client, 'reload', output) if candidate is not None else None
         while not process.owner.exited():
             require(time.monotonic() < until, 'installed-smtp-live-signed-call-deadline')
             process.drain()
@@ -245,7 +260,7 @@ def _held_greeting(client, node, config, target, selector, peers, advance, outpu
     finally:
         peer.scenario = 'mutation'
         process.close()
-        write_json(output / ('held-peer.json' if candidate is not None else 'held-stop-peer.json'), {
+        write_json(receipt, {
             'events': [e for e in peer.events if e['attempt'] == before + 1],
             'failure': peer.failure, 'expired': peer.expired, 'rejected': peer.rejected,
             'peerContacts': [peer.attempts - before, alternate.attempts - other]})
@@ -256,7 +271,7 @@ def _held_greeting(client, node, config, target, selector, peers, advance, outpu
             'pendingRuntime': runtime,
             'observedOwners': int(counters['stream_owners']), 'observedPendingOperations': int(counters['stream_pending_operations']),
             'observedConnections': int(counters['stream_connections']), 'elapsedMillis': round(elapsed, 2)}
-    return result, status, held, start_millis
+    return result, held, start_millis
 
 
 def pin_restart_endpoint(config, endpoint):
@@ -276,8 +291,9 @@ def stop_with_pending_read(client, node, config, target, selector, peers, advanc
 
     limits = read_json(config)['providers']['outboundStreams']['configuration']['limits']
     key = 'smtp-stopped-while-connected'
-    row, _, held, started = _held_greeting(
-        client, node, config, target, selector, peers, advance, output, limits, key, candidate=None)
+    row, held, started = _held_greeting(
+        client, target, selector, peers, advance, output / 'held-stop-peer.json', limits, key,
+        lambda: signal_control(node, signal.SIGTERM))
     client.node = None
     # SIGTERM was sent once while the original read was pending. Await the
     # same process without sending another stop or retrying the signed call.
