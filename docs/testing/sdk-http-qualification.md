@@ -14,11 +14,24 @@ python tools/sdk_pr_qualification.py --head "$head" --checkout "$checkout" --out
 
 Open `sdk-results/README.md` for the table or read `summary.json` in a
 script. Exit code 2 means the table has gaps or a workflow did not pass.
-Exit code 0 requires all 18 cells and their workflows to pass. Socket jobs
-test the PR head directly. The other jobs test the integration checkout.
+Exit code 0 requires all 18 cells and their workflows to pass, plus the
+Rust thread workflow when selected. Socket and Rust thread jobs test the PR
+head directly. The other jobs test the integration checkout.
 Ambiguous runs and mixed revisions stop collection. The table covers
 source workflows only. Packaged installation and production provider
 qualification remain separate.
+
+When the PR runs the Rust thread workflow, `rust-runtime.json` compares the
+first and second pool call with a warm greeting on the same component.
+The timer report preserves two node runs for each timer application.
+Client time includes dispatch, execution and return. The first call can
+also include cold preparation. The greeting uses different application code,
+so subtracting the two timings cannot isolate scheduler overhead.
+The report keeps component sizes, sysroot and compiler observations,
+guarded stack mappings, fuel, guest peaks, process memory after retirement,
+parked samples, resource refusals and recovery. The polling component
+retains the original native results and individual guest costs. A missing
+broker counter in a single-tenant run stays unreported.
 
 To collect only HTTP results, specify each workflow run explicitly.
 

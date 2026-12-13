@@ -14,6 +14,7 @@ from tools import sdk_dependency_qualification as dependencies
 from tools import sdk_http_qualification as http
 from tools import sdk_network_catalogue as catalogue
 from tools import sdk_network_qualification as sockets
+from tools import sdk_rust_runtime
 from tools.sdk_network_cases import require
 
 
@@ -21,7 +22,7 @@ def discover(head):
     require(re.fullmatch('[a-f0-9]{40}', head), 'expected a PR head commit')
     route = f'runs?head_sha={head}&event=pull_request&per_page=100'
     response = json.loads(sockets.api(route, 4 * 1024**2))
-    owners = {'developer-tools', *http.OWNERS, *sockets.OWNERS}
+    owners = {'developer-tools', sdk_rust_runtime.OWNER, *http.OWNERS, *sockets.OWNERS}
     selected = {}
     for run in sockets.collection(response, 'workflow_runs'):
         owner = Path(run['path']).stem
@@ -66,7 +67,12 @@ def collect(head, checkout):
         reports['http'] = http.collect(head, checkout, ids)
     if ids := selected(sockets.OWNERS):
         reports['sockets'] = sockets.collect(head, ids, catalogue=True)
-    return matrix(head, checkout, reports), reports
+    summary = matrix(head, checkout, reports)
+    if sdk_rust_runtime.OWNER in runs:
+        runtime = sdk_rust_runtime.collect(runs[sdk_rust_runtime.OWNER], head, checkout)
+        reports['rust-runtime'] = runtime
+        summary['rustThreadRuntime'] = runtime['status']
+    return summary, reports
 
 
 def save(directory, summary, reports):
@@ -84,6 +90,8 @@ def save(directory, summary, reports):
         lines.append('| ' + ' | '.join([language, *cells]) + ' |')
     lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
                   'Packaged installations and production provider readiness require separate qualification.', ''])
+    if 'rust-runtime' in reports:
+        lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
     (directory / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 
@@ -99,7 +107,7 @@ def main():
     save(args.output, summary, reports)
     for language, row in summary['languages'].items():
         print(language, *row.values())
-    return 0 if summary['sourceSuitesPassed'] else 2
+    return 0 if summary['sourceSuitesPassed'] and summary.get('rustThreadRuntime', 'passed') == 'passed' else 2
 
 
 if __name__ == '__main__':

@@ -19,6 +19,39 @@ def results():
 
 
 class PullRequestQualification(unittest.TestCase):
+    def test_supplemental_runtime_uses_head_and_integration_artifact_name(self):
+        run = {'path': '.github/workflows/rust-thread-runtime.yml', 'event': 'pull_request',
+               'id': 42, 'head_sha': HEAD, 'repository': {'full_name': sdk.sockets.REPOSITORY}}
+        selected = self.discover([run])
+        report = {'url': 'https://example.org/run', 'status': 'in-progress'}
+        with patch.object(sdk, 'discover', return_value=selected), \
+                patch.object(sdk.sdk_rust_runtime, 'collect', return_value=report) as collect:
+            summary, reports = sdk.collect(HEAD, CHECKOUT)
+        collect.assert_called_once_with(42, HEAD, CHECKOUT)
+        self.assertEqual(summary['rustThreadRuntime'], 'in-progress')
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / 'sdk'
+            sdk.save(directory, summary, reports)
+            self.assertEqual(json.loads((directory / 'rust-runtime.json').read_bytes()), report)
+            self.assertIn('Workflow status in-progress', (directory / 'README.md').read_text(encoding='utf-8'))
+
+    def test_worker_comparison_rejects_leaked_stacks_or_busy_baseline(self):
+        runtime = sdk.sdk_rust_runtime
+        def call(name, count):
+            peaks = dict.fromkeys(runtime.KINDS, 0)
+            peaks.update(native_owners=1, executors=count)
+            return {'activation': name, 'physicalRetirementObserved': True, 'cost': {
+                'reusableStores': 1, 'lifecycleRoots': {'retired': 1}, 'peakSums': peaks,
+                'refusedRoots': dict.fromkeys(runtime.KINDS, 0),
+                'guardedStacks': {'mappings': 1, 'unmaps': 1, 'mappedBytes': 100, 'unmappedBytes': 100}}}
+        calls = [call('pools-cold', 2), call('pools-hot', 2), call('after-error', 0)]
+        self.assertEqual(runtime.compare(calls)['noWorkers'], calls[2]['cost'])
+        with self.assertRaisesRegex(ValueError, 'baseline'):
+            runtime.compare(calls[:2] + [call('after-error', 1)])
+        calls[0]['cost']['guardedStacks']['unmaps'] = 0
+        with self.assertRaisesRegex(ValueError, 'retirement'):
+            runtime.compare(calls)
+
     def discover(self, rows):
         response = json.dumps({'total_count': len(rows), 'workflow_runs': rows})
         with patch.object(sdk.sockets, 'api', return_value=response):
