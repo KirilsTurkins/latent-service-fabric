@@ -132,11 +132,14 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
                      for name in ('harbor.test', 'second.test', 'denied.test', '127.0.0.1', 'mail.test')]
         if two_hosts:
             endpoints.append({'host': 'redirect.test', 'port': port, 'transport': 'tcp'})
-        dns = DnsFixture()
+        # A copied reference has only the remainder of the cached DNS TTL.
+        # Both names must stay usable across the two sequential connections.
+        # The provider's named_ipv4 tests exercise expiry at the one-second TTL.
+        dns = DnsFixture(ttl_seconds=5)
         owners.callback(dns.close)
         mail_dns = DnsFixture(hostname='mail.test', ttl_seconds=5)
         owners.callback(mail_dns.close)
-        resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': 1}
+        resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': dns.ttl_seconds}
         directory = work / 'node'
         config = authority.configuration(directory, signed, native / 'latentd', endpoints[0],
             nonblocking=True, additional_endpoints=endpoints[1:],
@@ -184,7 +187,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
             else:
                 revision = selected_revision(client, target)
                 matched = row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
-                if not matched and peer is not None and (suite != 'baseline' or label.startswith('https-')):
+                if not matched and peer is not None:
                     record_tls_failure(client, row, peer, output)
                 require(matched
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256'],
