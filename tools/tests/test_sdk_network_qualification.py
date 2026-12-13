@@ -138,6 +138,46 @@ class NetworkQualificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             go(reports)
 
+    def test_client_certificates_change_independently_of_the_endpoint_grant(self):
+        from types import SimpleNamespace
+        from tools.sdk_network_tls import go_client_identity
+        key, other = 'a' * 64, 'b' * 64
+        sha = 'sha256:' + '3' * 64
+        closure = dict(lockDigest=sha, guestClientAuthentication='crypto/tls.X509KeyPair via protected secret reader')
+        build = dict(profile='go-component-activation-v7', sourceDigest=sha, authoringPackageAssembled=True,
+                     componentDigest=sha, authoringObservationDigest=sha, dependencyClosure=closure)
+        rotation = dict(previousCertificate=key, currentCertificate=other, guestVisible=True, sessions=[])
+        signed = dict(status='passed', componentDigest=sha, compile=build, cleanShutdown=True, deploymentDeleted=True,
+                      streamOwners=0, quarantinedConnections=0, alternateConnections=0, acceptedConnections=5,
+                      guestClientAuthentication=rotation, cases=[])
+        for label, result, identity in (
+                ('missing-grant', None, None), ('http-get-only', 'session-refused', None),
+                ('ungranted-identity', 'identity-denied', None), ('ungranted-port', 'session-refused', None),
+                ('first-identity', 'authenticated', key), ('first-tls12', 'authenticated', key),
+                ('retired-identity', 'session-refused', None), ('superseded-grant', 'identity-denied', None),
+                ('second-identity', 'authenticated', other), ('second-tls12', 'authenticated', other),
+                ('revoked', None, None)):
+            contacted = int(identity is not None or label == 'retired-identity')
+            row = dict(case=label, exitCode=0 if result else 4, errorCode=None if result else 'permission-denied',
+                       value=[result] if result else None, peerContacts=[contacted, 0],
+                       consumption={'outboundRequests': contacted})
+            if contacted:
+                session = dict(upgraded=True, handshakeRefused=not identity, noop=bool(identity),
+                               quit=bool(identity), version=None, failure=None)
+                if identity:
+                    session.update(clientCertificate=identity, version='TLSv1.2' if label.endswith('12') else 'TLSv1.3')
+                row['peerSession'] = session
+                rotation['sessions'].append(session)
+            signed['cases'].append(row)
+        reports = SimpleNamespace(read=lambda name, *_: signed if name.endswith('result.json') else build)
+        self.assertEqual(go_client_identity(reports)['currentCertificate'], 'sha256:' + other)
+        for row, field, wrong in ((rotation, 'currentCertificate', key),
+                                  (signed['cases'][7], 'peerContacts', [1, 0]),
+                                  (rotation['sessions'][2], 'noop', True),
+                                  (rotation['sessions'][3], 'clientCertificate', key)):
+            with patch.dict(row, {field: wrong}), self.assertRaises(ValueError):
+                go_client_identity(reports)
+
     def test_catalogue_distinguishes_angus_jar_from_metadata_and_rejects_ambiguity(self):
         from tools import sdk_network_catalogue as catalogue
         sha = 'sha256:' + '3' * 64
@@ -255,6 +295,29 @@ class NetworkQualificationTests(unittest.TestCase):
             with self.subTest(field=field), patch.dict(rows[6], {field: value}), self.assertRaises(ValueError):
                 cases.go_recovery(receipt)
 
+    def test_refused_client_identity_only_attributes_the_final_write(self):
+        events = []
+        for operation in ('connect', 'write', 'read', 'write', 'close'):
+            seq = str(len(events) + 1)
+            events.append({'kind': 'attempt', 'operation': operation, 'sequence': seq})
+            events.append({'kind': 'outcome', 'operation': operation, 'sequence': str(len(events) + 1),
+                           'attemptSequence': seq, 'result': 'AUDIT_OPERATION_RESULT_COMMITTED', 'reason': 'committed'})
+        record = {'events': events, 'scopeUnknownOutcomes': 0}
+        self.assertEqual(cases.refused_identity_audit(record)['unknownOutcomes'], 0)
+        record['scopeUnknownOutcomes'] = 1
+        uncertain = {'result': 'AUDIT_OPERATION_RESULT_UNKNOWN', 'reason': 'mutation-uncertain'}
+        for pos in (1, 3, 5, 9):
+            with patch.dict(events[pos], uncertain), self.assertRaises(ValueError):
+                cases.refused_identity_audit(record)
+        with patch.dict(events[7], uncertain):
+            result = cases.refused_identity_audit(record)
+            self.assertEqual(result['uncertainWriteSequence'], '7')
+            self.assertEqual(result['closeSequence'], '10')
+            with patch.dict(events[7], attemptSequence='3'), self.assertRaises(ValueError):
+                cases.refused_identity_audit(record)
+            with patch.dict(record, scopeUnknownOutcomes=2), self.assertRaises(ValueError):
+                cases.refused_identity_audit(record)
+
     def test_go_recovery_requires_original_ownership_and_fresh_contact(self):
         held = {'peerContacts': [1, 0], 'originalPeerEof': True, 'observedOwners': 2, 'observedConnections': 1,
                 'observedPendingOperations': 1, 'pendingRuntime': {'roots': 1}, 'readAudit': {'reason': 'mutation-uncertain'}}
@@ -287,6 +350,22 @@ class NetworkQualificationTests(unittest.TestCase):
                 receipt, packagedOperator={'build': 'one'}, operatorCommands=commands), patch.dict(
                 receipt['rotation'], tenantInspection=inspection):
             self.assertEqual(collect()['providerLifecycle']['operatorCommands'], commands)
+            current = ['prepare', 'grant', 'inspect', 'inspect', 'prepare-rotation', 'inspect',
+                       'adopt', 'grant', 'inspect', 'inspect', 'inspect', 'revoke']
+            reasons = {'reloaded': 'stream-operator-plan-revision-changed',
+                       'adopted': 'stream-operator-no-owned-plan'}
+            checked = current[:6] + ['inspect', 'adopt', 'inspect'] + current[7:]
+            with patch.dict(receipt, currentPlanEpochs=['1', '2'], operatorCommands=current):
+                self.assertEqual(collect()['providerLifecycle']['currentPlanEpochs'], ['1', '2'])
+                with patch.dict(receipt, currentPlanEpochs=['2', '1']), self.assertRaisesRegex(ValueError, 'epochs'):
+                    collect()
+                with patch.dict(receipt, planRefusals=reasons):
+                    with self.assertRaisesRegex(ValueError, 'rotation sequence'):
+                        collect()
+                    receipt['operatorCommands'] = checked
+                    self.assertEqual(collect()['providerLifecycle']['planRefusals'], reasons)
+                    with patch.dict(reasons, adopted='ok'), self.assertRaisesRegex(ValueError, 'stale plan'):
+                        collect()
             from tools.sdk_runtime_costs import SESSION_BYTES
             memory = dict.fromkeys(SESSION_BYTES, 0)
             with patch.dict(inspection, sessionMemory=memory):

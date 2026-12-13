@@ -62,10 +62,10 @@ def runtime_selection(language, report):
 
 def warm_ownership(measurement):
     from tools.phase2_operator_process import WorkflowError
-    from tools.sdk_runtime_costs import FIELDS, KINDS, retired_cost
+    from tools.sdk_runtime_costs import FIELDS, KINDS, MEMORY, retired_cost
     require(isinstance(measurement, dict) and set(measurement) == {'before', 'after'}, 'warm broker boundaries')
     for row in measurement.values():
-        require(isinstance(row, dict) and set(row) == set(FIELDS)
+        require(isinstance(row, dict) and set(row) in (set(FIELDS), set(FIELDS + MEMORY))
                 and all(number(value) >= 0 for value in row.values())
                 and row['broker_session_limit'] == 128
                 and all(row['runtime_' + kind] == 0 for kind in KINDS), 'warm broker sample')

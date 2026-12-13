@@ -87,6 +87,8 @@ struct Inner {
     closed_runtime_refusals: [std::sync::atomic::AtomicU64; 7],
     closed_runtime_peak_sums: [std::sync::atomic::AtomicU64; 7],
     closed_runtime_lifecycle: Arc<[std::sync::atomic::AtomicU64; 5]>,
+    retired_memory: Arc<latent_core::budget::RetiredMemoryMetrics>,
+    tenant_ledgers: Option<Mutex<latent_core::budget::TenantLedgers>>,
     native_stacks: Option<NativeStackMetrics>,
     pool_diagnostics: std::sync::OnceLock<Weak<pools::Inner>>,
     stream_diagnostics: std::sync::OnceLock<Weak<dyn network::OutboundStreamInvoker>>,
@@ -120,6 +122,12 @@ impl ActivationCapabilityBroker {
                 closed_runtime_refusals: Default::default(),
                 closed_runtime_peak_sums: Default::default(),
                 closed_runtime_lifecycle: Arc::default(),
+                retired_memory: Arc::default(),
+                tenant_ledgers: limits.maximum_sessions_per_tenant.map(|_| {
+                    Mutex::new(latent_core::budget::TenantLedgers::new(
+                        limits.maximum_sessions,
+                    ))
+                }),
                 native_stacks: limits
                     .maximum_sessions_per_tenant
                     .map(|_| NativeStackMetrics::default()),

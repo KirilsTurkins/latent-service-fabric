@@ -36,12 +36,12 @@ fn answer(packet: &[u8], mode: i32, index: usize) -> Vec<u8> {
     }
     assert_eq!(query, [0, 1, 0, 1]);
     reply[7] = 1;
-    if matches!(mode, 12 | 15..=17) && index == 0 {
+    if matches!(mode, 12 | 15..=17 | 19 | 20) && index == 0 {
         reply.extend_from_slice(&[0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 30, 0, 7]);
         reply.extend_from_slice(b"\x04edge\xc0\x13");
     } else {
         if index != 0 {
-            assert!(matches!(mode, 12 | 15..=17));
+            assert!(matches!(mode, 12 | 15..=17 | 19 | 20));
             assert_eq!(&packet[12..packet.len() - 4], b"\x04edge\x03sdk\x04test\0");
         }
         reply.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);
@@ -238,7 +238,7 @@ pub(super) fn exercise(
                 exchange.io.questions,
                 match mode {
                     11 | 18 => 1,
-                    12 | 15..=17 => 3,
+                    12 | 15..=17 | 19 | 20 => 3,
                     _ => 2,
                 }
             );

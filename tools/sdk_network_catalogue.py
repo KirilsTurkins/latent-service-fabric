@@ -129,10 +129,13 @@ def ownership_rows(language, row, resident):
         samples = [resident['runtimeCost']]
     for index, sample in enumerate(samples, 1):
         peak = sample['peakSums']
+        memory = sample.get('nativeMemory')
+        native = ('n/a | n/a' if memory is None else
+                  f"{memory['reservedPeakSumBytes']:,} | {memory['confirmedPeakSumBytes']:,}")
         call = resident['case'] + (f' + refusal {index}' if 'runtimeCostWithRefusal' in resident else '')
         yield (f"| {language} | `{row['component'][7:19]}` | {call} | {sample['pendingMappedBytes']:,} | "
                f"{sample['guardedStacks']['unmappedBytes']:,} | {peak['timers']} | {peak['native_owners']} | "
-               f"{sample['reusableStores']} |")
+               f"{sample['reusableStores']} | {native} |")
 
 
 def markdown(report):
@@ -187,9 +190,28 @@ def markdown(report):
                   'The stack columns count bytes held and released by the guarded stack allocator.',
                   'Zero means this allocator recorded no such bytes. Other stacks can contribute to RSS.',
                   'Peaks are sums of per-root reservation peaks. Each TypeScript round includes a competing',
-                  'request refused by the provider after the held sample. Store counts reflect reuse decisions.', '',
-                  '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores |',
-                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |', *ownership]
+                  'request refused by the provider after the held sample. Store counts reflect reuse decisions.',
+                  'The last two columns sum the native peaks recorded at final ledger release. A missing',
+                  'measurement appears as n/a. The peak sums can exceed simultaneous usage.', '',
+                  '| Guest | Component | Call | Held bytes | Released bytes | Timer peaks | Native owner peaks | Stores | Reserved bytes | Confirmed bytes |',
+                  '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *ownership]
+    go = report['programmes'][report['languages']['go']['workflow']]
+    for encrypted in go.get('guestTls', {}).get('go', []):
+        if 'mutualStarttls' in encrypted['exchanges']:
+            lines += ['', '## Go client certificate rotation', '',
+                      f"The [signed client]({go['jobUrl']}) used component `{encrypted['componentDigest']}`.",
+                      'The protected reader supplied the client key to guest Go code. The peer verified',
+                      'both identities with TLS 1.2 and TLS 1.3. It refused the original certificate',
+                      'after rotation. The replaced grant denied the old secret before another dial.', '',
+                      f"Original certificate `{encrypted['previousCertificate']}`", '',
+                      f"Replacement certificate `{encrypted['currentCertificate']}`"]
+            if 'retiredHandshake' in encrypted:
+                journal = encrypted['retiredHandshake']
+                if journal['unknownOutcomes']:
+                    lines += ['', f"The last write at sequence {journal['uncertainWriteSequence']} had an unknown outcome.",
+                              f"Only close followed it, completing at sequence {journal['closeSequence']}."]
+                else:
+                    lines += ['', 'The rejected handshake had no unresolved stream operations.']
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

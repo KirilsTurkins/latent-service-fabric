@@ -1,0 +1,113 @@
+"""Two ephemeral client identities for the installed SMTP provider campaign."""
+import hashlib
+import os
+import ssl
+import subprocess
+
+from tools.dev_workflow.secret_fixture import PROVIDER, SERVICE
+from tools.phase2_operator_process import require
+from tools.run_oci_registry_tests import openssl_path
+from tools.static_api.node import policy
+
+FIRST = 'smtp-first'
+SECOND = 'smtp-second'
+
+
+def install(directory, providers, consumer):
+    # Only the node's private temporary directory ever contains the client
+    # keys. References are passed to the guest independently of TCP grants.
+    root = directory / 'client-identities'
+    root.mkdir(mode=0o700)
+    for name in (FIRST, SECOND):
+        key = directory / (name + '.key')
+        certificate = directory / (name + '.pem')
+        subprocess.run([openssl_path(), 'req', '-new', '-x509', '-newkey', 'ed25519',
+                        '-nodes', '-days', '1',
+                        '-subj', '/CN=' + name, '-addext', 'basicConstraints=critical,CA:FALSE',
+                        '-addext', 'keyUsage=critical,digitalSignature', '-addext', 'extendedKeyUsage=clientAuth',
+                        '-keyout', str(key), '-out', str(certificate)],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+        try:
+            with os.fdopen(os.open(root / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'wb') as bundle:
+                bundle.write(certificate.read_bytes())
+                bundle.write(key.read_bytes())
+        finally:
+            key.unlink(missing_ok=True)
+    providers['secrets'] = {'identity': {'id': 'secrets', 'tenant': 'examples', 'service': SERVICE, 'epoch': 1},
+                            'directory': str(root),
+                            'references': [{'reference': name, 'file': name} for name in (FIRST, SECOND)]}
+    providers['bindings'].append({'name': 'smtp-client-key', 'tenant': 'examples', 'consumerService': consumer,
+        'providerService': SERVICE, 'contract': PROVIDER[0], 'providerBinding': 'smtp-key-installed'})
+
+
+def grant(client, node, publication, consumer, reference):
+    capability, profile, operation, kind = PROVIDER
+    require(reference in (FIRST, SECOND), 'smtp-client-identity-unknown')
+    if reference == FIRST:
+        record = next(row for row in node.startup_record['providers'] if row['id'] == 'secrets')
+        require(record['profile'] == profile and record['capability'] == capability
+                and int(record['configurationEpoch']) == 1, 'smtp-client-secret-provider')
+        policy(client, 'provider-binding', 'smtp-key-installed', {'formatVersion': 1, 'tenant': 'examples',
+            'capability': capability, 'providerProfile': profile, 'configurationDigest': record['configurationDigest'],
+            'configurationEpoch': 1, 'restriction': {'operations': [operation]}})
+    name = 'smtp-key-' + reference
+    policy(client, 'policy', name, {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
+        'id': 'identity', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+        'services': [consumer], 'publications': [publication], 'capability': capability, 'operations': [operation],
+        'resources': {'kind': kind, 'references': [reference]},
+        # LocalSecretProvider prepays the configured maximum value and its
+        # disclosure metadata before looking up the actual bundle.
+        'ceiling': {'operations': 1, 'inputBytes': 4096, 'outputBytes': 16384 + 1024, 'wallTimeMillis': 5000}}]})
+    return {'capability': capability, 'policy': name}
+
+
+def trust(peer, directory, reference):
+    # A new SSL context has no session cache shared with the old identity.
+    require(not peer.clients and reference in (FIRST, SECOND), 'smtp-client-rotation-not-idle')
+    server = directory.parent / 'smtp-certificates'
+    cert = directory / (reference + '.pem')
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.maximum_version = ssl.TLSVersion.TLSv1_3
+    context.options |= ssl.OP_NO_TICKET | ssl.OP_NO_RENEGOTIATION
+    context.load_cert_chain(server / 'server.pem', server / 'server.key')
+    context.load_verify_locations(cafile=str(cert))
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    context.verify_mode = ssl.CERT_REQUIRED
+    peer.context = context
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text(encoding='ascii'))).hexdigest()
+
+
+def exercise(peer, alternate, directory, observe, replace):
+    def call(label, reference, expected, *, mode=0, port=None, contacts=1):
+        before = len(peer.sessions)
+        observe(label, port or peer.port, [expected], None, [contacts, 0], mode,
+                {'serverName': peer.server_name, 'rootPEM': peer.root_pem, 'identity': reference})
+        require(len(peer.sessions) == before + contacts, 'smtp-client-connection-count')
+        if not contacts:
+            return
+        session = peer.sessions[-1]
+        if expected == 'authenticated':
+            require(session.get('clientCertificate') == current and session['upgraded']
+                    and session['version'] == ('TLSv1.2' if mode else 'TLSv1.3')
+                    and session['noop'] and session['quit'] and not session['handshakeRefused'],
+                    'smtp-client-verified-identity')
+        else:
+            require(session['handshakeRefused'] and not session['noop'] and not session['quit']
+                    and 'clientCertificate' not in session, 'smtp-client-old-key-accepted')
+
+    current = trust(peer, directory, FIRST)
+    call('ungranted-identity', SECOND, 'identity-denied', contacts=0)
+    call('ungranted-port', FIRST, 'session-refused', port=alternate.port, contacts=0)
+    call('first-identity', FIRST, 'authenticated')
+    call('first-tls12', FIRST, 'authenticated', mode=1)
+    previous = current
+    current = trust(peer, directory, SECOND)
+    require(current != previous, 'smtp-client-identity-unchanged')
+    call('retired-identity', FIRST, 'session-refused')
+    replace(SECOND)
+    call('superseded-grant', FIRST, 'identity-denied', contacts=0)
+    call('second-identity', SECOND, 'authenticated')
+    call('second-tls12', SECOND, 'authenticated', mode=1)
+    return {'previousCertificate': previous, 'currentCertificate': current,
+            'guestVisible': True, 'sessions': peer.sessions}

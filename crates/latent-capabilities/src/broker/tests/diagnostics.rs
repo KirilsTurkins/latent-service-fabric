@@ -308,6 +308,9 @@ fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
         );
         let current = f.broker.inspect_tenant_usage(&tenant).unwrap();
         assert_eq!(current.session_limit, Some(1));
+        assert_eq!(current.outstanding_ledgers, Some(1));
+        let foreign = f.broker.inspect_tenant_usage(&peer).unwrap();
+        assert_eq!(foreign.outstanding_ledgers, Some(0));
         assert_eq!(current.occupied_session_slots, 1);
         assert_eq!(
             f.broker
@@ -343,6 +346,9 @@ fn session_limit_holds_retired_output_until_drop_and_keeps_a_peer_slot() {
     check(2);
     drop(result);
     assert!(observer.is_quiescent());
+    // A free session slot does not imply the original budget is gone.
+    let remaining = f.broker.inspect_tenant_usage(&tenant).unwrap();
+    assert_eq!(remaining.outstanding_ledgers, Some(1));
     assert_eq!(
         f.broker
             .inspect_tenant_usage(&tenant)

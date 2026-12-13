@@ -17,6 +17,54 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GoSmtpTlsRuntimeTests(unittest.TestCase):
+    def test_guest_client_identity_rollover_requires_a_fresh_verified_handshake(self):
+        from tools import installed_smtp_client_identity as identities
+
+        async def submit(peer, bundle):
+            context = ssl.create_default_context(cadata=peer.root_pem)
+            context.load_cert_chain(bundle)
+            async with asyncio.timeout(5):
+                reader, writer = await asyncio.open_connection('127.0.0.1', peer.port)
+                try:
+                    self.assertTrue((await reader.readline()).startswith(b'220 '))
+                    writer.write(b'EHLO localhost\r\nSTARTTLS\r\n')
+                    self.assertTrue((await reader.readline()).startswith(b'250-'))
+                    self.assertEqual(await reader.readline(), b'250 STARTTLS\r\n')
+                    self.assertEqual(await reader.readline(), b'220 Begin TLS\r\n')
+                    await writer.start_tls(context, server_hostname=peer.server_name)
+                    writer.write(b'EHLO localhost\r\nNOOP\r\nQUIT\r\n')
+                    return [await reader.readline() for _ in range(3)]
+                finally:
+                    writer.close()
+                    if peer.clients:
+                        await asyncio.wait_for(asyncio.gather(*tuple(peer.clients)), timeout=2)
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = Path(work) / 'node'
+            directory.mkdir(mode=0o700)
+            providers = {'bindings': []}
+            identities.install(directory, providers, 'examples/mail')
+            self.assertNotIn('PRIVATE KEY', json.dumps(providers))
+            peer = StartTlsPeer(Path(work) / 'smtp-certificates')
+            try:
+                root = directory / 'client-identities'
+                for name in (identities.FIRST, identities.SECOND):
+                    fingerprint = identities.trust(peer, directory, name)
+                    if name == identities.SECOND:
+                        try:
+                            peer.loop.run_until_complete(submit(peer, root / identities.FIRST))
+                        except OSError:
+                            pass  # The peer records the handshake outcome.
+                        peer.check()
+                        self.assertTrue(peer.sessions[-1]['handshakeRefused'])
+                        self.assertFalse(peer.sessions[-1]['noop'])
+                    replies = peer.loop.run_until_complete(submit(peer, root / name))
+                    peer.check()
+                    self.assertEqual(replies[-2:], [b'250 OK\r\n', b'221 Bye\r\n'])
+                    self.assertEqual(peer.sessions[-1]['clientCertificate'], fingerprint)
+            finally:
+                peer.close()
+
     def test_installed_peer_speaks_smtp_on_the_original_loopback_socket(self):
         async def exchange(port):
             async with asyncio.timeout(3):
@@ -485,7 +533,8 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
         self.assertLess(selection, compiler.index('replacements.update(prepare_network'))
         # Other certificate, handshake, authentication and hostname source is
         # never selected by this private-cache-only derivation.
-        self.assertEqual([p for p in network.PREIMAGES if p.startswith('crypto/')], ['crypto/tls/cache.go'])
+        self.assertEqual({p for p in network.PREIMAGES if p.startswith('crypto/')},
+                         {'crypto/tls/cache.go', 'crypto/internal/fips140cache/cache.go'})
 
     def test_cache_admission_precedes_allocating_parse_and_key_copy_with_no_cleanup_or_eviction(self):
         source = (ROOT / runtime.CACHE_TEMPLATE).read_text()

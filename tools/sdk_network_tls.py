@@ -1,5 +1,6 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import by_case, digest, recovery_stacks, require, rust_recovery, rust_socket_profile, zero
+from tools.sdk_network_cases import (by_case, digest, recovery_stacks, refused_identity_audit, require,
+                                     rust_recovery, rust_socket_profile, zero)
 
 
 def client(name, component, exchanges, refusals):
@@ -174,6 +175,69 @@ def rust(reports):
     return clients
 
 
+def go_client_identity(reports):
+    """Keep the secret-enabled component distinct from both outside mail clients."""
+    record = reports.read('mtls/installed/result.json')
+    build = reports.read('mtls/fixture/GO-SMTP-PUBLISHED-COMPILE.json')
+    closure = build['dependencyClosure']
+    component = digest(build['componentDigest'])
+    require(record['status'] == 'passed' and record['compile'] == build
+            and record['componentDigest'] == component and build['authoringPackageAssembled'] is True
+            and build['profile'] == 'go-component-activation-v7'
+            and closure['guestClientAuthentication'] == 'crypto/tls.X509KeyPair via protected secret reader'
+            and record['cleanShutdown'] is True and record['deploymentDeleted'] is True
+            and zero(record['streamOwners']) and zero(record['quarantinedConnections'])
+            and zero(record['alternateConnections']) and record['acceptedConnections'] == 5,
+            'Go client identity component or cleanup')
+    reports.read('mtls/fixture/project/latent.dependencies.lock.json', closure['lockDigest'])
+    reports.read('mtls/fixture/authoring/build-observation.json', build['authoringObservationDigest'])
+    rotation = record['guestClientAuthentication']
+    previous, current = (digest('sha256:' + rotation[key]) for key in ('previousCertificate', 'currentCertificate'))
+    require(previous != current and rotation['guestVisible'] is True, 'Go client certificate rotation')
+    rows = by_case(record['cases'])
+    accepted = {'first-identity': (previous, 'TLSv1.3'), 'first-tls12': (previous, 'TLSv1.2'),
+                'second-identity': (current, 'TLSv1.3'), 'second-tls12': (current, 'TLSv1.2')}
+    denied = {'missing-grant': None, 'http-get-only': 'session-refused', 'ungranted-identity': 'identity-denied',
+              'ungranted-port': 'session-refused', 'retired-identity': 'session-refused',
+              'superseded-grant': 'identity-denied', 'revoked': None}
+    require(list(rows) == ['missing-grant', 'http-get-only', 'ungranted-identity', 'ungranted-port',
+            'first-identity', 'first-tls12', 'retired-identity', 'superseded-grant', 'second-identity',
+            'second-tls12', 'revoked'], 'Go client identity sequence')
+    sessions = []
+    for label, row in rows.items():
+        contacts = int(label in accepted or label == 'retired-identity')
+        value = denied.get(label, 'authenticated')
+        require(row['peerContacts'] == [contacts, 0] and row['consumption']['outboundRequests'] == contacts
+                and row['value'] == ([value] if value else None)
+                and row['errorCode'] == (None if value else 'permission-denied')
+                and row['exitCode'] == (0 if value else 4), 'Go client authentication grant or contact')
+        if not contacts:
+            continue
+        session = row['peerSession']
+        sessions.append(session)
+        require(session['upgraded'] is True and session['failure'] is None, 'Go client TLS exchange')
+        if label == 'retired-identity':
+            require(session['handshakeRefused'] is True and session['version'] is None
+                    and 'clientCertificate' not in session and session['noop'] is session['quit'] is False,
+                    'retired Go client reached SMTP')
+        else:
+            key, version = accepted[label]
+            require('sha256:' + session['clientCertificate'] == key and session['version'] == version
+                    and session['handshakeRefused'] is False and session['noop'] is session['quit'] is True,
+                    'Go client certificate did not match the authorized identity')
+    require(sessions == rotation['sessions'], 'unexpected Go client sessions')
+    audit = {}
+    if 'retiredHandshake' in record or 'mtls/installed/retired-handshake.json' in getattr(reports, 'members', {}):
+        observed = refused_identity_audit(reports.read('mtls/installed/retired-handshake.json'))
+        require(record['retiredHandshake'] == observed and record['finalAudit']['audit_unknown_outcomes']
+                == str(observed['unknownOutcomes']), 'Go identity final audit mismatch')
+        audit['retiredHandshake'] = observed
+    return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)),
+            **audit,
+            'guestVisible': True, 'previousCertificate': previous, 'currentCertificate': current,
+            'sourceDigest': digest(build['sourceDigest']), 'lockDigest': digest(closure['lockDigest'])}
+
+
 def go(reports):
     clients = []
     for variant in ('original', 'renamed'):
@@ -201,6 +265,8 @@ def go(reports):
             observed['verifiedRefusals'].append('retired-root')
             observed['guestTrustRotation'] = {'previousRoot': previous, 'currentRoot': current}
         clients.append(observed)
+    if any(path.startswith('mtls/') for path in getattr(reports, 'members', {})):
+        clients.append(go_client_identity(reports))
     return clients
 
 

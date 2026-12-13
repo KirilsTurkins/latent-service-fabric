@@ -16,6 +16,7 @@ from tools import sdk_network_catalogue as catalogue
 from tools import sdk_network_qualification as sockets
 from tools import sdk_rust_runtime
 from tools import sdk_linux_streams
+from tools import sdk_stream_provider
 from tools.sdk_network_cases import require
 
 
@@ -23,7 +24,8 @@ def discover(head):
     require(re.fullmatch('[a-f0-9]{40}', head), 'expected a PR head commit')
     route = f'runs?head_sha={head}&event=pull_request&per_page=100'
     response = json.loads(sockets.api(route, 4 * 1024**2))
-    owners = {'developer-tools', sdk_rust_runtime.OWNER, sdk_linux_streams.OWNER, *http.OWNERS, *sockets.OWNERS}
+    owners = {'developer-tools', sdk_rust_runtime.OWNER, sdk_linux_streams.OWNER,
+              *sdk_stream_provider.OWNERS, *http.OWNERS, *sockets.OWNERS}
     selected = {}
     for run in sockets.collection(response, 'workflow_runs'):
         owner = Path(run['path']).stem
@@ -77,6 +79,11 @@ def collect(head, checkout):
         linux = sdk_linux_streams.collect(runs[sdk_linux_streams.OWNER], head, checkout)
         reports['linux-streams'] = linux
         summary['linuxStreamOwnership'] = linux['status']
+    summary['sharedStreamTests'] = {}
+    for owner in sdk_stream_provider.OWNERS:
+        if owner in runs:
+            reports[owner] = sdk_stream_provider.collect(owner, runs[owner], head, checkout)
+        summary['sharedStreamTests'][owner] = reports.get(owner, {}).get('status', 'not-run')
     return summary, reports
 
 
@@ -100,8 +107,11 @@ def ownership_table(dependencies_report):
                 names = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
                 owners = ' | '.join([*(str(counts[name]) for name in names),
                                      f"{measured['guardedStacks']['mappedBytes']:,}"])
+            native = (measured or {}).get('nativeMemory')
+            peaks = ('n/a | n/a' if native is None else
+                     f"{native['reservedPeakSumBytes']:,} | {native['confirmedPeakSumBytes']:,}")
             rows.append(f"| {language} | `{row['runtimeProfile']}` | {stage} | {charge['cpuFuel']:,} | "
-                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} |")
+                        f"{charge['peakMemoryBytes']:,} | {call['warmRssBytes']:,} | {owners} | {peaks} |")
     if not rows:
         return []
     return ['## Warm calls with and without the dependency', '',
@@ -109,9 +119,10 @@ def ownership_table(dependencies_report):
             'The work and component both change, so their difference does not isolate scheduler overhead.',
             'Peak bytes come from the activation ledger. RSS covers the whole node after the call.',
             'The seven counts are per-call peaks. Stack bytes are guarded mappings created and released',
-            'during the call. A missing broker observation is shown as n/a.', '',
-            '| Guest | Runtime | Change | Fuel | Peak bytes | RSS bytes | Tasks | Executors | Queued | Waits | Timers | Results | Native | Stack bytes |',
-            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+            'during the call. The last two columns show native reservation and confirmation peaks',
+            'at final budget release. They overlap the ledger totals. Missing observations appear as n/a.', '',
+            '| Guest | Runtime | Change | Fuel | Peak bytes | RSS bytes | Tasks | Executors | Queued | Waits | Timers | Results | Native | Stack bytes | Reserved bytes | Confirmed bytes |',
+            '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
             *rows, '']
 
 
@@ -197,8 +208,15 @@ def save(directory, summary, reports):
         lines.extend(sdk_rust_runtime.markdown(reports['rust-runtime']))
     if 'linux-streams' in reports:
         lines.extend(sdk_linux_streams.markdown(reports['linux-streams']))
+    lines.extend(sdk_stream_provider.markdown(reports))
     (directory / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     (directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+
+
+def selected_passed(summary, reports):
+    supplemental = ('rust-runtime', 'linux-streams', *sdk_stream_provider.OWNERS)
+    return summary['sourceSuitesPassed'] and all(
+        reports[key]['status'] == 'passed' for key in supplemental if key in reports)
 
 
 def main():
@@ -212,8 +230,9 @@ def main():
     save(args.output, summary, reports)
     for language, row in summary['languages'].items():
         print(language, *row.values())
-    supplemental = ('rustThreadRuntime', 'linuxStreamOwnership')
-    return 0 if summary['sourceSuitesPassed'] and all(summary.get(k, 'passed') == 'passed' for k in supplemental) else 2
+    for owner, status in summary['sharedStreamTests'].items():
+        print(owner, status)
+    return 0 if selected_passed(summary, reports) else 2
 
 
 if __name__ == '__main__':

@@ -140,29 +140,8 @@ async fn signed_catalog(
     source_input: &[u8],
 ) -> std::sync::Arc<latent_artifacts::DirectoryArtifactRepository> {
     let signers = package::Signers::new(latent_signing::PROVENANCE_BUILD_TYPE);
-    let mut uploads = vec![];
-    for bundle in [parent, child] {
-        let mut observation = provenance::observation();
-        observation.source.repository =
-            "https://github.com/KirilsTurkins/latent-service-fabric".into();
-        observation.component_digest = bundle.layout().component_release().unwrap().0;
-        observation.component_size = bundle.blob("component.wasm").unwrap().len() as u64;
-        // Bind the actual checked-in binary builder and frozen runtime WIT.
-        let mut source = source_input.to_vec();
-        source.extend_from_slice(include_bytes!(
-            "../../../../wit/platform/activation-runtime/package.wit"
-        ));
-        observation.source.snapshot_digest =
-            latent_artifacts::package::artifact_blob_digest(&source).into_string();
-        let material = observation
-            .materials
-            .iter_mut()
-            .find(|material| material.name == "source-snapshot")
-            .unwrap();
-        material.digest = observation.source.snapshot_digest.clone();
-        material.size = source.len() as u64;
-        uploads.push(signers.upload(bundle, &observation));
-    }
+    let uploads = [parent, child]
+        .map(|bundle| signers.upload(bundle, &runtime_observation(bundle, source_input)));
     let catalog = package::catalog(root, signers.policy, Some(packages::budget().memory_bytes));
     for upload in uploads {
         catalog
@@ -172,6 +151,34 @@ async fn signed_catalog(
     }
     catalog
 }
+
+fn runtime_observation(
+    bundle: &latent_packaging::PackageBundle,
+    source_input: &[u8],
+) -> latent_signing::BuildObservation {
+    let mut observation = provenance::observation();
+    observation.source.repository = "https://github.com/KirilsTurkins/latent-service-fabric".into();
+    observation.component_digest = bundle.layout().component_release().unwrap().0;
+    observation.component_size = bundle.blob("component.wasm").unwrap().len() as u64;
+    // Bind the actual checked-in binary builder and frozen runtime WIT.
+    let mut source = source_input.to_vec();
+    source.extend_from_slice(include_bytes!(
+        "../../../../wit/platform/activation-runtime/package.wit"
+    ));
+    observation.source.snapshot_digest =
+        latent_artifacts::package::artifact_blob_digest(&source).into_string();
+    let material = observation
+        .materials
+        .iter_mut()
+        .find(|material| material.name == "source-snapshot")
+        .unwrap();
+    material.digest = observation.source.snapshot_digest.clone();
+    material.size = source.len() as u64;
+    observation
+}
+
+#[path = "runtime/late_timer.rs"]
+mod late_timer;
 
 #[tokio::test]
 async fn signed_nested_tasks_share_the_last_slot_and_recover_after_settlement() {

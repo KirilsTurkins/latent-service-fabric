@@ -928,6 +928,8 @@ def capacity_summary(inspection):
         "session_memory_available", "session_native_reserved_bytes", "session_native_confirmed_bytes",
         "session_runtime_peak_sum_bytes", "session_pending_growth_bytes"))
     node = scoped("nodeUsage", "node", (
+        "broker_memory_registered", "broker_memory_released",
+        "broker_native_reserved_peak_sum", "broker_native_confirmed_peak_sum",
         "stream_configuration_epoch", "stream_stopped", "stream_tracked_owners_drained",
         "stream_connection_limit", "stream_occupied_slots",
         "stream_peak_slots", "stream_capacity_refusals", "stream_tenant_refusals", "stream_retired_slots",
@@ -935,14 +937,27 @@ def capacity_summary(inspection):
         "stream_pending_operations",
         "stream_live_accepted_write_bytes", "stream_live_delivered_read_bytes",
         "stream_retained_chunks", "stream_maintenance_owners", "broker_session_limit",
-        "broker_reusable_session_slots", "runtime_roots",
+        "broker_reusable_session_slots", "broker_sessions", "runtime_roots",
+        "broker_stack_maps", "broker_stack_unmaps", "broker_stack_mapped_bytes", "broker_stack_unmapped_bytes",
         "broker_store_reuse_reports", "broker_store_quarantine_reports",
         *(f"closed_runtime_{event}_roots" for event in events),
         *(f"closed_runtime_{resource}_refused_roots" for resource in resources)))
     return {"tenantUsage": tenant, "nodeUsage": node, "executionPermission": False}
 
 
-def wait_idle(operator, deployment, cancellation, *, require_current=False):
+def session_balance(node):
+    """Wait for registered ledgers to release without inferring OS resource reclamation."""
+    keys = ("broker_sessions", "runtime_roots", "broker_session_limit", "broker_reusable_session_slots",
+            "broker_memory_registered", "broker_memory_released")
+    require(all(node[name] is not None for name in keys), "stream-operator-session-accounting-unavailable")
+    sessions, roots, limit, reusable, registered, released = (int(node[name]) for name in keys)
+    require(0 < limit and reusable <= limit and released <= registered < 2**64 - 1,
+            "stream-operator-session-accounting-invalid")
+    return {"sessions": sessions, "roots": roots, "occupiedSlots": limit - reusable,
+            "unreleasedBudgets": registered - released}
+
+
+def wait_idle(operator, deployment, cancellation, *, require_current=False, include_sessions=False):
     """Wait for one idle provider snapshot. Never hold the journal lock while waiting."""
     empty = ("stream_owners", "stream_connections", "stream_pending_operations", "stream_retained_chunks",
              "stream_occupied_slots", "stream_retired_slots", "stream_retired_generations",
@@ -950,12 +965,23 @@ def wait_idle(operator, deployment, cancellation, *, require_current=False):
              "streamWaitingReads", "streamQuarantinedConnections")
     epoch = operator.owner["provider"]["configurationEpoch"]
     revision = None
+    plan_identity = None
+    previous = None
     for attempt in range(1, 17):
         cancellation.check()
         inspection = operator.inspect(deployment, require_current=require_current)
         if revision is None:
             revision = inspection["revision"]
         require(inspection["revision"] == revision, "stream-operator-revision-changed")
+        if require_current:
+            # The journal lock is deliberately released between samples. A
+            # replacement grant can be valid in isolation but belong to a
+            # different drain. Compare immutable bytes, including all policies.
+            plan = inspection["capabilities"][0]["inspection"]
+            identity = encode([plan["providerBinding"], sorted(plan["policies"], key=encode)])
+            if plan_identity is None:
+                plan_identity = identity
+            require(identity == plan_identity, "stream-operator-plan-changed")
         result = capacity_summary(inspection)
         node = result["nodeUsage"]
         require(node is not None and node["stream_configuration_epoch"] == epoch,
@@ -966,7 +992,15 @@ def wait_idle(operator, deployment, cancellation, *, require_current=False):
         require(all(node[name] is not None for name in (*empty, "streamAvailableConnectionSlots",
                                                       "stream_connection_limit"))
                 and int(node["stream_connection_limit"]) > 0, "stream-operator-incomplete-capacity")
-        if (all(node[name] == "0" for name in empty) and node["stream_opening_owners"] in (None, "0")
+        if include_sessions:
+            balance = session_balance(node)
+            totals = tuple(int(node["broker_memory_" + key]) for key in ("registered", "released"))
+            require(previous is None or all(a <= b for a, b in zip(previous, totals)),
+                    "stream-operator-session-accounting-reset")
+            previous = totals
+            result["sessionBalance"] = balance
+        if ((not include_sessions or not any(balance.values()))
+                and all(node[name] == "0" for name in empty) and node["stream_opening_owners"] in (None, "0")
                 and node["streamAvailableConnectionSlots"] == node["stream_connection_limit"]):
             return {**result, "outcome": "stream-usage-idle", "observations": attempt}
         if attempt < 16:
@@ -994,6 +1028,8 @@ def main(argv=None):
                         help="inspect only session and stream capacity, without deployment or policy identifiers")
     parser.add_argument("--wait-idle", action="store_true",
                         help="inspect --capacity only, wait for the running provider to have no tracked stream work")
+    parser.add_argument("--include-sessions", action="store_true",
+                        help="also wait for node-wide session slots and closed budget references to be released")
     parser.add_argument("--require-current", action="store_true",
                         help="inspect --capacity only, compare live provider and plan against owned grant receipts")
     parser.add_argument("--provider-record", type=Path)
@@ -1017,6 +1053,7 @@ def main(argv=None):
         require(not args.capacity or args.command == "inspect", "stream-operator-capacity-only-for-inspection")
         require(not args.wait_idle or args.capacity and not args.tenant_only,
                 "stream-operator-wait-requires-node-capacity")
+        require(not args.include_sessions or args.wait_idle, "stream-operator-sessions-require-idle-wait")
         require(not args.require_current or args.capacity and not args.tenant_only,
                 "stream-operator-current-requires-node-capacity")
         preparing = args.command in {"prepare", "prepare-rotation"}
@@ -1059,7 +1096,8 @@ def main(argv=None):
                 if key not in {"bindingId", "policyId"}}, binding_id=specification["bindingId"],
                 policy_id=specification["policyId"])
             if args.wait_idle:
-                result = wait_idle(operator, args.deployment, cancellation, require_current=args.require_current)
+                result = wait_idle(operator, args.deployment, cancellation, require_current=args.require_current,
+                                   include_sessions=args.include_sessions)
             elif args.command == "inspect":
                 result = operator.inspect(args.deployment, tenant_only=args.tenant_only,
                                           require_current=args.require_current)

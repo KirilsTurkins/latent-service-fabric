@@ -30,7 +30,7 @@ class Unsupported(ValueError):
 
 
 def module(source):
-    if len(source) > 65536 or (b'while' not in source and b'for' not in source) or not source.isascii():
+    if len(source) > 65536 or not any(word in source for word in (b'while', b'for', b'loop')) or not source.isascii():
         return None
     tokens = [(match[0].decode('ascii'), match.end()) for match in TOKEN.finditer(source)
               if not match[0].isspace() and not match[0].startswith(b'//')]
@@ -67,7 +67,7 @@ def module(source):
         take('::')
         return take(*choices)
 
-    def condition(value, kind, other):
+    def condition(value, kind, other, *, exit_test=False):
         negated = maybe('!')
         take(value)
         take('.')
@@ -85,9 +85,11 @@ def module(source):
             return {'order': order}
         # A swap is contended only when it returned the value it wrote.
         # Opposite polarity would run the turn after acquiring the lock.
-        if kind != 'AtomicBool' or other is not None:
+        if other is not None:
             raise Unsupported
         if maybe('swap'):
+            if kind != 'AtomicBool' or exit_test:
+                raise Unsupported
             take('(')
             busy = take('false' if negated else 'true')
             take(',')
@@ -99,18 +101,33 @@ def module(source):
             raise Unsupported
         method = take('compare_exchange', 'compare_exchange_weak')
         take('(')
-        expected = take('true', 'false')
+        low, high = ('false', 'true') if kind == 'AtomicBool' else ('0', '1')
+        expected = take(low, high)
         take(',')
-        take('false' if expected == 'true' else 'true')
+        busy = take(low if expected == high else high)
         take(',')
         order = ordering('Acquire', 'AcqRel', 'SeqCst')
         take(',')
         failure = ordering('Relaxed', 'Acquire', 'SeqCst')
         maybe(',')
-        for token in (')', '.', 'is_err', '(', ')'):
+        for token in (')', '.', 'is_ok' if exit_test else 'is_err', '(', ')'):
             take(token)
-        return {'method': method, 'order': order, 'failureOrder': failure,
-                'busy': 'false' if expected == 'true' else 'true'}
+        return {'method': method, 'order': order, 'failureOrder': failure, 'busy': busy}
+
+    def exit_loop(value, kind, other):
+        # A break or return skips the inserted statement entirely. Do not
+        # suspend after acquiring the lock, or inside a temporary's lifetime.
+        take('{')
+        take('if')
+        site = condition(value, kind, other, exit_test=True)
+        take('{')
+        action = take('break', 'return')
+        maybe(';')
+        take('}')
+        if len(points) == LIMIT:
+            raise Unsupported
+        points.append({'offset': tokens[pos - 1][1], 'type': kind, 'exit': action, **site})
+        take('}')
 
     def body(value, kind, site):
         take('{')
@@ -120,6 +137,8 @@ def module(source):
         # Test-and-test-and-set avoids repeated writes to an occupied lock.
         # The inner loop can run forever independently of the outer one.
         if 'busy' in site and maybe('while'):
+            if kind != 'AtomicBool':
+                raise Unsupported
             if maybe('!') != (site['busy'] == 'false'):
                 raise Unsupported
             for token in (value, '.', 'load', '('):
@@ -234,8 +253,11 @@ def module(source):
                 maybe(',')
             take(')')
             take('{')
-            take('while')
-            body(value, kind, condition(value, kind, other))
+            if maybe('loop'):
+                exit_loop(value, kind, other)
+            else:
+                take('while')
+                body(value, kind, condition(value, kind, other))
             take('}')
     except (Unsupported, IndexError):
         return None

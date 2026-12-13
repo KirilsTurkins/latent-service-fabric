@@ -18,15 +18,17 @@ mod profile;
 mod reservation_group;
 mod runtime_memory;
 mod runtime_usage;
+mod tenant_ledgers;
 pub use descendants::{
     BudgetCancellationProbe, ChildBudgetDelegation, ChildBudgetOwner, DelegationLimits,
     DescendantBudgetSnapshot, DescendantCancellation, OwnedCancellationFuture,
 };
 use host_memory::HostMemoryAccounting;
-pub use host_memory::{HostMemoryReservation, SessionMemoryUsage};
+pub use host_memory::{HostMemoryReservation, RetiredMemoryMetrics, SessionMemoryUsage};
 pub use profile::BudgetProfile;
 pub use reservation_group::BudgetReservationGroup;
 pub use runtime_memory::RuntimeMemoryReservation;
+pub use tenant_ledgers::TenantLedgers;
 
 pub use incoming::IncomingDeadline;
 
@@ -784,10 +786,13 @@ struct ActivationBudgetInner {
     profile: BudgetProfile,
     closed: std::sync::atomic::AtomicBool,
     lineage: std::sync::OnceLock<descendants::Lineage>,
+    retired_memory: std::sync::OnceLock<Arc<RetiredMemoryMetrics>>,
     granted: ResourceBudget,
     deadline: EffectiveDeadline,
     started_at: Instant,
     state: Mutex<AccountingState>,
+    // Drop the observation marker after the accounting state and its owners.
+    tenant_ledger: std::sync::OnceLock<Arc<()>>,
 }
 
 // Serializes runtime publication with the *same* original ledger's finalization.
@@ -820,6 +825,8 @@ struct AccountingState {
     own_memory_peak: u64,
     host_reserved_memory: u64,
     host_observed_memory: u64,
+    host_reserved_peak: u64,
+    host_observed_peak: u64,
     pending_runtime_memory: Option<u64>,
     child_reserved_memory: u64,
     child_observed_memory: u64,
@@ -850,6 +857,8 @@ impl ActivationBudget {
                 profile,
                 closed: std::sync::atomic::AtomicBool::new(false),
                 lineage: std::sync::OnceLock::new(),
+                retired_memory: std::sync::OnceLock::new(),
+                tenant_ledger: std::sync::OnceLock::new(),
                 granted: grant.budget,
                 deadline: grant.deadline,
                 started_at,

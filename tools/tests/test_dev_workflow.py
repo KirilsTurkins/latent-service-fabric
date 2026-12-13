@@ -258,6 +258,94 @@ class SourceSnapshots(unittest.TestCase):
 
 
 class OwnedCommands(unittest.TestCase):
+    def test_runtime_status_is_a_scoped_read_on_the_confirmed_deployment(self):
+        from unittest.mock import Mock
+        from tools.dev_workflow import workflow_status as status, cli
+        self.assertTrue(cli.parser().parse_args(["dev", "status", "--workspace", "app", "--runtime"]).runtime)
+        counters = dict.fromkeys(("sessions", "occupied_session_slots", "runtime_roots", "outstanding_ledgers"), "1")
+        counters.update(session_limit="4", live_children="0", delegated_memory_bytes="0",
+                        retired_sessions_with_resources="0",
+                        session_memory_available="0", foreign_payload="private")
+        for resource in status.RESOURCES:
+            for suffix in ("", "_max_root_peak", "_limit_sum", "_full_roots"):
+                counters["runtime_" + resource + suffix] = "1"
+        revision = {"deploymentId": "app", "routeGeneration": "2", "componentDigest": "component",
+                    "publicationId": "pub"}
+        page = {"executionPermission": False, "nodeUsage": None, "revision": revision,
+                "tenantUsage": {"scope": "tenant", "counters": counters, "unavailable": []}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            client = Mock()
+            client.config = root / "operator.json"
+            client.config.write_bytes(b"{}")
+            client.call.return_value = {"category": "success", "outcomeKnown": True, "data": page}
+            target = {"deployment": "app", "generation": "2", "publication": "pub", "componentDigest": "component"}
+            state.atomic(root, "last-deployment.json", target)
+            result = status.runtime_usage(root, client)
+            client.call.assert_called_once_with("capability", "list", "--deployment", "app", "--page-size", "1",
+                                                timeout=5)
+            self.assertNotIn(b"private", common.encode(result))
+            self.assertIsNone(result["memory"])
+            self.assertIsNone(result["events"]["retired"])
+            self.assertEqual(result["resources"]["tasks"]["fullRoots"], "1")
+            empty = dict.fromkeys(counters, "0")
+            empty.update(session_limit="4", session_memory_available="1", session_native_reserved_bytes="0",
+                         session_native_confirmed_bytes="0", session_runtime_peak_sum_bytes="0",
+                         session_pending_growth_bytes="0")
+            with patch.object(status.time, "sleep") as pause, patch.dict(counters):
+                pause.side_effect = lambda _: counters.update(empty)
+                done = status.runtime_usage(root, client, wait_idle=True)
+                self.assertEqual((done["outcome"], done["observations"]), ("tenant-sessions-idle", 2))
+                pause.side_effect = None
+                counters["outstanding_ledgers"] = "1"
+                with self.assertRaisesRegex(common.DevError, "still-busy"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                del counters["outstanding_ledgers"]
+                with self.assertRaisesRegex(common.DevError, "ledgers-unavailable"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                counters.update(empty)
+                counters["occupied_session_slots"] = "1"
+                with self.assertRaisesRegex(common.DevError, "still-busy"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                counters.update(empty, session_memory_available="0")
+                with self.assertRaisesRegex(common.DevError, "memory-unavailable"):
+                    status.runtime_usage(root, client, wait_idle=True)
+                counters.update(empty, session_native_reserved_bytes="32")
+                with self.assertRaisesRegex(common.DevError, "still-busy"):
+                    status.runtime_usage(root, client, wait_idle=True)
+            for row, key, wrong in ((page, "executionPermission", True), (page, "nodeUsage", {}),
+                                    (revision, "routeGeneration", "3"), (revision, "componentDigest", "other"),
+                                    (revision, "publicationId", "old"), (counters, "runtime_tasks", "-1"),
+                                    (counters, "session_memory_available", "1")):
+                with patch.dict(row, {key: wrong}), self.assertRaises(common.DevError):
+                    status.runtime_usage(root, client)
+
+            def changed(*args, **kwargs):
+                state.atomic(root, "last-deployment.json", {**target, "generation": "3"})
+                return {"category": "success", "outcomeKnown": True, "data": page}
+
+            client.call.side_effect = changed
+            with self.assertRaisesRegex(common.DevError, "workspace-changed"):
+                status.runtime_usage(root, client)
+
+    def test_runtime_idle_dispatch_passes_a_bounded_deadline_to_the_pinned_client(self):
+        from tools.dev_workflow import helper, protocol, service, workflow_status
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = state.workspace(root, "sample", create=True)
+            reader = object()
+            with patch.object(helper, "root_directory", return_value=root), \
+                    patch.object(service, "request", return_value={"state": "ready"}), \
+                    patch.object(helper, "client", return_value=(reader, None)) as client, \
+                    patch.object(workflow_status, "runtime_usage", return_value={"roots": "0"}) as observe:
+                before = helper.time.monotonic()
+                request = protocol.request("status", workspace.name, {"runtime": True, "waitIdle": True})
+                self.assertEqual(helper.dispatch(request), {"roots": "0"})
+                deadline = client.call_args.kwargs["deadline"]
+                self.assertLessEqual(before + 12, deadline)
+                self.assertLessEqual(deadline, helper.time.monotonic() + 12)
+                observe.assert_called_once_with(workspace, reader, wait_idle=True)
+
     @unittest.skipUnless(sys.platform == "linux", "Linux supervisor socket ownership")
     def test_status_queued_during_shutdown_reads_confirmed_cleanup_after_socket_reset(self):
         from concurrent.futures import ThreadPoolExecutor

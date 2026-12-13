@@ -118,7 +118,10 @@ impl Drop for SessionCore {
         {
             return;
         }
-        // Descendants share the root's ledger and return no sample.
+        // A child has its own local memory ledger. Its runtime owner counts
+        // belong to the shared root and are sampled only on that root.
+        self.budget
+            .report_retired_memory(&self.owner.retired_memory);
         self.budget
             .report_closed_runtime(&self.owner.closed_runtime_lifecycle);
         if let Some(samples) = self.budget.root_runtime_samples() {
@@ -691,6 +694,12 @@ impl ActivationCapabilityBroker {
         }
         let core = core_backing.allocate(core);
         core.check()?;
+        // Registration and observation both take the registry lock first.
+        if let Some(ledgers) = &self.inner.tenant_ledgers {
+            use sha2::{Digest, Sha256};
+            let key = Sha256::digest(core.stats.tenant.0.as_bytes()).into();
+            ledgers.try_lock().map_err(|_| busy())?.track(key, budget);
+        }
         sessions[index] = RegistryEntry {
             core: core.downgrade(),
             stats: core.stats.downgrade(),

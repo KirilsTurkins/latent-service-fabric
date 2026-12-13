@@ -5,8 +5,8 @@ import base64
 import copy
 import os
 from pathlib import Path
-import pwd
 import sys
+import time
 
 from . import build, dependencies, effects, paths, project, protocol, resource_inputs, snapshot, state
 from .client import Client, successful
@@ -16,6 +16,7 @@ from .journal import Journal
 
 def root_directory(*, create: bool = True) -> Path:
     require(sys.platform == "linux" and os.geteuid() != 0, "unprivileged-linux-helper-required")
+    import pwd
     home = Path(pwd.getpwuid(os.geteuid()).pw_dir)
     root = home / ".lsf-dev"
     if create and not root.exists():
@@ -117,7 +118,6 @@ def sync(root: Path, arguments: dict) -> dict:
 
 def deploy(root: Path, *, test_grants: list | None = None, deadline: float | None = None,
            runtime_root: Path | None = None, signing_root: Path | None = None) -> dict:
-    import time
     deadline = min(deadline if deadline is not None else float("inf"), time.monotonic() + MAX_DEPLOY_SECONDS)
     saved = state.load(root, "project.json")
     source, receipt = build.accepted(root, saved)
@@ -246,7 +246,11 @@ def dispatch(request: dict) -> dict:
             require(type(original) is bool, "explicit-original-runtime-recovery-required")
             with state.lock(root):
                 return service.start(root, Path(sys.argv[0]).absolute(), original_after_refused_upgrade=original)
-        members(arguments, set())
+        members(arguments, set(), {"runtime", "waitIdle"} if operation == "status" else set())
+        runtime = arguments.get("runtime", False)
+        wait_idle = arguments.get("waitIdle", False)
+        require(type(runtime) is bool and type(wait_idle) is bool, "runtime-status-boolean-required")
+        require(not wait_idle or runtime, "wait-idle-requires-runtime")
         if operation == "down":
             build_control.stop(root)
             from .local_service_fixture import CHILD
@@ -264,7 +268,11 @@ def dispatch(request: dict) -> dict:
             if (root / CHILD / "project.json").exists():
                 result["localServiceBuild"] = build_control.wait_stopped(root / CHILD)
         if operation == "status":
-            from .workflow_status import observe
+            from .workflow_status import observe, runtime_usage
+            if runtime:
+                require(result.get("state") == "ready", "runtime-status-node-not-ready")
+                cli, _ = client(root, deadline=time.monotonic() + 12)
+                return runtime_usage(root, cli, wait_idle=wait_idle)
             result["workflow"] = observe(root)
         return result
     with state.lock(root):

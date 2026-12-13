@@ -345,6 +345,25 @@ TypeScript used the synchronous compiler. The Promise run above used a
 different checkout. All six jobs used source candidates assembled in CI.
 Publisher verification and installation on a clean host remain separate steps.
 
+### Six languages with the TypeScript Promise profile
+
+The [Promise campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49090115518)
+used checkout `1fc0e7af94b212449f6a9f064046642ed663d05c` across all six
+languages. The [18 signed deployments](../testing/evidence/sdk-promises-six-guests-2026-12-13.json)
+include both dependency revisions and removal. TypeScript selected
+`spidermonkey-activation-promises-clocks-imports-v1` for all three builds.
+
+| TypeScript state | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Initial | 31,743,329 | 125,788 | 14,121,460 | 465,485,824 |
+| Updated | 31,815,960 | 125,974 | 14,961,172 | 479,019,008 |
+| Removed | 31,969,311 | 96,364 | 14,961,142 | 478,150,656 |
+
+These are individual client observations on newly prepared nodes and
+repeat calls on the same deployment. Different checkouts and different
+application work prevent attributing the difference from the synchronous
+run to the Promise runtime alone. This run used CI-built candidates.
+
 ### Six-language run on 12 December 2026
 
 The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)

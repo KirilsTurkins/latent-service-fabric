@@ -180,6 +180,8 @@ def broker_sample(root):
     kinds = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
     events = ('draining', 'cancelling', 'stale_wake', 'retire_blocked', 'retired')
     keys = ('broker_session_limit', 'broker_reusable_session_slots', 'runtime_roots',
+            'broker_memory_registered', 'broker_memory_released',
+            'broker_native_reserved_peak_sum', 'broker_native_confirmed_peak_sum',
             'broker_store_reuse_reports', 'broker_store_quarantine_reports',
             'broker_stack_maps', 'broker_stack_unmaps', 'broker_stack_mapped_bytes', 'broker_stack_unmapped_bytes',
             *('runtime_' + name for name in kinds),
@@ -203,6 +205,17 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
     require((start is None) == (end is None), 'watch-broker-scope-changed')
     if start is not None:
         result['runtime']['warmBroker'] = {'before': start, 'after': end}
+        if label == 'initial':
+            status = front(label + '-tenant-status', 'status', '--runtime', '--wait-idle')
+            tenant = decode(status.stdout, 1024 * 1024)['result']
+            require(tenant['scope'] == 'tenant' and tenant['executionPermission'] is False
+                    and tenant['outcome'] == 'tenant-sessions-idle' and 1 <= tenant['observations'] <= 16
+                    and tenant['sessions'] == tenant['occupiedSessionSlots'] == tenant['roots'] == '0'
+                    and tenant['outstandingLedgers'] == '0'
+                    and len(tenant['resources']) == 7 and all(
+                        item['held'] == item['fullRoots'] == '0' for item in tenant['resources'].values()),
+                    'watch-runtime-status-not-retired')
+            result['runtime']['tenantAfterWarm'] = tenant
 
 
 def runtime_costs(build, deployed, initial, repeated, before, after):

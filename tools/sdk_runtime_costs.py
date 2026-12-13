@@ -50,6 +50,8 @@ def guarded_stacks(before, after):
 
 
 KINDS = ('tasks', 'executors', 'queued_work', 'waits', 'timers', 'results', 'native_owners')
+MEMORY = ('broker_memory_registered', 'broker_memory_released',
+          'broker_native_reserved_peak_sum', 'broker_native_confirmed_peak_sum')
 EVENTS = ('draining', 'cancelling', 'stale_wake', 'retire_blocked', 'retired')
 
 
@@ -72,8 +74,19 @@ def retired_cost(before, after, *, roots=1, require_stacks=True, include_lifecyc
             and sum(peaks.values()) <= 8192 * roots,
             'sdk-runtime-closed-root-accounting')
     stacks = guarded_stacks(before, after)
+    memory = {}
+    if any(key in row for key in MEMORY for row in (before, after)):
+        require(all(all(key in row for key in MEMORY)
+                    and int(row[MEMORY[0]]) == int(row[MEMORY[1]])
+                    and int(row[MEMORY[2]]) >= int(row[MEMORY[3]]) for row in (before, after)),
+                'sdk-runtime-pending-memory-release')
+        registered, released, reserved, confirmed = map(delta, MEMORY)
+        require(registered == released == roots and confirmed <= reserved,
+                'sdk-runtime-native-peak-attribution')
+        memory['nativeMemory'] = {'releasedLedgers': released, 'reservedPeakSumBytes': reserved,
+                                  'confirmedPeakSumBytes': confirmed}
     require(not require_stacks or stacks['mappings'] >= roots, 'sdk-runtime-guarded-stack-retirement')
-    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks,
+    return {'reusableStores': roots, 'peakSums': peaks, 'refusedRoots': refused, 'guardedStacks': stacks, **memory,
             **({'lifecycleRoots': lifecycle} if include_lifecycle else {})}
 
 
@@ -88,7 +101,7 @@ FIELDS = (*CUMULATIVE, 'runtime_roots', 'broker_session_limit', 'broker_reusable
 
 def snapshot(usage):
     require(not usage['unavailable'], 'sdk-runtime-usage-unavailable')
-    return {key: int(usage['counters'][key]) for key in FIELDS}
+    return {key: int(usage['counters'][key]) for key in (*FIELDS, *MEMORY)}
 
 
 def isolated_call(before, held, after, *, competing_refusal=False, synchronous=False):
@@ -98,6 +111,11 @@ def isolated_call(before, held, after, *, competing_refusal=False, synchronous=F
     # Historical archives may precede the entire event group. Every current
     # snapshot still requires it. Never fill absent observations with zeroes.
     events = any(key in row for key in LIFECYCLE for row in samples)
+    if any(key in row for row in samples for key in MEMORY):
+        require(all(type(row.get(key)) is int and 0 <= row[key] < 2**64 - 1
+                    for row in samples for key in MEMORY)
+                and all(before[key] == held[key] for key in MEMORY),
+                'sdk-runtime-overlapping-memory-release')
     omitted = () if events else LIFECYCLE
     for row in samples:
         require(all(type(row.get(key)) is int and 0 <= row[key] < 2**64 - 1

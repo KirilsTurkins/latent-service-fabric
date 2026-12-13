@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/go-smtp-tls-runtime.yml'
       - 'sdk/go-guest/runtime/published-smtp-conformance/**'
+      - 'sdk/go-guest/runtime/published-smtp-mtls/**'
+      - 'tools/installed_smtp_client_identity.py'
       - 'tools/go_native_reference.py'
       - 'tools/go_outside_smtp.py'
       - 'tools/go_smtp_delivery_reference.py'
@@ -187,6 +189,19 @@ jobs:
             --frontend "$RUNNER_TEMP/operator-frontend" \
             --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" \
             --output "$RUNNER_TEMP/go-smtp-tls-runtime/outside" "${options[@]}"
+      - name: Rotate the authenticated Go client identity through protected guest secrets
+        if: github.event_name == 'pull_request' || inputs.qualify-installed-smtp
+        run: |
+          set -euo pipefail
+          umask 077
+          native="$RUNNER_TEMP/go-smtp-installed-tools"
+          work="$RUNNER_TEMP/go-smtp-tls-runtime/mtls"
+          python3 -B tools/qualify_go_published_smtp.py --guest-mtls \
+            --contracts-tool "$native/capsule_contracts" --packager "$native/package" \
+            --output "$work/fixture"
+          python3 -B tools/qualify_installed_go_smtp.py --guest-mtls --fixture "$work/fixture" \
+            --cli "$native/latent" --node "$native/latentd" --signer "$native/capsule_authoring" \
+            --output "$work/installed"
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,6 +211,11 @@ jobs:
             ${{ runner.temp }}/go-smtp-tls-runtime/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/installed/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/GO-SMTP-PUBLISHED-COMPILE.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/PUBLISHED-FAILED.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/project/latent.dependencies.lock.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/mtls/fixture/authoring/build-observation.json
             ${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json
             ${{ runner.temp }}/go-smtp-tls-runtime/outside/*-stock.json
             ${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json

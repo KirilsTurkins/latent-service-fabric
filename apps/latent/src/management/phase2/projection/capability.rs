@@ -222,7 +222,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 108
+            || self.counters.len() > 112
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -263,7 +263,9 @@ impl Project for proto::CapabilityResourceUsage {
                 self.counters.get("occupied_session_slots"),
             ) {
                 (None, None) => 10,
-                (Some(limit), Some(held)) if (1..=128).contains(limit) && held <= limit => 12,
+                (Some(limit), Some(held)) if (1..=128).contains(limit) && held <= limit => {
+                    12 + usize::from(self.counters.contains_key("outstanding_ledgers"))
+                }
                 _ => return Err(invalid_response()),
             };
             let runtime = tenant_runtime_fields(&self.counters)?;
@@ -482,6 +484,17 @@ fn tenant_pressure_fields(
 fn validate_broker_counters(usage: &proto::CapabilityResourceUsage) -> Result<(), Failure> {
     let c = &usage.counters;
     match (
+        c.get("broker_memory_registered"),
+        c.get("broker_memory_released"),
+        c.get("broker_native_reserved_peak_sum"),
+        c.get("broker_native_confirmed_peak_sum"),
+    ) {
+        (None, None, None, None) => {}
+        (Some(registered), Some(released), Some(reserved), Some(confirmed))
+            if released <= registered && confirmed <= reserved => {}
+        _ => return Err(invalid_response()),
+    }
+    match (
         c.get("broker_stack_maps"),
         c.get("broker_stack_mapped_bytes"),
         c.get("broker_stack_unmaps"),
@@ -552,6 +565,7 @@ fn usage_key(scope: &str, key: &str) -> bool {
                 key,
                 "sessions"
                     | "session_memory_available"
+                    | "outstanding_ledgers"
                     | "retired_sessions_with_resources"
                     | "session_limit"
                     | "occupied_session_slots"
@@ -580,6 +594,10 @@ fn node_usage_key(key: &str) -> bool {
                 | "store_reuse_reports"
                 | "store_quarantine_reports"
                 | "stack_maps"
+                | "memory_registered"
+                | "memory_released"
+                | "native_reserved_peak_sum"
+                | "native_confirmed_peak_sum"
                 | "stack_mapped_bytes"
                 | "stack_unmaps"
                 | "stack_unmapped_bytes"
@@ -868,6 +886,35 @@ mod tests {
     }
 
     #[test]
+    fn operator_native_peaks_are_node_only_and_require_both_counts() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        for (key, value) in [
+            ("broker_memory_registered", 2),
+            ("broker_memory_released", 1),
+            ("broker_native_reserved_peak_sum", 8192),
+            ("broker_native_confirmed_peak_sum", 4096),
+        ] {
+            assert!(!usage_key("tenant", key));
+            assert!(usage_key("node", key));
+            usage.counters.insert(key.into(), value);
+            assert_eq!(
+                super::validate_broker_counters(&usage).is_ok(),
+                usage.counters.len() == 4
+            );
+        }
+        usage.counters.insert("broker_memory_released".into(), 3);
+        assert!(super::validate_broker_counters(&usage).is_err());
+        usage.counters.insert("broker_memory_released".into(), 2);
+        usage
+            .counters
+            .insert("broker_native_reserved_peak_sum".into(), 4095);
+        assert!(super::validate_broker_counters(&usage).is_err());
+    }
+
+    #[test]
     fn operator_native_stack_metrics_require_the_whole_group() {
         let mut usage = proto::CapabilityResourceUsage {
             scope: "node".into(),
@@ -988,6 +1035,12 @@ mod tests {
         usage.counters.insert("occupied_session_slots".into(), 1);
         assert!(valid(&usage));
         let mut sample = usage.clone();
+        sample.counters.insert("outstanding_ledgers".into(), 2);
+        assert!(valid(&sample));
+        let mut legacy = tenant_base();
+        legacy.counters.insert("outstanding_ledgers".into(), 1);
+        assert!(!valid(&legacy));
+        assert!(!super::usage_key("node", "outstanding_ledgers"));
         let memory = "session_memory_available";
         sample.counters.insert(memory.into(), 0);
         assert!(valid(&sample));

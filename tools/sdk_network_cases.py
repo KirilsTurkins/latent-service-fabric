@@ -264,8 +264,29 @@ def go_lifecycle(read, variant, signed):
     lifecycle = read('outside/lifecycle-signed/result.json', variant['lifecycleDigest'])
     commands = {}
     if 'packagedOperator' in signed or 'packagedOperator' in lifecycle:
-        expected = ['prepare', 'grant', 'inspect', 'prepare-rotation', 'inspect',
-                    'adopt', 'grant', 'inspect', 'inspect', 'revoke']
+        expected = ['prepare', 'grant', 'inspect']
+        current = 'currentPlanEpochs' in lifecycle
+        refusals = 'planRefusals' in lifecycle
+        if current:
+            require(lifecycle['currentPlanEpochs'] == ['1', '2'], 'Go operator current epochs')
+            commands['currentPlanEpochs'] = lifecycle['currentPlanEpochs']
+            expected.append('inspect')
+        expected.extend(['prepare-rotation', 'inspect'])
+        if refusals:
+            reasons = lifecycle['planRefusals']
+            require(current and isinstance(reasons, dict) and set(reasons) == {'reloaded', 'adopted'}
+                    and reasons['reloaded'] in ('stream-operator-plan-provider-changed',
+                                                'stream-operator-plan-revision-changed',
+                                                'stream-operator-plan-unavailable')
+                    and reasons['adopted'] == 'stream-operator-no-owned-plan', 'Go operator stale plan')
+            commands['planRefusals'] = reasons
+            expected.extend(['inspect', 'adopt', 'inspect'])
+        else:
+            expected.append('adopt')
+        expected.extend(['grant', 'inspect', 'inspect'])
+        if current:
+            expected.append('inspect')
+        expected.append('revoke')
         require(lifecycle.get('packagedOperator') == signed.get('packagedOperator')
                 and lifecycle.get('operatorCommands') == expected, 'Go operator rotation sequence')
         commands['operatorCommands'] = expected
@@ -412,6 +433,35 @@ def curl_recovery(reports):
     grants = {'latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0'}
     return {'libcurlRecovery': {'clientDigest': digest(signed['component']['sha256']),
                                 'foreignRecovery': resource_recovery(signed, expected, grants)}}
+
+
+def refused_identity_audit(journal):
+    """Correlate the single rejected handshake, including its last possible write."""
+    events = journal['events']
+    require(8 <= len(events) <= 256 and len(events) % 2 == 0, 'Go identity audit length')
+    attempts, outcomes = events[::2], events[1::2]
+    operations = [event['operation'] for event in attempts]
+    require(operations[0] == 'connect' and operations[-1] == 'close'
+            and set(operations[1:-1]) == {'read', 'write'}, 'Go identity stream lifetime')
+    last = 0
+    unknown = None
+    for index, (attempt, outcome) in enumerate(zip(attempts, outcomes, strict=True)):
+        require(attempt['kind'] == 'attempt' and outcome['kind'] == 'outcome'
+                and attempt['sequence'] == outcome['attemptSequence']
+                and attempt['operation'] == outcome['operation']
+                and last < int(attempt['sequence']) < int(outcome['sequence']), 'Go identity audit correlation')
+        last = int(outcome['sequence'])
+        pair = outcome['result'], outcome['reason']
+        if pair == ('AUDIT_OPERATION_RESULT_COMMITTED', 'committed'):
+            continue
+        require(index == len(attempts) - 2 and attempt['operation'] == 'write'
+                and pair == ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'),
+                'Go identity unexpected audit outcome')
+        unknown = attempt['sequence']
+    count = int(unknown is not None)
+    require(journal['scopeUnknownOutcomes'] == count, 'Go identity unattributed uncertainty')
+    return {'unknownOutcomes': count, 'uncertainWriteSequence': unknown,
+            'attempts': len(attempts), 'closeSequence': outcomes[-1]['sequence']}
 
 
 def go_recovery(signed):

@@ -129,6 +129,11 @@ pub(super) fn tenant_usage(value: domain::TenantUsage) -> proto::CapabilityResou
     };
     if let Some(limit) = value.session_limit {
         result.counters.insert("session_limit".into(), limit as u64);
+        if let Some(count) = value.outstanding_ledgers {
+            result
+                .counters
+                .insert("outstanding_ledgers".into(), count as u64);
+        }
         result.counters.insert(
             "session_memory_available".into(),
             u64::from(value.session_memory.is_some()),
@@ -229,6 +234,17 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
         result
             .counters
             .insert("broker_store_quarantine_reports".into(), quarantine);
+    }
+    if let Some(totals) = value.retired_memory {
+        let keys = [
+            "broker_memory_registered",
+            "broker_memory_released",
+            "broker_native_reserved_peak_sum",
+            "broker_native_confirmed_peak_sum",
+        ];
+        for (key, total) in keys.into_iter().zip(totals) {
+            result.counters.insert(key.into(), total);
+        }
     }
     if let Some(events) = value.closed_runtime_lifecycle {
         for (name, count) in LIFECYCLE_KEYS.into_iter().zip(events) {
@@ -473,7 +489,9 @@ mod tests {
         assert_eq!(busy.counters["session_memory_available"], 0);
         assert!(!busy.counters.contains_key("session_native_reserved_bytes"));
         usage.session_memory = Some(Default::default());
+        usage.outstanding_ledgers = Some(2);
         let idle = tenant_usage(usage);
+        assert_eq!(idle.counters["outstanding_ledgers"], 2);
         assert_eq!(idle.counters["session_memory_available"], 1);
         assert_eq!(idle.counters["session_native_confirmed_bytes"], 0);
         assert_eq!(idle.counters["session_runtime_peak_sum_bytes"], 0);
@@ -491,6 +509,7 @@ mod tests {
             closed_runtime_refusals: Some([u64::MAX, 0, 0, 0, 2, 0, 0]),
             closed_runtime_peak_sums: Some([u64::MAX, 0, 0, 0, 4, 0, 8]),
             closed_runtime_lifecycle: Some([7, 5, 3, 1, u64::MAX]),
+            retired_memory: Some([3, 2, 8192, 4096]),
             native_stacks: Some([2, 8192, 1, 4096]),
             runtime_roots: Some((0, [0; 7])),
             pools: Some(Default::default()),
@@ -536,7 +555,11 @@ mod tests {
         assert_eq!(full.counters["closed_runtime_stale_wake_roots"], 3);
         assert_eq!(full.counters["closed_runtime_retire_blocked_roots"], 1);
         assert_eq!(full.counters["closed_runtime_retired_roots"], u64::MAX);
-        assert_eq!(full.counters.len(), 108);
+        assert_eq!(full.counters["broker_memory_registered"], 3);
+        assert_eq!(full.counters["broker_memory_released"], 2);
+        assert_eq!(full.counters["broker_native_reserved_peak_sum"], 8192);
+        assert_eq!(full.counters["broker_native_confirmed_peak_sum"], 4096);
+        assert_eq!(full.counters.len(), 112);
         assert!(full.counters.capacity() <= 112);
         assert!(!full.counters.contains_key("stream_tracked_owners_drained"));
         let streams = current.streams.as_mut().unwrap();
@@ -544,12 +567,12 @@ mod tests {
         streams.available_connection_slots = Some(0);
         streams.tracked_owners_drained = Some(false);
         let stopped = node_usage(&current);
-        assert_eq!(stopped.counters.len(), 108);
+        assert_eq!(stopped.counters.len(), 112);
         assert!(stopped.counters.capacity() <= 112);
         assert_eq!(stopped.counters["stream_tracked_owners_drained"], 0);
         assert!(!stopped.counters.contains_key("stream_opening_owners"));
         current.streams.as_mut().unwrap().tracked_owners_drained = None;
-        assert_eq!(node_usage(&current).counters.len(), 107);
+        assert_eq!(node_usage(&current).counters.len(), 111);
     }
 
     #[test]
@@ -562,6 +585,7 @@ mod tests {
             closed_runtime_refusals: None,
             closed_runtime_peak_sums: None,
             closed_runtime_lifecycle: None,
+            retired_memory: None,
             native_stacks: None,
             runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),
             pools: None,

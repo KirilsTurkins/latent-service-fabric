@@ -190,6 +190,12 @@ class GoNetworkSourceTests(unittest.TestCase):
             replacements = network.prepare(goroot, SDK, root / 'out', 'outside.example/developer/v2')
             self.assertEqual(before, {name: (goroot / 'src' / name).read_bytes() for name in network.PREIMAGES})
             self.assertEqual(set(replacements), {str(goroot / 'src' / name) for name in network.PREIMAGES})
+            key_path = 'crypto/internal/fips140cache/cache.go'
+            self.assertIn(b'runtime.AddCleanup(', before[key_path])
+            cache = Path(replacements[str(goroot / 'src' / key_path)]).read_text()
+            self.assertIn('\n\treturn new()\n}', cache)
+            for operation in ('weak.Make(', 'c.m.Swap(', 'runtime.AddCleanup('):
+                self.assertNotIn(operation, cache)
             text = Path(replacements[str(goroot / 'src/net/dial.go')]).read_text()
             body = re.search(r'(?ms)^func \(d \*Dialer\) DialContext\(.*?^\}', text)[0]
             self.assertIn('return lsfStreamDial(ctx, d, network, address)', body)

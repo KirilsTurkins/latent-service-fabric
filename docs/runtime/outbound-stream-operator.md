@@ -247,8 +247,18 @@ the check. Ordinary inspection remains available to diagnose mismatches.
 
 The result contains capacity counters and `ownedPlanCurrent: true`. It grants
 no execution permission and cannot reserve the generation against a concurrent
-change. With `--wait-idle`, each sample must also pass this check. A current
+change. With `--wait-idle`, each sample must also pass this check. A change
+to the binding or any policy revision between samples stops the wait with
+`stream-operator-plan-changed`, even if the new grant is valid. Inspect the
+replacement plan separately before starting another drain check. A current
 plan can have busy or quarantined connections.
+
+The [installed SMTP rotation](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49096322496)
+observed epoch 1 before reload. The original plan then failed with
+`stream-operator-plan-revision-changed`. After adoption the operator reported
+`stream-operator-no-owned-plan` until the replacement grant was applied.
+The published epoch 2 passed inspection and the restarted node passed both
+the current-plan and idle checks.
 
 Use `inspect --capacity --wait-idle` with node inspection rights after a restart
 or after adopting a rotation. It reads up to 16 snapshots with a quarter-second
@@ -263,6 +273,16 @@ operations, retained chunks, waiting reads, quarantines and retired slots or
 generations. New calls can arrive immediately. This check covers tracked
 streams only. Maintenance, other capabilities, operating system buffers
 and the stop-time drain marker have separate lifetimes.
+
+On a dedicated node, add `--include-sessions` to
+`inspect --capacity --wait-idle` to wait for other capability sessions too.
+The `sessionBalance` result shows live sessions, runtime roots, occupied
+broker slots and outstanding budget references after session closure.
+All four must reach zero in the same sample as the stream counters. The
+option fails if the node lacks tenant session accounting or if the budget
+counts reset or saturate. Busy tenants can prevent a successful result.
+Admission stays open. Guarded stack mapping and unmapping totals are
+available separately in `nodeUsage` because caches can retain mappings.
 
 After stopping stream admission, look for `stream_tracked_owners_drained`
 in the node counts. A value of `"1"` means the lifecycle owner observed the

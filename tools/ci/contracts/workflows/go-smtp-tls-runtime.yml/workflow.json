@@ -14,6 +14,8 @@
         "paths": [
           ".github/workflows/go-smtp-tls-runtime.yml",
           "sdk/go-guest/runtime/published-smtp-conformance/**",
+          "sdk/go-guest/runtime/published-smtp-mtls/**",
+          "tools/installed_smtp_client_identity.py",
           "tools/go_native_reference.py",
           "tools/go_outside_smtp.py",
           "tools/go_smtp_delivery_reference.py",
@@ -94,7 +96,7 @@
   "requiredJobs": [
     "runtime"
   ],
-  "reviewReason": "Track the shared source-verified stream operator client",
+  "reviewReason": "Select verified Go client identity rotation for changes to the new guest workload and installed peer",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
