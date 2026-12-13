@@ -138,6 +138,21 @@ class NetworkQualificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             go(reports)
 
+    def test_operator_preserves_an_uncertain_last_write(self):
+        from tools.sdk_network_tls import operator_audit
+        journal = dict(scopeUnknownOutcomes=1, events=[])
+        counts = {}
+        for operation in ('connect', 'read', 'write', 'close'):
+            journal['events'].extend([dict(operation=operation), dict(operation=operation)])
+            counts[operation] = dict(attempts=1, committed=int(operation != 'write'), unknown=int(operation == 'write'),
+                                     rejected=0, notStarted=0, unpairedAttempts=0, unpairedOutcomes=0)
+        summary = dict(executionPermission=False, scope='tenant', operations=counts,
+                       coverage=dict(pages=2, timeFiltered=True, scanned=16, unknownOutcomes=1))
+        self.assertEqual(operator_audit(summary, journal)['pages'], 2)
+        counts['write'].update(committed=1, unknown=0)
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            operator_audit(summary, journal)
+
     def test_client_certificates_change_independently_of_the_endpoint_grant(self):
         from types import SimpleNamespace
         from tools.sdk_network_tls import go_client_identity
@@ -171,7 +186,24 @@ class NetworkQualificationTests(unittest.TestCase):
             signed['cases'].append(row)
         reports = SimpleNamespace(read=lambda name, *_: signed if name.endswith('result.json') else build)
         self.assertEqual(go_client_identity(reports)['currentCertificate'], 'sha256:' + other)
+        self.assertNotIn('liveRotation', go_client_identity(reports))
+        rotation['liveRotation'] = {'boundary': 'authenticated-noop-before-reply',
+                                    'original': 'Ed25519', 'replacement': 'ECDSA-P256'}
+        with self.assertRaises(ValueError):
+            go_client_identity(reports)
+        rotation['sessions'][1]['nextClientCertificate'] = other
+        self.assertEqual(go_client_identity(reports)['liveRotation'], rotation['liveRotation'])
+        signed['protectedInputs'] = {'secretEpoch': 1, 'replacedAfterStartup': 2, 'refusals': {
+            key: {'stage': 'providerCatalog', 'code': 'unavailable', 'exitStatus': 1}
+            for key in ('missing', 'group-writable', 'symlink', 'oversized')}}
+        controls = signed['protectedInputs']
+        self.assertEqual(go_client_identity(reports)['protectedInputs'], controls)
+        for field, invalid in [('refusals', {}), ('secretEpoch', True), ('replacedAfterStartup', 1)]:
+            with patch.dict(controls, {field: invalid}), self.assertRaises(ValueError):
+                go_client_identity(reports)
         for row, field, wrong in ((rotation, 'currentCertificate', key),
+                                  (rotation['sessions'][1], 'nextClientCertificate', key),
+                                  (rotation['sessions'][0], 'nextClientCertificate', other),
                                   (signed['cases'][7], 'peerContacts', [1, 0]),
                                   (rotation['sessions'][2], 'noop', True),
                                   (rotation['sessions'][3], 'clientCertificate', key)):
@@ -294,6 +326,20 @@ class NetworkQualificationTests(unittest.TestCase):
                              ('storeCleanupReports', {'reuse': 0, 'quarantine': 1})):
             with self.subTest(field=field), patch.dict(rows[6], {field: value}), self.assertRaises(ValueError):
                 cases.go_recovery(receipt)
+
+        recovery = receipt['foreignRecovery']
+        receipt['guestClientAuthentication'] = {}
+        with self.assertRaises(ValueError):
+            cases.go_recovery(receipt)
+        recovery['cases'] = [result(key) for key in ('after-missing-grant', 'after-http-only',
+            'after-ungranted-identity', 'after-ungranted-port', 'after-retired-identity',
+            'trap-after-retired-identity', 'after-trap', 'after-superseded-grant', 'after-revocation')]
+        recovery['cases'][5].update(exitCode=4, terminalState='guest_trap', category='platform-failure', value=None)
+        self.assertEqual(cases.go_recovery(receipt)['foreignRecovery']['reusedStores'], 9)
+        with patch.dict(recovery['cases'][6], contacts=1), self.assertRaises(ValueError):
+            cases.go_recovery(receipt)
+        with patch.dict(recovery['grants'][0], capability='latent:secrets/reader@0.1.0'), self.assertRaises(ValueError):
+            cases.go_recovery(receipt)
 
     def test_refused_client_identity_only_attributes_the_final_write(self):
         events = []

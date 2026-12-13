@@ -264,6 +264,8 @@ def main() -> int:
                 'id': 'worker-runtime', 'kind': 'real-provider', 'identity': digest(selected),
                 'configuration': 'tests/worker-runtime.json'}]}]})
 
+        source_probe.add_plain_control(application)
+
     def review(label):
         candidate = root / (label + '-candidate.json')
         source_probe.review_for_watch(report, label, author, application, candidate, native_lock=False)
@@ -301,6 +303,7 @@ def main() -> int:
         offset = len(observed())
         watch_command = [python, '-I', '-B', java_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
+            '--measure-runtime',
             '--frontend', frontend, '--frontend-sha256', digest(frontend), '--frontend-timeout', '1800']
         with (root / (label + '-watch.stdout')).open('xb') as stdout, (root / (label + '-watch.stderr')).open('xb') as stderr:
             watcher = subprocess.Popen([str(item) for item in watch_command], cwd=root, env=env,
@@ -374,6 +377,7 @@ public final class Capsule implements Bindings.Exports {
   private static int calls;
   public Result<String,String> greet(String name) {
     if(++calls!=1)return Result.err("activation-state-reused");
+    if("CTL".equals(name))return Result.ok(name);
     try{return Result.ok(Arithmetic.increment(3)+"/"+name+"/"+Arithmetic.resource());}
     catch(java.io.IOException failure){return Result.err(failure.getMessage());}
   }
@@ -425,7 +429,7 @@ public final class Capsule implements Bindings.Exports {
         capsule.write_text('''package dev.latent.app;
 import dev.latent.generated.Bindings;import dev.latent.guest.Result;
 public final class Capsule implements Bindings.Exports {
-  public Result<String,String> greet(String name){return Result.ok("removed/"+name);}
+  public Result<String,String> greet(String name){return Result.ok("CTL".equals(name)?name:"removed/"+name);}
 }
 ''', encoding='utf-8')
         tests('removed/SDK')

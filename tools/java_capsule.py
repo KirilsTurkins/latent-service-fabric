@@ -86,6 +86,7 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument('--frontend', type=Path)
         command.add_argument('--frontend-sha256')
         command.add_argument('--frontend-timeout', type=int, default=600)
+        command.add_argument("--measure-runtime", action="store_true", help="measure selected signed tests on an isolated node")
         if operation == 'test':
             command.add_argument('--environment', choices=('node', 'portable'), default='node')
         else:
@@ -127,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
                     state_root=args.state_root, tool_root=getattr(args, 'tool_root', None),
                     selections=tuple(args.select), environment=getattr(args, 'environment', 'node'),
                     executable_approval=getattr(args, 'executable_approval', None))
+                if args.measure_runtime:
+                    delegated.append("--measure-runtime")
                 outcome = guest_authoring_frontend.execute(owner, args.command, delegated,
                     frontend=args.frontend, expected=args.frontend_sha256, timeout_seconds=args.frontend_timeout)
                 guest_authoring_frontend.emit(outcome)

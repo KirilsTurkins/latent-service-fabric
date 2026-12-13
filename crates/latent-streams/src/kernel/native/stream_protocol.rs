@@ -9,6 +9,9 @@ const VERSION: u32 = 1;
 pub(super) const REQUEST_BYTES: usize = 160;
 pub(super) const RESPONSE_BYTES: usize = 64;
 const MAXIMUM_PAYLOAD: u32 = 16 * 1024;
+// Selector on the private factory exchange. Values 1..=3 remain wake
+// hints. The companion requests exact poll bits, including mask zero.
+pub(super) const EXACT_POLL: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -132,7 +135,9 @@ impl Request<'_> {
         let data = matches!(self.operation, Operation::Read | Operation::Write);
         if (data && !(1..=MAXIMUM_PAYLOAD).contains(&self.payload_bytes))
             || (!data && self.payload_bytes != 0)
-            || (self.operation == Operation::Ready && !(1..=3).contains(&self.interest))
+            || (self.operation == Operation::Ready
+                && !(1..=3).contains(&self.interest)
+                && !(self.purpose == Purpose::Tcp && (EXACT_POLL..=15).contains(&self.interest)))
             || (self.operation != Operation::Ready && self.interest != 0)
         {
             return Err(Rejected::Bound);
@@ -237,7 +242,9 @@ impl Request<'_> {
             || count > self.payload_bytes
             || (status != Status::Complete && status != Status::Failed && count != 0)
             || (ready != 0 && self.operation != Operation::Ready)
-            || (self.operation == Operation::Ready && status == Status::Complete && ready == 0)
+            || (self.operation == Operation::Ready
+                && status == Status::Complete
+                && !valid_readiness(self.interest, ready))
             || (status != Status::Complete && ready != 0)
             || (flags != 0 && self.operation != Operation::Write)
             || (status == Status::Complete
@@ -340,6 +347,20 @@ pub(super) struct Response {
 fn put32<const N: usize>(wire: &mut [u8; N], at: usize, value: u32) {
     wire[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
+// Closure always includes the corresponding direction. EPOLLERR wakes
+// every requested direction without granting an unrequested direction.
+fn valid_readiness(interest: u32, ready: u32) -> bool {
+    if interest & EXACT_POLL != 0 {
+        return ready != 0 && ready & 7 & !interest == 0;
+    }
+    let active = ready & 3;
+    let closed = (ready >> 2) & 3;
+    active != 0
+        && active & !interest == 0
+        && closed & !active == 0
+        && (ready & 16 == 0 || active == interest)
+}
+
 fn put64<const N: usize>(wire: &mut [u8; N], at: usize, value: u64) {
     wire[at..at + 8].copy_from_slice(&value.to_le_bytes());
 }
@@ -353,6 +374,29 @@ fn wide<const N: usize>(wire: &[u8; N], at: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Identity, Operation as Op, Response, SocketPhase as Phase, Status};
+
+    #[test]
+    fn poll_allows_only_requested_events_plus_hangup_and_error() {
+        for mask in 0..8 {
+            for events in 0..32 {
+                let expected = events != 0 && ((events & 7) | mask) == mask;
+                assert_eq!(
+                    super::valid_readiness(super::EXACT_POLL | mask, events),
+                    expected
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ready_requires_requested_direction_and_matching_close() {
+        for (interest, reply) in [(1, 1), (2, 2), (3, 5), (3, 10), (3, 15), (3, 19)] {
+            assert!(super::valid_readiness(interest, reply));
+        }
+        for (interest, reply) in [(1, 2), (2, 1), (3, 0), (3, 4), (3, 6), (3, 17)] {
+            assert!(!super::valid_readiness(interest, reply));
+        }
+    }
 
     fn reply(status: Status) -> Response {
         Response {

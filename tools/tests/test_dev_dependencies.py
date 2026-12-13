@@ -62,7 +62,7 @@ class DependencyWorkflow(unittest.TestCase):
                           'consumption': {'cpuFuel': '32'}})
 
     def test_usage_observes_only_a_live_owned_process(self):
-        from tools.dev_workflow.service import node_usage
+        from tools.dev_workflow.service import node_usage, resident_pages
         from unittest.mock import Mock, mock_open
         owner = Mock()
         owner.process.pid = os.getpid()
@@ -71,6 +71,20 @@ class DependencyWorkflow(unittest.TestCase):
         with patch.object(Path, 'open', mock_open(read_data=data)):
             self.assertEqual(node_usage(owner), {'rssBytes': 102400, 'peakRssBytes': 147456, 'threads': 6})
             owner.exited.side_effect = [False, True]
+            self.assertEqual(node_usage(owner), {})
+        owner.exited.side_effect = None
+        rollup = (b'01234-56789 ---p 0 00:00 0 [rollup]\nRss: 100 kB\nPss: 80 kB\n'
+                  b'Anonymous: 48 kB\nPrivate_Clean: 12 kB\nPrivate_Dirty: 48 kB\n'
+                  b'Shared_Clean: 35 kB\nShared_Dirty: 5 kB\nSwap: 0 kB\n')
+        expected = dict(residentBytes=102400, proportionalBytes=81920, anonymousBytes=49152,
+                        privateBytes=61440, sharedBytes=40960, swapBytes=0)
+        with patch.object(Path, 'open', side_effect=[mock_open(read_data=item)() for item in (data, rollup)]):
+            self.assertEqual(node_usage(owner)['residentPages'], expected)
+        for invalid in (rollup[:-12], rollup + b'Swap: 0 kB\n', rollup.replace(b'48 kB', b'47 kB'),
+                        rollup.replace(b' kB', b' MB'), rollup + b'x' * 16384):
+            self.assertEqual(resident_pages(invalid), {})
+        owner.exited.side_effect = [False, False, True]
+        with patch.object(Path, 'open', side_effect=[mock_open(read_data=item)() for item in (data, rollup)]):
             self.assertEqual(node_usage(owner), {})
         owner.exited.side_effect = None
         for invalid in (b'', data.replace(b'kB', b'MB'), data + b'x' * 16384):

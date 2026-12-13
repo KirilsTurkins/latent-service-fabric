@@ -195,6 +195,8 @@ def main() -> int:
                 'id': 'native-runtime', 'kind': 'real-provider', 'identity': digest(selected),
                 'configuration': 'tests/native-runtime.json'}]}]})
 
+        source_probe.add_plain_control(application)
+
     def review(label):
         candidate = root / (label + '-candidate.json')
         source_probe.review_for_watch(report, label, author, application, candidate, native_lock=False)
@@ -230,6 +232,7 @@ def main() -> int:
         offset = len(observed())
         watch_command = [python, '-I', '-B', c_cli, 'watch', application, '--workspace', workspace_name,
             '--state-root', controller, '--tool-root', installed, '--select', 'dependency-output',
+            '--measure-runtime',
             '--frontend', frontend, '--frontend-sha256', digest(frontend), '--frontend-timeout', '1800']
         with (root / (label + '-watch.stdout')).open('xb') as stdout, (root / (label + '-watch.stderr')).open('xb') as stderr:
             watcher = subprocess.Popen([str(item) for item in watch_command], cwd=root, env=env,

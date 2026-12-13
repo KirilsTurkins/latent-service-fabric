@@ -22,8 +22,24 @@ from tools.phase3_resource_identity import file_identity
 from tools.qualify_c_libcurl import http_exchange, stream_operator
 from tools.qualify_resource_tenants import client_for_foreign, signed_inputs
 from tools.resource_tenant_node import FOREIGN_TOKEN, SUBJECTS, require_denied_before_guest, scoped_deployment
-from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
+from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, finish_call, selected_revision, start_call
 from tools.rust_capsule_project import read_json
+
+
+def pending_lookup(dns, operator, deployment, peers):
+    """Keep the original A reply private until the authenticated node snapshot returns."""
+    try:
+        require(dns.received.wait(10) and dns.count == 1, 'named-ipv4-no-first-query')
+        node = operator.inspect(deployment)['nodeUsage']
+        keys = ('stream_occupied_slots', 'stream_owners', 'stream_opening_owners', 'stream_connections')
+        counts = {key: int(node['counters'][key]) for key in keys}
+        require(node['scope'] == 'node' and not node['unavailable']
+                and list(counts.values()) == [1, 1, 1, 0]
+                and int(node['streamQuarantinedConnections']) == 0
+                and not select.select(peers, [], [], 0)[0], 'named-ipv4-pending-opening')
+        return counts
+    finally:
+        dns.release.set()
 
 
 def copied_connections(listeners):
@@ -153,7 +169,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         # A copied reference has only the remainder of the cached DNS TTL.
         # Both names must stay usable across the two sequential connections.
         # The provider's named_ipv4 tests exercise expiry at the one-second TTL.
-        dns = DnsFixture(ttl_seconds=5)
+        dns = DnsFixture(ttl_seconds=5, hold_first_reply=suite == 'baseline')
         owners.callback(dns.close)
         mail_dns = DnsFixture(hostname='mail.test', ttl_seconds=5)
         owners.callback(mail_dns.close)
@@ -200,10 +216,18 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
             foreign_target = deploy(foreign, foreign_manifest, foreign_publication)
         require(publication != foreign_publication, 'named-ipv4-independent-publications')
 
-        def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None, suffix='', audit=None):
+        def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None, suffix='', audit=None,
+                    inspect_resolution=False):
             before = dns.count + mail_dns.count
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': budget}}
-            row = call(client, invocation, 'greeting', 'greet', [mode + str(port) + suffix], 'named-curl-' + label)
+            # The operator's process owner installs signal handlers on this thread.
+            # Start the guest once, inspect the pending lookup here, then reap it.
+            process = start_call(client, invocation, 'greeting', 'greet', [mode + str(port) + suffix], 'named-curl-' + label)
+            try:
+                if inspect_resolution:
+                    opening = pending_lookup(dns, operator, target['name'], peers)
+            finally:
+                row = finish_call(client, process)
             response = row['response']
             require(row['processReaped'] and response['outcomeKnown'], 'named-ipv4-original-result-' + label)
             if expected is None:
@@ -232,6 +256,8 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
                           'contacts': seen.get('contacts', 1) if seen else 0, 'peer': seen,
                           'streamOwnersAfter': int(usage['counters']['stream_owners']),
                           'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
+            if inspect_resolution:
+                cases[-1]['duringResolution'] = opening
             if audit is not None:
                 cases[-1]['streamAudit'] = audit(client, row, seen)
             if recovery is not None and label in RECOVERY_CASES[suite]:
@@ -269,7 +295,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
             observe('ungranted-literal', 'e', {'err': 'curl-error-7'}, 0, dns_count=0)
             with ThreadPoolExecutor(max_workers=1) as worker:
                 observe('unchanged-easy-dns', 'n', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=2,
-                        peer=worker.submit(http_exchange, peers, hostname='harbor.test'))
+                        peer=worker.submit(http_exchange, peers, hostname='harbor.test'), inspect_resolution=True)
                 observe('unchanged-multi-static', 'q', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=0,
                         peer=worker.submit(http_exchange, peers, hostname='second.test'))
                 observe('budget-used-by-lookup', 'q', {'err': 'curl-error-7/http-0/'}, 1, budget=1, dns_count=0)

@@ -6,6 +6,7 @@ from tools import sdk_network_qualification as actions
 from tools.sdk_network_cases import require
 
 OWNER = 'stream-linux-allocation-lifetime'
+REUSE = 'provider-slot-reuse'
 NAMED = ('provider-named-tls12', 'provider-named-tls13', 'provider-alias-cert-denied',
          'provider-cancel-tls12', 'provider-cancel-tls13')
 CASES = ('provider', 'provider-dns', 'provider-cache', 'provider-address-denied', 'provider-alias',
@@ -18,14 +19,27 @@ FIELDS = ('stackResidentBytes', 'rootsPeakBytes', 'tlsPeakBytes', 'dnsPeakBytes'
 
 def samples(log):
     rows = {}
+    cycles = []
     for line in log.splitlines():
+        if b'"reuseRound"' in line:
+            match = re.fullmatch(rb'\S+Z (\{.{1,256}\})', line)
+            require(match, 'unexpected Linux reuse observation')
+            cycle = json.loads(match[1])
+            require(set(cycle) == {'reuseRound', 'ownerGeneration', 'pendingBytes', 'finalFrees'}
+                    and all(type(value) is int for value in cycle.values())
+                    and cycle['reuseRound'] == len(cycles) < 4
+                    and (cycles[-1]['ownerGeneration'] if cycles else 0) < cycle['ownerGeneration'] < 2**64
+                    and 0 < cycle['pendingBytes'] <= 96 * 1024 and 0 < cycle['finalFrees'] < 2**32,
+                    'incomplete Linux slot retirement')
+            cycles.append(cycle)
+            continue
         if b'"stackResidentBytes"' not in line or b'"case"' not in line:
             continue
         match = re.fullmatch(rb'\S+Z (\{.{1,512}\})', line)
         require(match, 'unexpected Linux provider output')
         row = json.loads(match[1])
         name = row.pop('case')
-        require(name in CASES and name not in rows and row.keys() == set(FIELDS)
+        require(name in (*CASES, REUSE) and name not in rows and row.keys() == set(FIELDS)
                 and all(type(value) is int and 0 <= value < 2**32 for value in row.values()),
                 'unknown or duplicate kernel observation')
         require(0 < row['stackResidentBytes'] <= 2 * 1024**2 and row['rootsPeakBytes'] <= 65536
@@ -38,7 +52,13 @@ def samples(log):
             require(row['dnsPeakBytes'] > 0 and row['tlsPeakBytes'] == row['rootsPeakBytes'] == 0,
                     'unexpected TLS admission after address denial')
         rows[name] = row
-    require(set(rows) == set(CASES), 'missing Linux provider observations')
+    require(set(CASES) <= rows.keys(), 'missing Linux provider observations')
+    if cycles or REUSE in rows:
+        require(REUSE in rows and len(cycles) == 4
+                and all(rows[REUSE][key] == cycles[-1][key] for key in ('pendingBytes', 'finalFrees'))
+                and rows[REUSE]['tlsPeakBytes'] == rows[REUSE]['rootsPeakBytes'] == rows[REUSE]['dnsPeakBytes'] == 0,
+                'missing or inconsistent Linux slot reuse')
+        rows[REUSE]['generations'] = cycles
     return rows
 
 
@@ -65,7 +85,7 @@ def markdown(report):
     if report['status'] != 'passed':
         return ['## Linux stream ownership', '', 'The boot workflow did not complete successfully.', '']
     url = f"https://github.com/{actions.REPOSITORY}/actions/runs/{report['run']}/job/{report['job']}"
-    return ['## Linux stream ownership', '', f'[Booted x86 job]({url}) and [measurements](linux-streams.json).',
+    lines = ['## Linux stream ownership', '', f'[Booted x86 job]({url}) and [measurements](linux-streams.json).',
             'Pending bytes were still charged at the first retirement poll for the last transport.',
             'The last two columns count its tracked frees and those of a separately retired resolver.',
             'Stack residency and the three peak allocations are bytes. The peaks occur at different times.',
@@ -73,4 +93,15 @@ def markdown(report):
             '| Case | Stack | Trust | TLS | DNS | Pending | Final frees | Prior DNS frees |',
             '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
             *['| ' + name + ' | ' + ' | '.join(f"{report['samples'][name][key]:,}" for key in FIELDS) + ' |'
-              for name in CASES], '']
+              for name in (*CASES, REUSE) if name in report['samples']], '']
+    if REUSE in report['samples']:
+        lines += ['Four TCP connections used the same slot. The first request had no reply when it was',
+                  'cancelled. Each later connection received only its own reply after attempts to read',
+                  'through every earlier identity and scope. The final row is also in the table above.', '',
+                  '| Round | Owner generation | Pending bytes | Final frees |',
+                  '| ---: | ---: | ---: | ---: |']
+        for cycle in report['samples'][REUSE]['generations']:
+            lines.append(f"| {cycle['reuseRound'] + 1} | {cycle['ownerGeneration']} | "
+                         f"{cycle['pendingBytes']:,} | {cycle['finalFrees']:,} |")
+        lines.append('')
+    return lines

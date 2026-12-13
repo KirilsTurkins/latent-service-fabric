@@ -67,6 +67,26 @@ class HarborRunnerTests(unittest.TestCase):
             fixture.close()
         self.assertFalse(fixture.worker.is_alive())
 
+    def test_dns_can_hold_only_the_first_response_for_a_live_operator_sample(self):
+        query = struct.pack('!6H', 41, 0x100, 1, 0, 0, 0) + b'\x06harbor\x04test\0' + struct.pack('!HH', 1, 1)
+        fixture = Fixture(hold_first_reply=True)
+        try:
+            host, port = fixture.address.rsplit(':', 1)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.connect((host, int(port)))
+                client.send(query)
+                self.assertTrue(fixture.received.wait(2))
+                client.setblocking(False)
+                with self.assertRaises(BlockingIOError):
+                    client.recv(512)
+                fixture.release.set()
+                client.settimeout(2)
+                self.assertEqual(client.recv(512), response(query))
+                client.send(query)
+                self.assertEqual(client.recv(512), response(query))
+        finally:
+            fixture.close()
+
     def test_dns_fixture_rejects_unknown_names_compression_counts_and_oversize(self):
         query = struct.pack('!6H', 41, 0x100, 1, 0, 0, 0) + b'\x06harbor\x04test\0' + struct.pack('!HH', 1, 1)
         for packet in [b'', b'x' * 513, query.replace(b'harbor', b'secret'), query[:12] + b'\xc0\x0c\0\1\0\1',

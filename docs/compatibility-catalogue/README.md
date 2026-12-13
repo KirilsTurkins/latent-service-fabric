@@ -1,5 +1,11 @@
 # Informational compatibility catalogue
 
+The [PR #2411 socket report](../testing/evidence/sdk-pr-2411-76aa171/socket-clients.md)
+links all six language jobs to their installed client components. The
+[source comparison](../testing/evidence/sdk-pr-2411-76aa171/README.md)
+separates measurements for those applications from the shared provider
+tests and booted Linux guest.
+
 The [SDK comparison for PR #2409](../testing/evidence/sdk-pr-2409-c11b41d/README.md)
 links each original job and lists the compiler outputs, invocation costs and
 warm calls after removing each dependency. See the [socket client table](../testing/evidence/sdk-pr-2409-c11b41d/socket-clients.md)

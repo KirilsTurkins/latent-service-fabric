@@ -568,6 +568,56 @@ class StreamOperator(unittest.TestCase):
         operator.grant(); operator.grant()
         self.assertEqual(len(self.mutations()), 2)
 
+    def test_activation_audit_filters_foreign_records_and_correlates_across_pages(self):
+        operator = self.operator()
+        ctx = {'capability': stream.CAPABILITY, 'operation': 'write', 'activation': 'child',
+               'rootActivation': 'root', 'binding': {'id': 'stream-installed'}, 'service': 'examples/mail',
+               'providerProfile': stream.PROFILE, 'providerConfigurationEpoch': '1',
+               'providerConfigurationDigest': self.options['provider']['configurationDigest']}
+        def record(seq, previous=None, **changes):
+            payload = {'identities': {'publicationId': self.options['publication'], 'capability': {**ctx, **changes}},
+                       'requestDigest': 'private-diagnostic'}
+            if previous:
+                payload.update(attemptSequence=str(previous), result='AUDIT_OPERATION_RESULT_UNKNOWN')
+            return {'epoch': 'one', 'sequence': str(seq),
+                    'scope': {'tenant': 'examples', 'kind': 'AUDIT_SCOPE_KIND_TENANT'},
+                    'data': {'outcome' if previous else 'attempt': payload}}
+
+        def page(records, token=None):
+            return {'outcomeKnown': True, 'category': 'success', 'data': {'records': records,
+                    'page': {'nextPageToken': token}, 'coverage': {'epoch': 'one', 'retainedFloor': '1',
+                    'highWatermark': '7', 'scanned': str(len(records)), 'unknownOutcomes': '2',
+                    'droppedObservations': '1', 'previousSessionLossUnknown': True,
+                    'stop': 'AUDIT_PAGE_STOP_RECORD_LIMIT' if token else 'AUDIT_PAGE_STOP_END'}}}
+        first = page([record(1, service='other'), record(2, providerConfigurationEpoch='2'),
+                      record(3, rootActivation='other'), record(4)], 'next')
+        last = page([record(5, 4), record(6, operation='read'), record(7, binding={'id': 'other'})])
+        with patch.object(self.client, 'call', side_effect=[first, last]) as rpc:
+            result = operator.audit('root', start='123', end='456')
+        self.assertIn('--page-token', rpc.call_args.args)
+        self.assertEqual(rpc.call_args.args[:4], ('audit', 'query', '--scope', 'tenant'))
+        self.assertEqual(result['operations']['write']['unknown'], 1)
+        self.assertEqual(result['operations']['write']['attempts'], 1)
+        self.assertEqual(result['operations']['read']['unpairedAttempts'], 1)
+        self.assertEqual(result['coverage']['unknownOutcomes'], 2)
+        self.assertEqual(result['coverage']['droppedObservations'], 1)
+        self.assertTrue(result['coverage']['previousSessionLossUnknown'])
+        self.assertFalse(result['executionPermission'])
+        for absent in ('private-diagnostic', 'child', self.options['publication'], 'examples/mail'):
+            self.assertNotIn(absent, str(result))
+        for changed in (page([record(5, 4, activation='other')]), page([record(5, 4)], 'next'),
+                        page([record(4)]), page([record(5, 4, operation='read')])):
+            with patch.object(self.client, 'call', side_effect=[first, changed]), self.assertRaises(stream.DevError):
+                operator.audit('root')
+        with patch.dict(last['data']['coverage'], highWatermark='8'), \
+                patch.object(self.client, 'call', side_effect=[first, last]), self.assertRaises(stream.DevError):
+            operator.audit('root')
+        with patch.object(self.client, 'call') as rpc:
+            with self.assertRaises(stream.DevError):
+                operator.audit('root', start='456', end='123')
+            rpc.assert_not_called()
+        self.assertFalse(self.mutations())
+
     def test_inspection_refuses_owner_change_during_observation(self):
         operator = self.operator()
         original_call = self.client.call

@@ -1,11 +1,13 @@
-//! Immediate operations use the admitted descriptor directly. Tokio's cached
+//! Immediate operations use the admitted descriptor or the original protected
+//! factory lease, without exposing either to the guest. Tokio's cached
 //! readiness is a hint and cannot establish that the kernel returned EAGAIN.
 use super::Transport;
 use crate::{error, StreamError, StreamErrorCode};
+use std::time::Instant;
 
 impl Transport {
     pub(crate) fn require_immediate_tcp(&self) -> Result<(), StreamError> {
-        if cfg!(target_os = "linux") && !self.host_tls() && !self.protected_owner() {
+        if cfg!(target_os = "linux") && !self.host_tls() {
             Ok(())
         } else {
             Err(error(StreamErrorCode::Unsupported))
@@ -13,19 +15,19 @@ impl Transport {
     }
 
     #[cfg(target_os = "linux")]
-    fn plain_tcp(&self) -> Result<&tokio::net::TcpStream, StreamError> {
+    fn immediate_wire(&self, deadline: Instant) -> Result<&super::Wire, StreamError> {
         self.require_immediate_tcp()?;
-        match &self.wire {
-            super::Wire::Tcp(tcp) => Ok(tcp),
-            #[cfg(any(test, feature = "development-outbound"))]
-            super::Wire::Protected(_) => Err(error(StreamErrorCode::Unsupported)),
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
         }
+        Ok(&self.wire)
     }
 
     #[cfg(target_os = "linux")]
     pub(crate) fn poll_now(
         &self,
         interest: latent_capabilities::broker::network::nonblocking::Interest,
+        deadline: Instant,
     ) -> Result<latent_capabilities::broker::network::nonblocking::Events, StreamError> {
         use latent_capabilities::broker::network::nonblocking::Events;
         use rustix::event::{poll, PollFd, PollFlags, Timespec};
@@ -40,7 +42,12 @@ impl Transport {
         if interest.priority {
             flags |= PollFlags::PRI;
         }
-        let mut sockets = [PollFd::new(self.plain_tcp()?, flags)];
+        let tcp = match self.immediate_wire(deadline)? {
+            super::Wire::Tcp(tcp) => tcp,
+            #[cfg(any(test, feature = "development-outbound"))]
+            super::Wire::Protected(socket) => return socket.poll_now(interest, deadline),
+        };
+        let mut sockets = [PollFd::new(tcp.as_ref(), flags)];
         poll(
             &mut sockets,
             Some(&Timespec {
@@ -67,33 +74,60 @@ impl Transport {
     pub(crate) fn poll_now(
         &self,
         _interest: latent_capabilities::broker::network::nonblocking::Interest,
+        _deadline: Instant,
     ) -> Result<latent_capabilities::broker::network::nonblocking::Events, StreamError> {
         Err(error(StreamErrorCode::Unsupported))
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn read_now(&self, bytes: &mut [u8]) -> Result<Option<usize>, StreamError> {
-        let result = rustix::net::recv(self.plain_tcp()?, bytes, rustix::net::RecvFlags::DONTWAIT);
+    pub(crate) fn read_now(
+        &self,
+        bytes: &mut [u8],
+        deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
+        let tcp = match self.immediate_wire(deadline)? {
+            super::Wire::Tcp(tcp) => tcp,
+            #[cfg(any(test, feature = "development-outbound"))]
+            super::Wire::Protected(socket) => return socket.read_now(bytes, deadline),
+        };
+        let result = rustix::net::recv(tcp.as_ref(), bytes, rustix::net::RecvFlags::DONTWAIT);
         immediate(result.map(|(count, _)| count))
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn write_now(&self, bytes: &[u8]) -> Result<Option<usize>, StreamError> {
+    pub(crate) fn write_now(
+        &self,
+        bytes: &[u8],
+        deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
         use rustix::net::SendFlags;
+        let tcp = match self.immediate_wire(deadline)? {
+            super::Wire::Tcp(tcp) => tcp,
+            #[cfg(any(test, feature = "development-outbound"))]
+            super::Wire::Protected(socket) => return socket.write_now(bytes, deadline),
+        };
         immediate(rustix::net::send(
-            self.plain_tcp()?,
+            tcp.as_ref(),
             bytes,
             SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
         ))
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub(crate) fn read_now(&self, _bytes: &mut [u8]) -> Result<Option<usize>, StreamError> {
+    pub(crate) fn read_now(
+        &self,
+        _bytes: &mut [u8],
+        _deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
         Err(error(StreamErrorCode::Unsupported))
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub(crate) fn write_now(&self, _bytes: &[u8]) -> Result<Option<usize>, StreamError> {
+    pub(crate) fn write_now(
+        &self,
+        _bytes: &[u8],
+        _deadline: Instant,
+    ) -> Result<Option<usize>, StreamError> {
         Err(error(StreamErrorCode::Unsupported))
     }
 }

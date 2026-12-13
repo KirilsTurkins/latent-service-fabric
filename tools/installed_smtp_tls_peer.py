@@ -98,6 +98,7 @@ class StartTlsPeer:
         self.loop = asyncio.new_event_loop()
         self.clients, self.sessions = set(), []
         self.delivery = None
+        self.pending_trust = None
         self.attempts = self.expired = self.rejected = 0
         try:
             self.listener = self.loop.run_until_complete(asyncio.start_server(
@@ -155,13 +156,14 @@ class StartTlsPeer:
                     writer.transport.pause_reading()
                     await send(b'220 Begin TLS\r\n')
                     try:
-                        await writer.start_tls(self.context, ssl_handshake_timeout=3)
+                        context = self.context
+                        await writer.start_tls(context, ssl_handshake_timeout=3)
                     except (ssl.SSLError, ConnectionResetError):
                         state['handshakeRefused'] = True
                         return
                     connection = writer.get_extra_info('ssl_object')
                     state['version'] = connection.version()
-                    if self.context.verify_mode == ssl.CERT_REQUIRED:
+                    if context.verify_mode == ssl.CERT_REQUIRED:
                         certificate = connection.getpeercert(binary_form=True)
                         if not certificate or connection.session_reused:
                             raise ValueError('installed-smtp-fresh-client-certificate-required')
@@ -172,6 +174,16 @@ class StartTlsPeer:
                 if line != b'NOOP\r\n':
                     raise ValueError('installed-smtp-expected-noop')
                 state['noop'] = True
+                if self.pending_trust is not None:
+                    # The original handshake owns its context through QUIT.
+                    # Only new handshakes see the replacement trust anchor.
+                    original, replacement, next_context = self.pending_trust
+                    if (len(self.clients) != 1 or state.get('clientCertificate') != original
+                            or writer.is_closing() or next_context is self.context):
+                        raise ValueError('installed-smtp-live-rotation-owner')
+                    self.context = next_context
+                    self.pending_trust = None
+                    state['nextClientCertificate'] = replacement
                 await send(b'250 OK\r\n')
                 if scenario is not None:
                     if state['version'] != 'TLSv1.3':

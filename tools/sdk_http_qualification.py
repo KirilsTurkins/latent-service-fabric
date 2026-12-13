@@ -37,7 +37,10 @@ def observations(run, job, reader, checkout):
     require(len(data) == size and actions.sha(data) == digest(artifact['digest']), 'HTTP archive integrity')
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         reports = actions.Reports(archive)
-        result = reader(reports.read, checkout)
+        if reader is cases.typescript and any(path.startswith('scheduler/') for path in reports.members):
+            result = reader(reports.read, checkout, with_scheduler=True)
+        else:
+            result = reader(reports.read, checkout)
     return {'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
             'members': reports.read_digests, 'observations': result}
 

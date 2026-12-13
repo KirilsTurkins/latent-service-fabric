@@ -65,7 +65,10 @@ def _collect_node_observations(collector, client, selectors, deadline):
 def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=None):
     from tools import guest_compatibility_outcomes
     from .helper import client, deploy, installation
-    members(arguments, {"environment", "selection"}, {"allowTransactionCommands"})
+    members(arguments, {"environment", "selection"}, {"allowTransactionCommands", "measureRuntime"})
+    measure = arguments.get("measureRuntime", False)
+    require(type(measure) is bool, "runtime-measurement-invalid")
+    measurements = {}
     allow_commands = arguments.get("allowTransactionCommands", False)
     require(isinstance(arguments["selection"], list) and type(allow_commands) is bool
             and (not allow_commands or arguments["selection"]),
@@ -147,6 +150,10 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         budget_digest = digest(budget_json.encode("ascii"))
         budget_profile = "phase3" if installed is not None else "phase1"
         state.atomic(root, "test-budget.json", budget)
+        if measure:
+            if has_ledger:
+                before = runtime_measurement.boundary(cli, deployed, revision)
+            process_before = runtime_measurement.process_sample(root)
         cancellation = None
         original_client_reaped = False
         issued_activation = None
@@ -178,6 +185,14 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
             compatibility_outcomes.observe(case["id"], result, original_client_reaped, expected_revision=revision)
         if cancellation is not None:
             result["data"]["cancellation"] = cancellation.finish(result)
+        if measure:
+            interval = runtime_measurement.process_interval(process_before, runtime_measurement.process_sample(root))
+            if has_ledger:
+                observation = runtime_measurement.finish(cli, deployed, revision, before)
+                observation["nodeProcess"] = interval
+            else:
+                observation = {**interval, "tenantAccounting": "not-configured"}
+            measurements[case["id"]] = observation
         if compatibility_outcomes is not None:
             if issued_activation is None or not original_client_reaped:
                 compatibility_outcomes.observe_node(case['id'], None, None, case['service'],
@@ -194,6 +209,10 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
     if (root / "test-signing-receipt.json").exists():
         from .node_test_signing import selected
         signing = selected(root, build_receipt)
+    if measure:
+        from . import runtime_measurement
+        runtime_measurement.prepare(cli, arguments["selection"], signing, phase4)
+        has_ledger = "activationRuntime" in node.get("providers", {})
     supported = {"context", "log", "fresh-state", "fuel", "memory", "running-cancellation"}
     if installed is not None:
         if any(name.startswith("clock") for name in installed):
@@ -261,6 +280,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         report["deploymentRecoveries"] = deployment_recoveries
     if invocation_micros:
         report["invocationClientMicros"] = invocation_micros
+    if measure:
+        report["runtimeMeasurements"] = measurements
     report["identity"]["deployment"] = deployed
     report["identity"]["expectedRevision"] = revision
     state.atomic(root, "test-report.json", report)

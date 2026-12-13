@@ -1,5 +1,5 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import (by_case, digest, recovery_stacks, refused_identity_audit, require,
+from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
                                      rust_recovery, rust_socket_profile, zero)
 
 
@@ -128,8 +128,15 @@ def c(reports):
             and all(zero(rows[k]['streamOwnersAfter']) and zero(rows[k]['quarantinedConnectionsAfter']) for k in relevant),
             'libcurl STARTTLS owner retirement')
     smtp_upgrade(rows, by_case(record['nativeStarttlsReference']['cases']), versions, refusals)
+    dns = rows.get('unchanged-easy-dns', {})
+    if 'duringResolution' in dns:
+        require(dns['duringResolution'] == dict(stream_occupied_slots=1, stream_owners=1,
+                                                stream_opening_owners=1, stream_connections=0)
+                and dns['dnsQueries'] == 2 and dns['contacts'] == 1 and zero(dns['streamOwnersAfter'])
+                and zero(dns['quarantinedConnectionsAfter']), 'libcurl DNS opening retirement')
     return [{**client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())},
-                      list(refusals.values())), **curl_tls_recovery(record)}]
+                      list(refusals.values())), **curl_tls_recovery(record),
+             **({'duringResolution': dns['duringResolution']} if 'duringResolution' in dns else {})}]
 
 
 def lettre_exchange(signed, rows, stock, versions):
@@ -173,6 +180,25 @@ def rust(reports):
                         **rust_socket_profile(composition, signed, rows, encrypted=True),
                         **rust_recovery(signed, encrypted=True)})
     return clients
+
+
+def operator_audit(summary, journal):
+    """Reconstruct counts from the original node journal, independently of the frontend."""
+    expected = {}
+    for event in journal['events'][::2]:
+        row = expected.setdefault(event['operation'], dict.fromkeys((
+            'attempts', 'committed', 'rejected', 'notStarted', 'unknown', 'unpairedAttempts', 'unpairedOutcomes'), 0))
+        row['attempts'] += 1
+        row['committed'] += 1
+    unknown = journal['scopeUnknownOutcomes']
+    expected['write']['committed'] -= unknown
+    expected['write']['unknown'] = unknown
+    coverage = summary['coverage']
+    require(summary['executionPermission'] is False and summary['scope'] == 'tenant'
+            and summary['operations'] == expected and coverage['timeFiltered'] is True
+            and 1 <= coverage['pages'] <= 64 and coverage['scanned'] >= len(journal['events'])
+            and coverage['unknownOutcomes'] == unknown, 'Go operator audit does not match the journal')
+    return {'operations': expected, 'pages': coverage['pages']}
 
 
 def go_client_identity(reports):
@@ -226,14 +252,47 @@ def go_client_identity(reports):
                     and session['handshakeRefused'] is False and session['noop'] is session['quit'] is True,
                     'Go client certificate did not match the authorized identity')
     require(sessions == rotation['sessions'], 'unexpected Go client sessions')
+    live = rotation.get('liveRotation')
+    if 'liveRotation' in rotation or any('nextClientCertificate' in session for session in sessions):
+        require(live == {'boundary': 'authenticated-noop-before-reply', 'original': 'Ed25519',
+                         'replacement': 'ECDSA-P256'}
+                and [index for index, session in enumerate(sessions) if 'nextClientCertificate' in session] == [1]
+                and 'sha256:' + sessions[1]['nextClientCertificate'] == current,
+                'Go client trust handoff did not precede the original reply')
+    recovery = go_recovery(record)
     audit = {}
+    if 'protectedInputs' in record:
+        controls = record['protectedInputs']
+        refusal = {'stage': 'providerCatalog', 'code': 'unavailable', 'exitStatus': 1}
+        cases = ('missing', 'group-writable', 'symlink', 'oversized')
+        require(live and controls == {'refusals': dict.fromkeys(cases, refusal),
+                                      'replacedAfterStartup': 2, 'secretEpoch': 1}
+                and type(controls['secretEpoch']) is type(controls['replacedAfterStartup']) is int
+                and all(type(row['exitStatus']) is int for row in controls['refusals'].values()),
+                'Go client protected input generation')
+        audit['protectedInputs'] = controls
     if 'retiredHandshake' in record or 'mtls/installed/retired-handshake.json' in getattr(reports, 'members', {}):
-        observed = refused_identity_audit(reports.read('mtls/installed/retired-handshake.json'))
+        journal = reports.read('mtls/installed/retired-handshake.json')
+        observed = refused_identity_audit(journal)
         require(record['retiredHandshake'] == observed and record['finalAudit']['audit_unknown_outcomes']
                 == str(observed['unknownOutcomes']), 'Go identity final audit mismatch')
         audit['retiredHandshake'] = observed
-    return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)),
-            **audit,
+    if 'operatorAudit' in record or 'mtls/installed/operator-audit.json' in getattr(reports, 'members', {}):
+        require('retiredHandshake' in audit and record['operatorAudit'] == reports.read('mtls/installed/operator-audit.json'),
+                'Go operator audit missing its journal or summary')
+        audit['operatorAudit'] = operator_audit(record['operatorAudit'], journal)
+    if recovery:
+        original = reports.read('outside/original-signed/result.json')
+        if 'operatorAudit' in audit or 'packagedOperator' in record:
+            require('operatorAudit' in audit and record['packagedOperator'] == original['packagedOperator']
+                    and record['operatorCommands'] == ['prepare', 'grant', 'inspect', 'inspect', 'audit', 'revoke'],
+                    'Go packaged audit operator changed')
+            audit['operatorAudit']['build'] = digest(record['packagedOperator']['build'])
+        require(original['nativeBinaries'] == record['nativeBinaries']
+                and all(record['foreignRecovery'][key] == original['foreignRecovery'][key]
+                        for key in ('component', 'resourceLock')), 'Go SMTP recovery build changed')
+    return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)), **recovery,
+            **({'liveRotation': live} if live else {}), **audit,
             'guestVisible': True, 'previousCertificate': previous, 'currentCertificate': current,
             'sourceDigest': digest(build['sourceDigest']), 'lockDigest': digest(closure['lockDigest'])}
 

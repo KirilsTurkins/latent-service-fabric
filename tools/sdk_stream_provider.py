@@ -48,7 +48,7 @@ def companion(log):
     return {'signedCases': tests, 'observations': rows}
 
 
-def host(receipt, original, signed, checkout):
+def host(receipt, original, signed, checkout, buffers=None):
     require(receipt['schemaVersion'] == 'lsf.host-tls-provider-reference.v1'
             and receipt['sourceRevision'] == checkout and receipt['sourceBefore'] == receipt['sourceAfter']
             and receipt['testExitCode'] == 0 and not receipt['ignored']
@@ -68,7 +68,17 @@ def host(receipt, original, signed, checkout):
             require(type(sample['peakBytes']) is int and 0 <= sample['peakBytes'] <= sample['allowanceBytes']
                     and sample['remainingBytes'] == 0, 'unretired TLS provider allocation group')
             profiles[key][group] = sample
-    return {'signedCases': passed(signed, TLS, filtered=True), 'providerCases': cases,
+    extra = {}
+    if buffers is not None or 'peerThreadStackResidency' in receipt:
+        require(buffers is not None and 'peerThreadStackResidency' in receipt,
+                'missing isolated stack evidence')
+        peer = provider.worker_stack_residency(buffers, peer=True)
+        require(peer == receipt['peerThreadStackResidency']
+                and provider.worker_stack_residency(buffers) == receipt['testThreadStackResidency']
+                and provider.established_socket_buffers(buffers) == receipt['establishedSocketBuffers'],
+                'inconsistent TLS stack or socket measurements')
+        extra['peerThreadStackResidency'] = peer
+    return {'signedCases': passed(signed, TLS, filtered=True), 'providerCases': cases, **extra,
             'compiler': receipt['compiler'], 'testExecutableSha256': receipt['testExecutableSha256'],
             'provider': receipt['sourceBefore']['selectedProvider']['package'],
             'compiledTls': receipt['compiledTls'], 'allocationProfiles': profiles,
@@ -84,7 +94,9 @@ def read_archive(owner, reports, checkout):
 
     if owner == COMPANION:
         return companion(log('nonblocking-streams.log'))
-    return host(reports.read('receipt.json'), log('tests.stdout.log'), log('signed-component.log'), checkout)
+    sample = 'established-socket-buffers.stdout.log'
+    return host(reports.read('receipt.json'), log('tests.stdout.log'), log('signed-component.log'), checkout,
+                log(sample) if sample in reports.members else None)
 
 
 def collect(owner, run_id, head, checkout):
@@ -134,4 +146,15 @@ def markdown(reports):
             text = (f"{len(report['signedCases'])} signed socket tests. The three v2 calls made one, one and zero "
                     "outbound requests. Each finished with zero live connections and zero held host bytes.")
         lines.append(f'- [{owner}]({link}) passed {text} [Details]({owner}.json)')
+    host_report = reports.get(HOST, {})
+    if host_report.get('status') == 'passed' and 'peerThreadStackResidency' in host_report:
+        lines.extend(['', 'The maximum-chain exchange runs on two threads. These stack samples include',
+                      'earlier work and the test harness. They show resident bytes at each barrier.', '',
+                      '| Protocol | Thread | Mapping | Before | Established | Retired |',
+                      '| --- | --- | ---: | ---: | ---: | ---: |'])
+        for version in ('TLS 1.3', 'TLS 1.2'):
+            for label, key in (('Provider', 'testThreadStackResidency'), ('Peer', 'peerThreadStackResidency')):
+                sample = host_report[key][version]
+                sizes = ' | '.join(f"{sample['residentBytes'][phase]:,}" for phase in ('before', 'established', 'retired'))
+                lines.append(f"| {version} | {label} | {sample['mappingBytes']:,} | {sizes} |")
     return [*lines, '']

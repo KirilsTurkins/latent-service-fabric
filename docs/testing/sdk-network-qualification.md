@@ -184,6 +184,15 @@ runtime high-water marks and pending growth separate. The short greeting on
 the fresh delivery supplies a comparison under the same grant. Earlier
 reports measured the held final reply only on the exact-limit delivery.
 
+## An opening during DNS
+
+The libcurl hostname case withholds the first DNS reply while the stream
+operator inspects the original deployment. One opening occupies one slot.
+The TCP peer has had no contact. After the inspection the resolver answers
+both questions and the same call completes one HTTP exchange. The signed
+report records these counters under `duringResolution` separately from
+the zero owners and zero quarantined connections after the call.
+
 ## Certificate replacement controls
 
 The SSLSocket, SslStream and Node TLS clients use one loopback listener.
@@ -201,6 +210,32 @@ The `trustChallenge` field records the four public certificate digests and
 the leaf sequence for both runs. Earlier three-case reports cover wrong
 hostnames only. The Go STARTTLS client separately replaces its explicit
 guest trust root and verifies successful delivery under the new authority.
+
+The installed Go node must refuse four changes to a client identity before
+reporting readiness. The first file is missing, writable by its group, a
+symbolic link or one byte larger than the 4096-byte secret limit. Only a
+synthetic file receives group write access. Each process must exit with
+the provider startup error and no standard output. The runner restores
+the original input before starting the same node again. After readiness
+it replaces both private files with public placeholders. The two signed
+client sessions for each identity must still use the certificates loaded
+at startup. Operators should provision a new credential generation and
+change the explicit grant for rotation. Replacing a file alone does not
+revoke the installed value.
+
+The Go mutual STARTTLS programme separately reads its own private client
+key through the protected guest secret interface. The peer changes trust
+from an Ed25519 certificate to a P-256 certificate during the first identity's
+TLS 1.2 session. That session finishes. A new connection with the retired
+certificate fails before the peer accepts another SMTP command. The new
+identity then succeeds with both TLS versions.
+
+The packaged operator queries the tenant journal for the rejected handshake.
+The report compares the counts with the original attempts and outcomes.
+An uncertain final write is retained if the only subsequent operation is
+close. A second tenant exercises its own resource on the same cell without
+stream or secret grants. Only public certificate fingerprints and operation
+summaries appear in the catalogue.
 
 ## Reading the tenant memory table
 

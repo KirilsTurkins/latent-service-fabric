@@ -190,6 +190,60 @@ def broker_sample(root):
     return {key: int(usage['counters'][key]) for key in keys}
 
 
+PLAIN_CASE = 'plain-greeting'
+PLAIN_INPUT = b'["CTL"]'
+PLAIN_OUTPUT = b'[{"ok":"CTL"}]'
+
+
+def add_plain_control(application):
+    """Keep the original grants, fixtures, method and timeout on the same component."""
+    location = application / 'tests'
+    document = decode(paths.read(location, 'scenarios.json'))
+    cases = document['scenarios']
+    require(cases[0]['id'] == 'dependency-output' and all(case['id'] != PLAIN_CASE for case in cases),
+            'watch-control-needs-original-scenario')
+    (location / 'plain-input.json').write_bytes(PLAIN_INPUT)
+    (location / 'plain-expected.json').write_bytes(PLAIN_OUTPUT)
+    cases.append({**cases[0], 'id': PLAIN_CASE, 'input': 'tests/plain-input.json',
+                  'expect': {'category': 'success', 'payload': 'tests/plain-expected.json'}})
+    (location / 'scenarios.json').write_bytes(encode(document))
+
+
+def plain_control(first, warm, control):
+    require(control['selection'] == [PLAIN_CASE] and len(control['results']) == 1
+            and control['passed'] is True and control['environment'] == 'node'
+            and control['pendingOperation'] is None
+            and control['cleanup'] == 'invocation-results-received-node-retained',
+            'watch-control-result')
+    row = control['results'][0]
+    original = warm['results'][0]
+    require(row['id'] == PLAIN_CASE and row['targetMatches'] is row['outcomeKnown'] is True
+            and row['status'] == 'passed' and row['category'] == 'success'
+            and row['activationId'] and row['activationId'] not in {
+                sample['activationId'] for run in (first, warm) for sample in run['results']}
+            and row['inputSha256'] == digest(PLAIN_INPUT) and row['payloadSha256'] == digest(PLAIN_OUTPUT)
+            and row['resolvedRevision'] == original['resolvedRevision']
+            and all(control['identity'][key] == warm['identity'][key]
+                    for key in ('source', 'artifacts', 'testSigning', 'expectedRevision')),
+            'watch-control-revision-or-payload')
+    result = {'consumption': consumption(row), 'clientMicros': control['invocationClientMicros'][PLAIN_CASE],
+              'component': control['identity']['artifacts']['component']}
+    if 'runtimeMeasurements' in control:
+        ownership = control['runtimeMeasurements'][PLAIN_CASE]
+        process_only = ownership.get('scope') == 'node-process'
+        process = ownership if process_only else ownership['nodeProcess']
+        require(process['status'] == 'observed' and process['scope'] == 'node-process'
+                and all(process[phase]['residentPages']['residentBytes'] > 0 for phase in ('before', 'after')),
+                'watch-control-process')
+        if process_only:
+            require(process['tenantAccounting'] == 'not-configured', 'watch-control-ledger-scope')
+        else:
+            require(ownership['status'] == 'observed' and ownership['nativeMemory']['releasedLedgers'] == 1,
+                    'watch-control-ownership')
+            result['ownership'] = ownership
+    return result
+
+
 def observe_runtime(report, label, workspace, front, deployed, initial):
     """Repeat one successful, read-only greeting on the existing reviewed deployment."""
     root = helper.root_directory() / workspace
@@ -205,6 +259,16 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
     require((start is None) == (end is None), 'watch-broker-scope-changed')
     if start is not None:
         result['runtime']['warmBroker'] = {'before': start, 'after': end}
+        measurements = initial.get('runtimeMeasurements')
+        require(isinstance(measurements, dict) and set(measurements) == set(initial['selection']),
+                'watch-first-call-measurement-missing')
+        require(all(row.get('status') == 'observed' and row.get('scope') == 'isolated-node-interval'
+                        and row['nativeMemory']['releasedLedgers'] == 1 for row in measurements.values()),
+                'watch-first-call-measurement-' + next((row['reason'] for row in measurements.values()
+                    if row.get('status') == 'unavailable' and re.fullmatch(
+                        r'(?:sdk-runtime|runtime-measurement|guarded-stack)-[a-z-]{1,48}', row.get('reason', ''))),
+                    'incomplete'))
+        result['runtime']['firstOwnership'] = measurements[case]
         if label == 'initial':
             status = front(label + '-tenant-status', 'status', '--runtime', '--wait-idle')
             tenant = decode(status.stdout, 1024 * 1024)['result']
@@ -216,6 +280,18 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
                         item['held'] == item['fullRoots'] == '0' for item in tenant['resources'].values()),
                     'watch-runtime-status-not-retired')
             result['runtime']['tenantAfterWarm'] = tenant
+    # Keep the control outside the existing two-call timing and broker samples.
+    reply = front(label + '-plain-node-test', 'test', '--environment', 'node', '--select', PLAIN_CASE,
+                  '--measure-runtime')
+    control = decode(reply.stdout, 1024 * 1024)['result']
+    result['runtime']['plainControl'] = plain_control(initial, repeated, control)
+    require('runtimeMeasurements' in control and ('ownership' in result['runtime']['plainControl']) == (start is not None),
+            'watch-control-accounting-mode')
+    last = service.request(root, 'usage', timeout=5)
+    pages = {name: sample.get('residentPages') for name, sample in (
+        ('first', before), ('warm', after), ('plain', last))}
+    require(all(pages.values()), 'watch-node-resident-pages-unavailable')
+    result['runtime']['residentPages'] = pages
 
 
 def runtime_costs(build, deployed, initial, repeated, before, after):
@@ -246,18 +322,22 @@ def runtime_costs(build, deployed, initial, repeated, before, after):
         values[name + 'Threads'] = usage['threads']
     require(all(type(value) is int and value > 0 for value in values.values()), 'node-usage-unavailable')
     for name, run in (('first', initial), ('warm', repeated)):
-        sample = run['results'][0].get('consumption', {})
-        measured = {}
-        for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests'):
-            value = sample.get(field)
-            require(isinstance(value, str) and re.fullmatch(r'0|[1-9][0-9]{0,15}', value)
-                    and int(value) < 2 ** 53, 'invocation-consumption-unavailable')
-            measured[field] = int(value)
-        require(measured['cpuFuel'] > 0 and measured['peakMemoryBytes'] > 0
-                and measured['childCalls'] == measured['outboundRequests'] == 0,
-                'unexpected-dependency-invocation-consumption')
-        values[name + 'Consumption'] = measured
+        values[name + 'Consumption'] = consumption(run['results'][0])
     return values
+
+
+def consumption(result):
+    sample = result.get('consumption', {})
+    measured = {}
+    for field in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests'):
+        value = sample.get(field)
+        require(isinstance(value, str) and re.fullmatch(r'0|[1-9][0-9]{0,15}', value)
+                and int(value) < 2 ** 53, 'invocation-consumption-unavailable')
+        measured[field] = int(value)
+    require(measured['cpuFuel'] > 0 and measured['peakMemoryBytes'] > 0
+            and measured['childCalls'] == measured['outboundRequests'] == 0,
+            'unexpected-dependency-invocation-consumption')
+    return measured
 
 
 def reject_changed_inputs(command, frontend, controller, staged, lock):

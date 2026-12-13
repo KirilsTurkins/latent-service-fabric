@@ -75,6 +75,76 @@ def warm_ownership(measurement):
         raise ValueError(str(error)) from error
 
 
+def first_ownership(observed):
+    """Keep only closed groups of per-invocation values from the signed helper."""
+    from tools.sdk_runtime_costs import KINDS, EVENTS
+    require(isinstance(observed, dict) and observed.get('status') == 'observed'
+            and observed.get('scope') == 'isolated-node-interval'
+            and number(observed['reusableStores']) == 1, 'first invocation unavailable')
+    groups = {'peakSums': KINDS, 'refusedRoots': KINDS, 'lifecycleRoots': EVENTS,
+              'guardedStacks': ('mappings', 'mappedBytes', 'unmaps', 'unmappedBytes'),
+              'nativeMemory': ('releasedLedgers', 'reservedPeakSumBytes', 'confirmedPeakSumBytes')}
+    row = {'reusableStores': 1}
+    for group, keys in groups.items():
+        sample = observed.get(group)
+        require(isinstance(sample, dict) and set(sample) == set(keys), 'missing first invocation counters')
+        row[group] = {key: number(sample[key]) for key in keys}
+    stacks, memory = row['guardedStacks'], row['nativeMemory']
+    require(stacks['mappings'] == stacks['unmaps'] and stacks['mappedBytes'] == stacks['unmappedBytes']
+            and bool(stacks['mappings']) == bool(stacks['mappedBytes'])
+            and memory['releasedLedgers'] == 1 and memory['confirmedPeakSumBytes'] <= memory['reservedPeakSumBytes']
+            and sum(row['peakSums'].values()) <= 8192
+            and all(value <= 1 for group in ('refusedRoots', 'lifecycleRoots') for value in row[group].values()),
+            'first invocation ownership mismatch')
+    if 'releaseObservation' in observed:
+        release = observed['releaseObservation']
+        row['releaseObservation'] = {'samples': number(release['samples'], 1),
+                                     'elapsedMicros': number(release['elapsedMicros'])}
+        require(row['releaseObservation']['samples'] <= 201, 'excessive retirement samples')
+    return row
+
+
+def tenant_retirement(tenant):
+    from tools.sdk_runtime_costs import KINDS
+    require(tenant['scope'] == 'tenant' and tenant['executionPermission'] is False
+            and tenant['outcome'] == 'tenant-sessions-idle' and number(tenant['observations'], 1) <= 16
+            and all(tenant[key] == '0' for key in ('sessions', 'occupiedSessionSlots', 'roots', 'liveChildren',
+                        'delegatedBytes', 'retiredWithResources', 'outstandingLedgers'))
+            and set(tenant['resources']) == set(KINDS)
+            and all(row['held'] == row['fullRoots'] == '0' for row in tenant['resources'].values())
+            and tenant['memory'] == dict.fromkeys(('confirmedNativeBytes', 'reservedNativeBytes',
+                                                  'pendingGrowthBytes', 'runtimePeakSumBytes'), '0'),
+            'tenant resources not retired')
+    return {'outstandingLedgers': 0, 'observations': tenant['observations'], 'outcome': 'tenant-sessions-idle'}
+
+
+def plain_control(sample, component, measured):
+    require(sample['component'] == component and ('ownership' in sample) == measured,
+            'plain control changed component or measurement mode')
+    values = {key: number(sample['consumption'][key], int(key in ('cpuFuel', 'peakMemoryBytes')))
+              for key in ('cpuFuel', 'peakMemoryBytes', 'wallTimeMicros', 'childCalls', 'outboundRequests')}
+    require(values['childCalls'] == values['outboundRequests'] == 0, 'unexpected plain control dispatch')
+    return {'component': component, 'consumption': values, 'clientMicros': number(sample['clientMicros'], 1),
+            **({'ownership': first_ownership(sample['ownership'])} if measured else {})}
+
+
+def resident_pages(samples):
+    phases = ('first', 'warm', 'plain')
+    fields = ('residentBytes', 'proportionalBytes', 'anonymousBytes', 'privateBytes', 'sharedBytes', 'swapBytes')
+    require(isinstance(samples, dict) and set(samples) == set(phases), 'incomplete node memory comparison')
+    result = {}
+    for phase in phases:
+        sample = samples[phase]
+        require(isinstance(sample, dict) and set(sample) == set(fields), 'unexpected memory fields')
+        counts = {key: number(sample[key]) for key in fields}
+        rss = counts['residentBytes']
+        require(counts['privateBytes'] + counts['sharedBytes'] == rss
+                and 0 < counts['proportionalBytes'] <= rss and counts['anonymousBytes'] <= rss
+                and all(value % 1024 == 0 for value in counts.values()), 'inconsistent node memory')
+        result[phase] = counts
+    return result
+
+
 def project(language, report, checkout):
     require(report['schemaVersion'] == f'latent.{language}.dependency-watch-qualification.v1'
             and report['passed'] is True and report['phase'] == 'complete'
@@ -135,6 +205,20 @@ def project(language, report, checkout):
                         'unexpected dependency invocation dispatch')
         if 'warmBroker' in value['runtime']:
             runtime['warmOwnership'] = warm_ownership(value['runtime']['warmBroker'])
+        if 'tenantAfterWarm' in value['runtime']:
+            require(stage == 'initial' and 'warmOwnership' in runtime, 'unexpected tenant status')
+            runtime['tenantAfterWarm'] = tenant_retirement(value['runtime']['tenantAfterWarm'])
+        if 'firstOwnership' in value['runtime']:
+            require('nativeMemory' in runtime.get('warmOwnership', {}) and 'firstConsumption' in runtime,
+                    'missing paired measurements')
+            runtime['firstOwnership'] = first_ownership(value['runtime']['firstOwnership'])
+        if 'plainControl' in value['runtime']:
+            require('warmConsumption' in runtime, 'missing warm call for plain control')
+            runtime['plainControl'] = plain_control(value['runtime']['plainControl'], item['component'],
+                                                    'firstOwnership' in runtime)
+        if 'residentPages' in value['runtime']:
+            require('plainControl' in runtime, 'missing control for resident memory')
+            runtime['residentPages'] = resident_pages(value['runtime']['residentPages'])
         costs[stage] = {**item, 'fresh': fresh, 'reused': reused, 'runtime': runtime}
         if 'resolution' in value:
             sample = value['resolution']
@@ -154,6 +238,12 @@ def project(language, report, checkout):
     require(not measured or len(measured) == len(STAGES), 'incomplete deployment measurements')
     observed = [stage for stage, item in costs.items() if 'warmOwnership' in item['runtime']]
     require(not observed or len(observed) == len(STAGES), 'incomplete warm ownership measurements')
+    first = [stage for stage, item in costs.items() if 'firstOwnership' in item['runtime']]
+    require(not first or len(first) == len(STAGES), 'incomplete first ownership measurements')
+    controls = [stage for stage, item in costs.items() if 'plainControl' in item['runtime']]
+    require(not controls or len(controls) == len(STAGES), 'incomplete same-component control measurements')
+    pages = [stage for stage, item in costs.items() if 'residentPages' in item['runtime']]
+    require(not pages or len(pages) == len(STAGES), 'incomplete node memory measurements')
     result.update(status='passed', builds=costs)
     return result
 

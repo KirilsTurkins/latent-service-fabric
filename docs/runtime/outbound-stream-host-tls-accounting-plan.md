@@ -52,13 +52,18 @@ or unattributed physical costs remain a failing accounting obligation.
 The maximum-chain case records stack residency for TLS 1.2 and TLS 1.3 before
 setup, with the established connection, and after retirement. The test locates
 the mapping containing a local variable in Linux `/proc/self/smaps`. Only its
-size and resident bytes appear in the report. The current-thread Tokio runtime
-shares that stack with the peer and test harness. The samples include earlier
-stack use and measurement overhead. They do not measure a high-water mark
-or isolate the provider's frames. Heaptrack runs separately.
+size and resident bytes appear in the report. Each endpoint now owns a
+current-thread Tokio runtime. The server generates its certificates on a
+separate thread and passes only the port, thread identity and public roots to
+the test. The test checks the two thread identities before connecting. The
+SDK collector compares both sets of samples with the original socket log.
+The samples include earlier stack use and measurement overhead. They do
+not measure a high-water mark or isolate the provider's frames from the
+test harness. Heaptrack runs separately.
 
 The [175-case provider run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970629531)
-measured a 2 MiB stack mapping. TLS 1.3 ran first, with resident bytes rising
+shared a 2 MiB stack mapping between the peer and the provider.
+TLS 1.3 ran first, with resident bytes rising
 from 49,152 to 266,240. TLS 1.2 used the same thread and reached 274,432
 resident bytes. The pages remained resident after each connection retired.
 The [provider report](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970629531/artifacts/16614998353)

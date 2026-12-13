@@ -205,6 +205,7 @@ public class ApiExportsImpl : IApiExports {
     public static Result<string,string> Greet(string name) {
         if (calls++ != 0) return Result<string,string>.Err("activation-state-reused");
         string clean = Text.Trim(name);
+        if (clean == "CTL") return Result<string,string>.Ok(clean);
         if (clean.Length == 0 || Text.Utf8Length(clean)>100) return Result<string,string>.Err("invalid-watch-input");
         return Result<string,string>.Ok(''' + body + ''');
     }

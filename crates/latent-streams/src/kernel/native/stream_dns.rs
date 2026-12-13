@@ -67,7 +67,7 @@ impl packets::DnsIo for NativeIo {
     fn try_write(&mut self, input: &[u8]) -> Result<Option<usize>, NetworkError> {
         let written = self
             .socket
-            .try_write(input)
+            .try_write(input, None)
             .map_err(|fault| self.failed(fault))?;
         self.protocol_progress |= written.is_some_and(|count| count != 0);
         Ok(written)
@@ -75,7 +75,7 @@ impl packets::DnsIo for NativeIo {
 
     fn try_read(&mut self, output: &mut [u8]) -> Result<Option<usize>, NetworkError> {
         self.socket
-            .try_read(output)
+            .try_read(output, None)
             .map_err(|fault| self.failed(fault))
     }
 

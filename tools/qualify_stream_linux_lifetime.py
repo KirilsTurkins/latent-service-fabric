@@ -38,6 +38,11 @@ def overlay(source):
         destination = source / relative
         with original.open('rb') as src, destination.open('xb') as target:
             shutil.copyfileobj(src, target)
+    # Keep the dated factory object inputs intact. The bootable provider
+    # carries this protocol fix and archives the exact compiled source below.
+    for patch in ('stream-operation-deadlines.patch', 'stream-poll-events.patch'):
+        subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i', SUITE / patch],
+                       cwd=source, check=True, timeout=30)
 
 
 Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
@@ -146,11 +151,16 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_provider_named_tls12', 'userspace_provider_named_tls13',
                   'userspace_provider_alias_certificate_denied', 'userspace_provider_named_address_denied')
         cases += ('userspace_provider_cancel_tls12', 'userspace_provider_cancel_tls13')
+        cases += ('userspace_provider_slot_reuse',)
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
     if machine != 'q35':
         for line in serial.splitlines():
+            reuse = re.search(r'LSFREUSE (\d) (\d{1,20}) (\d{1,10}) (\d{1,10})\b', line)
+            if reuse:
+                print(json.dumps(dict(zip(('reuseRound', 'ownerGeneration', 'pendingBytes', 'finalFrees'),
+                                          map(int, reuse.groups()), strict=True))))
             match = re.search(r'LSFMEM (provider[a-z0-9-]{0,32})' + r' (\d{1,10})' * 7 + r'\b', line)
             if match:
                 print(json.dumps(dict(zip(('case', 'stackResidentBytes', 'rootsPeakBytes', 'tlsPeakBytes',
@@ -167,6 +177,7 @@ def package(source, build, log, archive, *, machine='uml'):
                 (MATERIALS / 'admission.h', 'overlay/admission.h'),
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
                 *((MATERIALS / name, 'overlay/' + name) for name in FACTORY),
+                (source / 'net/core/factory-stream-operations.c', 'compiled/net/core/factory-stream-operations.c'),
                 (PROTOCOL, PROTOCOL.relative_to(ROOT).as_posix()),
                 (PROTOCOL.with_name('dns_packets.rs'), PROTOCOL.with_name('dns_packets.rs').relative_to(ROOT).as_posix()),
                 (ROOT / 'crates/latent-network/src', 'crates/latent-network/src'),

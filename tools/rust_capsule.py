@@ -74,6 +74,7 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--frontend", type=Path, help="Absolute executable from the authenticated standalone frontend installation")
         command.add_argument("--frontend-sha256", help="Exact reviewed sha256:<64 hex> of the selected executable")
         command.add_argument("--frontend-timeout", type=int, default=600, help="Wrapper lifetime, 1..3600 seconds; original remote budgets are preserved")
+        command.add_argument("--measure-runtime", action="store_true", help="measure selected signed tests on an isolated node")
         if operation == "test":
             command.add_argument("--environment", choices=("node", "portable"), default="node")
         else:
@@ -122,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
                     selections=tuple(args.select), environment=getattr(args, 'environment', 'node'),
                     **({'executable_approval': args.executable_approval}
                        if getattr(args, 'executable_approval', None) is not None else {}))
+                if args.measure_runtime:
+                    delegated.append("--measure-runtime")
                 outcome = guest_authoring_frontend.execute(owner, args.command, delegated,
                     frontend=args.frontend, expected=args.frontend_sha256, timeout_seconds=args.frontend_timeout)
                 guest_authoring_frontend.emit(outcome)

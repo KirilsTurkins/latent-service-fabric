@@ -48,6 +48,19 @@ def file_digest(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
+def recovery_from(outside):
+    """Reuse the independently signed resource client's original compiler output."""
+    from tools.application_dependencies import LOCK
+    result = read_json(outside / 'original-signed/result.json')
+    artifact = outside / 'resource-build'
+    lock = file_digest(outside / 'resource-project' / LOCK)
+    previous = result['foreignRecovery']
+    require(result['status'] == 'passed' and result['cleanShutdown'] is True
+            and previous['component'] == file_digest(artifact / 'component.wasm')
+            and previous['resourceLock'] == lock, 'smtp-recovery-compiler-output-changed')
+    return artifact, lock
+
+
 def operator(command, *args):
     return Operator(None, None)(command, *args)
 
@@ -181,7 +194,7 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
         observe_current_provider=False, outside_module=None, guest_delivery=False, recovery=None, frontend=None,
         guest_mtls=False):
-    require(recovery is None or guest_delivery, 'installed-smtp-recovery-needs-delivery')
+    require(recovery is None or guest_delivery or guest_mtls, 'installed-smtp-recovery-needs-tls-peer')
     require(sum((guest_starttls, rotate_provider, observe_current_provider, guest_delivery, guest_mtls)) <= 1,
             'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
@@ -245,8 +258,13 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                               foreign=recovery is not None, control=operator, guest_mtls=guest_mtls)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
+        if guest_mtls:
+            refusals = identities.startup_refusals(client, node_binary, config)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
         owners.callback(node.close)
+        if guest_mtls:
+            identities.replace_installed_inputs(node_dir)
+            report['protectedInputs'] = {'refusals': refusals, 'replacedAfterStartup': 2, 'secretEpoch': 1}
         probe = Probe(node, file_identity(node_binary)) if outside_module is not None else None
         package = signed / manifest['metadata']['name']
         published = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
@@ -325,6 +343,12 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                     write_json(output / (label + '-control.json'), row['providerControl'])
                 preserve_journal(label, started, finished)
                 raise
+            if guest_mtls and foreign and label in (
+                    'ungranted-identity', 'ungranted-port', 'retired-identity', 'superseded-grant'):
+                foreign.check(peers, 'after-' + label)
+                if label == 'retired-identity':
+                    foreign.check(peers, 'trap-after-retired-identity', 'trap')
+                    foreign.check(peers, 'after-trap')
 
         observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0],
                 tls=identity_input if guest_mtls else None)
@@ -443,6 +467,18 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             write_json(output / 'retired-handshake.json', journal)
             report['retiredHandshake'] = refused_identity_audit(journal)
             expected_unknown = report['retiredHandshake']['unknownOutcomes']
+            summary = operator('audit', *arguments, '--root-activation', 'smtp-' + label,
+                               '--from-unix-millis', start, '--to-unix-millis', end)
+            write_json(output / 'operator-audit.json', summary)
+            operations = summary['operations']
+            require(summary['executionPermission'] is False and summary['scope'] == 'tenant'
+                    and set(operations) == {'connect', 'read', 'write', 'close'}
+                    and sum(item['attempts'] for item in operations.values()) == report['retiredHandshake']['attempts']
+                    and operations['connect']['committed'] == operations['close']['committed'] == 1
+                    and operations['write']['unknown'] == summary['coverage']['unknownOutcomes'] == expected_unknown
+                    and all(item['unpairedAttempts'] == item['unpairedOutcomes'] == 0 for item in operations.values()),
+                    'installed-smtp-refused-identity-operator-audit')
+            report['operatorAudit'] = summary
         if rotate_provider:
             check_cleanup()
             def current_plan(epoch):
@@ -549,8 +585,11 @@ if __name__ == '__main__':
     modes.add_argument('--rotate-provider', action='store_true')
     modes.add_argument('--observe-current-provider', action='store_true')
     parser.add_argument('--outside-module', help='verify the captured external module at this coordinate')
+    parser.add_argument('--recovery-from', type=Path, help='reuse the resource build of this outside SMTP run')
+    parser.add_argument('--frontend', type=Path, help='use the packaged Linux operator')
     args = parser.parse_args()
     print(run(args.fixture, args.cli, args.node, args.signer, args.output,
               guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
               observe_current_provider=args.observe_current_provider, outside_module=args.outside_module,
-              guest_delivery=args.guest_delivery, guest_mtls=args.guest_mtls)['status'])
+              guest_delivery=args.guest_delivery, guest_mtls=args.guest_mtls,
+              recovery=recovery_from(args.recovery_from) if args.recovery_from else None, frontend=args.frontend)['status'])

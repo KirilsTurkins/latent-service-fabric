@@ -121,6 +121,73 @@ async fn resolved_ip_connects_without_another_resolver_call_and_expires_at_dns_t
 }
 
 #[tokio::test]
+async fn pending_named_lookup_holds_opening_and_resolver_until_cancellation() {
+    let dns = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut cfg = config();
+    cfg.named_ipv4 = true;
+    cfg.limits.maximum_connections = 1;
+    cfg.limits.maximum_connections_per_tenant = 1;
+    cfg.limits.maximum_connections_per_activation = 1;
+    let dest = &mut cfg.destinations[0];
+    dest.endpoint.host = "pending.test".into();
+    dest.resolution = StreamResolution::Dns {
+        server: dns.local_addr().unwrap(),
+        maximum_ttl_seconds: 1,
+    };
+    let endpoint = dest.endpoint.clone();
+    let fixture = Fixture::new(cfg);
+    let lifecycle =
+        StreamLifecycle::from_installed_for_qualification("streams", fixture.provider.clone())
+            .unwrap();
+    let (session, control) = fixture.session(5000);
+    let baseline = control.budget.host_memory_bytes();
+    let mut lookup = fixture.provider.resolve_ipv4(&session, &endpoint).unwrap();
+    assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 1);
+    let mut packet = [0; 512];
+    tokio::select! {
+        result = dns.recv_from(&mut packet) => assert!(result.unwrap().0 > 12),
+        _ = &mut lookup => panic!("lookup finished without a reply"),
+    }
+    let status = lifecycle.status().unwrap();
+    assert_eq!(status.usage.owners, 1);
+    assert_eq!(status.available_connection_slots, 0);
+    assert_eq!(
+        fixture.provider.inner.resolvers[0]
+            .as_ref()
+            .unwrap()
+            .usage()
+            .active,
+        1
+    );
+    assert!(control.budget.host_memory_bytes() > baseline);
+    let denied = fixture.provider.resolve_ipv4(&session, &endpoint);
+    assert_eq!(denied.err().unwrap().code, StreamErrorCode::Exhausted);
+    assert_eq!(
+        control.budget.snapshot_at(Instant::now()).outbound_requests,
+        1
+    );
+    lifecycle.retire();
+    assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 1);
+    drop(lookup);
+    assert_eq!(
+        fixture.provider.inner.resolvers[0]
+            .as_ref()
+            .unwrap()
+            .usage()
+            .active,
+        0
+    );
+    assert_eq!(fixture.pools.snapshot().unwrap().connections, 0);
+    assert_eq!(lifecycle.status().unwrap().occupied_connection_slots, 0);
+    assert_eq!(control.budget.host_memory_bytes(), baseline);
+    drop(lifecycle);
+    drop(session);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
+#[tokio::test]
 async fn a_denied_dns_answer_refuses_the_whole_set_before_any_tcp_contact() {
     let dns = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
