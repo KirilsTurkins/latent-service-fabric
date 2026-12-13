@@ -22,7 +22,7 @@ STANDARD_STDIO_SHA256 = "e62d4a4f666199e96d10908125c7a8181657ead199942b2cc504947
 # Seven same-compiler exports share the connection and its nonblocking mode.
 # Scalar and vectored transfers use the same generated typed bindings.
 STANDARD_NETWORK = "sdk/rust-standard-network"
-STANDARD_NETWORK_SHA256 = "6f286d7f9f1038410ac720eb7ec89a14a61e22c08beef74dd6cf3496be686911"
+STANDARD_NETWORK_SHA256 = "70e7a98889cf5b74ff75c1600493c59b807e99b6542a9f480baa8c297753b9e4"
 STANDARD_NETWORK_WORLD_SHA256 = "c7a4e9dd70199403964c293641ccdb8bd040b170065290b006ce077c8e2575a0"
 # Fixed protected factory ioctl only: reviewed OwnedFd adoption, no generic
 # syscall interface. Deny remains mandatory outside its one pinned FFI module.

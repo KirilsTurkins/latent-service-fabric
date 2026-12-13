@@ -169,6 +169,13 @@ a new certificate for the same name on the same listener. After the failed
 dial the listener observed no reconnect for the provider's initial backoff.
 The first tenant then succeeded in a fresh Store. Each series used five Stores.
 
+The [extended run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49074081296)
+adds two Stores per version. The first call receives one byte and waits.
+A foreign cancellation fails, the owner cancels, and the test checks that
+the Store and provider owners have retired. The old peer attempts a late
+reply while the other tenant has an open connection. The guest compares the
+assembled response with `PONG` so a stale four-byte response cannot pass.
+
 Run this test with `cargo test --locked -p latent-streams-coupled --features
 signed-host-tls --test signed_host_tls signed_host_tls::` on Linux x86-64.
 The private target shares the provider source. Its installer exists only

@@ -30,6 +30,26 @@ pub fn exchange(port: u16, mode: &str) -> io::Result<String> {
     if mode == "peek" {
         return peek_exchange(socket);
     }
+    if mode == "shutdown-both" {
+        let mut alias = socket.try_clone()?;
+        socket.write_all(b"pi")?;
+        alias.write_all(b"ng")?;
+        alias.shutdown(Shutdown::Both)?;
+        let mut byte = [0; 1];
+        if socket.read(&mut byte)? != 0
+            || alias.peek(&mut byte)? != 0
+            || socket.read_vectored(&mut [io::IoSliceMut::new(&mut byte)])? != 0
+            || alias.write(b"x").unwrap_err().kind() != ErrorKind::BrokenPipe
+            || socket
+                .write_vectored(&[io::IoSlice::new(b"y")])
+                .unwrap_err()
+                .kind()
+                != ErrorKind::BrokenPipe
+        {
+            return Err(io::Error::other("shutdown did not reach both handles"));
+        }
+        return Ok(String::from("both directions closed"));
+    }
     if mode == "clones" || mode == "last-drop" {
         return shared_handles(socket, mode == "last-drop");
     }

@@ -357,3 +357,13 @@ pub extern "Rust" fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result
         .map(|_| ())
         .map_err(|failure| error(&failure))
 }
+
+// The provider authorizes the abort. Keep ownership of the canonical
+// resource until the final TcpStream clone releases the shared socket.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "Rust" fn __lsf_std_tcp_shutdown_both_v1(owner: &Owner) -> io::Result<()> {
+    streams::shutdown(connection(owner)?, streams::ShutdownMode::Both)
+        .map(|_| ())
+        .map_err(|failure| error(&failure))
+}

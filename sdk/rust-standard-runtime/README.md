@@ -117,6 +117,13 @@ requesting more bytes until an ordinary or vectored read consumes it. Clones
 share the prefix, including after the original handle is dropped. A pending
 nonblocking peek returns `WouldBlock`. The last handle releases the buffer.
 
+`shutdown(Shutdown::Both)` requests a local abort through the granted
+`shutdown` operation. After success all clones discard any peeked prefix,
+return EOF on reads and reject nonempty writes with `BrokenPipe`. The last
+handle still releases the connection resource. To keep receiving replies,
+use `Shutdown::Write` to send FIN. Receive-only shutdown is unsupported.
+Neither operation confirms remote delivery.
+
 Stock Rust and both signed socket profiles exchanged 16,403 bytes across
 unequal slices and a cloned handle. The signed clients each used two writes
 and left the last three bytes of the receive buffer untouched at EOF.

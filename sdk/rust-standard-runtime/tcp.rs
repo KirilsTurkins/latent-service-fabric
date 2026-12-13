@@ -3,7 +3,7 @@
 use crate::any::Any;
 use crate::collections::VecDeque;
 use crate::sync::Arc;
-use crate::sync::atomic::{AtomicU32, Ordering};
+use crate::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 // The pinned SDK bridge and this sysroot use the same Rust compiler and ABI.
 // Only the bridge constructs or downcasts this connection owner.
@@ -36,6 +36,7 @@ unsafe extern "Rust" {
     ) -> io::Result<usize>;
     safe fn __lsf_std_tcp_set_nonblocking_v1(owner: &Owner, nonblocking: bool) -> io::Result<()>;
     safe fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result<()>;
+    safe fn __lsf_std_tcp_shutdown_both_v1(owner: &Owner) -> io::Result<()>;
 }
 
 pub struct LookupHost(Option<SocketAddr>);
@@ -63,6 +64,7 @@ struct SharedSocket {
     remote: SocketAddr,
     read_millis: AtomicU32,
     write_millis: AtomicU32,
+    closed: AtomicBool,
     // The stream ABI delivers a chunk once. Keep only the unread prefix
     // returned by peek in guest memory, shared by every cloned reader.
     prefix: crate::sync::Mutex<VecDeque<u8>>,
@@ -98,6 +100,7 @@ impl TcpStream {
                 remote: *remote,
                 read_millis: AtomicU32::new(0),
                 write_millis: AtomicU32::new(0),
+                closed: AtomicBool::new(false),
                 prefix: crate::sync::Mutex::new(VecDeque::new()),
             }),
         })
@@ -136,7 +139,7 @@ impl TcpStream {
     }
 
     pub fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() {
+        if buf.is_empty() || self.shared.closed.load(Ordering::Acquire) {
             return Ok(0);
         }
         let mut prefix = self.prefix()?;
@@ -155,6 +158,9 @@ impl TcpStream {
     }
 
     pub fn read_vectored(&self, bufs: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+        if self.shared.closed.load(Ordering::Acquire) {
+            return Ok(0);
+        }
         let mut prefix = self.prefix()?;
         if !prefix.is_empty() {
             return io::Read::read_vectored(&mut *prefix, bufs);
@@ -174,6 +180,9 @@ impl TcpStream {
         if buf.is_empty() {
             return Ok(0);
         }
+        if self.shared.closed.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         __lsf_std_tcp_write_v1(
             &*self.shared.owner,
             buf,
@@ -182,6 +191,13 @@ impl TcpStream {
     }
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
+        if self.shared.closed.load(Ordering::Acquire) {
+            return if bufs.iter().all(|buf| buf.is_empty()) {
+                Ok(0)
+            } else {
+                Err(io::ErrorKind::BrokenPipe.into())
+            };
+        }
         __lsf_std_tcp_write_vectored_v1(
             &*self.shared.owner,
             bufs,
@@ -197,9 +213,19 @@ impl TcpStream {
     }
 
     pub fn shutdown(&self, how: Shutdown) -> io::Result<()> {
+        if self.shared.closed.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
         match how {
             Shutdown::Write => __lsf_std_tcp_shutdown_send_v1(&*self.shared.owner),
-            _ => unsupported(),
+            Shutdown::Both => {
+                let mut prefix = self.prefix()?;
+                __lsf_std_tcp_shutdown_both_v1(&*self.shared.owner)?;
+                *prefix = VecDeque::new();
+                self.shared.closed.store(true, Ordering::Release);
+                Ok(())
+            }
+            Shutdown::Read => unsupported(),
         }
     }
 
@@ -220,7 +246,7 @@ impl TcpStream {
     }
 
     pub fn peek(&self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() {
+        if buf.is_empty() || self.shared.closed.load(Ordering::Acquire) {
             return Ok(0);
         }
         let mut prefix = self.prefix()?;
