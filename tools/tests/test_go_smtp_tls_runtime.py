@@ -48,9 +48,17 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
             peer = StartTlsPeer(Path(work) / 'smtp-certificates')
             try:
                 root = directory / 'client-identities'
+                first = identities.trust(peer, directory, identities.FIRST)
+                previous = peer.context
+                second = identities.trust(peer, directory, identities.SECOND, after_noop=first)
+                self.assertIs(peer.context, previous)
                 for name in (identities.FIRST, identities.SECOND):
-                    fingerprint = identities.trust(peer, directory, name)
+                    fingerprint = first if name == identities.FIRST else second
                     if name == identities.SECOND:
+                        self.assertIsNone(peer.pending_trust)
+                        self.assertIsNot(peer.context, previous)
+                        self.assertEqual(peer.sessions[-1]['nextClientCertificate'], second)
+                        self.assertTrue(peer.sessions[-1]['quit'])
                         try:
                             peer.loop.run_until_complete(submit(peer, root / identities.FIRST))
                         except OSError:

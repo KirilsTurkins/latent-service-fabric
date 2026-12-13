@@ -225,7 +225,15 @@ def go_client_identity(reports):
                     and session['handshakeRefused'] is False and session['noop'] is session['quit'] is True,
                     'Go client certificate did not match the authorized identity')
     require(sessions == rotation['sessions'], 'unexpected Go client sessions')
+    live = rotation.get('liveRotation')
+    if 'liveRotation' in rotation or any('nextClientCertificate' in session for session in sessions):
+        require(live == {'boundary': 'authenticated-noop-before-reply', 'original': 'Ed25519',
+                         'replacement': 'ECDSA-P256'}
+                and [index for index, session in enumerate(sessions) if 'nextClientCertificate' in session] == [1]
+                and 'sha256:' + sessions[1]['nextClientCertificate'] == current,
+                'Go client trust handoff did not precede the original reply')
     return {**client('go-smtp', component, {'mutualStarttls': ['TLSv1.2', 'TLSv1.3']}, list(denied)),
+            **({'liveRotation': live} if live else {}),
             'guestVisible': True, 'previousCertificate': previous, 'currentCertificate': current,
             'sourceDigest': digest(build['sourceDigest']), 'lockDigest': digest(closure['lockDigest'])}
 

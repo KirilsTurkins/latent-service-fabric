@@ -205,6 +205,11 @@ def markdown(report):
                       'after rotation. The replaced grant denied the old secret before another dial.', '',
                       f"Original certificate `{encrypted['previousCertificate']}`", '',
                       f"Replacement certificate `{encrypted['currentCertificate']}`"]
+            if 'liveRotation' in encrypted:
+                lines += ['', 'The peer switched trust from Ed25519 to ECDSA P-256 after receiving',
+                          'the original TLS 1.2 NOOP and before replying. The original session',
+                          'completed QUIT with its existing identity. The next handshake with that',
+                          'identity failed before the peer accepted an encrypted SMTP command.']
     lines += ['', '## Scope', '',
               'Read the full identities under `programmes.*.socketCatalogue` in the companion JSON.',
               'A directory digest identifies its captured inventory. The hiredis and lettre records',

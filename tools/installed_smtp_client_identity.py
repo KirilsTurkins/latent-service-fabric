@@ -21,7 +21,8 @@ def install(directory, providers, consumer):
     for name in (FIRST, SECOND):
         key = directory / (name + '.key')
         certificate = directory / (name + '.pem')
-        subprocess.run([openssl_path(), 'req', '-new', '-x509', '-newkey', 'ed25519',
+        algorithm = (['ed25519'] if name == FIRST else ['ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'])
+        subprocess.run([openssl_path(), 'req', '-new', '-x509', '-newkey', *algorithm,
                         '-nodes', '-days', '1',
                         '-subj', '/CN=' + name, '-addext', 'basicConstraints=critical,CA:FALSE',
                         '-addext', 'keyUsage=critical,digitalSignature', '-addext', 'extendedKeyUsage=clientAuth',
@@ -61,9 +62,10 @@ def grant(client, node, publication, consumer, reference):
     return {'capability': capability, 'policy': name}
 
 
-def trust(peer, directory, reference):
+def trust(peer, directory, reference, *, after_noop=None):
     # A new SSL context has no session cache shared with the old identity.
-    require(not peer.clients and reference in (FIRST, SECOND), 'smtp-client-rotation-not-idle')
+    require(not peer.clients and peer.pending_trust is None and reference in (FIRST, SECOND),
+            'smtp-client-rotation-not-idle')
     server = directory.parent / 'smtp-certificates'
     cert = directory / (reference + '.pem')
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -74,8 +76,14 @@ def trust(peer, directory, reference):
     context.load_verify_locations(cafile=str(cert))
     context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     context.verify_mode = ssl.CERT_REQUIRED
-    peer.context = context
-    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text(encoding='ascii'))).hexdigest()
+    fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text(encoding='ascii'))).hexdigest()
+    if after_noop is None:
+        peer.context = context
+    else:
+        require(reference == SECOND and after_noop != fingerprint and peer.context.verify_mode == ssl.CERT_REQUIRED,
+                'smtp-client-rotation-needs-current-identity')
+        peer.pending_trust = (after_noop, fingerprint, context)
+    return fingerprint
 
 
 def exercise(peer, alternate, directory, observe, replace):
@@ -100,14 +108,17 @@ def exercise(peer, alternate, directory, observe, replace):
     call('ungranted-identity', SECOND, 'identity-denied', contacts=0)
     call('ungranted-port', FIRST, 'session-refused', port=alternate.port, contacts=0)
     call('first-identity', FIRST, 'authenticated')
+    replacement = trust(peer, directory, SECOND, after_noop=current)
     call('first-tls12', FIRST, 'authenticated', mode=1)
-    previous = current
-    current = trust(peer, directory, SECOND)
-    require(current != previous, 'smtp-client-identity-unchanged')
+    require(peer.pending_trust is None and peer.sessions[-1].get('nextClientCertificate') == replacement,
+            'smtp-client-live-rotation-not-observed')
+    previous, current = current, replacement
     call('retired-identity', FIRST, 'session-refused')
     replace(SECOND)
     call('superseded-grant', FIRST, 'identity-denied', contacts=0)
     call('second-identity', SECOND, 'authenticated')
     call('second-tls12', SECOND, 'authenticated', mode=1)
     return {'previousCertificate': previous, 'currentCertificate': current,
+            'liveRotation': {'boundary': 'authenticated-noop-before-reply', 'original': 'Ed25519',
+                             'replacement': 'ECDSA-P256'},
             'guestVisible': True, 'sessions': peer.sessions}

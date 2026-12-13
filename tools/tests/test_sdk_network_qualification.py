@@ -171,7 +171,16 @@ class NetworkQualificationTests(unittest.TestCase):
             signed['cases'].append(row)
         reports = SimpleNamespace(read=lambda name, *_: signed if name.endswith('result.json') else build)
         self.assertEqual(go_client_identity(reports)['currentCertificate'], 'sha256:' + other)
+        self.assertNotIn('liveRotation', go_client_identity(reports))
+        rotation['liveRotation'] = {'boundary': 'authenticated-noop-before-reply',
+                                    'original': 'Ed25519', 'replacement': 'ECDSA-P256'}
+        with self.assertRaises(ValueError):
+            go_client_identity(reports)
+        rotation['sessions'][1]['nextClientCertificate'] = other
+        self.assertEqual(go_client_identity(reports)['liveRotation'], rotation['liveRotation'])
         for row, field, wrong in ((rotation, 'currentCertificate', key),
+                                  (rotation['sessions'][1], 'nextClientCertificate', key),
+                                  (rotation['sessions'][0], 'nextClientCertificate', other),
                                   (signed['cases'][7], 'peerContacts', [1, 0]),
                                   (rotation['sessions'][2], 'noop', True),
                                   (rotation['sessions'][3], 'clientCertificate', key)):
