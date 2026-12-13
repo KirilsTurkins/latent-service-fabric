@@ -1,11 +1,11 @@
 """Author and relocate a local Rust graph using installed tools on Linux and WSL."""
-import base64
 import hashlib
-import json
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import time
+import zipfile
 
 if __package__:
     from . import dev_packaged_rust_graph as graph
@@ -79,20 +79,51 @@ def transfer(api, project, original):
                     'artifacts': offline['artifactCount'], 'platformLock': original}
 
 
-def restore_edits(project, files):
-    require(isinstance(files, dict) and len(files) <= 256 and set(graph.EDITS) < files.keys(), 'missing-cargo-edits')
-    edits = {}
-    for name, encoded in files.items():
-        raw = base64.b64decode(encoded, validate=True)
+class CargoTransfer(Command):
+    """Keep the vendor closure off the frontend's 4 MiB JSON output channel."""
+    def __init__(self, *args, destination, **kwargs):
+        self.destination, self.bytes, self.checksum = destination, 0, hashlib.sha256()
+        super().__init__(*args, **kwargs)
+
+    def collect(self, index, stream, maximum):
+        if index:
+            return super().collect(index, stream, maximum)
+        try:
+            with stream:
+                while chunk := stream.read1(65536):
+                    if self.bytes + len(chunk) > graph.MAX_TRANSFER:
+                        self.limit.set()
+                        return
+                    self.destination.write(chunk)
+                    self.bytes += len(chunk)
+                    self.checksum.update(chunk)
+        except OSError:
+            self.limit.set()
+
+    def receipt(self):
+        return {**super().receipt(), 'stdoutBytes': self.bytes, 'stdoutSha256': self.checksum.hexdigest(),
+                'purpose': 'author-outside-rust-project', 'transferLimit': graph.MAX_TRANSFER}
+
+
+def restore_edits(project, archive):
+    names = archive.namelist()
+    require(len(names) == len(set(names)) <= graph.MAX_FILES and set(graph.EDITS) < set(names),
+            'missing-or-duplicate-cargo-edits')
+    require(sum(entry.file_size for entry in archive.infolist()) <= graph.MAX_TRANSFER
+            and all(entry.compress_type == zipfile.ZIP_STORED and entry.file_size <= 64 * 1024**2
+                    for entry in archive.infolist()), 'packaged-cargo-edits-limit')
+    for name in names:
         if name not in graph.EDITS:
             match = re.fullmatch(r'dependency-inputs/objects/([a-f0-9]{2})/([a-f0-9]{62})', name)
-            require(match and hashlib.sha256(raw).hexdigest() == ''.join(match.groups()), 'unexpected-cargo-object')
-        edits[name] = raw
-    require(sum(map(len, edits.values())) <= 2 * 1024**2, 'packaged-cargo-edits-limit')
-    for name, raw in edits.items():
+            require(match is not None, 'unexpected-cargo-object')
+            with archive.open(name) as stream:
+                require(hashlib.file_digest(stream, 'sha256').hexdigest() == ''.join(match.groups()),
+                        'unexpected-cargo-object')
+    for name in names:
         path = project / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(raw)
+        with archive.open(name) as source, path.open('wb') as destination:
+            shutil.copyfileobj(source, destination)
 
 
 def stage_wsl(api, item):
@@ -116,15 +147,18 @@ def stage_wsl(api, item):
     script = Path(graph.__file__).read_text(encoding='utf-8')
     argv = guest_argv(api, item, ['/usr/local/bin/python3.13', '-I', '-B', '-c', script,
                                  item['build']['source'], item['tools']['directory']])
-    child = Command(argv, api.root, api.env, input_bytes=(project / 'latent.project.json').read_bytes())
-    try:
-        require(child.finish(1200) == 0, 'installed-wsl-cargo-authoring-failed')
-        restore_edits(project, json.loads(child.raw()))
-    finally:
+    with tempfile.TemporaryFile(dir=api.root) as output:
+        child = CargoTransfer(argv, api.root, api.env, destination=output,
+                              input_bytes=(project / 'latent.project.json').read_bytes())
         try:
-            child.abort_controller()
+            require(child.finish(1200) == 0, 'installed-wsl-cargo-authoring-failed')
+            with zipfile.ZipFile(output) as archive:
+                restore_edits(project, archive)
         finally:
-            api.report['commands'].append({**child.receipt(), 'purpose': 'author-outside-rust-project'})
+            try:
+                child.abort_controller()
+            finally:
+                api.report['commands'].append(child.receipt())
     edit_greeting(project)
     return transfer(api, project, item['authoredSource']['app/sdk-lock.json'])
 

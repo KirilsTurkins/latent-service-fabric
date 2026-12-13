@@ -1,5 +1,4 @@
 """Small, fixed Cargo fixture shared by the disconnected and WSL conductors."""
-import base64
 import hashlib
 import json
 import os
@@ -8,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 
 def outside_graph(root):
@@ -44,6 +44,29 @@ def capture(project, root, run):
 # The installed SDK, helper, project descriptor and guest state stay put.
 EDITS = ('app/Cargo.toml', 'app/Cargo.lock', 'app/cargo-resolved.lock.json',
          'latent.dependencies.json', 'latent.dependencies.lock.json')
+MAX_TRANSFER = 128 * 1024**2
+MAX_FILES = 4096
+
+
+def send(project, output):
+    # Windows pipes can report position zero after a successful write.
+    # Let ZipFile count the emitted bytes on both platforms.
+    class Pipe:
+        def write(self, data):
+            return output.write(data)
+
+        def flush(self):
+            output.flush()
+
+    files = [project / name for name in EDITS]
+    files.extend((project / 'dependency-inputs/objects').glob('*/*'))
+    if len(files) > MAX_FILES or sum(path.stat().st_size for path in files) > MAX_TRANSFER:
+        raise ValueError('local-fixture-output-limit')
+    with zipfile.ZipFile(Pipe(), 'w', compression=zipfile.ZIP_STORED) as archive:
+        for path in files:
+            if not path.is_file() or path.is_symlink():
+                raise ValueError('regular-cargo-output-required')
+            archive.write(path, path.relative_to(project).as_posix())
 
 
 def request():
@@ -84,12 +107,7 @@ def request():
                            cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True, timeout=300)
 
         capture(project, root, run)
-        files = [project / name for name in EDITS]
-        files.extend((project / 'dependency-inputs/objects').glob('*/*'))
-        if len(files) > 256 or sum(path.stat().st_size for path in files) > 2 * 1024**2:
-            raise ValueError('local-fixture-output-limit')
-        reply = {path.relative_to(project).as_posix(): base64.b64encode(path.read_bytes()).decode() for path in files}
-    print(json.dumps(reply))
+        send(project, sys.stdout.buffer)
 
 
 if __name__ == '__main__':
