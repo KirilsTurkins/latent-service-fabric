@@ -18,6 +18,33 @@ def workflow(**fields):
 
 
 class HttpReportTests(TestCase):
+    def test_worker_stop_needs_shutdown_and_physical_peer_closure_even_when_rpc_is_lost(self):
+        from tools.go_node_stop_probe import ZERO_FIELDS, interrupted, shutdown
+        primary = dict(releaseDigest=COMPONENT['sha256'], publicationId='original')
+        report = dict.fromkeys(ZERO_FIELDS, 0)
+        report.update(clean=True, epochHelperJoined=True, telemetryFlushed=True)
+        node = dict(reaped=True, record=dict(event='stopped', clean=True, report=report))
+        call = dict(processReaped=True, activation='rust-thread-http-stop', exitCode=5, decoded=None,
+                    response=dict(outcomeKnown=False, error=dict(code='rpc-failed')))
+        requests = [dict(vector=vector, closeReason='closed') for vector in ('partial-body', 'pending-headers')]
+        peer = dict(requests=requests, openConnections=0)
+        original = dict(status='passed', selectedRevision=primary, nodeShutdown=node, invocation=call,
+                        activation=call['activation'], peer=peer, pending=dict(peer=dict(requests=requests)))
+        summary = dict(selectedRevision=primary, terminal=interrupted(call), shutdown=shutdown(node),
+                       observation=COMPONENT)
+
+        def read(path, digest):
+            self.assertEqual((path, digest), ('node/rust-thread-http-live-stop.json', COMPONENT['sha256']))
+            return original
+
+        result = cases.worker_shutdown(summary, primary, read)
+        self.assertIs(result['liveStop']['terminal']['outcomeKnown'], False)
+        for record, change in [(report, dict(liveStores=1)), (node, dict(reaped=False)),
+                               (requests[0], dict(closeReason='peer-request-deadline')),
+                               (peer, dict(openConnections=1)), (call, dict(exitCode=0))]:
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                cases.worker_shutdown(summary, primary, read)
+
     def test_interrupted_workers_need_physical_retirement_and_the_original_failure(self):
         from copy import deepcopy
         revision = dict(releaseDigest=COMPONENT['sha256'], publicationId='original')

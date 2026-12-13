@@ -41,11 +41,43 @@ def c(read, checkout):
     return rows
 
 
+def worker_shutdown(observed, primary, read):
+    from tools.go_node_stop_probe import ZERO_FIELDS, interrupted, shutdown
+    from tools.phase2_operator_process import WorkflowError
+
+    retired = observed['shutdown']
+    terminal = observed['terminal']
+    require(observed['selectedRevision'] == primary and retired['clean'] is True and retired['reaped'] is True
+            and retired['zeroOwners'] == dict.fromkeys(ZERO_FIELDS, 0)
+            and retired['telemetryFlushed'] is True and retired['epochHelperJoined'] is True
+            and terminal['cancellationAcknowledgementInferred'] is False
+            and terminal['physicalRetirementSource'] == 'actual-node-shutdown-report',
+            'Rust live worker shutdown ownership')
+    if read is not None:
+        original = passed(read('node/rust-thread-http-live-stop.json', digest(observed['observation']['sha256'])))
+        try:
+            require(original['selectedRevision'] == primary and shutdown(original['nodeShutdown']) == retired
+                    and interrupted(original['invocation']) == terminal
+                    and original['activation'] == original['invocation']['activation'] == 'rust-thread-http-stop',
+                    'Rust live worker shutdown receipt')
+        except WorkflowError as error:
+            raise ValueError('Rust live worker shutdown report') from error
+        for stage in (original['pending'], original):
+            requests = stage['peer']['requests']
+            require(sorted(row['vector'] for row in requests) == ['partial-body', 'pending-headers'],
+                    'Rust live worker shutdown contact count')
+        require(original['peer']['openConnections'] == 0
+                and all(row['closeReason'] != 'peer-request-deadline' for row in original['peer']['requests']),
+                'Rust live worker shutdown peer retirement')
+    return {'liveStop': {'terminal': terminal, 'shutdown': retired}}
+
+
 def worker_retirement(witness, read=None):
     if not any(key in witness for key in ('cancel', 'deadline', 'fresh')):
         return {}
     recovery = witness['foreignRecovery']
-    require(witness['acceptedPeerRequests'] == 18 and witness['foreignPeerRequests'] == 8
+    count = 20 if 'liveStop' in witness else 18
+    require(witness['acceptedPeerRequests'] == count and witness['foreignPeerRequests'] == 8
             and set(recovery) == {'cancel', 'deadline'}, 'unexpected Rust HTTP contact count')
     primary = witness['witness']['selectedRevision']
     foreign = recovery['cancel']['selectedRevision']
@@ -83,8 +115,9 @@ def worker_retirement(witness, read=None):
                 and 0 < stacks['mappings'] == stacks['unmaps'] and 0 < stacks['mappedBytes'] == stacks['unmappedBytes'],
                 'Rust HTTP worker physical retirement')
         costs[key] = cost
-    return {'runtimeCosts': costs, 'acceptedRequests': 18, 'foreignRequests': 8,
-            'interrupted': ['cancelled', 'deadline-exceeded']}
+    stopped = worker_shutdown(witness['liveStop'], primary, read) if 'liveStop' in witness else {}
+    return {'runtimeCosts': costs, 'acceptedRequests': count, 'foreignRequests': 8,
+            'interrupted': ['cancelled', 'deadline-exceeded'], **stopped}
 
 
 def rust(read, checkout):

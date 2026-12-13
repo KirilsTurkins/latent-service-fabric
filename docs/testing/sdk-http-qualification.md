@@ -63,10 +63,17 @@ issue two JSON requests while the first worker still awaits headers.
 The original five-second guest deadline applies throughout. A queued
 result at guest return cannot replace either terminal error.
 
-Each interruption is followed by a call from a second publication with
+The live stop case sends SIGTERM while the peer holds both responses.
+The node must exit cleanly, report zero leases and live Stores, join its
+epoch helper and flush telemetry. A lost RPC reply cannot establish
+cancellation or retirement. The test reopens the same node directory,
+prepares the existing publication again and checks its original revision.
+
+Each cancellation and deadline is followed by a call from a second publication with
 its own tenant, grants, endpoint and credential. The first publication
 also completes a new call after each interruption. The node has one
-execution cell. The two peers see 18 and eight requests respectively.
+execution cell. The two peers see 20 and eight requests respectively.
+Earlier reports with 18 primary requests carry no live stop result.
 The archive keeps full pending and retired observations in separate
 `node/rust-thread-http-*.json` files. The summary binds each additional
 file to its SHA-256 digest. The
