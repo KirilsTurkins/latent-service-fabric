@@ -23,6 +23,15 @@ pub(crate) struct Readiness {
     write_closed: bool,
 }
 impl Readiness {
+    #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+    fn from_protected(bits: u32) -> Self {
+        Self {
+            readable: bits & 1 != 0,
+            writable: bits & 2 != 0,
+            read_closed: bits & 4 != 0,
+            write_closed: bits & 8 != 0,
+        }
+    }
     pub fn is_readable(&self) -> bool {
         self.readable
     }
@@ -221,26 +230,22 @@ impl Transport {
                 })
             }
             #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            Wire::Protected(socket) => {
-                let bits = socket.ready(interest).await?;
-                Ok(Readiness {
-                    readable: bits & 1 != 0,
-                    writable: bits & 2 != 0,
-                    read_closed: bits & 4 != 0,
-                    write_closed: bits & 8 != 0,
-                })
-            }
+            Wire::Protected(socket) => socket.ready(interest).await.map(Readiness::from_protected),
         }
     }
     /// Sample the admitted TCP descriptor without reading or writing. For TLS,
     /// the caller checks already decrypted bytes and close-notify first.
     #[cfg(target_os = "linux")]
-    pub fn ready_now(&self, interest: Interest) -> io::Result<Option<Readiness>> {
+    pub fn ready_now(&self, interest: Interest) -> Result<Option<Readiness>, StreamError> {
         use rustix::event::{poll, PollFd, PollFlags, Timespec};
         let tcp = match &self.wire {
             Wire::Tcp(tcp) => tcp,
             #[cfg(any(test, feature = "development-outbound"))]
-            Wire::Protected(_) => return Err(io::ErrorKind::Unsupported.into()),
+            Wire::Protected(socket) => {
+                return socket
+                    .ready_now(interest)
+                    .map(|row| row.map(Readiness::from_protected))
+            }
         };
         let mut events = PollFlags::empty();
         if interest.is_readable() {
@@ -254,17 +259,18 @@ impl Transport {
             tv_sec: 0,
             tv_nsec: 0,
         };
-        let count = poll(&mut fds, Some(&immediate)).map_err(|_| io::ErrorKind::Other)?;
+        let count =
+            poll(&mut fds, Some(&immediate)).map_err(|_| error(StreamErrorCode::IoFailed))?;
         if count == 0 {
             return Ok(None);
         }
         let observed = fds[0].revents();
         if observed.intersects(PollFlags::ERR | PollFlags::NVAL) {
-            return Err(io::ErrorKind::Other.into());
+            return Err(error(StreamErrorCode::IoFailed));
         }
         if !observed.intersects(PollFlags::IN | PollFlags::OUT | PollFlags::RDHUP | PollFlags::HUP)
         {
-            return Err(io::ErrorKind::Other.into());
+            return Err(error(StreamErrorCode::IoFailed));
         }
         Ok(Some(Readiness {
             readable: observed.contains(PollFlags::IN),
@@ -275,8 +281,8 @@ impl Transport {
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub fn ready_now(&self, _interest: Interest) -> io::Result<Option<Readiness>> {
-        Err(io::ErrorKind::Unsupported.into())
+    pub fn ready_now(&self, _interest: Interest) -> Result<Option<Readiness>, StreamError> {
+        Err(error(StreamErrorCode::Unsupported))
     }
 
     pub async fn readable(&self) -> io::Result<()> {
@@ -370,6 +376,9 @@ impl Transport {
             return Ok(None);
         };
         let mut state = tls.lock().map_err(|_| failure())?;
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         let TlsState {
             connection,
             handshake,
@@ -405,6 +414,11 @@ impl Transport {
         };
         let mut state = tls.lock().map_err(|_| failure())?;
         let connection = &mut state.connection;
+        // Plaintext can already be buffered, so the wire may never see
+        // this deadline. Do not consume a byte after waiting for the lock.
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         if let Some(count) = crate::tls::plaintext(connection, output).map_err(|_| failure())? {
             return Ok(Some(count));
         }
@@ -422,6 +436,9 @@ impl Transport {
             return Ok(None);
         }
         Self::flush(connection, &self.wire, deadline)?;
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         crate::tls::plaintext(connection, output).map_err(|_| failure())
     }
 
@@ -434,6 +451,11 @@ impl Transport {
         let hold_test_flush = state.hold_test_flush;
         let connection = &mut state.connection;
         Self::flush(connection, &self.wire, deadline)?;
+        // A previous record can have exhausted this call's deadline.
+        // Accepting fresh plaintext would create another physical owner.
+        if Instant::now() >= deadline {
+            return Err(error(StreamErrorCode::Timeout));
+        }
         let Some(count) = driver::accept(connection, input).map_err(|_| failure())? else {
             return Ok(None);
         };
@@ -547,6 +569,17 @@ mod tests {
         peer.read_exact(&mut byte).await.unwrap();
         assert_eq!(byte, *b"R");
         assert_eq!(peer.read(&mut byte).await.unwrap(), 0);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn protected_sample_keeps_peer_fin_separate_from_writable() {
+        let half_closed = super::Readiness::from_protected(7);
+        assert!(half_closed.is_readable() && half_closed.is_read_closed());
+        assert!(half_closed.is_writable() && !half_closed.is_write_closed());
+        let write_only = super::Readiness::from_protected(2);
+        assert!(!write_only.is_readable() && write_only.is_writable());
+        assert!(!write_only.is_read_closed() && !write_only.is_write_closed());
     }
 
     #[cfg(target_os = "linux")]

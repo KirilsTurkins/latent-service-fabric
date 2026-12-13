@@ -444,11 +444,18 @@ impl Socket {
         }
         Ok(Some(()))
     }
-    pub fn readiness(&self, interest: Interest) -> Result<Option<u32>, StreamError> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    pub fn ready_now(&self, interest: Interest) -> Result<Option<u32>, StreamError> {
+        self.readiness(interest, true)
+    }
+
+    fn readiness(&self, interest: Interest, immediate: bool) -> Result<Option<u32>, StreamError> {
+        let mut state = if immediate {
+            self.state.try_lock().map_err(crate::snapshot_lock_error)?
+        } else {
+            self.state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
         let bits = u32::from(interest.is_readable()) | (u32::from(interest.is_writable()) << 1);
         let Some(response) = self.query(
             &mut state,
@@ -460,6 +467,11 @@ impl Socket {
             None,
         )?
         else {
+            // No exchange ran. Only an authenticated Pending response
+            // establishes an empty sample. A waiter may try again later.
+            if immediate {
+                return Err(error(StreamErrorCode::Exhausted));
+            }
             return Ok(None);
         };
         match response.status {
@@ -478,7 +490,7 @@ impl Socket {
         tokio::pin!(notified);
         notified.as_mut().enable();
         poll_fn(|cx| {
-            match self.readiness(interest) {
+            match self.readiness(interest, false) {
                 Ok(Some(bits)) => return Poll::Ready(Ok(bits)),
                 Err(_) => return Poll::Ready(Err(io::ErrorKind::Other.into())),
                 Ok(None) => {}
@@ -555,7 +567,7 @@ impl Socket {
         if closing {
             self.retire_step();
         } else if let Some(interest) = self.interests.current() {
-            match self.readiness(interest) {
+            match self.readiness(interest, false) {
                 Ok(Some(bits)) => self.changed.signal(bits),
                 Ok(None) => {}
                 Err(_) => self.changed.close(),

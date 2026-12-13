@@ -74,6 +74,13 @@ Close and retirement remain available after expiry. The booted test exercises
 both elapsed reads and writes, then exchanges data on the same connection.
 Once dispatch has begun, the provider still preserves uncertain write outcomes.
 
+On Linux, the protected socket path can sample read, write or both interests
+with a zero timeout. A busy factory reports exhaustion. An authenticated
+pending reply means the requested direction was empty at the sample. The
+booted TCP peer closes its write side and the guest samples read EOF together
+with continued writability. The protected path uses the original factory
+handle throughout. These are v1 readiness hints, separate from v2 poll events.
+
 On Linux, the native host-TLS qualification provider accepts a zero-millisecond
 readiness observation on its admitted TCP socket. It first checks the TLS
 reader for buffered plaintext or an observed close. It then samples the

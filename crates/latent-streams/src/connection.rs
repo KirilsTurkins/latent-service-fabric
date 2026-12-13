@@ -1468,18 +1468,8 @@ impl ConnectionOwner {
             .state
             .lock()
             .map_err(|_| error(StreamErrorCode::Exhausted))?;
-        if timeout == Some(0) {
-            let immediate = cfg!(target_os = "linux")
-                && state.socket.as_mut().is_some_and(|physical| {
-                    physical
-                        .resource()
-                        .stream
-                        .as_ref()
-                        .is_some_and(|socket| !socket.protected_owner())
-                });
-            if !immediate {
-                return Err(error(StreamErrorCode::InvalidInput));
-            }
+        if timeout == Some(0) && !cfg!(target_os = "linux") {
+            return Err(error(StreamErrorCode::InvalidInput));
         }
         if state.closing {
             return Err(
@@ -1512,9 +1502,9 @@ impl ConnectionOwner {
                 .as_ref()
                 .expect("live socket transport"),
         );
-        let observation = direction == 2
-            && !socket.protected_owner()
-            && (!socket.host_tls() || timeout == Some(0));
+        // A shorter readiness window belongs to this observer. Expiring
+        // it must not abort the stream or replace its idle/root deadline.
+        let observation = direction == 2;
         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
         if !observation {
             if let Some(requested) = requested {
@@ -2389,10 +2379,13 @@ impl OutboundStream for Handle {
                     }
                     let call_deadline = call.deadline();
                     let lifetime = pending.deadline.min(call_deadline).min(connection.call.io().deadline());
+                    let mut sample_busy = false;
                     let result = if pending.observation_immediate {
                         async {
                             connection.original_call_current_wait(&pending, &mut call).await?;
-                            let ready = pending.socket.ready_now(selected).map_err(|_| error(StreamErrorCode::IoFailed))?;
+                            let ready = pending.socket.ready_now(selected).inspect_err(|failure| {
+                                sample_busy = failure.code == StreamErrorCode::Exhausted;
+                            })?;
                             connection.original_call_current_wait(&pending, &mut call).await?;
                             Ok(ready)
                         }.await
@@ -2427,6 +2420,10 @@ impl OutboundStream for Handle {
                             connection.complete_readiness_observation(pending, call, false).await?;
                             Err(error(StreamErrorCode::Timeout)
                                 .uncertain(connection.observe().application_write_attempted))
+                        }
+                        Err(failure) if sample_busy => {
+                            connection.complete_readiness_observation(pending, call, false).await?;
+                            Err(failure.uncertain(connection.observe().application_write_attempted))
                         }
                         Err(failure) => {
                             connection.abort(failure.code);
