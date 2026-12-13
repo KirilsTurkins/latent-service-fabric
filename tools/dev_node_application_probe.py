@@ -277,6 +277,11 @@ def observe_runtime(report, label, workspace, front, deployed, initial):
     reply = front(label + '-plain-node-test', 'test', '--environment', 'node', '--select', PLAIN_CASE, *flags)
     control = decode(reply.stdout, 1024 * 1024)['result']
     result['runtime']['plainControl'] = plain_control(initial, repeated, control)
+    last = service.request(root, 'usage', timeout=5)
+    pages = {name: sample.get('residentPages') for name, sample in (
+        ('first', before), ('warm', after), ('plain', last))}
+    require(all(pages.values()), 'watch-node-resident-pages-unavailable')
+    result['runtime']['residentPages'] = pages
 
 
 def runtime_costs(build, deployed, initial, repeated, before, after):
