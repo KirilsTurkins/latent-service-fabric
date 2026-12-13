@@ -52,6 +52,7 @@ mod signed_host_tls {
         cross_tenant::{configured_pair, request},
     };
     use latent_activation::ActivationOutcome;
+    use latent_capabilities::broker::pools::ProviderPoolLimits;
     use rustls_upstream as rustls;
     use std::time::Duration;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -78,14 +79,12 @@ mod signed_host_tls {
                     .unwrap();
                 let serve = async {
                     let (socket, _) = peer.listener.accept().await.unwrap();
-                    eprintln!("TLS peer accepted {id} {:?}", version.version);
                     if wrong_root {
                         // Keep the address and server name fixed. Only the issuer changes.
                         assert!(other.acceptor.accept(socket).await.is_err());
                         return;
                     }
                     let mut stream = peer.acceptor.accept(socket).await.unwrap();
-                    eprintln!("TLS peer negotiated {id} {:?}", version.version);
                     assert_eq!(stream.get_ref().1.protocol_version(), Some(version.version));
                     let mut bytes = [0; 4];
                     if mode == 1 {
@@ -108,7 +107,6 @@ mod signed_host_tls {
                 };
                 let verify = async {
                     let receipt = call.await;
-                    eprintln!("TLS client completed {id} {:?}", version.version);
                     if wrong_root {
                         let ActivationOutcome::Succeeded(success) = receipt.outcome else {
                             panic!("expected a typed connection failure")
@@ -134,6 +132,17 @@ mod signed_host_tls {
                 .await
                 .unwrap_or_else(|_| panic!("TLS exchange stalled at {id} {:?}", version.version));
                 outbound::idle(&node).await;
+                if wrong_root {
+                    // This failed dial starts the shared provider's first backoff.
+                    // Observe the entire interval before the next tenant's new call.
+                    let delay = ProviderPoolLimits::default().initial_backoff;
+                    assert!(
+                        tokio::time::timeout(delay, peer.listener.accept())
+                            .await
+                            .is_err(),
+                        "unexpected reconnect after trust refusal"
+                    );
+                }
             }
             assert_eq!(node.backend.resource_snapshot().stores_created, 5);
             node.streams.take().unwrap().shutdown().await;
