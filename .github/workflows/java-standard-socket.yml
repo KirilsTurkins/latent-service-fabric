@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'sdk/java-guest/socket/**'
+      - 'sdk/java-guest/runtime/dev/latent/guest/Wire.java'
+      - 'sdk/java-guest/fibers/**/HostCalls.java'
       - 'sdk/guest-tls/**'
       - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/guest_tls_library.py'

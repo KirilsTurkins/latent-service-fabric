@@ -7,7 +7,7 @@ import org.teavm.interop.Import;
 
 /** Private bounded bridge to maintained wit-bindgen C, not a host wire protocol. */
 public final class Wire {
-    public interface HostFunction { Address call(int operation, Address bytes, int length); }
+    public interface HostFunction { Address call(int operation, byte[] bytes, int length); }
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     public static final int MAX_ITEMS = 65536;
     private Wire() { }
@@ -137,7 +137,7 @@ public final class Wire {
             require(!closed);
             // The writer, its array and its resource borrows remain strongly
             // live in the caller's suspended frame until terminal completion.
-            Address result = function.call(operation, Address.ofData(data), length);
+            Address result = function.call(operation, data, length);
             return result(result, allowPendingCancellation);
         }
         private Reader result(Address result, boolean allowPendingCancellation) {

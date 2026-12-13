@@ -12,6 +12,8 @@ final class ServiceClassLibrary {
     private static final String SUPPORT = "dev.latent.guest.runtime.ServiceRuntime";
     private static final MethodDescriptor INITIALIZER = new MethodDescriptor("<clinit>", ValueType.VOID);
     private static final MethodReference RANDOM = new MethodReference(Math.class, "random", double.class);
+    private static final MethodReference PATTERN = new MethodReference(
+            java.text.SimpleDateFormat.class, "applyPattern", String.class, void.class);
     private static final MethodReference DECIMAL = new MethodReference(Integer.class, "toString", int.class, String.class);
     private static final MethodReference GET = new MethodReference(Map.class, "get", Object.class, Object.class);
     private static final FieldReference TABLE = new FieldReference("java.nio.charset.Charset$Charsets", "value");
@@ -37,7 +39,12 @@ final class ServiceClassLibrary {
             for (var block : method.getProgram().getBasicBlocks()) {
                 for (var ins : block) {
                     if (!(ins instanceof InvokeInstruction call)) continue;
-                    if (RANDOM.equals(call.getMethod())) {
+                    if (cls.getName().equals("java.text.SimpleDateFormat") && method.getName().equals("<init>")
+                            && PATTERN.equals(call.getMethod()) && call.getInstance() == method.getProgram().variableAt(0)) {
+                        // JDK construction parses the initial pattern internally. A subclass
+                        // may prohibit later changes without prohibiting construction.
+                        call.setType(InvocationType.SPECIAL);
+                    } else if (RANDOM.equals(call.getMethod())) {
                         call.setMethod(new MethodReference(SUPPORT, "random", ValueType.DOUBLE));
                     } else if (cls.getName().equals("java.util.regex.AbstractSet") && DECIMAL.equals(call.getMethod())) {
                         call.setMethod(new MethodReference(SUPPORT, "decimal", ValueType.INTEGER, ValueType.object("java.lang.String")));

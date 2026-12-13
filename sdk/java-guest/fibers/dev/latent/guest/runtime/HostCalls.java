@@ -10,7 +10,7 @@ public final class HostCalls {
     public static boolean waitAny() { return false; }
     public static final class Call implements AutoCloseable {
         private Call() { }
-        public Address call(int operation, Address bytes, int length) {
+        public Address call(int operation, byte[] bytes, int length) {
             throw new IllegalStateException("fiber-aware-host-import-profile-not-selected");
         }
         @Override public void close() { }
@@ -18,7 +18,7 @@ public final class HostCalls {
     public static Call admit() {
         throw new IllegalStateException("fiber-aware-host-import-profile-not-selected");
     }
-    public static Address waitRoot(int operation, Address bytes, int length) {
+    public static Address waitRoot(int operation, byte[] bytes, int length) {
         throw new IllegalStateException("fiber-aware-host-import-profile-not-selected");
     }
 }
