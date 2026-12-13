@@ -46,6 +46,13 @@ Runtime initialization, including any implicit workers, still counts.
 The synchronous TypeScript profile reports fuel and guest memory without
 claiming a worker observation. Earlier runs omit the table.
 
+The retirement table reports how long it took to **observe** release after
+the invocation result arrived. Each management query and any wait between
+queries contributes to this interval. A single query means the first sample
+already showed balanced ledgers. The measurement cannot identify the exact
+instant of the final free. The separate tenant sample after the initial warm
+call also checks for retired sessions, remaining children and held memory.
+
 The dependency table separates cold authoring, verified cache reuse,
 deployment, first invocation and warm invocation. For jobs with resolution
 timings, the preceding table shows the time spent creating a native lock

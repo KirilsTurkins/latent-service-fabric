@@ -228,6 +228,11 @@ latent-dev --state-root $StateRoot dev test --workspace $Workspace --environment
 
 For the first invocation after each successful deployment, add
 `--test-select dependency-output --measure-runtime` to `dev up --watch`.
+For each measured case, `releaseObservation.samples` counts read-only
+checks after the call and `elapsedMicros` includes the management round
+trips. The helper can wait up to five seconds for deferred budget release.
+It preserves the original test result if the measurement is unavailable.
+
 The six language wrappers also accept `--measure-runtime` with `test` or
 `watch` and their ordinary `--select` option. Replace `dependency-output`
 with your own scenario ID. Portable and transactional tests do not support

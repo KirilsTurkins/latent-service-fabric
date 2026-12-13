@@ -160,6 +160,33 @@ def same_component_table(report):
             '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
 
 
+def retirement_table(report):
+    rows = []
+    for language in dependencies.LANGUAGES:
+        result = report.get('languages', {}).get(language, {})
+        if result.get('status') != 'passed':
+            continue
+        for stage, build in result.get('builds', {}).items():
+            costs = build['runtime']
+            tenant = costs.get('tenantAfterWarm')
+            first = costs.get('firstOwnership', {}).get('releaseObservation')
+            plain = costs.get('plainControl', {}).get('ownership', {}).get('releaseObservation')
+            if not any((first, plain, tenant)):
+                continue
+            cells = [f"{value['samples']} | {value['elapsedMicros']/1000:.2f}" if value else 'n/a | n/a'
+                     for value in (first, plain)]
+            idle = f"{tenant['observations']} | {tenant['outstandingLedgers']}" if tenant else 'n/a | n/a'
+            rows.append(f"| {language} | {stage} | {cells[0]} | {cells[1]} | {idle} |")
+    if not rows:
+        return []
+    return ['## Observing final budget release', '',
+            'The first and plain calls use read-only node queries after the invocation returns.',
+            'Each interval includes the queries and any wait for deferred release. The tenant check',
+            'runs separately after the initial warm call. An absent measurement appears as n/a.', '',
+            '| Guest | Build | First queries | First ms | Plain queries | Plain ms | Tenant queries | Outstanding ledgers |',
+            '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |', *rows, '']
+
+
 def source_tables(reports):
     """Render only completed measurements. Pending jobs stay in the status matrix."""
     builds, clients, resolutions, peers = [], [], [], []
@@ -217,6 +244,7 @@ def source_tables(reports):
     lines.extend(ownership_table(reports.get('dependencies', {}), first=True))
     lines.extend(ownership_table(reports.get('dependencies', {})))
     lines.extend(same_component_table(reports.get('dependencies', {})))
+    lines.extend(retirement_table(reports.get('dependencies', {})))
     if clients:
         lines += ['## Signed HTTP programmes', '',
                   'A single call can make several requests. [The HTTP report](http.json) gives case names,',

@@ -96,7 +96,26 @@ def first_ownership(observed):
             and sum(row['peakSums'].values()) <= 8192
             and all(value <= 1 for group in ('refusedRoots', 'lifecycleRoots') for value in row[group].values()),
             'first invocation ownership mismatch')
+    if 'releaseObservation' in observed:
+        release = observed['releaseObservation']
+        row['releaseObservation'] = {'samples': number(release['samples'], 1),
+                                     'elapsedMicros': number(release['elapsedMicros'])}
+        require(row['releaseObservation']['samples'] <= 201, 'excessive retirement samples')
     return row
+
+
+def tenant_retirement(tenant):
+    from tools.sdk_runtime_costs import KINDS
+    require(tenant['scope'] == 'tenant' and tenant['executionPermission'] is False
+            and tenant['outcome'] == 'tenant-sessions-idle' and number(tenant['observations'], 1) <= 16
+            and all(tenant[key] == '0' for key in ('sessions', 'occupiedSessionSlots', 'roots', 'liveChildren',
+                        'delegatedBytes', 'retiredWithResources', 'outstandingLedgers'))
+            and set(tenant['resources']) == set(KINDS)
+            and all(row['held'] == row['fullRoots'] == '0' for row in tenant['resources'].values())
+            and tenant['memory'] == dict.fromkeys(('confirmedNativeBytes', 'reservedNativeBytes',
+                                                  'pendingGrowthBytes', 'runtimePeakSumBytes'), '0'),
+            'tenant resources not retired')
+    return {'outstandingLedgers': 0, 'observations': tenant['observations'], 'outcome': 'tenant-sessions-idle'}
 
 
 def plain_control(sample, component, measured):
@@ -169,6 +188,9 @@ def project(language, report, checkout):
                         'unexpected dependency invocation dispatch')
         if 'warmBroker' in value['runtime']:
             runtime['warmOwnership'] = warm_ownership(value['runtime']['warmBroker'])
+        if 'tenantAfterWarm' in value['runtime']:
+            require(stage == 'initial' and 'warmOwnership' in runtime, 'unexpected tenant status')
+            runtime['tenantAfterWarm'] = tenant_retirement(value['runtime']['tenantAfterWarm'])
         if 'firstOwnership' in value['runtime']:
             require('nativeMemory' in runtime.get('warmOwnership', {}) and 'firstConsumption' in runtime,
                     'missing paired measurements')

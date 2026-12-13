@@ -10,6 +10,25 @@ from tools.sdk_dependency_qualification import first_ownership
 
 
 class RuntimeMeasurement(unittest.TestCase):
+    def test_retirement_table_keeps_missing_release_times_distinct_from_idle_tenant(self):
+        from tools.dev_workflow.runtime_costs import KINDS
+        from tools.sdk_dependency_qualification import tenant_retirement
+        from tools.sdk_pr_qualification import retirement_table
+
+        tenant = dict(scope='tenant', executionPermission=False, outcome='tenant-sessions-idle',
+                      observations=2, sessions='0', occupiedSessionSlots='0', roots='0', liveChildren='0',
+                      delegatedBytes='0', retiredWithResources='0', outstandingLedgers='0',
+                      resources={kind: dict(held='0', fullRoots='0') for kind in KINDS},
+                      memory=dict(confirmedNativeBytes='0', reservedNativeBytes='0',
+                                  pendingGrowthBytes='0', runtimePeakSumBytes='0'))
+        runtime = dict(tenantAfterWarm=tenant_retirement(tenant))
+        report = {'languages': {'rust': dict(status='passed', builds={'initial': dict(runtime=runtime)})}}
+        self.assertIn('| rust | initial | n/a | n/a | n/a | n/a | 2 | 0 |', retirement_table(report))
+        runtime['firstOwnership'] = {'releaseObservation': dict(samples=3, elapsedMicros=56800)}
+        self.assertIn('| rust | initial | 3 | 56.80 | n/a | n/a | 2 | 0 |', retirement_table(report))
+        with patch.dict(tenant, outstandingLedgers='1'), self.assertRaises(ValueError):
+            tenant_retirement(tenant)
+
     def test_control_uses_the_same_grants_and_revision_in_a_fresh_activation(self):
         from tools import dev_node_application_probe as probe
         from tools.sdk_dependency_qualification import plain_control
@@ -98,13 +117,16 @@ class RuntimeMeasurement(unittest.TestCase):
         self.assertEqual(row["nativeMemory"]["confirmedPeakSumBytes"], 2048)
         self.assertEqual(row["peakSums"]["tasks"], 2)
         self.assertEqual(row["guardedStacks"]["mappings"], 2)
+        self.assertEqual(row["releaseObservation"]["samples"], 1)
         self.assertNotIn("broker_memory_registered", str(observed))
         with patch.dict(observed["nativeMemory"], releasedLedgers=0), self.assertRaises(ValueError):
             first_ownership(observed)
         pending = common.DevError("runtime-measurement-pending-release")
         with patch.object(measurement, 'boundary', side_effect=[pending, measurement.boundary(*args)]), \
                 patch.object(measurement.time, 'sleep') as sleep:
-            self.assertEqual(measurement.finish(*args, before), observed)
+            delayed = measurement.finish(*args, before)
+            self.assertEqual(delayed.pop('releaseObservation')['samples'], 2)
+            self.assertEqual(delayed, {key: value for key, value in observed.items() if key != 'releaseObservation'})
             sleep.assert_called_once()
         with patch.object(measurement.time, 'monotonic', side_effect=[0, 0, 5]), \
                 patch.dict(self.counters, broker_memory_released="10"):

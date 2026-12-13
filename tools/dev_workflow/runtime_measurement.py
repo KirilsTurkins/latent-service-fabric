@@ -48,11 +48,14 @@ def finish(cli, target, revision, before):
     # A missing second observation cannot erase a result or authorize replay.
     # Return only interval costs. Node totals may include unrelated tenants.
     try:
-        deadline = time.monotonic() + 5
+        start = time.monotonic()
+        deadline = start + 5
+        samples = 0
         while True:
             remaining = deadline - time.monotonic()
             require(remaining > 0, "runtime-measurement-pending-release")
             try:
+                samples += 1
                 after = boundary(cli, target, revision, timeout=remaining)
                 break
             except DevError as exc:
@@ -62,7 +65,11 @@ def finish(cli, target, revision, before):
         require(before["broker_session_limit"] == after["broker_session_limit"],
                 "runtime-measurement-capacity-changed")
         costs = runtime_costs.retired_cost(before, after, require=require, require_stacks=False)
-        return {"status": "observed", "scope": "isolated-node-interval", **costs}
+        # Includes management RPC time. It bounds observation of retirement,
+        # not the instant the last native allocation was physically released.
+        elapsed = int((time.monotonic() - start) * 1_000_000)
+        return {"status": "observed", "scope": "isolated-node-interval", **costs,
+                "releaseObservation": {"samples": samples, "elapsedMicros": elapsed}}
     except Exception as exc:
         reason = "runtime-measurement-incomplete-interval"
         if isinstance(exc, DevError) and exc.code in (
