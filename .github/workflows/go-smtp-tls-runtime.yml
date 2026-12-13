@@ -31,6 +31,9 @@ jobs:
           chmod 700 native/{latent,latentd,capsule_authoring}
           unzip -q guest.zip "fixture/authoring/*"
           unzip -p guest.zip fixture/build/component.wasm > fixture/authoring/component.wasm
+          PYTHONPATH="$GITHUB_WORKSPACE" python3 -c 'from tools.stage_runtime_wit import stage;from pathlib import Path;import os; stage(Path("fixture/authoring/wit"),Path(os.environ["GITHUB_WORKSPACE"])/"sdk/go-guest/runtime/published-smtp-conformance")'
+          chmod 700 native/package
+          native/package build fixture/authoring/package-source.json fixture/authoring fixture/authoring/package >/dev/null
           native/capsule_authoring demo-sign "$RUNNER_TEMP/signed" "$RUNNER_TEMP/fixture/authoring"
       - run: |
           python3 -B - <<'PY'
