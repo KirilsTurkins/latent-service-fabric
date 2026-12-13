@@ -564,7 +564,10 @@ published ThreadPool or signed component. Six current source-selection cases
 cover exact inverse selectors, runtime closure, legacy recipe preservation and
 captured executor refusal paths. Metadata typechecking supplements those cases.
 
-Before any supported runtime claim, the remaining minimum delivery is:
+The October compiler investigation identified five delivery requirements.
+The signed December results above and the
+[installed watch measurements](../development/packaged-developer-qualification.md#run-a-dependency-with-active-workers)
+record the subsequent coverage for the selected profiles.
 
 1. Bind the immutable host-owned original-object catalogue and recompute the
    complete normal component graph, including the distinct Rust40 cooperative
@@ -582,8 +585,9 @@ Before any supported runtime claim, the remaining minimum delivery is:
    loops. Fuel termination does not establish fairness. Approved networking and
    reactor integration retain their separate gates.
 
-Issues #743 and #689 remain open. These sources do not establish all standard
-threading, Tokio/Rayon, hook, socket, multicore or general crates.io support.
+The selected profiles cover the listed synchronization points. Arbitrary CPU
+loops without a supported checkpoint, Tokio, Rayon and multicore execution
+remain outside these measurements.
 
 Rust panic locations include the path to compiled registry sources. The SDK
 remaps those paths, the source checkout and the build directory when compiling

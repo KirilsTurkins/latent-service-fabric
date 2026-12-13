@@ -184,6 +184,35 @@ for Rust. Assign a positive `nativeOwners` limit and grant
 `latent:runtime-native/threads@0.1.0` separately. The interfaces share
 the original activation budget.
 
+The [installed Rust watch](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49047688498)
+used `rust-standard-owned-thread-v1` for three signed deployments. The outside
+dependency starts and joins a child, waits for a sibling using the standard
+spin hint and uses a default thread pool and a resettable delay. The timer
+service shares the original 32 MiB, 100 million fuel units and five seconds.
+The [first attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49046224397)
+trapped under the pool-only limits. Set `executors` to 3 and `nativeOwners`
+to 12 for this combined workload. The other five runtime limits in the example above
+stay unchanged. The SDK selects the timer variant from the captured registry
+artifact. Removing the outside dependency leaves the pool-only workload.
+
+| Rust build | Component bytes | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial | 627,728 | 1,417,457 | 95,688 | 7,863,212 | 123,125,760 |
+| Updated | 627,702 | 1,421,388 | 86,002 | 7,863,199 | 122,380,288 |
+| Removed | 521,141 | 1,125,359 | 24,265 | 3,476,029 | 119,648,256 |
+
+Each row records a single first call and a repeat on its own test node.
+Client time includes the command and RPC. Resident memory covers the node
+process. Each repeated build reused the component without running the
+compiler. All three nodes shut down cleanly.
+
+The [Linux Rust toolkit check](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49051751355)
+also created projects for all three WASIp2 TCP profiles. The installed recipe
+verified and unpacked its target C tools and compiled a translation unit using
+`stdint.h`. The shipped archiver created a 534-byte static library. This check
+covers compiler availability. See the [signed socket programmes](../testing/sdk-network-qualification.md)
+for runtime and authority results.
+
 ### Package the TypeScript Promise runtime
 
 The TypeScript guest workflow builds the import engine and source splicer.
