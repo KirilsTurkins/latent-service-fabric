@@ -1,5 +1,13 @@
 # Signed socket programmes across six SDKs
 
+The two Rust cleartext clients now exercise an activation timer before
+opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
+used one wait per invocation. Both clients rejected missing timer authority
+before contacting either peer. The collector reads the profile from the
+digest-checked socket composition and retains the wait ceiling alongside
+the refusal. Earlier numeric clients omit the timer observations. STARTTLS
+continues to use the separate wall clock and entropy profile.
+
 When the signed TypeScript job supplies a packaged operator, the collector
 includes `operatorRecovery` on that client. It matches the frontend build to
 the checkout and checks the commands used during credential replacement. A

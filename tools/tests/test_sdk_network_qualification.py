@@ -9,6 +9,22 @@ from tools import sdk_network_cases as cases, sdk_network_qualification as quali
 
 
 class NetworkQualificationTests(unittest.TestCase):
+    def test_rust_socket_timer_requires_a_separate_denial_before_contact(self):
+        composed = {'target': 'wasm32-wasip2', 'profile': 'rust-wasi-p2-tcp-v1'}
+        self.assertNotIn('waitForCeiling', cases.rust_socket_profile(composed, {}, {}))
+        signed = {'waitForCeiling': {'operations': 1, 'inputBytes': 0, 'outputBytes': 128, 'wallTimeMillis': 5000}}
+        denied = {'error': 'permission-denied', 'outboundRequests': 0, 'peer': None}
+        rows = {'no-timer-grant': denied}
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, rows)
+        composed['profile'] = 'rust-wasi-p2-tcp-timers-v1'
+        self.assertEqual(cases.rust_socket_profile(composed, signed, rows)['missingTimerGrant'], 'permission-denied')
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, {})
+        denied['outboundRequests'] = 1
+        with self.assertRaises(ValueError):
+            cases.rust_socket_profile(composed, signed, rows)
+
     def test_absent_or_failed_run_keeps_the_aggregate_incomplete(self):
         commit = 'a' * 40
         empty = qualification.collect(commit, [])

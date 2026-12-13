@@ -147,6 +147,23 @@ def c(read):
     return observations
 
 
+def rust_socket_profile(composition, signed, rows):
+    profile = composition['profile']
+    require(composition['target'] == 'wasm32-wasip2' and profile in
+            ('rust-wasi-p2-tcp-v1', 'rust-wasi-p2-tcp-timers-v1'), 'unexpected SMTP socket profile')
+    if profile == 'rust-wasi-p2-tcp-v1':
+        require('no-timer-grant' not in rows and 'waitForCeiling' not in signed,
+                'numeric socket profile cannot report timer checks')
+        return {'runtimeProfile': profile}
+    denied = rows.get('no-timer-grant', {})
+    ceiling = signed.get('waitForCeiling')
+    expected = {'operations': 1, 'inputBytes': 0, 'outputBytes': 128, 'wallTimeMillis': 5000}
+    require(ceiling == expected and all(type(value) is int for value in ceiling.values())
+            and denied.get('error') == 'permission-denied' and denied['peer'] is None
+            and zero(denied['outboundRequests']), 'timer authority or pre-contact refusal differs')
+    return {'runtimeProfile': profile, 'waitForCeiling': ceiling, 'missingTimerGrant': denied['error']}
+
+
 def rust(read):
     observations = []
     for name in ('first', 'renamed'):
@@ -162,7 +179,9 @@ def rust(read):
                 and all(zero(v['finalOwners']) and zero(v['quarantined']) for v in rows.values()),
                 'lettre peer, grant or retirement observations differ')
         component = signed['component']['sha256']
+        composition = read(base + '/authoring/rust-wasi-socket-composition.json', result['composition']['sha256'])
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
+                             **rust_socket_profile(composition, signed, rows),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),
                              **build(read, base + '/authoring', component, signed['component']['bytes']),
