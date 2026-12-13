@@ -1,7 +1,7 @@
 //! Original context loan over the one protected factory file. No socket FD.
 //! The affine Scope/Request/IoLease stays in this physical transport owner.
 use super::{
-    interests::Interests,
+    interests::{Interests, Wakeups},
     stream_exchange::{Bank, Failure, Payload},
     stream_protocol as p,
 };
@@ -15,7 +15,7 @@ use std::{
     task::Poll,
     time::Instant,
 };
-use tokio::{io::Interest, sync::Notify};
+use tokio::io::Interest;
 
 struct State {
     original: StreamKernelOwnership,
@@ -28,7 +28,7 @@ struct State {
 pub(crate) struct Socket {
     state: Mutex<State>,
     interests: Interests,
-    changed: Notify,
+    changed: Wakeups,
     family: p::Family,
     peer: SocketAddr,
     scope: p::Scope,
@@ -125,7 +125,7 @@ impl Socket {
                 uncertain: false,
             }),
             interests: Interests::default(),
-            changed: Notify::new(),
+            changed: Wakeups::default(),
             family,
             peer,
             scope,
@@ -256,7 +256,8 @@ impl Socket {
     }
     pub async fn connect(&self, peer: SocketAddr) -> Result<(), StreamError> {
         let _waiting = self.interests.subscribe(Interest::WRITABLE)?;
-        let notified = self.changed.notified();
+        let changed = self.changed.for_interest(Interest::WRITABLE);
+        let notified = changed.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
         // No new timer/task: the original accepted IoCall's existing bounded
@@ -269,7 +270,7 @@ impl Socket {
                 Ok(false) => {}
             }
             if notified.as_mut().poll(cx).is_ready() {
-                notified.set(self.changed.notified());
+                notified.set(changed.notified());
                 notified.as_mut().enable();
                 cx.waker().wake_by_ref();
             }
@@ -432,7 +433,8 @@ impl Socket {
             .interests
             .subscribe(interest)
             .map_err(|_| io::ErrorKind::Other)?;
-        let notified = self.changed.notified();
+        let changed = self.changed.for_interest(interest);
+        let notified = changed.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
         poll_fn(|cx| {
@@ -442,7 +444,7 @@ impl Socket {
                 Ok(None) => {}
             }
             if notified.as_mut().poll(cx).is_ready() {
-                notified.set(self.changed.notified());
+                notified.set(changed.notified());
                 notified.as_mut().enable();
                 cx.waker().wake_by_ref();
             }
@@ -462,7 +464,7 @@ impl Socket {
         // A pending physical release must not delay cancellation of local
         // waiters. Never call an external waker while holding the state lock.
         if !closing {
-            self.changed.notify_waiters();
+            self.changed.close();
         }
         retired
     }
@@ -505,8 +507,10 @@ impl Socket {
         if closing {
             self.retire_step();
         } else if let Some(interest) = self.interests.current() {
-            if !matches!(self.readiness(interest), Ok(None)) {
-                self.changed.notify_waiters();
+            match self.readiness(interest) {
+                Ok(Some(bits)) => self.changed.signal(bits),
+                Ok(None) => {}
+                Err(_) => self.changed.close(),
             }
         }
     }

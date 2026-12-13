@@ -2,7 +2,44 @@
 //! A writer which already completed must not keep waking an unrelated reader.
 use crate::{error, StreamError, StreamErrorCode};
 use std::sync::atomic::{AtomicU32, Ordering};
-use tokio::io::Interest;
+use tokio::{io::Interest, sync::Notify};
+
+/// One maintenance query covers all waiters. Keep the three waiter lists
+/// inside the socket's existing metadata reservation.
+#[derive(Default)]
+pub(super) struct Wakeups {
+    read: Notify,
+    write: Notify,
+    either: Notify,
+}
+
+impl Wakeups {
+    pub fn for_interest(&self, interest: Interest) -> &Notify {
+        match (interest.is_readable(), interest.is_writable()) {
+            (true, false) => &self.read,
+            (false, true) => &self.write,
+            _ => &self.either,
+        }
+    }
+
+    pub fn signal(&self, bits: u32) {
+        // The factory reports data, writable space, read and write EOF,
+        // and a socket error in the low five bits, respectively.
+        if bits & (1 | 4 | 16) != 0 {
+            self.read.notify_waiters();
+        }
+        if bits & (2 | 8 | 16) != 0 {
+            self.write.notify_waiters();
+        }
+        if bits != 0 {
+            self.either.notify_waiters();
+        }
+    }
+
+    pub fn close(&self) {
+        self.signal(16);
+    }
+}
 
 // One 16-bit count per direction. The outer IoCall limits are much smaller.
 // Updating both halves at once avoids a partial subscription on failure.
@@ -70,6 +107,31 @@ mod tests {
         future::Future,
         task::{Context, Waker},
     };
+
+    #[test]
+    fn a_single_direction_only_wakes_matching_and_duplex_waiters() {
+        for bits in [1, 2, 4, 8, 16, 3, 0] {
+            let wakeups = Wakeups::default();
+            let both = Interest::READABLE | Interest::WRITABLE;
+            let mut reader = Box::pin(wakeups.for_interest(Interest::READABLE).notified());
+            let mut writer = Box::pin(wakeups.for_interest(Interest::WRITABLE).notified());
+            let mut either = Box::pin(wakeups.for_interest(both).notified());
+            let mut cx = Context::from_waker(Waker::noop());
+            assert!(reader.as_mut().poll(&mut cx).is_pending());
+            assert!(writer.as_mut().poll(&mut cx).is_pending());
+            assert!(either.as_mut().poll(&mut cx).is_pending());
+            wakeups.signal(bits);
+            assert_eq!(
+                reader.as_mut().poll(&mut cx).is_ready(),
+                matches!(bits, 1 | 3 | 4 | 16)
+            );
+            assert_eq!(
+                writer.as_mut().poll(&mut cx).is_ready(),
+                matches!(bits, 2 | 3 | 8 | 16)
+            );
+            assert_eq!(either.as_mut().poll(&mut cx).is_ready(), bits != 0);
+        }
+    }
 
     #[test]
     fn cancelled_duplex_wait_does_not_disarm_a_sibling_reader() {
