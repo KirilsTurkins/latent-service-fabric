@@ -163,6 +163,13 @@ it past closure. It does not confirm the release of provider resources or
 cell reuse. These node totals saturate, reset on restart and retain no
 tenant identifiers. Older nodes may omit the entire group.
 
+With the tenant limit configured, an authorized operator can also compare
+`broker_session_limit` and `broker_reusable_session_slots` in the node
+counters. The latter counts empty registry slots within the remaining
+session budget. A retired broker reports zero available slots. Subtracting
+live sessions from the limit can overstate capacity while results still
+own slots. Older nodes may omit both counters.
+
 Closing a session with outstanding handles, calls, results, waiters or
 buffers keeps its slot occupied until those resources retire. The broker's
 `available_session_slots` reports the smaller of the remaining tenant

@@ -156,6 +156,14 @@ pub(super) fn node_usage(value: &domain::NodeUsage) -> proto::CapabilityResource
         metadata_bytes,
         buffer_bytes
     );
+    if let Some((limit, available)) = value.session_capacity {
+        result
+            .counters
+            .insert("broker_session_limit".into(), limit as u64);
+        result
+            .counters
+            .insert("broker_reusable_session_slots".into(), available as u64);
+    }
     if let Some(refusals) = value.tenant_session_refusals {
         result
             .counters
@@ -358,6 +366,7 @@ mod tests {
         let full = node_usage(&domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: Some(0),
+            session_capacity: Some((128, 127)),
             store_cleanup_reports: Some((u64::MAX, 1)),
             closed_runtime_refusals: Some([u64::MAX, 0, 0, 0, 2, 0, 0]),
             runtime_roots: Some((0, [0; 7])),
@@ -389,7 +398,9 @@ mod tests {
             u64::MAX
         );
         assert_eq!(full.counters["closed_runtime_timers_refused_roots"], 2);
-        assert!(full.counters.len() <= 89 && full.counters.capacity() <= 112);
+        assert_eq!(full.counters["broker_session_limit"], 128);
+        assert_eq!(full.counters["broker_reusable_session_slots"], 127);
+        assert!(full.counters.len() <= 91 && full.counters.capacity() <= 112);
     }
 
     #[test]
@@ -397,6 +408,7 @@ mod tests {
         let mut usage = domain::NodeUsage {
             broker: Default::default(),
             tenant_session_refusals: None,
+            session_capacity: None,
             store_cleanup_reports: None,
             closed_runtime_refusals: None,
             runtime_roots: Some((1, [1, 2, 3, 4, 5, 6, 7])),

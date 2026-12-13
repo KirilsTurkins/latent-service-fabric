@@ -141,7 +141,7 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 89
+            || self.counters.len() > 91
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
@@ -149,6 +149,14 @@ impl Project for proto::CapabilityResourceUsage {
             || self.counters.capacity() > 112
         {
             return Err(invalid_response());
+        }
+        match (
+            self.counters.get("broker_session_limit"),
+            self.counters.get("broker_reusable_session_slots"),
+        ) {
+            (None, None) => {}
+            (Some(limit), Some(slots)) if (1..=4096).contains(limit) && slots <= limit => {}
+            _ => return Err(invalid_response()),
         }
         let closed = self
             .counters
@@ -387,6 +395,8 @@ fn usage_key(scope: &str, key: &str) -> bool {
             "providers"
                 | "plans"
                 | "tenant_session_refusals"
+                | "session_limit"
+                | "reusable_session_slots"
                 | "store_reuse_reports"
                 | "store_quarantine_reports"
                 | "sessions"
@@ -652,6 +662,32 @@ mod tests {
         assert!(valid(&usage));
         usage.scope = "tenant".into();
         assert!(!valid(&usage));
+    }
+
+    #[test]
+    fn operator_session_capacity_is_paired_and_cannot_exceed_the_node_limit() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        usage.counters.insert("broker_session_limit".into(), 2);
+        assert!(!valid(&usage));
+        for slots in [0, 1, 2, 3] {
+            usage
+                .counters
+                .insert("broker_reusable_session_slots".into(), slots);
+            assert_eq!(valid(&usage), slots <= 2);
+        }
+        usage.counters.remove("broker_session_limit");
+        assert!(!valid(&usage));
+        assert!(!usage_key("tenant", "broker_reusable_session_slots"));
     }
 
     #[test]

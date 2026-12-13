@@ -30,6 +30,8 @@ pub struct TenantUsage {
 #[derive(Debug)]
 pub struct NodeUsage {
     pub broker: crate::broker::CapabilityBrokerSnapshot,
+    /// Configured session slots and the subset still open to admission.
+    pub session_capacity: Option<(usize, usize)>,
     pub tenant_session_refusals: Option<u64>,
     /// Cumulative post-Store decisions (reusable, quarantine), independent
     /// of the invocation result and any subsequent cell retirement.
@@ -107,7 +109,7 @@ impl ActivationCapabilityBroker {
     }
     /// Expose only to a trusted node operator; shared owners span tenants.
     pub fn inspect_node_usage(&self) -> Result<NodeUsage, PlatformError> {
-        let runtime_roots = self
+        let runtime = self
             .inner
             .limits
             .maximum_sessions_per_tenant
@@ -128,14 +130,17 @@ impl ActivationCapabilityBroker {
             .and_then(std::sync::Weak::upgrade)
             .map_or(Ok(None), |owner| owner.inspect_node_usage())?;
         Ok(NodeUsage {
-            closed_runtime_refusals: runtime_roots.map(|_| {
+            session_capacity: runtime
+                .as_ref()
+                .map(|sample| (self.inner.limits.maximum_sessions, sample.reusable)),
+            closed_runtime_refusals: runtime.as_ref().map(|_| {
                 self.inner
                     .closed_runtime_refusals
                     .each_ref()
                     .map(|count| count.load(Ordering::Relaxed))
             }),
             broker: self.snapshot(),
-            runtime_roots,
+            runtime_roots: runtime.map(|sample| (sample.roots, sample.totals)),
             tenant_session_refusals: self
                 .inner
                 .limits
@@ -164,7 +169,7 @@ impl ActivationCapabilityBroker {
         })
     }
 
-    fn inspect_runtime_roots(&self) -> Result<(usize, [u64; 7]), PlatformError> {
+    fn inspect_runtime_roots(&self) -> Result<RuntimeSample, PlatformError> {
         // Release the registry lock before upgrading any weak reference. A
         // final temporary reference can be the one that retires the session.
         let _metadata = self.inner.counters.acquire(
@@ -172,7 +177,16 @@ impl ActivationCapabilityBroker {
             self.inner.limits.maximum_sessions
                 * std::mem::size_of::<crate::broker::session::RegistryEntry>(),
         )?;
-        let entries = self.inner.sessions.try_lock().map_err(|_| busy())?.clone();
+        let (entries, reusable) = {
+            let live = self.inner.live.try_read().map_err(|_| busy())?;
+            let registry = self.inner.sessions.try_lock().map_err(|_| busy())?;
+            let slots = if *live {
+                self.reusable_session_slots(&registry)
+            } else {
+                0
+            };
+            (registry.clone(), slots)
+        };
         let mut roots = 0;
         let mut totals = [0; 7];
         for entry in entries {
@@ -186,6 +200,16 @@ impl ActivationCapabilityBroker {
                 }
             }
         }
-        Ok((roots, totals))
+        Ok(RuntimeSample {
+            roots,
+            totals,
+            reusable,
+        })
     }
+}
+
+struct RuntimeSample {
+    roots: usize,
+    totals: [u64; 7],
+    reusable: usize,
 }

@@ -526,6 +526,16 @@ impl ActivationCapabilityBroker {
         )
     }
 
+    pub(super) fn reusable_session_slots(&self, sessions: &[RegistryEntry]) -> usize {
+        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
+        let remaining = self
+            .inner
+            .limits
+            .maximum_sessions
+            .saturating_sub(self.snapshot().sessions);
+        reusable.min(remaining)
+    }
+
     pub fn available_session_slots(
         &self,
         tenant: &latent_core::TenantId,
@@ -535,14 +545,8 @@ impl ActivationCapabilityBroker {
             return Ok(0);
         }
         let sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
-        let reusable = sessions.iter().filter(|entry| entry.reusable()).count();
-        let remaining = self
-            .inner
-            .limits
-            .maximum_sessions
-            .saturating_sub(self.snapshot().sessions);
-        Ok(reusable
-            .min(remaining)
+        Ok(self
+            .reusable_session_slots(&sessions)
             .min(self.tenant_headroom(&sessions, tenant)))
     }
 
