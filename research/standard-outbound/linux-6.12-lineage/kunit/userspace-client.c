@@ -175,6 +175,19 @@ int main(int argc, char **argv)
         return 1;
     if (argc != 2)
         return 8;
+    if (!strcmp(argv[1], "provider-broker")) {
+        char *const env[] = {"TMPDIR=/lsf-roots", "RUST_BACKTRACE=0", NULL};
+
+        if (dup2(issued_socket, STDIN_FILENO) < 0 ||
+            dup2(observer_fd, STDOUT_FILENO) < 0 || dup2(observer_fd, STDERR_FILENO) < 0)
+            return 115;
+        close(issued_socket);
+        close(observer_fd);
+        execle("/lsf-broker", "lsf-broker", "--test-threads=1", "--exact",
+               "kernel::native::tests::broker_session_retires_loopback_transport",
+               "--nocapture", (char *)NULL, env);
+        return 116;
+    }
     const char *profiles[] = {"provider", "provider-dns", "provider-tls12", "provider-tls13",
                               "provider-wrong-name", "provider-untrusted",
                               "provider-max-tls12", "provider-max-tls13",

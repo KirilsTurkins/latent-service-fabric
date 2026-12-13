@@ -13,10 +13,15 @@ use std::{
 async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
     use std::os::{fd::OwnedFd, unix::net::UnixStream};
 
-    let mut fixture = Fixture::for_kernel_accounting(config());
     let (physical, peer) = UnixStream::pair().unwrap();
     physical.set_nonblocking(true).unwrap();
     peer.set_nonblocking(true).unwrap();
+    let fixture = attach_bank(config(), File::from(OwnedFd::from(physical))).await;
+    (fixture, peer)
+}
+
+async fn attach_bank(config: crate::StreamProviderConfig, file: File) -> Fixture {
+    let mut fixture = Fixture::for_kernel_accounting(config);
     let deadline = Instant::now() + Duration::from_secs(5);
     let observer = retirement::Owner::reserve_node(&fixture.pools, deadline).unwrap();
     let owner = start_initialized_with(
@@ -25,7 +30,7 @@ async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
         deadline,
         Some(observer),
         BankReturn::ReclaimFixedBank,
-        move || Ok(File::from(OwnedFd::from(physical))),
+        move || Ok(file),
         |_, _| Ok(Some(ReadyExpiry(123))),
     )
     .await
@@ -36,7 +41,84 @@ async fn descriptor_bank() -> (Fixture, std::os::unix::net::UnixStream) {
     Arc::get_mut(&mut fixture.provider.inner)
         .unwrap()
         .native_bank = Some(bank);
-    (fixture, peer)
+    fixture
+}
+
+// The static KUnit binary receives the test kernel's loopback factory as
+// stdin after dropping privileges. Normal test builds run the same session
+// against the development TCP transport as a control.
+#[tokio::test]
+async fn broker_session_retires_loopback_transport() {
+    use latent_capabilities::broker::network::{OutboundStreamInvoker, StreamConnectRequest};
+    use std::os::fd::AsFd;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let boot = option_env!("LSF_KUNIT_BROKER") == Some("loopback");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = config();
+    config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    let fixture = if boot {
+        let file = std::io::stdin().as_fd().try_clone_to_owned().unwrap();
+        attach_bank(config, File::from(file)).await
+    } else {
+        Fixture::new(config)
+    };
+    let (session, control) = fixture.session(8000);
+    let initial = stable_snapshot(&fixture.pools).await;
+    let baseline = control.budget.host_memory_bytes();
+    let request = StreamConnectRequest {
+        endpoint: fixture.provider.inner.config.destinations[0]
+            .endpoint
+            .clone(),
+        timeout_millis: None,
+    };
+    let stream = fixture
+        .provider
+        .start(&session, request)
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let charged = control.budget.host_memory_bytes() - baseline;
+    assert!(charged >= 96 * 1024);
+    assert_eq!(
+        stream.write(b"PING".to_vec(), None).unwrap().await.unwrap(),
+        4
+    );
+    let mut input = [0; 4];
+    peer.read_exact(&mut input).await.unwrap();
+    assert_eq!(&input, b"PING");
+    for part in [b"PO", b"NG"] {
+        peer.write_all(part).await.unwrap();
+        let chunk = stream.read(4, None).unwrap().await.unwrap().unwrap();
+        assert_eq!(chunk.bytes(), part);
+    }
+    peer.shutdown().await.unwrap();
+    assert!(stream.read(1, None).unwrap().await.unwrap().is_none());
+    drop(peer);
+    drop(stream);
+    // The test consumer holds a kernel reference until the first pending
+    // retirement response. Maintenance must consume the later final free.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            fixture.provider.maintenance_step(Instant::now());
+            if control.budget.host_memory_bytes() == baseline
+                && stable_snapshot(&fixture.pools).await.connections == initial.connections
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("original socket and activation charge returned");
+    assert_eq!(fixture.provider.usage().unwrap().connections, 0);
+    drop(session);
+    if boot {
+        println!("LSFBUDGET {baseline} {charged}");
+    } else {
+        fixture.clean().await;
+    }
 }
 
 #[tokio::test]

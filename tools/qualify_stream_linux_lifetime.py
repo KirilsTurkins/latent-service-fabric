@@ -53,7 +53,7 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
               '-device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58')
 
 
-def provider_libraries(target):
+def provider_libraries(target, broker):
     target = target.resolve()
     # This statically linked initramfs has neither dynamically resolved libc
     # symbols nor /dev/urandom. Use the actual Linux RNG for DNS query IDs.
@@ -68,6 +68,21 @@ def provider_libraries(target):
                            cwd=ROOT, check=True, stdout=subprocess.PIPE, timeout=600,
                            env=env)
     libraries = {}
+    # Reuse the dependency build. Only the test crate is linked again,
+    # statically, for the unprivileged process in the tiny initramfs.
+    harness = subprocess.run(['cargo', 'rustc', '--locked', '--profile', 'test', '--lib',
+                              '--message-format=json-render-diagnostics', '--target-dir', str(target),
+                              '-p', 'latent-streams', '--', '-Ctarget-feature=+crt-static', '-Cstrip=symbols'],
+                             cwd=ROOT, check=True, stdout=subprocess.PIPE, timeout=300,
+                             env=dict(env, LSF_KUNIT_BROKER='loopback'))
+    binary, = [event['executable'] for event in map(json.loads, harness.stdout.splitlines())
+               if event['reason'] == 'compiler-artifact' and event['target']['name'] == 'latent_streams'
+               and event['profile']['test'] and event['executable']]
+    shutil.copyfile(binary, broker)
+    broker.chmod(0o755)
+    subprocess.run([str(broker), '--list', '--exact',
+                    'kernel::native::tests::broker_session_retires_loopback_transport'],
+                   check=True, timeout=10)
     for line in build.stdout.splitlines():
         event = json.loads(line)
         if event['reason'] != 'compiler-artifact' or event['target']['name'] not in (
@@ -95,7 +110,7 @@ def userspace_initramfs(directory):
     executable = root / 'lsf-stream-client'
     library = root.parent / 'liblsf_provider.a'
     subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort', '-O',
-                    *provider_libraries(root.parent / 'client-target'),
+                    *provider_libraries(root.parent / 'client-target', root / 'lsf-broker'),
                     str(SUITE / 'provider-client.rs'), '-o', str(library)], cwd=ROOT, check=True, timeout=300)
     subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-s',
                     str(SUITE / 'userspace-client.c'), str(library), '-lpthread', '-ldl', '-lm',
@@ -151,11 +166,14 @@ def run(source, build, log, jobs, *, machine='uml'):
         cases += ('userspace_provider_named_tls12', 'userspace_provider_named_tls13',
                   'userspace_provider_alias_certificate_denied', 'userspace_provider_named_address_denied')
         cases += ('userspace_provider_cancel_tls12', 'userspace_provider_cancel_tls13')
-        cases += ('userspace_provider_slot_reuse',)
+        cases += ('userspace_provider_slot_reuse', 'userspace_provider_broker_session')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')
     if machine != 'q35':
+        broker, = re.findall(r'LSFBROKER (\d{1,10}) (\d{1,10}) (\d{1,10}) (\d{1,10})\b', serial)
+        print(json.dumps(dict(zip(('brokerBaselineBytes', 'chargedBytes', 'pendingBytes', 'finalFrees'),
+                                  map(int, broker), strict=True))))
         for line in serial.splitlines():
             reuse = re.search(r'LSFREUSE (\d) (\d{1,20}) (\d{1,10}) (\d{1,10})\b', line)
             if reuse:

@@ -233,9 +233,8 @@ static void release_socket(void *socket) { sock_release(socket); }
 static void release_sock_ref(void *sk) { sock_put(sk); }
 static void release_skb_ref(void *skb) { consume_skb(skb); }
 
-static bool begin_owner_with_limit(unsigned int test_id, u64 maximum)
+static bool begin_scoped_owner(struct lsf_scope scope, u64 maximum)
 {
-    struct lsf_scope scope = { .identity = { 1, 2, 3, 4, 5, 6, 7, test_id } };
     unsigned long flags;
     bool ok;
 
@@ -255,6 +254,13 @@ static bool begin_owner_with_limit(unsigned int test_id, u64 maximum)
         wake_up_interruptible_poll(&observer_events, EPOLLERR);
 #endif
     return ok;
+}
+
+static bool begin_owner_with_limit(unsigned int test_id, u64 maximum)
+{
+    struct lsf_scope scope = { .identity = { 1, 2, 3, 4, 5, 6, 7, test_id } };
+
+    return begin_scoped_owner(scope, maximum);
 }
 
 static bool begin_owner(unsigned int test_id)
@@ -1301,6 +1307,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(userspace_provider_cancel_tls12),
     KUNIT_CASE(userspace_provider_cancel_tls13),
     KUNIT_CASE(userspace_provider_slot_reuse),
+    KUNIT_CASE(userspace_provider_broker_session),
 #endif
     {}
 };

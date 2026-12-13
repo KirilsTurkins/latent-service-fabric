@@ -21,6 +21,10 @@ static struct loopback_device {
 } loopback_device;
 
 static DEFINE_MUTEX(factory_lock);
+/* Only the dedicated broker case receives its original scope from a
+ * sealed session. Admit exactly one owner before entering socket creation. */
+static bool broker_case, broker_admitted;
+static char broker_report[2048];
 static DEFINE_SPINLOCK(pool_lock);
 static struct {
     struct lsf_prepaid pool;
@@ -85,8 +89,15 @@ static int loopback_create(struct net *net, int family, int type, int protocol,
     bool fallback = tcp && context->stream.purpose == LSF_STREAM_DNS_UDP;
 
     if (net != &init_net || family != AF_INET || (!udp && !tcp) ||
-        (context->key.slot >= 2) != (udp || fallback) ||
-        !lsf_scope_equal(factory.pool.contexts[context->key.slot].scope, admission.scope))
+        (context->key.slot >= 2) != (udp || fallback))
+        return -EPERM;
+    if (broker_case) {
+        if (broker_admitted || !tcp || fallback || context->key.slot ||
+            !begin_scoped_owner(factory.pool.contexts[0].scope, LSF_TCP_BYTES))
+            return -EPERM;
+        broker_admitted = true;
+    }
+    if (!lsf_scope_equal(factory.pool.contexts[context->key.slot].scope, admission.scope))
         return -EPERM;
     if (fallback) {
         if (!loan.file || loan.previous || sock_from_file(loan.file) != context->socket ||
@@ -212,7 +223,7 @@ static ssize_t loopback_read_iter(struct kiocb *iocb, struct iov_iter *to)
     ssize_t result = lsf_factory_stream_read_iter(iocb, to);
     unsigned int id = admission.scope.identity[7];
 
-    if (result > 0 && id >= 41 && id <= 44 &&
+    if (result > 0 && !broker_case && id >= 41 && id <= 44 &&
         le32_to_cpu(factory.stream_response.operation) == LSF_STREAM_RETIRED &&
         le32_to_cpu(factory.stream_response.status) == LSF_STREAM_COMPLETE && !record_recycle(id))
         return -EIO;
@@ -250,6 +261,8 @@ static struct lsf_provider_memory measured;
 
 static ssize_t memory_write(struct file *file, const char __user *data, size_t count, loff_t *offset)
 {
+    if (broker_case)
+        return simple_write_to_buffer(broker_report, sizeof(broker_report) - 1, offset, data, count);
     if (count != sizeof(measured) || *offset)
         return -EINVAL;
     return simple_write_to_buffer(&measured, sizeof(measured), offset, data, count);
@@ -271,7 +284,10 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
 
     memset(&dns_final, 0, sizeof(dns_final));
     memset(recycled, 0, sizeof(recycled));
-    KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, (resolver || named) ? LSF_DNS_BYTES : LSF_TCP_BYTES));
+    broker_case = generation == 45;
+    broker_admitted = false;
+    if (!broker_case)
+        KUNIT_ASSERT_TRUE(test, begin_owner_with_limit(generation, (resolver || named) ? LSF_DNS_BYTES : LSF_TCP_BYTES));
     rtnl_lock();
     err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
     rtnl_unlock();
@@ -293,6 +309,9 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     factory.actor = file;
     err = run_client(mode, file, report);
     factory.actor = NULL;
+    if (broker_case && err)
+        kunit_info(test, "Broker client stopped with code %d, admitted %d, pending %d, returned %d",
+                   err, broker_admitted, loan.pending, loan.returned);
     KUNIT_ASSERT_EQ(test, err, 0);
     counts = snapshot();
     KUNIT_EXPECT_TRUE(test, counts.drained);
@@ -324,6 +343,17 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
     KUNIT_EXPECT_TRUE(test, factory.contexts[loan.key.slot].stream.retired);
     KUNIT_EXPECT_EQ(test, factory.pool.contexts[loan.key.slot].generation, 0ULL);
     KUNIT_EXPECT_EQ(test, factory.uncertain | factory.inflight | factory.reply_pending, 0U);
+    if (broker_case) {
+        const char *line = strstr(broker_report, "LSFBUDGET ");
+        unsigned long long baseline, charged;
+
+        KUNIT_ASSERT_TRUE(test, broker_admitted);
+        KUNIT_ASSERT_NOT_NULL(test, line);
+        KUNIT_ASSERT_EQ(test, sscanf(line, "LSFBUDGET %llu %llu", &baseline, &charged), 2);
+        KUNIT_ASSERT_GE(test, charged, 98304ULL);
+        kunit_info(test, "LSFBROKER %llu %llu %llu %u", baseline, charged, loan.pending_bytes, counts.frees);
+        return;
+    }
     KUNIT_EXPECT_GT(test, measured.stack_resident, 0ULL);
     KUNIT_EXPECT_LE(test, measured.stack_resident, (u64)LSF_KUNIT_STACK_BYTES);
     KUNIT_EXPECT_EQ(test, measured.roots_peak != 0, tls);
@@ -343,6 +373,11 @@ static void provider_lifetime(struct kunit *test, char *mode, unsigned int gener
 static void userspace_provider_slot_reuse(struct kunit *test)
 {
     provider_lifetime(test, "provider-slot-reuse", 41);
+}
+
+static void userspace_provider_broker_session(struct kunit *test)
+{
+    provider_lifetime(test, "provider-broker", 45);
 }
 
 static void userspace_provider_named_tls12(struct kunit *test)
