@@ -141,12 +141,22 @@ impl Project for proto::CapabilityResourceUsage {
     fn validate(&self, tree: &mut Tree) -> Result<(), Failure> {
         tree.message::<Self>()?;
         if !matches!(self.scope.as_str(), "tenant" | "node")
-            || self.counters.len() > 82
+            || self.counters.len() > 89
             || self.counters.contains_key("broker_store_reuse_reports")
                 != self
                     .counters
                     .contains_key("broker_store_quarantine_reports")
             || self.counters.capacity() > 112
+        {
+            return Err(invalid_response());
+        }
+        let closed = self
+            .counters
+            .keys()
+            .filter(|key| key.starts_with("closed_runtime_"))
+            .count();
+        if closed != 0
+            && (closed != RUNTIME_KEYS.len() || !self.counters.contains_key("runtime_roots"))
         {
             return Err(invalid_response());
         }
@@ -339,6 +349,12 @@ fn tenant_runtime_fields(
 }
 
 fn usage_key(scope: &str, key: &str) -> bool {
+    if let Some(kind) = key
+        .strip_prefix("closed_")
+        .and_then(|k| k.strip_suffix("_refused_roots"))
+    {
+        return scope == "node" && RUNTIME_KEYS.contains(&kind);
+    }
     if key.starts_with("runtime_") {
         return key == "runtime_roots"
             || RUNTIME_KEYS.contains(&key)
@@ -581,6 +597,36 @@ impl Project for proto::ExplainCapabilityGrantResponse {
 #[cfg(test)]
 mod tests {
     use super::{proto, Project, Tree};
+
+    #[test]
+    fn closed_runtime_refusals_are_a_complete_operator_sample() {
+        let mut usage = proto::CapabilityResourceUsage {
+            scope: "node".into(),
+            ..Default::default()
+        };
+        let valid = |row: &proto::CapabilityResourceUsage| {
+            row.validate(&mut Tree {
+                nodes: 100,
+                bytes: 65_536,
+            })
+            .is_ok()
+        };
+        usage.counters.insert("runtime_roots".into(), 0);
+        for name in RUNTIME_KEYS {
+            usage.counters.insert(name.into(), 0);
+            if name != RUNTIME_KEYS[0] {
+                assert!(!valid(&usage));
+            }
+            usage
+                .counters
+                .insert(format!("closed_{name}_refused_roots"), u64::MAX);
+        }
+        assert!(valid(&usage));
+        usage.counters.remove("runtime_roots");
+        assert!(!valid(&usage));
+        assert!(!usage_key("tenant", "closed_runtime_tasks_refused_roots"));
+        assert!(!usage_key("node", "closed_runtime_unknown_refused_roots"));
+    }
 
     #[test]
     fn store_cleanup_reports_are_optional_paired_and_operator_only() {

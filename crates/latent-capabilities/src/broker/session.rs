@@ -109,6 +109,28 @@ pub(super) struct HandleEntry {
 pub(super) struct SessionState {
     pub slots: Vec<Option<HandleEntryOwner>>,
 }
+impl Drop for SessionCore {
+    fn drop(&mut self) {
+        // A failed open never closes. Shared copies and diagnostic readers
+        // release this core exactly once, after the last strong reference.
+        if self.owner.limits.maximum_sessions_per_tenant.is_none()
+            || !self.stats.closed.load(Ordering::Acquire)
+        {
+            return;
+        }
+        // Descendants share their root's refusal bits and return no sample.
+        if let Some(samples) = self.budget.root_runtime_samples() {
+            for (counter, (_, _, refused)) in self.owner.closed_runtime_refusals.iter().zip(samples)
+            {
+                if refused {
+                    let _ = counter
+                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1));
+                }
+            }
+        }
+    }
+}
+
 impl SessionCore {
     pub(super) fn observe_diagnostic(
         &self,
