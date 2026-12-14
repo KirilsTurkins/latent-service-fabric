@@ -11,7 +11,7 @@ description = "Explicit address policy and bounded DNS primitives without capabi
 workspace = true
 
 [dependencies]
-getrandom = "=0.4.3"
+getrandom = "=0.4.4"
 hickory-proto = "=0.26.4"
 ipnet = { version = "=2.12.3", features = ["serde"] }
 serde.workspace = true

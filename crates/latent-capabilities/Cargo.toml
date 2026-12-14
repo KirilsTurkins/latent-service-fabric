@@ -37,7 +37,7 @@ tokio = { workspace = true, features = ["sync", "time"] }
 rustix = { version = "=1.1.6", features = ["rand"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
-getrandom = "=0.4.3"
+getrandom = "=0.4.4"
 
 [dev-dependencies]
 tempfile.workspace = true
