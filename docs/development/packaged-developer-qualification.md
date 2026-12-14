@@ -595,6 +595,12 @@ command, and original invocation/revocation intents prevent automatic replay.
 These extended cases require a fresh installed-package result before they count
 as completed qualification.
 
+On Windows the conductor installs the six toolchains and builds all six
+greetings before it requests the first short-lived test signature. Each
+workspace signs its own build once when its tests start. The original Rust
+node must still serve its original deployment after each companion stops
+and after the distribution restarts. Expiry remains a failure.
+
 The conductor exports only the three public build files from their exact
 owned build attempt. One observer per file checks the recorded digest before
 sending any bytes. The controller checks both the stream and the saved file

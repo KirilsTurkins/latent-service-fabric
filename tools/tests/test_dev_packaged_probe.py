@@ -19,6 +19,28 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_all_wsl_compilers_finish_before_retained_signature_and_each_signs_once(self):
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_windows as windows
+        api = Mock(report={'languages': {}})
+        api.call.return_value = {'admission': 'signed-fixture'}
+
+        def build(api, config, language, index, helper_sha):
+            api.call.assert_not_called()
+            return {'workspace': language, 'tools': {'directory': 'tools-' + language}}
+
+        with patch.object(windows, 'build_project', side_effect=build) as prepare:
+            for index, item in enumerate(windows.signed_greetings(api, {}, 'helper')):
+                self.assertEqual(prepare.call_count, 6)
+                self.assertEqual(api.call.call_count, index + 1)
+                self.assertEqual(item['workspace'], windows.LANGUAGES[index])
+                api.call.assert_called_with('prepare-test', '--workspace', item['workspace'],
+                    '--consent-test-fixtures', '--admission', 'signed-fixture', '--tool-root',
+                    item['tools']['directory'], timeout=120)
+                with self.assertRaisesRegex(ProbeFailure, 'already-configured'):
+                    windows.configure_test(api, item, 'signed-fixture')
+        self.assertEqual(api.call.call_count, 6)
+
     def test_public_export_runs_one_observer_per_file_and_checks_both_build_receipts(self):
         from types import SimpleNamespace
         from unittest.mock import patch

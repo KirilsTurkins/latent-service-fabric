@@ -260,10 +260,43 @@ class DependencyCampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             qualification.runtime_selection('typescript', {**worker, 'runtimeProfile': 'spidermonkey-public-sync-v1'})
 
+    def test_partial_rerun_uses_the_original_execution_for_carried_success_only(self):
+        run = dict(id=42, run_attempt=2, repository={'full_name': qualification.actions.REPOSITORY},
+                   path='.github/workflows/developer-tools.yml', event='workflow_dispatch',
+                   head_sha=self.commit, conclusion='success')
+        original = dict(id=10, run_id=42, head_sha=self.commit, run_attempt=1, runner_id=51,
+                        name='Guest tool bundle and maintained application builds (go)',
+                        status='completed', conclusion='success', started_at='2026-12-14T01:02:03Z',
+                        completed_at='2026-12-14T01:03:04Z')
+        latest = dict(original, id=22, run_attempt=2)
+
+        def result(*jobs):
+            with patch.object(qualification.actions, 'api', side_effect=[
+                    json.dumps(run), json.dumps({'total_count': len(jobs), 'jobs': jobs}),
+                    json.dumps({'total_count': 0, 'artifacts': []})]), \
+                    patch.object(qualification, 'inspect', return_value={'status': 'passed'}) as inspect:
+                row = qualification.collect(42, self.commit)['languages']['go']
+                if row['status'] == 'passed':
+                    self.assertEqual(inspect.call_args.args[2]['id'], row['job'])
+                else:
+                    inspect.assert_not_called()
+                return row
+
+        self.assertEqual(result(latest, original), dict(status='passed', job=10, attempt=1,
+                                                       carriedForward={'job': 22, 'attempt': 2}))
+        for key, value in [('runner_id', 52), ('started_at', '2026-12-14T02:00:00Z'),
+                           ('completed_at', '2026-12-14T02:10:00Z'), ('conclusion', 'failure')]:
+            with self.subTest(key=key):
+                self.assertEqual(result({**original, key: value}, latest), dict(status='passed', job=22, attempt=2))
+        self.assertEqual(result(original), {'status': 'not-run'})
+        self.assertEqual(result(original, dict(latest, conclusion='failure'))['status'], 'failure')
+        with self.assertRaisesRegex(ValueError, 'ambiguous developer job'):
+            result(original, dict(original, id=11), latest)
+
     def test_failed_or_missing_language_cannot_complete(self):
         run = {'id': 42, 'repository': {'full_name': qualification.actions.REPOSITORY},
                'path': '.github/workflows/developer-tools.yml', 'event': 'pull_request',
-               'head_sha': self.commit, 'conclusion': 'failure'}
+               'head_sha': self.commit, 'run_attempt': 2, 'conclusion': 'failure'}
         job = {'id': 7, 'run_id': 42, 'run_attempt': 2, 'name': 'Guest tool bundle and maintained application builds (go)',
                'status': 'completed', 'conclusion': 'failure'}
         with patch.object(qualification.actions, 'api', side_effect=[

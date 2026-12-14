@@ -113,6 +113,12 @@ candidate builds and the conductor commit. A missing, pending or failed
 platform keeps the command from reporting success. Each result includes the
 job and artifact identifiers when available.
 
+On a partial rerun, GitHub may assign a new job ID to an earlier success.
+The reader matches the original execution by workflow run, revision, job
+name, runner and both timestamps. The reported job and attempt identify
+the archive producer. `carriedForward` identifies the entry in the latest
+attempt. A failed, missing or newly executed job cannot inherit an old pass.
+
 On Windows the six applications run on WSL and then on the native portable
 host after distribution removal. Linux exercises Rust on a disconnected
 Ubuntu container and a separate SSH backend. The Rust graph transfer checks
