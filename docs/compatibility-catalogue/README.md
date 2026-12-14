@@ -13,7 +13,7 @@ An application does not need a catalogue entry to use these APIs.
 | Compare first and warm calls | Component size, execution time, resident memory and final release | [Same-component controls](../testing/evidence/sdk-pr-2413-c510e97/README.md#same-component-controls) and [retirement](../testing/evidence/sdk-pr-2413-c510e97/README.md#observing-final-budget-release) |
 | Use a permitted TCP endpoint | Published clients, refusals, recovery, cancellation and ownership | [Protocol matrix](../testing/outbound-stream-conformance.md#finite-protocol-and-language-matrix) and [Linux ownership](../testing/evidence/sdk-pr-2413-c510e97/README.md#linux-stream-ownership) |
 | Serve a buffered Java request | Ordinary Java HTTP handlers registered on shared ingress | [Java server profile and routing](../component-development/java-httpserver.md) |
-| Compare installed applications | Direct Linux, SSH, devcontainer, WSL and native portable checks have separate results | [Read a selected installation run](../testing/sdk-http-qualification.md#installed-candidates) |
+| Compare installed applications | 24 WSL cases matched 24 native Windows portable cases. Rust also ran on direct Linux, over SSH and in a devcontainer | [Installed SDK results](../testing/evidence/sdk-installed-c5306c4/README.md) and [collection instructions](../testing/sdk-http-qualification.md#installed-candidates) |
 
 The [later Java delivery test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49180578445/job/151298717242)
 at `ae87b53a1ec3ad38064214675548d7a4baa50a0c` ran Eclipse Angus through its

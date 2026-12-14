@@ -4,8 +4,9 @@ The [PR #2413 results](evidence/sdk-pr-2413-c510e97/README.md) include all
 18 dependency, HTTP and socket entries and six signed runtime campaigns.
 The report uses the PR head for socket jobs and the integration checkout
 for HTTP and dependency jobs. Its candidate table covers 18 additional
-outside-project builds at a separate revision. It leaves installations
-unassessed until the clean-host workflow runs.
+outside-project builds at a separate revision. The [installed SDK comparison](evidence/sdk-installed-c5306c4/README.md)
+combines these source results with a newer developer tools candidate and
+its clean-host tests. The original report retains its unassessed installation status.
 
 The [PR #2411 report](evidence/sdk-pr-2411-76aa171/README.md) includes
 all six dependency, HTTP and socket programmes, the Rust worker and timer

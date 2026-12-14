@@ -85,6 +85,10 @@ new dependency. The `newcomerApplication.outsideProject` result is separate
 from the Windows portable tests. Earlier receipts without it report
 `not-run` for this application.
 
+The [installed SDK comparison](../testing/evidence/sdk-installed-c5306c4/README.md)
+records the relocated build, the six WSL and portable comparisons, the recovery
+outcomes and the three Linux execution paths for candidate `c5306c41de57`.
+
 The [Linux compiler run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49037287883)
 built and signed the transferred two-crate example with the compiler
 namespace enabled. The installed-CLI transfer covered 135 artifacts and
