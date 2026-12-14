@@ -95,6 +95,27 @@ class PackagedProbe(unittest.TestCase):
                 finally:
                     command.abort_controller()
 
+    def test_installed_copy_keeps_both_checks_inside_the_host_command_ceiling(self):
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_dependencies as offline
+        for windows in (True, False):
+            root = self.root / str(windows)
+            project = root / 'author'
+            project.mkdir(parents=True)
+            api = Mock(root=root)
+            receipt = dict(copied=False, trustRequired=True, artifactCount=135, snapshot='snap',
+                           recipeIdentity='recipe', capture=dict(objectsIdentity='objects', objectBytes=100774143))
+            api.call.side_effect = [dict(receipt, copied=True), receipt]
+            with patch.object(offline, 'digest', return_value='digest'):
+                copied, result = offline.transfer(api, project, 'digest', windows=windows)
+            copy, verify = api.call.call_args_list
+            self.assertEqual(copy.args[-2:], ('--copy-to', copied))
+            self.assertEqual(verify.args, ('dependencies', '--project', copied, '--expect-lock', 'digest'))
+            self.assertEqual([copy.kwargs['timeout'], verify.kwargs['timeout']],
+                             [1800, 900] if windows else [300, 300])
+            self.assertEqual(result['artifacts'], 135)
+            self.assertFalse(project.exists())
+
     def test_wsl_relocated_build_must_match_review_before_start_or_deploy(self):
         from unittest.mock import Mock, patch
         from tools.dev_packaged_dependencies import run_wsl

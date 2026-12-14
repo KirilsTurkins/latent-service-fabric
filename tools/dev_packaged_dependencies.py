@@ -65,12 +65,15 @@ def author_and_transfer(api, project, tools):
     return transfer(api, project, original)
 
 
-def transfer(api, project, original):
+def transfer(api, project, original, *, windows=False):
     lock = digest(project / 'latent.dependencies.lock.json')
     copied = api.root / 'Offline greeting ü'
-    receipt = api.call('dependencies', '--project', project, '--expect-lock', lock, '--copy-to', copied, timeout=300)
+    # Windows verifies thousands of content-addressed files on both sides
+    # of the copy. Use the existing large-command ceiling for this operation.
+    receipt = api.call('dependencies', '--project', project, '--expect-lock', lock, '--copy-to', copied,
+                       timeout=1800 if windows else 300)
     project.rename(api.root / 'retained-author-project')
-    offline = api.call('dependencies', '--project', copied, '--expect-lock', lock, timeout=300)
+    offline = api.call('dependencies', '--project', copied, '--expect-lock', lock, timeout=900 if windows else 300)
     require(offline['copied'] is False and receipt == {**offline, 'copied': True, 'trustRequired': True}
             and offline['artifactCount'] >= 2 and digest(copied / 'app/sdk-lock.json') == original,
             'packaged-rust-offline-copy-changed')
@@ -163,7 +166,7 @@ def stage_wsl(api, item):
             finally:
                 api.report['commands'].append(child.receipt())
     edit_greeting(project)
-    return transfer(api, project, item['authoredSource']['app/sdk-lock.json'])
+    return transfer(api, project, item['authoredSource']['app/sdk-lock.json'], windows=True)
 
 
 def run_wsl(api, item, project, record):
@@ -177,7 +180,7 @@ def run_wsl(api, item, project, record):
     api.call('build', *args, rejection={'workspace-recipe-trust-required'})
     trust = api.call('trust', *args)
     require(trust['trustedRecipe'] == record['recipe'] != item['build']['recipe'], 'outside-project-trust-drift')
-    built = report['build'] = api.call('build', *args, timeout=1200)
+    built = report['build'] = api.call('build', *args, timeout=1800)
     require(built['source'] == record['snapshot'] and built['recipe'] == record['recipe'],
             'outside-project-build-drift')
     api.start(name)
