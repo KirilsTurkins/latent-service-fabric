@@ -83,11 +83,18 @@ python tools/sdk_pr_qualification.py --head "$pr_head" --checkout "$integration_
 ```
 
 `candidate.json` retains the three outside-project builds per guest and
-`installed.json` records the Linux, SSH, WSL and Windows applications. The
+`installed.json` records the Linux, SSH, devcontainer, WSL and Windows applications. The
 comparison shows the candidate commit and conductor separately from the PR.
 Omit `--installed-run` to see the candidate alone. In that case the installation
 status remains `not-assessed`. A selected incomplete installation returns 2
 without changing the original PR outcomes.
+
+The comparison requires the relocated two-crate WSL project as well as both
+host jobs. A historical schedule can have a successful workflow conclusion
+and still lack this result. In that case the comparison records
+`outsideRustProject.status` as `not-run` and `packagedInstallation` as
+`incomplete`. The [installed project walkthrough](../development/packaged-developer-qualification.md)
+describes the trust change and the expected greeting.
 
 After an independently approved [packaged schedule](../../.github/workflows/developer-packaged-qualification.yml)
 has run on Windows and Linux, collect its observations before the artifacts
@@ -112,6 +119,13 @@ Ubuntu container and a separate SSH backend. The Rust graph transfer checks
 offline relocation and rejection of a stale lock. The disconnected container
 does not build the relocated graph. The original source-build flags remain
 unchanged because separate jobs produced the installed observations.
+
+The devcontainer entry records the editor task digest and the number of
+Rust cases run on its remote node. The Windows recovery entry preserves the
+two distinct uncertain outcomes after a lost operation or expired receipt.
+It checks the original journal across shutdown and reports whether an
+effect was replayed. The comparison omits the journal, workspace paths
+and command arguments.
 
 ## Reading the source measurements
 

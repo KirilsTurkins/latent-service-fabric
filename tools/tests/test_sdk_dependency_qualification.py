@@ -52,6 +52,24 @@ class PackagedInstallationTests(unittest.TestCase):
                 packaged.outside_project({**item, 'outsideProject': {
                     **outside, name: {**outside[name], field: old}}}, self.source)
 
+    def test_recovery_keeps_uncertain_effects_and_private_journals_separate(self):
+        report = dict(phase='complete', distroStopped=dict(running=False), workspaces={},
+                      concurrent=dict(actorUnchanged=True, controllerUnchanged=True))
+        journal = {'pending': 'private-id'}
+        for kind, code in [('expiry', 'original-activation-receipt-unavailable-no-replay'),
+                           ('unknown', 'original-operation-unknown-or-expired-no-replay')]:
+            report['workspaces'][kind] = dict(self.app(), shutdown=dict(reaped=True), retainedJournal=journal)
+            report[kind] = dict(otherWorkspaceDeploymentUnchanged=True, noReplay=dict(
+                effectReplay=False, sameOriginalRetained=True, recovery=dict(code=code, uncertain=True),
+                journalBefore=journal, journalAfter=journal))
+        result = packaged.recovery(report, self.source)
+        self.assertNotIn('private', json.dumps(result))
+        self.assertEqual(set(result['cases']), {'expiry', 'unknown'})
+        for key, value in [('journalAfter', {}), ('effectReplay', True), ('sameOriginalRetained', False)]:
+            with self.subTest(key=key), patch.dict(report['unknown']['noReplay'], {key: value}), \
+                    self.assertRaises(ValueError):
+                packaged.recovery(report, self.source)
+
     def test_linux_separates_offline_graph_transfer_and_execution(self):
         backends = {name: dict(application=self.app(), passed=True) for name in ('linux', 'ssh')}
         backends['linux']['application']['separateOfflineAuthoring'] = dict(
@@ -62,6 +80,11 @@ class PackagedInstallationTests(unittest.TestCase):
             archive.writestr(packaged.SELECTION, '{}')
             for path, kind in packaged.RECEIPTS['linux'].items():
                 record = dict(schemaVersion=f'latent.dev.packaged-{kind}.v1', sourceCommit=self.source, passed=True)
+                if kind == 'devcontainer-probe':
+                    record.update(runtimeCompiled=False, sourceCheckoutUsedByApplication=False,
+                        absentCompilers=list(range(9)), editorTasksSha256=self.digest,
+                        cleanup='owned-remote-node-reaped-workspace-purged-client-state-retained',
+                        application=dict(self.app(), down={'reaped': True}, finalDown={'reaped': True}))
                 if kind == 'linux-probe':
                     record.update(backends=backends, runtimeCompiled=False, sourceCheckoutUsedByApplication=False,
                                   environment='fresh-ubuntu-24.04-os-container-with-network-none',
@@ -70,6 +93,8 @@ class PackagedInstallationTests(unittest.TestCase):
         _, result = packaged.unpack(buffer.getvalue(), 'linux', self.source, qualification.LANGUAGES)
         self.assertEqual(result['offlineRustTransfer']['build'], 'not-run-in-disconnected-container')
         self.assertEqual(result['rustBackends']['ssh']['nodeCases'], 1)
+        self.assertEqual(result['devcontainer']['editorTasks'], self.digest)
+        self.assertTrue(result['devcontainer']['remoteNodeReaped'])
         with self.assertRaises(ValueError):
             packaged.unpack(buffer.getvalue(), 'linux', 'f' * 40, qualification.LANGUAGES)
 

@@ -100,6 +100,35 @@ def linux(report, source):
         'lock': digest(captured['lock']), 'artifacts': captured['artifacts'], 'build': captured['build']}}
 
 
+def devcontainer(report, source):
+    item = report['application']
+    require(len(report['absentCompilers']) == 9 and item['down']['reaped'] is True
+            and item['finalDown']['reaped'] is True
+            and report['cleanup'] == 'owned-remote-node-reaped-workspace-purged-client-state-retained',
+            'missing isolated devcontainer restart or cleanup')
+    return {**installed(item, source), 'editorTasks': digest(report['editorTasksSha256']),
+            'remoteNodeReaped': True}
+
+
+def recovery(report, source):
+    concurrent = report['concurrent']
+    require(report['phase'] == 'complete' and report['distroStopped']['running'] is False
+            and concurrent['controllerUnchanged'] is True and concurrent['actorUnchanged'] is True
+            and report['expiry']['otherWorkspaceDeploymentUnchanged'] is True,
+            'recovery conflict or cleanup unconfirmed')
+    cases = {}
+    for kind, code in [('expiry', 'original-activation-receipt-unavailable-no-replay'),
+                       ('unknown', 'original-operation-unknown-or-expired-no-replay')]:
+        workspace = report['workspaces'][kind]
+        outcome = report[kind]['noReplay']
+        require(outcome['recovery']['code'] == code and outcome['recovery']['uncertain'] is True
+                and outcome['effectReplay'] is False and outcome['sameOriginalRetained'] is True
+                and outcome['journalBefore'] == outcome['journalAfter'] == workspace['retainedJournal']
+                and workspace['shutdown']['reaped'] is True, 'uncertain operation was not preserved')
+        cases[kind] = {**installed(workspace, source), 'code': code, 'effectReplay': False}
+    return {'cases': cases, 'conflictingDeploymentPreserved': True, 'distributionStopped': True}
+
+
 def unpack(data, platform, source, languages):
     # The conductor permits 16 MiB per receipt. Never copy full job payloads,
     # workspace paths, command arguments or arbitrary failure strings to the report.
@@ -115,10 +144,15 @@ def unpack(data, platform, source, languages):
             require(report['schemaVersion'] == f'latent.dev.packaged-{kind}.v1'
                     and report['passed'] is True and report['sourceCommit'] == source,
                     'packaged schedule did not pass on this source')
-            if kind == platform + '-probe':
+            if kind.endswith('-probe'):
                 require(report['sourceCheckoutUsedByApplication'] is False and report['runtimeCompiled'] is False,
                         'expected installed products')
-                result = windows(report, source, languages) if platform == 'windows' else linux(report, source)
+            if kind == platform + '-probe':
+                result.update(windows(report, source, languages) if platform == 'windows' else linux(report, source))
+            elif kind == 'devcontainer-probe':
+                result['devcontainer'] = devcontainer(report, source)
+            elif kind == 'recovery-probe':
+                result['recovery'] = recovery(report, source)
         return selection, result
 
 

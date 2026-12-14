@@ -48,9 +48,18 @@ class PullRequestQualification(unittest.TestCase):
                 rustBackends={'linux': {'nodeCases': 3}, 'ssh': {'nodeCases': 2}})
             installed['passed'] = True
             sdk.add_candidate(summary, reports, source, 12, 13)
+            self.assertFalse(sdk.selected_passed(summary, reports))
+            self.assertEqual(summary['packagedInstallation'], 'incomplete')
+            windows['recovery'] = {'cases': {'expiry': {'nodeCases': 3, 'code': 'unavailable'}}}
+            installed['platforms']['linux']['devcontainer'] = {'nodeCases': 3}
+            self.assertFalse(sdk.selected_passed(summary, reports))
+            windows['outsideRustProject'] = dict(status='passed', nodeCases=3, artifacts=135)
+            sdk.add_candidate(summary, reports, source, 12, 13)
             self.assertTrue(sdk.selected_passed(summary, reports))
             self.assertEqual(summary['packagedInstallation'], 'passed')
-            self.assertIn('3 direct Linux and 2 SSH', '\n'.join(sdk.candidate_table(reports)))
+            table = '\n'.join(sdk.candidate_table(reports))
+            for phrase in ('3 direct Linux and 2 SSH', 'devcontainer ran 3', '135 captured', 'without replay'):
+                self.assertIn(phrase, table)
 
     def test_six_signed_programmes_are_independent_of_http_success(self):
         reports = results()
