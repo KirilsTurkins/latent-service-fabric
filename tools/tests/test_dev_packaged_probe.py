@@ -19,6 +19,49 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_public_export_runs_one_observer_per_file_and_checks_both_build_receipts(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tools import dev_packaged_guest as guest
+        name, attempt = 'test-packaged-rust', 'a' * 32
+        workspace = self.root / '.lsf-dev' / name
+        source = workspace / 'builds' / attempt / 'source'
+        source.mkdir(parents=True)
+        payloads = {'component': bytes(range(256)) * 20000, 'capsule': b'capsule', 'contracts': b'contracts'}
+        descriptor = {'artifacts': {key: key for key in payloads}}
+        for key, raw in payloads.items():
+            (source / key).write_bytes(raw)
+        build = {'attempt': attempt, 'artifacts': {key: guest.digest(source / key) for key in payloads}}
+        for path, data in [('owner', {'id': name}), ('project', {'descriptor': descriptor}),
+                           ('last-build', {'receipt': build})]:
+            (workspace / (path + '.json')).write_text(json.dumps(data), encoding='utf-8')
+        (self.root / 'latent.project.json').write_text(json.dumps(descriptor), encoding='utf-8')
+        item = {'workspace': name, 'build': build, 'project': str(self.root)}
+        api = SimpleNamespace(root=self.root, env=environment(self.root), report={'commands': []})
+
+        def fixture_argv(api, item, command):
+            # Give the standalone observer a fixture account and home on both test platforms.
+            setup = ('import os,sys,types\nos.getuid=lambda:1234\n'
+                     'sys.modules["pwd"]=types.SimpleNamespace(getpwuid=lambda uid:'
+                     f'types.SimpleNamespace(pw_dir={str(self.root)!r}))\n')
+            return [sys.executable, '-I', '-B', '-c', setup + command[4], *command[5:]]
+
+        with patch.object(guest, 'guest_argv', side_effect=fixture_argv):
+            result = guest.export(api, item)
+            self.assertEqual(len(api.report['commands']), 3)
+            for key, raw in payloads.items():
+                self.assertEqual((Path(result['directory']) / key).read_bytes(), raw)
+                self.assertEqual(result['files'][key]['size'], len(raw))
+            with patch.dict(build['artifacts'], component='sha256:' + '0' * 64):
+                with self.assertRaisesRegex(ProbeFailure, 'public-artifact-export-digest'):
+                    guest.export(api, item, suffix='-revision-b')
+            (source / 'component').write_bytes(b'changed')
+            api.root = self.root / 'changed-build'
+            api.root.mkdir()
+            with self.assertRaisesRegex(ProbeFailure, 'owned-guest-public-observation-failed'):
+                guest.export(api, item, suffix='-revision-b')
+            self.assertEqual(api.report['commands'][-1]['stdoutBytes'], 0)
+
     def test_wsl_authoring_returns_only_known_edits_and_verified_objects(self):
         import io
         from tools.dev_packaged_dependencies import restore_edits

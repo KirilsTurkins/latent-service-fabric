@@ -10,11 +10,11 @@ import zipfile
 if __package__:
     from . import dev_packaged_rust_graph as graph
     from .dev_packaged_guest import guest_argv
-    from .dev_packaged_process import Command, MAX_COMMANDS, digest, require
+    from .dev_packaged_process import BinaryTransfer, Command, MAX_COMMANDS, digest, require
 else:
     import dev_packaged_rust_graph as graph
     from dev_packaged_guest import guest_argv
-    from dev_packaged_process import Command, MAX_COMMANDS, digest, require
+    from dev_packaged_process import BinaryTransfer, Command, MAX_COMMANDS, digest, require
 
 
 def author(api, tools, *arguments):
@@ -82,30 +82,11 @@ def transfer(api, project, original, *, windows=False):
                     'artifacts': offline['artifactCount'], 'platformLock': original}
 
 
-class CargoTransfer(Command):
+class CargoTransfer(BinaryTransfer):
     """Keep the vendor closure off the frontend's 4 MiB JSON output channel."""
     def __init__(self, *args, destination, **kwargs):
-        self.destination, self.bytes, self.checksum = destination, 0, hashlib.sha256()
-        super().__init__(*args, **kwargs)
-
-    def collect(self, index, stream, maximum):
-        if index:
-            return super().collect(index, stream, maximum)
-        try:
-            with stream:
-                while chunk := stream.read1(65536):
-                    if self.bytes + len(chunk) > graph.MAX_TRANSFER:
-                        self.limit.set()
-                        return
-                    self.destination.write(chunk)
-                    self.bytes += len(chunk)
-                    self.checksum.update(chunk)
-        except OSError:
-            self.limit.set()
-
-    def receipt(self):
-        return {**super().receipt(), 'stdoutBytes': self.bytes, 'stdoutSha256': self.checksum.hexdigest(),
-                'purpose': 'author-outside-rust-project', 'transferLimit': graph.MAX_TRANSFER}
+        super().__init__(*args, destination=destination, maximum=graph.MAX_TRANSFER,
+                         purpose='author-outside-rust-project', **kwargs)
 
 
 def restore_edits(project, archive):

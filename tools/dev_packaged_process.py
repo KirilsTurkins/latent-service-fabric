@@ -134,3 +134,31 @@ class Command:
             'stdoutBytes': len(self.raw()), 'stderrBytes': len(self.raw(1)),
             'stdoutSha256': hashlib.sha256(self.raw()).hexdigest(),
             'stderrSha256': hashlib.sha256(self.raw(1)).hexdigest(), 'outputLimitExceeded': self.limit.is_set()}
+
+
+class BinaryTransfer(Command):
+    """Keep binary output off the frontend JSON channel and out of observation files."""
+
+    def __init__(self, *args, destination, maximum, purpose, **kwargs):
+        require(0 < maximum <= 640 * 1024**2, 'binary-transfer-ceiling')
+        self.destination, self.maximum, self.purpose = destination, maximum, purpose
+        self.bytes, self.checksum = 0, hashlib.sha256()
+        super().__init__(*args, **kwargs)
+
+    def collect(self, index, stream, maximum):
+        if index:
+            return super().collect(index, stream, maximum)
+        try:
+            with stream:
+                while chunk := stream.read1(65536):
+                    if self.bytes + len(chunk) > self.maximum or self.destination.write(chunk) != len(chunk):
+                        self.limit.set()
+                        return
+                    self.bytes += len(chunk)
+                    self.checksum.update(chunk)
+        except OSError:
+            self.limit.set()
+
+    def receipt(self):
+        return {**super().receipt(), 'stdoutBytes': self.bytes, 'stdoutSha256': self.checksum.hexdigest(),
+                'purpose': self.purpose, 'transferLimit': self.maximum}

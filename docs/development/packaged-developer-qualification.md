@@ -595,9 +595,10 @@ command, and original invocation/revocation intents prevent automatic replay.
 These extended cases require a fresh installed-package result before they count
 as completed qualification.
 
-The conductor exports only the three public build files in bounded chunks from
-their exact owned build attempt, rechecking each complete file's recorded
-digest. After all nodes and the owned WSL distribution are purged, it executes
+The conductor exports only the three public build files from their exact
+owned build attempt. One observer per file checks the recorded digest before
+sending any bytes. The controller checks both the stream and the saved file
+against the build receipt. After all nodes and the owned WSL distribution are purged, it executes
 the same six greeting applications with the native Windows portable host. It
 compares case identities, outcomes and payload digests with the Linux-node
 results. This export is an explicitly labeled read-only qualification observer;
@@ -660,7 +661,7 @@ builds/deploys/tests and recovers original lost-response identities over SSH, ge
 watch and compiler failure, restarts retained state and explicitly purges the
 node workspace. Both exact containers are stopped and inspected; authored
 source and the private home volume remain until runner teardown. The extra
-client schedule is bounded to 2,400 seconds and its peer to 4,800 seconds.
+client schedule is bounded to 3,200 seconds and its peer to 4,800 seconds.
 The peer exposes two explicitly selected SSH users. The client runs a second
 installed Rust node while the first remains ready, verifies mutual home-directory
 denial and distinct node identities, and invokes the first node's original
@@ -720,7 +721,7 @@ manual Windows lane creates no additional always-on runtime or browser pipeline.
 
 Each command has bounded output and a deadline. The schedule admits at most
 360 completed commands per backend, reserving the last 24 for status, recovery
-and cleanup, 4 MiB stdout and 256 KiB stderr per command, 1,800 seconds
+and cleanup, 4 MiB of JSON output and 256 KiB stderr per command, 1,800 seconds
 per command, and 7,200 seconds for the schedule. A public receipt is at most
 16 MiB. Optional stdin is bounded to 2 MiB and never copied into command
 arguments or receipts. Public component exports are at most 16 MiB, with
@@ -738,10 +739,11 @@ or repeats the installation. Failed startup events and controller exit status
 are retained separately from a subsequent confirmed node-reaping result.
 
 The Linux container has an 8 GiB memory limit, two CPUs and 512 processes.
-Its eight independently installed node workspaces share a 3,600-second outer
-schedule after a 1,200-second OS image build allowance; its internal emergency
-ceiling is 7,200 seconds. At most 384 host commands poll and revalidate the exact
-container identity, with each inspection bounded to 15 seconds. Application
+Its eight independently installed node workspaces share a 4,800-second outer
+schedule after a 1,200-second OS image build allowance. Its internal emergency
+ceiling is 7,200 seconds. The host waits 15 seconds between polls so setup and
+cleanup also fit within the 384-command budget. Each inspection verifies the
+exact container identity and has a 15-second deadline. Application
 command and build deadlines are unchanged. On failure,
 the conductor verifies the original container identity, attempts its bounded
 stop, and inspects the result. Private state remains until runner teardown;

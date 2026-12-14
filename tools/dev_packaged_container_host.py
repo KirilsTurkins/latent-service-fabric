@@ -49,7 +49,7 @@ def run(config, linux_output, output):
     began = time.monotonic()
     report = {'schemaVersion': 'latent.dev.packaged-devcontainer-host.v1', 'passed': False,
         'qualificationComplete': False, 'sourceCommit': config['sourceCommit'], 'commands': [], 'cleanup': 'not-started',
-        'limits': {'hostCommands': 64, 'clientSeconds': 2400, 'peerSeconds': 4800, 'clientMemoryBytes': 2147483648}}
+        'limits': {'hostCommands': 64, 'clientSeconds': 3200, 'peerSeconds': 4800, 'clientMemoryBytes': 2147483648}}
     peer = client = label = None
 
     def call(argv, seconds, *, allowed=(0,), terminal=False):
@@ -178,7 +178,7 @@ def run(config, linux_output, output):
             '--config', selected_config, '--user-data-folder', cli_state, '/usr/local/bin/python3.13', '-I', '-B',
             '/home/latent-dev/inputs/support/dev_packaged_container_client.py'], output, environment(output))
         try:
-            deadline = time.monotonic() + 2400
+            deadline = time.monotonic() + report['limits']['clientSeconds']
             while driver.child.poll() is None:
                 require(not driver.limit.is_set(), 'devcontainer-conductor-output-limit')
                 require(time.monotonic() < deadline, 'devcontainer-conductor-schedule-deadline')

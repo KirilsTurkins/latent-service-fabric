@@ -26,13 +26,13 @@ def run(config, output):
         'qualificationComplete': False, 'commands': [], 'cleanup': 'not-started',
         'sourceCommit': config['sourceCommit'], 'publiclyPublished': False,
         'limits': {'memoryBytes': 8589934592, 'cpus': 2, 'pids': 512, 'scheduleSeconds': 7200,
-                   'containerSeconds': 3600, 'hostCommands': 384}}
+                   'containerSeconds': 4800, 'hostCommands': 384}}
     name = 'lsf-package-qualification-' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']
     require(re.fullmatch(r'lsf-package-qualification-[0-9]{1,20}-[0-9]{1,4}', name), 'exact-disposable-container-name')
     container = None
 
     def command(argv, seconds, *, allowed=(0,)):
-        require(len(report['commands']) < 384, 'linux-host-command-count-limit')
+        require(len(report['commands']) < report['limits']['hostCommands'], 'linux-host-command-count-limit')
         child = Command(argv, output, environment(output))
         try:
             require(child.finish(seconds) in allowed, 'owned-container-command-failed-' + str(argv[1]))
@@ -91,7 +91,7 @@ def run(config, output):
         report['container'] = {'id': container, 'name': name, 'network': 'none', 'privileged': created['HostConfig']['Privileged']}
         require(report['container']['privileged'] is False, 'unprivileged-container-required')
         command(['docker', 'start', container], 20)
-        deadline = time.monotonic() + 3600
+        deadline = time.monotonic() + report['limits']['containerSeconds']
         while True:
             stopped = json.loads(command(['docker', 'inspect', container], 15))[0]
             require(stopped['Id'] == container and stopped['Name'] == '/' + name and stopped['Image'] == image['Id'],
@@ -99,9 +99,9 @@ def run(config, output):
             if stopped['State']['Running'] is False:
                 break
             require(time.monotonic() < deadline, 'linux-container-schedule-deadline')
-            time.sleep(min(10, max(0, deadline - time.monotonic())))
-        # Eight independently installed node workspaces share this outer hour;
-        # application commands keep their original individual deadlines.
+            # At most 320 scheduled waits, leaving room for setup, final
+            # inspection, copying the receipt and stopping the original owner.
+            time.sleep(min(15, max(0, deadline - time.monotonic())))
         report['exitCode'] = stopped['State']['ExitCode']
         require(stopped['State']['Running'] is False and stopped['State']['ExitCode'] == report['exitCode'], 'container-stop-unconfirmed')
         command(['docker', 'cp', container + ':/home/lsfqa/observation/observation.json', str(output / 'observation.json')], 30)
