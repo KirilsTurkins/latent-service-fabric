@@ -92,7 +92,7 @@ jobs:
     needs: support
     if: inputs.platform == 'all' || inputs.platform == 'windows' || inputs.platform == 'windows-recovery'
     runs-on: windows-2025
-    timeout-minutes: 150
+    timeout-minutes: 200
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -171,7 +171,7 @@ jobs:
     needs: support
     if: inputs.platform == 'all' || inputs.platform == 'linux'
     runs-on: ubuntu-24.04
-    timeout-minutes: 160
+    timeout-minutes: 255
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

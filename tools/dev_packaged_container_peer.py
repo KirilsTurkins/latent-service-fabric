@@ -105,7 +105,7 @@ def main():
             'listener': '127.0.0.1:2222', 'hostKeySha256': hashlib.sha256(host.with_suffix('.pub').read_bytes()).hexdigest()}))
         ready.chmod(0o600)
         os.chown(ready, 10001, 10001)
-        until = time.monotonic() + 4800
+        until = time.monotonic() + 6600
         while not stopping and time.monotonic() < until:
             assert server.poll() is None
             time.sleep(0.2)

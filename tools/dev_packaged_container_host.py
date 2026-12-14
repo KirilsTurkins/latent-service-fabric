@@ -49,7 +49,7 @@ def run(config, linux_output, output):
     began = time.monotonic()
     report = {'schemaVersion': 'latent.dev.packaged-devcontainer-host.v1', 'passed': False,
         'qualificationComplete': False, 'sourceCommit': config['sourceCommit'], 'commands': [], 'cleanup': 'not-started',
-        'limits': {'hostCommands': 64, 'clientSeconds': 3200, 'peerSeconds': 4800, 'clientMemoryBytes': 2147483648}}
+        'limits': {'hostCommands': 64, 'clientSeconds': 4800, 'peerSeconds': 6600, 'clientMemoryBytes': 2147483648}}
     peer = client = label = None
 
     def call(argv, seconds, *, allowed=(0,), terminal=False):

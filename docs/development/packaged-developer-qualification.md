@@ -667,7 +667,7 @@ builds/deploys/tests and recovers original lost-response identities over SSH, ge
 watch and compiler failure, restarts retained state and explicitly purges the
 node workspace. Both exact containers are stopped and inspected; authored
 source and the private home volume remain until runner teardown. The extra
-client schedule is bounded to 3,200 seconds and its peer to 4,800 seconds.
+client schedule is bounded to 4,800 seconds and its peer to 6,600 seconds.
 The peer exposes two explicitly selected SSH users. The client runs a second
 installed Rust node while the first remains ready, verifies mutual home-directory
 denial and distinct node identities, and invokes the first node's original
@@ -745,9 +745,9 @@ or repeats the installation. Failed startup events and controller exit status
 are retained separately from a subsequent confirmed node-reaping result.
 
 The Linux container has an 8 GiB memory limit, two CPUs and 512 processes.
-Its eight independently installed node workspaces share a 4,800-second outer
-schedule after a 1,200-second OS image build allowance. Its internal emergency
-ceiling is 7,200 seconds. The host waits 15 seconds between polls so setup and
+Its eight independently installed node workspaces share a 7,200-second internal
+schedule after a 1,200-second OS image build allowance. The host allows another
+60 seconds for shutdown and waits 20 seconds between polls so setup and
 cleanup also fit within the 384-command budget. Each inspection verifies the
 exact container identity and has a 15-second deadline. Application
 command and build deadlines are unchanged. On failure,

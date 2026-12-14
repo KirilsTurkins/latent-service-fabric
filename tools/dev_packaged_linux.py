@@ -122,6 +122,7 @@ def run(config, output):
         for kind in ('linux', 'ssh'):
             api, observation = apis[kind], report['backends'][kind]
             observation['watchApplication'] = watch_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
+            write_json(output / 'observation.json', report)
             observation['closedProfile'] = node_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
             observation['passed'] = True
             write_json(output / 'observation.json', report)
