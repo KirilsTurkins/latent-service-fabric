@@ -51,7 +51,7 @@ latent-signing = { path = "../latent-signing" }
 latent-stream-factory-native = { path = "../latent-stream-factory-native" }
 latent-telemetry = { path = "../latent-telemetry" }
 latent-vault = { path = "../latent-vault" }
-pin-project-lite = "=0.2.18"
+pin-project-lite = "=0.2.19"
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
 rustix = { version = "=1.1.6", features = ["event", "fs", "net", "time"] }
 rustls = { package = "latent-rustls-outbound", path = "../vendor/rustls-outbound", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
