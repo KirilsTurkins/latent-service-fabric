@@ -18,6 +18,15 @@ def objects():
     return result
 
 
+class ServiceObjectLimits(unittest.TestCase):
+    def test_only_the_compiled_service_unit_uses_the_service_limit(self):
+        from tools.java_guest.date_link_guard import MAX_INPUT, object_limit
+        self.assertEqual(object_limit('main.o', True), 48 * 1024**2)
+        self.assertEqual(object_limit('main.o', False), MAX_INPUT)
+        for name in (set(OBJECTS) - {'main.o'}) | {'guest-tls.o', 'libc.a'}:
+            self.assertEqual(object_limit(name, True), MAX_INPUT)
+
+
 class DateLinkGuardTests(unittest.TestCase):
     def test_exact_input_set_accepts_and_missing_initializer_refuses(self):
         good = objects()

@@ -181,8 +181,9 @@ jobs:
           version: '0.16.0'
       - name: Prepare the existing captured compiler isolation and binding tool
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          # These prerequisites come entirely from the signed Ubuntu archive.
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-thread-tools"
           echo "$RUNNER_TEMP/rust-thread-tools" >> "$GITHUB_PATH"

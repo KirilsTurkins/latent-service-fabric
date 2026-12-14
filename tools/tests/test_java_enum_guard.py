@@ -15,6 +15,30 @@ from tools.java_guest.llvm_ssa_consumer import DerivedPublicCompiler
 from tools.java_guest.public_wineh import PublicWinEHCompiler
 
 
+class ServiceLayoutTests(unittest.TestCase):
+    WRITE = b'        lib_Base_Cls.services = (TeaVM_Services*) &meth_ju_ServiceLoader_loadServices_0;\n'
+    LAYOUT = (b'typedef struct Object_VT {\n    TeaVM_Class parent;\n} Object_VT;\n'
+              b'typedef struct lib_Base_VT {\n    Object_VT parent;\n} lib_Base_VT;\n'
+              b'extern lib_Base_VT lib_Base_Cls;\n')
+
+    def test_virtual_and_interface_services_share_the_metadata_base(self):
+        interface = self.WRITE.replace(b'lib_Base', b'lib_Interface').replace(b'_0;', b'_1;')
+        declarations = self.LAYOUT + b'extern TeaVM_Class lib_Interface_Cls;\n'
+        original = declarations + self.WRITE + interface + b'char *label = "lib_Base_Cls.services";\n'
+        data, view, count = enum_guard._service_tables(original, enum_guard._token_view(original))
+        self.assertEqual(data, original.replace(b'.services', b'.parent.parent.services', 1))
+        self.assertEqual(count, 1)
+        self.assertEqual(view, enum_guard._token_view(data))
+        self.assertEqual(enum_guard._service_tables(data, view), (data, view, 0))
+
+    def test_missing_and_cyclic_first_member_paths_are_rejected(self):
+        for layout in (b'', self.LAYOUT.replace(b'    TeaVM_Class parent;', b'    Object_VT parent;'),
+                       self.LAYOUT.replace(b'    Object_VT parent;', b'    int32_t other;')):
+            data = layout + self.WRITE
+            with self.assertRaisesRegex(ValueError, 'service-layout'):
+                enum_guard._service_tables(data, enum_guard._token_view(data))
+
+
 class EnumGuardControls(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -38,6 +62,29 @@ alignas(8) E_VT E_Cls = {
 
     def tearDown(self):
         self.temporary.cleanup()
+
+    def test_only_exact_managed_catch_labels_can_appear_in_enum_source(self):
+        source = self.enum.read_bytes()
+        for label in (b'any', b'java.lang.Throwable'):
+            self.enum.write_bytes(source + b'    TEAVM_CATCH\n        // CATCH ' + label + b'\n')
+            enum_guard.inventory(self.root, managed_services=True)
+            with self.assertRaisesRegex(ValueError, 'enum-lexical-form'):
+                enum_guard.inventory(self.root)
+        for extra in (b'// CATCH any', b'TEAVM_CATCH\n    // CATCH any more', b'/* comment */'):
+            self.enum.write_bytes(source + extra + b'\n')
+            with self.assertRaisesRegex(ValueError, 'enum-lexical-form'):
+                enum_guard.inventory(self.root, managed_services=True)
+
+    def test_service_translation_limit_is_opt_in_and_keeps_guards(self):
+        from tools.java_guest.enum_inventory import MAX_FILE
+        self.assertEqual(MAX_FILE, 16 * 1024**2)
+        self.assertEqual(enum_guard.unit_limit(False), 16 * 1024**2)
+        self.assertEqual(enum_guard.unit_limit(True), 48 * 1024**2)
+        sealed, _ = enum_guard.seal(self.preprocessed, self.root, self.index, managed_services=True)
+        self.assertEqual(sealed, enum_guard.seal(self.preprocessed, self.root, self.index)[0])
+        with self.assertRaisesRegex(ValueError, 'protected-macro'):
+            enum_guard.seal(b'#define teavm_enumConstantCount hostile\n' + self.preprocessed,
+                            self.root, self.index, managed_services=True)
 
     def test_seals_exact_helpers_with_authenticated_order(self):
         result, receipt = enum_guard.seal(self.preprocessed, self.root, self.index)

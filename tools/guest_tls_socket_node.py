@@ -140,19 +140,20 @@ def _signed_installation(work, preparation, output, cancel, cli, binary, signed,
     with ExitStack() as owners:
         directory = work / 'node'
         mail = language == 'typescript' and any(case[0] == 'smtp' for _, case in indexed_cases)
+        java_mail = language == 'java' and any(case[0] == 'smtp-send' for _, case in indexed_cases)
         # The original connect call's grant bounds the entire socket lifetime.
         # Match it to the SMTP provider window while retaining the two-second
         # idle limit and the same byte and operation caps as a single TLS ping.
         config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
                                             service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST,
-                                            language=language, smtp_delivery=mail,
+                                            language=language, smtp_delivery=mail, java_mail=java_mail,
                                             managed_recovery=language == 'dotnet' and recovery_artifact is not None)
         client = GuestControlClient(cli, work, cancel, time.monotonic() + 400,
             failure_path=output / ('case-' + str(indexed_cases[0][0]) + '-control.json'),
             evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
         owners.callback(node.close)
-        if language == 'typescript':
+        if language == 'typescript' or java_mail:
             document = read_json(client.config)
             limit = read_json(config)['limits']['maximumComponentBytes']
             document['profiles'][0]['limits'] = {'maximumComponentBytes': limit}
@@ -238,10 +239,10 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             recovery_artifact=None):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
-    if language == 'typescript':
+    if language == 'typescript' or (language == 'java' and any(case[0] == 'smtp-send' for case in cases)):
         size = (artifact / 'component.wasm').stat().st_size
         write_json(output / 'case-component.json', {'componentDigest': component, 'componentBytes': size})
-        require(size <= 32 * 1024 * 1024, 'typescript-mail-component-envelope')
+        require(size <= 32 * 1024 * 1024, language + '-mail-component-envelope')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
     with tempfile.TemporaryDirectory(prefix='lsf-signed-tls-') as name, owned_cancellation() as cancel, ExitStack() as owners:
         work = Path(name)

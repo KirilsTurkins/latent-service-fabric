@@ -23,6 +23,13 @@ def function(body=REGION + REGION, name='method'):
 
 
 class ExceptionSlotsTests(unittest.TestCase):
+    def test_sparse_mask_preserves_offsets_and_line_endings(self):
+        original = "a//b\r\nc/*d\n//x*/'/'\"/*\"z"
+        self.assertEqual(slots.mask(original), "a   \r\nc   \n" + " " * 12 + "z")
+        for bad in ("tail/*", "x'\n", '// hidden\0', "/*\0*/", 'prefix"'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                slots.mask(bad)
+
     def test_sequential_regions_share_one_automatic_object_not_one_setjmp(self):
         raw = function(REGION * 160)
         changed, record = slots.transform(raw)

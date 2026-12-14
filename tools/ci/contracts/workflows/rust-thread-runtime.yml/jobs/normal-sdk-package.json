@@ -67,7 +67,7 @@
       },
       {
         "name": "Prepare the existing captured compiler isolation and binding tool",
-        "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-thread-tools\"\necho \"$RUNNER_TEMP/rust-thread-tools\" >> \"$GITHUB_PATH\"\n"
+        "run": "# These prerequisites come entirely from the signed Ubuntu archive.\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-thread-tools\"\necho \"$RUNNER_TEMP/rust-thread-tools\" >> \"$GITHUB_PATH\"\n"
       },
       {
         "env": {
@@ -98,7 +98,7 @@
   },
   "jobId": "normal-sdk-package",
   "kind": "job",
-  "reviewReason": "Keep failed offline compiler stage and thread routing diagnostics with signed worker qualification",
+  "reviewReason": "Refresh the signed Ubuntu package index for bubblewrap independently of unrelated feeds",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

@@ -75,6 +75,14 @@
         "shell": "bash"
       },
       {
+        "env": {
+          "GH_TOKEN": "${{ github.token }}"
+        },
+        "name": "Fill a cold wit-bindgen archive cache from the pinned release asset",
+        "run": "set -euo pipefail\ndigest=3e81cc6523729f7532b4aa7968648a04abf0c711b7d1677150e9121f4e6458fe\nentry=\"$LSF_DEV_COMPILER_CACHE/$digest.archive\"\nif [[ ! -e \"$entry\" && ! -L \"$entry\" ]]; then\n  archive=$(mktemp \"$RUNNER_TEMP/sdk-wit-bindgen.XXXXXXXX\")\n  timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wit-bindgen/releases/assets/555672356 | head -c 6007230 > \"$archive\"\n  unset GH_TOKEN\n  test \"$(stat --format=%s \"$archive\")\" = 6007229\n  printf '%s  %s\\n' \"$digest\" \"$archive\" | sha256sum --check --strict\n  cp --no-clobber \"$archive\" \"$entry\"\nfi\n",
+        "shell": "bash"
+      },
+      {
         "name": "Stage the pinned relocatable Python prefix",
         "run": "image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'\ncontainer=$(docker create \"$image\")\ntrap 'docker rm \"$container\"' EXIT\nprefix=\"$RUNNER_TEMP/guest-tools-cpython\"\nmkdir \"$prefix\"\ndocker cp \"$container:/usr/local/.\" \"$prefix\"\nprintf 'LSF_DEV_PYTHON_PREFIX=%s\\n' \"$prefix\" >> \"$GITHUB_ENV\"\n"
       },
@@ -481,7 +489,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Overlap the isolated Rust watch and existing portable fixtures with separate state and wait for both results before uploading observations",
+  "reviewReason": "Reuse the verified wit-bindgen archive or obtain the same size and digest through the fixed GitHub release asset on cache misses",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

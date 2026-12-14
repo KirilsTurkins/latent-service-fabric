@@ -41,6 +41,7 @@ import org.teavm.vm.spi.TeaVMPlugin;
 public final class RuntimePlugin implements TeaVMPlugin {
     private static final String RUNTIME = "dev.latent.guest.runtime.Activation";
     private final Set<String> applicationClasses = new HashSet<>();
+    private ManagedInitialization managed;
 
     @Override public void install(TeaVMHost host) {
         try (var input = getClass().getClassLoader().getResourceAsStream("META-INF/latent/runtime-checkpoints.classes")) {
@@ -48,6 +49,10 @@ public final class RuntimePlugin implements TeaVMPlugin {
             try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (line.equals("!managed-services-v1") && applicationClasses.isEmpty() && managed == null) {
+                        managed = new ManagedInitialization();
+                        continue;
+                    }
                     if (!applicationClasses.add(line)) throw new IllegalStateException("duplicate-runtime-checkpoint-class");
                 }
             }
@@ -112,7 +117,12 @@ public final class RuntimePlugin implements TeaVMPlugin {
 
     private void transform(ClassHolder cls, ClassHolderTransformerContext context) {
         if (applicationClasses.contains(cls.getName())) {
+            if (managed != null) ServiceReflection.transform(cls);
             InitializerActions.specialize(cls, context);
+        }
+        if (managed != null) {
+            ServiceClassLibrary.specialize(cls, context);
+            managed.transform(cls, context);
         }
         addClassLoaderLookup(cls);
         addRuntimeHeapLimit(cls, context);

@@ -20,4 +20,6 @@ public class SSLParameters {
     public boolean getNeedClientAuth() { return need; }
     public void setWantClientAuth(boolean value) { want = value; need = false; }
     public boolean getWantClientAuth() { return want; }
+    // No explicit SNI override. The guest TLS implementation uses the approved peer name.
+    public java.util.List<javax.net.ssl.SNIServerName> getServerNames() { return null; }
 }

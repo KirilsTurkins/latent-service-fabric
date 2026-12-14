@@ -118,6 +118,9 @@ public final class Capsule implements Bindings.Exports {
             synchronized (reader) {
                 while (!reader.started) reader.wait();
             }
+            // The peer cannot reply until it sees 46. Ask for collection
+            // before releasing it, while the reader can be suspended in WIT.
+            System.gc();
             output.write(46);
             thread.join();
         } catch (InterruptedException interrupted) {

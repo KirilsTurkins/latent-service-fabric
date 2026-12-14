@@ -15,6 +15,8 @@ public final class RuntimeSubstitution implements SubstitutionPolicy {
         "Delayed", "ScheduledFuture", "ScheduledExecutorService", "ScheduledThreadPoolExecutor");
 
     @Override public void contribute(SubstitutionSink sink) {
+        sink.selectClasses(name -> name.equals("java.lang.ExceptionInInitializerError"))
+            .replacePackage("java.lang", "dev.latent.guest.runtime.lang").dontFallbackWhenNoSubstitution();
         sink.selectClasses(name -> name.equals("java.lang.IllegalThreadStateException"))
             .replacePackage("java.lang", "dev.latent.guest.runtime.lang")
             .dontFallbackWhenNoSubstitution();

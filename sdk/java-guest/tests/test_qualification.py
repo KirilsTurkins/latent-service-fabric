@@ -255,6 +255,13 @@ class WaitFrameModelIntegrity(unittest.TestCase):
                 "fibers/conformance/compiler/QueueDeadlineModelControl.java")))
             self.assertIn(compiler.sdk / "fibers/compiler/dev/latent/guest/runtime/compiler/RuntimePlugin.java",
                           compile_call.args)
+            # The standalone model compile has no Gradle source discovery.
+            # Detect omissions here before the full signed-node job runs.
+            package = Path("fibers/compiler/dev/latent/guest/runtime/compiler")
+            directory = Path(__file__).resolve().parents[1] / package
+            self.assertEqual({source.name for source in directory.glob("*.java")},
+                             {arg.name for arg in compile_call.args if isinstance(arg, Path)
+                              and arg.parent == compiler.sdk / package})
             self.assertIn(compiler.sdk / "fibers/compiler/dev/latent/guest/runtime/compiler/ContinuationProgram.java",
                           compile_call.args)
             self.assertEqual(model_call.args[-1], "dev.latent.guest.runtime.compiler.WaitFrameModelControl")

@@ -1,6 +1,6 @@
 """Read the encrypted peer results produced alongside the installed socket programmes."""
-from tools.sdk_network_cases import (by_case, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
-                                     rust_recovery, rust_socket_profile, zero)
+from tools.sdk_network_cases import (by_case, counter, digest, go_recovery, recovery_stacks, refused_identity_audit, require,
+                                     rust_recovery, rust_socket_profile, zero, source_resolution, build)
 
 
 def client(name, component, exchanges, refusals):
@@ -327,6 +327,69 @@ def go(reports):
     if any(path.startswith('mtls/') for path in getattr(reports, 'members', {})):
         clients.append(go_client_identity(reports))
     return clients
+
+
+def java_smtp_calls(reports):
+    """Keep the original invocation measurements for the two different operations."""
+    calls = {}
+    revision = None
+    for i, (name, expected) in enumerate((('denied', {'err': 'permission-denied'}), ('send', {'ok': 'delivered'}))):
+        record = reports.read(f'java-smtp/transport/node/case-{i}.json')
+        response = record['response']
+        data = response['data']
+        require(record['activation'] == 'java-mail-' + str(i) and record['processReaped'] is True
+                and response['requestDispatched'] is True and response['outcomeKnown'] is True
+                and record['decoded'] == [expected] and data['resolvedRevision']
+                and (i == 0 or data['resolvedRevision'] == revision), 'Java SMTP invocation mismatch')
+        revision = data['resolvedRevision']
+        usage = data['consumption']
+        sample = {key: counter(usage[key]) for key in ('cpuFuel', 'peakMemoryBytes', 'outboundRequests')}
+        sample['clientNanos'] = counter(record['elapsedNanos'])
+        require(sample['outboundRequests'] == i and min(sample[key] for key in
+                ('clientNanos', 'cpuFuel', 'peakMemoryBytes')) > 0, 'Java SMTP usage mismatch')
+        calls[name] = sample
+    return calls
+
+
+def java_smtp(reports, encrypted, raw):
+    """Keep the published transport distinct from both JSSE and the timed socket adapter."""
+    path = 'java-smtp/transport/result.json'
+    if path not in reports.members:
+        return {}
+    from tools.qualify_java_angus_reader import JARS
+    result = reports.read(path)
+    component = digest(result['component'])
+    delivered = result['jdk25']['result'] == 'delivered'
+    dialogue = ['EHLO client.example.test', 'NOOP']
+    if delivered:
+        dialogue += ['MAIL FROM:<sender@example.test>', 'RCPT TO:<receiver@example.test>', 'DATA', 'message-accepted']
+    dialogue.append('QUIT')
+    require(len(encrypted) == len(raw) == 1
+            and component not in {encrypted[0]['componentDigest'], raw[0]['componentDigest']}
+            and result['transport'] == 'org.eclipse.angus.mail.smtp.SMTPTransport'
+            and result['protocol'] == 'SMTP over TCP'
+            and result['dialogue'] == dialogue
+            and result['jdk25']['jars'] == {key: 'sha256:' + value for key, value in JARS.items()}
+            and result['jdk25']['result'] in ('connected', 'delivered')
+            and result['signedComponent'] == ['permission-denied', result['jdk25']['result']]
+            and type(result['deniedContacts']) is int and result['deniedContacts'] == 0,
+            'Java SMTP connection mismatch')
+    metadata = {}
+    root = 'java-smtp/transport/authoring'
+    if resolution := source_resolution(reports.read, root, result, 'java', component):
+        profile = reports.read(root + '/java-socket-profile.json')
+        require(profile['implicitGrant'] is False, 'Java SMTP requires an explicit grant')
+        metadata = {**build(reports.read, root, component, result['componentBytes']),
+                    'sourceResolution': resolution, 'profile': profile['profile'],
+                    'optimization': profile['teaVMOptimization'],
+                    'initializerIndex': digest(profile['serviceInitializersDigest']),
+                    'providerMetadata': digest(profile['serviceMarkersDigest'])}
+        if delivered:
+            metadata['invocations'] = java_smtp_calls(reports)
+    return {'smtpTransport': {**metadata, 'client': result['transport'], 'componentDigest': component,
+                              'jars': result['jdk25']['jars'], 'dialogue': result['dialogue'],
+                              'deniedContacts': result['deniedContacts'], 'transport': 'tcp',
+                              'encrypted': False, 'delivery': delivered}}
 
 
 def mail_delivery(reports, encrypted):

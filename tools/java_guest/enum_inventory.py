@@ -30,7 +30,7 @@ def validate_enum_parent_chains(enum_parents):
             cursor = enum_parents[cursor]
 
 
-def inventory(generated):
+def inventory(generated, *, managed_services=False):
     root = Path(generated)
     require(root.is_dir() and not root.is_symlink() and not root.is_junction(), 'root')
     files, headers, used, entries = {}, {}, 0, 0
@@ -72,7 +72,14 @@ def inventory(generated):
         require('\r' not in text, 'enum-line-endings')
         if '_enumConstants' not in text:
             continue
-        require('/*' not in text and '//' not in text and (chr(92) + chr(10)) not in text, 'enum-lexical-form')
+        # A managed entry can wrap an enum initializer. The pinned emitter labels
+        # its catch blocks on separate lines. Exclude only those exact comments
+        # from the lexical check, preserving the original input and digest.
+        lexical = text
+        if managed_services is True and '//' in text:
+            lexical = re.sub(r'(?m)^([ ]*)TEAVM_CATCH\n\1    // CATCH (?:any|java\.lang\.Throwable)$',
+                             r'\1TEAVM_CATCH\n', text)
+        require('/*' not in lexical and '//' not in lexical and (chr(92) + chr(10)) not in text, 'enum-lexical-form')
         require(all(not line.startswith('#') or line.startswith('#include "')
                     for line in text.splitlines()), 'enum-directive')
         found = list(TABLE.finditer(text))

@@ -51,7 +51,9 @@ def identity(path):
 
 
 def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None,
-              language='java', worker_capacity=None, smtp_delivery=False, managed_recovery=False):
+              language='java', worker_capacity=None, smtp_delivery=False, managed_recovery=False, java_mail=False):
+    require(not java_mail or (language == 'java' and tls_peer is not None and hostname),
+            'java-smtp-installation')
     require(not smtp_delivery or (language == 'typescript' and tls_peer is not None and not hostname),
             'typescript-smtp-installation')
     directory.mkdir(mode=0o700)
@@ -67,9 +69,9 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
         contracts.add(ACTIVATION)
     if tls_peer is not None:
         contracts.add('latent:random/random@0.1.0')
-        if language == 'typescript':
-            # The combined SpiderMonkey, mail client and mbedTLS component
-            # has its own upload envelope. Socket limits stay fixed.
+        if language == 'typescript' or java_mail:
+            # The two full mail clients include an embedded language runtime
+            # and mbedTLS. Only these test nodes raise their upload limit.
             settings.setdefault('limits', {})['maximumComponentBytes'] = 32 * 1024 * 1024
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
