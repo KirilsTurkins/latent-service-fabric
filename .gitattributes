@@ -6,6 +6,7 @@
 *.zip binary
 *.gz binary
 *.gz.part-* binary
+/tools/tests/fixtures/dotnet_original/dotnet-original-v3-2026-10-31.2a79e99.stdout.txt -text whitespace=-blank-at-eof
 /tools/intellij.cmd text eol=crlf
 
 # Exact byte-pinned cleanup source/provenance; preserve reviewed CRLF bytes.

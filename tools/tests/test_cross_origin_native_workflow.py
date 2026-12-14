@@ -53,7 +53,7 @@ class NativeCrossOriginWorkflow(unittest.TestCase):
     def test_retained_green_run_binds_complete_native_receipts_and_cleanup(self):
         import gzip
         import hashlib
-        directory = ROOT / 'docs/testing/evidence'
+        directory = ROOT / 'tools/cross-origin/fixtures'
         name = 'cross-origin-native-2026-10-30.1817de8.json'
         manifest = json.loads((directory / name).read_bytes())
         self.assertEqual((manifest['runId'], manifest['jobId'], manifest['artifactId']),
@@ -93,9 +93,9 @@ class NativeCrossOriginWorkflow(unittest.TestCase):
         self.assertEqual(browser['cleanup'], 'browser-and-caller-listener-closed')
         self.assertEqual(qualification['cleanup'], 'owned-processes-closed-and-fixture-removed')
         guide = (ROOT / 'docs/testing/cross-origin-static-assets.md').read_text()
-        self.assertIn(name, guide)
+        self.assertIn(f'](../../tools/cross-origin/fixtures/{name})', guide)
         for record in manifest['receipts'].values():
-            self.assertIn(record['file'], guide)
+            self.assertIn(f"](../../tools/cross-origin/fixtures/{record['file']})", guide)
 
     def test_complete_lifecycle_has_no_optional_or_skipped_stage(self):
         self.assertEqual(CAMPAIGN.STAGES, ('default', 'allowed', 'removed', 'restored',

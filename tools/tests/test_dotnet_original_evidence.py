@@ -8,7 +8,7 @@ from tools import dotnet_original_fault as observer
 
 class OriginalDotnetEvidenceTests(unittest.TestCase):
     def test_retained_receipts_match_the_authenticated_artifact_members(self):
-        directory = Path(__file__).resolve().parents[2] / 'docs/testing/evidence'
+        directory = Path(__file__).resolve().parents[2] / 'tools/tests/fixtures/dotnet_original'
         manifest = json.loads((directory / 'dotnet-original-v3-2026-10-31.2a79e99.json').read_bytes())
         self.assertEqual((manifest['runId'], manifest['jobId'], manifest['artifactId']),
                          (41231638834, 124626901570, 13053659402))
@@ -42,7 +42,7 @@ class OriginalDotnetEvidenceTests(unittest.TestCase):
         self.assertEqual(receipt['observations'], observer.observations(content['commands/logs/12-execute-1.stdout.txt']))
 
     def test_retained_observation_preserves_identity_bounds_and_nonqualification(self):
-        directory = Path(__file__).resolve().parents[2] / 'docs/testing/evidence'
+        directory = Path(__file__).resolve().parents[2] / 'tools/tests/fixtures/dotnet_original'
         receipt = json.loads((directory / 'dotnet-original-v3-2026-10-31.2a79e99.observation.json').read_bytes())
         self.assertEqual(receipt['status'], 'captured-nonqualifying')
         self.assertEqual(receipt['original']['origin'], observer.ORIGINAL)
