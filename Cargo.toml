@@ -75,7 +75,7 @@ description = "Single-node stateless execution fabric for WebAssembly components
 [workspace.dependencies]
 bytes = "=1.12.2"
 base64 = "=0.23.1"
-blake3 = "=1.8.8"
+blake3 = "=1.8.9"
 clap = { version = "=4.6.10", features = ["derive"] }
 clap_complete = { version = "=4.6.12", default-features = false }
 prost = "=0.14.6"
