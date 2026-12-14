@@ -1,9 +1,6 @@
 # Executable build foundation
 
-This document describes the maintained clean-checkout build foundation used by the current
-standalone runtime, capability providers and explicit transaction profile. It turns the
-checked-in Rust, Protobuf, and WIT interfaces into compilable generated surfaces
-while retaining Phase 0 evidence as historical artifacts rather than live execution paths.
+Use the workspace lockfile and [toolchain baseline](toolchain.md) to build the maintained runtime and generated interfaces from a clean checkout.
 
 ## Scope
 
@@ -31,8 +28,7 @@ Protobuf and guest-generator pins. This page owns generation and build workflow;
 the central table owns version updates.
 
 The committed root `Cargo.lock` is authoritative. Local commands and CI use
-`--locked`; they do not silently replace the dependency graph. Historical Phase 0
-receipts retain their recorded engines and cannot qualify the current graph.
+`--locked`; they do not silently replace the dependency graph.
 
 ## Code-generation ownership
 
@@ -61,7 +57,7 @@ It emits bindings into `OUT_DIR` and exposes:
 - `latent_component_bindings::host::echo`;
 - `latent_component_bindings::guest::runtime` on Wasm targets.
 
-`latent-wasmtime` consumes the shared aggregate-runtime host bindings for its allowed context, log, and clock imports, plus the Phase 3 binding types for configured async local-service and HTTP adapters, and the shared echo host bindings for the retained Phase 0 signature check. Generic guest calls use Wasmtime's validated dynamic export indices. `latent-toolchain-smoke` consumes the shared aggregate runtime bindings for compile probes; its executable fixtures generate canonical ABI exports in their final guest crates from maintained WIT.
+`latent-wasmtime` consumes the shared aggregate-runtime host bindings for its allowed context, log, and clock imports, plus the binding types for configured async local-service and HTTP adapters, and the shared echo host bindings for the retained signature check. Generic guest calls use Wasmtime's validated dynamic export indices. `latent-toolchain-smoke` consumes the shared aggregate runtime bindings for compile probes; its executable fixtures generate canonical ABI exports in their final guest crates from maintained WIT.
 
 `latent-angular-renderer-adapter` is a fixed Wasm-only guest crate. It generates
 the public async web export and its private composition interface from maintained
@@ -97,9 +93,9 @@ enforces both unconditional topology and independently selected dependency graph
 - `ProcessHarness` and `CapturedProcess` for command construction and output, plus `OwnedProcess` for capped asynchronous pipe capture, child watchdogs, and explicit wait/termination that reaps the child and joins its readers;
 - `CurrentProcessProbe` for portable current-process observations, and `ChildProcessProbe` for bounded Linux measurements tied to a retained child's PID/start time and owned socket inodes;
 - `BorrowedBackendHarness`, `InvocationConformanceSuite`, `ScopedNodeHarness`, and `ObservedInvariantProbe` for selected checks using supplied managers, backends, inventory and telemetry sources; and
-- versioned conformance records, fixed case definitions, shared work counters, and bounded serialization for the [selected Phase 1 profile](../testing/phase-1-conformance.md).
+- versioned conformance records, fixed case definitions, shared work counters, and bounded serialization for the selected profile.
 
-A test creates these utilities explicitly. Merely linking a service crate creates no thread, process, socket, listener, or runtime. The bounded profile records selected behavior and child resources; scaling, soak, calibrated-baseline and broader equivalence evidence remain outside that selected profile. The [Phase 1 completion report](../phase-1-completion.md) combines its coverage with the retained full measurements, controlled comparison and owning suites.
+A test creates these utilities explicitly. Merely linking a service crate creates no thread, process, socket, listener, or runtime. The bounded profile records selected behavior and child resources; scaling, soak, calibrated-baseline and broader equivalence evidence remain outside that selected profile.
 
 ## Clean-checkout sequence
 
@@ -139,15 +135,13 @@ make guest-bindings
 `.github/workflows/ci.yml` runs for every pull request, pushes to `development`,
 and manual dispatches. Its Rust job verifies formatting, the whole workspace,
 host and guest Component Model bindings, RPC generation, Clippy and tests,
-followed by bounded Phase 2 operator, native-currentness, offline and resource
+followed by bounded operator, native-currentness, offline and resource
 workflows. Separate jobs verify the MSRV, repository contracts, catalog/routing
 regressions, OCI TLS/observed-build integration and all language SDK surfaces.
 
-`CI / Repository contracts` builds the maintained contract fixtures and runs the current repository contract checks. The retired Phase 0 executable outcome matrix and dedicated Phase 0 workflows are no longer part of current CI. The durable 100,000-release catalog probe still runs only when `CI` is dispatched with `run_catalog_scale: true`; ordinary checks leave it ignored.
+`CI / Repository contracts` builds the maintained contract fixtures and runs the current repository contract checks. The durable 100,000-release catalog probe still runs only when `CI` is dispatched with `run_catalog_scale: true`; ordinary checks leave it ignored.
 
-## Historical Phase 0 evidence
-
-The Phase 0 feasibility result remains part of the project history, but its spike, baseline, soak, calibration and gate runners are no longer maintained execution surfaces in the current tree. The checked-in evidence under `benchmarks/phase0`, together with its validators and aggregation code under `tools/`, remains available for integrity checks without being compiled into `latentd` or executed by normal CI.
+## Echo component reproducibility
 
 The maintained echo fixture and reproducibility commands remain supported because current contract, supply-chain and integration tests still consume that fixture:
 
@@ -155,5 +149,3 @@ The maintained echo fixture and reproducibility commands remain supported becaus
 | --- | --- | --- |
 | `make echo-capsule` | maintained | Build and validate the maintained echo component |
 | `make echo-capsule-reproducibility` | maintained | Verify same-host byte reproducibility |
-
-Reproducing an original Phase 0 workload requires checking out the exact source revision recorded by the corresponding retained evidence.

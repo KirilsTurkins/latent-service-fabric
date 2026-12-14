@@ -115,8 +115,7 @@ The opt-in [standard URLConnection profile](../../docs/component-development/jav
 also has a [finite signed real-provider gate](../../docs/testing/java-standard-http.md)
 using ordinary construction, body streams and error/cleanup paths. It shares
 the same typed provider authority and owners. One unchanged published client now
-passes that finite matrix through its default factory. Two-client/private-library
-and complete runtime qualification remain open under #688.
+passes that finite matrix through its default factory.
 
 The nine [stateless Java examples](examples) exercise their eight capability interfaces. The table also describes the separately selected Phase 4 transaction template:
 
@@ -202,7 +201,6 @@ The signed socket qualification builds the published Angus Mail 2.0.5
 that brackets each write. Stock JDK 25 and the signed capsule echoed the same
 four bytes and reported the same EOF when the peer closed before replying.
 The numeric, hostname and Angus workloads have separate bounded publications.
-[Captured JARs, original stream operations and signed results](../../docs/testing/evidence/java-angus-owned-socket-deadline-2026-12-06.json).
 
 ### Guest TLS with JSSE
 
@@ -260,7 +258,6 @@ The signed workload also parks twelve ordinary Java threads and collects the
 heap while their stack-local arrays remain reachable. A node configured for
 eight tasks admitted seven workers alongside the root. A sixteen-task node
 ran all twelve workers using the same signed component and memory grant.
-[Reference and signed results](../../docs/testing/evidence/java-delayed-executors-and-parked-stacks-2026-12-07.json)
 
 The socket workload compares expiry, a fallback value racing a longer timeout,
 and early completion and cancellation against the stock JDK over one TCP

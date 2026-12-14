@@ -16,7 +16,6 @@ first use and follows the worker through CLR cleanup. Running a captured
 values. Inline tasks keep the current worker's storage. Stock .NET and the
 signed NativeAOT component exercised nested workers, collection, tracked
 values, retry after a value factory threw, and disposal.
-[Signed ThreadLocal results](../testing/evidence/dotnet-logical-threadlocal-2026-12-08.json)
 
 In the managed TCP profile, a public `SpinWait.SpinUntil` can hand execution
 to a queued sibling after the caller's predicate returns false. The sibling
@@ -25,7 +24,7 @@ itself. The caller retains its context and live objects across collection.
 Stock .NET and the signed component agreed on zero timeout, finite expiry
 and propagation of the original predicate exception. The signed workloads
 used an open TCP connection throughout each wait and released every stream
-owner afterward. [Signed SpinUntil results](../testing/evidence/dotnet-spin-until-2026-12-08.json)
+owner afterward.
 
 The managed TCP fixture also queues a flush with `Task.Run` and returns
 without awaiting its task. The task inherits the original `AsyncLocal` value
@@ -45,20 +44,20 @@ completes the pending wait with `false`, and later waits also return `false`.
 These three cases ran from identical C# library source on the stock .NET
 10.0.100 SDK and the signed NativeAOT component. The combined workload
 executed 69 node calls, including 37 managed cases. Each released its observed
-cell, queue and reserved quota. [Signed PeriodicTimer observations](../testing/evidence/dotnet-periodic-timer-2026-12-05.json)
+cell, queue and reserved quota.
 
-With `dotnet-managed-tcp-v1`, a periodic waiter can share an open `NetworkStream` with its caller. A cancelled wait reports its original token and the same timer can deliver another tick after rearming. Several elapsed periods leave one tick available. Disposing the timer completes its pending wait with `false`. Each signed invocation sent its acknowledgements on the original connection and released its stream owner. [Stock and signed socket results](../testing/evidence/dotnet-periodic-socket-waits-2026-12-06.json)
+With `dotnet-managed-tcp-v1`, a periodic waiter can share an open `NetworkStream` with its caller. A cancelled wait reports its original token and the same timer can deliver another tick after rearming. Several elapsed periods leave one tick available. Disposing the timer completes its pending wait with `false`. Each signed invocation sent its acknowledgements on the original connection and released its stream owner.
 
-An ordinary `Task.WaitAsync` can set a shorter deadline on a task or cancel an individual waiter. In the managed TCP profile, a second waiter and the original task both received the real peer reply after the first waiter timed out or reported its cancellation token. Each call used one connection, and a separately signed tenant ran on the same cell after each outcome. [Stock and signed Task.WaitAsync results](../testing/evidence/dotnet-task-wait-socket-replies-2026-12-07.json)
+An ordinary `Task.WaitAsync` can set a shorter deadline on a task or cancel an individual waiter. In the managed TCP profile, a second waiter and the original task both received the real peer reply after the first waiter timed out or reported its cancellation token. Each call used one connection, and a separately signed tenant ran on the same cell after each outcome.
 
-In the managed TCP profile, `CancellationTokenSource.CancelAsync` marks its token cancelled while a registered callback is still pending. A second cancellation completes without repeating the callbacks. The signed library observed registration-time `ExecutionContext` for `Register`, uncaptured state for `UnsafeRegister`, immediate execution of a late registration, and the original exceptions when two callbacks failed. Cancelling one parent of a linked token left the other parent usable. Stock .NET and two signed installations agreed on callback order and the three bytes exchanged in each direction on the original connection. A second tenant ran on the same cell after every case. The callbacks used `Task.WaitAsync` for their bounded rendezvous. The earlier timed `ManualResetEventSlim.Wait(TimeSpan)` run returned a platform operation error. [Stock, signed and earlier timed-event results](../testing/evidence/dotnet-async-cancellation-socket-2026-12-07.json)
+In the managed TCP profile, `CancellationTokenSource.CancelAsync` marks its token cancelled while a registered callback is still pending. A second cancellation completes without repeating the callbacks. The signed library observed registration-time `ExecutionContext` for `Register`, uncaptured state for `UnsafeRegister`, immediate execution of a late registration, and the original exceptions when two callbacks failed. Cancelling one parent of a linked token left the other parent usable. Stock .NET and two signed installations agreed on callback order and the three bytes exchanged in each direction on the original connection. A second tenant ran on the same cell after every case. The callbacks used `Task.WaitAsync` for their bounded rendezvous. The earlier timed `ManualResetEventSlim.Wait(TimeSpan)` run returned a platform operation error.
 
 The managed profile now passes a finite timeout or a cancellable infinite wait
 through the original activation-owned timer and wait frame. An inner waiter can
 time out on the same event that later wakes the outer caller. Cancellation
 throws with the caller's original token. The stock and signed workload for this
 profile checks each outcome before a second wait receives a signal from a peer
-on the same connection. [Compiler and CLR reference results](../testing/evidence/dotnet-finite-event-waits-reference-2026-12-07.json)
+on the same connection.
 
 Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
 acquisitions while it waits. A queued task can take the same lock and call
@@ -72,7 +71,7 @@ On December 4 the captured NuGet application passed 34 managed Task cases in
 runnable sibling, two waiters receiving `PulseAll`, and lock ownership and
 argument validation. Each managed case released its observed cells, queue and
 reserved quota. The earlier component returned a declared error from the
-single-pulse case. The [signed results and CoreLib identities](../testing/evidence/dotnet-monitor-condition-2026-12-04.json)
+single-pulse case. The [signed results and CoreLib identities](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-monitor-condition-2026-12-04.json)
 include both components and the measured cost of each monitor call.
 
 The selected NativeAOT profile supports synchronous `Task.WaitAny` over
@@ -86,7 +85,7 @@ On December 3 the signed ordinary NuGet client passed 30 managed Task cases
 across 62 node invocations. Each managed case released its observed cells,
 queue and reserved quota. Before the cleanup change, the cancellation case
 failed on the signed component and the stock CLR retained a weakly referenced
-losing task. The [before-and-after results and method identities](../testing/evidence/dotnet-wait-any-signed-2026-12-03.json)
+losing task. The [before-and-after results and method identities](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-wait-any-signed-2026-12-03.json)
 include the original stock and signed observations, all three new signed
 outcomes and their measured costs.
 
@@ -98,7 +97,7 @@ returned successfully. Every managed Task case ended with zero active or
 quarantined cells, queued activations and reserved quota. The CoreLib port
 uses the installed fault holder and retains each Task while any of its three
 framework scheduling paths can still append a fault. The
-[case results and CoreLib identities](../testing/evidence/dotnet-attached-task-faults-2026-12-02.json)
+[case results and CoreLib identities](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-attached-task-faults-2026-12-02.json)
 include both successful calls, the trap and their measured costs.
 
 The November 23 signed Linux rerun on development `fc82effe057c99e278646010a3b7f1e0a1cfef80`
@@ -106,7 +105,7 @@ completed 54 node invocations. Its 22 managed-task cases cover the default
 scheduler and ThreadPool, timers and cancellation, a pending manual-reset
 event with a runnable sibling, and captured and suppressed execution contexts.
 Each case retired all active cells, queued work and reserved quota. The
-[case results and per-invocation costs](../testing/evidence/dotnet-ordinary-tasks-current-2026-11-23.json)
+[case results and per-invocation costs](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-ordinary-tasks-current-2026-11-23.json)
 identify the original dependency, compiler profile and component.
 
 The root-return programme passed all 15 signed outcomes across two tenants on
@@ -151,7 +150,7 @@ no new application flag or automatic grant. All fourteen outcomes passed the fre
 normal NativeAOT and signed-node
 [run40188795279](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40188795279/job/121155140690)
 at source18576f471ef817943b385d3ad5ab12d4dd6f89bb. The
-[source-bound receipt](../testing/evidence/dotnet-waitall-signed-2026-10-25.json)
+[source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-waitall-signed-2026-10-25.json)
 binds the actual component, intermediate/final CoreLib chain, 108 Git inputs and
 all fourteen ordered results. Outside this selected finite path, the original unsupported
 WaitAll contexts remain unsupported. The October run covered the described
@@ -221,7 +220,7 @@ These are existing bounded provider settings, not measured CLR heap costs.
 
 All 12 managed cases passed the actual fresh NativeAOT and signed-node
 [run39348130572](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39348130572/job/118385603833).
-The [source-bound receipt](../testing/evidence/dotnet-ordinary-tasks-signed-2026-10-20.json)
+The [source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-ordinary-tasks-signed-2026-10-20.json)
 records the captured package, sole derived CoreLib binding, component identity,
 44 known/reaped invocations, four isolated grant refusals, 18 provider-idle
 observations, 36 physical samples and clean node/peer shutdown. The original
@@ -249,7 +248,7 @@ scheduler or Timer implementation is replaced.
 
 All sixteen cases passed the fresh signed NativeAOT
 [run39352737634](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39352737634/job/118400465348).
-The [expanded source-bound receipt](../testing/evidence/dotnet-timer-lifecycle-signed-2026-10-20.json)
+The [expanded source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-timer-lifecycle-signed-2026-10-20.json)
 records exactly48 known/reaped invocations within the original48-call ceiling,
 22 provider-idle observations,40 complete physical process-tree samples, all
 four isolated missing-grant denials and clean node/peer shutdown. All eight
@@ -266,7 +265,6 @@ publishes the four arrays together. If allocation fails, the activation can
 retry without exposing an incomplete table. The managed socket profile passed
 29 signed calls, including timer rearming, cancellation, semaphore handoff,
 MailKit delivery and fresh invocation after refusal.
-[Managed storage and signed workloads](../testing/evidence/dotnet-managed-lazy-work-tables-2026-12-08.json)
 
 An ordinary `Task.Run` can retain a managed array while a TCP peer holds its
 reply. On two signed NativeAOT installations, the 256 KiB array survived a
@@ -277,7 +275,6 @@ during and after the wait, alongside the node's whole-invocation memory peak.
 With the call budget set to 2 MiB under the 128 MiB deployment limit, the
 node returned `resource-exhausted` before peer contact. A separately signed
 tenant then completed on the same one-cell node.
-[Stock and signed managed-heap observations](../testing/evidence/dotnet-managed-task-heap-2026-12-07.json)
 
 The managed socket qualification exercises two pending `SemaphoreSlim.WaitAsync` callers on one instance. A sibling releases two permits when the peer signals, or releases one after the other caller times out or receives cancellation. The workloads check the original cancellation token, the suspended caller’s execution context, immediate acquisition and the maximum count after a rejected release. Each uses one TCP connection. The stock and signed workload entry points use the same C# file. [Semaphore workload](../../tools/fixtures/dotnet-managed-socket/SemaphoreExchange.cs)
 
@@ -296,7 +293,6 @@ individual missing-grant refusals. Each task finished with zero active, queued
 or quarantined execution cells and zero reserved CPU or memory. The node shut
 down cleanly. The guest came from `6e32468c7167`. The node and four companion
 components came from the verified five-template build at `fc82effe057c`.
-[Component identities, reference output and measured costs](../testing/evidence/dotnet-pending-timer-disposal-2026-11-24.json)
 
 ## Qualification-private WaitAll reference
 
@@ -311,7 +307,7 @@ It adds no application scheduler, replacement completion task, authority or gran
 All23 CLR reference controls passed the actual
 [run40180463429](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40180463429/job/121130229483)
 at source732c53e98570ad59428af546fb095f81d518e2fb. The
-[bounded receipt](../testing/evidence/dotnet-waitall-reference-2026-10-25.json)
+[bounded receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-waitall-reference-2026-10-25.json)
 binds the authenticated128-member artifact,46 Git inputs,60 zero-exit commands,
 120 raw channels, three byte-identical old-mode DLL/receipt comparisons, the
 95-helper derivation and all23 exact outcomes. Actual SDK is10.0.100 and CLR is
@@ -331,9 +327,7 @@ This does not execute pinned WASI polling/accounting or qualify native exception
 physical-retirement, default NativeAOT, signed-component or whole-cost behavior.
 The later normal NativeAOT programme above is separate evidence; it does not
 relabel this historical CLR reference or its v1 candidate.
-
-[#746](https://github.com/KirilsTurkins/latent-service-fabric/issues/746) remains
-open. This finite queue/join programme does not establish compiler-safe CPU
+This finite queue/join programme does not establish compiler-safe CPU
 preemption without yields, general Thread behavior, complete periodic/reset/disposal races, accepted background
 work after root return, cross-tenant late-wake fences, or complete queue/GC/stack
 admission and exhaustion costs. Standard sockets/DNS/TLS retain their separate

@@ -43,7 +43,8 @@ for this path and the supported automatic watch loop.
 | --- | --- | --- |
 | `doctor` | Inspect host prerequisites; add a workspace to inspect its node | `--workspace NAME` is optional |
 | `init` | Create a project from an authenticated language template | Destination, `--bundle`, `--template`, `--template-sha256` |
-| `trust` | Approve the project's current build recipe | `--workspace`, `--project` |
+| `dependencies` | Verify a captured project offline or copy its build inputs | `--project`, optional `--expect-lock`, `--expect-snapshot` and `--copy-to` |
+| `trust` | Approve the project's current build recipe | `--workspace`, `--project`, optional `--expect-snapshot` |
 | `build` | Compile the reviewed project using installed tools | `--workspace`, `--project` |
 | `executable-approval-request` | Explicitly inspect the last owned failed/reaped Rust build's private executable-input request | `--workspace`; no path selector |
 | `prepare-test` | Prepare a stopped disposable node to accept the selected build | `--workspace`, `--consent-test-fixtures`, `--admission trusted-local` or `signed-fixture`; optional `--fixtures FILE` |
@@ -71,6 +72,30 @@ dev editor --workspace "$Workspace" --project "$Project" --frontend "$Frontend"
 In VS Code, choose **Tasks: Run Task** for build, watch, logs, status, recovery or
 down. Existing task files are preserved. Opening the folder starts no task.
 
+## Move a reviewed project offline
+
+Use the Development frontend after [capturing the dependencies](add-application-libraries.md).
+Run `dev dependencies --project "$Project"` without starting a node.
+Review `result.capture.lockDigest` and `result.snapshot` independently.
+The lock describes the dependency selection. The snapshot also covers the
+selected sources and project descriptor, so editing a source can change just
+the snapshot.
+
+Set `ReviewedLock` and `ReviewedSnapshot` to those reviewed SHA-256 values.
+Choose a new directory for the copy. In Bash, run
+
+```bash
+dev dependencies --project "$Project" --expect-lock "$ReviewedLock" --expect-snapshot "$ReviewedSnapshot" --copy-to ./offline-app
+dev dependencies --project ./offline-app --expect-lock "$ReviewedLock" --expect-snapshot "$ReviewedSnapshot"
+dev trust --workspace "$Workspace" --project ./offline-app --expect-snapshot "$ReviewedSnapshot"
+dev build --workspace "$Workspace" --project ./offline-app --expect-snapshot "$ReviewedSnapshot"
+```
+
+The copy contains selected build inputs. Install the matching tools in the
+destination workspace separately. If a digest differs, inspect the changes
+before trusting the new recipe. See [offline builds](../development/packaged-developer-qualification.md)
+for the language-specific inputs.
+
 ## Run and test
 
 | Command | Use it to | Main arguments |
@@ -94,6 +119,33 @@ Portable tests additionally need `--project`, `--artifacts`, `--portable-bundle`
 and `--controlled-development`. They run already compiled components and cover
 a smaller set of behavior. See [portable tests](../component-development/portable-tests.md)
 before selecting this environment.
+
+## Measure runtime use
+
+On the Development frontend, add `--measure-runtime` to a signed node
+`test` or to `up --watch` with focused post-deployment cases. Select one
+to sixteen cases. With the node running, inspect the last confirmed deployment.
+
+```bash
+dev status --workspace "$Workspace" --runtime
+dev status --workspace "$Workspace" --runtime --wait-idle
+```
+
+The second command waits for a sample with no retained tenant sessions.
+Missing observations cannot establish zero usage. Compare [tenant accounting](../runtime/activation-runtime.md)
+with process memory separately.
+
+## Test a stateful command
+
+In a stopped, configured development workspace, use
+`dev prepare-state-roots --workspace "$Workspace"` to prepare managed
+state and checkpoint directories. A command test can change durable state.
+Use a disposable node workspace and explicitly select the scenario with
+`--allow-transaction-commands --select CASE_ID`. Follow the
+[installed transaction guide](../development/installed-transaction-rpc.md)
+for namespace setup and the six aggregate templates. After a lost reply,
+[inspect the original command](../operations/transaction-recovery.md)
+before attempting another change.
 
 ## Inspect and recover
 
@@ -163,6 +215,14 @@ These are normally used by the [workspace setup guide](../start/development-work
 | `install` | Installs the verified development node described by `--runtime-inputs` |
 | `install-tools` | Installs the language compiler described by `--tool-inputs` |
 | `devcontainer` | Writes opt-in container files from a verified Linux bundle; it does not build or start a container |
+
+## Separate operator commands
+
+The development TCP provider uses `latent-dev stream-operator` directly,
+outside the `dev` shortcut. Follow the [stream operator guide](../runtime/outbound-stream-operator.md)
+to prepare configuration, review grants, audit usage and recover a rotation.
+For a refused upgrade, use `up --original-after-refused-upgrade` only with
+the [original runtime recovery procedure](../operations/transaction-recovery.md).
 
 ## Read a result
 

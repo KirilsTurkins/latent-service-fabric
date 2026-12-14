@@ -59,9 +59,7 @@ it does not rerun SDK preparation or increase invocation budgets.
 Public retention contains fixed JSON inventories and results, without raw
 compiler streams or arbitrary workspace archives. Receipts explicitly retain
 `fullTicketQualification: false`, `hermetic: false`, `cleanHost: false` and
-`publisherAuthenticated: false`. Authenticated private-feed lifecycle is separately qualified in
-[PR #1126](https://github.com/KirilsTurkins/latent-service-fabric/pull/1126);
-whole-ticket closure still requires reconciliation of every #687 criterion.
+`publisherAuthenticated: false`.
 
 ## Recorded signed result
 

@@ -394,7 +394,7 @@ class SchemaAndSurfaceTests(unittest.TestCase):
 
     def test_documented_standalone_subset_marks_later_control_plane_calls_unimplemented(self) -> None:
         document = (
-            ROOT / "docs/protocol/phase-1-contract-hardening.md"
+            ROOT / "docs/protocol/contract-requirements.md"
         ).read_text(encoding="utf-8")
         for method in (
             "DeploymentService.WatchDeployment",

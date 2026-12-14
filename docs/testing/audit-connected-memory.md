@@ -14,7 +14,7 @@ passed all 25 selected controls with zero ignored controls on
 for `latent-wire`, `latent` and `latentd`. Independent retained-result verification
 checked all eight exact test lists/results, 19 command vectors, 38 stream hashes,
 3,711 captured source files and 154 materials against the frozen Git blobs.
-The [observation](evidence/audit-connected-memory-native-2026-10-23.json)
+The [observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/audit-connected-memory-native-2026-10-23.json)
 records the actual origin and the earlier failed fixture premise separately.
 
 The original broker/request metadata counter remains distinct from whole-bank
@@ -39,7 +39,7 @@ passed its exact bank control and all five boundaries on
 `277c8104499d414053573bce066b5e9091e74a20`: provider nodes with two, 1,024 and
 default 4,096 records, audit without providers, and an oversized 16,384-record
 journal's exact capacity refusal before journal birth. Each successful node
-served a read-only query and joined/reaped cleanly. The [startup observation](evidence/audit-node-startup-2026-10-23.json)
+served a read-only query and joined/reaped cleanly. The [startup observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/audit-node-startup-2026-10-23.json)
 retains both current CLI/node identities, all 3,712 captured source files and 158
 materials; independent verification checked every command, stream, outcome and
 product byte. These two hosts are available for subsequent signed qualification

@@ -51,11 +51,13 @@ Use the published version's guides for downloaded alpha.5 tools.
 | Run a stateless service | Typed Component Model contracts, bounded execution and fresh state per activation | [Create a capsule](docs/component-development/creating-a-capsule.md) |
 | Call a service from an application | Native Rust, C, TypeScript, Go, Java and C# clients using the shared local RPC profile | [Client guide](docs/learn/use-a-client.mdx) |
 | Use host capabilities | Policy-controlled providers with shared pools and activation-owned resources | [Use capabilities](docs/learn/use-capabilities.md) |
+| Add a library | Review a dependency graph, build offline and choose a supported runtime | [Add application libraries](docs/how-to/add-application-libraries.md) |
+| Connect to an external service | Typed HTTP or explicitly enabled development TCP with separate grants | [Choose network access](docs/how-to/choose-network-access.md) |
 | Serve a website | Angular/PrimeNG and Docusaurus build recipes, signed static packages, recoverable GET/HEAD cutover and optional edge gzip | [Deliver a website](docs/how-to/deliver-a-website.md) |
 | Combine a website and an API | Static publications and a restricted TypeScript HTTP service under one origin | [Static site and API](docs/how-to/static-site-and-api.md) |
 | Operate a container node | Non-root Linux profile, private CI and probes, TLS edge, consistent backup and exclusive ownership handover | [Container guide](docs/operations/container-runtime.md) |
 | Render an Angular application | A supported, bounded server-rendering profile with browser assets | [Angular walkthrough](docs/learn/build-and-deliver-angular.mdx) |
-| Deliver and recover changes | Signed packages, OCI transfer, admission, managed deployment, staged rollout, canary observation and rollback | [Delivery guide](docs/phase-2-delivery.md) |
+| Deliver and recover changes | Signed packages, OCI transfer, admission, managed deployment, staged rollout, canary observation and rollback | [Delivery guide](docs/package-delivery.md) |
 
 External client support and **capsule authoring** are separate: all six client
 languages can call LSF, and each has a dedicated guest authoring path with

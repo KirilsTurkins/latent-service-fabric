@@ -10,7 +10,7 @@ bindings and frozen V1–V4 sources remain available.
 executors, queued work, waits, timers, results and native owners. `None` preserves
 the lazy legacy path. There is no product-wide task limit: language and deployment
 qualification must select and measure the profile. Installation also needs the
-original Phase 3 budget and cancellation tree, an exact capability broker binding
+original provider budget and cancellation tree, an exact capability broker binding
 and grant, and an executor-neutral `PreparationReadWait` for timer suspension.
 Permission to read either clock does not authorize runtime waits or timers.
 
@@ -59,7 +59,7 @@ memory and delegated children. Failed preparation rolls back. Completed work
 settles its owner once; an abandoned waiter cannot release a physical provider
 owner's reservation.
 
-The first configured Wasmtime Store on a Phase 3 budget tree binds the host's
+The first configured Wasmtime Store on a provider budget tree binds the host's
 seven owner limits when it opens, even if a nested call precedes its first
 runtime operation. This requires no owner table. Standalone runtimes bind the
 same limits at construction. Stores opened by nested services
@@ -97,7 +97,6 @@ A signed guest parked its second task and settled the first. After it reused the
 free slot and closed admission, it observed two live tasks and one parked task.
 Waking the original token reduced the parked count to zero. Both surviving
 tasks settled and the node reclaimed the Store, cell and broker reservations.
-[Component, measured costs and ten signed runtime tests](../testing/evidence/activation-runtime-signed-parked-relocation-2026-11-24.json)
 
 The four closed, resource-free runtime result shapes retain the accepted broker
 call inside the actual Wasmtime return value until canonical lowering completes.
@@ -300,7 +299,7 @@ interruption instead of replacing it with cleanup cancellation.
 Three additional normal-suite regressions exercise 40 completed cycles under
 the original 16-call session ceiling, exact import counts, live pending-call
 reservations, cancellation/drop, and malformed sync/async result destinations.
-The [normal native required-cost controls](../testing/evidence/activation-runtime-required-cost-native-2026-10-02.json)
+The [normal native required-cost controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/activation-runtime-required-cost-native-2026-10-02.json)
 passed all ten runtime cases with the fixture enforcing the installed profile's
 100-fuel minimum for every operation. This receipt identifies the integrated
 `acb79889` source, all 7,402 input bodies, normal binaries and unchanged limits.
@@ -355,7 +354,7 @@ remote operation or establish final kernel release.
 These are focused observations for #736. The [six-language reports](../development/packaged-developer-qualification.md)
 identify the profiles and inputs covered by each run. ADR-0060 remains proposed.
 
-The [retained default HttpClient diagnostic](../testing/evidence/activation-runtime-call-cost-diagnostic-2026-10-02.json)
+The [retained default HttpClient diagnostic](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/activation-runtime-call-cost-diagnostic-2026-10-02.json)
 places an original-component trap in timer subscription after activation
 registration authority was allowed. Source inspection found that the bridge
 omitted the installed profile's required fuel charge. The matching minimum is
@@ -364,7 +363,7 @@ and private attempts remain available alongside the historical trace.
 
 The [signed .NET replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066612/job/150979223005)
 passed 14 asynchronous, 15 synchronous and 15 pre-cancellation cases on the
-normal node. The [HTTP report](../testing/evidence/sdk-pr-2409-c11b41d/http.json)
+normal node. The [HTTP report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2409-c11b41d/http.json)
 identifies each component and its observed outcomes. These results cover the
 default HttpClient paths on that build. The [Java fiber integration](java-activation-fibers.md)
 describes the Java thread and scheduling profile separately.

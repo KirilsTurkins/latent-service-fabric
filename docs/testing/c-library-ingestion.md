@@ -1,6 +1,6 @@
 # C library ingestion qualification
 
-The [October 15 execution](evidence/c-library-ingestion-2026-10-15.json) passed
+The [October 15 execution](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-library-ingestion-2026-10-15.json) passed
 on qualifier source `91d96300a63bee15d84b8763ca1b8365eaae048b`, using the separately
 recorded ordinary native tuple at `a49bbf172e08c13ed7bd5588e2323064652f9366`.
 Both source and verified static-library variants completed 27 real signed-node
@@ -68,5 +68,5 @@ attempt permanently fences a second `down` for that workspace, including failure
 cleanup. Cleanup can retire its bounded observer process without claiming the
 node was reaped. Callback controls preserve the original failure or confirmed
 receipt and prove one dispatch per workspace. Signed watch execution remains
-pending; the [earlier initial-build failure](evidence/c-dependency-watch-build-failed-2026-10-16.json)
+pending; the [earlier initial-build failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-dependency-watch-build-failed-2026-10-16.json)
 retains its original unconfirmed cause and zero deployment count.

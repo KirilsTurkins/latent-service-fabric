@@ -1,7 +1,6 @@
 # Standard Go timers under managed-v5 ownership
 
-This source-specific campaign advances the ordinary timer, GC and original-owner
-requirements of #742 and the timer/drain boundaries of #736. The unchanged
+The unchanged
 `timers-conformance/main.go` runs through the maintained compiler's existing
 `go-component-activation-v5` profile. It uses the original 16 Task slots (eight
 managed reservations), four Wait slots and two Timer slots; request CPU, memory,
@@ -53,7 +52,7 @@ real GC pause, or physical-limit qualification. The actual
 [37cf run 39369515637](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39369515637),
 job 118453969321, passed all 43 signed outcomes and all 17 fresh native modes.
 Libtest reports one passed, zero failed/ignored and 50 filtered cases (11.72 s).
-Artifact 12241945138 and the [lossless receipt](../testing/evidence/go-managed-timers-signed-2026-10-20.json)
+Artifact 12241945138 and the [lossless receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-managed-timers-signed-2026-10-20.json)
 bind all 104 unchanged selected Git sources and compiler/component identities
 before/after. Every native mode returned 42 with empty stderr. All 36 positive
 component consumptions are retained; the two accepted AfterFunc controls took
@@ -146,7 +145,6 @@ A fresh activation then succeeded. Each invocation finished with zero live
 Stores and instances, provider waits, fuel, memory and admission reservations.
 The instrumented programme measures these interleavings and their activation
 counters. Kernel retirement and aggregate Go resource costs remain open.
-[Component, per-case results and provider witnesses](../testing/evidence/go-v7-timer-overlap-2026-11-24.json)
 
 The v5 and v7 profiles also ran both cases where `Stop` reached the pending
 timer first. In Stop/Reset, `Stop` returned true, `Reset` returned false and
@@ -156,7 +154,6 @@ The signed programme verified its physical release in all eight overlap cases
 per profile. Each profile completed nine invocations including a fresh final
 call. The observed Stores, instances, provider waits and reservations returned
 to zero after each call.
-[v5 and v7 components, earlier failed checks and per-call observations](../testing/evidence/go-stop-first-timer-races-2026-11-24.json)
 
 ## Go 1.27.4 and the v7 profile
 
@@ -167,7 +164,6 @@ jumps and root cancellation before a sleep elapsed. Those clock cases used a
 controlled provider. A separate six-call programme used the instrumented guest
 to observe stop and reset after the original host wait returned. All three
 components were compiled from the same source revision.
-[Components, limits and signed outcomes](../testing/evidence/go-v7-managed-timers-current-2026-11-24.json)
 
 ## Root deadline during an ordinary sleep
 
@@ -184,4 +180,3 @@ a fresh invocation on the same backend returned 42.
 The development test controls the clock and observes the original timer wait.
 Its four signed invocations cover these two deadline boundaries and their
 fresh calls. The earlier timer and overlap programmes retain their own scopes.
-[Component, provider observations and regression results](../testing/evidence/go-root-deadline-sleep-2026-12-02.json)

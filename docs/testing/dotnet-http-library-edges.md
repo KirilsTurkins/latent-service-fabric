@@ -32,7 +32,7 @@ requires all12signed cases and both pre-entry denials. No native host is rebuilt
 
 [Run39497145967/job118885025728](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39497145967/job/118885025728)
 passed all12 signed cases and both pre-entry denials at source2260ef6. The
-[retained original evidence](evidence/dotnet-http-library-edges-signed-2026-10-20.json)
+[retained original evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-http-library-edges-signed-2026-10-20.json)
 binds all444 authenticated archive members,18 programme sources,40 runtime
 inputs and126 unchanged captured SDK files. One fresh normal application build
 took113.478 seconds; componentf5892399 is10,579,504 bytes. All14 physical
@@ -44,5 +44,4 @@ No host build or whole-ticket qualification is inferred.
 
 The original twenty library calls,
 fifteen HTTPS outcomes and their frozen replay inputs remain untouched and
-independently attributed. This does not complete #693's remaining lifecycle,
-state-isolation and resource-exhaustion requirements.
+independently attributed.

@@ -41,7 +41,7 @@ trap/exhaustion/cancellation and delivered update/remove/watch controls have
 separate maintained programmes and source-bound receipts, described below.
 One programme's success does not substitute for the complete #682 checklist.
 
-The [15 October native control](evidence/java-dependency-ingestion-2026-10-15.json)
+The [15 October native control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-ingestion-2026-10-15.json)
 retains the actual qualifier, component and ordinary native-product identities.
 Its separate approved annotation-processor control retains source-owner denials,
 host containment and signed generated-source execution. These finite observations
@@ -80,7 +80,7 @@ are unavailable. The recovery and delivered update/remove/watch programmes
 exercise the remaining lifecycle boundaries separately; the private receipt
 does not substitute for those observations.
 
-The [15 October private control](evidence/java-private-dependency-ingestion-2026-10-15.json)
+The [15 October private control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-private-dependency-ingestion-2026-10-15.json)
 retains six actual authentication/trust/integrity denials, the reaped peer and
 the subsequent network-disabled signed private-library/resource execution.
 It records the earlier fixture setup failures without bypassing certificate
@@ -101,7 +101,7 @@ allocation exhaustion, an uncaught exception, a 64 KiB Wasm memory limit and a
 10,000,000-fuel spin. It observes the original cancellation activation running
 before sending one cancellation. Every case must retire activation owners,
 quotas and cell reservations, then execute a fresh actual library invocation.
-The [recovery receipt](evidence/java-dependency-recovery-2026-10-15.json) binds the
+The [recovery receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-recovery-2026-10-15.json) binds the
 offline component, both qualifier sources and unchanged ordinary native products.
 
 The allocation control checks the bounded heap and cleanup after an uncaught
@@ -129,11 +129,7 @@ deployments and three normal clean, reaped shutdowns in
 [hosted job 117193495390](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38966294350/job/117193495390).
 That receipt verifies all 99 delivered helper source/resource paths and the
 qualifier/probe identities. The same source's separate private and recovery
-jobs also passed. These observations remain source-scoped when the public
-diagnostic projection changes; the corrected current head still needs its own
-native, watch, general CI and security gates before the final #682 checklist and
-merge. The dated evidence files keep their original partial-scope claims.
-
+jobs also passed. The dated evidence files keep their original partial-scope claims.
 
 ## Historical immutable-resource qualification
 
@@ -141,10 +137,10 @@ The following original observations retain their finite source and completion
 boundaries; they do not declare the whole dependency or runtime milestone complete.
 
 The original actual two-library build failed at TeaVM's unsupported JavaScript
-resource methods. The [pinned class-library model control](../testing/evidence/java-immutable-resource-model-2026-10-02.json)
+resource methods. The [pinned class-library model control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-immutable-resource-model-2026-10-02.json)
 preserved all nine standard ClassLoader method owners and passed fresh-stream,
 exact-byte, missing-name and changed-preimage controls. The subsequent
-[two-library signed node control](../testing/evidence/java-two-library-resource-node-2026-10-02.json)
+[two-library signed node control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-two-library-resource-node-2026-10-02.json)
 captured Commons Text and Commons Codec independently, Text's Commons Lang
 dependency, and a newly compiled developer-owned JAR. Its ordinary library
 calls and `Arithmetic.class.getResourceAsStream("badge.txt")` remained unchanged.
@@ -158,7 +154,6 @@ observations and clean node shutdown passed. These finite checks used the
 recorded source and independently qualified native tools, with explicit
 provenance for both. They are contributor qualification; installed frontend,
 isolated processors and the full hostile-input and runtime matrix still need
-their own actual checks. Issue #682 and issue #681 remain
-open until their full acceptance evidence passes.
+their own actual checks.
 
 Current setup and the six printed steps remain in the [Java authoring guide](../component-development/java-authoring.md).

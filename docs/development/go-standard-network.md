@@ -49,7 +49,6 @@ the sixteen-byte IPv4 form for `LookupIP` and address-family errors.
 Standalone name and service queries return `errors.ErrUnsupported`. The stock
 Go reference and the signed component exercised these paths with a resolver
 callback that would fail on contact.
-[Signed numeric resolver results](../testing/evidence/go-standard-numeric-resolver-2026-12-03.json)
 
 Concrete `*net.TCPConn` construction, UDP,
 listeners, native socket options, custom resolvers/controls/local binds,
@@ -59,7 +58,7 @@ retain that same address on `*net.OpError`, including cancellation, an expired
 deadline and a refused grant. A malformed address or a hostname cancelled
 before resolution has a nil error address. A deadline expiring before dispatch
 matches `context.DeadlineExceeded` and reports `net.Error.Timeout()`.
-The [signed Go 1.27.4 run](../testing/evidence/go-standard-dial-errors-2026-12-03.json)
+The [signed Go 1.27.4 run](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-standard-dial-errors-2026-12-03.json)
 exercised these cases. A second live listener received zero connections when
 its port was denied. Thirteen invocations covered the dial errors, real
 peer exchange, partial reads, cancellation and a fresh activation.
@@ -99,7 +98,7 @@ release. The component includes ordinary `net` calls for closed unsupported,
 pre-cancelled, expired and eventual TCP exchange paths. Construction does not
 execute those guest paths. The receipt distinguishes native owner-reference
 execution from emitted-component construction and leaves signed/provider/kernel
-qualification false. The [authenticated source observation](../testing/evidence/go-network-construction-2026-10-20.json)
+qualification false. The [authenticated source observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-network-construction-2026-10-20.json)
 records exact source `7701689942f66f3168592942b7e282a116cdda2f`, actual run
 39414844795/job 118601242065: all six standalone owner controls and actual
 managed-v5 component construction passed. All 50 retained members, 62 recipe
@@ -171,7 +170,7 @@ original managed Task16, Executor2, Queue2, Wait4, Timer2, Result2 and Native2
 limits remain fixed. The added source owner requires its own signed run before
 its thirteen-case observations can be treated as evidence.
 
-The [authenticated runtime observation](../testing/evidence/go-network-runtime-2026-10-20.json)
+The [authenticated runtime observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-network-runtime-2026-10-20.json)
 records actual source `bc638ac30bd28bbff492b8cd8ea0e91f5317c845`,
 [run 39425642133/job 118637383474](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39425642133/job/118637383474).
 All twelve ordered guest cases passed with exactly four peer contacts, twelve
@@ -200,7 +199,7 @@ A separate tiny Go reference projects the exact production method without body
 rewrites, with explicit deterministic protocol doubles. It must reproduce the
 original 40 KiB copy stopping at 16 KiB, then pass eight corrected progress,
 partial-error/uncertainty, zero-progress, original-deadline, ownership and refusal
-controls. The [authenticated reference](../testing/evidence/go-write-progress-reference-2026-10-20.json)
+controls. The [authenticated reference](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-write-progress-reference-2026-10-20.json)
 passed on source `fb79a7ab6ea86f53baec78ee341aca075c14a2ef`,
 [run 39443276481/job 118698441927](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39443276481/job/118698441927):
 the old copy returned 16,384 bytes and failed; all eight current cases passed.
@@ -236,4 +235,3 @@ separately compiled signed profiles passed 13 TCP cases with five peer contacts,
 including fragmented reads, cancellation during the second read, and a fresh
 connection after cancellation. All 13 cases per profile retired their user-space
 owners. These signed runs used the explicit development TCP provider.
-[Source identities, allocation samples and signed observations](../testing/evidence/go-read-into-caller-buffer-2026-11-24.json)

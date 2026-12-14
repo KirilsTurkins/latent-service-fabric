@@ -30,7 +30,7 @@ header ownership and immutable views remain in force. HTTPS remains explicitly
 unsupported; selecting this profile does not grant any destination or transport
 authority.
 
-The source-bound signed result is now [independently verified](evidence/java-http-phase-signed-2026-10-20.json):
+The source-bound signed result is now [independently verified](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-phase-signed-2026-10-20.json):
 [run 39489934505 / job 118860114936](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39489934505/job/118860114936),
 artifact `12295264122` (326,546 bytes, SHA256
 `fbed245b0cab6f82fbd28d94e264db9a53217c98e329a2da1ff5050a4d7b1da9`).
@@ -101,7 +101,6 @@ authenticated separately from the current Java fixture/compiler source. The
 consumer refuses a different native source or any extra/changed WIT, schema or
 echo compile input; it does not rebuild native binaries or relabel the old a4
 products. Actual TeaVM compilation and these signed Java outcomes remain pending.
-The programme is a partial #688/#741 qualification, not whole-issue closure.
 
 The first owning Java run `39426677454`, job `118640895893`, stopped before
 TeaVM or signing: the existing binding reader rejected the canonical indirect
@@ -138,7 +137,6 @@ auxiliary source equality before compilation. The earlier failed Java run and
 old 77 provenance are retained. Signed Java phase outcomes still require the
 corrected next owning run.
 
-
 An earlier campaign revision selected the independently authenticated producer
 `6f5f180136d140ac670561695260f71514781015`, run `39443901256` / job
 `118700610031`, artifact `12275691963` (66,080,276 bytes; SHA256
@@ -166,9 +164,7 @@ There is no second component compilation or native build, no timeout increase,
 no change to the old case bodies and no HTTP alias. The finite programme requires
 separate tenant HTTP installations and credentials, original operator isolation,
 default Webb and HttpRequest success, pending read timeout/root cancellation,
-foreign-origin zero contact and fresh state. Actual signed Java results remain
-pending the next owning run; public transport SPI and whole #688/#741 completion
-remain separate requirements.
+foreign-origin zero contact and fresh state.
 
 The operational-authority correction subsequently selected producer
 `8f7780dd0a35e3375524d72e7dfaddf847deaa5c` and preserved that authenticator as
@@ -242,7 +238,6 @@ records, resource owners, phase operations, exports and any further omission.
 Real retained-pair and mutation controls cover that boundary. Signed Java
 phase/default-client and tenant results remain pending.
 
-
 Run `39480063296`, job `118825984972`, completed the repaired JVM IR controls,
 C compilation, strict WIT comparison, component validation and normal package
 assembly. Its retained build observation identifies a 17,034,179-byte component
@@ -257,7 +252,6 @@ or application budget changes. The owning artifact additionally retains only
 this public fixture's component and assembled package so a later reader-only
 repair can reuse them. Signed client/deadline and tenant execution is pending.
 
-
 The next actual source `aa56bdebad8c12f20acce4ec4ecfeca73cf554be` built and
 signed successfully, then CLI publication refused locally before dispatch
 (run `39481897196`, job `118832292958`, artifact `12290889682`). Its 17,034,179-byte
@@ -270,7 +264,6 @@ clients use the same explicit ceiling. Only bounded numeric limits are retained
 publicly, never endpoint, tenant, token or the private profile. The original
 failure and authenticated component/package permit a fresh signed node-only
 replay, without recompilation or an invented successful old qualification.
-
 
 The node-only replay at `ebecf53e1e1adc03766f9540859aeaa596391bbf`
 (run `39485657982`, job `118845278485`, artifact `12294061415`) passed source,

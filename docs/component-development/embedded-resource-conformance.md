@@ -47,14 +47,6 @@ changed normal activation names. These are source controls. **The Go35, Rust33 a
 missing/traversal/collision/limit/tamper controls and their shared production
 paths remain distinct from runtime data observations.
 
-The [Java resource observation](java-resource-conformance.md) already proves
-its finite 39-outcome programme and real returned clock widths. The
-[six-language resource matrix](packaged-resources.md) and
-[standard facility matrix](standard-facilities.md) retain the broader #681
-scope. AC3 resource/error coverage and AC8 concurrent/cancel/pending-flush/
-late/fresh-cross-tenant requirements remain open; this candidate closes neither
-the whole ticket nor those coupled runtime requirements.
-
 ## Targeted Go reference lane
 
 The input-free20-minute `go-embedded-resource-reference.yml` job authenticates
@@ -67,7 +59,7 @@ historical. Only one fresh greeting is built, normally signed/admitted, then
 all original27 plus eight new calls are required.
 
 Run39390308334/job118519971545 passed on frozen ba710. The
-[source-bound observation](../testing/evidence/go-embedded-resources-signed-2026-10-20.json)
+[source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-embedded-resources-signed-2026-10-20.json)
 records35 known/reaped invocations,32 physical samples,14 zero-active-owner
 samples and clean shutdown. All14 exercised material bytes equal merged2dbb
 source; the fresh component and98-row source inventory are bound to their
@@ -127,22 +119,12 @@ The reference workflow now permits a manual `language=rust` retry; its default
 and push selections still include both languages. This source correction is not
 signed Rust execution evidence.
 
-The next Rust reference at source `85db2200` passed native capture and removed
-both original outside trees, then failed in the qualifier's extra data-only
-`cargo fetch`: it reopened the original declaration's now-absent path. The
-[failure artifact](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39400521205/artifacts/12256023093)
-retains that exact refusal before compilation. The correction requires the
-reviewed closure and uses only the normal compiler's CAS/selected-manifest/
-vendor projection with a fresh offline Cargo home. It checks the resulting
-input identity and network-denied receipt; it does not restore old paths or
-relax native dependency policy. Actual signed Rust execution remains pending.
-
 The TypeScript node at source `192c7b92` completed all33 known/reaped calls,
 30 physical samples and12 zero-active-owner samples with clean shutdown in
 [job 118533626060](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39394464486/job/118533626060).
 Its outer job remains **failed**: the old report incorrectly expected the three
 replaced-greeting generator calls, producing the superseded36-call expectation.
-The [source-bound observation](../testing/evidence/typescript-embedded-resources-signed-2026-10-20.json)
+The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-embedded-resources-signed-2026-10-20.json)
 records a separate exact report reprojection after authenticating the published
 archive digest and all350 members. Exact UTF-8/NUL, binary, empty data, independent
 copies, guest trap and fresh binary recovery passed with zero network/log/effects.
@@ -153,4 +135,4 @@ failed before its final integrity block, so this record claims neither that bloc
 ran nor a new complete qualifier marker. No guest calls, native products or
 historical qualification were rebuilt or relabelled for the report correction.
 
-The corrected Rust-only [706880 run39407973986/job118578463764](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39407973986/job/118578463764) passed. Its [source-bound observation](../testing/evidence/rust-embedded-resources-signed-2026-10-20.json) binds all328 authenticated archive members, ten exact Git helpers, the62-row source inventory and26,481-byte component. All original27 plus six new calls passed:33 known/reaped,30 physical samples,12 available zero-owner samples and clean shutdown. Both original outside trees were removed; the reviewed CAS/native vendor graph was compiled offline in a fresh Cargo home. The source helper/test/contract equals merged#1205, while native/companion ancestry remains historical94d/Rust38. The earlier2187 composition correctly failed that strict native-source preflight and remains failed; no compatibility allowance was widened.
+The corrected Rust-only [706880 run39407973986/job118578463764](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39407973986/job/118578463764) passed. Its [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-embedded-resources-signed-2026-10-20.json) binds all328 authenticated archive members, ten exact Git helpers, the62-row source inventory and26,481-byte component. All original27 plus six new calls passed:33 known/reaped,30 physical samples,12 available zero-owner samples and clean shutdown. Both original outside trees were removed; the reviewed CAS/native vendor graph was compiled offline in a fresh Cargo home. The source helper/test/contract equals merged#1205, while native/companion ancestry remains historical94d/Rust38. The earlier2187 composition correctly failed that strict native-source preflight and remains failed; no compatibility allowance was widened.

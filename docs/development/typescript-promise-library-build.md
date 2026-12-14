@@ -48,9 +48,6 @@ links must resolve to exact bytes inside the owned build. The static product is
 the pinned upstream target `obj/js/src/build/libjs_static.a`; unrelated installed
 aliases cannot select another library.
 The previous storage-interrupted local attempts remain retained separately.
-Engine linkage, compiler splicer identity and signed ordinary-node runtime/HTTP
-cases remain required by [#745](https://github.com/KirilsTurkins/latent-service-fabric/issues/745)
-and [#691](https://github.com/KirilsTurkins/latent-service-fabric/issues/691).
 
 The subsequent maintained `tools/build_typescript_native_engine.py` consumes
 that successful original library receipt and authenticates its exact archive,

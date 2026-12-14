@@ -19,7 +19,6 @@ four newly supplied ABI or declaration mismatches and accepted the restored
 declaration. The C recipe independently regenerated its native thread-port
 proof. The observed package coordinates and earlier signed runs are recorded
 with the specific SDK and component identities.
-[Six-language link diagnostics](../testing/evidence/sdk-catalogue-free-link-diagnostics-2026-11-24.json)
 
 Two Rust captures and two .NET captures each exercised a different pair of
 private package names. Both Rust variants used the same installed compiler and
@@ -29,7 +28,6 @@ pre-entry refusals. Each .NET variant passed twenty signed calls and two
 pre-I/O refusals. On December 2 a fresh .NET authoring kit and five native
 binaries from development commit `43e7425b7874` exercised a third pair. The
 same twenty signed calls and two refusals passed. All peer connections closed.
-[Package names, component digests and signed results](../testing/evidence/sdk-private-coordinate-pairs-2026-12-02.json)
 
 Recipes select from four frozen manifest identities using the authoritative
 declared WIT surface. `latent:http/phase-timing@0.4.0` selects V7.
@@ -251,7 +249,7 @@ Generated transformations with both recorded original and transformation digests
 are also displayed, including maintained SDK binding generation. Their selected,
 original and transformation identities stay separate. A generated tool input
 without those records is not presented as a transformation. The
-[six retained context observations](../testing/evidence/compatibility-generated-transform-display-2026-10-21.json)
+[six retained context observations](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/compatibility-generated-transform-display-2026-10-21.json)
 show the four previously hidden binding transformations; Java and .NET output
 stays identical. These are reader observations of original compiler contexts,
 with no additional build or execution qualification.
@@ -283,7 +281,7 @@ closed engine classification in `guestTrapKind`, such as `stack-overflow` or
 unknown, duplicate, contradictory or private-bearing details produce only
 `trapKindUnavailable`. This distinguishes an observed engine failure without
 identifying an unsupported API, a particular quota, library reachability or
-physical retirement. [Two retained actual results](../testing/evidence/compatibility-trap-kind-reader-2026-10-20.json)
+physical retirement. [Two retained actual results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/compatibility-trap-kind-reader-2026-10-20.json)
 exercise the new reader; this is no additional guest execution or six-language
 runtime qualification claim.
 

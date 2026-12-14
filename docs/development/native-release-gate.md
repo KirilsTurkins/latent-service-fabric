@@ -14,7 +14,7 @@ matching website deployment after the required checks.
 
 The [public release](https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-alpha.5) includes the authenticated
 native archive, original acceptance evidence and the newly qualified developer
-toolkit. [Independent public-download verification](../evidence/native-release-alpha5.json)
+toolkit. [Independent public-download verification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-release-alpha5.json)
 checked all ten native assets, 469 archive files,
 the exact hosted publisher/source/signer identities and the committed developer
 selection. The native archive is `lsf-0.1.0-alpha.5-x86_64-unknown-linux-gnu.tar.gz`, 30,519,375 bytes,
@@ -26,7 +26,7 @@ SHA-256 `873e597e5b3f4694e2204bf58b05d1be41a624927f02ef25be5ab5899f071725`.
 | [Local experimental VM](https://github.com/KirilsTurkins/latent-service-fabric/releases/download/0.1.0-alpha.5/local-experimental-v1.json) | Native installation, retained invocation, real reboot, stopped recovery and removal lifecycle, non-root foreground evaluation, alpha.4 upgrade and unsupported downgrade rejection. |
 | [External capsule VM](https://github.com/KirilsTurkins/latent-service-fabric/releases/download/0.1.0-alpha.5/external-capsule-v1.json) | Persistent lifecycle and alpha.4 upgrade with enforced admission, isolated compilation, protected key rejection and interrupted-install recovery. |
 | [VM evidence attestation](https://github.com/KirilsTurkins/latent-service-fabric/releases/download/0.1.0-alpha.5/VM-EVIDENCE.sigstore.json) | Publisher identity binding for the original acceptance and both VM receipts. |
-| [Packaged developer review](../evidence/developer-toolkit-36440862340/README.md) | Fresh alpha.5 bundles, six-language execution, Windows/WSL2 and native Windows, direct Linux, SSH, devcontainer and interrupted-operation recovery. |
+| [Packaged developer review](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/developer-toolkit-36440862340/README.md) | Fresh alpha.5 bundles, six-language execution, Windows/WSL2 and native Windows, direct Linux, SSH, devcontainer and interrupted-operation recovery. |
 
 Both native profiles report `acceptanceComplete:true`, empty `gaps`, changed
 boot IDs and successful guest phases. The supported upgrade pair is published
@@ -86,7 +86,7 @@ The immutable `0.1.0-alpha.4-rc.2` foundation identifies source
 [CI run 35807320818](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35807320818)
 and [nonpublishing release run 35811188306](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35811188306) passed. Both clean-VM profiles
 used the release-workflow/tag identity and the same authenticated archive;
-the [retained receipt](../evidence/native-foundation-35811188306.json) records its SHA-256,
+the [retained receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-foundation-35811188306.json) records its SHA-256,
 real boot IDs, receipt hashes and independent publisher verification.
 
 The distinct `0.1.0-alpha.4` source declared only that observed foundation in its release-time compatibility file. Both versions
@@ -99,7 +99,7 @@ The earlier immutable `0.1.0-alpha.4-rc.1` tag identifies source
 [run 35757424832](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35757424832),
 and [nonpublishing release run 35763422270](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35763422270)
 passed both clean-VM profiles. Its
-[retained receipt](../evidence/native-foundation-35763422270.json) keeps that
+[retained receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-foundation-35763422270.json) keeps that
 historical evidence and the unfulfilled compatible-pair criterion. This source
 can write obsolete HTTP table format 1 and is no longer a declared predecessor.
 Do not move its tag, rewrite its receipts or reinstate a legacy storage reader.
@@ -118,7 +118,7 @@ The removed `0.1.0-alpha.4` tag formerly identified
 [Nonpublishing release run 35821200294](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35821200294)
 then authenticated its rehearsal archive and passed both real VM profiles with
 `acceptanceComplete:true` and empty `gaps`. The
-[retained original receipts and independent verification](../evidence/native-upgrade-35821200294/README.md)
+[retained original receipts and independent verification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-upgrade-35821200294/README.md)
 bind the source, harness, release certificate, archive and exact rc.2 predecessor.
 
 Both profiles exercised real reboot, retained invocation, recovery/removal and
@@ -288,7 +288,7 @@ now active on the default branch after [PR #460](https://github.com/KirilsTurkin
 and the publication environment requires maintainer review. Recheck those live
 protections using the [promotion runbook](../operations/native-release-promotion.md).
 
-The [successful diagnostic receipt summary](../evidence/native-runtime-3925d416.json)
+The [successful diagnostic receipt summary](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-runtime-3925d416.json)
 retains exact source/archive identities, original receipt hashes and real boot
 IDs, not VM disks, keys or credentials. [Run 35451109956](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35451109956)
 passed both fresh KVM Ubuntu guests, including the local profile's actual
@@ -336,7 +336,7 @@ candidate receipts as complete #308 acceptance.
 - [Run 35449471092](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35449471092),
   source `dd08449fb2dfb3174bb5468cfd6e13253fe48a17`, produced a real attested
   444-file, 26,469,496-byte archive. Its
-  [historical receipt summary](../evidence/native-runtime-dd08449f.json) retains
+  [historical receipt summary](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-runtime-dd08449f.json) retains
   the archive identity, independent Windows verification and both failed VM
   receipts. Local reboot passed before legitimate CAS hard links broke backup;
   the external guest timed out at reboot. These failures are not rewritten.

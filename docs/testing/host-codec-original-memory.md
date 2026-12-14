@@ -23,7 +23,7 @@ child to settle after the last actual source-result owner disappears.
 
 ## Retained native execution
 
-[The public evidence](evidence/host-codec-original-memory-native-2026-10-22.json)
+[The public evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/host-codec-original-memory-native-2026-10-22.json)
 binds [run 39685022895](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39685022895)
 at `7b6365ee39dea9770591a931b96711965f8a1aaf`. Its **61 controls passed** with
 exact discovery and successful names, no ignored controls, 31 command records and
@@ -73,7 +73,7 @@ unattested; no guest or JavaScript-engine build ran.
 
 ## Store-local registry ownership
 
-[The separate v3 evidence](evidence/host-codec-registry-native-2026-10-22.json)
+[The separate v3 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/host-codec-registry-native-2026-10-22.json)
 binds [run 39705847409](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39705847409)
 at `48a6532d8e1f23e7abd8e47d2e75a4dcaf5216f9`. **All 85 native controls passed**,
 including four registry controls. Independent checks cover all 87 archive members,
@@ -119,7 +119,7 @@ native-only; it did not compile or execute a C or TypeScript guest.
 
 ## Resource-substitution metadata ownership
 
-[The separate v5 evidence](evidence/host-codec-resource-types-native-2026-10-22.json)
+[The separate v5 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/host-codec-resource-types-native-2026-10-22.json)
 binds [run 39714929391](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39714929391)
 at `94f2976f2fdba0b5f1a730d9fc668e9e61571443`. **All 97 native controls passed**,
 including the previous 92 selectors and five resource-substitution cases.
@@ -143,7 +143,7 @@ it. This remains unsigned native evidence, with prior receipts unchanged.
 
 ## Canonical pending continuation backing
 
-[The focused v12 evidence](evidence/canonical-pending-future-native-2026-10-26.json)
+[The focused v12 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-pending-future-native-2026-10-26.json)
 binds [run 40252236378](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40252236378)
 at `5d72ee7886bfd4ed737d02d49e7f85a60c00f0cd`: all four new private controls and
 the actual fourth-admission/refusal/fresh-42 control passed with no ignored cases.
@@ -157,7 +157,7 @@ queue/node backing and other opaque/transitive allocations remain separate gaps.
 
 ## Canonical completion closure backing
 
-[The focused v13 evidence](evidence/canonical-worker-function-native-2026-10-26.json)
+[The focused v13 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-worker-function-native-2026-10-26.json)
 binds [run 40259061940](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40259061940)
 at `1f8eb3411c87454d19fd543339cd6e9b07342b20`: four new private controls and
 the actual request-5/refusal/fresh-42 control passed, with no ignored cases.
@@ -173,7 +173,7 @@ an allocator/RSS ceiling, and does not replay the v11/v12 or Java qualifications
 
 ## Canonical scheduler queue backing
 
-[The focused v14 evidence](evidence/canonical-queue-nodes-native-2026-10-26.json)
+[The focused v14 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-queue-nodes-native-2026-10-26.json)
 binds [run 40270862197](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40270862197)
 at `b5fc40c2703621c23c0107434c46933ef78846ec`: four new private queue controls
 and seven affected/new actual canonical cases passed, each with zero failures
@@ -203,7 +203,7 @@ runtime or signed-language path.
 
 ## Owned unordered futures backing
 
-[The focused v15 evidence](evidence/canonical-unordered-backing-native-2026-10-26.json)
+[The focused v15 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-unordered-backing-native-2026-10-26.json)
 binds [run 40294127180](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40294127180)
 at `a32624956270c6e18f3f108b831574e22368704b`: six new private ownership
 controls, eight canonical cases and six affected ordinary host cases passed,
@@ -248,7 +248,7 @@ an allocator/RSS ceiling.
 
 ## Owned concurrent outer and sync-result backing
 
-[The v16 evidence](evidence/canonical-outer-sync-result-native-2026-10-26.json)
+[The v16 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-outer-sync-result-native-2026-10-26.json)
 keeps two source-bound results separate. The first attempt at `405c2e4`
 ([run 40305108367](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40305108367))
 passed six new private controls and three actual host controls, then **failed**
@@ -295,7 +295,7 @@ allocator/RSS/cost ownership open; it does not close #736 or #745.
 Source `fe9a04fd8e94894ecdd15c45d9e6c5d6ca547fd5` (PR1504, tree `ca48a751...`)
 passed [the one focused programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40339377974):
 six exact controls, no failed/ignored cases, seventeen zero-exit commands and
-thirty-four raw channels. The [durable source-bound receipt](evidence/canonical-stream-outers-native-2026-10-26.json)
+thirty-four raw channels. The [durable source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-stream-outers-native-2026-10-26.json)
 anchors the 1,423,943-byte artifact, all38 safe CRC/SHA members, and8,961
 before/after source bindings. One fixed wasm-tools1.254 parse produced the
 788-byte canonical component only in owning RunnerTemp. Captured source was
@@ -351,31 +351,23 @@ Initial linear-memory success/failure notifications, direct Core HostFunc constr
 preparation closures, concurrent tasks, hostcall backing and
 request-context transitive allocations still need their remaining ownership
 work. Serialized controller/transport frames and legacy Phase0 framing retain
-their existing boundaries. These common runtime prerequisites are a partial
-delivery for [#736](https://github.com/KirilsTurkins/latent-service-fabric/issues/736)
-and [#745](https://github.com/KirilsTurkins/latent-service-fabric/issues/745); the
-whole tickets and the full TypeScript cost criterion require their remaining
-implementation and qualification.
-
+their existing boundaries.
 
 ### Standalone cache dependency repair
 
 The separate cache-repair cohort at `757ae2285fdc1e0c3aef5d23a6b136b28fec2b86` passed its [five-command programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40356260339): locked parent checking with the existing compiler/cache features, cache-lib test building, target-library lookup, exact listing and the upstream `tests::test_write_read_cache` roundtrip. The one executed test passed with zero ignored; 21 other tests were filtered and unexecuted. Both Cargo streams identified the fixed zstd 0.14.3 / zstd-safe 8.2.0 / zstd-sys 2.1.2+zstd.1.5.7 graph and the local complete cache source. All 8,975 before/after source bindings matched, including the declared IntelliJ CRLF checkout conversion.
 
-The [separate machine receipt](evidence/wasmtime-cache-security-repair-2026-10-26.json) preserves the original six stream-control passes at `fe9a04fd8e94894ecdd15c45d9e6c5d6ca547fd5`, the ten Security findings and seven stale source-reader assertions. The six controls were not replayed or retagged to the new dependency cohort. RustSec, source/workflow and secret scanning jobs passed for the repaired head; SDK advisories and fail-closed canaries failed. This receipt records those job outcomes without inferring their cause or claiming a whole Security pass.
+The [separate machine receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/wasmtime-cache-security-repair-2026-10-26.json) preserves the original six stream-control passes at `fe9a04fd8e94894ecdd15c45d9e6c5d6ca547fd5`, the ten Security findings and seven stale source-reader assertions. The six controls were not replayed or retagged to the new dependency cohort. RustSec, source/workflow and secret scanning jobs passed for the repaired head; SDK advisories and fail-closed canaries failed. This receipt records those job outcomes without inferring their cause or claiming a whole Security pass.
 
 This cache test uses no ActivationBudget and establishes no guest quota, RSS or complete-cost claim. Inner factories, consumer allocation, stream buffers, collections and transitive memory/CPU accounting remain open.
 
-
 The SDK-advisory and canary failures were traced to the new Cargo inventory entry lacking the existing isolated-package marker and empty workspace declaration. The follow-up adds `[workspace]`, the exact whole-manifest inventory digest and the matching source-provenance bindings; it leaves the generic scanner policy, all cache/Wasmtime Rust and all three locks unchanged. Both locked offline workspace resolutions and the 15 affected pure Security controls passed. The five-command result remains bound to its original `757ae...` source; no cache or runtime programme was replayed for this manifest-only repair. A fresh hosted Security result is still pending.
-
 
 Main CI run 40358355805 (job 121702592768) recorded 8,461 tests with two failures and 17 errors: 15 workspace-inventory errors and four missing-cache format/placeholder fixture failures. The follow-up adds one mandatory adjacent cache copy in each of the two existing fixtures; six affected pure controls passed in 65.687 seconds with no failures or ignored cases. These results do not claim a fresh whole-CI or hosted Security pass.
 
-
 ### Selected consumer backing: dated native qualification
 
-The [2026-10-26 consumer-cell receipt](evidence/canonical-consumer-cell-native-2026-10-26.json)
+The [2026-10-26 consumer-cell receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-consumer-cell-native-2026-10-26.json)
 records tested source `e4ce721088d51a718c837c9586afd187379df36f`, tree
 `4cb809a8a11ec70fd1ec9bccddf3645868438372`, owning run40372424379/job121746381721.
 All seven exact controls passed with zero ignored: five private finite ownership
@@ -415,10 +407,9 @@ open. This unsigned native result does not close #736 or qualify a signed guest.
 
 The related PR CI run `40372479026` passed all 24 jobs including its aggregate; selected Security checks in `40372478831` passed, with the SDK advisory scope skipped. Those PR checks scanned merge `c09eb1ace82fee3e7b2dccbc42238cfb1bea4737`, whose tree is exactly the native-executed `4cb809a8...` tree; the native execution revision remains `e4ce7210...`. The prior baseline standalone rustup bootstrap conflict occurred before tests; the current feature standalone job passed.
 
-
 ## Producer shared-cell and closed Future adapter result, 2026-10-26
 
-The [dated producer result](evidence/canonical-producer-cell-native-2026-10-26.json)
+The [dated producer result](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/canonical-producer-cell-native-2026-10-26.json)
 records eleven passing native controls at source 5b9fa5e8, run 40387684318 /
 job 121800213039. The authenticated artifact binds 55 members, 26 completed
 commands and 52 raw channels, including six private implementation controls,
@@ -443,4 +434,3 @@ Security jobs passed at 6d666762. No native eleven-case replay was needed for
 that Python-only diagnostic. PR 1517 was squash-merged into development as 87eb5d1d,
 with its 29 feature paths and the six incoming builder paths independently joined.
 The native execution remains dated 5b9fa5e8, not retagged to the merged source.
-The remaining requirements of #736 stay open.

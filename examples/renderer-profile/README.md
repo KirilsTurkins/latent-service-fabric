@@ -60,5 +60,5 @@ sandbox. The child program is fixed and trusted; it launches no descendants.
 
 CI reuses its existing Rust build and cached npm downloads. It runs this proof
 only for renderer/runtime/build-input changes and manual or uncertain changes.
-The compact [retained observation](../../docs/testing/angular-renderer-qualification.md)
-is feasibility evidence, not a production benchmark or T1/T2 certification.
+Use the [renderer checks](../../docs/testing/angular-renderer-qualification.md)
+to verify hydration, failure recovery and cleanup.

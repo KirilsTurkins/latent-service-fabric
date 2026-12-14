@@ -106,7 +106,7 @@ overlap refusal, native snapshot pinning and saturation of the protected store.
 These tests qualify this finite profile. Public node/Java/HTTP execution evidence
 is supplied by the consuming runtime and application integration tickets.
 
-The [historical Linux evidence](../evidence/transaction-retention-foundation-397.json)
+The [historical Linux evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/transaction-retention-foundation-397.json)
 records 109 state and 45 commit cases and strict owner Clippy at its recorded
 source revision. The same native schedule first reproduced the old cumulative
 clock failure, then passed the fixed source after a real database reopen.

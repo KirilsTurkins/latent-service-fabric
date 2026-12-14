@@ -60,9 +60,7 @@ credential leakage. The custom extension is separate from default-client credit.
 The 1,200-second programme bounds capture, construction and node execution to
 300 seconds each, clipped to the original remaining deadline. Failed stages,
 compiler stdout/stderr and raw node/control outcomes are retained. There is no
-new native build or full SDK baseline replay. Remote late completion, concurrent
-two-tenant execution, HTTPS through typed HTTP, raw socket/kernel accounting and
-whole #692/#742 completion remain unqualified by this finite programme.
+new native build or full SDK baseline replay.
 
 ## Observed signed result
 
@@ -80,7 +78,7 @@ used the same component, manager and single execution cell. The peers retained
 reached physical activation/provider zero before reuse. The node stopped
 cleanly. The custom RoundTripper delegated through the real default transport
 and separately refused foreign authority. The outside private origin remained
-unavailable after normal capture. See the [source-bound observation](../testing/evidence/go-http-tenant-catalogue-signed-2026-10-20.json).
+unavailable after normal capture. See the [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-tenant-catalogue-signed-2026-10-20.json).
 
 Two earlier attempts remain failed: an official Go download timed out before
 its checksum, then the normal compiler refused missing Bubblewrap. The latter
@@ -109,7 +107,7 @@ passed the same 19 signed outcomes, four denials and 15 contacts on
 `f672a33f09c67d6a4913d0fa0d5fd14197fb9ba7` with the separately authenticated
 f919 native tuple. Independent review checked all 325 archive members, 28 Git
 materials, 91 staged files, 60 captured SDK files and all 19 provider/physical
-retirement observations. This [later v4 observation](../testing/evidence/go-http-tenant-f919-signed-2026-10-20.json)
+retirement observations. This [later v4 observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-tenant-f919-signed-2026-10-20.json)
 keeps the original 1ad/6f5 record intact and gives no managed-v5 credit.
 
 ## Separate managed worker selection
@@ -183,7 +181,7 @@ root subsequently closed; all three calls reaped and reached physical/provider
 zero. Four pre-entry denials, three exact peer contacts, the fresh parsed-domain
 result and clean node stop passed.
 
-The [source-bound observation](../testing/evidence/go-http-managed-pending-signed-2026-10-20.json)
+The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-managed-pending-signed-2026-10-20.json)
 joins the earlier v4 HTTP and unchanged-library matrices. Final composition
 retains every executed source/SDK/recipe input. A separately reviewed optional
 TLS CLI addition in the shared peer leaves its default plaintext run AST exact;

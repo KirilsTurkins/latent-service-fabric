@@ -13,7 +13,7 @@ observations are recorded below. This slice does
 not complete [facilities #681](https://github.com/KirilsTurkins/latent-service-fabric/issues/681)
 or [C runtime #744](https://github.com/KirilsTurkins/latent-service-fabric/issues/744).
 
-The [first actual attempt](../testing/evidence/c-standard-logging-failed-2026-10-16.json)
+The [first actual attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-logging-failed-2026-10-16.json)
 passed the clock/entropy programme and stdio C compilation, then found an
 unresolved `fd_close` during component assembly. Failed assembly retains the
 bounded original core for import inspection.
@@ -32,7 +32,7 @@ library and complete logging fixture, encoded and validated the component with
 the pinned tools, and rejected ambient WASI in its public surface. The SDK and
 captured dependency remained byte-identical throughout. This is a compiler
 source control; it did not execute Wasm or qualify namespace containment or
-signed runtime behavior. See the [closed-adapter evidence](../testing/evidence/c-standard-logging-closed-adapter-2026-10-16.json).
+signed runtime behavior. See the [closed-adapter evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-logging-closed-adapter-2026-10-16.json).
 The subsequent signed execution is recorded separately below.
 
 The next [signed-node attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38860192883/job/116840734073)
@@ -43,7 +43,7 @@ execute without that grant. The corrected programme requires the original
 pre-admission denial, then checks the ordinary initializer after explicit
 authorization. That fixture correction preserves the adapter and admission
 rules. The
-[retained admission receipt](../testing/evidence/c-standard-logging-admission-failed-2026-10-16.json)
+[retained admission receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-logging-admission-failed-2026-10-16.json)
 records the component identity, actual rejection and source-control boundary.
 
 The corrected hosted programme at the exact source above passed all 14 stdio

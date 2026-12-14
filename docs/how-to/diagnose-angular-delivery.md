@@ -31,7 +31,7 @@ identify the relevant row below.
 Follow [provider recovery](operate-capability-providers.md),
 [publication policy](../reference/package-admission.md),
 [asset association](../immutable-browser-assets.md) and
-[canary/rollback](../phase-2-rollback.md) for the owning contracts. Detailed server
+[canary/rollback](../deployment-rollback.md) for the owning contracts. Detailed server
 diagnostics belong in protected operator output. Keep credentials, private
 paths, payloads and unbounded provider messages out of public guide receipts.
 

@@ -10,18 +10,6 @@ cover nine signed builds across all six languages on the head of
 Each programme links to its original job. The observations describe the
 selected implementations and grants at that revision.
 
-The [later six-language results](evidence/sdk-pr-2413-c510e97/socket-clients.md)
-pair the [shared provider and Linux ownership tests](evidence/sdk-pr-2413-c510e97/README.md#shared-stream-provider-tests)
-with each language's signed socket client. The Java row there covers the
-published timeout socket. Read `smtpTransport` in later Java results for the
-separate public transport, its component identity and the peer's exact dialogue.
-Only a result with `delivery` set to true includes an acknowledged message.
-The delivery report reads each original signed invocation to compare its
-revision, result and outbound charge. The rejected call must spend zero
-requests and the successful send must spend one. Elapsed time includes
-the CLI. Guest peak memory and fuel come from the node's consumption record.
-TLS negotiation and certificate rejection belong to the separate JSSE cases.
-
 The two Rust cleartext clients now exercise an activation timer before
 opening the SMTP connection. The [signed trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49045155232)
 used one wait per invocation. Both clients rejected missing timer authority
@@ -84,7 +72,7 @@ connections. The three stock calls and three signed calls account for six
 connections, including two rejected handshakes. The resource service needs
 only clock grants. Older TLS reports omit `foreignRecovery`.
 
-The [six-guest report](evidence/sdk-network-six-guests-2026-12-12.json) covers
+The [six-guest report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-network-six-guests-2026-12-12.json) covers
 commit [436d79a](https://github.com/KirilsTurkins/latent-service-fabric/commit/436d79a54f6580425106c407dcad621a20c27dfb).
 Five hosted jobs ran nine installed client variants. All nine recorded dependency
 resolution, authoring time, component size and node residency. Six also recorded
@@ -171,7 +159,7 @@ Where the installed client ran an explicit `release prepare`, the report records
 
 The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
 
-The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
+The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Check the [provider limits](../runtime/outbound-stream-qualification.md) before deployment.
 
 ## SMTP response limits
 

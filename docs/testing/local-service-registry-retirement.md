@@ -8,7 +8,7 @@ The post-Store observer now retires only the original closed registry entry afte
 
 The original fixture remains two cells, one live child, two live descendants, 1 billion root fuel, 32 MiB root memory, 5 s root wall time and 16 child calls, with the original explicit service-invoke grant and 8 MiB callee memory ceiling. Denial cases keep their original typed inner outcomes and fixture assertions. Both node shutdowns were clean, the callee compiler was reaped and the disposable private pair workspace was purged.
 
-The [bounded public receipt](evidence/local-service-registry-retirement-2026-10-25.json) binds the 467,431-byte artifact 12588241111, all 25 public members/CRCs, 45 exact Git recipe inputs, the complete current Git inventory and 20 raw command channels. The current native case ran in 0.04 s (85.85 s including its Cargo command); the normal Rust tools/node builder took 351.51 s and the original fixture 81.35 s. The three earlier native/config passes remain historical; they were not reexecuted or credited to this changed source.
+The [bounded public receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/local-service-registry-retirement-2026-10-25.json) binds the 467,431-byte artifact 12588241111, all 25 public members/CRCs, 45 exact Git recipe inputs, the complete current Git inventory and 20 raw command channels. The current native case ran in 0.04 s (85.85 s including its Cargo command); the normal Rust tools/node builder took 351.51 s and the original fixture 81.35 s. The three earlier native/config passes remain historical; they were not reexecuted or credited to this changed source.
 
 | Preserved run | Original outcome |
 | --- | --- |

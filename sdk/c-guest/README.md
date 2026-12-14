@@ -27,7 +27,7 @@ An explicit [C23 resource selection](../../docs/component-development/c-compiled
 enables ordinary `#embed` over captured immutable data and projects declared
 dependency resources into the shared package index. It installs no runtime
 filesystem or writable scratch. The retained
-[source-bound C23 signed receipt](../../docs/testing/evidence/c23-resources-passed-2026-10-19.json)
+[source-bound C23 signed receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c23-resources-passed-2026-10-19.json)
 records the earlier resource campaign; the C11 and facility receipts retain
 their own scope. Ordinary closed `fopen`/`tmpfile` behavior is documented in
 [packaged resources](../../docs/component-development/packaged-resources.md).
@@ -53,7 +53,6 @@ A captured dependency can run recurring callbacks on a pthread using absolute
 rearmed by its caller. The signed library completed three ticks, cancelled an
 armed second tick, and restarted an armed timer before completing. Each
 invocation joined its worker and released its task, timer and native owners.
-[Recurring callback results](../../docs/testing/evidence/c-recurring-dependency-timers-2026-12-08.json)
 
 ## Owners and asynchronous calls
 
@@ -86,7 +85,7 @@ Two signed nodes each ran 46 cases. Two readers held the same lock concurrently
 after an exclusive release. A separate case expired a reader while a writer
 remained queued. The writer acquired the lock after release, and the application
 could destroy the lock after both joins. All measured physical and provider
-owners retired. [Signed read/write lock results](../../docs/testing/evidence/c-posix-timed-read-write-locks-2026-12-06.json)
+owners retired.
 
 New cooperative-runtime captures also select bounded, unnamed process-local
 semaphores. `sem_wait` parks its original admitted Wait and `sem_post` hands a
@@ -103,7 +102,6 @@ activation and retains the existing owners rather than reporting a successful
 wait. Two signed runs observed one timer, three wait records and two parked
 logical tasks during both post and expiry. The calls retired all provider and
 physical owners.
-[Signed semaphore results](../../docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json)
 
 Process-private pthread spin locks use the original one-word ABI. A caller that
 blocks on a held lock parks with one admitted Wait. Unlock hands the lock to
@@ -123,7 +121,7 @@ application objects, dependency objects and instrumentation flag in
 
 The signed workload completed four handoffs while executing ordinary arithmetic
 loops, both directly and through an indirect callback. Stock C and the capsule
-produced the same checksums. [Compiled C scheduling results](../../docs/testing/evidence/c-compiled-source-scheduling-2026-12-08.json)
+produced the same checksums.
 
 The cooperative C profile supports standard atomic loads, stores, exchange and
 compare-exchange on Boolean and integer objects, the five integer fetch
@@ -133,12 +131,6 @@ Published code can use the regular `<stdatomic.h>` macros with either default
 or explicit memory orders. A live child gets a scheduling opportunity at
 least every 64 accesses. The private-memory operation then runs to completion.
 The captured compiler records the Clang object used for these operations.
-[Signed integer, Boolean and flag results](../../docs/testing/evidence/c11-integer-and-flag-handoffs-2026-12-08.json)
-[Signed publication and compare-exchange results](../../docs/testing/evidence/c11-atomic-handoffs-2026-12-08.json)
-
-New numeric stream projects request one outbound operation. The named IPv4
-profile requests two for a lookup followed by a connection. The operator
-grants the destination separately.
 
 New cooperative-runtime captures also select reusable process-local pthread
 barriers for 1 through 33 participants. Each nonfinal participant retains its
@@ -168,6 +160,20 @@ affine chunks, request uploads, response bodies and primitive handles.
 child result classifications. Events, randomness and metrics use the generated
 typed imports directly. Every capability has an executable source under
 `examples/` (blob ownership is in `blob.c`). No wrapper retries or grants access.
+
+## Choosing a socket ABI
+
+Use the numeric profile for literal IPv4 endpoints. A client that polls for
+connect completion needs [nonblocking streams](../../docs/component-development/c-standard-facilities.md#optional-nonblocking-streams).
+For hostname lookup and a copied socket address, select
+[`c-stream-named-ipv4-stdio-v1`](../../docs/component-development/c-standard-facilities.md#name-bound-ipv4-sockets)
+and rebuild every unit that passes the address, including dependencies.
+On wasm32-wasi this changes `struct sockaddr_in` from 16 to 32 bytes.
+Copy the complete structure to preserve the binding after `freeaddrinfo`.
+
+New numeric projects request one outbound operation. The named profile
+requests two for lookup and connection. The operator must also grant
+[access to the endpoint](../../docs/how-to/choose-network-access.md).
 
 ## Selected literal IPv4 streams
 
@@ -199,7 +205,7 @@ padding. It works after send-half-close and consumes no provider operation.
 A closed descriptor reports `EBADF`. A new or refused socket reports
 `ENOTCONN`. A terminal I/O error on a previously established connection
 reports `EIO`. The table reuses a closed slot with its peer information cleared. The
-[signed standalone run](../../docs/testing/evidence/c-standard-peer-address-2026-12-03.json) records both connections, the
+[signed standalone run](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-peer-address-2026-12-03.json) records both connections, the
 unconnected activation and the refusal after revocation.
 
 Selected C source can use `getaddrinfo` and `freeaddrinfo` for strictly dotted
@@ -303,7 +309,7 @@ mode, connection progress, readiness, shutdown and the byte stream. Closing
 the last alias closes the provider connection. A replacement with `dup2`
 becomes visible before the previous socket finishes closing. An in-flight
 provider operation can return `EBUSY` on close or duplication. Targets 0
-through 2 are reserved for standard I/O. [Signed descriptor-sharing results](../../docs/testing/evidence/c-socket-descriptor-aliases-2026-12-08.json)
+through 2 are reserved for standard I/O.
 
 Standard output and error use descriptors 1 and 2 and the existing bounded,
 UTF-8 log implementation; socket descriptors remain 3 through 10. Selected-source
@@ -342,7 +348,6 @@ whether a write took effect before deciding to retry.
 
 Run `tools/qualify_c_hiredis.py --help` for the archive, pinned compiler tools
 and installed node binaries used by the shared C qualification.
-[Captured source, outcomes and signed measurements](../../docs/testing/evidence/c-hiredis-standard-client-2026-12-06.json).
 
 ## Optional closed signal and jump declarations
 
@@ -391,5 +396,4 @@ not authenticated source or a complete transitive SBOM. Demo signing occurs
 only after compilation in a separate process. The human newcomer review remains
 the separate #345 gate.
 
-Measured results and retained failed attempts are documented in the
-[developer qualification report](../../docs/development/c-capsule-qualification.md).
+For source and archive builds, run the [C capsule checks](../../docs/development/c-capsule-qualification.md).

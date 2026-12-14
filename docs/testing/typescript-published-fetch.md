@@ -1,6 +1,6 @@
 # Published Fetch client experiment
 
-The [normal two-identity signed programme](evidence/typescript-published-fetch-signed-2026-10-20.json)
+The [normal two-identity signed programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-published-fetch-signed-2026-10-20.json)
 passed in
 [run39379234452/job118484260198](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39379234452/job/118484260198)
 at source10bd9cc728. Both outside package names/versions compiled, signed and
@@ -110,9 +110,6 @@ retain their original row and existing redacted audit projection. A failure
 cannot count as a passing case, and the original ordered-case/peer gates still
 refuse the programme. This allows comparison with Wretch and the outside caller
 after the Ky failure instead of ending evidence collection at the first case.
-Full #691 acceptance still requires default HTTP-error compatibility, streaming
-and abandonment, Abort/timeout races, uncertainty, limit exhaustion and
-cross-tenant lifecycle qualification.
 
 The7a2 actual attempt retained all six original failed HTTP cases. Ky reached one
 outbound open but the peer received no HTTP bytes; Wretch and the outside Wretch

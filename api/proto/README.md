@@ -24,7 +24,7 @@ receipts. Publication's optional operation precondition preserves existing
 callers; actor identity still comes from the listener's trusted principal.
 Completed Phase 2 also exposes managed deployment operation receipts, scoped
 durable audit queries and rollout/canary/promotion/rollback operations. See the
-[operator workflows](../../docs/phase-2-operator-workflows.md) and generated
+[operator workflows](../../docs/package-operations.md) and generated
 management reference for exact current methods and recovery semantics.
 Phase 3 adds [explicit publication selection](../../docs/reference/publication-api.md)
 to release, deployment and rollout RPCs, and captured source IDs to invocation
@@ -45,7 +45,7 @@ serves explicitly installed application and static-web routes. NATS triggers
 retain their separately configured embedding; declaring a trigger type does not
 install an adapter. Clustered registration/watch remains a later delivery.
 
-The Phase 1 pre-stabilization compatibility record and checked-in descriptor contract are in [`docs/protocol/phase-1-contract-hardening.md`](../../docs/protocol/phase-1-contract-hardening.md) and `phase1-descriptor-contract.json`, which is validated from a Buf-built `FileDescriptorSet` by `tools/validate_phase1_descriptor.py`.
+The Phase 1 pre-stabilization compatibility record and checked-in descriptor contract are in [`docs/protocol/contract-requirements.md`](../../docs/protocol/contract-requirements.md) and `phase1-descriptor-contract.json`, which is validated from a Buf-built `FileDescriptorSet` by `tools/validate_phase1_descriptor.py`.
 
 Phase 4 adds the explicitly negotiated transaction profile in
 `latent/transaction/v1/transaction.proto` and the management state API in

@@ -93,7 +93,7 @@ uses the exact empty configuration `{}`. Registry discovery and evidence
 association alone confer no authority. The [closed JSON projection](../../schemas/package-admission-upload.schema.json)
 represents binary fields as padded base64; it is not a new `latent` CLI input
 format. Generated RPC clients and the Rust repository API expose admission.
-The [operator CLI](../phase-2-operator-workflows.md) publishes selected local
+The [operator CLI](../package-operations.md) publishes selected local
 package and evidence bytes with `release publish-package`; the node repeats its
 current admission checks. Signature production remains the explicit host
 signing API, independent of package build and diagnostic verification.

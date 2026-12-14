@@ -32,7 +32,7 @@ Python controls in [run 39453477174/job 118734133231](https://github.com/KirilsT
 Artifact `12280886264` was independently authenticated: all 31 members and CRCs,
 five product identities, 3,315 native source files and 114 auxiliary material
 rows match the exact Git inputs. The compact retained evidence is
-[http-operational-native-products-2026-10-20.json](evidence/http-operational-native-products-2026-10-20.json).
+[http-operational-native-products-2026-10-20.json](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-operational-native-products-2026-10-20.json).
 
 Fresh signed Java/TypeScript programme results remain pending. Earlier 6f5
 products and failed consumer receipts retain their original source attribution;

@@ -75,7 +75,7 @@ fractional setup deadline. Both original failures remain retained without guest
 credit. The correction floors the remaining setup time within its original
 deadline; invocation and owner limits stay unchanged.
 
-The [.NET signed observation](evidence/dotnet-resource-late-signed-2026-10-21.json)
+The [.NET signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-resource-late-signed-2026-10-21.json)
 records successful node-only run `39626040271`, job `119311438368`, artifact
 `12355949645`, at consumer source `919ff6d022a334513500c3eebe75f025624d3c4b`.
 It reuses the exact original 2,783,038-byte component

@@ -56,10 +56,7 @@ clean and reaped. No random payload is exported in a receipt.
 The Go workflow appends source controls and this single greeting build/campaign
 after normal captured-library qualification. Existing commands, invocation budgets
 and runtime selection remain unchanged. The job limit is 60 minutes. Actual
-component results for the retained lane passed. Concurrent Reader use, cancellation callbacks,
-fresh cross-tenant execution, strict transactional facility behavior and the
-remaining six-language resource/clock/entropy matrix remain separate #681/#736
-requirements. This adds no scratch or filesystem support.
+component results for the retained lane passed. Use a separate Reader for each activation and check the cancellation behavior of the selected runtime. This adds no scratch or filesystem support.
 
 The first exact-source hosted run (`39295191090`, source `42a2dadf`) passed
 baseline and one-byte `crypto/rand.Read`, then the 257-byte read trapped with
@@ -90,7 +87,6 @@ provider-exhaustion case. Current host and guest changes require fresh owning
 native and signed execution; the current results below supply that finite proof.
 Neither historical receipt is rewritten or promoted to a current-source qualification.
 
-
 The first scalar-owner repair run at source `79ba084b95` did not reach the
 entropy or native scalar steps: its signed CPU cancellation fixture timed out
 waiting for a live provider call, after all nine signed CPU sibling/recursive
@@ -114,7 +110,7 @@ The original complete workflow remains mandatory; its job limit is 60 minutes.
 
 [Run39320463437 / job118292873857](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39320463437/job/118292873857)
 passed normal27 and fresh entropy43. The
-[compact source-bound observation](../testing/evidence/go-standard-entropy-signed-2026-10-19.json)
+[compact source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-standard-entropy-signed-2026-10-19.json)
 binds [artifact12220651992](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39320463437/artifacts/12220651992),
 source `e97d44ddc744c9bd738d9b3b7a7d8b7234133e36`, the original42a compiler/CLI,
 the fresh 184,227,152-byte debug0 host and the 2,878,057-byte offline component

@@ -110,7 +110,7 @@ pools and streaming I/O retain finite ownership through cancellation and shutdow
 
 ## Audit, recovery and storage trust
 
-[Durable audit](../phase-2-audit.md) records closed typed observations, attempts
+[Durable audit](../deployment-audit.md) records closed typed observations, attempts
 and conclusions without guest payloads, raw evidence, credentials, keys or private
 paths. Its hash chain detects inconsistency within private current-UID storage;
 it is not a MAC, external witness or protection against the owner rewriting the

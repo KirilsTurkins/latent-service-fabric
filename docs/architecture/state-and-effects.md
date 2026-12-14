@@ -15,8 +15,7 @@ Management receipts and the audit journal alone do not provide an application
 transaction. See the [activation lifecycle](../activation-lifecycle.md) and
 [transaction recovery](../operations/transaction-recovery.md).
 
-Phase 3 gate #240, all six guest SDKs (#544–#549) and the packaged developer workflow
-#559 are completed foundations. The [Phase 4 roadmap](../roadmap.md#phase-4-state-and-effects)
+The [Phase 4 roadmap](../roadmap.md#phase-4-state-and-effects)
 contains the complete epic #379 / gate #407 map. Guest SDKs and external clients
 are separate six-language obligations; one matrix cannot substitute for the other.
 

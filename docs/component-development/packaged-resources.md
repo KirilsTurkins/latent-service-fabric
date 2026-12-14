@@ -119,12 +119,12 @@ A package name alone cannot make an unobserved file a trusted resource.
 
 | Language | Selected standard data path | Actual finite component evidence | Remaining API boundary |
 | --- | --- | --- | --- |
-| Rust | Captured `include_bytes!` / `include_str!` and ordinary `std::io::Cursor` over transitive UTF-8+NUL/binary/empty data | [Signed33 with independent borrowed cursors and trap/fresh recovery](../testing/evidence/rust-embedded-resources-signed-2026-10-20.json) | Static inclusion supplies no runtime filesystem lookup; dropping a cursor is separate from host retirement |
-| C | Captured constants and explicit [C23 `#embed`](c-compiled-resources.md) with declared dependency resource objects | [C23 exact UTF-8/binary/empty/alias/missing and trap/fuel/fresh controls](../testing/evidence/c23-resources-passed-2026-10-19.json) | No general runtime filesystem or resource-stream facade |
-| TypeScript | Static ESM `.txt`/`.bin` imports with empty assets and activation-local independent array copies | [Actual33 and strict report reprojection](../testing/evidence/typescript-embedded-resources-signed-2026-10-20.json) | Original outer report failed; final outer integrity block did not run. No arbitrary dynamic asset import or Node filesystem claim |
-| Go | Captured `//go:embed` and ordinary `embed.FS`/`io/fs` lookups, independent readers and copies | [Signed35 exact UTF-8+NUL/binary/empty/EOF/missing and trap/fresh checks](../testing/evidence/go-embedded-resources-signed-2026-10-20.json) | Only the captured embedded tree is readable; no host filesystem or unrelated resource API is enabled |
-| Java | Selected immutable classpath bytes through `Class.getResourceAsStream` and direct `ClassLoader.getResourceAsStream` | [Signed39 byte/empty/missing/independent-close conformance](../testing/evidence/java-resource-conformance-signed-2026-10-20.json) and [direct ClassLoader owning job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39174038239/job/117813178316) | Other resource APIs and general filesystem lookup need separate evidence |
-| .NET | One verified selection supplies package layers and embedded compiler inputs; `Assembly.GetManifestResourceStream` | [Signed binary/empty/literal/missing/position/disposal controls](../testing/evidence/dotnet-utc-resource-control-2026-10-12.json) | Broader resource APIs, NuGet distribution and concurrent stream lifecycle need their own qualification |
+| Rust | Captured `include_bytes!` / `include_str!` and ordinary `std::io::Cursor` over transitive UTF-8+NUL/binary/empty data | [Signed33 with independent borrowed cursors and trap/fresh recovery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-embedded-resources-signed-2026-10-20.json) | Static inclusion supplies no runtime filesystem lookup; dropping a cursor is separate from host retirement |
+| C | Captured constants and explicit [C23 `#embed`](c-compiled-resources.md) with declared dependency resource objects | [C23 exact UTF-8/binary/empty/alias/missing and trap/fuel/fresh controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c23-resources-passed-2026-10-19.json) | No general runtime filesystem or resource-stream facade |
+| TypeScript | Static ESM `.txt`/`.bin` imports with empty assets and activation-local independent array copies | [Actual33 and strict report reprojection](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-embedded-resources-signed-2026-10-20.json) | Original outer report failed; final outer integrity block did not run. No arbitrary dynamic asset import or Node filesystem claim |
+| Go | Captured `//go:embed` and ordinary `embed.FS`/`io/fs` lookups, independent readers and copies | [Signed35 exact UTF-8+NUL/binary/empty/EOF/missing and trap/fresh checks](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-embedded-resources-signed-2026-10-20.json) | Only the captured embedded tree is readable; no host filesystem or unrelated resource API is enabled |
+| Java | Selected immutable classpath bytes through `Class.getResourceAsStream` and direct `ClassLoader.getResourceAsStream` | [Signed39 byte/empty/missing/independent-close conformance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-conformance-signed-2026-10-20.json) and [direct ClassLoader owning job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39174038239/job/117813178316) | Other resource APIs and general filesystem lookup need separate evidence |
+| .NET | One verified selection supplies package layers and embedded compiler inputs; `Assembly.GetManifestResourceStream` | [Signed binary/empty/literal/missing/position/disposal controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-utc-resource-control-2026-10-12.json) | Broader resource APIs, NuGet distribution and concurrent stream lifecycle need their own qualification |
 
 The [.NET resource and explicit wall-clock reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-12/pr856-reconciliation.md)
 records fresh signed-node checks for binary/empty resources, literal names,
@@ -148,15 +148,9 @@ transitive data, outside-checkout/offline and lifecycle cases, before advertisin
 that path as supported. The linked finite observations supply the named paths'
 existing execution evidence; they do not complete the whole six-language matrix.
 A runtime lookup cannot resolve dependencies or fall back to the host filesystem.
-
-The remaining [#681](https://github.com/KirilsTurkins/latent-service-fabric/issues/681)
-matrix includes every selected API's missing/denied/malformed/exhausted outcomes,
-all-six compiler collision/traversal/limit/tamper controls, and resource/log
-callbacks under each corresponding runtime's concurrent reads, root cancellation,
-pending flush, trap, late completion and fresh cross-tenant reuse. The scalar
+The scalar
 resource, logging, clock and entropy observations retain their separate scopes;
-stream close/disposal alone is not evidence that a host owner retired. These
-remaining rows feed [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
+stream close/disposal alone is not evidence that a host owner retired.
 
 Scratch storage is separate and currently unsupported by this resource profile.
 It grants no writable filesystem, temporary directory, durable state, ambient
@@ -231,7 +225,7 @@ fresh offline component build, normal packaging/signing/admission and all33
 known/reaped invocations. Ordinary `File::open`, `OpenOptions::open` and
 `create_dir` each caught `ErrorKind::Unsupported`. All12 provider-idle samples
 had zero active owners,30 physical samples were retained, and shutdown was
-clean. The [source-bound observation](../testing/evidence/rust-scratch-signed-2026-10-20.json)
+clean. The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-scratch-signed-2026-10-20.json)
 retains both earlier compile failures separately; this finite Rust result does
 not complete the six-language scratch or whole resource/facility criterion.
 The first C scratch child failed during actual compilation, before signing or
@@ -281,7 +275,7 @@ contracts/packager tools; it performs no native rebuild or node invocation.
 Its current compiler receipt and original compiled-source ancestry remain separate.
 
 On the activation runtime a project that explicitly declares a resource manifest can open those signed bytes through the [read-only Node file API](typescript-dependencies.md#read-a-packaged-file-from-node-code). The package manifest supplies the complete file namespace for this selection.
-[Actual three-case qualification](../testing/evidence/typescript-scratch-refusals-2026-10-20.json)
+[Actual three-case qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-scratch-refusals-2026-10-20.json)
 passed at source99eaccd694 in run39350623578/job118393691728: all three outside
 packages were captured/reviewed, originals removed and the actual compiler
 completed with the exact uninstalled-module refusal. All112 compiler materials

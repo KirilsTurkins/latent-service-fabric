@@ -23,6 +23,15 @@ SDK's lock and compiler selection unchanged when adding application libraries.
 The language recipe controls native resolver semantics, target/features,
 classpath or package ordering and eligible runtime APIs.
 
+## Choose the runtime before resolving
+
+Check the [guest API matrix](../component-development/runtime-capabilities.md)
+for tasks, timers, embedded resources and platform APIs used by transitive
+dependencies. For network clients, [choose HTTP or TCP](choose-network-access.md)
+and identify the required grants. For example, an SMTP client can need a
+public guest name, time, randomness and TLS in addition to TCP. Building the
+library cannot grant those capabilities.
+
 ## Capture and review a change
 
 1. Edit the application's native dependency declaration through its normal

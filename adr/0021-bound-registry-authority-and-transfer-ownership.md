@@ -57,7 +57,7 @@ evidence verification, durable cache/admission and rollout remain separate
 Phase 2 tickets.
 
 Those separate deliveries have since completed in Phase 2. The
-[completion map](../docs/phase-2-completion.md) records their composition; this
+[completion map](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-2-completion.md) records their composition; this
 transfer decision's authority and ownership limits remain unchanged.
 
 Registries requiring token exchanges or authorized redirects use the separately

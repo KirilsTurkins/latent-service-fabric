@@ -166,7 +166,7 @@ and [bounded local evidence](profile/EVIDENCE.md) for exact coverage and limits.
 
 The operator CLI and generated Rust RPC clients expose package, release,
 deployment, rollout and audit workflows. See the
-[operator workflow contract](../docs/phase-2-operator-workflows.md).
+[operator workflow contract](../docs/package-operations.md).
 The [shared client profile](profile/README.md) is the SDK entry point for
 invocation, policy, provider inspection and operation recovery. Its error model
 retains raw RPC status, dispatch uncertainty, activation/operation IDs and

@@ -16,7 +16,7 @@ scalar `u64-value` operation. Each standard facility still requires an explicit
 declaration and operator grant. This fixture supplies no SDK executor, logger,
 entropy callback or manual task pump.
 
-The [ordinary JDK reference observation](evidence/java-resource-runtime-reference-2026-10-20.json)
+The [ordinary JDK reference observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-runtime-reference-2026-10-20.json)
 records four successful modes: two callbacks with retained streams, fresh
 resource state, timer cancellation followed by a valid read, and an exact caught
 callback error followed by a fresh resource read. A separate
@@ -45,7 +45,7 @@ remain mandatory. Audit loss/refusal is never positive barrier evidence.
 Original 8-task/2-executor/8-queue/16-wait/8-timer/8-result/8-native-owner limits,
 64 MiB memory, one-billion fuel and 256 log-byte budget remain unchanged.
 
-The [signed observation](evidence/java-resource-runtime-signed-2026-10-20.json)
+The [signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-runtime-signed-2026-10-20.json)
 records the [successful owning job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39494267034/job/118875086584)
 on feature `2475c56cc6e21c5f407d88a2661473de133ad033`, tested at PR checkout
 `34993882cc2741180cc79b8fc8bde404a70f03e2`. All thirteen outcomes are known
@@ -96,7 +96,7 @@ The parallel result includes `logs=accepted:sticky-error`; later fresh Stores
 must again accept their ordinary write. This is an error-policy assertion, not a
 log-delivery or asynchronous-flush claim.
 
-The [bounded JDK reference](evidence/java-resource-runtime-budget-reference-2026-10-20.json)
+The [bounded JDK reference](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-runtime-budget-reference-2026-10-20.json)
 uses an explicitly controlled host-only correlated-byte sink: original source
 is RED, corrected parallel/fresh/clear/caught-callback modes are GREEN. It records
 Windows CRLF separately from the Linux guest LF envelope. That reference sink
@@ -115,7 +115,7 @@ success values and real traps remain separate raw observations; every call must
 still be known/reaped and physically retired. Its `diagnostic.json` explicitly
 sets `originalProgrammePassed:false` and cannot qualify the normal 13 programme.
 
-The [retained diagnostic observation and direct stream controls](evidence/java-resource-stream-bulk-read-reference-2026-10-20.json)
+The [retained diagnostic observation and direct stream controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-stream-bulk-read-reference-2026-10-20.json)
 record three real traps: fresh and clear before any log bytes, and parallel after
 219 bytes. The diagnostic job succeeded in retaining those observations; it did
 not pass the joined programme. The exact TeaVM 0.15.0 class-library JAR exposes
@@ -169,4 +169,4 @@ The synchronous Java SDK implements both legacy `String(byte[], int)` constructo
 
 On Linux, `python3 -B tools/qualify_java_angus_reader.py --native DIR --wasi-sdk DIR --output DIR` builds the ordinary external Java application. Supply the five native binaries and pinned compiler tools used by the `Published Java line reader` workflow. The command compares the original four reviewed JARs on the reference JDK, publishes the resulting component in two tenants, and checks grants, cleanup and the signed return values.
 
-The 599,314-byte component passed ten signed calls and two pre-execution denials. Tests cover CR, LF and CRLF, embedded bytes 0, 128 and 255, EOF, array slices and property replacement. This earlier fiber build rejected `Hashtable.get(Object)` during Angus initialization. The [managed service profile](../component-development/java-dependencies.md#managed-service-initialization) subsequently ran the [full SMTP exchange](outbound-stream-conformance.md#reading-the-approved-profile-results). [Source and signed results](evidence/java-published-angus-reader-2026-12-03.json)
+The 599,314-byte component passed ten signed calls and two pre-execution denials. Tests cover CR, LF and CRLF, embedded bytes 0, 128 and 255, EOF, array slices and property replacement. This earlier fiber build rejected `Hashtable.get(Object)` during Angus initialization. The [managed service profile](../component-development/java-dependencies.md#managed-service-initialization) subsequently ran the [full SMTP exchange](outbound-stream-conformance.md#reading-the-approved-profile-results).

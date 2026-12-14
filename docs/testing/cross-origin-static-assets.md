@@ -21,8 +21,8 @@ passed again. The browser retained 73 network-service observations and 13 separa
 wire-client observations. All six node stops were clean and reaped. The
 [green-run manifest](evidence/cross-origin-native-2026-10-30.1817de8.json) binds the
 exact source, run, job and artifact to losslessly retained
-[qualification](evidence/cross-origin-native-2026-10-30.1817de8.qualification.json.gz)
-and [browser receipts](evidence/cross-origin-native-2026-10-30.1817de8.browser.json.gz).
+[qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cross-origin-native-2026-10-30.1817de8.qualification.json.gz)
+and [browser receipts](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cross-origin-native-2026-10-30.1817de8.browser.json.gz).
 A regression checks their hashes, lifecycle completeness, authority limitations
 and cleanup. This is evidence for that exact revision, not a substitute for
 final-head checks on later changes or a claim that every repository CI job passed.
@@ -49,11 +49,11 @@ native/browser qualification is independently successful; the maintained
 workflow now selects the same workspace and strict-owner lint recipes as normal
 CI. Later CI must validate the final changed commit independently.
 
-[Evidence manifest](evidence/cross-origin-native-2026-10-30.json) records the exact
+[Evidence manifest](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cross-origin-native-2026-10-30.json) records the exact
 source/run/job/artifact identities, product/receipt provenance and limitations.
 The original bounded receipts are retained losslessly as
-[qualification JSON](evidence/cross-origin-native-2026-10-30.qualification.json.gz)
-and [browser/network JSON](evidence/cross-origin-native-2026-10-30.browser.json.gz).
+[qualification JSON](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cross-origin-native-2026-10-30.qualification.json.gz)
+and [browser/network JSON](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cross-origin-native-2026-10-30.browser.json.gz).
 They are gzip archives of the original JSON, with deterministic gzip timestamps;
 the manifest contains compressed and uncompressed SHA-256 digests and byte counts.
 No certificate private key, credential value or request query is retained.

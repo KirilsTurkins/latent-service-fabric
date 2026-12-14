@@ -91,7 +91,7 @@ roll back the deployed program.
 
 You can restore earlier behavior by restoring the earlier source and expected
 answers, then building, deploying and testing it. Production selection of an
-already published version is an operator task; see [managed rollbacks](../phase-2-rollback.md).
+already published version is an operator task; see [managed rollbacks](../deployment-rollback.md).
 
 ## 5. Inspect an interruption
 

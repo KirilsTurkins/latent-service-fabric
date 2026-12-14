@@ -220,7 +220,7 @@ The clean Linux harness ran from `/workspace/project`. Build-only used
 and `--backend-build-output /workspace/project/target/optimization-budget/build-only-lifecycle-02`.
 Both untouched build graphs were copied to fresh `external-smoke-02`,
 `external-full-02`, `lifecycle-smoke-02` and `lifecycle-full-02` before collection.
-The [method](../../../../docs/testing/phase-1-measurements.md#short-budget-revision-experiments)
+The [method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#short-budget-revision-experiments)
 contains the full build and fresh-copy commands. Successful full commands were:
 
 ```sh

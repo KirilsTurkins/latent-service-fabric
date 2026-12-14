@@ -8,7 +8,7 @@ historical: runtime/SDK `2d6cc2eafc0a17dfe573be4252fa49835bebbbd6`, application 
 `d38e168c7bfc270e5e257f6b2c3b591dca24e104`, first HTTP status 503. The historical
 private application has not been reexecuted by this fixture.
 
-The [executed C4/3b7 evidence](../evidence/java-composed-c4-3b7/README.md)
+The [executed C4/3b7 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/java-composed-c4-3b7/README.md)
 retains four actual Java builds, exact source/runtime identities and successful
 standalone, former-profile, composed HTTP, context, generated-client and canary
 campaigns. Its original failed aggregate remains failed. Reused native binaries,

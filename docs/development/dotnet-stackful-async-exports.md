@@ -233,7 +233,7 @@ reference list and its actual response file. Original packages, captured sources
 derived bytes and targets are rechecked; unselected profiles keep their original
 CoreLib.
 
-The earlier [managed tool control](../testing/evidence/dotnet-task-wait-source-2026-10-16.json)
+The earlier [managed tool control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-task-wait-source-2026-10-16.json)
 rewrote the actual pinned assembly twice deterministically and rejected a
 whole-assembly mutation before output. It used host SDK 10.0.303 and is not
 locked Linux NativeAOT 10.0.100 or guest execution. A separate host CoreLib
@@ -244,9 +244,7 @@ lose caller state as expected. All 12 cases run on owned host threads; this
 does not execute the pinned WASI CoreLib or qualify its runtime behavior.
 Eleven additional compiler controls
 cover profile selection, source/target/product drift and exact reference and
-receipt binding. The unchanged 14-case signed HTTP gate, pending cancellation,
-physical retirement, budget/readiness behavior and the wider #746 runtime
-contract remain required before claiming runtime compatibility.
+receipt binding.
 
 ## Synchronous WASI response reads
 
@@ -275,9 +273,7 @@ The host BCL probe adds buffered partial reads, inherited span/read-byte and
 copy operations, EOF, empty reads, invalid ranges, disposal and cancellation
 controls. It preserves the independent 79 finite error controls and repeats
 them against the combined transformation. These controls explicitly do not
-qualify pending guest I/O. The signed fourteen-case HTTP gate, subsequent
-library/resource gates and broader #693/#746 requirements remain mandatory.
-
+qualify pending guest I/O.
 
 ## Response body errors retain their native error owner
 
@@ -308,7 +304,6 @@ scope alongside the existing joined HTTP/CoreLib ILC reference evidence.
 The independent 79 error controls and 24 buffered synchronous controls remain.
 Sixteen additional host controls execute the actual derived error helper with
 zero native handles; they do not qualify live error-resource drops or pending
-guest I/O. The unchanged signed fourteen-case HTTP gate and broader #693/#746
-runtime and library requirements still provide the required native evidence.
+guest I/O.
 
 The coupled compiler also contains the [synchronous HTTP Send derivation](dotnet-wasi-synchronous-send.md). Its new signed-component qualification remains pending.

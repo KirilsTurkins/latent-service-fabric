@@ -59,8 +59,8 @@ signed runtime log are retained even on failure.
 
 Reference JDK 25.0.3 and SDK host source controls passed three times locally on
 2026-10-16. The actual locked model control also passed with the ten tooling JARs
-verified against the existing compiler lock. The [first encoder failure](evidence/java-standard-timer-encoder-failed-2026-10-16.json)
-and the [subsequent actual-core inspection and repair](evidence/java-standard-timer-adapter-2026-10-16.json)
+verified against the existing compiler lock. The [first encoder failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-timer-encoder-failed-2026-10-16.json)
+and the [subsequent actual-core inspection and repair](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-timer-adapter-2026-10-16.json)
 passed TeaVM and C compilation, then exposed missing closed descriptor functions.
 The adapter now covers the exact compiled module's descriptor imports, returning
 `BADF` without changing caller memory or acquiring an ambient resource. The
@@ -80,7 +80,7 @@ guards, three reference and SDK source rounds, twelve signed modes, runtime
 limits and the 55-minute job remain intact. This source control verifies the
 existing 70-JAR compiler lock (33,296,002 bytes) before loading the dependency
 analyzer; it executes no Wasm or application initializer. See the
-[failure and compiler regression evidence](evidence/java-standard-timer-worker-2026-10-16.json).
+[failure and compiler regression evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-timer-worker-2026-10-16.json).
 This compiler control alone did not qualify signed timer execution; the later
 maintained execution is recorded below.
 
@@ -94,7 +94,7 @@ or loading the closure. Duplicate, altered, unreviewed and missing required JARs
 remain errors. Using only the exact 26-coordinate observed closure reproduced
 the old missing-JAR failure, then passed the unchanged model and actual C
 dependency-analysis controls with the correction. No dependency was acquired
-for that host check. The [resolved-closure evidence](evidence/java-standard-timer-resolved-closure-2026-10-16.json)
+for that host check. The [resolved-closure evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-timer-resolved-closure-2026-10-16.json)
 records the retained inputs and the distinction between reconstruction and the
 hosted cache, whose full member inventory was not uploaded. These dated controls
 retain their original scope.
@@ -111,8 +111,7 @@ recipe inputs. All selected paths match the tested merge and reviewed current
 development composition. These observations bind to those exact source and
 compiler inputs; future changes to selected inputs require their own
 qualification. They do not establish release installation or publication.
-
-This slice does not complete issue #741. Fiber-aware pending host I/O, two
+Fiber-aware pending host I/O, two
 unchanged published libraries that create default workers, the broader
 race/cancellation/limit/late-wakeup and tenant matrix, and a paired runtime cost
 comparison remain separate acceptance obligations. `ScheduledExecutorService`

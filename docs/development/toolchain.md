@@ -1,49 +1,43 @@
 # Toolchain and reproducibility baseline
 
-The executable build foundation uses exact project-selected versions from
-`tools/toolchain.toml` and the committed root `Cargo.lock`. It preserves the
-Phase 0 Component Model evidence path and supplies maintained Protobuf RPC
-generation, centralized WIT bindings and test infrastructure for the current
-runtime and completed Phase 2 delivery surface. Toolchain and code-generation
-steps are separate from the explicit [standalone node](../reference/standalone-node.md)
-startup command.
+The workspace uses the exact versions in [the tool manifest](../../tools/toolchain.toml) and the root Cargo lockfile.
 
-See [build-foundation.md](build-foundation.md) for generation ownership, focused commands, test utilities, dependency-cycle validation, and the clean-checkout Phase 1 sequence.
+See the [build foundation](build-foundation.md) for generated sources, checks and clean builds.
 
 ## Selected versions
 
-| Area |                              Version | Purpose |
+| Area | Version | Purpose |
 | --- |-------------------------------------:| --- |
-| Rust toolchain |                               1.97.1 | Default formatter, compiler, Clippy, tests, code generation, and component build |
-| Rust MSRV |                               1.95.0 | Oldest compiler checked for all native workspace targets |
-| Rust binding-check target |                      `wasm32-wasip2` | Compile generated Rust guest bindings against Preview 2 |
-| Rust component-core target |             `wasm32-unknown-unknown` | Build self-contained cores before explicit componentization |
-| Tokio |                               1.54.1 | Fixed node runtimes, async adapters, and explicit test runtimes |
-| Prost |                               0.14.6 | Generated Protobuf message implementation |
-| Tonic / `tonic-prost` |                      0.14.9 / 0.14.9 | Generated RPC clients, servers, and Prost codec |
-| `tonic-prost-build` |                               0.14.9 | Build-time Rust generation from every authoritative `.proto` |
-| Hyper |                               1.13.0 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
-| `protoc-bin-vendored` |                                3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
-| `tokio-rustls` |                               0.26.6 | Direct TLS adapter dependency |
-| Tracing / tracing-subscriber |                      0.1.44 / 0.3.23 | Structured instrumentation baseline and compile probe |
-| Wasmtime |                               48.0.11 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
-| redb |                                5.0.0 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
-| `wasmparser` |                               0.263.0 | Direct component binary validation; the threading source profile uses 0.263.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
-| `wasm-encoder` |                               0.263.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
-| `wit-parser` |                               0.263.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
-| `wit-bindgen` Rust macro |                    0.63.0 | Rust guest bindings generated from WIT |
-| `wit-bindgen-cli` |                            0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
-| Serde / `serde_json` |                    1.0.229 / 1.0.157 | Rust contract serialization |
-| TOML |                                1.2.3 | Configuration parsing and serialization |
-| BLAKE3 / SHA-256 |                       1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
-| Clap / `tempfile` |                       4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
-| `libc` |                               0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
-| `wasm-tools` |                              1.256.0 | WIT parsing, validation, componentization, and interface extraction |
-| Buf |                               1.75.0 | Protobuf linting and independent descriptor-set generation |
-| Python / `jsonschema` |                      3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
-| Go / Node / TypeScript / .NET |   1.27.5 / 24.22.3 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
-| Eclipse Temurin JDK |                           25.0.5.1+2 | Java SDK build and runtime qualification; Java 25 minimum runtime |
-| Gradle (optional Java build) |                                9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
+| Rust toolchain | 1.97.1 | Default formatter, compiler, Clippy, tests, code generation, and component build |
+| Rust MSRV | 1.95.0 | Oldest compiler checked for all native workspace targets |
+| Rust binding-check target | `wasm32-wasip2` | Compile generated Rust guest bindings against Preview 2 |
+| Rust component-core target | `wasm32-unknown-unknown` | Build self-contained cores before explicit componentization |
+| Tokio | 1.54.1 | Fixed node runtimes, async adapters, and explicit test runtimes |
+| Prost | 0.14.6 | Generated Protobuf message implementation |
+| Tonic / `tonic-prost` | 0.14.9 / 0.14.9 | Generated RPC clients, servers, and Prost codec |
+| `tonic-prost-build` | 0.14.9 | Build-time Rust generation from every authoritative `.proto` |
+| Hyper | 1.13.0 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
+| `protoc-bin-vendored` | 3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
+| `tokio-rustls` | 0.26.6 | Direct TLS adapter dependency |
+| Tracing / tracing-subscriber | 0.1.44 / 0.3.23 | Structured instrumentation baseline and compile probe |
+| Wasmtime | 48.0.11 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
+| redb | 5.0.0 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
+| `wasmparser` | 0.263.0 | Direct component binary validation; the threading source profile uses 0.263.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
+| `wasm-encoder` | 0.263.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
+| `wit-parser` | 0.263.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
+| `wit-bindgen` Rust macro | 0.63.0 | Rust guest bindings generated from WIT |
+| `wit-bindgen-cli` | 0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
+| Serde / `serde_json` | 1.0.229 / 1.0.157 | Rust contract serialization |
+| TOML | 1.2.3 | Configuration parsing and serialization |
+| BLAKE3 / SHA-256 | 1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
+| Clap / `tempfile` | 4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
+| `libc` | 0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
+| `wasm-tools` | 1.256.0 | WIT parsing, validation, componentization, and interface extraction |
+| Buf | 1.75.0 | Protobuf linting and independent descriptor-set generation |
+| Python / `jsonschema` | 3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
+| Go / Node / TypeScript / .NET | 1.27.5 / 24.22.3 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
+| Eclipse Temurin JDK | 25.0.5.1+2 | Java SDK build and runtime qualification; Java 25 minimum runtime |
+| Gradle (optional Java build) | 9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
 | Zig / Clang / C target | 0.16.0 / 21.1.0 / `x86_64-linux-gnu` | Pinned C11 header smoke test |
 
 The Rust macro and installed CLI have separate pins in `tools/toolchain.toml`:
@@ -146,7 +140,7 @@ Rust Protobuf generation uses `protoc-bin-vendored`; the build does not depend o
 
 The echo build removes ambient Rust flags and target-directory overrides from child Cargo processes, disables incremental compilation, fixes release settings, uses the committed lockfile, builds a `wasm32-unknown-unknown` core, wraps it with the pinned `wasm-tools`, validates the result, and rejects interface drift. `make echo-capsule-reproducibility` performs two isolated clean builds and compares complete component bytes.
 
-The Phase 0 reproducibility claim remains same-checkout, same-host, pinned-toolchain byte identity. Cross-platform byte identity is not claimed. The retained native collector receipt and benchmark evidence are documented in [Phase 0 completion](../phase-0-completion.md).
+Compare component bytes on the same host and checkout with the same pinned tools. Cross-platform byte identity is outside this check.
 
 ## Clean-checkout validation
 
@@ -166,12 +160,7 @@ and checked workspace/doctest/signing execution. A missing or stale `Cargo.lock`
 fails locked commands. The [Make command guide](make-commands.md) describes focused
 targets and the separate website validation path; this is not every CI or release gate.
 
-Routine PR CI runs maintained runtime contracts, SDK checks and retained evidence
-validators. The Phase 0 executable collectors and their workflows are retired;
-historical receipts remain checked in. See [CI ownership](../testing/ci-lanes.md).
-Fresh Phase 2 evidence uses the bounded commands in
-[offline validation](../testing/phase-2-offline-validation.md) and the
-[operator walkthrough](standalone-quickstart.md#bounded-phase-2-operator-workflow).
+See [CI ownership](../testing/ci-lanes.md), [offline validation](../testing/offline-trust.md) and the [operator walkthrough](standalone-quickstart.md#bounded-operator-workflow) for the corresponding checks.
 
 The MSRV check is reproducible with:
 
@@ -184,23 +173,7 @@ Install the remaining contract tools at their selected versions, for example `ca
 
 ## Linux and evidence boundary
 
-Linux or WSL may run `make validate`. Historical **Phase 0** calibration,
-profiling and resource-soak commands belong to their recorded source revisions;
-their wrappers required a clean native-Linux host or VM and rejected WSL and
-containers because their measurements established a native-host reference.
-The separate Phase 1 collectors record their actual supported environment.
-The completed [extension comparisons](../phase-1-extension-completion.md),
-including Docker and Kubernetes, ran on the documented Docker Desktop/WSL2
-host. They are valid for that measured environment and do not replace the
-Phase 0 native baseline or claim bare-metal/cloud capacity.
-
-Before a full authorization attempt, verify:
-
-```bash
-git status --porcelain --untracked-files=all
-```
-
-The retained August 30 Phase 0 receipt records an authorized pass for its canonical execution identity. It remains historical evidence; the build foundation does not modify the measured thresholds or results.
+On Linux or WSL run `make validate`.
 
 ## Generated-output policy
 
@@ -221,7 +194,7 @@ Executable capsule binaries and generated transport source are not checked in. T
 
 Build and validation code starts compiler/validator subprocesses only when a command explicitly runs. Linking generated bindings creates no engine, store, listener, socket, process, service thread, execution cell, or service-owned async runtime. `latent-testkit::block_on` polls on the calling thread; `AsyncTestRuntime` is explicitly constructed for tests and uses Tokio's current-thread scheduler without a worker pool.
 
-## Phase 3 guest contract tools
+## Guest contract tools
 
 The full contract gate also builds the Rust guest SDK examples and the C
 canonical ABI fixture. Install the pinned `wit-bindgen` 0.60.0 CLI and Zig

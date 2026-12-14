@@ -13,7 +13,7 @@ races or the full requirements of [#688](https://github.com/KirilsTurkins/latent
 
 ## Executed boundary
 
-The [source-bound receipt](evidence/java-standard-http-2026-10-15.json) records a
+The [source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-http-2026-10-15.json) records a
 1,154,607-byte TeaVM-emitted component, actual publisher/builder signing, enforced
 standalone publication/admission and the production typed streaming HTTP provider.
 The frozen native tuple comes from `a49bbf172e08c13ed7bd5588e2323064652f9366`,
@@ -55,7 +55,7 @@ production limit is changed.
 
 ## Reproduction and CI ownership
 
-The [unchanged published-client receipt](evidence/java-default-http-request-2026-10-15.json)
+The [unchanged published-client receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-default-http-request-2026-10-15.json)
 adds `com.github.kevinsawicki:http-request:6.0` through its ordinary
 `HttpRequest.get/post`, body, stream and disconnect APIs. The original Central
 JAR is `sha256:673dd02ade4196ab511e812a6857dacaeb5716dea83aa217dba654824b5d5476`.
@@ -71,7 +71,7 @@ runtime profile, component, signed provider control receipt and native products.
 One library and these finite synchronous HTTP cases do not satisfy the ticket's
 two-client, private dependency, TLS, runtime or full cancellation requirements.
 
-The [direct-marker receipt](evidence/java-standard-http-direct-marker-2026-10-15.json)
+The [direct-marker receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-http-direct-marker-2026-10-15.json)
 separately records the updated standard fixture: its additional invocation uses
 the actual `URL.openConnection(Proxy.NO_PROXY)` overload. That 1,161,063-byte
 component passes all 13 cases and the same physical cleanup and contact checks.

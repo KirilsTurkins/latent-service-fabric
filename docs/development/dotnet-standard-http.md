@@ -11,9 +11,9 @@ early body disposal, private captured consumers and verified HTTPS. See the
 [published clients](dotnet-published-http.md),
 [HTTPS cases](../testing/dotnet-https-libraries.md) and
 [library response boundaries](../testing/dotnet-http-library-edges.md).
-Complete #693 acceptance remains open while the
+See the
 [mixed content, accepted-work and tenant programme](../testing/dotnet-http-mixed.md)
-awaits actual execution. Each historical receipt keeps its original compiler,
+for cancellation and cross-tenant controls. Each receipt keeps its original compiler,
 component and native source identity; none is transferred to later source.
 
 ## Declared authority and exact composition
@@ -135,7 +135,7 @@ scanned `Microsoft.NET.ILLink.Tasks` 10.0.0 package in the existing NativeAOT
 lock; the compiler retains its additional assembly-digest checks. A project
 change, new sibling manifest or partly present legacy directory still fails
 the original inventory guard. The
-[inventory source controls](../testing/evidence/dotnet-http-helper-security-inventory-2026-10-02.json)
+[inventory source controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-http-helper-security-inventory-2026-10-02.json)
 retain the original two-manifest rejection and the repaired source-only boundary.
 
 `http-error-port-preparation.json` retains original framework, tool, source,
@@ -151,7 +151,7 @@ fabricates empty trailers, successful drain or rollback. General trailer APIs,
 default ThreadPool/Task.Run/Task.Delay lifecycle, CPU sibling progress, held-open
 body controls, original native/frame prepayment and stale-generation shutdown
 still require their prescribed unchanged-library, actual-component and node
-evidence. They remain open under #693 and the .NET runtime issue #746.
+evidence.
 
 Required body controls include ordinary content finishing before `Handle`, an
 incomplete producer with queued bytes, body-length mismatch after a started
@@ -222,7 +222,7 @@ The resulting 6,270,883-byte component has digest
 Its final imports are exactly the declared clock, activation-runtime and typed
 streaming HTTP interfaces. All 20 original WASI imports are supplied by the
 selected captured adapter. The
-[compiler observation](dotnet-http-compiler-observation.json) binds the raw and
+[compiler observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/dotnet-http-compiler-observation.json) binds the raw and
 composed component, adapter, original/derived BCL, compiler inputs, recipe,
 reference response and scope. The original attempt failed before compilation
 because a private temporary mount denied the trusted binding wrapper; its

@@ -182,7 +182,7 @@ python3 -B tools/qualify_rust_normal_thread_build.py --project timers \
 ```
 
 The workflow builds one host and one timer-enabled sysroot for both packages.
-It checks both captured function graphs before signing. The [signed call and retirement measurements](evidence/rust-signed-idle-timer-libraries-2026-12-07.json)
+It checks both captured function graphs before signing. The [signed call and retirement measurements](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-signed-idle-timer-libraries-2026-12-07.json)
 record all 28 invocations, including original-budget refusals and recovery.
 See the [original
 timer catalogue](../../crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/origin.json)
@@ -192,10 +192,10 @@ for the source of the callback registrations.
 
 The native lifecycle controls measure ownership order and counts using their
 test scheduler. The signed workloads measure named applications under the
-selected cooperative runtime. The [signed resource trials](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
+selected cooperative runtime. The [signed resource trials](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
 include both timer applications, refusals across seven resource dimensions
 and fresh invocations after each refusal. The [thread profile](rust-owned-thread-source.md)
 describes the compiler checkpoints available in this runtime. General
 preemption and other executor integrations are outside these measurements.
-The [earlier signed timer receipt](evidence/rust-futures-timer-standard-library-2026-12-06.json)
+The [earlier signed timer receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-futures-timer-standard-library-2026-12-06.json)
 records its own compiler, component and callback identities.

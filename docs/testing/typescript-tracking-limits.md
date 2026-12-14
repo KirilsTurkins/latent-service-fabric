@@ -19,7 +19,7 @@ is preserved. The earlier workflow and its immutable observations remain intact.
 
 [Run39561770610/job119094482153](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39561770610/job/119094482153)
 passed at exact source `63224663df622426a8a657355fb6ccc6294215ee`.
-The [retained observation](evidence/typescript-tracking-limits-signed-2026-10-21.json)
+The [retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-tracking-limits-signed-2026-10-21.json)
 binds all327 archive members,99 captured source inputs,111 recipe inputs and
 the actual12,410,038-byte component. All15 outcomes were known, callers reaped,
 and15 physical-retirement and available-zero-owner barriers passed. Five nodes
@@ -31,7 +31,6 @@ resource-exhausted, then passed a fresh invocation under the same ceiling.
 The guest compiler ran once for17.299326 seconds. This programme does not alone
 establish complete GC/stack accounting, all late-wake behavior, socket support,
 or completion of #745/#736. The cancelled original boundary remains cancelled.
-
 
 ## Original activation stack ledger
 
@@ -57,5 +56,4 @@ engine or native product is rebuilt by this programme. Compiled and consumer
 source identities remain distinct across one exactly reversible configuration
 helper extraction. Final integration also spells two existing test defaults
 explicitly under a separate closed proof. The previous missing-WIT signing
-failure and strict-creator timer trap stay failed. This does not close the
-broader #736/#745 runtime or socket requirements.
+failure and strict-creator timer trap stay failed.

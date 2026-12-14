@@ -19,7 +19,7 @@ later source-bound successes. Each qualification record retains its finite-profi
 tool-bundle and native-tuple scope. The profile does not establish a completed
 milestone gate, general JDK networking support or an executor-enabled server profile.
 
-The [2026-10-15 execution summary](../development/java-runtime-reconciliation/2026-10-15/pr996-evidence.json)
+The [2026-10-15 execution summary](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/java-runtime-reconciliation/2026-10-15/pr996-evidence.json)
 refreshes the 52 baseline requests and 12 revision-lifecycle cases against the
 recorded ordinary Wasmtime 48.0.6 native tuple. It retains exact source and
 component identities, zero sampled dormant owners, clean reaped shutdown and
@@ -30,8 +30,8 @@ cross-tenant qualification requires the separate
 
 The current suite includes the accepted 65,536-byte binary body, oversize denial
 and physical cleanup. The earlier
-[retained-component replay failure](../testing/evidence/java-server-tls-replay-2026-10-01.json)
-and [maximum-body repair regression](../testing/evidence/java-server-maximum-body-regression-2026-10-07.json)
+[retained-component replay failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-server-tls-replay-2026-10-01.json)
+and [maximum-body repair regression](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-server-maximum-body-regression-2026-10-07.json)
 remain source-bound historical evidence; use the current suite and its retained
 receipt for present lifecycle qualification.
 
@@ -271,5 +271,5 @@ Java tool bundle and a fresh output directory. The helper neither downloads a
 compiler nor builds native products. It retains failed original operations,
 rechecks the installed tool inventory and native tuple, and does not retry failed
 route mutations. Local source-candidate bundles have no publisher authentication
-or release-publication claim. The [October 15 receipt](../testing/evidence/java-installed-server-2026-10-15.json)
+or release-publication claim. The [October 15 receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-installed-server-2026-10-15.json)
 records that limited qualification independently of released frontend operation.

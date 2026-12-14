@@ -11,7 +11,7 @@ day-to-day capsule creation, build, test and watch, use
 [`latent-dev` and `latent-dev-workspace`](../how-to/developer-commands.md).
 Use `latent` when operating a persistent node or an explicit deployment pipeline.
 The [website delivery guide](../how-to/deliver-a-website.md) and
-[package and deployment workflows](../phase-2-operator-workflows.md) show that path.
+[package and deployment workflows](../package-operations.md) show that path.
 
 Contributors can instead build the binaries with
 `cargo build -p latent -p latentd --locked` and follow the
@@ -88,7 +88,7 @@ list; positional component digests are unsupported:
 
 For publication/renewal, evidence paths resolve below the index file's parent.
 The index must be a file, not standard input. Local `package verify` and OCI push
-instead take an explicit evidence root. See the [evidence and registry formats](../phase-2-operator-workflows.md#local-packages-and-evidence).
+instead take an explicit evidence root. See the [evidence and registry formats](../package-operations.md#local-packages-and-evidence).
 
 Componentless web packages use a separate typed command family:
 
@@ -243,7 +243,7 @@ token-service authority from registry and optional content-redirect authority.
 HTTPS is required except explicitly configured version 1 loopback fixtures.
 Transfers use one absolute `--rpc-timeout-ms` allowance (default 60000 ms), with
 separately bounded cleanup; a partial multi-referrer push is not a transaction.
-See [OCI transfer](../phase-2-operator-workflows.md#oci-transfer).
+See [OCI transfer](../package-operations.md#oci-transfer).
 
 Package layers are bounded to 16 MiB each and 32 MiB in total. Detached evidence
 has a separate 16 MiB ceiling, at most eight entries per kind and a 16 KiB index.
@@ -275,7 +275,7 @@ and `--expected-generation`. Delete requires a positive object generation; Apply
 uses zero to create an absent object. First read `deployment get ID --operation-snapshot` to obtain the object and global state version together.
 The node requires configured audit and never silently drops the requested audit or operation preconditions.
 Actor and tenant come from authenticated credentials, not caller-supplied identity
-fields. See the [managed receipt contract](../phase-2-operator-workflows.md#managed-deployment-receipts).
+fields. See the [managed receipt contract](../package-operations.md#managed-deployment-receipts).
 
 Keep the original operation ID and exact request. A retained exact replay returns
 the original receipt before current-state or execution checks and does not mutate
@@ -346,8 +346,6 @@ or query a known activation ID while the first call is pending. After a lost
 server-assigned receipt, identity can be unavailable. Not-found status can also
 mean eviction, restart, or foreign scope; it never proves that no work ran.
 
-For the measured budget and cold-preparation limits, see the
-[extension guidance](../phase-1-extension-completion.md#tuning-and-closure).
 A successful warm-call percentile is not a cleanup deadline or a reason
 to retry an invocation whose outcome is unknown.
 
@@ -420,9 +418,7 @@ Malformed/unknown contracts are protocol failures. Bare ResourceExhausted or
 OutOfRange statuses are conservatively transport failures because local message
 limits can produce them. Valid bounded structured platform details retain their
 typed classification. See [validation tiers](../../VALIDATION.md) for the bounded
-CLI/unit/real-process tests. The separate
-[historical runtime acceptance report](../phase-1-completion.md) records the completed
-scaling, reclamation and integrated conformance gate.
+CLI/unit/real-process tests.
 
 ## Publication retention and deletion
 

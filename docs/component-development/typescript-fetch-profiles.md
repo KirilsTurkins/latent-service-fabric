@@ -134,11 +134,6 @@ install and bind `latent:http/phase-timing@0.4.0` with profile
 required methods, origins and paths. The [phase authority guide](../testing/http-phase-operational-authority.md)
 describes the nominal dependency and the distinct operational grant.
 
-The historical signed phase programme includes unchanged Ky's 404 handling;
-that receipt is tied to its recorded source and engine. This recipe does not
-establish a passing signed result for a newer engine, enable production or
-change the legacy profile's unsupported `statusText` behavior.
-
 ## Optional public extensions
 
 A library's public Fetch callback remains an ordinary captured guest function.
@@ -148,30 +143,12 @@ cannot install a privileged provider, read another provider's credential store,
 widen a destination grant or keep work alive after retirement. Such extension
 evidence is labelled separately from unchanged constructor/default-global runs.
 
-## Execution evidence
+## Test a client
 
-Evidence below remains bound to its original source and engine products. The
-[active #745 integration ledger](../testing/typescript-runtime-745-qualification.md)
-records a later source-owned AbortSignal change whose signed Fetch programme
-fails at native fan-out refusal. Do not transfer earlier client qualification
-to that changed engine, infer byte-accurate runtime accounting from owner-slot
-ceilings, or infer socket/DNS/TLS authority from a Fetch profile. The selected
-compiler candidate remains `qualification: unknown` / `apiSupport: not-evaluated`
-until separately scoped execution evidence establishes the claimed behavior.
+First check a successful response and a 404 with the same library options.
+For the phase interface also check an empty reason phrase and one containing
+whitespace. Check cancellation during a pending request, then start a fresh
+activation and check that it inherits no previous client state. Verify that
+a missing grant and an unavailable provider cause zero peer contacts.
 
-The legacy buffered and published-client programmes retain their own signed
-receipts, source identities and finite limits. The current
-[phase programme](../development/typescript-fetch-phases.md) requires normal
-Ky/Wretch and a captured transitive package, missing grants/provider, exact wire
-metadata, public/root cancellation, optional extensions and fresh same-node
-tenant reuse. Its expanded thirty-one-outcome execution
-[passed run39459627034](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39459627034/job/118755383589):
-27 guest executions, four pre-entry refusals,31 physical-retirement observations,
-14 main-peer and ten tenant-peer contacts. Independent review checked all491
-archive members,193 Git material identities, the exact component and both
-public-abort charged-owner barriers. Three nodes stopped cleanly; the two
-tenants shared one execution cell with separate HTTP credentials and grants.
-The [receipt](../testing/evidence/typescript-phase-fetch-signed-2026-10-20.json)
-retains the source/native tuple, finite limits and original failed runs separately.
-Reference controls and compiler-input `unknown` qualification do not become
-signed execution credit or a release declaration.
+For a small streaming-interface example, see [buffered Fetch](typescript-fetch-candidate.md).

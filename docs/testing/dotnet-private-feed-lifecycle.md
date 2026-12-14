@@ -1,7 +1,6 @@
 # Authenticated private NuGet lifecycle
 
-This programme advances #687's private-feed, captured-original and offline
-lifecycle requirements. Source tests and actual NativeAOT/node qualification are
+Source tests and actual NativeAOT/node qualification are
 separate evidence. A newly committed programme is not a completed native run.
 
 ## Explicit restore trust
@@ -79,9 +78,7 @@ execution approval, compiler authority or existing job budget is added.
 
 This is finite pure-ingestion evidence, not an authenticated publisher, clean-host
 or hermetic-build claim. Descriptor-selected reflection and unsupported dynamic
-or reflection operations require their own actual-component evidence. #687 and
-the broader six-language tickets remain open until their literal criteria and
-required tests are independently reconciled with successful source-bound runs.
+or reflection operations require their own actual-component evidence.
 
 The bounded private lifecycle run [39299989335](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39299989335)
 on fixture source `7cb608c450` verified all four independent signed outputs and

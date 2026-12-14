@@ -58,7 +58,7 @@ uses three fixed workers (two native readers and one writer), with eight queued
 and 32 accepted jobs. Its internal framed keys/values allow 4 KiB/2 MiB and
 1,024 checks or mutations per batch, so complete atomic envelopes fit the same
 transaction. Guest key/value limits remain 1 KiB/1 MiB. The prototype defaults
-above remain unchanged. The [integrated results](../docs/evidence/transaction-store-owner-381.json)
+above remain unchanged. The [integrated results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/transaction-store-owner-381.json)
 exercise this physical boundary; complete node and distribution qualification
 remain later handoffs.
 
@@ -73,7 +73,7 @@ the engine's allocator repair is not permission to reset application records.
 The [repeatable qualification](../docs/testing/transaction-store-engine.md)
 records finite real commits, two concurrent writers, retained/expired read views,
 compaction, closed backup/reopen and owned child termination before/after commit.
-The [current finite observation](../docs/evidence/transaction-store-current-381-c993.json)
+The [current finite observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/transaction-store-current-381-c993.json)
 records these existing cases at exact source `c99365fc` after the v1/v2 metadata
 transition: all 22 selected engine cases passed on the recorded private Linux
 ext4 fixture with Rust 1.97.1 and redb 4.3.0. Original measurements remain tied

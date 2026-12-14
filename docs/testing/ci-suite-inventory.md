@@ -35,7 +35,7 @@ See the [contract update and rebase guide](ci-command-contracts.md). They extend
 | Host correctness | Bounded value, admission, scheduling, routing, metadata and interface tests; selected reverse dependents | `tools/ci_fast.py`, required `fast` job |
 | Runtime contracts | The entire existing ordinary workspace invocation, containment, trust, RPC and component contracts | Existing `rust` and `contracts` jobs, with exact artifact discovery |
 | Product integration | Real provider services, browser isolation, Angular build/admission and live hydration, OCI and SDK integration | Existing provider/browser runners and their existing CI jobs |
-| Physical/full qualification | Bounded Phase 2 resource gate plus explicitly dispatched large catalog, native and measurement campaigns | Existing resource, native and qualification workflows and event conditions |
+| Physical/full qualification | Bounded resource measurements plus explicitly dispatched large catalog, native and measurement campaigns | Existing resource, native and qualification workflows and event conditions |
 
 Fast feedback is **additional** for runtime-sensitive changes. Passing it does
 not satisfy a selected runtime, provider, browser, security, SDK or resource job.
@@ -198,8 +198,8 @@ discovery evidence.
 
 | Observed selection | Selected packages | Compiled package identities | Active cases | Cargo test build | Listed test execution |
 | --- | --- | --- | --- | --- | --- |
-| [Affected host set](../evidence/ci-suite-inventory-35553538203/affected.json) | 14 | 95 | 358 | 24.947669 s | 1.258160 s |
-| [Narrow reverse dependents](../evidence/ci-suite-inventory-35553538203/narrow.json) | 5 | 21 | 88 | 3.049295 s | 0.070497 s |
+| [Affected host set](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/ci-suite-inventory-35553538203/affected.json) | 14 | 95 | 358 | 24.947669 s | 1.258160 s |
+| [Narrow reverse dependents](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/ci-suite-inventory-35553538203/narrow.json) | 5 | 21 | 88 | 3.049295 s | 0.070497 s |
 
 The narrow selection contains `latent-commit`, `latent-core`, `latent-effects`,
 `latent-state` and `latent-workflows`. Its actual dependency list contains no

@@ -23,7 +23,7 @@ full source snapshot, so these checked-in receipts are limited metadata
 observations. They do not replace a source-bound build observation, the final
 WIT inspection or exact-head signed-node qualification. Member names alone do
 not establish type compatibility, reachable behavior, resource retirement,
-reflection support or ordinary HttpClient operation. Issue #687 remains open.
+reflection support or ordinary HttpClient operation.
 
 Subsequent qualification supersedes the pending MemoryPack plan, while retaining
 that failed SmartFormat attempt as historical evidence. [PR #1028](https://github.com/KirilsTurkins/latent-service-fabric/pull/1028)

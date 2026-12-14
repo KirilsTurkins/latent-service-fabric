@@ -16,12 +16,12 @@ tuple rather than inferred from version order.
 | --- | --- |
 | `go-component-async-v1` (default) | Existing ordinary template ABI; no opt-in activation goroutine support is implied. |
 | `go-component-activation-v1` | Goroutines, channels/sync, Sleep and accepted-work drain; CPU-only loops have the original fuel/deadline containment, without compiler checkpoints. |
-| `go-component-activation-v2` | Adds compiler checkpoints in selected ordinary application/transitive source; the [retained CPU observation](../testing/evidence/go-checkpoints-2026-10-16.json) keeps its own positive and no-checkpoint negative identities. |
+| `go-component-activation-v2` | Adds compiler checkpoints in selected ordinary application/transitive source; the [retained CPU observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-checkpoints-2026-10-16.json) keeps its own positive and no-checkpoint negative identities. |
 | `go-component-activation-v3` | Adds original standard timer heap, callbacks/rearm/context deadlines; [hosted timer job117698091612](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39135166555/job/117698091612) passed its finite timer campaign after the historical failures below. |
 | `go-component-activation-v4` | Moves linked module initialization into the first admitted async root; the eight initializer and thirteen published retry-worker calls passed [job117706598344](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39138076044/job/117706598344), with their original source/limits. |
 | `go-component-activation-v5` | Adds eight source-pinned maintenance capacity reservations, not eight observed live workers; actual [synchronization33](../development/go-synchronization.md), [cross-tenant admission12](../development/go-runtime-admission.md), [queued-owner34/20guests](../development/go-runtime-queued-ownership.md) and [timer43/native17](../development/go-managed-timers.md) retain separate bounded evidence. |
 | `go-component-activation-v6` | Adds an independent QueuedWork reservation before goroutine allocation/publication, retaining parked work until actual destruction; [25 attempts, including 19 entered calls](../testing/evidence/go-queued-work-signed-2026-10-21.json) retain their original source and limits. |
-| `go-component-activation-v7` | Inherits v6 and adds a fixed 1 MiB single-stack ceiling before allocation/copy/growth. The [Go 1.27.4 execution](../testing/evidence/go-stack-ceiling-current-2026-11-23.json) exercised all seven signed attempts, including ordinary growth, the first initializer and a fresh invocation after each cap refusal. [Profile and earlier results](../development/go-stack-ceiling-v7.md) |
+| `go-component-activation-v7` | Inherits v6 and adds a fixed 1 MiB single-stack ceiling before allocation/copy/growth. The [Go 1.27.4 execution](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-stack-ceiling-current-2026-11-23.json) exercised all seven signed attempts, including ordinary growth, the first initializer and a fresh invocation after each cap refusal. [Profile and earlier results](../development/go-stack-ceiling-v7.md) |
 
 The v1-v3 startup restrictions below apply to those selections, not the v4-v7
 first-admitted-root initializer path. Providers, publication grants, owner
@@ -126,8 +126,7 @@ Those APIs fail explicitly during an active invocation. Cooperative Go
 scheduling in v1 does not supply compiler safe-point preemption for CPU-only
 loops; the original fuel and epoch/root deadline still contain execution.
 Initializer background work, unrestricted native threads, CGo and arbitrary
-native/WASI operations are outside this profile. These are remaining #742
-requirements, so this profile does not establish the complete Go runtime port.
+native/WASI operations are outside this profile.
 
 Select `go-component-activation-v2` to add compiler checkpoints to the same
 finite goroutine profile. The maintained Go parser inserts a private runtime
@@ -255,9 +254,7 @@ root drain, cancellation and deadline. These commands are qualification gates;
 source preparation alone does not establish successful execution. The actual
 finite v3 timer replay passed job117698091612; the later v5 replay separately
 passed all43 ordered outcomes and17 native modes, as linked above. The earlier
-failed replays below retain their historical identities. Arbitrary initializer
-background work, low-level networking and the complete #742 acceptance matrix
-remain unfinished.
+failed replays below retain their historical identities.
 
 The historical first hosted replay of the fresh-quiescence source passed modes 0 through
 6, including callback drain, then trapped with memory out of bounds in the
@@ -331,8 +328,7 @@ reference/eight signed activations covering blocking variable initialization,
 condition signaling, ordered init functions, an initializer-created ticker
 worker, explicit shutdown, pending cancellation, unretired-work deadline,
 preallocation task exhaustion, unsupported affinity and fresh state. The earlier
-v1, v2 and v3 gates remain required. This finite result does not complete #742's runtime-cost, approved low-level
-networking or arbitrary published transitive-module acceptance requirements.
+v1, v2 and v3 gates remain required.
 
 ```bash
 python3 tools/qualify_go_activation.py --output /tmp/go-owned-initializers \

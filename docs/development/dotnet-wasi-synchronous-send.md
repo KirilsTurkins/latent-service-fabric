@@ -55,8 +55,7 @@ The new API still needs a signed emitted component calling ordinary
 `HttpClient.Send` for success, HTTP errors, buffered/streamed bodies, pending
 cancellation, disposal, uncertain POST and fresh-state/owner retirement under
 the original authority and resource limits. A host-source build or completed
-fault probe cannot supply that evidence. Named factory and unchanged-library
-qualification and the broader #693/#746 requirements remain separate.
+fault probe cannot supply that evidence.
 
 ## Signed component qualification
 

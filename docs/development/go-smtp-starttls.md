@@ -27,7 +27,7 @@ The first actual source `ca723d3c693eb1a8d62972ac96ae017b4d38e277`
 constructed the component and passed plaintext SMTP, then failed its first TLS
 1.3 handshake with `unreachable-code` in
 [run 39437307701/job 118677626944](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39437307701/job/118677626944).
-The [retained trap observation](../testing/evidence/go-smtp-tls-cache-trap-2026-10-20.json)
+The [retained trap observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-smtp-tls-cache-trap-2026-10-20.json)
 binds an exact-component private numeric-frame replay. All nine frames mapped, including
 `runtime.AddCleanup` from `crypto/tls`'s private certificate cache during server
 certificate verification. That callback is explicitly refused by the maintained
@@ -57,7 +57,7 @@ aggregate capacity/no eviction, unchanged parser errors, fresh-instance state,
 concurrent cache-hit identity and exact per-DER boundary. Only its package
 declaration changes in that reference. It then constructs one fresh ordinary Go
 component and reruns the original six signed cases, with unchanged grants and
-runtime/provider bounds. The [authenticated corrected observation](../testing/evidence/go-smtp-starttls-signed-2026-10-20.json)
+runtime/provider bounds. The [authenticated corrected observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-smtp-starttls-signed-2026-10-20.json)
 records [run 39447505901/job 118713217150](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39447505901/job/118713217150)
 at exact source `dcb4f99d9a10ca4c785c772c68a63bca0110c6af`: all eight native
 cache reference cases and all six ordered signed guest cases passed, with six
@@ -79,10 +79,6 @@ The explicit development logical provider remains distinct from a normal
 installed provider. Peer close and zero user-space counters do not prove final
 kernel free or complete physical accounting; those flags remain false.
 
-This advances the finite networking/TLS portion of
-[#742](https://github.com/KirilsTurkins/latent-service-fabric/issues/742) AC7 and
-supplies future protocol controls for
-[#738](https://github.com/KirilsTurkins/latent-service-fabric/issues/738).
 Both issues remain open.
 
 The existing owner can also select the v7 declared-stream compiler/profile. The
@@ -93,7 +89,6 @@ The historical v5 receipt above does not establish a v7 result. The dedicated
 v7 push branch selects it; the manual choice requires the workflow to exist on
 the repository's default branch. These controls do not establish a published
 third-party client, production provider availability or kernel final-free.
-
 
 The same owner has a separate v7 published-client selection for the unchanged
 emersion/go-smtp v0.25.0 client. Its ordinary Dial and DialStartTLS factories own
@@ -111,7 +106,7 @@ peer accepted one complete message, sent the `250` reply and observed `QUIT`.
 The guest returned `published-smtp-delivery-acknowledged`. Each of the seven
 calls ended with zero live Stores, instances, stream owners and I/O owners.
 The production provider, host TLS accounting and final kernel retirement remain
-open. [Signed delivery record](../testing/evidence/go-published-smtp-acknowledged-2026-11-24.json)
+open.
 
 The separately selected `published-lost-reply` owner captures the same published
 SMTP dependency graph for a different fixture. Its controlled local peer reads
@@ -133,7 +128,7 @@ records which modules the fixture exercised. The retained JSON preserves every
 field from the job log. The SHA-256 of the original 5,362-byte JSON line,
 excluding its timestamp and line ending, is
 `3bd9ffd11c799bfca638506008bcf284535d127b688dbb844e70d76d1814070c`.
-[Retained receipt](../testing/evidence/go-published-smtp-lost-reply-2026-11-10.json)
+[Retained receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-published-smtp-lost-reply-2026-11-10.json)
 and [original job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42785338745/job/129725019256).
 
 ## Installed published client
@@ -163,4 +158,4 @@ commits a second message and closes before returning the final reply. An
 explicit fresh invocation delivers another message. Each invocation uses one
 connection. The frozen audit pairs the original read, write, connect and close
 operations for the lost reply. The peer records commitment even when the
-published client returns an error. [Stock, signed and peer results](../testing/evidence/go-installed-smtp-delivery-2026-12-06.json)
+published client returns an error.

@@ -1,8 +1,6 @@
 # Protected outbound stream administration
 
-The stream installation remains explicitly gated by the development build
-features and the architecture/security prerequisite in
-[#737](https://github.com/KirilsTurkins/latent-service-fabric/issues/737).
+Stream installation requires the development build features and an explicit provider configuration.
 The ordinary default node refuses this installation. The helper enables no
 production profile and installs no socket or daemon. Preparation runs only the
 selected node's bounded configuration check.
@@ -51,7 +49,6 @@ uses the configured resolver, validates the answer set, and retains the
 selected IPv4 address through the shorter of its TTL and the provider deadline.
 The connection revalidates the original publication grant and provider generation
 before using that address. The development installation supports this profile.
-[Named IPv4 workload and authority checks](../testing/evidence/c-named-ipv4-2026-12-05.json)
 
 Installing the v1 TCP provider enables bounded journal overlap for ordinary
 simultaneous reads and writes. The optional nonblocking companion uses the
@@ -63,7 +60,7 @@ operations retain exclusive admission. After a restart, each unfinished
 sequence must be reconciled before the node admits a new critical attempt.
 The journal can read this history with either installation setting.
 
-Use an existing protected base node configuration with the Phase 3 budget,
+Use an existing protected base node configuration with the `phase3` budget,
 durable audit and capability-policy owners described in the
 [standalone reference](../reference/standalone-streams.md). Its credentials and
 all existing HTTP providers and bindings are preserved. The output's parent
@@ -170,7 +167,6 @@ On Linux, the authenticated node stored those four example limits in both the
 binding and the allow rule for a signed test publication. Omitting them on
 reopen left both records intact. Revocation retained the endpoint, operations
 and limits. Repeating it kept the same deny generation.
-[Authenticated operator results](../testing/evidence/stream-operator-grant-ceilings-2026-12-02.json)
 
 The digests above are placeholders. A publication identifier must use the
 canonical `publication:sha256:` prefix followed by 64 lowercase hexadecimal
@@ -328,7 +324,6 @@ Linux frontend on a standalone node. The response identified the tenant scope
 and returned `nodeUsage: null`. The same credential received a permission
 denial for node-wide usage. The run used a signed test fixture with the clock
 provider installed and checked that the policies and deployment stayed intact.
-[Packaged inspection results](../testing/evidence/stream-operator-tenant-inspection-2026-11-23.json)
 
 For a retained stream observation, the authenticated node-operator usage result
 includes optional `nodeUsage.streamQuarantinedConnections` as a decimal string.
@@ -464,7 +459,6 @@ the operator credentials preserved the grant receipts. The peer then finished
 the original read and its recorded attempt committed once. A subsequent
 provider drain retired its maintenance worker. At restart, the node accepted
 the replacement bearer, refused the previous one and ran the same publication.
-[Signed operator handoff measurements](../testing/evidence/stream-operator-installed-client-handoff-2026-12-07.json)
 
 ## Recovery after management-token expiry
 
@@ -553,7 +547,7 @@ A same-epoch rejection preserves the live connection, its pending read and its
 physical owner. Sending `SIGUSR1` for the already installed generation allows an
 active request to finish on its original connection. The publication status can
 arrive after the request finishes. It reports the same generation and
-`executionPermission: false`. The [signed SMTP runs](../testing/evidence/stream-same-generation-smtp-2026-12-04.json)
+`executionPermission: false`. The [signed SMTP runs](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/stream-same-generation-smtp-2026-12-04.json)
 observed both controls while the client was waiting for its greeting.
 
 Use `latent-dev stream-operator prepare-rotation` to construct a new private
@@ -654,7 +648,7 @@ provider descriptors; previous status lines are historical evidence, not
 confirmation of the new process's catalog. Ordinary default builds allocate no
 reload owner and register no stream signals.
 
-The [source-bound packaging observation](../testing/evidence/stream-operator-packaging-2026-10-23.json)
+The [source-bound packaging observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/stream-operator-packaging-2026-10-23.json)
 records the actual Linux and Windows frozen frontend checks on source
 `380c7df8f26ec3f0f6e54d616e8d08b80cb5cc73`: Linux passed all 38 source controls;
 Windows passed 37 and retained one existing POSIX-only skip. Both actual
@@ -663,10 +657,9 @@ explicit Python process double and no real `latentd` or provider readiness claim
 The first Linux native-library inventory failure remains recorded; the corrected
 inventory accepts only original pinned-wheel RECORD hash/size members, preserving
 unknown-owner refusal. Both complete artifacts, file inventories and 105 helper
-source/schema materials per platform were independently authenticated. These
-observations do not enable production or complete any whole #739 criterion.
+source/schema materials per platform were independently authenticated. The production provider remains disabled.
 
-The later [actual-node configuration observation](../testing/evidence/stream-operator-actual-node-2026-10-23.json)
+The later [actual-node configuration observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/stream-operator-actual-node-2026-10-23.json)
 reuses that exact Linux frontend with the separately authenticated node built on
 `277c8104499d414053573bce066b5e9091e74a20`. All eight configuration cases passed:
 the complete protected baseline was accepted, the explicit stream addition was

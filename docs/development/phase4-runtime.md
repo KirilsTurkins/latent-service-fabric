@@ -22,7 +22,7 @@ The manifest also recognizes `latent:http/client@0.2.0`. The controlled
 requires the typed `permission-denied` result. Strict commands stage authorized
 effects for dispatch after commit. [Transactional authoring](../component-development/transactional-authoring.md)
 
-Stateless components continue to select the frozen Phase 3 ABI. Prepared and
+Stateless components continue to select the stateless ABI. Prepared and
 native cache identities include the installed transaction profile and its digest.
 
 Canonical lowering and native pages retain the host's real byte owner. A page

@@ -2,8 +2,7 @@
 
 The selected Wasmtime native-memory path now admits the complete shared
 JoinState cell before publishing either of its two private owners. This is a
-bounded accounting improvement for canonical asynchronous calls; the full #745
-cost model remains open.
+bounded accounting improvement for canonical asynchronous calls.
 
 The focused qualification at source `7e6cad7a1f9399f44a019425d8533452f6ba75c4`
 passed [run 40179265940](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40179265940).
@@ -77,7 +76,6 @@ The ordinary production/root flags and all budgets stayed unchanged. The failed
 observation remains failed; the later six-control success is separate evidence.
 
 This slice does not cover remaining scheduler allocations, opaque host futures,
-engine GC/cache allocations, complete native heap/RSS costs or networking. It does
-not complete #745 AC5 or the whole issue. The source-qualified input tree remains
+engine GC/cache allocations, complete native heap/RSS costs or networking. The source-qualified input tree remains
 identified by 7e6c; these separate evidence documents do not relabel it as a new
 execution or change the conditional preparation text in its frozen vendorREADME.

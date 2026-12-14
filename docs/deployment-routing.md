@@ -173,7 +173,7 @@ The selection hash is SHA-256 over `b"lsf-route-selection-v1\0"` followed by the
 
 Interpret the first eight hash bytes as an unsigned 64-bit big-endian integer. The bucket is that integer modulo the sum of eligible weights. Select the first cumulative weight strictly greater than the bucket.
 
-This is deterministic weighted selection, not random round-robin or consistent hashing. Without a varying routing key, requests select the same bucket. Reweighting or changing the candidate set can change selections. [Controlled canary promotion](phase-2-canary-promotion.md) can evaluate bounded actual invocation outcomes before an explicit next-stage mutation. [Rollback](phase-2-rollback.md) explicitly restores one plan-bound target. Automatic promotion and rollback are not implemented.
+This is deterministic weighted selection, not random round-robin or consistent hashing. Without a varying routing key, requests select the same bucket. Reweighting or changing the candidate set can change selections. [Controlled canary promotion](canary-promotion.md) can evaluate bounded actual invocation outcomes before an explicit next-stage mutation. [Rollback](deployment-rollback.md) explicitly restores one plan-bound target. Automatic promotion and rollback are not implemented.
 
 ## Complete publication and reader behavior
 
@@ -197,7 +197,7 @@ One versioned JSON record contains desired deployments, their object generation 
 
 Compilation streams the canonical version-5 record into one bounded final buffer, hashing its payload as it writes and filling the reserved checksum field afterward. It borrows canonical deployment fragments from the compiled records; their snapshot attributes remain JSON strings with normal escaping. No separate payload-sized JSON tree or payload buffer is built by the final encoder. A private owner keeps the validated catalog and its exact bytes together. Commit checks the object precondition, live route generation and combined transaction version before consuming those bytes for staging; it does not encode the catalog again. This applies to each compilation separately: the public compile-then-publish API still validates and recompiles at publication.
 
-[Managed deployment operations](phase-2-operator-workflows.md) additionally bind
+[Managed deployment operations](package-operations.md) additionally bind
 the actor, operation ID, normalized request, expected object generation and
 expected combined state version. Exact retained replay precedes current CAS;
 the finite receipt ring is committed with the resulting catalog. Receipt expiry

@@ -82,7 +82,7 @@ errors until implemented. Release-service RPC clients are generated from
 Protobuf; the shared eight-operation SDK profile has its separately declared scope. The delivered
 [operator CLI](operator-cli.md) exposes publication, lifecycle/status and
 operation lookup, revoke/retire and evidence renewal. Its
-[workflow contract](../phase-2-operator-workflows.md) preserves caller-selected
+[workflow contract](../package-operations.md) preserves caller-selected
 operation IDs, exact preconditions and separate audit/durability outcomes.
 
 The native `publish_managed` method also accepts the exact current positive

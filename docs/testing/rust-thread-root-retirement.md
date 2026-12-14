@@ -200,7 +200,6 @@ until a worker in the second pool sent 41. The signed guest returned 42 on cold
 and warm calls and after a declared application error. All five calls retired
 their physical owners and returned the provider counters to idle. The node
 shut down cleanly. The selected native host was compiled from `62560991db5a`.
-[Signed results and component identities](evidence/rust-worker-pool-retirement-signed-2026-12-02.json)
 
 The pinned compiler job authenticated 1,236 original objects and 5,414 symbolic
 references and ran all 95 discovered compiler controls. It retained the unsigned

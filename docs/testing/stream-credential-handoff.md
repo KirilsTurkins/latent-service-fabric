@@ -119,7 +119,5 @@ python3.13 -m unittest tools.tests.test_outbound_stream_credential_scenario
 This observation does not qualify a frozen frontend, Windows, live bearer
 expiry/reload, TLS credentials, DNS/address enforcement, signed standard-library
 networking, provider quotas, quarantined physical owners or live stream
-rotation/revocation/drain. Those remain required under
-[#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739) and its
-provider/security prerequisites. No production gate or whole acceptance
+rotation/revocation/drain. No production gate or whole acceptance
 criterion is closed by this management-only scenario.

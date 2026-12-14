@@ -7,7 +7,7 @@ The maintained suite discovery confirmed the exact 54 names and zero ignored
 cases. Strict HTTP-owner Clippy passed for all targets and features with
 `--no-deps -- -D warnings`.
 
-The [source and artifact receipt](evidence/http-effect-put-once-v1-cc797f97.json)
+The [source and artifact receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-effect-put-once-v1-cc797f97.json)
 records exact endpoint version 1, lost-response proxy version 1, source hashes,
 successful Cargo artifact inventory, native executable and execution/lint log
 hashes. The native build used the existing bounded HTTP transport and the cached

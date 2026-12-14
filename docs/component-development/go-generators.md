@@ -1,6 +1,5 @@
 # Explicit Go source generators
 
-
 Go builds never run `go generate` automatically. To run a reviewed executable
 before a build, create an exact request with its tool version, input directory,
 arguments and a fresh destination beneath `src`:
@@ -62,8 +61,7 @@ Both ordinary offline builds retain the same source/SDK identities and exact
 Source controls model the process boundary and verify the real request,
 approval, adoption and later source validation. They do not establish actual
 namespace execution or emitted-component compatibility. Only a successful
-exact-source hosted qualification supplies those results. This is a finite
-generator/dependency slice for #678/#686; both broader tickets remain open.
+exact-source hosted qualification supplies those results. Use this recipe for generators in a captured Go module.
 
 Actual evidence: [run39316026182/job118277596859](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39316026182/job/118277596859), fixture `ba6e72625c16e523178b20ece48a58eaf89cc10f`, artifact `12218561654`.
 The fresh normal27-call programme passed, followed by two separately signed generated outputs (60calls, six request-derived generated cases); both nodes ended cleanly and were physically reaped.

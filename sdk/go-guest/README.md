@@ -31,7 +31,7 @@ requiring installed providers, policy bindings and per-deployment grants.
 The first node call without those grants must fail closed.
 
 Go 1.27.3 fixed the upstream certificate-verification advisory GO-2026-6809.
-The historical [1.27.3 source audit](../../docs/testing/evidence/go-1.27.3-source-audit-2026-10-21.json)
+The historical [1.27.3 source audit](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-1.27.3-source-audit-2026-10-21.json)
 authenticates its 29 selected upstream files and scheduler postimages; it does
 not authenticate the current 1.27.5 toolchain. Earlier signed receipts and
 diagnostic catalogues retain their original compiler version.
@@ -40,7 +40,6 @@ The Go 1.27.5 network profile verifies all four selected standard-library files
 before generating the declared-stream overlay. Go changed address conversion in
 three direct dial methods. Ordinary `DialContext` still uses the declared stream
 provider. Direct `DialTCP` returns the profile's unsupported-operation error.
-[Go 1.27.4 network source comparison](../../docs/testing/evidence/go-network-source-1.27.4-2026-11-24.json)
 
 The opt-in [maintenance worker profile](../../docs/development/go-managed-idle.md)
 reserves finite original-ledger capacity for the pinned runtime's internal
@@ -188,10 +187,6 @@ not replace Wasm execution:
 go test sdk/go-guest/ownership/owner.go sdk/go-guest/ownership/owner_test.go
 ```
 
-Keep failed attempt receipts and logs.
-The [developer qualification record](../../docs/development/go-capsule-qualification.md)
-records exact source, compiler decisions, failed attempts and measured runtime
-results separately from the beginner workflow.
-An uncertain deployment requires read-only operation inspection before any
+Run the [Go capsule checks](../../docs/development/go-capsule-qualification.md) with the selected dependency options. An uncertain deployment requires read-only operation inspection before any
 new action. This workflow does not authorize release publication or replace
 the separate human newcomer review.

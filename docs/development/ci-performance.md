@@ -62,7 +62,7 @@ installs its exact headless browser and executes every build and browser suite.
 
 Repository contracts use seven required variants: the complete Python suite,
 bindings, runtime components, standalone workflows, six-language SDK providers,
-Phase 1 measurement smoke and optimization smoke. Python owns a checkout without
+runtime measurement smoke and optimization smoke. Python owns a checkout without
 concurrent native fixture writers. Native variants rebuild their fixtures and
 retain the same exact cases; collectors retain their frozen override rejection.
 The local `tools/validate_contracts.sh` command still runs all validation by

@@ -7,6 +7,12 @@ on October 16, 2026. Production installation still depends on its implementation
 and [qualification gates](../runtime/outbound-stream-qualification.md); acceptance
 of the design did not enable it in ordinary builds.
 
+For an existing v1 installation, set `providers.outboundStreams.nonblocking`
+to `true` for pending connections and polling. Named IPv4 clients also need
+`providers.outboundStreams.configuration.namedIpv4`. The node rejects a
+named installation without the nonblocking companion. See the [grant and
+budget example](../how-to/choose-network-access.md) and [operator workflow](../runtime/outbound-stream-operator.md).
+
 The node reads immutable destination facts from its existing protected JSON
 configuration. Protect the parent directory with mode `0700` and the file with
 mode `0600`, using the existing standalone configuration loading path. Configuration
@@ -123,6 +129,5 @@ Shutdown
 reports stream owners, physical connections, pending operations, retained chunks
 and the one maintained control future alongside existing provider-pool and I/O
 snapshots. A clean result requires actual stream and maintenance owners to be
-zero; the node joins the original maintenance task before that result. The shared lifecycle implementation supports
-bounded rotation and drain with old-owner retention; authenticated live operator
-rotation and packaged-node qualification remain tracked in #739.
+zero; the node joins the original maintenance task before that result. See the [rotation and recovery workflow](../runtime/outbound-stream-operator.md)
+for authenticated operations, retained old owners and inspection after a lost response.

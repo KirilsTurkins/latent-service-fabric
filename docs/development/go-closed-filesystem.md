@@ -45,4 +45,4 @@ Local source controls and Rust formatting are separate from the pending actual
 core/native/signed campaign. No local native build is used. Only the reached
 three open/create/temp paths are qualified by that campaign; other filesystem
 APIs, implemented scratch storage, durable state and the full six-language
-resource/facility/concurrency matrix remain outside it. #681 stays open.
+resource/facility/concurrency matrix remain outside it.

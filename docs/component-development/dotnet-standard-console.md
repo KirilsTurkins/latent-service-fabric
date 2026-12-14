@@ -100,9 +100,7 @@ missing LOG is tested while RANDOM is granted, and missing RANDOM is tested whil
 CLOCK and LOG are granted, before restoring the exact complete list. The new
 campaign requires 45 total outcomes. Resource and Console acceptance at that revision was still pending; the
 later successful45-outcome metadata-derived replay is recorded below.
-Cross-tenant logging, default asynchronous workers, callback cancellation,
-pending remote exporters and the complete six-language #681 matrix remain
-separate acceptance work. This profile adds no scratch filesystem.
+The console profile covers activation-local logging. Check the provider before using asynchronous exporters. This profile adds no scratch filesystem.
 
 The later [private unchanged-component observation](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39305529665/job/118241478853)
 passed entry and resource lookup, then observed the exact engine category
@@ -124,7 +122,6 @@ verified the eight Console cases, denials, trap/fresh recovery and physical
 cleanup (artifact12217781637). It retained the original NativeAOT/core bytes
 and bound the new metadata-only composition, package and signature separately;
 it was not a new BCL/NativeAOT compilation.
-
 
 The repaired closed adapter is also derived from the application's authenticated
 `vendor/lsf/sdk/dotnet-guest/runtime/wit`, through `compiler.sdk`, rather than a

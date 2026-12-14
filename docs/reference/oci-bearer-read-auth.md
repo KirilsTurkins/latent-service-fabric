@@ -49,7 +49,7 @@ are documentation addresses, not a working registry.
    CA file paths relative to the profile. There are at most eight roots of 64 KiB
    each. The version 2 profile always requires HTTPS and verified certificates.
 
-Then use the same commands as the [OCI transfer workflow](../phase-2-operator-workflows.md#oci-transfer):
+Then use the same commands as the [OCI transfer workflow](../package-operations.md#oci-transfer):
 
 ```sh
 latent package push package --registry-profile registry.json --reference candidate --evidence-index evidence/index.json --evidence-root evidence

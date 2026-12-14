@@ -10,7 +10,7 @@ The initial release channel is `0.1.0-alpha.3`, from commit
 approved illustrations come from that commit. It has no registered multilingual
 example bundle: the existing inline material remains historical prose. This
 snapshot does not advertise the later native installer, Angular workflow or
-six external Phase 3 clients as released alpha.3 features.
+six external clients as released alpha.3 features.
 
 ## Identity and ownership
 

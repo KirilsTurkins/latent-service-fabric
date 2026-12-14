@@ -1,19 +1,12 @@
-# TypeScript networking compatibility and prerequisite boundary
+# TypeScript network compatibility
 
-Dependency implementation reviewed on 2026-11-09, with #738/#739 open status
-rechecked on 2026-11-10; compiler-gate, Socket event and idle-timeout
-continuations on 2026-11-10 for issue #745 and integration into
-`feat/typescript-runtime-745`, starting at
-`83c339673b87afabfa06f3a8e818324f46c1ae6f`. The development comparison used
-`b3e296215d764d22e4c683ab32c9926072610db7`. This is a partial integration
-boundary, **not production enablement or completion of #745**.
+See the [network guide](../how-to/choose-network-access.md) for runtime selection and deployment grants.
 
 The TCP profile supplies the finite, activation-local Socket API.
 The import-capable Promise runtime also supplies guest-local Node events and byte
 transforms. Their selection requires no network grant. The socket and MIME
 workloads use separate signed guests. The opt-in TLS client below uses the same
 TCP authority and verifies the peer inside the guest. Public DNS remains open.
-[Byte stream evidence](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 ## Dependency status
 
@@ -25,7 +18,7 @@ TCP authority and verifies the peer inside the guest. Public DNS remains open.
 
 The authoritative contract is [ADR-0061](../../adr/0061-bound-standard-outbound-streams.md),
 the [finite outbound profile](../runtime/outbound-stream-profile.md) and its
-[owner acceptance](../runtime/outbound-stream-acceptance-2026-10-16.md). The design
+[owner acceptance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-acceptance-2026-10-16.md). The design
 chooses a qualified **guest** TLS port for ordinary-library TLS observables.
 Replacing `node:tls` with provider `host-tls` would lose STARTTLS, verification
 callbacks, pinning and client-identity semantics and is not an approved shortcut.
@@ -89,7 +82,7 @@ second byte with a new iterator. A separate peer sent one byte and waited for
 EOF. Explicit disposal closed that connection, and a second disposal rejected
 with the same `ABORT_ERR` seen by the socket error listener. Each invocation
 used one outbound request and ended with zero measured stream owners and
-live Stores. [Signed and stock results](../testing/evidence/typescript-socket-iterator-lifetimes-2026-12-07.json)
+live Stores.
 
 ### Receiving text
 
@@ -104,7 +97,6 @@ replacement character before the `end` event.
 Two signed TCP exchanges exercised the event and iterator paths through a
 multibyte character split across reads. Each peer observed the acknowledgement
 and each activation released its stream owners.
-[Signed outcomes and stock Node comparisons](../testing/evidence/typescript-socket-text-reads-2026-12-06.json)
 
 ### Error translation is deliberately coarse
 
@@ -380,9 +372,9 @@ historical receipts. No replacement producer or new signed run is claimed here.
 ## Scope of the signed TypeScript profile
 
 [The runtime port](https://github.com/KirilsTurkins/latent-service-fabric/issues/745)
-closed with [signed engine accounting](../testing/evidence/typescript-engine-heap-2026-12-08.json),
-[queue and timer drain](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
-and [direct and upgraded TLS](../testing/evidence/typescript-verified-tls-2026-12-07.json).
+closed with [signed engine accounting](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-engine-heap-2026-12-08.json),
+[queue and timer drain](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
+and [direct and upgraded TLS](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-verified-tls-2026-12-07.json).
 The [six-language socket report](../testing/sdk-network-qualification.md)
 records the installed TypeScript client separately.
 
@@ -413,8 +405,7 @@ optional backends without using them. Accessing an unavailable HTTP, HTTPS,
 DNS, OS or filesystem backend, or calling the unavailable child process
 `spawn`, raises `ERR_LSF_UNSUPPORTED_OPERATION`. This does not grant application
 code direct access to those modules. Provider-side resolution also grants
-no public DNS lookup API. Production host installation and operator
-conformance remain tracked in #738, #739 and #740.
+no public DNS lookup API.
 
 ## Author a verified TLS client
 
@@ -444,7 +435,7 @@ linear memory and exchanges records through 16 KiB windows. The opt-in project
 requests four billion fuel. In the signed workload, direct TLS used 1.96
 billion fuel and STARTTLS used 2.63 billion. Each invocation used one outbound
 request. The stock and signed workload also rejected another certificate name.
-[Signed results and measurements](../testing/evidence/typescript-verified-tls-2026-12-07.json) ·
+[Signed results and measurements](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-verified-tls-2026-12-07.json) ·
 [Qualification](../../tools/qualify_typescript_guest_tls.py) ·
 [Application source](../../tools/fixtures/typescript-standard-tls/exchange.ts)
 
@@ -468,7 +459,6 @@ PassThrough, three capacity refusals and a fresh invocation. The signed node
 installed only clocks and the activation scheduler and recorded zero outbound
 requests for every call. The full SMTP factory passed four stock STARTTLS cases.
 The signed mail example above covers a separate plaintext transport.
-[Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 In the activation profile, import `finished` and `pipeline` from
 `node:stream/promises` or `stream/promises`. Captured CommonJS modules can
@@ -484,7 +474,6 @@ and dot stuffing under both call forms on stock Node and the signed guest.
 Aborting before or during a pipeline rejected both observations and closed
 both streams. A failure from its source closed all three stages. The 25 cases
 ran on three freshly installed nodes with a zero outbound-request budget.
-[Promise pipeline results](../testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json)
 
 ## Object formatting in mail dependencies
 
@@ -496,7 +485,7 @@ inside the guest. Inspecting private Promise state or native iterator state
 raises a TypeError. The package carries the implementation identity and its MIT
 notice in `typescript-util-selection.json`.
 
-The [signed formatting results](../testing/evidence/typescript-node-inspection-2026-12-08.json)
+The [signed formatting results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-node-inspection-2026-12-08.json)
 compare the values with stock Node and include a fresh MIME transfer.
 
 ## Optional Node modules in installed dependencies
@@ -553,4 +542,4 @@ without authentication and with file and URL access disabled. The peer checks th
 envelope and content before acknowledging delivery. This is a plain TCP test.
 Direct TLS and STARTTLS run separately on the same component.
 
-The signed offline workload executes Nodemailer's original Unicode and ASCII domain conversion with an outbound budget of zero. A second capsule uses the same published function in direct TLS and STARTTLS exchanges. [Signed domain and socket results](../testing/evidence/typescript-nodemailer-domains-2026-12-08.json)
+The signed offline workload executes Nodemailer's original Unicode and ASCII domain conversion with an outbound budget of zero. A second capsule uses the same published function in direct TLS and STARTTLS exchanges.

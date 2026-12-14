@@ -125,7 +125,7 @@ security inventory, Docker volume or parent container was edited in this work.
 
 The additive transaction facade implements all fifteen current StateService,
 TransactionService and DispatcherService methods on the maintained native owner.
-Its [source-bound receipt](../../docs/evidence/phase4-client-c-source-2026-10-01/receipt.json)
+Its [source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/phase4-client-c-source-2026-10-01/receipt.json)
 records the tested working-tree file hashes over base `52d73eb7`, descriptor and
 sanitized executable/library hashes. It preserves the earlier Phase 3 evidence.
 

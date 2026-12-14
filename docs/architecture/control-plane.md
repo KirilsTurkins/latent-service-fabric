@@ -71,7 +71,7 @@ state version also advances for control-only changes, including pause and abort.
 Existing activations retain their old route pins. A newly selected or queued
 activation still needs current release permission at its final start decision.
 
-[Managed deployment operations](../phase-2-operator-workflows.md#managed-deployment-receipts)
+[Managed deployment operations](../package-operations.md#managed-deployment-receipts)
 add caller-retained operation IDs, exact object and global state preconditions,
 sealed preparation and synchronous commit. Exact retained replay returns the
 original receipt before fresh preconditions; it publishes nothing. Finite
@@ -93,19 +93,19 @@ claim of constant work per deployment change; see
 
 ## Rollout control
 
-One fixed [rollout coordinator](../phase-2-rollouts.md) serves a bounded queue.
+One fixed [rollout coordinator](../deployment-rollouts.md) serves a bounded queue.
 Start captures an explicit base/candidate plan; manual advance and resume reuse
 the existing compiler and final publication fences. Pause and abort persist
 control state while preserving current route weights. Restart restores committed
 progress and does not advance a stage automatically.
 
-[Canary promotion](../phase-2-canary-promotion.md) is explicit. A full, drained
+[Canary promotion](../canary-promotion.md) is explicit. A full, drained
 observation interval must match the configured telemetry owner, exact rollout
 revision, compiled cohort and policy. The store consumes sealed evidence and
 rechecks it with current eligibility at publication. A diagnostic evaluation or
 caller-supplied success flag cannot promote a stage.
 
-[Rollback](../phase-2-rollback.md) restores the immutable pre-Start base captured
+[Rollback](../deployment-rollback.md) restores the immutable pre-Start base captured
 by a new plan. It publishes a new monotonic generation and records the historical
 target separately. Historical source metadata permits reverse comparison even
 when the candidate is now denied; the target independently needs current
@@ -114,7 +114,7 @@ restores a revoked release.
 
 ## Audit and bounded ownership
 
-Optional [durable audit](../phase-2-audit.md) uses one shared worker, private
+Optional [durable audit](../deployment-audit.md) uses one shared worker, private
 storage, typed records and bounded query owners. Critical mutations reserve an
 attempt and outcome, validate prospective response capacity, and make the
 attempt durable before mutation starts. Audit waits occur outside catalog and

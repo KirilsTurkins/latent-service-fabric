@@ -10,7 +10,7 @@ This guest SDK is separate from the external Node client and closed Angular
 renderer. It does not embed Node, a browser, or application-owned host threads.
 
 The explicit source-owned async-import runtime can automatically install the
-[buffered fetch candidate](../../docs/component-development/typescript-fetch-candidate.md)
+[buffered Fetch profile](../../docs/component-development/typescript-fetch-candidate.md)
 under ordinary dependency global lookups. Select `latent:http/streaming@0.3.0`
 for the buffered v1 port, or `latent:http/phase-timing@0.4.0` for the phase
 port with observed response status text. The latter imports the original

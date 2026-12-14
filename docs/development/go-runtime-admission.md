@@ -1,7 +1,6 @@
 # Go shared-cell admission and retirement
 
-This finite reference advances #742's original-owner/fresh-tenant requirements
-and #736's bounded admission/physical-retirement requirements. It reuses the
+It reuses the
 unchanged ordinary `managed-idle-conformance` Go source and existing
 `go-component-activation-v5` compiler. No application executor, yield, custom
 transport or replacement scheduler is added.
@@ -55,7 +54,7 @@ job 118437683583, passed all 12 required observations: eight guest executions,
 two exact saturation refusals and two foreign-cancellation controls. Libtest
 reports one passed, zero failed/ignored and 49 filtered cases. All three
 fresh native reference modes returned 42. The bounded artifact 12239228340
-and [lossless receipt](../testing/evidence/go-admission-signed-2026-10-20.json)
+and [lossless receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-admission-signed-2026-10-20.json)
 bind that exact source revision, component/compiler inputs and 103 unchanged
 before/after Git source identities. These are source-specific results.
 

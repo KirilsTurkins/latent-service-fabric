@@ -68,7 +68,7 @@ Actual source `3c7cdfc7c181675f872c0dd3eb4cfe5b98a09ba4` passed the
 [dedicated hosted programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39354941044/job/118407470313):
 all seven native-reference modes and all 33 signed observations, with one exact
 libtest pass, zero failures/ignored cases and 47 filtered cases. The
-[bounded evidence record](../testing/evidence/go-synchronization-signed-2026-10-20.json)
+[bounded evidence record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-synchronization-signed-2026-10-20.json)
 retains the 98 exact source hashes and before/after compiler/component identities.
 Artifact 12234864393 has SHA256
 `a9d53dbae9dd53e8aaffd6e85a3549d1fc4568d2041ae7044057d2d2bcf5d759`;

@@ -5,7 +5,7 @@ interfaces observed from ordinary, unchanged Waki and Golem clients. The
 [actual signed programme](evidence/rust-wasi-http-signed-2026-10-21.json) passed
 64 attempts: 52 ordinary cases, one queued holder and 11 pre-entry refusals.
 It reuses the original authenticated component, backend and native products.
-The separate [nine-attempt limits programme](evidence/rust-wasi-http-limits-2026-10-22.json)
+The separate [nine-attempt limits programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-limits-2026-10-22.json)
 now supplies individual signed memory, Task and Timer differentials with matched
 fresh reuse. These finite results do not close #689 or #743.
 
@@ -74,7 +74,7 @@ python3 -B tools/build_dev_guest_tools.py --language rust \
   --rust-http-runtime /absolute/owned/http-runtime
 ```
 
-The maintained installed recipe now has a [signed finite qualification](evidence/rust-wasi-http-installed-2026-10-21.json)
+The maintained installed recipe now has a [signed finite qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-installed-2026-10-21.json)
 from [run 39663071131](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39663071131):
 one guest compiled through `recipe/tools/dev_guest_recipe.py`, both unchanged
 clients parsed JSON across two independently authorized tenant publications,
@@ -145,7 +145,7 @@ executed replay materials. Its original compiler recipe remains attributed to
 88b: a separate Go-only profile-list addition changes one current helper, and
 the strict runtime reader has its explicit later source identity. The historical installed inventory
 and compiler statements have not been rewritten as a current assembly.
-The original [failure observation](evidence/rust-wasi-http-installed-packaging-failure-2026-10-21.json)
+The original [failure observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-installed-packaging-failure-2026-10-21.json)
 remains failed.
 
 

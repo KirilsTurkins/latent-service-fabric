@@ -84,7 +84,7 @@ job bodies, build deadlines, compiler warnings and diagnostic limits remain.
 The lane passed at exact source `d872bfcca2911938165889a7ab804b929d1c422b`,
 run `39550402947`, job `119058043143`: sixteen unlinked x86-64 objects,
 61 global function definitions and 82 hosted source/controller tests. The
-[compiled observation](../../../docs/testing/evidence/kernel-avc-objects-compiled-2026-10-21.json)
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-avc-objects-compiled-2026-10-21.json)
 binds all 64 archive members, 100 source materials, eighteen whole inputs,
 38 derived identities and 21 completed/cleaned owned commands. The original
 four jobs were skipped. Unlinked compilation does not execute LSM/RCU,

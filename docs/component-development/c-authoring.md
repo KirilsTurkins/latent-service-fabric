@@ -153,7 +153,6 @@ of 2^63 bytes and preserved the HTTP error. The peer observed nine requests
 and no mutations across the twelve cases. The node retired all measured
 physical owners after each case. A separate node refused entry with its HTTP
 provider absent.
-[Signed results](../testing/evidence/c-libfetch-stat-range-signed-2026-11-23.json)
 
 The signed chunked-response run read the 51 bytes declared by a valid
 Content-Range and checked their checksum. A response one byte short and a
@@ -162,7 +161,6 @@ error. The peer saw one request for each case. Across all fifteen
 provider-backed cases it saw twelve requests and zero mutations, and the
 node retired every measured physical and provider owner. A separate node
 refused the call before entry with its HTTP provider absent.
-[Signed chunked-range results](../testing/evidence/c-libfetch-chunked-ranges-signed-2026-11-24.json)
 
 `fetchReqHTTP` supports bounded string request bodies for its declared HTTP
 methods. The empty flags string and `A` retain their usual behavior. GET and HEAD also accept `i`. HTTP/HTTPS transport
@@ -182,7 +180,6 @@ In the signed run, conditional GET and HEAD each received a bodyless 304.
 A GET with an older timestamp read the two response bytes `ok`. A GET for a
 denied path made zero peer requests. All twenty invocations retired every
 measured physical and provider owner.
-[Signed conditional results](../testing/evidence/c-libfetch-conditional-signed-2026-12-03.json)
 
 Projects selecting `c-libfetch-relative-redirect-v1` may follow one root-relative
 HTTP Location on a bodyless GET or HEAD. The original host, port and scheme
@@ -198,7 +195,6 @@ A duplicate Location, backslash or control character returns `FETCH_PROTO`
 and `EINVAL`. The two existing libfetch profiles continue to report redirects
 as unsupported. The signed programme exercised sixteen calls with twenty-one
 primary requests, one POST mutation and zero alternate-origin contacts.
-[Signed redirect and accounting results](../testing/evidence/c-libfetch-relative-redirect-2026-12-04.json)
 
 The typed profile accepts credentials from the configured provider. A URL user
 or password, a netrc descriptor or an application authentication callback yields
@@ -206,7 +202,6 @@ or password, a netrc descriptor or an application authentication callback yields
 eight-byte `fetchReqHTTP` POST with its media type, one Content-Length and
 the provider's Authorization header. The peer committed the body once. Libfetch
 reported the 307 redirect to the application and a subsequent GET succeeded.
-[Signed requests and owner measurements](../testing/evidence/c-libfetch-protected-request-framing-2026-12-06.json)
 
 Two ordinary `fetchGet` calls can keep separate response streams open in one
 invocation. Each needs its own outbound request grant. The caller can read the
@@ -214,7 +209,6 @@ second binary body first, then read or close the first `FILE *`. With one
 request available, the second open reports `FETCH_MEMORY` and `ENOMEM`, and
 the first stream stays readable. Two held bodies used 41,116 broker buffer
 bytes in the signed fixture, compared with 20,558 for one held body.
-[Signed simultaneous response measurements](../testing/evidence/c-libfetch-concurrent-response-owners-2026-12-07.json)
 
 Two tenants can use the same compiled libfetch component on one execution
 cell. Each needs its own publication, runtime grants and typed HTTP provider
@@ -225,7 +219,6 @@ the other tenant then read its own payload under its original 32 MiB limit.
 Both installations passed ten invocations. Each peer accepted only its tenant's
 requests, and every invocation finished with zero measured physical owners
 and active provider counters.
-[Signed two-tenant results](../testing/evidence/c-libfetch-two-tenant-bodies-2026-12-07.json)
 
 `fetchTimeout` selects a request timeout in whole seconds. A timeout after
 the peer received the request and before response headers arrived returned
@@ -242,7 +235,6 @@ the exact value on the echoed POST, the POST that lost its response after
 commit, and the POST cancelled after commit. Each POST reached the peer once.
 The next activation sent a successful GET with no Content-Type header.
 Every activation retired its physical owners and active provider counters.
-[Signed POST and cancellation results](../testing/evidence/c-libfetch-post-media-2026-12-02.json)
 
 Both HTTP profiles lower a fatal `exit(int)` request to an activation trap.
 C process completion/status, `atexit` callbacks and exit-time stdio flushing
@@ -294,9 +286,8 @@ The first callback used caller-owned state. The second inspected the parsed HTTP
 response, then created and disposed a nested parser while the outer callback
 was running. The missing URL, denied URL, file and glob cases each returned
 after the first callback. Both rebuilt clients passed all ten signed cases.
-[Callback and sibling results](../testing/evidence/c-libucl-callbacks-signed-2026-11-24.json)
 
-The [catalogue-free signed programme](../testing/evidence/c-outside-capture-signed-2026-10-31.json)
+The [catalogue-free signed programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-outside-capture-signed-2026-10-31.json)
 adds two identity variants of one developer-owned library, not two additional
 independent clients. Both normal builds used a copied SDK source root without
 documentation or catalogue data, with the original outside inputs removed after
@@ -328,7 +319,6 @@ POST. Two independently captured applications produced different component
 digests. Each released its stream owners after every call, including the lost
 response. The qualification records guest fuel and memory, plus node process
 samples before, during and after a held response.
-[Stock and signed neon results](../testing/evidence/c-neon-standard-http-2026-12-06.json)
 
 For pull-based reads, call `ne_begin_request`, read successive blocks with
 `ne_read_response_block`, then call `ne_end_request` after EOF. A signed
@@ -337,7 +327,6 @@ the declared response length. The next read returned an error. When the client
 called `ne_close_connection` after two bytes, the peer observed the close.
 Two complete requests on a single `ne_session` used one physical connection
 and one outbound connection charge.
-[Stock and signed block reads and session reuse](../testing/evidence/c-neon-streamed-responses-2026-12-06.json)
 
 ## Paused libcurl response callbacks
 
@@ -349,7 +338,6 @@ and native clients, the callback accepted the same five binary bytes exactly
 once after resumption. When it rejected the redelivery, `curl_easy_pause`
 returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
 and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
-[Signed and native callback results](../testing/evidence/c-libcurl-response-callbacks-2026-12-06.json)
 
 ### Request body copies and the activation memory limit
 
@@ -371,7 +359,6 @@ On the signed node the 18 MiB case reached the activation memory limit before
 dispatch. After each of the 8 MiB and 18 MiB copy failures, an independently
 signed pthread application acquired the same single cell and returned its
 initial counter. Both calls left zero queued activations and stream owners.
-[Stock and signed memory measurements](../testing/evidence/c-libcurl-copy-memory-limits-2026-12-06.json)
 
 ### Returning with an accepted HTTP worker
 
@@ -387,7 +374,6 @@ caller returned an application success or error immediately, the accepted
 worker still read all four response bytes, closed the connection and updated
 the original result before delivery. The subsequent independent tenant
 received its own initial state on the same cell.
-[Signed root outcomes and stock pthread comparison](../testing/evidence/c-libcurl-pending-root-drain-2026-12-06.json)
 
 ## 2. Build and package the project
 

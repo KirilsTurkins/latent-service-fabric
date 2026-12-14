@@ -7,13 +7,13 @@ it does not complete the Java runtime profile. This is one slice of [#741](https
 [#736](https://github.com/KirilsTurkins/latent-service-fabric/issues/736) and
 [#744](https://github.com/KirilsTurkins/latent-service-fabric/issues/744).
 
-The [first hosted attempt](evidence/java-fiber-host-io-failed-2026-10-16.json)
+The [first hosted attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-fiber-host-io-failed-2026-10-16.json)
 stopped in the existing UTF-8 source control before component compilation. Its
 minimal TeaVM `Address` declaration now includes `toInt()`, matching the real
 dependency. All 9,466 original UTF-8 cases pass on JDK 25.0.3. This dated failure
 retains its original scope; the later signed execution is recorded below.
 
-The [subsequent I/O component](evidence/java-fiber-io-validation-failed-2026-10-16.json)
+The [subsequent I/O component](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-fiber-io-validation-failed-2026-10-16.json)
 was retained from the worker-library PR's shared I/O prerequisite. Its actual
 bytes reproduce the default validator's rejection of async `subtask.cancel` and
 pass with only `cm-more-async-builtins` added. The explicit I/O compiler profile

@@ -54,7 +54,7 @@ inside the same record; its completion is 32 bytes and expiry eight bytes. The
 six-record total is 2,816 bytes. The new provider static waitqueue is 24 bytes,
 included in the original bootstrap-size calculation. These are measured fixed
 subgraphs; whole bootstrap/infrastructure fitting is not requalified. See the
-[compiled observation](evidence/kernel-cleanup-constructor-objects-compiled-2026-10-23.json).
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-cleanup-constructor-objects-compiled-2026-10-23.json).
 
 Synchronous mutex acquisition, allocation/constructor execution and the complete
 wall-clock birth bound remain unqualified. Initial completion storage ownership

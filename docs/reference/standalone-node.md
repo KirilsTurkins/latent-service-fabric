@@ -13,7 +13,7 @@ The optional `budgetProfile` selector enables [capability accounting and descend
 limits](../runtime/descendant-budgets.md) with `mode: "phase3"`. Development's
 `phase4` additionally requires explicit state-read, state-write and effect-count
 ceilings together with the configured state/transaction authority owners. The
-default `mode: "phase1"` supplies basic execution accounting. Optional Phase 3
+default `mode: "phase1"` supplies basic execution accounting. Optional provider
 counter ceilings default to zero; Phase 4's three transaction ceilings must be
 present even when zero. All numeric ceilings remain separate from grants.
 
@@ -731,17 +731,13 @@ not count as extra invocation work. Compiler quiescence and final joins retain
 the factory and reservations until actual completion, so teardown may outlast
 grace even though the run reports failure. An outer process supervisor supplies
 the hard termination boundary. A timeout is failure
-evidence, not proof that the work stopped. A clean finite run establishes the reported
-cleanup for that run; it does not establish long-running reclamation, dormant
-100000-service scale. The retained [runtime measurements](../testing/phase-1-measurements.md)
-provide that separate evidence for their recorded source revisions.
+evidence, not proof that the work stopped. A finite run only checks cleanup for that run. Use the
+[resource measurement procedure](../testing/resource-measurement.md) to
+evaluate long-running reclamation and idle memory under load.
 
-The [separate operator workflow](../development/standalone-quickstart.md#bounded-phase-2-operator-workflow)
+The [separate operator workflow](../development/standalone-quickstart.md#bounded-operator-workflow)
 uses current binaries, freshly signed test packages and a disposable TLS registry
-to exercise these boundaries through actual CLI and node processes. Its
-synthetic signing fixture is not production build provenance. The
-[completion review](../phase-2-completion.md) combines it with independent
-currentness, offline and bounded resource evidence. See
+to exercise these boundaries through actual CLI and node processes. It uses synthetic signing keys. See
 [validation commands](../../VALIDATION.md) for the focused configuration,
 transport, catalog and execution tests. No heavy scale or soak run is required
 to exercise these startup and shutdown checks.

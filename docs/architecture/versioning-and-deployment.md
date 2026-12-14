@@ -91,7 +91,7 @@ claiming durable completion.
 
 ## Managed deployment identity and retention
 
-[Managed Apply/Delete](../phase-2-operator-workflows.md#managed-deployment-receipts)
+[Managed Apply/Delete](../package-operations.md#managed-deployment-receipts)
 requires an operation ID, exact expected object generation and exact expected
 catalog state version. Actor and tenant come from authentication. A coherent
 operation snapshot supplies the object and state precondition, including when
@@ -120,7 +120,7 @@ the final response frame.
 
 ## Rollout
 
-The [single-node rollout coordinator](../phase-2-rollouts.md) persists an explicit
+The [single-node rollout coordinator](../deployment-rollouts.md) persists an explicit
 base/candidate plan and operator-controlled weight stages. Start, advance and
 resume check current release eligibility and compatibility, then publish the
 complete route generation together with the rollout state and operation receipt.
@@ -139,11 +139,11 @@ One fixed worker and bounded shared storage serve all rollouts. Restart restores
 committed progress without automatically advancing it. Active invocations keep
 their route pins; newly selected work uses the current routes and still checks
 release authority at the execution fence. No stage creates a continuously running
-service instance. [Canary promotion](../phase-2-canary-promotion.md) requires an
+service instance. [Canary promotion](../canary-promotion.md) requires an
 explicit policy and a full, drained observation window bound to the exact catalog
 owner, rollout revision and compiled cohort. The catalog rechecks the evidence
 and current release eligibility before publishing the next stage.
-[Explicit rollback](../phase-2-rollback.md) restores the plan-bound original base
+[Explicit rollback](../deployment-rollback.md) restores the plan-bound original base
 through a new publication generation, after current target eligibility and
 candidate-to-base compatibility checks. It records the historical target
 separately, preserves invocation pins and conflicts with intervening cohort edits.

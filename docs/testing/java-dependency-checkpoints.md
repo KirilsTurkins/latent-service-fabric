@@ -3,7 +3,7 @@
 This focused programme addresses part of #741's compiler scheduling requirement.
 [Run 39951552847](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39951552847/job/120406973356)
 passed the six signed cases on source `2ea9ef407f64634bd2b4b92fac2fbc7e84b5e50f`.
-The [verified receipt](evidence/java-dependency-checkpoints-signed-2026-10-23.json)
+The [verified receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-checkpoints-signed-2026-10-23.json)
 binds the source, compiler controls, generated C, component and runtime observations.
 
 To run the same six cases against the current checkout, use a clean Linux
@@ -31,7 +31,7 @@ On November 23, all six signed calls passed on a locally built Linux node at
 the dependency and monitor cases, retained their thread-local values and
 exception, and returned fresh state on the next call. Both missing-grant calls
 were denied. All six returned the execution cell to service, and the node and
-peer shut down cleanly. The [execution record](evidence/java-dependency-checkpoints-current-2026-11-23.json)
+peer shut down cleanly. The [execution record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-checkpoints-current-2026-11-23.json)
 includes the component and binary hashes, results, provider counts and sampled
 node RSS.
 
@@ -89,7 +89,7 @@ unsafe path, pinned call-graph/IR cases and managed-entry positives. It compiles
 no guest/native component and supplies no runtime or whole-criterion proof.
 [Run 39999341426](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39999341426/job/120571063369)
 passed both original and corrected modes at source `91c596a89dca0404db176b9a72887f1d5237dad9`.
-Its [compiler receipt](evidence/java-checkpoint-context-compiler-2026-10-23.json)
+Its [compiler receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-checkpoint-context-compiler-2026-10-23.json)
 retains all fifteen locked identities, both exact terminals, the three-class
 same-JAR overlay, 1,874 unchanged entries including the original Fiber class,
 and five earlier failed campaigns. The actual pinned entry positive and
@@ -112,9 +112,7 @@ have its exact result/revision, known outcome, reaped caller and physical idle
 observations; the node and zero-contact observation peer must be clean/reaped.
 
 Full scheduler coverage, collected GC-root proof, active/parked/native memory
-costs, complete accounting, non-suspendable regions beyond these exclusions,
-socket integration and whole #741 completion remain open.
-
+costs, complete accounting, non-suspendable regions beyond these exclusions and socket integration are outside this test.
 
 The first three focused campaigns preserved a real monitor failure. The unchanged
 dependency loop returned 42, but the monitor case trapped. The third campaign

@@ -11,9 +11,6 @@ The October 10 [PR #807 reconciliation](https://github.com/KirilsTurkins/latent-
 records fresh signed local-service fixture execution: four ordinary-thread modes
 and four default-CompletableFuture modes, each repeated three times. All 24 calls
 return 42 under the original limits and pass the bounded physical idle checks.
-The complete unchanged-library matrix and ordinary installed-node qualification
-remain open in #741 and #736; earlier observations below retain their source and
-completion boundaries.
 
 Later Development source includes ordinary scheduled executors, nested owner
 withdrawal and stopped-wrapper cancellation. Each manually repeated occurrence
@@ -288,8 +285,7 @@ hashed, and source/component bytes remained unchanged after execution.
 The retained [PR #807 evidence](https://github.com/KirilsTurkins/latent-service-fabric/pull/807)
 binds this result to source `896c007c` and the component digest above. Later
 development and CI integrations still require their current checks. These small
-fixture modes establish their ordinary factory/wait behavior and retirement,
-while the complete #741 profile and published-library requirements remain open.
+fixture modes establish their ordinary factory/wait behavior and retirement.
 
 The original thread-only pinned Linux debug experiment measured 9241560 bytes of activation peak
 memory in each run under the unchanged 67108864-byte ceiling. The first run
@@ -327,7 +323,6 @@ non-suspendable initialization/CPU boundaries, measured active/parked ownership
 costs, supported stream integration with distinct authority, and lifecycle or
 node-stop races. The qualified finite late-callback and tenant observations do
 not prove arbitrary post-retirement wakes or opaque worker quiescence.
-Issues #741, #736 and the SDK Library milestone remain open.
 
 The following earlier CompletableFuture candidate history retains its original
 source-specific failures and then-pending requirements; it does not replace the
@@ -415,11 +410,10 @@ failed node group was physically reaped; a clean node shutdown and guest ownersh
 retirement were not qualified. The original task limits and guest ceilings of 120 seconds,
 10 billion fuel, and 64 MiB were retained.
 
-The [source-bound observation](../testing/evidence/java-activation-authoring-normal-2026-10-02.json)
+The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-activation-authoring-normal-2026-10-02.json)
 records the compiler, native producers, input seals, original failures and exact
 completion boundaries. The successful full build and signing establish that
-authoring path; successful normal CompletableFuture execution, advanced methods,
-library behavior and the complete #741 profile remain open.
+authoring path; see the [Java runtime matrix](../component-development/runtime-capabilities.md#java) for execution support.
 
 A separate actual Windows JDK comparison at the same implementation source found
 an ordinary executor failure defect. If an executor queues a callback and then
@@ -428,7 +422,7 @@ throws, the JDK still runs an accepted `supplyAsync` callback and keeps a
 fails that work and skips the supplier. Its private source ledger also reports
 zero callback and result owners while one callback remains physically queued.
 Both `RejectedExecutionException` and a generic exception reproduced the public
-difference. These [paired source observations](../testing/evidence/java-completable-executor-throw-2026-10-02.json)
+difference. These [paired source observations](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-completable-executor-throw-2026-10-02.json)
 record the defect at that source and preserve the original observed counts.
 They do not explain the normal mode-0 trap, whose application uses the default
 executor, or qualify TeaVM lowering or native admission.
@@ -451,15 +445,15 @@ The actual locked TeaVM model resolves the callback closure and retains its
 original negatives, 24 coroutine monitors, 25 owned callback bodies and 23
 generated callbacks. The rejection witness adds one method body, yielding 181.
 The historical maintained guard expects 180 and rejects this result. This
-[source repair observation](../testing/evidence/java-completable-executor-acceptance-2026-10-02.json)
+[source repair observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-completable-executor-acceptance-2026-10-02.json)
 preserves that failure and the source-bound input seals.
 
-The [callable review](../testing/evidence/java-completable-executor-model-review-2026-10-03.json)
+The [callable review](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-completable-executor-model-review-2026-10-03.json)
 retains all 180 original callable identities. It compares 177 unchanged canonical
 IR bodies, three intentional ownership changes, and the sole added SDK rejection
 witness. Fingerprint version 2 requires exactly 181 bodies with the original
 24/25/23 monitor, owner and callback counts and all closed negatives. The fresh
-[maintained-helper observation](../testing/evidence/java-completable-executor-model-fingerprint-2026-10-03.json)
+[maintained-helper observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-completable-executor-model-fingerprint-2026-10-03.json)
 passes that strict fingerprint at source `6cc9a42c` with the same ten locked
 TeaVM jars and Windows Temurin 25.0.3+9. Both JVM Jobs physically retire within
 the original 90/30-second, one-CPU, 512-MiB and 8-MiB bounds, and every input seal
@@ -469,7 +463,6 @@ checks pass; the unchanged documentation validator reaches its original
 
 A fresh full build and signed normal execution remain required. The source
 repair does not explain the earlier mode-0 trap or complete #741.
-
 
 ## Compiler diagnostics and measured construction
 
@@ -563,7 +556,7 @@ The matching removed PHI incoming edges and added stores identify substantial
 expansion during WinEH preparation. The volatile counts did not grow across
 this pass. This measurement does not establish an exclusive end-to-end cause,
 a safe compiler repair or Java execution qualification. The
-[retained evidence](../evidence/java-public-wineh-ea252/receipt.json) binds the
+[retained evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/java-public-wineh-ea252/receipt.json) binds the
 source, original module, commands, finite limits and complete scalar counts.
 
 A subsequent [selected-fiber `-O0` attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40129296830)
@@ -574,11 +567,11 @@ WinEH preparation added 638,994 stores (379 PHIs times 1,686 invoke sites);
 volatile counts again stayed unchanged across that pass. The smaller expansion
 did not establish a compiler repair. The candidate `O0` policy, provenance enum
 and added candidate test are withdrawn; the original `FULL`/`-O2` compiler and
-`O2`-only Java provenance validation remain intact. The [failed-attempt receipt](../evidence/java-fiber-o0-a464/receipt.json)
+`O2`-only Java provenance validation remain intact. The [failed-attempt receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/java-fiber-o0-a464/receipt.json)
 binds its historical source and actual failure. No runtime qualification or
 additional compiler trial follows from this measurement.
 
-[The 25 October compiler evidence](../testing/evidence/java-private-scalar-compiler-2026-10-25.json)
+[The 25 October compiler evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-private-scalar-compiler-2026-10-25.json)
 records one authenticated compiler build with 9 SSA controls and 15 LLVM lit
 cases, followed by the unchanged public Java/WIT programme. TeaVM remains at
 `FULL`, Clang at `-O2`, with native EH/SjLj, 64 KiB stack and 64 MiB maximum
@@ -601,11 +594,9 @@ contains the compiler bytes and provenance rather than relying on an evergreen
 Actions URL. Full runtime, GC, hostile-input, cost and ownership acceptance
 remains open.
 
-
-
 ## Retained public fibers through the normal signed node
 
-[The 26 October runtime evidence](../testing/evidence/java-retained-fibers-runtime-2026-10-26.json)
+[The 26 October runtime evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-retained-fibers-runtime-2026-10-26.json)
 records twelve fresh activations of that exact retained 10,282,099-byte public
 component: three iterations of all four original modes. A source-matched native
 v11 `local_service` harness was built once; Java, LLVM and the component were
@@ -626,7 +617,7 @@ The original compiler receipt remains unchanged; this separate runtime receipt
 binds source `9f4d763b5b4eda8f6e9c62f70bf03175487c4dca` and its raw twelve rows.
 It qualifies this finite public fixture, not the full Java concurrency profile,
 GC/accounting matrix, published worker/timer library requirement or separately
-gated standard socket/DNS/stream integration. Issue #741 remains open.
+gated standard socket/DNS/stream integration.
 
 ## Managed library initialization and exception handling
 
@@ -684,7 +675,6 @@ first still owned its read. The first then received its byte, a second pair
 received two distinct bytes, and closing woke both the active reader and the
 last queued reader. Each installation recorded three committed reads and one
 interrupted read, then released its cell and connection.
-[Stock and signed concurrent read results](../testing/evidence/java-socket-contended-reads-2026-12-07.json)
 
 DNS and TLS have separate qualification requirements.
 
@@ -693,7 +683,6 @@ a denied second destination, a read timeout after a confirmed write, another
 successful exchange and publication-grant denials before guest execution.
 All 36 connections reached the permitted port. After the timeout, each node
 retained one uncertain audit outcome through its final two invocations.
-[Component, native binaries and all six measured outcomes](../testing/evidence/java-standard-socket-2026-12-03.json)
 
 A client can also construct `new Socket()`, set `SO_TIMEOUT` and connect later
 with `connect(address)` or `connect(address, timeoutMillis)`. The two-stage
@@ -710,7 +699,6 @@ operation. With the idle-stream policy observation from PR #2305, all eight
 fresh nodes passed all ten cases, with 40 permitted connections and zero
 alternate contacts. Each node retained one unknown read outcome after the
 deliberate read timeout and shut down cleanly.
-[Signed cases, original failures and JDK comparison](../testing/evidence/java-socket-connect-lifecycle-2026-12-03.json)
 
 Two fresh standalone nodes ran 11 cases each with the signed duplex fixture.
 The peer received byte 46 from a sibling thread while authenticated provider
@@ -718,7 +706,6 @@ inspection showed one physical connection still waiting for its read. The
 peer then released byte 47 to that reader. Both nodes finished with six
 permitted connections, zero alternate connections and a clean shutdown.
 The same ordinary Java fixture produced the same byte exchange on Temurin 25.
-[Component, JDK comparison and per-case outcomes](../testing/evidence/java-socket-duplex-2026-12-05.json)
 
 For a two-stage hostname connection, declare both
 `latent:network-named-ipv4/addresses@0.1.0` and
@@ -743,4 +730,3 @@ the same activation. The authenticated journal recorded one lookup and one
 connect on each two-stage success. Both nodes finished with zero alternate
 connections and clean shutdown. Six stock JDK calls used the same application
 source and loopback peer.
-[Stock JDK and signed TCP results](../testing/evidence/java-socket-hostnames-2026-12-05.json)

@@ -16,8 +16,13 @@ The following references describe the complete executable configurations:
 [standalone providers](../reference/standalone-providers.md),
 [policy records](../runtime/capability-policies.md),
 [compiled bindings](../runtime/capability-bindings.md) and
-[shared pools](../runtime/provider-pools.md). There is no provider-discovery,
-credential-fallback or configuration-reload API to substitute for these paths.
+[shared pools](../runtime/provider-pools.md). The node does not discover replacement providers or credentials on failure.
+
+For a [development TCP installation](../reference/standalone-streams.md),
+check the selected build feature, provider generation and exact stream grant.
+Use the [protected rotation and drain workflow](../runtime/outbound-stream-operator.md#provider-rotation-and-drain)
+for this provider. A configuration check alone does not rotate a live provider.
+An HTTP binding cannot authorize TCP, even for the same host and port.
 
 ## Diagnose the boundary that actually failed
 
@@ -57,7 +62,7 @@ For node management, preserve the operation ID and expected generation/revision,
 then query the matching retained receipt before deciding on recovery. Receipt
 retention is bounded, so absence is not proof that the mutation never ran. Follow
 [publication authority](../reference/publication-api.md) and
-[rollout/recovery](../phase-2-operator-workflows.md), not a blanket retry recipe.
+[rollout/recovery](../package-operations.md), not a blanket retry recipe.
 
 ## Select a security profile deliberately
 

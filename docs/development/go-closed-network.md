@@ -33,19 +33,15 @@ with no directory preopens or guest environment. It is not an untrusted-code
 sandbox or an LSF runtime/provider. The exact-source execution is recorded below. No LSF native host or original SDK programme is
 rebuilt or repeated by this lane.
 
-This advances a concrete closed-network boundary for
-[#742](https://github.com/KirilsTurkins/latent-service-fabric/issues/742) and
-[#736](https://github.com/KirilsTurkins/latent-service-fabric/issues/736).
 It does not qualify standard networking, signed protocol clients, TLS, native
 socket accounting or the missing maintained-kernel/final-free producer. Those
 requirements remain open.
-
 
 ## Actual bounded reference
 
 [Run 39410414538 / job 118586516177](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39410414538/job/118586516177)
 passed on exact source `6757c7f6863cb1cce078e63899360d31223e6f08`.
-The [independently checked observation](../testing/evidence/go-closed-network-reference-2026-10-20.json)
+The [independently checked observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-closed-network-reference-2026-10-20.json)
 binds artifact 12258913361 (2,056,243 bytes,
 SHA-256 `6b06948292b365fa3da437cc0a5a7649d12bffde7c5c4f9bbcae21d8beb60c45`),
 all 19 member digests, both compiled Wasm modules, exact source/recipe inputs,

@@ -17,8 +17,14 @@ with protected sources, atomic rotation and separate opaque provider credentials
 [NATS JetStream publication](nats-events.md) implements immediate `latent:events/publisher@0.2.0` with broker receipts and explicit uncertainty.
 [Cryptographic randomness](random.md) implements both `latent:random/random@0.1.0` methods through the activation broker and original ledger.
 [Custom metrics](custom-metrics.md) implements all four `latent:telemetry/custom@0.1.0` kinds through a shared bounded registry and exporter.
-Package delivery, native caching and rollout control do not expand this guest
-import set. The [versioned host ABI profile](host-abi-profile.md) defines the
+The [activation runtime](activation-runtime.md) supports task, wait and timer
+ownership with a separate native-thread profile. [HTTP phase timing](../testing/http-phase-timing.md)
+adds provider-specific connect and read limits. [Development streams](outbound-stream-profile.md)
+have separate TCP, nonblocking and named IPv4 interfaces. Use the
+[network guide](../how-to/choose-network-access.md) to choose between them.
+Protected transactions have [separate state and effect contracts](../component-development/transactional-authoring.md).
+
+The [versioned host ABI profile](host-abi-profile.md) defines the
 supported contract versions.
 Package inspection recognizes its exact provider contracts and selected async
 imports, while preparation rejects providers without installed owners. The [sealed activation broker](capability-broker.md) now implements session,

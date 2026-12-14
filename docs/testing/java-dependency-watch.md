@@ -1,6 +1,6 @@
 # Java dependency watch qualification
 
-The [16 October 2026 evidence](evidence/java-dependency-watch-2026-10-16.json)
+The [16 October 2026 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-watch-2026-10-16.json)
 records actual signed Java components built with the delivered compiler and
 controlled by the maintained source-bound frontend. The run used UID 1000,
 Docker networking disabled, no checkout mount and `PATH=/nonexistent`.

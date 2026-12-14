@@ -38,7 +38,7 @@ interchangeable qualification identities.
 
 | Finding at the reviewed stack parent | Source and implication |
 | --- | --- |
-| Wasmtime 48.0.6 is selected in both the workspace and runtime constant; the supplied development snapshot selects 48.0.5. | [Cargo.toml](../../Cargo.toml), [runtime configuration](../../crates/latent-wasmtime/src/config.rs), [security upgrade record](../../docs/development/wasmtime-security-update.md). Versioned or historical evidence does not qualify the other engine. |
+| Check the workspace, vendored sources and runtime constant together before comparing engines. | [Cargo.toml](../../Cargo.toml), [runtime configuration](../../crates/latent-wasmtime/src/config.rs), [security upgrade record](../../docs/development/wasmtime-security-update.md). Versioned or historical evidence does not qualify the other engine. |
 | The research track had only its short charter. | [Original track at the reviewed parent](https://github.com/KirilsTurkins/latent-service-fabric/blob/c5763c49bc010d3f4c34a5bba7c37390d7593339/research/native-sfi/README.md). This update adds analysis, not an implementation. |
 | No `native-sfi` backend selector exists; standalone manifest validation rejects non-Wasm execution. | [Backend enum](../../crates/latent-manifest/src/lib.rs), [manifest validation](../../crates/latent-manifest/src/validation.rs). Adding an executor trait implementation would not enable native packages. |
 | Preparation, currentness, typed transaction input, cancellation and cleanup have explicit owners. | [ExecutionBackend](../../crates/latent-executor/src/lib.rs). Its default report path quarantines a backend that supplies no cleanup proof. Its artifact/preparation contracts are not a generic native ABI. |

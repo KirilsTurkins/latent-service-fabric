@@ -29,9 +29,9 @@ does not grant execution permission.
 A deployment selects an admitted publication and its configuration. Calls select
 a revision through the node's routing table. The node authenticates the caller,
 checks admission and execution authority, and runs the selected component.
-[Managed operations](../phase-2-operator-workflows.md) retain operation identities
-for inspecting uncertain outcomes. [Rollout](../phase-2-rollouts.md) and
-[rollback](../phase-2-rollback.md) publish new routes explicitly.
+[Managed operations](../package-operations.md) retain operation identities
+for inspecting uncertain outcomes. [Rollout](../deployment-rollouts.md) and
+[rollback](../deployment-rollback.md) publish new routes explicitly.
 
 ## Resource ownership
 
@@ -126,7 +126,7 @@ OS-backed randomness, context/logging, protected local secrets, custom metrics,
 local calls and immediate NATS publication through explicit configuration,
 bindings and grants. The optional activation-runtime bridge has its own finite
 ownership limits. S3 and Vault still use trusted Rust embedding; development TCP
-streams require their separate build feature and qualification gates. The
+streams require a feature-enabled Linux build. The [network guide](../how-to/choose-network-access.md) distinguishes HTTP timeouts, pending TCP connections and named IPv4 addresses. The
 provider schema and installed profile determine availability, not the presence
 of a crate or an inspected import.
 

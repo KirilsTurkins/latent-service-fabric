@@ -75,7 +75,6 @@ The normal add, lock, resolve and review steps captured the private package
 before the build. Its original directory was moved away before compilation.
 Both tenants then called the private library on the same node. The evidence
 includes the resource and component digests, tenant outcomes and peer counts.
-[Signed private library execution](../testing/evidence/sdk-private-library-invocations-2026-11-23.json)
 
 ## Use Node byte streams and POSIX paths
 
@@ -83,7 +82,7 @@ An activation-enabled guest can import `Transform`, `PassThrough`, `pipeline` an
 
 The compiler also provides the lexical POSIX operations `basename`, `dirname`, `extname`, `isAbsolute`, `join`, `normalize` and `parse` through `path`, `node:path` and their `/posix` aliases. The module operates on strings up to 65,536 UTF-16 code units. A join accepts up to 256 parts and applies the same length budget to their concatenation. These operations need no filesystem grant or working directory. Builds that select them retain the source and declaration identities in `typescript-path-selection.json`.
 
-The signed Nodemailer workload covers MIME header encoding, attachment type lookup, SMTP DATA framing across split lines and pipeline error cleanup. [Signed mail cases](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
+The signed Nodemailer workload covers MIME header encoding, attachment type lookup, SMTP DATA framing across split lines and pipeline error cleanup.
 
 ## What capture and build verify
 
@@ -115,7 +114,7 @@ preserve the accepted closure, native locks and SDK bytes.
 
 The required TypeScript CI qualifier uses these normal add/lock/resolve/review commands and checks that update/removal invalidates the accepted graph until exact reviewed declarations are restored. It adds an external developer-owned conditional ESM/CommonJS module using real `@jridgewell/trace-mapping` transitives and immutable UTF-8 JSON/text/binary resources, removes the original external sources, compiles the reviewed closure, and sends the result through the existing signing/admission/node workflow. Exact-head passing receipts are required before claiming that qualification. Native Node tests are controls; additional async/runtime, generator, private-feed, snapshot-effect and full denial/recovery matrices remain separate acceptance work.
 
-The [native authoring control](../testing/evidence/npm-native-authoring-2026-10-16.json) records exact Windows Node/npm and source inputs for a direct/transitive local graph, exact review and offline verification after the original locations become unavailable. It does not qualify an emitted component or a Linux network namespace. The normal signed component gate remains separate.
+The [native authoring control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/npm-native-authoring-2026-10-16.json) records exact Windows Node/npm and source inputs for a direct/transitive local graph, exact review and offline verification after the original locations become unavailable. It does not qualify an emitted component or a Linux network namespace. The normal signed component gate remains separate.
 
 The delivered signed-watch programme runs in the existing TypeScript developer-tools lane using the shipped Python, recipe and verified compiler archive in a fresh unprivileged account. It captures two outside ESM packages, removes their original directories before compilation, requires output42, then changes both versions and requires43 after native lock/capture/exact review. Removal requires the dependency-free result. Each changed graph must pass the normal recipe-trust boundary and refuses the previous component-bound signature; each new signed test workspace requires fresh explicit fixture consent. Exactly three deployments and normal reaped shutdowns are required. A failed or uncertain down is fenced before dispatch and is never replayed. Only a bounded public receipt is uploaded; private signing/workspace state stays on the ephemeral runner. The default synchronous runtime profile and all original workflow budgets remain unchanged. Watch scenarios retain the validated template's separate deadlines: the maintained node ceiling is 120 seconds because cold compilation is charged to the activation, while the portable guest deadline is five seconds. This maintained programme requires its own actual passing hosted receipts before it supplies watch qualification.
 
@@ -138,13 +137,12 @@ the local HTTPS peer are checked. Pinned esbuild/Node controls pass both conditi
 all selected resources in twelve fresh processes; these controls do not qualify npm acquisition or
 an emitted component. Native capture, offline components and signed execution remain
 pending until its retained hosted `latent.npm.private-dependencies.qualification.v1` receipt passes.
-This finite campaign does not close generator, watch/recovery or the full #685 acceptance by itself.
 
 ## Node compression streams
 
 The activation runtime supports gzip, zlib-wrapped DEFLATE and raw DEFLATE through `node:zlib`. The synchronous APIs accept a string, an ArrayBuffer or a view. The streaming factories return byte transforms and support ordinary stream backpressure. `createUnzip` recognizes gzip and zlib headers. Gzip decoding accepts consecutive members across write boundaries and verifies their checksums.
 
-Each codec accepts up to 1 MiB of input and output. Use `maxOutputLength` to lower the output limit. The compiled guest runs the captured Pako 3.0.3 engine entirely in its existing memory and fuel budget. The signed Nodemailer workload checks split compressed input, invalid trailers, truncation and output limits. [Stock and signed compression results](../testing/evidence/typescript-nodemailer-compressed-mime-2026-12-08.json) [Pako source](https://github.com/nodeca/pako/tree/d0101a9cf08e5260d962e47d1a095f530231e61d)
+Each codec accepts up to 1 MiB of input and output. Use `maxOutputLength` to lower the output limit. The compiled guest runs the captured Pako 3.0.3 engine entirely in its existing memory and fuel budget. The signed Nodemailer workload checks split compressed input, invalid trailers, truncation and output limits. [Stock and signed compression results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-compressed-mime-2026-12-08.json) [Pako source](https://github.com/nodeca/pako/tree/d0101a9cf08e5260d962e47d1a095f530231e61d)
 
 ## Read a packaged file from Node code
 
@@ -152,4 +150,4 @@ A project with a `capsule-resources.json` manifest can use `node:fs` on the acti
 
 `openSync`, `readSync` and `closeSync` operate on invocation-local, read-only descriptors. Explicit-position reads leave the cursor in place. `readFile`, `readFileSync` and `fs.promises.readFile` also accept an open descriptor. `createReadStream` supports inclusive byte ranges, backpressure and automatic closure. The selected profile permits 32 open descriptors and up to 16 MiB of declared resource bytes. Further opens report `EMFILE`, and a close makes capacity available again. A missing resource reports `ENOENT`. Opening a logical file for writing reports `EROFS`.
 
-The signed attachment workload piped an entire file one byte at a time and a selected range through the published Nodemailer encoder. It also checked missing-file callbacks, cursor position, exhausted descriptors and a fresh invocation. [Stock and signed file results](../testing/evidence/typescript-nodemailer-file-attachments-2026-12-08.json)
+The signed attachment workload piped an entire file one byte at a time and a selected range through the published Nodemailer encoder. It also checked missing-file callbacks, cursor position, exhausted descriptors and a fresh invocation.

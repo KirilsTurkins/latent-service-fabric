@@ -34,7 +34,7 @@ arbitrary Go runtime or complete raw-network qualification claim.
 
 The owning programme passed at exact source
 `1bc3808bf6b706288b69032b7d88e28a2d77c003`, run `39573053368`, job
-`119131725206`. The [signed observation](evidence/go-resource-runtime-signed-2026-10-21.json)
+`119131725206`. The [signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-runtime-signed-2026-10-21.json)
 binds artifact `12333335629`: all 297 CRC members, 185 distinct Git inputs,
 33 helpers, 61 recipe inputs, 95 captured SDK inputs, the 110-file source
 inventory and the actual 3,216,572-byte component. All 22 normal build commands
@@ -75,7 +75,7 @@ log charges of 556 and 552 bytes require both root and callback records; the
 constant root result alone cannot satisfy the callback completion oracle.
 The source and serialized logging rules are bound to the frozen native producer.
 
-The [signed late-callback observation](evidence/go-resource-late-signed-2026-10-21.json)
+The [signed late-callback observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-late-signed-2026-10-21.json)
 retains all four raw outcomes and the complete archive/source identities:
 221 CRC-checked members, 187 Git inputs, 35 helpers and 22 successful normal
 build commands. All six requests had physical retirement and all eighteen

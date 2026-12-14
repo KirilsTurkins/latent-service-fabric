@@ -27,7 +27,7 @@ real peer must observe zero contacts. Source, packaged component, compiler
 recipes, historical products and raw failure rows remain retained and bound.
 Source/type checks or host Node reference outcomes are not signed execution.
 
-The [signed observation](evidence/typescript-runtime-semantics-signed-2026-10-20.json)
+The [signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-runtime-semantics-signed-2026-10-20.json)
 passed all 15 calls in [run 39394512962](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39394512962/job/118533782955)
 on frozen source `1a56c53aa2dd738c1afd7e4f95577462c19a2061`. All raw result
 oracles, source/component/build identities, 15 physical-retirement and zero-owner

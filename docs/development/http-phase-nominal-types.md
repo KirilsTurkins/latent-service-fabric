@@ -26,7 +26,7 @@ inputs and exhausted comparison limits. The source-bound native producer adds
 these controls while retaining its original five tools, eleven controls,
 assertions, overflow checks and shared deadlines. All thirteen native controls
 passed in [run39430989809](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39430989809/job/118655688632).
-The [original retained observation](../testing/evidence/http-phase-nominal-native-2026-10-20.json)
+The [original retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-phase-nominal-native-2026-10-20.json)
 authenticates that distinct five-tool, nineteen-member producer. Its receipts
 remain unchanged.
 
@@ -43,7 +43,7 @@ changed phase and the original comparison budget. Its fresh native run passed in
 [run39443901256](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39443901256/job/118700610031):
 all25 Rust controls and four emitted-graph controls passed. The complete archive,
 five product hashes and exact source inventories are retained in the
-[native evidence](../testing/evidence/http-tenant-native-products-2026-10-20.json).
+[native evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-tenant-native-products-2026-10-20.json).
 The earlier c2a39082 run failed to compile one new test because it used a
 nonexistent budget accessor; the corrected test uses the existing snapshot API
 and preserves the same zero-charge assertion. Earlier receipts remain unchanged.

@@ -220,7 +220,7 @@ observations; a complete invocation-only allocation reduction is not established
 ## Reproduction, archives and checks
 
 Use a clean checkout at the measured harness SHA for new collection. The
-[current method](../../../../docs/testing/phase-1-measurements.md#request-ownership-experiments)
+[current method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#request-ownership-experiments)
 explains finite output bounds, source checks and cleanup. Existing destinations
 must not be reused. The actual build took 463.901053776 s; primary RPC/direct
 collection took 37.968771894 / 80.193634631 s, and RPC replication took

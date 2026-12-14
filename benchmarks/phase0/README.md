@@ -3,8 +3,8 @@
 This directory preserves the historical Phase 0 campaign. References to the
 selected or current Phase 0 configuration below describe that campaign's final
 August 30 identity, not the later runtime. Phase 1 and its extension completed
-their own [functional](../../docs/phase-1-completion.md) and
-[performance](../../docs/phase-1-extension-completion.md) reviews.
+their own [functional](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-1-completion.md) and
+[performance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-1-extension-completion.md) reviews.
 
 raw-results.json and BASELINE.md are the original full-profile observation.
 They remain useful as historical evidence, but their WSL2 environment means
@@ -114,7 +114,7 @@ leaf; absent direct samples are reported as not observed at profiler resolution
 rather than as zero cost. It refuses failed or incomplete hard-invariant
 evidence and uses the issue-38 noise bands only as an adoption gate; a faster
 single or small candidate set is not a Phase 0 optimization decision. See
-[the profiling handoff](../../docs/phase-0-hot-path-profiling.md) for the
+[the profiling handoff](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-0-hot-path-profiling.md) for the
 guardrails, decisions, and Phase 1 ownership.
 
 The current v5 native-Linux archive is

@@ -104,7 +104,7 @@ price card. Both calls left zero activation and provider owners.
 A library's handling of an HTTP 404 is a separate case in which the peer
 actually responds. For a request with an uncertain outcome, use the original
 operation's recovery record before deciding whether to send a new request.
-[Signed card results](../testing/evidence/c-private-pthread-library-2026-11-24.json)
+[Signed card results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-private-pthread-library-2026-11-24.json)
 and [command recovery](../how-to/developer-commands.md#inspect-and-recover).
 
 Stop the disposable node and check its reported state.
@@ -127,7 +127,6 @@ bytes. The denied POST returned a request-body stream error and made zero
 connections. A default GET to that same destination returned
 `ErrorCode::HttpRequestDenied`. Both tenants then completed a fresh GET.
 Go, C, TypeScript and .NET also exercise guest extensions under publication grants.
-[Optional guest extension cases and source receipts](../testing/evidence/sdk-private-guest-extensions-2026-11-24.json)
 
 Each walkthrough's language has run a developer-owned dependency in a signed
 greeting capsule. All six preserved the declared error on blank input and
@@ -173,7 +172,7 @@ refusals. The peer saw 15 connections and one mutation. All 20 guest executions
 passed the physical retirement check.
 
 The
-[six-language execution record](../testing/evidence/sdk-private-library-invocations-2026-11-23.json)
+[six-language execution record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-private-library-invocations-2026-11-23.json)
 includes the dependency locks, tool and component identities, grants, results
 and node measurements.
 
@@ -182,7 +181,6 @@ commit `269fe85b`. Across the private application and published client cases,
 105 signed cases and eight additional pre-entry refusals passed. Each group
 shut down cleanly. The guest toolkits and components came from the revisions
 recorded for each language.
-[Common runtime and per-language results](../testing/evidence/sdk-private-libraries-common-native-2026-11-24.json)
 
 ### Review a compiler execution request
 
@@ -195,7 +193,6 @@ The component and package digests differed between the independent builds.
 The second component ran 20 signed calls through Flurl, Refit and the private
 library on the matching node. Two additional invocations were refused before
 guest entry, and the peer closed every connection.
-[Packaged commands, build measurements and signed results](../testing/evidence/dotnet-installed-refit-approval-2026-11-24.json)
 
 The managed compiler now records a stable logical path for sources in its
 private build copy. Two subsequent cold workspaces used the installed CLI to
@@ -204,7 +201,6 @@ NativeAOT modules and 10,813,091-byte components were byte-identical, and
 their package digests matched. Both builds stayed below the 4 GiB attempt
 limit. The second package passed 20 signed Flurl, Refit and private-library
 calls and two pre-entry grant refusals on the matching node.
-[Independent builds and signed results](../testing/evidence/dotnet-packaged-refit-reproducibility-2026-11-24.json)
 
 A captured Cargo build tool, Java annotation processor or NuGet source generator
 can require explicit approval. In a project created from a matching installed
@@ -235,7 +231,6 @@ and `@ledger-coop/receipt-card@2.3.5` after their original directories were
 removed. Each package ran 27 signed guest invocations in the Fetch programme
 and four requests were refused before I/O. The scoped and unscoped projects
 both exercised Ky, Wretch and a private library with the same resource.
-[Captured modules, signed results and earlier failed observations](../testing/evidence/typescript-private-npm-coordinates-2026-11-24.json)
 
 ### Measure a signed dependency test
 
@@ -298,9 +293,9 @@ the linked records.
 | Rust | Waki 0.5.1 and golem-wasi-http 0.2.0 | [WASI HTTP requests, response parsing and pending operations](../testing/evidence/rust-wasi-http-signed-2026-10-21.json) |
 | C | FreeBSD libfetch and libucl's URL includes, at the two pinned upstream commits | [libfetch reads and libucl parsing on the same C backend](../testing/evidence/c-http-pair-signed-2026-10-31.json) |
 | TypeScript | Ky 2.2.0 and Wretch 3.0.9 | [Global Fetch, JSON parsing and each client's 404 behavior](../testing/typescript-published-fetch.md) |
-| Go | Sling 1.4.0 and Requests 0.24.3 | [Default HTTP clients, domain results and private workers](../testing/evidence/go-http-tenant-catalogue-signed-2026-10-20.json) |
+| Go | Sling 1.4.0 and Requests 0.24.3 | [Default HTTP clients, domain results and private workers](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-http-tenant-catalogue-signed-2026-10-20.json) |
 | Java | http-request 6.0 and DavidWebb 1.3.0 | [URLConnection factories and DavidWebb's transitive JSON parser](../testing/java-published-http.md) |
-| C# / .NET | Flurl.Http 4.0.2 and Refit 16.4.0 | [HttpClient, generated Refit methods and parsed responses](../testing/evidence/dotnet-published-http-signed-2026-10-20.json) |
+| C# / .NET | Flurl.Http 4.0.2 and Refit 16.4.0 | [HttpClient, generated Refit methods and parsed responses](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-published-http-signed-2026-10-20.json) |
 
 ### Try a private JAR
 

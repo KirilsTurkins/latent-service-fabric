@@ -107,8 +107,8 @@ substitute for either check.
 Unknown, unsupported or exhausted analysis never authorizes promotion, including
 when a caller permits breaking changes. An allowance for a known breaking pair
 does not bypass runtime requirements, package integrity or current supply-chain
-authority. The implemented [rollout coordinator](../phase-2-rollouts.md) uses
-these checks for exact candidate transitions. [Canary promotion](../phase-2-canary-promotion.md)
+authority. The implemented [rollout coordinator](../deployment-rollouts.md) uses
+these checks for exact candidate transitions. [Canary promotion](../canary-promotion.md)
 additionally requires sealed attributed observations and an explicit operator
 command; it does not advance a plan automatically on a timer.
 
@@ -128,7 +128,7 @@ retained on each bundle, catalog release or dormant deployment.
 
 The Rust host API is the comparison surface for this slice. The existing
 `ContractService.CompareContracts` placeholder accepts only contract IDs and
-does not become package or rollout authority. The [operator CLI](../phase-2-operator-workflows.md)
+does not become package or rollout authority. The [operator CLI](../package-operations.md)
 exposes node admission and rollout operations that enforce compatibility; it
 does not add a standalone package-comparison command.
 

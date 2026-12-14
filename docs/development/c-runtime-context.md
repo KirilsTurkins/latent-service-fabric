@@ -1,6 +1,6 @@
 # C compiler stack and TLS context mechanism
 
-Issue #744 remains open. This explicit source transform is never selected by a
+ This explicit source transform is never selected by a
 builder or engine and does not establish pthread, C11-thread or standard I/O
 compatibility. No runtime profile, grant or language default changes.
 
@@ -53,7 +53,7 @@ The focused workflow runs the original twenty Rust parser/transform controls
 and six new C mechanism controls, then this compiler control. The exact
 [e6e52433 run39408486561/job118580143884](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39408486561/job/118580143884)
 passed all26 Rust cases and the compiled C/core-Wasm control. The
-[source-bound observation](../testing/evidence/c-context-mechanism-2026-10-20.json)
+[source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-context-mechanism-2026-10-20.json)
 records artifact12258655842 (8,635 bytes), all24 member digests, all9 exact
 Git input identities and an independent replay of the retained core under
 pinned Node. The actual C root/child records retain separate TLS counters
@@ -62,10 +62,7 @@ all six invalid-context traps. The original untransformed output fails isolation
 ordinary static lowering is concretely refused for absent TLS-base export.
 This remains a compiler mechanism control, with no canonical child or native
 runtime execution and no pthread-profile qualification. It builds only the small parser/encoder tool, with no
-native engine or application build. C ABI creation/join/identity, errno and key
-TLS destructors, mutex/condition/timed waits, CPU checkpoints, ordinary sockets,
-root draining, cancellation and cross-tenant physical reuse still require their
-own implementation and signed qualification before any #744 criterion closes.
+native engine or application build.
 
 The next explicit source-only PAL, `sdk/c-guest/runtime/tls-keys.c`, supplies
 ordinary WASI-musl `pthread_key_create/delete`, `pthread_get/setspecific` and
@@ -96,7 +93,7 @@ no libc thread stubs or ambient runtime are linked.
 
 The exact [577492a0 run39413924006/job118598192794](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39413924006/job/118598192794)
 passed all26 Rust controls, the original C isolation/refusal control and the new
-compiled TLS-key/errno control. The [source-bound observation](../testing/evidence/c-tls-keys-mechanism-2026-10-20.json)
+compiled TLS-key/errno control. The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-tls-keys-mechanism-2026-10-20.json)
 authenticates artifact12261121042 (14,640 bytes), its complete archive SHA-256,
 all35 CRC-checked members, all12 Git source rows and all8 product identities.
 An independent replay of the retained derived TLS-key core under Node24.19.0
@@ -123,7 +120,7 @@ links the new PAL with the same4MiB maximum memory and64KiB stack.
 passed the actual compiled-core C11 cases: root/child context isolation, deletion
 without callbacks, shared pthread/C11 exhaustion, error returns, stale handles,
 bounded/reentrant/cyclic destructors and context errno. The
-[source-bound original receipt](../testing/evidence/c11-tss-core-2026-10-20.json)
+[source-bound original receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c11-tss-core-2026-10-20.json)
 retains the original report and all44 member identities for artifact12296081910
 (19,765B; SHA-256 `9d25dc0ce5d68e80cd7108f5c6c41fa9775e6af27ef8b4bc6903aecfaf837985`).
 Independent review authenticated all14 Git sources and11 products and replayed
@@ -131,7 +128,7 @@ the retained C11 core under the same Node24.19.0 public assertions.
 All original26 Rust/parser, C isolation/refusal and pthread controls remain.
 This C11 source addition does not select a production thread profile or supply
 thread creation/join, canonical children, charged bootstrap, synchronization,
-checkpoints or signed/native physical retirement. #744 remains open.
+checkpoints or signed/native physical retirement.
 
 ## Once initialization across an owned wait
 
@@ -240,7 +237,7 @@ be counted as full #744 support.
 passed all40 exact Rust controls at source065623b99069, including all26 original
 cases and14 new C layout, admission, immutable-image and guarded-root cases.
 The unchanged controller also passed the existing actual compiled C, pthread
-key/errno and C11 TLS controls. The [source-bound observation](../testing/evidence/c-thread-bootstrap-source-controls-2026-10-21.json)
+key/errno and C11 TLS controls. The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-thread-bootstrap-source-controls-2026-10-21.json)
 records artifact12321705701 (19,757B), all44 CRC-checked members,14 original
 controller source rows and11 products. The three new Rust modules are bound
 separately to the actual job's checked-out Git source and exact case log; they
@@ -363,7 +360,6 @@ inputs (74 distinct files), five observed tools and four pinned libc preimages
 were checked. The actual System closure contained10 functions and no TLS read;
 the allocator-TLS source control is separate. Two new registry labels were
 corrected to their actual `component::c::tests` module paths without rerunning
-unchanged code. The [compact observation](../testing/evidence/c-canonical-abi-source-2026-10-21.json)
+unchanged code. The [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-canonical-abi-source-2026-10-21.json)
 preserves every prior failure and the exact historical source attribution.
-No canonical child or production native runtime executed, and ordinary
-create/join, checkpointing, blocking I/O and whole #744 qualification remain open.
+This test ran neither a canonical child nor a production native runtime.

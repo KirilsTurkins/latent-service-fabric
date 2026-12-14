@@ -26,7 +26,7 @@ A matching store label cannot recreate a lost fresh-initialization witness.
 
 The Phase 4 budget profile and `state` settings must appear together. Enforced
 supply-chain admission, durable audit and capability-policy ownership are also
-required. Optional Phase 3 ceilings fund separately installed stateless services;
+required. Optional provider ceilings fund separately installed stateless services;
 they do not authorize immediate HTTP, blob or child calls inside strict commands.
 Configuration cannot grant namespace access, clock continuity or restore approval.
 

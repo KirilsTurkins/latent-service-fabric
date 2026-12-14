@@ -36,7 +36,7 @@ be known/reaped with zero active provider owners before cell reuse; final node
 and zero-contact observation-peer retirement remain mandatory.
 
 Focused source/authority controls and three ordinary
-[CLR reference modes](evidence/dotnet-resource-runtime-clr-reference-2026-10-20.json) pass.
+[CLR reference modes](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-resource-runtime-clr-reference-2026-10-20.json) pass.
 The original 19ff attempt failed before AOT during generated-output capture;
 b168 genuinely compiled the component, then exposed a controller generation
 conflict. The 30eb exact-component replay passed both tenants' authority setup
@@ -47,7 +47,7 @@ passed all eight bounded observer controls.
 [The corrected signed replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39466265217/job/118778369144)
 passed all 15 outcomes on exact source2d18: two pre-guest runtime denials,
 two caught secure-operation denials and eleven joined lifecycle calls. The
-[compact observation](evidence/dotnet-resource-runtime-signed-2026-10-20.json)
+[compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-resource-runtime-signed-2026-10-20.json)
 binds the original b168 AOT component and f919 native products separately.
 Artifact12284633689 was authenticated in full:8,533,100 bytes,431 CRC/hash
 members and41 exercised Git material rows. Both pending activations produced

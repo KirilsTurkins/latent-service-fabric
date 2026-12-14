@@ -223,47 +223,17 @@ route; version-associated illustrations use the content channel and byte hash.
 The brand directory is not implicitly copied. Current diagrams and immutable
 release copies are recorded in the [illustration inventory](../assets/illustrations.json).
 
-## Coverage is a review contract, not a page counter
+## Check coverage
 
-[The finite coverage inventory](../../website/content/coverage.json) has 27
-required outcome rows across #345's six areas. Its
-[contract](../../website/content/coverage-contract.json) and
-[schema](../../website/content/coverage.schema.json) validate unique IDs, actual
-published pages, source/evidence paths, implementation prerequisites and delegated
-guide owners. The maintainer accepted all 27 practical-guide outcomes on September 26, 2026,
-and delegated the newer developer-workflow additions without another approval.
-The [review record](phase3-guide-review.md) distinguishes that decision from
-command execution and site validation.
-Linked test sources are labelled available-not-run, not executed receipts.
-Guide/runbook owners and phase gates cannot be implementation prerequisites:
-#237 consumes the guides, not the other way around.
+The [coverage inventory](../../website/content/coverage.json) maps the required outcomes to pages, sources and executable checks. Run the acceptance check after changing those routes.
 
 ```text
 npm run coverage:acceptance
 ```
 
-This command must pass before documentation-gate closure. The
-ordinary `check` verifies truthful metadata without claiming guide completion.
-Acceptance additionally requires an actual guide, all ten authoring criteria,
-the source-bound human review and its delegated updates, and version-bound execution receipts. The
-maintainer is the sole human reviewer for this gate; an unavailable agent
-review does not add another approval requirement or count as a completed review. A page
-being present or a test file existing cannot satisfy those conditions. #237
-retains the integrated runbook/support matrix, with #357/#358/#359/#361 as its
-delegated authoring owners. No runtime examples are executed by this checker.
-Use the [27-outcome review checklist](phase3-guide-review.md) to collect rendered
-walkthrough results and record the exact source reviewed.
+Keep each outcome tied to its actual workflow. A page with a valid link can still describe a command that no longer exists.
 
 ## Maintained interfaces and publication
-
-| Owner | Delivered interface and retained responsibility |
-| --- | --- |
-| #351/#352 | Registered source-region extraction and selectable examples. Preserve exact source/version/region identities and finite bounds instead of duplicating SDK implementations. |
-| #353 | Source-bound `site-manifest`, frozen documents, sidebars, example bundles and illustrations. Missing historical examples fail rather than using current SDK files. |
-| #349/#350 | Shared theme tokens, reviewed global brand assets and maintained illustrations. Frozen historical bytes remain unchanged. |
-| #354 | Version-aware search, task navigation and keyboard/accessibility/browser checks consuming the same page/source/channel metadata. |
-| #355 | One protected Pages writer publishes the exact successful development CI artifact. Deployment and rollback retain the original source, CI attempt, artifact and publisher identities. |
-| #356 | Useful Wiki content has maintained replacement pages. The Wiki and both old publisher registrations are disabled; all live replacement routes passed the [complete-site cutover](wiki-cutover-review.md). |
 
 Repository CI selects the maintained website validation profile and retains
 full validation for unknown source. Generated-directory exclusions are scoped;
@@ -289,5 +259,4 @@ path. Compiler errors remain visible and must be fixed in owned code or reported
 as migration incompatibilities; do not rewrite frozen content to hide them.
 Browser installation failure is distinct from a passing compiler test. No live
 Pages deployment, released snapshot, full guide acceptance, or Linux-host result
-is inferred from local Windows success. The continuing documentation milestone
-stays open after its finite initial gate is accepted.
+is inferred from local Windows success.

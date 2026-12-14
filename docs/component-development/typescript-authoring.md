@@ -368,4 +368,4 @@ allocation grew by 4,903,472 bytes. The next activation returned to the original
 9,502,720-byte Wasm memory footprint. The result also records C stack use and capacity,
 activation fuel and the node's peak memory. GC chunks and Wasm memory enclose other
 allocations and must be interpreted separately. The measurement bindings are linked
-only into the profiling SDK. [Signed run and measurements](../testing/evidence/typescript-engine-heap-2026-12-08.json)
+only into the profiling SDK.

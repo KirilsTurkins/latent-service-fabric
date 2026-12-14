@@ -225,15 +225,3 @@ only a redacted record of `SOURCE_COMMIT`, pinned toolchain/images, actual named
 test outcomes and cleanup confirmations. After review, remove only that new,
 resolved review directory. Do not remove an installed node's state, credentials,
 provider inventory or another worktree's target.
-
-The [core/provider validation handoff](../development/core-guide-validation.md)
-records the executed provider, management and recovery scenarios, including
-their source and cleanup results. The
-[guide acceptance inventory](../development/operator-guide-acceptance.md)
-records the completed maintainer review. These engineering records are available
-when you need to check which implementation and environment were tested.
-
-Continue with [policy receipt/revocation recovery](reconcile-a-policy-change.md)
-and the [operator delivery path](../learn/deliver-and-recover-a-capsule.md).
-This page consumes existing implementations and tests; it adds no provider,
-alternate transport suite, production certification or release publication.

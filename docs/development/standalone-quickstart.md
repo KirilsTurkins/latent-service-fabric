@@ -5,9 +5,9 @@ boundary, start with [Deliver, invoke and recover a capsule](../learn/deliver-an
 Native rootless/server installation remains a separate
 [verified-bundle path](../installation.md), with no container-runtime prerequisite.
 
-The first sequence retains the Phase 1 trusted-local compatibility workflow.
+The first sequence retains the trusted-local compatibility workflow.
 For authenticated packages, managed receipts, canary promotion and rollback,
-use the [bounded Phase 2 workflow](#bounded-phase-2-operator-workflow) below.
+use the [bounded workflow](#bounded-operator-workflow) below.
 
 This Linux Bash sequence builds the maintained echo component, starts one local
 node, and uses separate `latent` processes for publication, deployment, invocation,
@@ -234,9 +234,9 @@ The published release remains durable; this script deliberately deletes its
 deployment. Activation history and the resident prepared cache do not persist
 across restart. Optional authenticated native caching is a separate node setting.
 The finite run demonstrates this workflow and its reported cleanup; it is not
-the scale, soak, or completion evidence required by Phase 1 issue #16.
+the scale, soak, or completion evidence required by issue #16.
 
-## Bounded Phase 2 operator workflow
+## Bounded operator workflow
 
 Run this Linux Bash sequence from the repository root with Python 3.13, the
 pinned toolchain, Docker and OpenSSL available. It builds the current CLI and
@@ -289,23 +289,13 @@ The command has a finite workflow deadline and fixed fixture populations;
 retained child ownership and separate cleanup deadlines cover interruption.
 Its result uses `latent.operator.workflow-test.v1`. Successful execution establishes
 this bounded integration schedule only. The signed build observation is synthetic
-test data, not evidence of a real production build. Actual observed-build tests
-and historical Phase 1 measurements retain their separate purposes. The
-[Phase 2 completion review](../phase-2-completion.md) combines the relevant
-evidence and records the completed gate's limitations; this Phase 2 scenario
-does not qualify the additional Phase 3 provider/client/browser paths. The
-retained passing run is a fixed integration observation, not a
-zero-error availability guarantee. Its preceding unclassified `Unavailable`
-attempt remains in the [attempt ledger](../../benchmarks/phase2/2026-09-13/attempts.json).
-The supplied source commit identifies the binary build's base; run from a clean
-checkout when associating it with unchanged source, and retain the actual binary
-and collector digests instead of substituting a later release revision.
+test data, not evidence of a real production build.
 
 For an already owned matching loopback TLS fixture, supply both
 `--registry-origin https://127.0.0.1:PORT` and `--registry-ca /absolute/ca.der`.
 It must use the maintained fixture's credentials and OCI behavior; the runner
 does not acquire or clean up an externally supplied registry. See
-[operator workflows](../phase-2-operator-workflows.md),
+[operator workflows](../package-operations.md),
 [management services](../reference/management-services.md) and
 [validation](../../VALIDATION.md#package-and-delivery-validation) for the underlying
 contracts and focused tests.

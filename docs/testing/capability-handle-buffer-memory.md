@@ -18,7 +18,7 @@ The programme preserves the original 177 selectors and adds six handle controls
 and five copied-buffer controls. Independent verification checked 179 CRC
 members, 85 exact commands, 170 stream identities, 150 source materials and all
 five native products. The normal build authenticated the selected local Bytes
-fork first. The [additive observation](evidence/host-codec-handle-buffer-native-2026-10-23.json)
+fork first. The [additive observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/host-codec-handle-buffer-native-2026-10-23.json)
 and immutable `tools/host_codec_handle_buffer_native_products.py` retain this
 exact workflow-dispatch origin; the earlier 177-control observation is unchanged.
 

@@ -100,15 +100,14 @@ resource call. These ten calls are additional to the original 27 authoring,
 fault and peer outcomes. Original deadlines, limits, cleanup and signed
 admission remain required.
 
-The [retained signed observation](../testing/evidence/c23-resources-passed-2026-10-19.json)
+The [retained signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c23-resources-passed-2026-10-19.json)
 binds the actual 37-outcome C23 pass to tested source, exact helper inputs and
 the ordinary-default native tuple. Four logical resources / three objects,
 six exact resource results and trap/fuel followed by fresh calls passed after
 the originals were removed. The same run retained all original 38 clock/entropy,
 41 stdio and 37 combined outcomes. All invocation processes were reaped; 32 idle
 topology samples and 12 provider-idle checks passed, with clean node shutdown.
-C concurrency, writable scratch and complete six-language resource/facility
-acceptance in issue #681 remain open.
+This resource test does not exercise concurrency or writable scratch.
 
 Related: [C authoring](c-authoring.md), [captured dependencies](application-dependencies.md),
 and [standard C facilities](c-standard-facilities.md).

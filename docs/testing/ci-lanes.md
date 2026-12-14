@@ -14,7 +14,7 @@ The required `rust` job uses a fixed eight-variant matrix:
 | --- | --- |
 | checks | Formatting, deterministic dependency checks, workspace and independent production checks, bindings and both Clippy policies |
 | tests | Complete discovery, authenticated AOT preparation, ordinary workspace tests, doctests, signing compatibility and bounded resource units |
-| qualification | The unchanged metadata working-set and deterministic Phase 3 security qualifications with fresh local Cargo inventories |
+| qualification | The unchanged metadata working-set and deterministic runtime security checks with fresh local Cargo inventories |
 | provider | Fresh pinned S3 fixture, positive/negative S3 runs, Vault, NATS events/triggers and capability-policy CLI |
 | renderer-public | Browser component, SSR/hydration, browser boundary, exact HTTP response-policy/operator proof, generic Angular/node cases and discovery fault control |
 | renderer-angular | Build contracts, fresh actual Angular package, admission/runtime and hydration |
@@ -156,7 +156,7 @@ Each child diagnostic records named preparation/execution/teardown stages throug
 - the validated child receipts and their stage timings.
 
 Actions retains the complete '$RUNNER_TEMP/ci-lanes/' directory for 14 days.
-Browser receipts and existing Phase 2 receipts remain separate artifacts.
+Browser receipts and operator test results remain separate artifacts.
 
 The serial pre-lane baseline for the current integration source is Actions run
 35634834989 at development ffa90dc3f76f4bc589be63d313103fdb67fb5f1b.
@@ -187,7 +187,7 @@ The structural guard requires:
 - one lane coordinator per selected integration variant, using its fresh workspace inventory;
 - renderer setup/component preparation under the reviewed variant and profile conditions;
 - removal of the old consecutive provider/renderer run slots;
-- Phase 2/T1 physical work on isolated producing runners; and
+- operator and renderer measurements on isolated producing runners; and
 - manual catalog scale remaining manual.
 
 Rollback restores the previous monolithic required jobs and reviewed contract

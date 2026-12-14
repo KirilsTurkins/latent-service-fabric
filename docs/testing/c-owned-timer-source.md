@@ -3,7 +3,7 @@
 The owned C profile now has source for pthread/C11 mutex deadlines, condition
 timeout and reacquisition, `nanosleep` and `thrd_sleep`. The finite signed
 36-outcome programme passed on the source and native products recorded below.
-The full #744 runtime remains incomplete. Timed operations require both
+Timed operations require both
 `c-context144-sync-cooperative-v1` and the explicit standard clock/entropy or
 combined facilities profile. It does not install ambient clocks or grants.
 The untimed profile retains its existing selected behavior; timed methods there
@@ -42,9 +42,7 @@ mutex success/timeout, condition notify/timeout/reacquisition, independently
 runnable siblings and fresh calls. Timer/Wait refusal and timer-specific
 cancellation/deadline still require further actual cases. The programme retains
 original limits, actual provider/physical retirement and exact compiler/libc/native
-identities. Recurring callbacks, ordinary cancellation
-unwind, compiled CPU checkpoints, sockets and unchanged published/transitive
-library qualification remain separate open requirements of #744 and #736.
+identities.
 
 The owning programme is `.github/workflows/c-timed-runtime.yml`. It used
 one newly captured clock-selected component and the exact 163-control native
@@ -74,7 +72,7 @@ component, 26 successful build commands and all original twenty cases plus
 sixteen timer/authority/fresh cases. All 36 calls have complete retirement,
 five physical owner counters and eighteen active provider counters at zero,
 followed by clean node/peer shutdown. The
-[source-bound observation](evidence/c-timed-runtime-signed-2026-10-22.json)
+[source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-timed-runtime-signed-2026-10-22.json)
 retains actual input, compiler, native and artifact identities. A separate
 CI failure exposed cumulative child-budget retention by physically retained
 session headers, so these products do not establish complete retirement.
@@ -91,7 +89,7 @@ native177 products. Independent strict live verification checked all 518
 archive members, 114 Git materials, 57 recipe inputs, 66 captured sources,
 26 successful build commands and 151 CLI calls. All 36 retirements have zero
 physical/provider owners, followed by clean node and peer shutdown. The
-[current source-bound result](evidence/c-timed-runtime-signed-2026-10-23.json)
+[current source-bound result](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-timed-runtime-signed-2026-10-23.json)
 retains its own component, source, artifact and audit observations. The earlier
 native172 C success and all failed attempts remain separately attributable.
 The original readers/defaults and all C case, owner, fuel, memory and timing
@@ -107,7 +105,6 @@ doubles. During the first timer-stop it expires and poisons a later wait node,
 then publishes a new waiter. The broadcaster must reread the live queue and
 leave the newer sequence untouched. This source control passed; it does not
 claim canonical execution, original-ledger execution or signed qualification.
-
 
 ## Clock-only libc wait bridge
 
@@ -168,7 +165,6 @@ on 14a55263ca17359603df3691f20a1dcac25ca17e reached the timed-sleep case and
 trapped; its exact cause remains unproved. That failure is not resolved or
 reclassified by this bridge, and signed timer/readiness qualification remains
 open.
-
 
 The same owner now appends one separately named descriptor-free select case
 after the original thirty-six outcomes. In that fresh signed invocation, the

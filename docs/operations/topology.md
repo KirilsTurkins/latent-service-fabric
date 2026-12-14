@@ -88,13 +88,13 @@ resources. Do not plan one heap, connection pool or listener per service.
 Measure capacity with your own workload, including the providers, auditing and
 package verification you enable. Cache sizes and execution-cell counts are
 limits to configure, not throughput guarantees. The
-[resource reports](../testing/phase3-resource-recovery.md) describe the workloads
+[resource reports](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase3-resource-recovery.md) describe the workloads
 used for development measurements and their limitations.
 
 ## Observability and future production topology
 
-Current inventory, [telemetry](../telemetry.md), [audit](../phase-2-audit.md) and
-[canary observations](../phase-2-canary-observation.md) expose distinct evidence.
+Current inventory, [telemetry](../telemetry.md), [audit](../deployment-audit.md) and
+[canary observations](../canary-observation.md) expose distinct evidence.
 Audit scan completion does not erase dropped observations, unknown outcomes or
 prior-session loss. Healthy promotion uses sealed attributed observations, not
 arbitrary dashboard counters. No hosted dashboard or general OTLP exporter is

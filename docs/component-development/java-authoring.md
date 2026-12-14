@@ -22,7 +22,6 @@ To expose selected typed operations through shared HTTP ingress, use the
 typed domain contract, includes explicit private-operation exclusions and
 checks stale source-bound generation before building.
 
-
 Create an independent Java project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout and
 uses a pinned copy of the maintained guest SDK.
@@ -126,7 +125,7 @@ The compiler selects the Phase 4 compatibility catalogue only after checking the
 captured profile, binding links, schema and exact State and intents WIT. This
 recognizes their declared ABI in the report; provider installation, current
 grants and signed execution remain separate checks. Ordinary projects retain
-the Phase 3 catalogue.
+the stateless catalogue.
 
 ## 2. Build and package the project
 
@@ -520,7 +519,7 @@ trust settings unchanged. A changed certificate invalidates the reviewed native
 inputs; resolve and review again. Private keys and uncaptured or transient paths
 are rejected, and the private truststore is destroyed with the resolution stage.
 
-[The measured private Maven fixture](../testing/evidence/java-private-maven-capture-2026-10-02.json)
+[The measured private Maven fixture](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-private-maven-capture-2026-10-02.json)
 used the maintained CLI with a real authenticated HTTPS repository, the pinned
 JDK and Gradle, and a newly selected private JAR. All seven controls passed:
 wrong or missing credentials, an incomplete pair and an untrusted CA fail;
@@ -535,14 +534,13 @@ boundary with the separate [native dependency control](../testing/java-library-i
 It captures two public direct libraries, their transitive closure and two
 independent local JARs before a network-disabled compile and signed node run.
 
-The [15 October native control](../testing/evidence/java-dependency-ingestion-2026-10-15.json)
+The [15 October native control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-ingestion-2026-10-15.json)
 records a fresh network-disabled build and enforced ordinary-node execution of
 that exact library graph, resource and declared-error recovery. The independent
 approved annotation-processor control also passed actual source-ownership
 negatives, host containment and three signed-node calls with clean shutdown.
 Both controls retain their actual source, component and native-product identities;
 the remaining installed/private and failure-lifecycle gates stay explicit.
-
 
 ## Source-pinned compiler profile and measured component construction
 
@@ -556,7 +554,7 @@ feasibility helper keeps its original explicit SDK. This uses the existing SDK
 builder and installer; it does not publish a release or add an application
 compiler-selection option.
 
-[Compiler evidence](../testing/evidence/java-private-scalar-compiler-2026-10-25.json)
+[Compiler evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-private-scalar-compiler-2026-10-25.json)
 binds the authenticated compiler, unchanged generated C and successful component
 construction. [The detailed record](../runtime/java-activation-fibers.md#compiler-diagnostics-and-measured-construction)
 keeps measured sizes, original failures, distribution checks and qualification limits.
@@ -581,17 +579,15 @@ hit with expired source dates, tamper refusal, a tokenless cold miss and an
 otherwise matching expired origin refusal. No compiler or product check was
 repeated for this cache-only source change.
 
-
 ## Retained public fibers through the normal signed node
 
-[The 26 October runtime receipt](../testing/evidence/java-retained-fibers-runtime-2026-10-26.json)
+[The 26 October runtime receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-retained-fibers-runtime-2026-10-26.json)
 records all twelve original signed calls on a source-matched v11 host without
-Java/component recompilation. [The detailed runtime record](../runtime/java-activation-fibers.md#retained-public-fibers-through-the-normal-signed-node)
-retains the actual IDs, Store progress, cleanup samples, limits and remaining #741 gaps.
+Java/component recompilation.
 
 ## Published worker libraries through the normal signed node
 
-[The worker-library receipt](../testing/evidence/java-published-workers-runtime-2026-10-26.json)
+[The worker-library receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-published-workers-runtime-2026-10-26.json)
 records twelve signed calls using ordinary Commons Lang3 3.14.0 and Hutool Core
 5.8.40 factories, one normally compiled component and a source-matched v12 host.
 All returned `42`, created fresh Stores and reached zero in the seven reported idle
@@ -601,8 +597,7 @@ declared activation wait and private JDK wait reference.
 
 The receipt also preserves 36 earlier thread/I/O/JDK-timer calls as separate v11
 evidence from the failed normal authoring run. Neither those observations nor the
-new twelve are retagged as later native cohorts. Full Java-profile and cost-model
-qualification and whole #741 closure remain open.
+new twelve are retagged as later native cohorts. See the [runtime matrix](runtime-capabilities.md#java) for the scope of the Java profile.
 
 ## Concurrent socket reads and writes
 
@@ -610,7 +605,7 @@ The signed socket workload uses a Java monitor to signal that the reader thread
 has started. The peer holds its reply until a sibling thread writes on the same
 socket and the runtime reports a pending read. On three fresh nodes the sibling
 wrote byte 46, the waiting reader received byte 47, and each invocation charged
-one connection. The [signed socket runs](../testing/evidence/java-socket-monitor-rendezvous-2026-12-05.json)
+one connection. The [signed socket runs](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-socket-monitor-rendezvous-2026-12-05.json)
 record the peer events, consumption, and counters after cleanup.
 
 A sibling can call `Socket.close()` while a read or write is blocked. Grant
@@ -618,7 +613,6 @@ A sibling can call `Socket.close()` while a read or write is blocked. Grant
 closed, requests shutdown, and waits for the pending operation to return before
 consuming its connection handle. An interrupted write can leave a prefix at
 the peer. Angus Mail exercises this path through its own scheduled write timeout.
-[Stock JDK and signed socket results](../testing/evidence/java-angus-pending-socket-close-2026-12-06.json)
 
 ## Use the default TCP socket factory
 
@@ -643,7 +637,6 @@ On both stock JDK 25 and the signed numeric component, each overload sent
 byte 42, closed the output side, and read byte 43 followed by EOF. Each signed
 exchange charged one outbound request. The hostname-only grant denied the
 same caller-supplied address before peer contact.
-[Signed and stock factory results](../testing/evidence/java-default-socket-factory-2026-12-06.json)
 
 A signed Angus Mail client and an independently signed JAR resource service
 also ran on a node with one execution cell. After the peer read the request and
@@ -652,7 +645,6 @@ The same service ran after a sibling closed a pending read and after Angus
 timed out a pending write. Fresh mail exchanges succeeded after the resource
 service trapped. Each service needed its own grants. The resource service
 used only its two clock grants and made zero network contacts in seven calls.
-[Java single-cell recovery results](../testing/evidence/java-angus-foreign-resource-recovery-2026-12-06.json)
 
 ### A direct read and a scheduled read on the same cell
 
@@ -667,13 +659,11 @@ The direct read used 22,834,493 fuel and the scheduled read used 23,629,837.
 Both reported a guest peak of 15,131,114 bytes. The process samples cover the
 entire single-cell node before the call, while the read was pending, and after
 completion. The timing and memory values describe this run.
-[Per-call measurements and inputs](../testing/evidence/java-scheduler-socket-cost-2026-12-06.json)
 
 The Java socket check reads each retained audit record from a fixed journal
 snapshot. A scheduled Angus Mail call returned the same eight stream events
 with 128-record and single-record pages. Both scans covered all 332 retained
 records. The single-record query took 89 pages.
-[Signed audit comparison](../testing/evidence/java-socket-audit-retention-2026-12-06.json)
 
 ## Completed logical threads
 
@@ -688,18 +678,17 @@ and its 64 KiB payload through weak references. While the join callback was stil
 on the stack, both remained reachable. On a later timer turn the collector cleared
 both references on each of two tenants. The original component retained both
 objects at that same point. Both builds rejected restart and a fresh invocation
-on each tenant saw no previous worker state. The [signed observations and per-call costs](../testing/evidence/java-completed-thread-gc-2026-12-04.json)
+on each tenant saw no previous worker state. The [signed observations and per-call costs](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-completed-thread-gc-2026-12-04.json)
 include both components, the ordinary JDK reference and the original guest limits.
 
 ## Ordinary scheduled executors and published timers
 
-[The scheduled-library receipt](../testing/evidence/java-scheduled-libraries-runtime-2026-10-26.json)
+[The scheduled-library receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-scheduled-libraries-runtime-2026-10-26.json)
 records sixteen signed calls on a source-matched v14 host: twelve unchanged
 Commons TimedSemaphore default-factory calls and four pending default
 CompletableFuture/shutdown-rejection calls. All returned `42`, created fresh
 Stores and retired the seven reported idle counters. Actual JDK/source/model
-controls passed. The exercised scheduling paths passed; broader scheduler
-APIs, GC, full cost/profile qualification and whole #741 remain open.
+controls passed. The test exercised these scheduling paths only.
 
 ### Buffer lifetime across a scheduled mail task
 
@@ -715,6 +704,6 @@ The node observed one pending read, one granted connection and four committed
 stream operations. Its activation memory meter peaked at 14,776,854 bytes.
 Broker, I/O and connection counters returned to zero. The measured process
 memory, compiler heap setting and peer events are recorded alongside the
-stock result. [Scheduled buffer measurements](../testing/evidence/java-scheduled-mail-buffer-lifetime-2026-12-06.json)
+stock result.
 
-The installed test runs collection and its subsequent SMTP call on a fresh node with the same 4,096-record journal and 8 MiB metadata budget. Both the collection and the fresh call must commit a connect, write, read and close. A separately signed tenant also runs after collection and after revocation. [Mail journal measurements](../testing/evidence/java-signed-mail-collection-journals-2026-12-07.json)
+The installed test runs collection and its subsequent SMTP call on a fresh node with the same 4,096-record journal and 8 MiB metadata budget. Both the collection and the fresh call must commit a connect, write, read and close. A separately signed tenant also runs after collection and after revocation.

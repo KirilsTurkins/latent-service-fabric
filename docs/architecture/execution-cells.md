@@ -134,12 +134,6 @@ Conformance tests must detect cross-activation data leakage.
 
 ## Measured engine and ownership tradeoffs
 
-The [extension results](../phase-1-extension-completion.md#tuning-and-closure)
-retain the on-demand/speed default and the measured pooling tradeoffs.
-Pooling does not remove the fresh-store boundary or permit cell reuse
-before execution and cleanup have retired. Prepared-cache capacity
-describes retained code, not resident service instances or available cells.
-
 The concrete owners are the [fixed cell pool](../../crates/latent-scheduler/src/fixed_pool/mod.rs),
 [local activation manager](../../crates/latent-node/src/activation_manager/mod.rs) and
 [transaction runtime](../../crates/latent-node/src/transaction_runtime/mod.rs).

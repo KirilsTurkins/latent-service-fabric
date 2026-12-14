@@ -59,6 +59,14 @@ External client interfaces in Go, TypeScript, Java, .NET, C and Rust are separat
 from guest execution profiles. They do not establish general Go/JVM/.NET/JS guest
 support or a Node.js/WASI environment inside an LSF activation.
 
+## Library runtime and network profiles
+
+The common wrappers below cover direct SDK calls. A library using ordinary
+threads, timers or sockets also needs a compatible [runtime](runtime-capabilities.md).
+Follow [network access](../how-to/choose-network-access.md) to choose between
+typed HTTP and TCP. Check the [host profile](../runtime/host-abi-profile.md#optional-host-profiles)
+for native threads, per-operation HTTP timers, polling or named addresses.
+
 ## Exact toolchain and host surface
 
 Use the pins in [tools/toolchain.toml](../../tools/toolchain.toml): Rust 1.97.1,

@@ -24,7 +24,7 @@ the receipt states whether the actual sample exceeds32 bits, without pretending
 a short activation demonstrates a long interval. No sleep, test clock or host
 override is added. The existing int64 producer mapping and millisecond wall
 resolution are preserved. The
-[existing .NET wall observation](../testing/evidence/dotnet-utc-resource-control-2026-10-12.json)
+[existing .NET wall observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-utc-resource-control-2026-10-12.json)
 already records full-width ticks and Unix milliseconds and is not rerun here.
 
 The normal55-minute Java parent and its original jobs, commands and deadlines
@@ -48,8 +48,7 @@ Compiler-cache acquisition may compile its ordinary
 warm-up greeting; that output is separate from the observed resource component.
 An explicitly historical diagnostic replay must retain its original native and
 companion ancestry and cannot manufacture a current normal qualification.
-Concurrent callbacks, root cancellation, pending flush, cross-tenant state and
-the full six-language resource/error matrix remain open under #681/#736.
+For concurrent callbacks and cancellation behavior, see the [Java runtime guide](../runtime/java-activation-fibers.md).
 
 ## Actual finite observation
 
@@ -61,9 +60,8 @@ recovery. Actual wall1792480163322ms and monotonic12766821029ns both exceeded
 32bits, with no sleep or test-clock override. Wall was inside the retained host
 interval; monotonic origin remains activation-local.
 
-The [source-bound observation](../testing/evidence/java-resource-conformance-signed-2026-10-20.json)
+The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-conformance-signed-2026-10-20.json)
 authenticates artifact12247220241/all418 members, all79 exercised production
 materials, the fresh619577-byte greeting/component/source inventory and original
 79d companions/03a helpers/75 host ancestry. No native/five-template rebuild or
-fabricated current normal receipt was used. The required coupled runtime/
-concurrent/cross-tenant matrix remains open.
+fabricated current normal receipt was used.

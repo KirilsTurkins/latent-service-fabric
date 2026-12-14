@@ -95,7 +95,7 @@ cli audit query --scope tenant --page-size 16
 ```
 
 The basic tutorial node has no durable audit configured, so use this command
-only after enabling it through the [audit configuration](../phase-2-audit.md).
+only after enabling it through the [audit configuration](../deployment-audit.md).
 Continue with the returned cursor, if any. An empty page with a cursor is not
 necessarily the end of history, and an audit acknowledgement is separate from
 the underlying operation result.

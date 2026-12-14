@@ -23,7 +23,6 @@ reached 1,212,416 live stack bytes and returned the expected checksum. The same
 four workers ran as package initializers under both limits. The four programs
 shared a 64 MiB Store budget, one billion fuel and a 120-second deadline.
 The sixteen-task runtime envelope also applied to their initializer work.
-[Signed stack-span observations](../testing/evidence/go-aggregate-stack-spans-2026-12-04.json).
 
 ## Individual stack ceiling
 
@@ -132,17 +131,15 @@ be among the original at-most16 captured frames. Generic
 `GuestTrap`, fuel exhaustion, memory exhaustion or an unrecognised frame is not
 cap evidence. That observer and concrete mapping must be reviewed before a
 campaign. The eighth campaign below executed both the mapping and observer.
-
-This is partial #742 criterion5 qualification. The eighth campaign below
+The eighth campaign below
 passed the normal compiler/component/package and strict provenance paths,
 three attributed stack-cap refusals, four successful invocations and original
 user-space owner retirement. It does not complete independent aggregate/native
 cost accounting, production provider/kernel requirements or the whole ticket.
 
-
 The eighth owning campaign, source `f7df6c1b6da0026b1fc0ab3653f2342f4edf77fd`,
 [run40087350864](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40087350864),
-passed all seven signed attempts. The [public receipt](../testing/evidence/go-stack-ceiling-signed-2026-10-24.json)
+passed all seven signed attempts. The [public receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-stack-ceiling-signed-2026-10-24.json)
 retains the exact original observations, both normal build records, the numeric
 mappings, policy/publication identities and selected raw artifact member hashes.
 Artifact12557342920 is 4,336,364 bytes, SHA256
@@ -289,4 +286,4 @@ initialization. Each refusal was followed by a successful fresh invocation.
 The original Store, instance, reservation, reserved fuel and reserved memory
 counts returned to zero after every attempt. The programme used its original
 64 MiB and one-billion-fuel budget. Aggregate native and kernel accounting
-remains open. [Seven signed results](../testing/evidence/go-stack-ceiling-current-2026-11-23.json)
+remains open.

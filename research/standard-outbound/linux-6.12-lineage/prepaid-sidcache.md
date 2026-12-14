@@ -65,7 +65,7 @@ The actual hosted object campaign passed at exact source
 `53b42987c43a9de7d7460befc1741cfe4a82f496` in run `39546640777`, job
 `119046190396`. All fifteen original-header Kbuild objects, 52 private
 functions, 59 source/controller controls and twenty owned commands passed.
-The [retained compiled observation](../../../docs/testing/evidence/kernel-sidcache-objects-compiled-2026-10-21.json)
+The [retained compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-sidcache-objects-compiled-2026-10-21.json)
 binds the authenticated archive, original 256-entry cache configuration,
 derived files, objects and bounded diagnostics. These objects remain unlinked.
 
