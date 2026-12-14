@@ -177,8 +177,8 @@ def inputs(api, config, language, index):
     return runtime_path, tools_path
 
 
-def prepare(api, config, language, index, helper_sha, *, backend_config=None, project_parent=None, case_set=None,
-            watch_project=False, recovery_case=None, newcomer_project=False, offline_rust=False):
+def build_project(api, config, language, index, helper_sha, *, backend_config=None, project_parent=None, case_set=None,
+                  watch_project=False, recovery_case=None, newcomer_project=False, offline_rust=False):
     require(not offline_rust or (language == 'rust' and backend_config is not None
             and read_json(backend_config)['kind'] == 'linux' and not watch_project
             and not newcomer_project and recovery_case is None and case_set is None),
@@ -275,11 +275,6 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
             from dev_packaged_authority import call as recovery_observation
         retention = recovery_observation(api, config, {'workspace': workspace, 'user': owned['user'],
             'helperSha256': helper_sha}, 'configure-expiry')
-    fixtures = ['--fixtures', project / 'tests/clock-zero.json'] if case_set == 'clock' else []
-    admission = 'trusted-local' if watch_project or newcomer_project else 'signed-fixture'
-    profile = api.call('prepare-test', '--workspace', workspace, '--consent-test-fixtures',
-                       '--admission', admission, '--tool-root', selected['directory'], *fixtures, timeout=120)
-    require(profile['admission'] == admission, 'explicit-qualification-admission-required')
     authored = {entry['path']: digest(project / entry['path']) for entry in manifest['snapshot']['files']}
     authored.update({'latent.project.json': digest(project / 'latent.project.json'), 'app/.env': digest(sentinel)})
     if case_set is not None:
@@ -290,7 +285,7 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
                      'tests/value-input.json', 'tests/value-expected.json'):
             authored[name] = digest(project / name)
     result = {'workspace': workspace, 'user': owned['user'], 'project': str(project), 'helperSha256': helper_sha,
-            'build': built, 'profile': profile, 'tools': selected, 'authoredSource': authored, 'sourceRejections': security}
+            'build': built, 'tools': selected, 'authoredSource': authored, 'sourceRejections': security}
     if watch_project:
         result['watchWarmB'] = warm_b
     if offline_rust:
@@ -298,6 +293,36 @@ def prepare(api, config, language, index, helper_sha, *, backend_config=None, pr
     if retention is not None:
         result['receiptRetention'] = retention
     return result
+
+
+def configure_test(api, item, admission, *, clock=False):
+    require('profile' not in item, 'test-workspace-already-configured')
+    fixtures = ['--fixtures', Path(item['project']) / 'tests/clock-zero.json'] if clock else []
+    profile = api.call('prepare-test', '--workspace', item['workspace'], '--consent-test-fixtures',
+                       '--admission', admission, '--tool-root', item['tools']['directory'], *fixtures, timeout=120)
+    require(profile['admission'] == admission, 'explicit-qualification-admission-required')
+    item['profile'] = profile
+
+
+def prepare(api, config, language, index, helper_sha, *, watch_project=False, newcomer_project=False,
+            case_set=None, **options):
+    item = build_project(api, config, language, index, helper_sha, watch_project=watch_project,
+                         newcomer_project=newcomer_project, case_set=case_set, **options)
+    admission = 'trusted-local' if watch_project or newcomer_project else 'signed-fixture'
+    configure_test(api, item, admission, clock=case_set == 'clock')
+    return item
+
+
+def signed_greetings(api, config, helper_sha):
+    # Keep compiler installation and builds outside the retained node's
+    # short signing lifetime. Each workspace signs exactly once on first use.
+    projects = api.report['languages']
+    for index, language in enumerate(LANGUAGES):
+        projects[language] = build_project(api, config, language, index, helper_sha)
+    for language in LANGUAGES:
+        item = projects[language]
+        configure_test(api, item, 'signed-fixture')
+        yield item
 
 
 def verify_language(api, item):
@@ -361,8 +386,7 @@ def run(config, output):
         report['newcomerApplication'] = newcomer_campaign(api, config, inventory['helperSha256'])
         write_json(output / 'observation.json', report)
         retained = None
-        for index, language in enumerate(LANGUAGES):
-            item = report['languages'][language] = prepare(api, config, language, index, inventory['helperSha256'])
+        for item in signed_greetings(api, config, inventory['helperSha256']):
             if retained is None:
                 deploy_with_lost_responses(api, config, item)
             verify_language(api, item)

@@ -52,6 +52,24 @@ class PackagedInstallationTests(unittest.TestCase):
                 packaged.outside_project({**item, 'outsideProject': {
                     **outside, name: {**outside[name], field: old}}}, self.source)
 
+    def test_recovery_keeps_uncertain_effects_and_private_journals_separate(self):
+        report = dict(phase='complete', distroStopped=dict(running=False), workspaces={},
+                      concurrent=dict(actorUnchanged=True, controllerUnchanged=True))
+        journal = {'pending': 'private-id'}
+        for kind, code in [('expiry', 'original-activation-receipt-unavailable-no-replay'),
+                           ('unknown', 'original-operation-unknown-or-expired-no-replay')]:
+            report['workspaces'][kind] = dict(self.app(), shutdown=dict(reaped=True), retainedJournal=journal)
+            report[kind] = dict(otherWorkspaceDeploymentUnchanged=True, noReplay=dict(
+                effectReplay=False, sameOriginalRetained=True, recovery=dict(code=code, uncertain=True),
+                journalBefore=journal, journalAfter=journal))
+        result = packaged.recovery(report, self.source)
+        self.assertNotIn('private', json.dumps(result))
+        self.assertEqual(set(result['cases']), {'expiry', 'unknown'})
+        for key, value in [('journalAfter', {}), ('effectReplay', True), ('sameOriginalRetained', False)]:
+            with self.subTest(key=key), patch.dict(report['unknown']['noReplay'], {key: value}), \
+                    self.assertRaises(ValueError):
+                packaged.recovery(report, self.source)
+
     def test_linux_separates_offline_graph_transfer_and_execution(self):
         backends = {name: dict(application=self.app(), passed=True) for name in ('linux', 'ssh')}
         backends['linux']['application']['separateOfflineAuthoring'] = dict(
@@ -62,6 +80,11 @@ class PackagedInstallationTests(unittest.TestCase):
             archive.writestr(packaged.SELECTION, '{}')
             for path, kind in packaged.RECEIPTS['linux'].items():
                 record = dict(schemaVersion=f'latent.dev.packaged-{kind}.v1', sourceCommit=self.source, passed=True)
+                if kind == 'devcontainer-probe':
+                    record.update(runtimeCompiled=False, sourceCheckoutUsedByApplication=False,
+                        absentCompilers=list(range(9)), editorTasksSha256=self.digest,
+                        cleanup='owned-remote-node-reaped-workspace-purged-client-state-retained',
+                        application=dict(self.app(), down={'reaped': True}, finalDown={'reaped': True}))
                 if kind == 'linux-probe':
                     record.update(backends=backends, runtimeCompiled=False, sourceCheckoutUsedByApplication=False,
                                   environment='fresh-ubuntu-24.04-os-container-with-network-none',
@@ -70,6 +93,8 @@ class PackagedInstallationTests(unittest.TestCase):
         _, result = packaged.unpack(buffer.getvalue(), 'linux', self.source, qualification.LANGUAGES)
         self.assertEqual(result['offlineRustTransfer']['build'], 'not-run-in-disconnected-container')
         self.assertEqual(result['rustBackends']['ssh']['nodeCases'], 1)
+        self.assertEqual(result['devcontainer']['editorTasks'], self.digest)
+        self.assertTrue(result['devcontainer']['remoteNodeReaped'])
         with self.assertRaises(ValueError):
             packaged.unpack(buffer.getvalue(), 'linux', 'f' * 40, qualification.LANGUAGES)
 
@@ -235,10 +260,43 @@ class DependencyCampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             qualification.runtime_selection('typescript', {**worker, 'runtimeProfile': 'spidermonkey-public-sync-v1'})
 
+    def test_partial_rerun_uses_the_original_execution_for_carried_success_only(self):
+        run = dict(id=42, run_attempt=2, repository={'full_name': qualification.actions.REPOSITORY},
+                   path='.github/workflows/developer-tools.yml', event='workflow_dispatch',
+                   head_sha=self.commit, conclusion='success')
+        original = dict(id=10, run_id=42, head_sha=self.commit, run_attempt=1, runner_id=51,
+                        name='Guest tool bundle and maintained application builds (go)',
+                        status='completed', conclusion='success', started_at='2026-12-14T01:02:03Z',
+                        completed_at='2026-12-14T01:03:04Z')
+        latest = dict(original, id=22, run_attempt=2)
+
+        def result(*jobs):
+            with patch.object(qualification.actions, 'api', side_effect=[
+                    json.dumps(run), json.dumps({'total_count': len(jobs), 'jobs': jobs}),
+                    json.dumps({'total_count': 0, 'artifacts': []})]), \
+                    patch.object(qualification, 'inspect', return_value={'status': 'passed'}) as inspect:
+                row = qualification.collect(42, self.commit)['languages']['go']
+                if row['status'] == 'passed':
+                    self.assertEqual(inspect.call_args.args[2]['id'], row['job'])
+                else:
+                    inspect.assert_not_called()
+                return row
+
+        self.assertEqual(result(latest, original), dict(status='passed', job=10, attempt=1,
+                                                       carriedForward={'job': 22, 'attempt': 2}))
+        for key, value in [('runner_id', 52), ('started_at', '2026-12-14T02:00:00Z'),
+                           ('completed_at', '2026-12-14T02:10:00Z'), ('conclusion', 'failure')]:
+            with self.subTest(key=key):
+                self.assertEqual(result({**original, key: value}, latest), dict(status='passed', job=22, attempt=2))
+        self.assertEqual(result(original), {'status': 'not-run'})
+        self.assertEqual(result(original, dict(latest, conclusion='failure'))['status'], 'failure')
+        with self.assertRaisesRegex(ValueError, 'ambiguous developer job'):
+            result(original, dict(original, id=11), latest)
+
     def test_failed_or_missing_language_cannot_complete(self):
         run = {'id': 42, 'repository': {'full_name': qualification.actions.REPOSITORY},
                'path': '.github/workflows/developer-tools.yml', 'event': 'pull_request',
-               'head_sha': self.commit, 'conclusion': 'failure'}
+               'head_sha': self.commit, 'run_attempt': 2, 'conclusion': 'failure'}
         job = {'id': 7, 'run_id': 42, 'run_attempt': 2, 'name': 'Guest tool bundle and maintained application builds (go)',
                'status': 'completed', 'conclusion': 'failure'}
         with patch.object(qualification.actions, 'api', side_effect=[

@@ -266,30 +266,50 @@ def inspect(language, run, job, artifacts, checkout):
             'receipt': reports.read_digests['public-qualification.json']}
 
 
+def execution(run, job, jobs):
+    """Resolve a copied success to the job that actually produced its archive."""
+    # A failed-jobs rerun assigns fresh job IDs even to jobs GitHub didn't
+    # execute again. Match the runner and entire execution interval, never
+    # just a language or the presence of a successful earlier artifact.
+    if job['conclusion'] != 'success' or job['run_attempt'] == 1:
+        return job
+    fields = ('run_id', 'head_sha', 'name', 'runner_id', 'started_at', 'completed_at', 'status', 'conclusion')
+    require(job['head_sha'] == run['head_sha'] and all(job[key] for key in fields),
+            'incomplete developer job identity')
+    same = [row for row in jobs if all(row.get(key) == job[key] for key in fields)]
+    first = min(row['run_attempt'] for row in same)
+    return actions.only([row for row in same if row['run_attempt'] == first],
+                        'ambiguous developer job execution')
+
+
 def collect(run_id, checkout, *, selected=LANGUAGES):
     require(re.fullmatch('[a-f0-9]{40}', checkout), 'expected a checkout commit')
     run = json.loads(actions.api(f'runs/{run_id}'))
     require(run['id'] == run_id and run['repository']['full_name'] == actions.REPOSITORY
             and run['path'] == '.github/workflows/developer-tools.yml'
             and run['event'] in ('pull_request', 'workflow_dispatch', 'push'), 'unexpected workflow')
-    jobs = actions.collection(json.loads(actions.api(f'runs/{run_id}/jobs?filter=latest&per_page=100')), 'jobs')
+    attempt = run['run_attempt']
+    jobs = actions.collection(json.loads(actions.api(f'runs/{run_id}/jobs?filter=all&per_page=100')), 'jobs')
     artifacts = actions.collection(json.loads(actions.api(f'runs/{run_id}/artifacts?per_page=100')), 'artifacts')
     languages = {}
     for language in selected:
         name = f'Guest tool bundle and maintained application builds ({language})'
-        matches = [job for job in jobs if job['name'] == name]
+        matches = [job for job in jobs if job['name'] == name and job['run_attempt'] == attempt]
         if not matches:
             languages[language] = {'status': 'not-run'}
             continue
         job = actions.only(matches, 'ambiguous language job')
         require(job['run_id'] == run_id, 'unexpected job owner')
-        item = {'job': job['id'], 'attempt': job['run_attempt']}
+        producer = execution(run, job, jobs)
+        item = {'job': producer['id'], 'attempt': producer['run_attempt']}
+        if producer['id'] != job['id']:
+            item['carriedForward'] = {'job': job['id'], 'attempt': attempt}
         if job['status'] != 'completed':
             item['status'] = 'in-progress'
         elif job['conclusion'] != 'success':
             item['status'] = job['conclusion']
         else:
-            item.update(inspect(language, run, job, artifacts, checkout))
+            item.update(inspect(language, run, producer, artifacts, checkout))
         languages[language] = item
     for field in ('helper', 'sourceProbe'):
         require(len({row[field] for row in languages.values() if field in row}) <= 1, 'mixed controller inputs')

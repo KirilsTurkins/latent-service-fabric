@@ -1,0 +1,109 @@
+{
+  "run": 49287359131,
+  "attempt": 1,
+  "source": "c5306c41de57e00bed8444533f1aa45908a52f7a",
+  "conductor": "5a3c5dc2123a18d99d3164d2cad8731338525a4b",
+  "workflowConclusion": "success",
+  "platforms": {
+    "windows": {
+      "status": "passed",
+      "job": 151646219841,
+      "artifact": 16760482957,
+      "archiveDigest": "sha256:edf0bbe7220b029467b4e3e7e2ae0570ca9657d16d11ad8572bcaaf6b113db60",
+      "applications": {
+        "c": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 3,
+          "portableCases": 3
+        },
+        "dotnet": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 5,
+          "portableCases": 5
+        },
+        "go": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 5,
+          "portableCases": 5
+        },
+        "java": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 5,
+          "portableCases": 5
+        },
+        "rust": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 3,
+          "portableCases": 3
+        },
+        "typescript": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 3,
+          "portableCases": 3
+        }
+      },
+      "distributionPurged": true,
+      "outsideRustProject": {
+        "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+        "nodeCases": 3,
+        "status": "passed",
+        "component": "sha256:8698f4f3cd0f527d77d690d7d2f451e14cc417a32224ed67f969d1b0c92b6d18",
+        "lock": "sha256:9a8906b2fa93f673cc45cca9061c6c4b08137bb0ab9ad80086ed93823259005c",
+        "snapshot": "sha256:90ee6dde86b5fe698fb70048b25c6d29fc108c541d241190d4b964f93dfc22b6",
+        "objects": "sha256:7bcc20d2fa9deb35bef22e0928fe750e4da826294b63fb6fbba1069d9d1749f3",
+        "artifacts": 135,
+        "bytes": 100775569
+      },
+      "recovery": {
+        "cases": {
+          "expiry": {
+            "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+            "nodeCases": 3,
+            "code": "original-activation-receipt-unavailable-no-replay",
+            "effectReplay": false
+          },
+          "unknown": {
+            "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+            "nodeCases": 3,
+            "code": "original-operation-unknown-or-expired-no-replay",
+            "effectReplay": false
+          }
+        },
+        "conflictingDeploymentPreserved": true,
+        "distributionStopped": true
+      }
+    },
+    "linux": {
+      "status": "passed",
+      "job": 151646219811,
+      "artifact": 16763803531,
+      "archiveDigest": "sha256:7c55f4b8f20224dc92e9981999439abcdd92ddefbf4867e698c29b824502f97d",
+      "rustBackends": {
+        "linux": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 3
+        },
+        "ssh": {
+          "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+          "nodeCases": 3
+        }
+      },
+      "offlineRustTransfer": {
+        "lock": "sha256:f0a79696bad499b434b15d9a1c70d1b6a2cdc885844aa7c87da44077fee96adf",
+        "artifacts": 135,
+        "build": "not-run-in-disconnected-container"
+      },
+      "devcontainer": {
+        "helper": "sha256:6a14666289e2d7cc320c5c5894241e3c74299b8563f01de1452064cf21e1d0e9",
+        "nodeCases": 3,
+        "editorTasks": "sha256:2ee83a08e31882186df03250b812f55bb78de348f79bf6651ab73dc62863ec54",
+        "remoteNodeReaped": true
+      }
+    }
+  },
+  "candidateRuns": {
+    "developer": 49246164512,
+    "runtime": 49246170318
+  },
+  "passed": true
+}

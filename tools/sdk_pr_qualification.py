@@ -375,6 +375,14 @@ def source_tables(reports):
     return lines
 
 
+def installation_complete(installed):
+    # Older two-host schedules tested only the original template in WSL.
+    # Keep their workflow result, but don't credit a missing outside build.
+    hosts = installed['platforms']
+    return (installed['passed'] and hosts['windows'].get('outsideRustProject', {}).get('status') == 'passed'
+            and 'devcontainer' in hosts['linux'] and 'recovery' in hosts['windows'])
+
+
 def add_candidate(summary, reports, checkout, developer_run, installed_run=None):
     """Keep candidate measurements separate even when a PR uses the same revision."""
     candidate = dependencies.collect(developer_run, checkout)
@@ -386,7 +394,7 @@ def add_candidate(summary, reports, checkout, developer_run, installed_run=None)
     if installed_run is not None:
         installed = packaged.collect(installed_run, candidate)
         reports['installed'] = installed
-        summary['packagedInstallation'] = 'passed' if installed['passed'] else 'incomplete'
+        summary['packagedInstallation'] = 'passed' if installation_complete(installed) else 'incomplete'
 
 
 def candidate_table(reports):
@@ -417,7 +425,8 @@ def candidate_table(reports):
     lines += ['', f"[Installed schedule {installed['run']}]({runs}/{installed['run']}) "
               f"used conductor `{installed['conductor']}`. [Platform results](installed.json)", '']
     for name, result in platforms.items():
-        lines.append(f"- {name} — {result['status']}")
+        label = f"[{name}]({runs}/{installed['run']}/job/{result['job']})" if 'job' in result else name
+        lines.append(f"- {label} — {result['status']}")
     if 'runtime' in installed.get('candidateRuns', {}):
         runtime = installed['candidateRuns']['runtime']
         lines.append(f"- [Native runtime candidate {runtime}]({runs}/{runtime})")
@@ -428,6 +437,14 @@ def candidate_table(reports):
                   "returned the greeting from the transitive crate."]
     else:
         lines += ['', 'No installed WSL outside-project result was recorded.']
+    if 'recovery' in windows:
+        cases = windows['recovery']['cases']
+        lines += ['', 'Windows preserved the concurrent deployment. Both unresolved operations stayed '
+                  'uncertain through shutdown without replay.', '',
+                  '| Recovery workspace | Node tests | Original operation |',
+                  '| --- | ---: | --- |']
+        for name, case in cases.items():
+            lines.append(f"| {name} | {case['nodeCases']} | `{case['code']}` |")
     linux = platforms['linux']
     if linux['status'] == 'passed':
         backends = linux['rustBackends']
@@ -436,6 +453,9 @@ def candidate_table(reports):
                   f"{backends['ssh']['nodeCases']} SSH cases. The disconnected resolver transferred "
                   f"{transfer['artifacts']} artifacts from a separate local graph.",
                   'The container did not compile that graph.']
+        if 'devcontainer' in linux:
+            lines += ['', f"The devcontainer ran {linux['devcontainer']['nodeCases']} Rust node cases, "
+                      'restarted the remote node and reaped it after the retained invocation.']
     return [*lines, '']
 
 
@@ -453,7 +473,8 @@ def save(directory, summary, reports):
         cells = [f'[{value}]({key}.json)' if key in reports else value for key, value in row.items()]
         lines.append('| ' + ' | '.join([language, *cells]) + ' |')
     lines.extend(['', 'Socket jobs use the head. Dependency and HTTP jobs use the integration checkout.',
-                  'Packaged installations and production provider readiness require separate qualification.', ''])
+                  f"Installed candidate coverage is `{summary['packagedInstallation']}`. "
+                  'Production provider readiness is assessed separately.', ''])
     if 'signedRuntime' in summary:
         lines += ['## Signed runtime campaigns', '',
                   'Rust uses the PR head. The other jobs use the integration checkout.',
@@ -478,7 +499,7 @@ def save(directory, summary, reports):
 def selected_passed(summary, reports, *, require_runtime=False):
     if 'candidate' in reports and not reports['candidate']['complete']:
         return False
-    if 'installed' in reports and not reports['installed']['passed']:
+    if 'installed' in reports and not installation_complete(reports['installed']):
         return False
     if require_runtime and summary.get('signedRuntime') != dict.fromkeys(dependencies.LANGUAGES, 'passed'):
         return False

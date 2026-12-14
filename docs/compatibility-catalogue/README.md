@@ -1,5 +1,33 @@
 # Informational compatibility catalogue
 
+## SDK results by execution path
+
+The rows below point to the source revision and measurements for each path.
+An application does not need a catalogue entry to use these APIs.
+
+| Developer task | What ran | Where to inspect the results |
+| --- | --- | --- |
+| Add, update and remove a dependency | Three builds per language, with a separate offline copy and a fixed SDK lock | [Six source projects](../testing/evidence/sdk-pr-2413-c510e97/README.md#dependency-changes-on-signed-nodes) and [candidate builds](../testing/evidence/sdk-pr-2413-c510e97/candidate.json) |
+| Call a typed HTTP service | Signed clients in all six languages, including published clients and outside projects | [Observed requests](../testing/evidence/sdk-pr-2413-c510e97/README.md#http-requests-observed-by-the-peer) and [attempt accounting](../testing/sdk-http-qualification.md#http-attempts-and-uncertain-outcomes) |
+| Schedule work inside a call | Language-specific tasks, workers, timers and queues | [Six signed campaigns](../testing/evidence/sdk-pr-2413-c510e97/README.md#signed-runtime-campaigns), [profile limits](../component-development/runtime-capabilities.md) and [late release under load](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49101297774/job/151039816349) |
+| Compare first and warm calls | Component size, execution time, resident memory and final release | [Same-component controls](../testing/evidence/sdk-pr-2413-c510e97/README.md#same-component-controls) and [retirement](../testing/evidence/sdk-pr-2413-c510e97/README.md#observing-final-budget-release) |
+| Use a permitted TCP endpoint | Published clients, refusals, recovery, cancellation and ownership | [Protocol matrix](../testing/outbound-stream-conformance.md#finite-protocol-and-language-matrix) and [Linux ownership](../testing/evidence/sdk-pr-2413-c510e97/README.md#linux-stream-ownership) |
+| Serve a buffered Java request | Ordinary Java HTTP handlers registered on shared ingress | [Java server profile and routing](../component-development/java-httpserver.md) |
+| Compare installed applications | 24 WSL cases matched 24 native Windows portable cases. Rust also ran on direct Linux, over SSH and in a devcontainer | [Installed SDK results](../testing/evidence/sdk-installed-c5306c4/README.md) and [collection instructions](../testing/sdk-http-qualification.md#installed-candidates) |
+
+The [later Java delivery test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49180578445/job/151298717242)
+at `ae87b53a1ec3ad38064214675548d7a4baa50a0c` ran Eclipse Angus through its
+public SMTP transport. The local peer accepted one message from the stock JDK
+and one from the signed component. An ungranted port saw zero contacts.
+These connections used cleartext TCP without credentials. A separate JSSE
+component covered direct TLS, STARTTLS and certificate rejection.
+The [source and timing record](../testing/evidence/sdk-java-smtp-ae87b53.json)
+includes the hashes of all four JARs, component and peer evidence. With
+Angus Mail 2.0.5 the client measured 138 ms for denial and 502 ms for
+delivery. These are individual calls on the selected runner.
+
+## Earlier comparisons
+
 The [PR #2413 comparison](../testing/evidence/sdk-pr-2413-c510e97/README.md)
 shows the six signed runtime campaigns beside the dependency and HTTP jobs.
 The [installed clients](../testing/evidence/sdk-pr-2413-c510e97/socket-clients.md)

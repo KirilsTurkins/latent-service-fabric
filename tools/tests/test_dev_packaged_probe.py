@@ -19,6 +19,71 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_all_wsl_compilers_finish_before_retained_signature_and_each_signs_once(self):
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_windows as windows
+        api = Mock(report={'languages': {}})
+        api.call.return_value = {'admission': 'signed-fixture'}
+
+        def build(api, config, language, index, helper_sha):
+            api.call.assert_not_called()
+            return {'workspace': language, 'tools': {'directory': 'tools-' + language}}
+
+        with patch.object(windows, 'build_project', side_effect=build) as prepare:
+            for index, item in enumerate(windows.signed_greetings(api, {}, 'helper')):
+                self.assertEqual(prepare.call_count, 6)
+                self.assertEqual(api.call.call_count, index + 1)
+                self.assertEqual(item['workspace'], windows.LANGUAGES[index])
+                api.call.assert_called_with('prepare-test', '--workspace', item['workspace'],
+                    '--consent-test-fixtures', '--admission', 'signed-fixture', '--tool-root',
+                    item['tools']['directory'], timeout=120)
+                with self.assertRaisesRegex(ProbeFailure, 'already-configured'):
+                    windows.configure_test(api, item, 'signed-fixture')
+        self.assertEqual(api.call.call_count, 6)
+
+    def test_public_export_runs_one_observer_per_file_and_checks_both_build_receipts(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tools import dev_packaged_guest as guest
+        name, attempt = 'test-packaged-rust', 'a' * 32
+        workspace = self.root / '.lsf-dev' / name
+        source = workspace / 'builds' / attempt / 'source'
+        source.mkdir(parents=True)
+        payloads = {'component': bytes(range(256)) * 20000, 'capsule': b'capsule', 'contracts': b'contracts'}
+        descriptor = {'artifacts': {key: key for key in payloads}}
+        for key, raw in payloads.items():
+            (source / key).write_bytes(raw)
+        build = {'attempt': attempt, 'artifacts': {key: guest.digest(source / key) for key in payloads}}
+        for path, data in [('owner', {'id': name}), ('project', {'descriptor': descriptor}),
+                           ('last-build', {'receipt': build})]:
+            (workspace / (path + '.json')).write_text(json.dumps(data), encoding='utf-8')
+        (self.root / 'latent.project.json').write_text(json.dumps(descriptor), encoding='utf-8')
+        item = {'workspace': name, 'build': build, 'project': str(self.root)}
+        api = SimpleNamespace(root=self.root, env=environment(self.root), report={'commands': []})
+
+        def fixture_argv(api, item, command):
+            # Give the standalone observer a fixture account and home on both test platforms.
+            setup = ('import os,sys,types\nos.getuid=lambda:1234\n'
+                     'sys.modules["pwd"]=types.SimpleNamespace(getpwuid=lambda uid:'
+                     f'types.SimpleNamespace(pw_dir={str(self.root)!r}))\n')
+            return [sys.executable, '-I', '-B', '-c', setup + command[4], *command[5:]]
+
+        with patch.object(guest, 'guest_argv', side_effect=fixture_argv):
+            result = guest.export(api, item)
+            self.assertEqual(len(api.report['commands']), 3)
+            for key, raw in payloads.items():
+                self.assertEqual((Path(result['directory']) / key).read_bytes(), raw)
+                self.assertEqual(result['files'][key]['size'], len(raw))
+            with patch.dict(build['artifacts'], component='sha256:' + '0' * 64):
+                with self.assertRaisesRegex(ProbeFailure, 'public-artifact-export-digest'):
+                    guest.export(api, item, suffix='-revision-b')
+            (source / 'component').write_bytes(b'changed')
+            api.root = self.root / 'changed-build'
+            api.root.mkdir()
+            with self.assertRaisesRegex(ProbeFailure, 'owned-guest-public-observation-failed'):
+                guest.export(api, item, suffix='-revision-b')
+            self.assertEqual(api.report['commands'][-1]['stdoutBytes'], 0)
+
     def test_wsl_authoring_returns_only_known_edits_and_verified_objects(self):
         import io
         from tools.dev_packaged_dependencies import restore_edits
@@ -40,6 +105,29 @@ class PackagedProbe(unittest.TestCase):
             self.assertFalse(author.exists())
         restore(name)
         self.assertEqual((author / name).read_bytes(), raw)
+
+    def test_cargo_transfer_accounts_for_objects_edits_and_framing_separately(self):
+        from tools import application_dependencies as capture
+        from tools import application_dependency_store as store
+        from tools import dev_packaged_rust_graph as graph
+        from tools.dev_workflow import common
+        self.assertEqual(graph.MAX_FILE, store.MAX_OBJECT)
+        self.assertEqual(graph.MAX_EDIT_BYTES, common.MAX_SNAPSHOT)
+        self.assertEqual(graph.MAX_OBJECT_BYTES, capture.MAX_CLOSURE_BYTES)
+        self.assertEqual(graph.MAX_OBJECTS, capture.MAX_CLOSURE_FILES)
+        self.assertGreater(graph.MAX_TRANSFER, graph.MAX_OBJECT_BYTES + graph.MAX_EDIT_BYTES)
+        objects = [('object', graph.MAX_FILE)] * (graph.MAX_OBJECT_BYTES // graph.MAX_FILE)
+        edits = [(graph.EDITS[0], graph.MAX_EDIT_BYTES)]
+        graph.check_sizes(objects + edits)
+        graph.check_sizes(('object', 1) for _ in range(graph.MAX_OBJECTS))
+        with self.assertRaisesRegex(ValueError, 'object-limit'):
+            graph.check_sizes(('object', 1) for _ in range(graph.MAX_OBJECTS + 1))
+        with self.assertRaisesRegex(ValueError, 'object-limit'):
+            graph.check_sizes(objects + [('object', 1)])
+        with self.assertRaisesRegex(ValueError, 'edit-size-limit'):
+            graph.check_sizes(edits + [(graph.EDITS[1], 1)])
+        with self.assertRaisesRegex(ValueError, 'file-size-limit'):
+            graph.check_sizes([('object', graph.MAX_FILE + 1)])
 
     def test_cargo_transfer_streams_large_vendor_objects_and_enforces_its_limit(self):
         from unittest.mock import patch
@@ -71,6 +159,27 @@ class PackagedProbe(unittest.TestCase):
                     self.assertEqual((self.root / 'copy' / name).read_bytes(), raw)
                 finally:
                     command.abort_controller()
+
+    def test_installed_copy_keeps_both_checks_inside_the_host_command_ceiling(self):
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_dependencies as offline
+        for windows in (True, False):
+            root = self.root / str(windows)
+            project = root / 'author'
+            project.mkdir(parents=True)
+            api = Mock(root=root)
+            receipt = dict(copied=False, trustRequired=True, artifactCount=135, snapshot='snap',
+                           recipeIdentity='recipe', capture=dict(objectsIdentity='objects', objectBytes=100774143))
+            api.call.side_effect = [dict(receipt, copied=True), receipt]
+            with patch.object(offline, 'digest', return_value='digest'):
+                copied, result = offline.transfer(api, project, 'digest', windows=windows)
+            copy, verify = api.call.call_args_list
+            self.assertEqual(copy.args[-2:], ('--copy-to', copied))
+            self.assertEqual(verify.args, ('dependencies', '--project', copied, '--expect-lock', 'digest'))
+            self.assertEqual([copy.kwargs['timeout'], verify.kwargs['timeout']],
+                             [1800, 900] if windows else [300, 300])
+            self.assertEqual(result['artifacts'], 135)
+            self.assertFalse(project.exists())
 
     def test_wsl_relocated_build_must_match_review_before_start_or_deploy(self):
         from unittest.mock import Mock, patch

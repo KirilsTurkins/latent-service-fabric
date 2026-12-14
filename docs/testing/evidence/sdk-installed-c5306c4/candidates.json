@@ -1,0 +1,84 @@
+{
+  "policies": {
+    "developer": {
+      "schemaVersion": "latent.native-publisher-policy.v1",
+      "repository": "KirilsTurkins/latent-service-fabric",
+      "workflow": ".github/workflows/developer-tools.yml",
+      "sourceRef": "refs/heads/development",
+      "sourceCommit": "c5306c41de57e00bed8444533f1aa45908a52f7a",
+      "version": "0.1.0-alpha.5",
+      "purpose": "candidate"
+    },
+    "runtime": {
+      "schemaVersion": "latent.native-publisher-policy.v1",
+      "repository": "KirilsTurkins/latent-service-fabric",
+      "workflow": ".github/workflows/native-runtime.yml",
+      "sourceRef": "refs/heads/development",
+      "sourceCommit": "c5306c41de57e00bed8444533f1aa45908a52f7a",
+      "version": "0.1.0-alpha.5",
+      "purpose": "candidate"
+    }
+  },
+  "records": {
+    "developer-linux-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16743020907,
+      "digest": "sha256:7120c8c10df8f83aa98e3e8f208aba88a9f25cc7350720d95aeb2912178f124e",
+      "size_in_bytes": 38486593,
+      "expires_at": "2026-12-21T10:58:15Z"
+    },
+    "developer-windows-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16742592210,
+      "digest": "sha256:1212a618966cde4e2992ce3f979280025f8a747d08a6bfea1900dae30c3c9ac3",
+      "size_in_bytes": 22383637,
+      "expires_at": "2026-12-21T11:06:04Z"
+    },
+    "developer-wsl-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16731433379,
+      "digest": "sha256:714ac71a2fa5a7b277312e92e87783b7140a8997ac05a46c209c9102b40d5139",
+      "size_in_bytes": 68274657,
+      "expires_at": "2026-12-21T08:40:14Z"
+    },
+    "developer-c-tools-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16733360170,
+      "digest": "sha256:9a07f5352dddff2026c1b971d55d66ab62f1c9a8e953aec2507214d446baf3b7",
+      "size_in_bytes": 83499915,
+      "expires_at": "2026-12-21T08:53:58Z"
+    },
+    "developer-rust-tools-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16741821470,
+      "digest": "sha256:d54c679e16df7ae56067835a04f4123f5c2c7b76b608e24aa1f07abb30024ed8",
+      "size_in_bytes": 629916509,
+      "expires_at": "2026-12-21T10:51:37Z"
+    },
+    "developer-go-tools-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16731423542,
+      "digest": "sha256:9f9994fb6bf3f0a093474934969321e045cd25cf31a5bee8ab34cf2896d2271b",
+      "size_in_bytes": 95920910,
+      "expires_at": "2026-12-21T08:52:41Z"
+    },
+    "developer-java-tools-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16732708255,
+      "digest": "sha256:5e10041f15ddbe8de702caf741e97c0a872142fb92a913f9a3dcc54fe4958e42",
+      "size_in_bytes": 586992566,
+      "expires_at": "2026-12-21T08:57:14Z"
+    },
+    "developer-typescript-tools-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16732558722,
+      "digest": "sha256:eda638e4498488988543219d49e0d627915ad95a63724a95e1c5419d808e77a7",
+      "size_in_bytes": 222727671,
+      "expires_at": "2026-12-21T08:57:03Z"
+    },
+    "developer-dotnet-tools-candidate-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16732108572,
+      "digest": "sha256:56861f02d4e25d7f91025da1559488ae64caeb95ac63eeb76890a6e98da32e29",
+      "size_in_bytes": 872343923,
+      "expires_at": "2026-12-21T09:01:28Z"
+    },
+    "native-runtime-candidate-development-test-c5306c41de57e00bed8444533f1aa45908a52f7a": {
+      "id": 16730804824,
+      "digest": "sha256:baf96c79b517ebfb01a2ce0b738c3e8ba21c8eeae9ee2ed5fc3b1cd1d10263c2",
+      "size_in_bytes": 42193186,
+      "expires_at": "2026-12-28T08:52:01Z"
+    }
+  }
+}

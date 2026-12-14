@@ -10,11 +10,11 @@ import zipfile
 if __package__:
     from . import dev_packaged_rust_graph as graph
     from .dev_packaged_guest import guest_argv
-    from .dev_packaged_process import Command, MAX_COMMANDS, digest, require
+    from .dev_packaged_process import BinaryTransfer, Command, MAX_COMMANDS, digest, require
 else:
     import dev_packaged_rust_graph as graph
     from dev_packaged_guest import guest_argv
-    from dev_packaged_process import Command, MAX_COMMANDS, digest, require
+    from dev_packaged_process import BinaryTransfer, Command, MAX_COMMANDS, digest, require
 
 
 def author(api, tools, *arguments):
@@ -65,12 +65,15 @@ def author_and_transfer(api, project, tools):
     return transfer(api, project, original)
 
 
-def transfer(api, project, original):
+def transfer(api, project, original, *, windows=False):
     lock = digest(project / 'latent.dependencies.lock.json')
     copied = api.root / 'Offline greeting ü'
-    receipt = api.call('dependencies', '--project', project, '--expect-lock', lock, '--copy-to', copied, timeout=300)
+    # Windows verifies thousands of content-addressed files on both sides
+    # of the copy. Use the existing large-command ceiling for this operation.
+    receipt = api.call('dependencies', '--project', project, '--expect-lock', lock, '--copy-to', copied,
+                       timeout=1800 if windows else 300)
     project.rename(api.root / 'retained-author-project')
-    offline = api.call('dependencies', '--project', copied, '--expect-lock', lock, timeout=300)
+    offline = api.call('dependencies', '--project', copied, '--expect-lock', lock, timeout=900 if windows else 300)
     require(offline['copied'] is False and receipt == {**offline, 'copied': True, 'trustRequired': True}
             and offline['artifactCount'] >= 2 and digest(copied / 'app/sdk-lock.json') == original,
             'packaged-rust-offline-copy-changed')
@@ -79,39 +82,23 @@ def transfer(api, project, original):
                     'artifacts': offline['artifactCount'], 'platformLock': original}
 
 
-class CargoTransfer(Command):
+class CargoTransfer(BinaryTransfer):
     """Keep the vendor closure off the frontend's 4 MiB JSON output channel."""
     def __init__(self, *args, destination, **kwargs):
-        self.destination, self.bytes, self.checksum = destination, 0, hashlib.sha256()
-        super().__init__(*args, **kwargs)
-
-    def collect(self, index, stream, maximum):
-        if index:
-            return super().collect(index, stream, maximum)
-        try:
-            with stream:
-                while chunk := stream.read1(65536):
-                    if self.bytes + len(chunk) > graph.MAX_TRANSFER:
-                        self.limit.set()
-                        return
-                    self.destination.write(chunk)
-                    self.bytes += len(chunk)
-                    self.checksum.update(chunk)
-        except OSError:
-            self.limit.set()
-
-    def receipt(self):
-        return {**super().receipt(), 'stdoutBytes': self.bytes, 'stdoutSha256': self.checksum.hexdigest(),
-                'purpose': 'author-outside-rust-project', 'transferLimit': graph.MAX_TRANSFER}
+        super().__init__(*args, destination=destination, maximum=graph.MAX_TRANSFER,
+                         purpose='author-outside-rust-project', **kwargs)
 
 
 def restore_edits(project, archive):
     names = archive.namelist()
     require(len(names) == len(set(names)) <= graph.MAX_FILES and set(graph.EDITS) < set(names),
             'missing-or-duplicate-cargo-edits')
-    require(sum(entry.file_size for entry in archive.infolist()) <= graph.MAX_TRANSFER
-            and all(entry.compress_type == zipfile.ZIP_STORED and entry.file_size <= 64 * 1024**2
-                    for entry in archive.infolist()), 'packaged-cargo-edits-limit')
+    require(all(entry.compress_type == zipfile.ZIP_STORED for entry in archive.infolist()),
+            'packaged-cargo-edits-limit')
+    try:
+        graph.check_sizes((entry.filename, entry.file_size) for entry in archive.infolist())
+    except ValueError as error:
+        require(False, str(error))
     for name in names:
         if name not in graph.EDITS:
             match = re.fullmatch(r'dependency-inputs/objects/([a-f0-9]{2})/([a-f0-9]{62})', name)
@@ -160,7 +147,7 @@ def stage_wsl(api, item):
             finally:
                 api.report['commands'].append(child.receipt())
     edit_greeting(project)
-    return transfer(api, project, item['authoredSource']['app/sdk-lock.json'])
+    return transfer(api, project, item['authoredSource']['app/sdk-lock.json'], windows=True)
 
 
 def run_wsl(api, item, project, record):
@@ -174,7 +161,7 @@ def run_wsl(api, item, project, record):
     api.call('build', *args, rejection={'workspace-recipe-trust-required'})
     trust = api.call('trust', *args)
     require(trust['trustedRecipe'] == record['recipe'] != item['build']['recipe'], 'outside-project-trust-drift')
-    built = report['build'] = api.call('build', *args, timeout=1200)
+    built = report['build'] = api.call('build', *args, timeout=1800)
     require(built['source'] == record['snapshot'] and built['recipe'] == record['recipe'],
             'outside-project-build-drift')
     api.start(name)
