@@ -109,9 +109,12 @@ def restore_edits(project, archive):
     names = archive.namelist()
     require(len(names) == len(set(names)) <= graph.MAX_FILES and set(graph.EDITS) < set(names),
             'missing-or-duplicate-cargo-edits')
-    require(sum(entry.file_size for entry in archive.infolist()) <= graph.MAX_TRANSFER
-            and all(entry.compress_type == zipfile.ZIP_STORED and entry.file_size <= 64 * 1024**2
-                    for entry in archive.infolist()), 'packaged-cargo-edits-limit')
+    require(all(entry.compress_type == zipfile.ZIP_STORED for entry in archive.infolist()),
+            'packaged-cargo-edits-limit')
+    try:
+        graph.check_sizes((entry.filename, entry.file_size) for entry in archive.infolist())
+    except ValueError as error:
+        require(False, str(error))
     for name in names:
         if name not in graph.EDITS:
             match = re.fullmatch(r'dependency-inputs/objects/([a-f0-9]{2})/([a-f0-9]{62})', name)

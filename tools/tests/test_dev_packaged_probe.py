@@ -41,6 +41,29 @@ class PackagedProbe(unittest.TestCase):
         restore(name)
         self.assertEqual((author / name).read_bytes(), raw)
 
+    def test_cargo_transfer_accounts_for_objects_edits_and_framing_separately(self):
+        from tools import application_dependencies as capture
+        from tools import application_dependency_store as store
+        from tools import dev_packaged_rust_graph as graph
+        from tools.dev_workflow import common
+        self.assertEqual(graph.MAX_FILE, store.MAX_OBJECT)
+        self.assertEqual(graph.MAX_EDIT_BYTES, common.MAX_SNAPSHOT)
+        self.assertEqual(graph.MAX_OBJECT_BYTES, capture.MAX_CLOSURE_BYTES)
+        self.assertEqual(graph.MAX_OBJECTS, capture.MAX_CLOSURE_FILES)
+        self.assertGreater(graph.MAX_TRANSFER, graph.MAX_OBJECT_BYTES + graph.MAX_EDIT_BYTES)
+        objects = [('object', graph.MAX_FILE)] * (graph.MAX_OBJECT_BYTES // graph.MAX_FILE)
+        edits = [(graph.EDITS[0], graph.MAX_EDIT_BYTES)]
+        graph.check_sizes(objects + edits)
+        graph.check_sizes(('object', 1) for _ in range(graph.MAX_OBJECTS))
+        with self.assertRaisesRegex(ValueError, 'object-limit'):
+            graph.check_sizes(('object', 1) for _ in range(graph.MAX_OBJECTS + 1))
+        with self.assertRaisesRegex(ValueError, 'object-limit'):
+            graph.check_sizes(objects + [('object', 1)])
+        with self.assertRaisesRegex(ValueError, 'edit-size-limit'):
+            graph.check_sizes(edits + [(graph.EDITS[1], 1)])
+        with self.assertRaisesRegex(ValueError, 'file-size-limit'):
+            graph.check_sizes([('object', graph.MAX_FILE + 1)])
+
     def test_cargo_transfer_streams_large_vendor_objects_and_enforces_its_limit(self):
         from unittest.mock import patch
         from tools import dev_packaged_rust_graph as graph

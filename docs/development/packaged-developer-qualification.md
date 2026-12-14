@@ -72,6 +72,10 @@ greeting because nested compiler mounts are outside the container profile.
 The Windows schedule uses the authenticated WSL Rust tools to author a
 second copy of this graph from the newcomer template. It returns only the
 Cargo edits, dependency records and content-addressed objects to Windows.
+The fixture allows up to 32,768 objects totaling 512 MiB and five edits
+totaling 64 MiB. Both ends check the sizes independently. ZIP headers
+have a separate allowance on the pipe. Windows checks each object against
+its digest before writing the project.
 After WSL removes the original crates, the installed frontend transfers the
 project to a new directory. The old greeting's trust must be refused.
 The conductor trusts the new recipe, checks the build against the transferred

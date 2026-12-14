@@ -44,8 +44,32 @@ def capture(project, root, run):
 # The installed SDK, helper, project descriptor and guest state stay put.
 EDITS = ('app/Cargo.toml', 'app/Cargo.lock', 'app/cargo-resolved.lock.json',
          'latent.dependencies.json', 'latent.dependencies.lock.json')
-MAX_TRANSFER = 128 * 1024**2
-MAX_FILES = 4096
+# This module also runs standalone under python -I in the installed guest.
+# Mirror the captured closure and ordinary source budgets independently.
+MAX_OBJECTS = 32768
+MAX_OBJECT_BYTES = 512 * 1024**2
+MAX_EDIT_BYTES = 64 * 1024**2
+MAX_FILE = 64 * 1024**2
+MAX_FILES = MAX_OBJECTS + len(EDITS)
+# Stored ZIP entries have two copies of a bounded ASCII path, local and
+# central headers and a data descriptor. Budget framing separately.
+MAX_TRANSFER = MAX_OBJECT_BYTES + MAX_EDIT_BYTES + MAX_FILES * 512 + 22
+
+
+def check_sizes(entries):
+    edits = objects = count = 0
+    for name, size in entries:
+        if not 0 <= size <= MAX_FILE:
+            raise ValueError('cargo-file-size-limit')
+        if name in EDITS:
+            edits += size
+            if edits > MAX_EDIT_BYTES:
+                raise ValueError('cargo-edit-size-limit')
+        else:
+            count += 1
+            objects += size
+            if count > MAX_OBJECTS or objects > MAX_OBJECT_BYTES:
+                raise ValueError('cargo-object-limit')
 
 
 def send(project, output):
@@ -59,9 +83,11 @@ def send(project, output):
             output.flush()
 
     files = [project / name for name in EDITS]
-    files.extend((project / 'dependency-inputs/objects').glob('*/*'))
-    if len(files) > MAX_FILES or sum(path.stat().st_size for path in files) > MAX_TRANSFER:
-        raise ValueError('local-fixture-output-limit')
+    for path in (project / 'dependency-inputs/objects').glob('*/*'):
+        if len(files) >= MAX_FILES:
+            raise ValueError('cargo-object-limit')
+        files.append(path)
+    check_sizes((path.relative_to(project).as_posix(), path.stat().st_size) for path in files)
     with zipfile.ZipFile(Pipe(), 'w', compression=zipfile.ZIP_STORED) as archive:
         for path in files:
             if not path.is_file() or path.is_symlink():
