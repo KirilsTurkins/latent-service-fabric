@@ -1,7 +1,7 @@
 # Capability audit and inspection
 
 Capability auditing connects the [sealed broker](capability-broker.md) to the
-[durable audit owner](../phase-2-audit.md). It adds typed capability evidence,
+[durable audit owner](../deployment-audit.md). It adds typed capability evidence,
 required audit admission and scoped `CapabilityService` inspection. The
 [provider reference](../reference/standalone-providers.md) distinguishes installed
 standalone providers from the additional trusted embedding integrations.

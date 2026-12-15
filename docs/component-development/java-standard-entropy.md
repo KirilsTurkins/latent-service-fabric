@@ -30,15 +30,14 @@ are acquired during invocation; compiler analysis loads only verified tooling
 models and does not execute application or provider initialization. Runtime
 clock support remains independent of application entropy authority.
 
-The [local evidence](../testing/evidence/java-standard-entropy-source-2026-10-16.json)
+The [local evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-entropy-source-2026-10-16.json)
 records the actual locked class model, 245 host source checks, real WIT/C binding
 generation and nine reference-JDK observations. These controls do not establish
 component execution. The existing signed Java SDK gate additionally selects
 12 real component invocations against the system entropy provider, checking its
 original generated-byte counters, per-call and per-activation limits, failed
 buffer preservation, fresh statics and original-owner retirement. Its existing
-direct-binding cases remain unchanged. The corrected finite signed programme
-passed as recorded below; this does not complete #681 or the concurrent #741 matrix.
+direct-binding cases remain unchanged.
 
 The [first signed attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38857653138/job/116832770215)
 on immutable `5ec238dd` compiled the component and passed eleven SDK cases. The

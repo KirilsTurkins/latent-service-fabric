@@ -51,7 +51,7 @@ plaintext/ciphertext/errors and actual allocator/native peaks. These controls
 must reject before excess allocation under the same reservations; raising
 logical allowances or measuring only a benign handshake is insufficient.
 
-The October 12 [review packet](outbound-stream-review-2026-10-12.md) now records
+The October 12 [review packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-review-2026-10-12.md) now records
 actual execution of the captured bounded parser, the unchanged hostile original
 failure and repaired private compilation closure. Every parser allocation
 retires after Drop. Full encrypted connection/native/component accounting and
@@ -73,8 +73,7 @@ DER file and preparing a rotation record.
 The source prepares real positive transfer, wrong-hostname, protected root
 hash/link/mode failure, stalled handshake and live generation retirement tests.
 They are not passing evidence until actually compiled and executed against the
-qualified parser. Standard socket APIs and each language's guest TLS remain
-separate #741–#746 obligations, not inferred from direct host TLS.
+qualified parser. Check socket and guest TLS support for each [language profile](../how-to/choose-network-access.md).
 
 ## Current source closure and remaining accounting work
 

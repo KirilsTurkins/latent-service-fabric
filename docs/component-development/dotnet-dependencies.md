@@ -33,13 +33,13 @@ The reviewed composer is checksum-pinned WAC 0.10.1 and includes the [upstream i
 
 Application builds with captures require Linux x86-64 and bubblewrap. The maintained NativeAOT distribution, BCL/reference assemblies, WASI SDK, closed runtime adapter, child tools, Python standard library and observed loader files are captured and rechecked. A fresh compiler-owned package cache receives only the exact SDK packages and verified application closure. Compilation runs with network, home and credentials unavailable; source and package inputs are read-only. A finite SDK-owned account entry supplies compiler identity without importing the host's account database. The compiler host uses invariant globalization and disabled diagnostics; the optional SDK LTTng provider remains hashed but its unavailable ABI is not enabled. Offline NuGet keeps signature verification enabled with the captured SDK's certificate bundles and offline revocation mode; it does not claim current online certificate revocation evidence. [NuGet's signature verification documentation](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification) describes the SDK certificate bundles. These are compiler settings and do not grant application runtime behavior. Receipts target a trusted single-user build host and retain `hermetic: false`.
 
-The loader uses the captured Python library directory for both dependency observation and compiler execution, including hosted CPython executables with an absolute RUNPATH. Its receipt binds the hashed distribution owner and relative directory, so a fresh output location preserves the exact approval identity. The [focused loader qualification](../testing/evidence/dotnet-captured-python-loader-2026-10-01.json) reproduces the CI rejection with its original executable and library, then executes those same bytes in the namespace after deleting the original-path library.
+The loader uses the captured Python library directory for both dependency observation and compiler execution, including hosted CPython executables with an absolute RUNPATH. Its receipt binds the hashed distribution owner and relative directory, so a fresh output location preserves the exact approval identity. The [focused loader qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-captured-python-loader-2026-10-01.json) reproduces the CI rejection with its original executable and library, then executes those same bytes in the namespace after deleting the original-path library.
 
 The maintained outside-library fixture builds its reviewed library from that
 library's owned preparation tree. This keeps the selected sources visible when
 application projects live in a sibling `projects/` directory and excludes the
 application and enclosing output tree from the preparation namespace. The
-[nested-workspace controls](../testing/evidence/dotnet-nested-library-namespace-2026-10-01.json)
+[nested-workspace controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-nested-library-namespace-2026-10-01.json)
 retain the original missing-source failure, exercise source reads and ambient
 read denials through bubblewrap, and pass all 48 namespace/NuGet source controls.
 Actual managed and NativeAOT compilation requires separate qualification.
@@ -54,7 +54,6 @@ inside that library. The signed example reads a UTF-8 price card, awaits
 the two documents. It runs after removing both private source projects and
 their feed. The same component also exercises Flurl.Http 4.0.2 and Refit
 16.4.0 through their ordinary factories.
-[Published and private client results](../testing/evidence/sdk-private-library-invocations-2026-11-23.json)
 
 `TrimmerRootDescriptor` items must refer to captured literal paths. The actual NativeAOT compiler performs reflection/trimming analysis; unsupported JIT, dynamic loading, native/PInvoke assets and missing runtime members remain concrete incompatibilities. An assembly's managed PE header is a capture preflight, not proof of its complete AOT compatibility. `Task`, `ThreadPool` or timer references do not imply blanket package rejection and do not establish their execution: #746 owns those runtime ports, and #693 owns ordinary `HttpClient`.
 
@@ -112,15 +111,13 @@ Resolution holds a project-owned authoring lock and stages native restore locks,
 Use the [workspace approval commands](application-dependencies.md#review-a-compiler-execution-request)
 to inspect a refused installed build and select that generator request for build or watch.
 
-For a maintained frontend project, `test PROJECT --workspace WORKSPACE --select TEST` and `watch PROJECT --workspace WORKSPACE --select TEST` verify the same reviewed closure before delegating to normal `dev test` and `dev up --watch`. These commands preserve operator grants, recipe trust, package signing and admission; a changed lock or recipe requires normal fresh trust. `--frontend` requires its exact `--frontend-sha256`, or the owner delegates through its maintained source controller. Uncertain remote mutations retain their original exit code and are never retried automatically. An Ubuntu 24.04.5 run rebuilt and deployed a private NuGet library with an embedded resource, picked up its revised value, then rebuilt the application after removal. The selected tests returned `42/SDK/captured watch data`, `43/SDK/captured watch data` and `removed/SDK`. All three signed workspaces stopped cleanly. This source-built toolkit used the packaged frontend, an explicitly trusted source node and network-isolated compilers. [Ubuntu watch results and exact toolkit](../testing/evidence/dotnet-ubuntu-private-dependency-watch-2026-11-24.json)
+For a maintained frontend project, `test PROJECT --workspace WORKSPACE --select TEST` and `watch PROJECT --workspace WORKSPACE --select TEST` verify the same reviewed closure before delegating to normal `dev test` and `dev up --watch`. These commands preserve operator grants, recipe trust, package signing and admission; a changed lock or recipe requires normal fresh trust. `--frontend` requires its exact `--frontend-sha256`, or the owner delegates through its maintained source controller. Uncertain remote mutations retain their original exit code and are never retried automatically. An Ubuntu 24.04.5 run rebuilt and deployed a private NuGet library with an embedded resource, picked up its revised value, then rebuilt the application after removal. The selected tests returned `42/SDK/captured watch data`, `43/SDK/captured watch data` and `removed/SDK`. All three signed workspaces stopped cleanly. This source-built toolkit used the packaged frontend, an explicitly trusted source node and network-isolated compilers.
 
 Selected usernames and passwords must be nonempty strings of at most 16384
 characters. ASCII controls and characters that cannot form valid XML are
 rejected before restore; ordinary XML escaping preserves valid credential values.
 
-The required .NET CI qualifier selects MemoryPack 1.21.4 and an independent developer NuGet assembly absent from the catalogue. The ordinary application calls `MemoryPackSerializer.Serialize` and `Deserialize` on a `MemoryPackable` payload; native NuGet captures MemoryPack.Core and the actual MemoryPack.Generator executable. The developer assembly performs ordinary embedded-resource lookup. Its feed and source are removed after capture. The qualifier first verifies generator denial without approval, then explicitly approves its fresh exact request under the SDK fixture policy and checks the retained generated payload source. Normal application builds never approve their own requests. The resulting component must still pass the existing signing, admission and node execution checks. Exact-head successful receipts are required before claiming this generated serialization qualification. The earlier SmartFormat/Newtonsoft.Json/ZString fixture remains available as a retained failed composition control; its NativeAOT success does not establish runtime compatibility. Supported reflection, private-feed recovery/update/removal/watch, generic resource-index integration and additional runtime cleanup qualification remain open until their receipts pass. Source-only authoring remains available through the existing guide.
-
-
+The required .NET CI qualifier selects MemoryPack 1.21.4 and an independent developer NuGet assembly absent from the catalogue. The ordinary application calls `MemoryPackSerializer.Serialize` and `Deserialize` on a `MemoryPackable` payload; native NuGet captures MemoryPack.Core and the actual MemoryPack.Generator executable. The developer assembly performs ordinary embedded-resource lookup. Its feed and source are removed after capture. The qualifier first verifies generator denial without approval, then explicitly approves its fresh exact request under the SDK fixture policy and checks the retained generated payload source. Normal application builds never approve their own requests. The resulting component must still pass the existing signing, admission and node execution checks. Exact-head successful receipts are required before claiming this generated serialization qualification. The earlier SmartFormat/Newtonsoft.Json/ZString fixture remains available as a retained failed composition control; its NativeAOT success does not establish runtime compatibility.
 
 The optional `dotnet-hash-entropy-v1` port requires the application's authoritative
 world to import `latent:random/random@0.1.0`, with its normal installed provider
@@ -172,10 +169,10 @@ not qualify a new source build or a clean packaged distribution.
 
 | Recorded boundary | Evidence |
 | --- | --- |
-| Earlier packager refusal after compilation | [Original composition attempt](../testing/evidence/dotnet-memorypack-composition-2026-10-01.json) |
-| Offline signed attempt before the entropy adapter, ending in a guest trap | [Original node attempt](../testing/evidence/dotnet-memorypack-offline-node-2026-10-01.json) |
-| Exact noncrypto entropy adapter composition | [Component observation](../testing/evidence/dotnet-memorypack-entropy-composition-2026-10-01.json) |
-| Fresh normal-node recovery, grant denial and original finite owner/dormant observations | [Recovery receipt](../testing/evidence/dotnet-memorypack-entropy-recovery-2026-10-01.json) and [retained driver](../testing/evidence/dotnet-memorypack-entropy-recovery-2026-10-01-driver.txt) |
+| Earlier packager refusal after compilation | [Original composition attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-composition-2026-10-01.json) |
+| Offline signed attempt before the entropy adapter, ending in a guest trap | [Original node attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-offline-node-2026-10-01.json) |
+| Exact noncrypto entropy adapter composition | [Component observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-entropy-composition-2026-10-01.json) |
+| Fresh normal-node recovery, grant denial and original finite owner/dormant observations | [Recovery receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-entropy-recovery-2026-10-01.json) and [retained driver](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-memorypack-entropy-recovery-2026-10-01-driver.txt) |
 | Current resource-index integration, ordinary stream lookup and explicit wall-clock conversion | [.NET resource/clock reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-12/pr856-reconciliation.md) |
 
 An enforced restart still obeys the original
@@ -189,8 +186,7 @@ Descriptor-selected reflection and dynamic-load refusal now have a
 [fresh signed result](../testing/dotnet-reflection-qualification.md#recorded-signed-result).
 Private-feed authentication, identity variation and offline update/removal are
 qualified by [PR #1126](https://github.com/KirilsTurkins/latent-service-fabric/pull/1126).
-Broader #687 acceptance must still be reconciled with the retained watch and
-memory/cancellation/disposal/GC evidence. Task/ThreadPool and ordinary HttpClient
+Task/ThreadPool and ordinary HttpClient
 retain their own runtime tickets. The focused signed resource checks establish
 the named standard lookup path, not universal compatibility for NuGet packages.
 

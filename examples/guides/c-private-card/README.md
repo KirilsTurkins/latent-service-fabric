@@ -53,4 +53,4 @@ Calling it with a second origin outside the grant returned `card-status:5`
 (`CARD_HTTP`). Across all three captured packages that origin received zero
 connections. The next call to the authorized origin returned the price card.
 Both calls left zero activation and provider owners.
-[Signed executions and measured usage](../../../docs/testing/evidence/c-private-pthread-library-2026-11-24.json)
+[Signed executions and measured usage](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-private-pthread-library-2026-11-24.json)

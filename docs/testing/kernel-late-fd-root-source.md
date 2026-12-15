@@ -2,7 +2,7 @@
 
 This source extends the constructor-only Root collector to an actual final FD
 release while its original children are still retiring. The
-[2026-10-24 receipt](evidence/kernel-late-fd-root-physical-return-2026-10-24.json)
+[2026-10-24 receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-late-fd-root-physical-return-2026-10-24.json)
 records actual Linux execution of the successful READY-before-close case.
 Native quota refund, fresh/no-BEGIN or failed-birth reclamation, and production
 selection remain unqualified.
@@ -68,8 +68,8 @@ Git materials matched, and all 13 owned commands completed with zero exit and
 clean descendants. Five reviewed derived files changed and 320 retained their
 previous qualified identities.
 
-The [already-retired Root receipt](evidence/kernel-constructor-root-physical-return-2026-10-23.json)
-and [child-only receipt](evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
+The [already-retired Root receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-root-physical-return-2026-10-23.json)
+and [child-only receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
 retain their original scopes and failure histories. This finite late-close
 result advances issue #738 partially; native integration, whole allocation and
 bootstrap bounds, application/device-used or general cancellation reclamation,

@@ -9,7 +9,7 @@ test('current learning and operator guides appear in their task sidebars', () =>
     learn: ['learn/deliver-and-recover-a-capsule'],
     howTo: [
       'how-to/reconcile-a-policy-change',
-      'how-to/add-application-libraries', 'how-to/inspect-a-composition', 'operations/transaction-recovery',
+      'how-to/add-application-libraries', 'how-to/choose-network-access', 'how-to/inspect-a-composition', 'operations/transaction-recovery',
       'component-development/c-dependencies', 'component-development/java-dependencies', 'component-development/dotnet-dependencies',
     ],
     contribute: [
@@ -17,7 +17,7 @@ test('current learning and operator guides appear in their task sidebars', () =>
       'operations/maintained-security-monitoring',
       'operations/native-release-promotion',
     ],
-    reference: ['phase-2-rollouts', 'phase-2-audit', 'component-development/packaging'],
+    reference: ['deployment-rollouts', 'deployment-audit', 'component-development/packaging'],
   };
   const flatten = entries => entries.flatMap(entry => entry.type === 'category' ? flatten(entry.items) : [entry]);
   for (const [group, identifiers] of Object.entries(expected)) {
@@ -45,7 +45,7 @@ test('all six dependency workflows and original recovery are discoverable as tas
 test('engineering records stay out of the contributor setup path', () => {
   const flatten = entries => entries.flatMap(entry => entry.type === 'category' ? flatten(entry.items) : [entry]);
   for (const id of ['development/engineering-records',
-    'development/documentation-audit-2026-10-14']) {
+    'roadmap']) {
     assert.ok(flatten(sidebars.records).some(entry => entry.id === id), id);
     assert.ok(!flatten(sidebars.contribute).some(entry => entry.id === id), id);
   }

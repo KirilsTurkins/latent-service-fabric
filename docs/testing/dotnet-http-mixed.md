@@ -5,7 +5,7 @@ unchanged editable-project, declared-WIT, NativeAOT, package and signed-node
 path. It installs no application handler, synchronization context, executor,
 transport hook or hidden pump. It does not repeat the already qualified Flurl,
 Refit, private NuGet, HTTPS, synchronous-send, Task or finite-wait baselines.
-The original 9af full run and fc20 continuation remain failures. The corrected selected managed accepted-work derivation passed all 20 mixed and 10 tenant cases at source `bac0d48fb447e1e021624b44712c3bd405542f02`; see the [retained actual evidence](evidence/dotnet-http-mixed-signed-2026-10-21.json) and [managed closing](dotnet-managed-closing.md).
+The original 9af full run and fc20 continuation remain failures. The corrected selected managed accepted-work derivation passed all 20 mixed and 10 tenant cases at source `bac0d48fb447e1e021624b44712c3bd405542f02`; see the [retained actual evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-http-mixed-signed-2026-10-21.json) and [managed closing](dotnet-managed-closing.md).
 
 The existing workflow's explicit `mixed_content=true` selector builds one fresh
 component. Its first bounded node phase runs all 20 modes below; the second uses
@@ -83,9 +83,7 @@ active provider counters at zero before the next call. Raw final peer, product
 and clean node-stop records are written before the compact final receipt.
 Observer failures retain bounded partial streams and public peer state before
 the original failure is rethrown. Private fixture credentials and signing keys
-are excluded from upload paths. This programme alone does not close #693 or
-the broader #746 runtime ticket.
-
+are excluded from upload paths.
 
 The selected managed-work attempt at source
 `5daaa3cd3b344e4cd30544f3ed3e567ced48f344`, run `39555677333`,
@@ -116,7 +114,6 @@ These are causal CLR controls, not an observation of a private guest trap frame
 or physical WASI retirement. The owning job runs them against the pinned original
 HTTP assembly after normal compiler installation, before a fresh NativeAOT
 component. Guest mode 8 and every later original oracle remain mandatory.
-
 
 The successful owning [run 39560991123 / job 119091932506](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39560991123/job/119091932506)
 retains artifact `12327044961` (11,700,732 bytes, SHA-256

@@ -41,7 +41,7 @@ The source [budget profile](../../crates/latent-core/src/budget/profile.rs) and
 | --- | --- |
 | `phase1` (default) | None beyond basic execution accounting. |
 | `phase3` | Child calls, outbound requests and blob read/write bytes. Nonzero state/effect requests are rejected. |
-| `phase4` | The Phase 3 counters plus state read/write bytes and staged effect count. |
+| `phase4` | The `phase3` counters plus state read/write bytes and staged effect count. |
 
 For an explicitly configured Development transaction node, the `budgetProfile`
 value must include all three transaction ceilings, even when a ceiling is zero:
@@ -72,7 +72,7 @@ allow immediate irreversible operations in a strict command.
 | Blob read/write bytes | Additive independently metered byte counters. |
 | Memory | The parent's own observed peak plus full simultaneous child memory reservations must fit the parent grant. Actual observed child peaks propagate to aggregate telemetry. |
 | Wall time | An absolute monotonic deadline. A child may shorten it and cannot extend or reanchor it. |
-| State bytes, effects | Unsupported by Phase 3; Phase 4 meters accepted state work and intent staging on the original ledger. These counters do not measure remote effect completion. |
+| State bytes, effects | The `phase3` profile rejects state access. The `phase4` profile meters accepted state work and intent staging on the original ledger. These counters do not measure remote effect completion. |
 
 Depth defaults to 8 and is capped at 16; the root has depth zero. Global live
 descendant frames default to 64 and are capped at 256. Live children per parent

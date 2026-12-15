@@ -70,14 +70,11 @@ and records the actually loaded compiler class source. Real old/corrected IR
 controls precede component compilation. No C cast, ignored warning, altered
 fixture or optimization change substitutes for a valid loop. Hosted compilation
 and the signed lifecycle result remain pending until that campaign passes.
-
-This advances the finite HTTP pending/sibling/drain/cancellation surface of
-#688 and #741 only. It does not establish HTTPS, nonzero connect/read phase
+It does not establish HTTPS, nonzero connect/read phase
 timeouts or Webb's default phase-timeout behavior, all scheduler fairness/races,
 late callbacks after acknowledged cancellation, cross-tenant isolation, physical
 allocation upper bounds or whole-ticket closure. All original profiles, grants,
 limits and qualifications remain required in their existing lanes.
-
 
 The corrected IR controls passed on head `87c7565d`, but Gradle's loaded
 code-source path differed from the owned replacement path. Its observed JAR
@@ -90,7 +87,6 @@ instead of identical filesystem paths. A different JAR or transformed class
 still refuses. Expected preparation identities are retained before `generateC`;
 this correction does not claim a passed component or lifecycle programme.
 
-
 Exact head `78311a7772` subsequently compiled and signed the component. Its
 loaded compiler receipt verified that `2cf7cf02...` was a byte-identical Gradle
 copy of the selected private JAR, including all three class resources. The
@@ -100,7 +96,6 @@ outbound requests; no lifecycle case passed. Failure-only evidence now retains
 the actual invocation, pending owner, controlled peer events and release state
 before preserving that same assertion. This is diagnostic retention, with all
 original result checks, provider ceilings and cancellation behavior unchanged.
-
 
 Head `b19a3612` reproduced the strict first held-header failure after a successful
 fresh preflight. The retained peer saw the held request but no later sibling;
@@ -124,7 +119,6 @@ calls the same idempotent `HttpURLConnection.connect()` before the library's
 The old v1 diagnostic remains readable; malformed v2 fields are unavailable.
 These markers are failure localization, not qualification or a proven cause.
 
-
 Exact head `854f4b5a` passed its fresh HTTP preflight but failed strict mode 0.
 Its caught observation localized root error 107 to standard `connect()` and
 child error 112 to response-header waiting; it did not identify the erased
@@ -145,7 +139,6 @@ bounded stderr, after cleanup, into `controls/http-refusals.json`. Raw stderr,
 URLs, identities and exception messages are excluded. Observer retention cannot
 replace the original assertion or cleanup failure, and the projection always
 has `qualification=false`; an absent marker is not evidence of success.
-
 
 On source `9cfea774`, run `39404622270`, job `118567443579`, the
 new a4f-native campaign built successfully and passed its ordinary HTTP preflight.
@@ -194,4 +187,4 @@ The full invocation records, caller results and writer limit remain unchanged.
 Future campaigns also retain separate bounded shutdown, final peer and node
 product records before writing the summary. Focused controls reproduce the old
 size refusal and verify the bounded projection; no additional guest execution
-is attributed to this serialization correction. Full #688 and #741 remain open.
+is attributed to this serialization correction.

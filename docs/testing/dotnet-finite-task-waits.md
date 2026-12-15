@@ -21,7 +21,7 @@ requested task complete. Original public exception and invalid-timeout precedenc
 nested-depth32, context/main-task restoration and provider limits remain intact.
 Root cancellation and physical pending work are not successful completion.
 
-The [reference observation](evidence/dotnet-finite-task-wait-reference-2026-10-20.json)
+The [reference observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-finite-task-wait-reference-2026-10-20.json)
 records the exact original CoreLib and two real managed derivations. Infinite-only
 output and receipts are identical; the old selection fails the new finite control.
 Thirteen cases compare ordinary .NET10 Task.Wait with the exact generated helper
@@ -53,7 +53,7 @@ provides no AOT or signed credit.
 
 The corrected [owning run39507327996](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39507327996/job/118919421395)
 passed all eighteen signed outcomes and seven zero-work grant denials. Its
-[source-bound observation](evidence/dotnet-finite-task-waits-signed-2026-10-20.json)
+[source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-finite-task-waits-signed-2026-10-20.json)
 authenticates all 434 archive members, 98 source materials, 63 compiler recipe
 inputs and the sole final CoreLib reference. Both root-terminal cases retained
 an actual native wait-for Poll::Pending record, five live physical owners and
@@ -68,6 +68,4 @@ At finite-wait integration, the sixteen-case task programme retained its cases,
 order, commands and limits while its port assertion recognized the selected
 finite mode. Its historical passes keep their original source attribution. The
 [current programme](../component-development/dotnet-task-runtime.md) additionally
-selects the pending-cancellation witness. CPU preemption,
-logical threads/Monitor.Wait, full queue/stack/GC accounting and background/late
-work lifecycle remain separate #746 requirements.
+selects the pending-cancellation witness.

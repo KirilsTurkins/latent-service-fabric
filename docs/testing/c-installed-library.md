@@ -28,7 +28,7 @@ Only restoration of the exact originally reviewed configuration bytes can revive
 that old capture; semantic equality alone is insufficient. Failed attempts keep
 their original outputs and do not retry a mutation.
 
-The [October 16 source-candidate receipt](evidence/c-installed-library-2026-10-16.json)
+The [October 16 source-candidate receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-installed-library-2026-10-16.json)
 records the exact compiler output, qualifier, archive, helper and observed command
 outcomes. The compiler statement retains `packageAssembled=false`; signed-node
 use requires the normal separate controller packaging/provenance join. A local
@@ -48,7 +48,7 @@ signed invocation of each package fetched one price card, used its private
 16-byte resource and returned `card:7:5:57:1776131770`. Both nodes released all
 measured owners and shut down cleanly. The compiler archive was a local
 source candidate. Its digest, the two captures, package digests and invocation
-measurements are in the [six-language execution record](evidence/sdk-private-library-invocations-2026-11-23.json).
+measurements are in the [six-language execution record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-private-library-invocations-2026-11-23.json).
 
 The separate [delivered signed-watch programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38934579272/job/117168617232)
 passed at source `6bf3d5c357fb768357522e85f61282681bddd162`, tested merge

@@ -4,8 +4,7 @@ The current checkout keeps optimization reports, aggregates, paired tables,
 source identities, archive manifests, checksums and recorded validation receipts.
 Historical optimization archive payloads, including the original Docker comparison,
 have been removed to reduce checkout size. The Kubernetes comparison package is
-retained; replay requires restoring its exact Docker dependency. Phase 0 archives,
-Phase 1 evidence, measurement schemas and small regression fixtures are unchanged.
+retained; replay requires restoring its exact Docker dependency.
 
 The [retention ledger](../../benchmarks/optimization/retention.json) lists the
 24 compacted packages and diagnostic bundles, their removed payload sizes and Git
@@ -77,18 +76,6 @@ Removing payloads from the current tree does not erase their Git history or
 shrink an existing clone's object database. No history rewrite is part of this
 retention change.
 
-## Phase 2 gate receipts
+## Frozen resource workload
 
-The [Phase 2 evidence package](../../benchmarks/phase2/2026-09-13/README.md)
-retains compact operator, offline, native-currentness and resource receipts,
-the dependency/check ledger, published Wiki verification and the distinct
-observed-build CI artifact. Its attempt ledger preserves failed, unavailable
-and superseded runs; a later passing run does not replace their disposition.
-Synthetic signed test fixtures remain labeled separately from captured CI build
-provenance. Binary, source, collector and policy identities belong to their
-recorded executions, not to a later documentation or release version.
-
-The frozen `docs/testing/phase-2-resource-profile.md` is itself a hash-bound
-collector input. Preserve its original bytes with the retained receipt; place
-current interpretation and limitations in the [completion report](../phase-2-completion.md).
-New workload or collector versions produce new evidence with their own identities.
+The [dormant deployment workload](../../benchmarks/phase2/resource-profile.txt) is a hash-bound input to the resource collector. Measure a new run with the matching collector revision.

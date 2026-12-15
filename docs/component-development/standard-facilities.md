@@ -56,8 +56,8 @@ C/Rust facility profiles are synchronous. The separate joined
 and [.NET](../testing/dotnet-resource-runtime.md) observations cover concurrent
 resource/log callbacks, actual pending cancellation/deadline, trap and fresh
 cross-tenant state. The accepted late-facility observations for
-[Go](../testing/evidence/go-resource-late-signed-2026-10-21.json),
-[TypeScript](../testing/evidence/typescript-resource-late-signed-2026-10-21.json)
+[Go](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-late-signed-2026-10-21.json),
+[TypeScript](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-resource-late-signed-2026-10-21.json)
 and [Java/.NET](../testing/java-dotnet-late-facilities.md) separately bind actual
 resource, clock, entropy and log completion after ordinary stop/cancel/disposal,
 before physical retirement. No selected port has an asynchronous console-flush

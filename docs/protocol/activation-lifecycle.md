@@ -66,7 +66,7 @@ and release the complete cell/guest Store; that remains Phase 6. The node does
 not checkpoint or evict an ordinary active guest stack.
 
 Activation event sequences are monotonic within the bounded status owner.
-The optional [audit journal](../phase-2-audit.md), management receipts and durable
+The optional [audit journal](../deployment-audit.md), management receipts and durable
 command/effect records have independent retention/loss contracts. The node does
 not emit a mandatory durable audit event for every ordinary Invoke. Accepted
 ADRs and declared phases do not qualify clustering or workflow execution.

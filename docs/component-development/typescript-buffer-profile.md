@@ -138,8 +138,7 @@ its affected codec control passes. These are host reference controls, not
 signed runtime or complete original-budget accounting qualification.
 
 Socket/EventEmitter/Duplex, ref/unref/managed idle, typed late-resource disposal,
-DNS/TLS and transport selection remain separate work. No whole #745 criterion
-or issue is completed by this foundation.
+DNS/TLS and transport selection remain separate work.
 
 ## Signed four-call global programme
 

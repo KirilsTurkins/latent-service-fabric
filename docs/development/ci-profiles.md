@@ -14,7 +14,7 @@ not use workflow-wide path exclusions that could leave a check pending.
 
 The conservative path allowlist lives in [the classifier](../../tools/ci_profile.py).
 File extensions alone do not establish that a file is documentation. In
-particular, benchmark evidence and the frozen Phase 2 resource profile stay on
+particular, benchmark evidence and the frozen resource profile stay on
 the full path. A mixed website/product change also runs full validation. MDX is
 executable website source and always receives the website build/type/unit/browser
 suite. Symlinks and executable-mode changes cannot select either narrow profile.

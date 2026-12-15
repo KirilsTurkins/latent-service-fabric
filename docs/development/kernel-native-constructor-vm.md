@@ -7,7 +7,7 @@ owner controls use real ordinary Linux test descriptors; the earlier kernel
 programme uses its C wire probe. Neither result alone executes this new join.
 The [owning run 40111753766 / job 120924762297](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40111753766/job/120924762297)
 passed at exact source `6de777ff0239291385ed5cb78a73f31f0e68bc42`.
-Its [retained observation](../testing/evidence/kernel-native-constructor-join-2026-10-24.json)
+Its [retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-native-constructor-join-2026-10-24.json)
 binds the real Rust/C builds, six hosted Python controls, twelve actual compiled
 C parser controls and one successful 3.755-second VM. The earlier ten native
 owner cases were skipped by this exclusive selector, not counted as new passes.
@@ -128,4 +128,4 @@ owner cases. Both remain independent obligations. The normal production gates,
 original reservations, quarantine and all prior receipts are unchanged. A future
 sealed post-free native consumption channel would require separate reviewed
 source and actual evidence; UART/descriptor disappearance cannot substitute for
-it. Whole #738 acceptance criteria remain open.
+it.

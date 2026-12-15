@@ -56,5 +56,4 @@ compiled. The native cohort retains its original three-current/two-inherited
 product attribution. A later Clippy-only semicolon in an admission test is
 recorded separately and does not rewrite that actual native/source snapshot.
 
-The complete cost matrix, result/host buffers, production streams and the
-remaining #742 requirements stay open.
+These figures exclude result buffers, host buffers and production streams.

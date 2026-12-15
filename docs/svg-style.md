@@ -183,36 +183,16 @@ An unclassified new SVG fails the scoped check. Current dispositions are:
 
 | Source / output | Disposition | Maintained owner |
 |---|---|---|
-| `phase0-gate-decision.svg` | Immutable dated gate; historical completion page keeps original | Exact SHA-256 in inventory |
-| `phase0-scope-boundary.svg` | Immutable historical measured scope | Exact SHA-256 in inventory |
-| `phase0-resource-lifecycle.svg` | Immutable historical composition | Exact SHA-256 in inventory |
-| `phase1-delivery-boundary.svg` | Immutable historical handoff and measurement statements | Exact SHA-256 in inventory |
-| `phase2-delivery-boundary.svg` | Immutable historical boundary; dated completion review keeps original | Exact SHA-256 in inventory |
 | `activation-lifecycle.svg` | Maintained current activation and cleanup behavior | Hand-authored; palette checked by `tools/illustration_palette.py` |
 | `package-delivery.svg` | Maintained current capsule, static-site and SSR delivery | Hand-authored; palette checked by `tools/illustration_palette.py` |
 | `standalone-architecture.svg` | Shared standalone node, static/guest dispatch and optional protected state | Hand-authored; same palette and SVG checks |
 | `activation-memory-ownership.svg` | Original allocation owners, retained backing and separate cell/memory retirement | Hand-authored; same palette and SVG checks |
 | `transaction-command-recovery.svg` | Successful command commit, original-result recovery and separate effect dispatch | Hand-authored; same palette and SVG checks |
 
-The inventory covers five maintained diagrams, five historical originals and
-19 immutable release-snapshot SVGs. The two legacy Wiki SVGs (`architecture-at-a-glance.svg` and
-`system-decomposition.svg`) and their CairoSVG/Pillow generator are recorded at
-exact `docs/wiki` source revision
-`d1035a50d2fd99b076c74dd958ca4437d909f2ec`, with Git blob identities. Their dated
-Phase 2 statements are **not** republished as current runtime facts. No Wiki
-generator or GIF is imported. The [completed Wiki migration](development/wiki-migration.md)
-records publisher retirement and the current replacements. These new product
-diagrams are maintained sources rather than republications of the old Wiki
-claims. Any later editable migration must select one maintained owner and enter
-this inventory.
-
-The five originals are exact, individually documented historical palette
-exceptions, not a wildcard waiver for new purple/blue presentation. Benchmark,
-measurement, signed/digest-bound, release-snapshot and upstream/vendor bytes are
-not recolored. Current guides and the README use current diagrams with current claims. Historical
-illustrations belong only with dated developer evidence. Recoloring an old
-diagram does not make its feature claims current; the obsolete presentation
-copies have been removed.
+The inventory covers five maintained diagrams and 19 immutable SVGs in
+release snapshots. Change the maintained source and its accessible description
+together. Preserve snapshot bytes so an older release continues to show its
+own behavior. For publishing ownership, see [Wiki migration](development/wiki-migration.md).
 
 ## Regeneration and focused checks
 
@@ -249,10 +229,8 @@ inspection/zoom; do not shrink text and call it mobile accessibility.
   aspirational one. A diagram may show both branches of a decision when one
   branch is not currently satisfied.
 - Pair the SVG with nearby prose that states status, scope, and exceptions.
-- Mark historical gate diagrams with their phase and date. Preserve their
-  measured claims without presenting them as the current delivery boundary;
-  [the Phase 1 overview](assets/phase1-delivery-boundary.svg) shows the completed
-  standalone scope and later-phase features separately.
+- Keep released illustrations in the matching immutable snapshot. The current
+  site uses the maintained diagrams in the inventory.
 - Prefer static diagrams. If motion is ever necessary, it must be decorative,
   must not carry unique information, and must respect reduced-motion users.
 - Before committing, verify XML parsing, a non-empty `title` and `desc`, the
@@ -269,7 +247,7 @@ content. The layout and color rules above remain a deliberate review standard.
 
 | Diagram | Authoritative relationship and review sources |
 | --- | --- |
-| [Delivery](assets/package-delivery.svg) | [Captured inputs](how-to/add-application-libraries.md), [admission](phase-2-delivery.md) and [current capability bindings](runtime/capability-bindings.md) remain separate. The two dispatch branches distinguish guest execution from static files. |
+| [Delivery](assets/package-delivery.svg) | [Captured inputs](how-to/add-application-libraries.md), [admission](package-delivery.md) and [current capability bindings](runtime/capability-bindings.md) remain separate. The two dispatch branches distinguish guest execution from static files. |
 | [Activation](assets/activation-lifecycle.svg) | [Lifecycle](activation-lifecycle.md), [fixed cells](architecture/execution-cells.md) and [local calls](runtime/local-service-invocation.md): waits retain Store/cell ownership; a backend cleanup proof decides reuse or quarantine. |
 | [Shared node](assets/standalone-architecture.svg) | [Architecture](architecture/overview.md), [standalone providers](reference/standalone-providers.md) and [installed transaction runtime](development/installed-transaction-rpc.md): one process with shared services and a conditional command/query path. |
 | [Memory owners](assets/activation-memory-ownership.svg) | [Budget accounting](runtime/resource-budgets.md), [actual codec backing](testing/host-codec-original-memory.md) and [capability buffers](testing/capability-handle-buffer-memory.md): retained allocations can outlive a Store; reservation release does not rewind finalized consumption. |

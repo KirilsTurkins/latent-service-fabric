@@ -99,7 +99,7 @@ slots and quotas returned to zero after each call; both peers stopped with zero
 open connections, and the node was clean and reaped. The original component,
 compiler observation and native products remained unchanged.
 
-[The fixed public evidence](evidence/java-http-prepared-tenants-signed-2026-10-21.json)
+[The fixed public evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-prepared-tenants-signed-2026-10-21.json)
 distinguishes the historical `aa56` compilation, the `6fd` native producer and
 the `4771` fixture source. The current consumer uses the separately named
 `release_preparation_cli_native_products.py`, byte-identical to the helper used

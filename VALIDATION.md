@@ -21,7 +21,7 @@ qualify Linux storage, isolated compilation, process accounting or a full node.
 | Which checks does a change require? | [CI profiles](docs/development/ci-profiles.md), [suite inventory](docs/testing/ci-suite-inventory.md) and [execution lanes](docs/testing/ci-lanes.md) |
 | Async timing, cancellation or resource races | [Deterministic tests](docs/development/deterministic-tests.md) and [testing invariants](docs/testing/invariants.md) |
 | Test/fixture/child-process ownership | [Owned processes](docs/development/owned-test-processes.md), [AOT inputs](docs/development/aot-test-inputs.md) and [Cargo recipes](docs/testing/ci-cargo-recipes.md) |
-| Docs, MDX, website or examples | [Website validation](docs/development/website.md) and [guide review](docs/development/phase3-guide-review.md) |
+| Docs, MDX, website or examples | [Website validation](docs/development/website.md) and [coverage inventory](website/content/coverage.json) |
 | Native/package/platform acceptance | [Native release gate](docs/development/native-release-gate.md) and [packaged developer qualification](docs/development/packaged-developer-qualification.md) |
 
 ## Select, prepare and execute
@@ -109,7 +109,7 @@ profile or acceptance gate has passed at the current head.
 | Transactions and recovery | [State/effects](docs/architecture/state-and-effects.md), [engine qualification](docs/testing/transaction-store-engine.md) and [installed recovery](docs/testing/installed-transaction-recovery.md): model/engine, atomic command outcomes, OCC, fresh queries, inbox/outbox, retention, epochs and explicit reconciliation |
 | Installed native/application state | [Installed runtime](docs/development/installed-transaction-rpc.md), [Java qualification](docs/testing/java-transaction-qualification.md) and [transaction clients](docs/development/transaction-clients.md): authenticated signed components, current result/dispatch authority, HTTP delivery and terminal/pending recovery programmes |
 | Retained local payloads | On Linux, [the recovery runner](tools/qualify_local_payload_recovery.py) exercises a committed result, state and pending-effect payload across protected startup and verifies refusal after corruption. The [local blob guide](docs/architecture/blob-model.md#ownership-and-retention) describes the required provider and state owners. |
-| Transaction guest and browser evidence | The [six-guest record](docs/testing/phase4-guest-progress-2026-11-09.md) identifies the signed source and broker per language. The [browser reference](examples/stateful-reference/README.md) exercises command recovery, queries and effect inspection. Each external RPC client has a separate transport suite. |
+| Transaction guest and browser evidence | The [six-guest record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase4-guest-progress-2026-11-09.md) identifies the signed source and broker per language. The [browser reference](examples/stateful-reference/README.md) exercises command recovery, queries and effect inspection. Each external RPC client has a separate transport suite. |
 | Providers and browser delivery | [Provider/renderer lanes](docs/testing/ci-lanes.md), [standard HTTP controls](docs/testing/standard-http-conformance.md) and [browser application](docs/testing/sdk-browser-application.md): real services/components, negative controls, ownership, static/Angular delivery and hydration |
 | Guest authoring | [Guest SDKs](docs/component-development/guest-sdk.md): six separate compiled language profiles, signed admission, actual execution and resource retirement |
 | External clients | [SDK profile](sdk/profile/README.md) and [provider workflow](docs/testing/sdk-provider-workflow.md): six native transports, shared wire vectors, original identity/recovery, cancellation and response ownership |
@@ -135,7 +135,7 @@ their real service/component preparation and cleanup owners. Use the registered
 plan and [AOT preparation guide](docs/development/aot-test-inputs.md) rather than
 copying a raw Cargo filter that bypasses those prerequisites.
 
-The [bounded operator workflow](docs/development/standalone-quickstart.md#bounded-phase-2-operator-workflow)
+The [bounded operator workflow](docs/development/standalone-quickstart.md#bounded-operator-workflow)
 prepares current CLI/node binaries, a pinned TLS registry and signed fixtures,
 then checks transfer, independent admission, deployment/rollout/rollback,
 original-operation recovery, audit and restart. Synthetic signing fixtures prove
@@ -225,8 +225,7 @@ fixture writers against the same target root. Generators use `target/` or Cargo
 Normal checks do not run the ignored 100,000-release catalog campaign, full
 scale/soak/profiling, manual Phase 3 resource matrix or release VM programmes.
 CI's `run_catalog_scale` and `run_phase3_resources` inputs default to false.
-Use the [measurement guide](docs/testing/phase-1-measurements.md),
-[resource acceptance](docs/testing/phase3-resource-acceptance.md) and
+Use the [resource measurement guide](docs/testing/resource-measurement.md) and
 [native release gate](docs/development/native-release-gate.md) for explicit
 selection and suitable resources. Smoke checks establish collector/schema and
 ownership behavior, not the complete measured campaign.

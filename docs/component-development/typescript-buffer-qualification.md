@@ -3,7 +3,7 @@
 The source-owned `node:buffer`/`buffer` profile passed its eight-case signed
 programme in [run 40048747837](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40048747837),
 tested at `2991411db00c1f8162efead077ada79802cdf28b`.
-The [public receipt](../evidence/typescript-buffer-signed-2991411/receipt.json)
+The [public receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/typescript-buffer-signed-2991411/receipt.json)
 binds actual typechecking, bundling, component execution, signed admission and
 physical activation retirement for these finite cases. It preserves source
 controls, original budgets, raw member identities and failed histories.

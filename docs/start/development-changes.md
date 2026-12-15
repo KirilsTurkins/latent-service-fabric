@@ -26,7 +26,7 @@ automatically or upgrade an existing toolkit installation.
 | Use the selected TypeScript Node-style modules | [Buffer](../component-development/typescript-buffer-profile.md), [net.Socket](../component-development/typescript-node-net.md) and [published delay](../component-development/typescript-published-delay.md); these are finite ports, not a Node server |
 | Generate source with an approved build tool | [Library workflow](../how-to/add-application-libraries.md#approve-executable-build-inputs), including Java annotation processors |
 | Compile ordinary Java HTTP registration | [Java HttpServer](../component-development/java-httpserver.md) and [captured server declarations](../component-development/server-source.md) |
-| Port code using stream sockets or SMTP | [C literal IPv4 and vector I/O](../../sdk/c-guest/README.md#selected-literal-ipv4-streams), [Go SMTP and STARTTLS](../development/go-smtp-starttls.md) and [the gated node provider](../reference/standalone-streams.md) |
+| Connect a library to an HTTP or TCP peer | [Choose network access](../how-to/choose-network-access.md) for all six languages, including guest TLS, nonblocking sockets, named IPv4 addresses and the MailKit guest name |
 | Use Fetch from a TypeScript dependency | [Choose the buffered or phase Fetch contract](../component-development/typescript-fetch-profiles.md) and [inspect same-run qualification inputs](../testing/typescript-fetch-buffered.md) |
 | Check an HTTP or typed-service composition before dispatch | [Inspect a composition](../how-to/inspect-a-composition.md), then inspect actual target preparation and authorized activation diagnostics |
 | Stage state changes and deferred work together | [Transactional aggregate guest](../component-development/transactional-authoring.md) and [state/effect architecture](../architecture/state-and-effects.md) |
@@ -89,22 +89,14 @@ not roll back business state or external actions. Older-history restore preserve
 business incarnation, advances the [recovery epoch](../architecture/namespace-history-epochs.md)
 and keeps dispatch paused pending reconciliation.
 
-## Development acceptance
+## Check a development build
 
-Merged source, an executed fixture and a packaged release establish different
-boundaries. Phase 4's collective gate and the broader SDK library/runtime gates
-remain open. Current installed recovery still needs complete terminal/pending
-native and packaged qualification. Neither historical compiler receipts nor
-alpha.5 qualify that work.
+The [compatibility catalogue](../compatibility-catalogue/README.md) compares
+dependency, HTTP, runtime and socket profiles. The [packaged workflow](../development/packaged-developer-qualification.md)
+distinguishes actual application builds from transferring a dependency graph
+and running a prebuilt portable component. Native Windows portable tests do
+not install a Windows production node.
 
-The 19 November 2026 source review covers the 365 commits between the
-[8 November documentation audit](https://github.com/KirilsTurkins/latent-service-fabric/pull/1802)
-and [the inspected Development revision](https://github.com/KirilsTurkins/latent-service-fabric/commit/57d4a349dbb70c2511be1cd15f41e5915d6ba5b9).
-For signed transaction results, the [six-guest evidence](../testing/phase4-guest-progress-2026-11-09.md)
-identifies the source and provider for each run. The external RPC clients and
-browser reference application have separate execution requirements.
-
-The [25 October documentation audit](../development/documentation-audit-2026-10-25.md)
-records the 455 merged changes since the previous audit and the inspected source
-head. The [original post-release audit](../development/documentation-audit-2026-10-14.md)
-retains its release baseline. [The roadmap](../roadmap.md) lists the remaining phases.
+For protected state, follow the [installed transaction workflow](../development/installed-transaction-rpc.md)
+and [recovery guide](../operations/transaction-recovery.md). See the
+[roadmap](../roadmap.md) for remaining state, cluster and workflow work.

@@ -46,14 +46,12 @@ complete 272-member archive, both source-material sets, all 154 raw CLI records,
 22 physical/provider retirement observations, exactly fifteen contacts, eleven
 completed writes and one uncertain mutation without replay. Node shutdown is
 clean and both node and peer are reaped. The [original raw programme and node
-receipts](../testing/evidence/dotnet-published-http-signed-2026-10-20.json) retain
+receipts](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-published-http-signed-2026-10-20.json) retain
 the successful replay separately from the original failed evidence writer.
 The original full compiler job remains available through the explicit
 `fresh_component` dispatch input. Replay builds neither the guest nor the host.
 Existing direct HttpClient results retain their historical scope and source;
-they do not give these new libraries passing credit. #693 remains open for the
-remaining literal lifecycle, authority, HTTPS and isolation
-requirements. No complete ticket or production accounting claim is made here.
+they do not give these new libraries passing credit.  No complete ticket or production accounting claim is made here.
 
 The optional [versioned compatibility observations](../compatibility-catalogue/v3/README.md)
 bind these two NuGet packages to their original graph, component, configuration,

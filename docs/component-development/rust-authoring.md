@@ -352,7 +352,7 @@ executable-input request before building that project.
 The signed SMTP workload exercises the released lettre 0.11.26 transport with socket2 0.6.5.
 It covers message submission, refusal during the envelope, a missing final SMTP reply and a fresh
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
-separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
+separate qualification requirements.
 
 ### A named IPv4 endpoint on the rebuilt standard library
 
@@ -424,7 +424,7 @@ Two signed invocations produced wall times within the host observation intervals
 independent random samples. A missing wall-clock or random grant was refused before
 guest execution. An eight-byte operation ceiling admitted the stock word requests.
 A four-byte ceiling stopped the invocation before it returned a value. All eight
-cases finished with zero outbound contacts. [Signed observations](../testing/evidence/rust-wasi-granted-clock-entropy-2026-12-06.json)
+cases finished with zero outbound contacts.
 
 ### Required STARTTLS with lettre and rustls
 
@@ -442,20 +442,19 @@ Two independently named Cargo libraries used lettre 0.11.25, rustls 0.23.48 and 
 Each signed client matched seven native SMTP exchanges, including TLS 1.2 and 1.3, a missing
 or refused upgrade, a certificate name mismatch and a missing final reply. After the peer
 accepted the message and disconnected, the next invocation delivered over a fresh connection.
-[Signed and stock results](../testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json)
 
 The native reference builds offline with the pinned Cargo, rustc and rustdoc after dependency
 fetch. Installing rust-src preserves the same socket provider bytes for both profiles.
 Each signed node prepares the published component before exercising its existing invocation
 deadline and destination grants. The workflow retains compiler diagnostics for both package
-identities. [Cold build and signed-node results](../testing/evidence/rust-lettre-cold-compiler-2026-12-06.json)
+identities.
 
 Both socket profiles also run on one execution cell alongside a Rust service with no imports or grants.
 After the SMTP peer commits a message and loses its final reply, the other tenant reads embedded
 UTF-8 data and traps on a separate call. The original SMTP client then completes a fresh delivery.
 After its stream grant is revoked, the other tenant reads its original binary data with fresh
 per-invocation state. The STARTTLS run also checks the other tenant immediately after certificate-name
-refusal. [Stock, signed and single-cell results](../testing/evidence/rust-smtp-foreign-resource-recovery-2026-12-06.json)
+refusal.
 
 ## Captured allocation on a logical worker
 
@@ -504,7 +503,7 @@ operation retained in that core, including `thread-spawn` for an ordinary
 `std::thread::spawn` call. The signed default
 ThreadPool programme uses the worker member and its catalogue.
 
-The [qualification record](../testing/evidence/rust-direct-canonical-async-2026-12-03.json)
+The [qualification record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-direct-canonical-async-2026-12-03.json)
 from the earlier two-profile run includes the signed components, emitted
 callback and measured root budgets. The current [signed workflow](../../.github/workflows/rust-direct-async.yml)
 retains the three build results and the compiler evidence for each refused worker operation.
@@ -516,7 +515,6 @@ value, and signals the first. A second wait times out and `std::thread::sleep`
 uses a monotonic lower bound. The workers observe distinct thread IDs and
 independent scalar thread-local values across the waits. Cold, warm and
 post-error invocations returned the same result and physically retired.
-[Signed worker and native-library results](../testing/evidence/rust-timed-workers-2026-12-05.json)
 
 ### Progress while a dependency polls an atomic
 

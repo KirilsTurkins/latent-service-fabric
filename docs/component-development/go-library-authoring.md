@@ -158,7 +158,7 @@ digests and static failure categories.
 Source controls perform real capture, graph/native/inventory verification,
 offline review/materialization, path/descriptor/tamper denial and staged imports.
 Go process outputs and remote frontend dispatch are deliberately modelled.
-The [source-control receipt](../testing/evidence/go-library-authoring-source-2026-10-02.json)
+The [source-control receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-library-authoring-source-2026-10-02.json)
 records the exact checked source, test inventory and remaining acceptance work.
 These controls do not establish actual private-proxy interoperability, signed
 module execution, embedded-resource execution or installed frontend/watch

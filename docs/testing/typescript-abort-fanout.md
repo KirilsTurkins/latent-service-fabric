@@ -1,14 +1,12 @@
 # TypeScript AbortSignal fan-out ownership
 
-This is a partial implementation of #745, not whole-runtime qualification. It
+It
 changes the source-owned AbortSignal implementation selected by
 `spidermonkey-activation-promises-clocks-imports-v1`; it does not add a JavaScript
 polyfill, a developer-selected transport, or a new public runtime profile.
 
 ## Qualification status
 
-The [integration ledger](typescript-runtime-745-qualification.md) separates
-source controls, historical signed observations and remaining #745 obligations.
 Run 42516280360 passed nine-dependent fan-out but failed at
 `abort-fanout-refusal` with an actual `guest-trap` / `unreachable-code`. The
 following default-factory reentry and fresh fan-out cases were not reached,
@@ -111,9 +109,7 @@ A successful signed run of these scenarios would qualify only this bounded
 slice. Aggregate engine/GC/native/capture accounting, original-owner custody
 through Store retirement and quarantine, the remaining unchanged-library
 qualification, and approved stream/DNS/socket/TLS mappings are not established
-here. The source derivation remains explicitly unqualified; #745's remaining
-acceptance criteria must not be checked off on the strength of these controls.
-
+here.
 
 ## Failure-case observations on subsequent source
 
@@ -126,11 +122,11 @@ no such sample. An observed sample on a future job still requires independent
 Store and native-owner evidence; never promote counter counts into custody.
 
 Exact historical engine, compiler, component and provider identities remain in
-the [completed CI observation](evidence/typescript-runtime-745-ci-2026-11-10.json).
+the [completed CI observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-runtime-745-ci-2026-11-10.json).
 
 ## Combined compiler and listener continuation
 
-The [combined integration record](typescript-runtime-745-integration-2026-11-10.md)
+The [combined integration record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/typescript-runtime-745-integration-2026-11-10.md)
 tracks the reviewed export-frame correction, exact-listener abort removal and
 unchanged-budget qualification gates. Refusal still awaits a normal Promise
 checkpoint with the same graph and asserts unchanged state before retry.

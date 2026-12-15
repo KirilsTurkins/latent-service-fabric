@@ -2,13 +2,13 @@
 
 `latent-artifacts::DirectoryArtifactRepository` implements the local release
 catalog used by the [standalone node](../reference/standalone-node.md).
-The repository is also available directly as a Rust API. Completed Phase 2
+The repository is also available directly as a Rust API. The
 [release lifecycle](../reference/release-lifecycle.md) adds authoritative durable
 membership, revocation/retirement and bounded operation outcomes to both local
 and enforced catalogs. The original immutable completion format is preserved;
 a completed directory alone does not authorize adoption after lifecycle
 initialization.
-Phase 3 [publication identity](../reference/publication-catalog.md) adds independent
+The [publication identity](../reference/publication-catalog.md) adds independent
 tenant/package publications, shared immutable content and an explicit offline
 format-1 upgrade. Component digests continue to identify executable bytes.
 Its owner holds one local release-catalog root exclusively for the lifetime of

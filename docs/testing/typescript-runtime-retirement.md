@@ -76,7 +76,7 @@ verifiable. These source controls are separate from the actual signed result.
 
 [Run 39358519866, job 118418918078](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39358519866/job/118418918078)
 passed at source `f25f3c455d5a713b2e087fdf27212b87cc36c00a`. The
-[authenticated observation](evidence/typescript-runtime-retirement-signed-2026-10-20.json)
+[authenticated observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-runtime-retirement-signed-2026-10-20.json)
 records both fresh component builds and all ten outcomes. Each of the three
 pending witnesses observed one Store, one read wait and one broker call; all
 fifteen counters were zero at every idle boundary. The original timer resolved

@@ -1,26 +1,6 @@
 # Collect signed HTTP results across six SDKs
 
-The [PR #2413 results](evidence/sdk-pr-2413-c510e97/README.md) include all
-18 dependency, HTTP and socket entries and six signed runtime campaigns.
-The report uses the PR head for socket jobs and the integration checkout
-for HTTP and dependency jobs. Its candidate table covers 18 additional
-outside-project builds at a separate revision. The [installed SDK comparison](evidence/sdk-installed-c5306c4/README.md)
-combines these source results with a newer developer tools candidate and
-its clean-host tests. The original report retains its unassessed installation status.
-
-The [PR #2411 report](evidence/sdk-pr-2411-76aa171/README.md) includes
-all six dependency, HTTP and socket programmes, the Rust worker and timer
-measurements, and three shared provider and Linux reports. Five dependency
-profiles report zero outstanding tenant ledgers after the first warm call.
-The synchronous TypeScript dependency run has no tenant ledger observation.
-Its signed Fetch programme uses the separate Promise engine.
-
-The [results from PR #2409](evidence/sdk-pr-2409-c11b41d/README.md)
-compare all six SDKs across dependency changes, HTTP requests and socket
-clients. The TypeScript dependency row uses the synchronous profile. The
-Fetch application and its asynchronous tasks run in a separate component.
-The [Rust runtime report](evidence/sdk-pr-2409-c11b41d/rust-runtime.json)
-also includes the two default executor pools and the timer capacity cases.
+Collect signed dependency, HTTP, runtime and socket results for one pull request. Keep the head and integration checkout distinct. Use a separate developer candidate for [installed tests](#installed-candidates).
 
 On SDK branches the signed Fetch job also builds two ordinary Promise
 programmes using its existing engine, splicer and five native products.
@@ -64,12 +44,6 @@ TypeScript uses the Fetch engine for the Promise lifecycle and limit cases.
 Older HTTP reports without a campaign show `not-run` and return exit code 2
 when this option is set. The command reads the existing artifacts and starts
 no builds.
-
-The [PR #2412 results](evidence/sdk-pr-2412-2f87b51/README.md) include all
-18 source cells. They also include the Rust workers and timers, 37 ordinary
-.NET calls, four published .NET calls and 39 TypeScript scheduler calls.
-The C, Go and Java campaigns were absent from the compact runtime reports
-on that revision.
 
 ## Installed candidates
 

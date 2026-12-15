@@ -7,7 +7,7 @@ Docker and an editor extension are not prerequisites for either of those paths.
 
 The exercised environment is Windows x86-64, Docker Desktop 4.86.0 with its
 Linux engine 29.7.2, and Dev Container CLI 0.89.0 invoked from a terminal.
-The retained [source observation](../development/devcontainer-source-observation.json)
+The retained [source observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/devcontainer-source-observation.json)
 covers packaged frontend startup and three real node starts over SSH, including
 authenticated readiness, retained identity, interruption and confirmed shutdown.
 Wrong host keys and helper digests were rejected before helper execution.

@@ -215,7 +215,7 @@ python3 tools/transaction_client_rust_shapes.py --check
 
 This source milestone includes six model sets and all six current transport facades.
 The six transport suites include real-node command, rejection and lost-response
-scenarios. Compare their executed evidence separately from [signed guest results](../testing/phase4-guest-progress-2026-11-09.md)
+scenarios. Compare their executed evidence separately from [signed guest results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase4-guest-progress-2026-11-09.md)
 and the [browser reference application](../../examples/stateful-reference/README.md).
 
 The real-node command, query, stale-edit, rejection and lost-response probes

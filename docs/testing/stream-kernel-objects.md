@@ -42,7 +42,7 @@ change, disabled security hook or CONFIG-off pass is accepted. The original
 The original six-object result is retained separately and covers its original
 13 globals. The nested mode passed at exact source `83df2c353005a3080f87f88eddc8fa5bf887ba73`
 in run `39536204489`, job `119013313411`: all 12 objects, 34 private globals and
-26 source/controller tests passed. The [retained observation](evidence/kernel-netlabel-objects-compiled-2026-10-21.json)
+26 source/controller tests passed. The [retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-netlabel-objects-compiled-2026-10-21.json)
 binds all 52 artifact members, source/configuration identities and object
 digests. Supplemental freestanding controls remain separate mechanism evidence.
 The objects provide no link, boot, active LSM runtime, physical allocation,
@@ -66,12 +66,12 @@ bounds, owned cleanup and bounded failure diagnostics remain.
 The first fourteen-object attempt failed in real Kbuild after configuration:
 the private ticket local `current` collided with Linux's macro of that name.
 The correction changes only that local's name, with exact-old-header RED and
-new-header GREEN compiler controls. The [failed observation](evidence/kernel-netport-object-current-macro-failure-2026-10-21.json)
+new-header GREEN compiler controls. The [failed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-netport-object-current-macro-failure-2026-10-21.json)
 retains the actual source/run and bounded artifact. The corrected source
 `358ffe5c56790f86e29d2fe63185a606054cb92e` passed run `39543596597`, job
 `119036670283`: all 14 unlinked x86-64 objects, 40 defined private functions,
 42 hosted source/controller tests and 19 clean owned commands. The
-[compiled observation](evidence/kernel-netport-objects-compiled-2026-10-21.json)
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-netport-objects-compiled-2026-10-21.json)
 binds all 58 artifact members, 29 derived identities and the unchanged security
 configuration. The earlier twelve-object receipt remains bound to its original
 source. No object result proves real cache/RCU execution, lazy policy SID,
@@ -90,7 +90,7 @@ The SID mode passed at exact source
 `53b42987c43a9de7d7460befc1741cfe4a82f496`, run `39546640777`, job
 `119046190396`: all fifteen unlinked x86-64 objects, 52 defined private
 functions, 59 hosted source/controller tests and twenty clean owned commands.
-The [compiled observation](evidence/kernel-sidcache-objects-compiled-2026-10-21.json)
+The [compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-sidcache-objects-compiled-2026-10-21.json)
 binds all 61 artifact members, sixteen complete source inputs, 33 derived
 identities and unchanged security configuration. Supplemental serialized C
 controls remain separate from actual Linux execution. There is no kernel link,
@@ -108,7 +108,7 @@ preserved. The AVC mode passed at source
 `d872bfcca2911938165889a7ab804b929d1c422b`, run `39550402947`, job
 `119058043143`: sixteen unlinked x86-64 objects, 61 global function
 definitions, 82 hosted source/controller tests and 21 clean owned commands.
-The [compiled observation](evidence/kernel-avc-objects-compiled-2026-10-21.json)
+The [compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-avc-objects-compiled-2026-10-21.json)
 binds all 64 archive members, 100 Git materials and unchanged security
 configuration. Its mandatory audit entry remains an unimplemented
 declaration, and complete allocation/final-free closure and production
@@ -130,13 +130,13 @@ Linux audit execution, delivery, complete physical closure or installation.
 
 The first audit object attempt failed before completing the object set because
 the private include imported the default `pr_fmt` before audit.c defined its
-original macro. The [failed observation](evidence/kernel-audit-object-header-order-failure-2026-10-21.json)
+original macro. The [failed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-audit-object-header-order-failure-2026-10-21.json)
 retains the original artifact. The correction moves only that include after
 the maintained audit headers; the original macro and `-Werror` remain.
 
 The second attempt compiled the audit formatter, then exposed the same header
 ordering issue in skbuff.c and a const mismatch with its original read-only
-`skb_zcopy` getter. The [failed SKB observation](evidence/kernel-audit-skb-compile-failure-2026-10-21.json)
+`skb_zcopy` getter. The [failed SKB observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-audit-skb-compile-failure-2026-10-21.json)
 retains both compiler diagnostics. The correction retains the copy API const
 contract, original getter, all ownership guards and warning policy.
 
@@ -145,7 +145,7 @@ The corrected audit mode passed at exact source
 `ad6b07f0947490cc05a3c65431683a462d798cae`, run `39555684280`, job
 `119074798425`: twenty unlinked x86-64 objects, all 69 global function
 definitions, 99 hosted source/controller controls and 25 clean owned commands.
-The [compiled observation](evidence/kernel-audit-objects-compiled-2026-10-21.json)
+The [compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-audit-objects-compiled-2026-10-21.json)
 binds all 76 artifact members, 23 whole inputs, 45 derived identities and the
 unchanged security/audit configuration. Independent ELF/config/source readers
 accepted the retained bytes. Supplemental C layout, policy, queue, clock,
@@ -166,7 +166,7 @@ This mode passed at exact source
 `6ed2ab49bf5195acb0b8841372a9a655de24c356`, run `39559206353`, job
 `119086135069`: all 22 objects, 75 function definitions, 118 hosted
 source/controller cases and 27 completed/cleaned commands. The
-[compiled observation](evidence/kernel-bind-objects-compiled-2026-10-21.json)
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-bind-objects-compiled-2026-10-21.json)
 binds 82 artifact members, 157 Git materials, 27 complete upstream inputs and
 51 derived identities, retaining all 45 prior audit outputs. All 4,309 config
 values are preserved except the private factory n-to-y selection; security,
@@ -205,7 +205,7 @@ This mode passed at exact source
 `65c7f6e53796408aaa6d8442c86ccee1ae07257e`, run `39568850687`, job
 `119117693703`: all 24 objects, 81 function definitions, 139 hosted
 source/controller controls and 29 completed/cleaned commands. The
-[compiled observation](evidence/kernel-route-objects-compiled-2026-10-21.json)
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-route-objects-compiled-2026-10-21.json)
 binds all 88 CRC-checked archive members and 166 Git materials. Independent
 ELF, complete-source derivation and configuration readers accepted the retained
 bytes. All 4,309 configuration symbols retain the same sole factory n-to-y
@@ -236,7 +236,7 @@ This mode passed at exact source
 `274f649fc04e8c032c3a39e7abcb899a6e920915`, run `39582378526`, job
 `119162845309`: all 24 unlinked x86-64 objects, 87 function definitions, 157
 hosted source/controller cases and 29 completed/cleaned commands. The
-[compiled observation](evidence/kernel-route-cache-objects-compiled-2026-10-21.json)
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-route-cache-objects-compiled-2026-10-21.json)
 binds all 88 CRC-checked members and 177 Git materials, 45 complete maintained
 inputs, 42 function preimages and 75 derived outputs. Of the preceding 68
 outputs, 62 remain byte exact; six have closed reviewed source extensions.
@@ -288,7 +288,7 @@ regression and all twelve prior packet source controls pass.
 
 The corrected [owning campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39601912368)
 passed on source `7029895fec970a0b16ce43c448ca741430f581e1`. The
-[compact observation](evidence/kernel-packet-objects-compiled-2026-10-21.json)
+[compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-packet-objects-compiled-2026-10-21.json)
 binds all 97 ZIP members, 189 exact Git materials, 27 x86 ELF objects and 99
 GLOBAL function oracles (90 private and nine original). It retains the same
 4,309-symbol configuration with only `CONFIG_LSF_STREAM_FACTORY` changed from `n` to `y`, all 175
@@ -314,7 +314,7 @@ and the unchanged normal name allocation and final cleanup definitions.
 
 The [owning run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39626855421)
 passed on source `7c05cb4d78e9cb20acfc2b07d68481db0fee3782`. Its
-[compact observation](evidence/kernel-device-objects-compiled-2026-10-21.json)
+[compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-device-objects-compiled-2026-10-21.json)
 binds 112 CRC-checked members, 196 exact Git materials, 58 complete maintained
 inputs, 19 definition preimages and 95 derived outputs. Eighty-one prior packet
 outputs remain exact; two factory extensions reverse exactly. All 202 actual
@@ -355,7 +355,7 @@ association and queue functions. The original security configuration, `-Werror`,
 
 The [owning run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39643337089)
 passed on source `e4af93bb0cbef1df2d6a0cc03d3ca40784c9131b`. Its
-[compact observation](evidence/kernel-device-firmware-objects-compiled-2026-10-21.json)
+[compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-device-firmware-objects-compiled-2026-10-21.json)
 binds 127 CRC-checked members, 209 exact Git materials, 71 complete maintained
 inputs, 55 definition preimages and 115 derived outputs. Ninety-one prior device
 outputs remain exact; four shared extensions reverse exactly. All 234 actual
@@ -392,7 +392,7 @@ The exclusive `--registration` profile preserves all twelve earlier profiles,
 their complete jobs, symbol floors and bounds. Its
 [owning run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39688445198)
 passed on source `1b4e81c653d5a2dc4473d4cc7af55f3f4ea9854b`. The
-[public observation](evidence/kernel-device-registration-objects-compiled-2026-10-22.json)
+[public observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-device-registration-objects-compiled-2026-10-22.json)
 binds 160 CRC-checked archive members, 253 Git materials, 92 complete maintained
 inputs, 136 complete definition preimages and 155 derived outputs. Twenty-one
 guides are authenticated historical context; all 232 executable, data and
@@ -436,7 +436,7 @@ The exclusive `--recipient` profile retains all thirteen earlier profiles and
 their complete job bodies, floors and bounds. Its
 [owning run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39709818544)
 passed on source `1625510fc6b6bcd32505511729ea355cae226b38`. The
-[public observation](evidence/kernel-device-recipient-objects-compiled-2026-10-22.json)
+[public observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-device-recipient-objects-compiled-2026-10-22.json)
 binds all 184 CRC-checked archive members, 283 Git materials, 105 complete
 maintained inputs, 189 complete definitions and 189 reproduced derived outputs.
 Twenty-four guides are historical context; all 259 executable, data and contract
@@ -481,7 +481,7 @@ remain false.
 
 ## Original owner resumption after final child returns
 
-[The factory-only receipt](evidence/kernel-device-retirement-object-compiled-2026-10-22.json)
+[The factory-only receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-device-retirement-object-compiled-2026-10-22.json)
 records [run 39716583421](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39716583421)
 at `334f95cd0627e4f02dd54d3ae07fa33d6417ff93`: one actual `net/factory.o`,
 all 87 required external function definitions, 16 exact source/controller cases
@@ -512,7 +512,7 @@ link/boot/install and finite node/operator/provider conformance remain required.
 
 ## Unpublished cleanup task and guarded stack objects
 
-[The four-object receipt](evidence/kernel-cleanup-stack-objects-compiled-2026-10-22.json)
+[The four-object receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-cleanup-stack-objects-compiled-2026-10-22.json)
 records [run 39735038465](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39735038465)
 at `0694cb4092c76c2bbb65546bd20acb6e09a17707`. Actual Kbuild compiled
 `net/factory.o`, `kernel/fork.o`, `kernel/kthread.o` and `mm/vmalloc.o`.
@@ -563,7 +563,7 @@ installed node/operator/provider conformance remain required.
 [Run 40301019517](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40301019517)
 compiled all eighteen selected x86-64 objects at exact source
 `c6f901819ba5d84a5a0474f2e6bbcad8019b6dcd`. The
-[durable compile-only receipt](evidence/protected-stream-normal-objects-2026-10-26.json)
+[durable compile-only receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/protected-stream-normal-objects-2026-10-26.json)
 binds eighteen ELF objects, all 81 safe artifact members, 27 successful owned
 commands with cleanup, 54 raw channels, 2,773 current and 2,725 original baseline
 Git materials, and the exact accepted configuration. Normal Kbuild used `-j2`
@@ -590,7 +590,7 @@ compile identity; they do not turn it into a newly executed result.
 
 [Run 40310522972](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40310522972)
 passed at `5c1e8876a2495843b902595d961c8cc4f068901c`. Its
-[separate durable receipt](evidence/protected-stream-classdir-objects-2026-10-26.json)
+[separate durable receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/protected-stream-classdir-objects-2026-10-26.json)
 binds the four changed translation units: `net/factory.o`, `drivers/base/core.o`,
 `lib/kobject.o` and `net/core/net-sysfs.o`. All four ELF objects, 67 safe archive
 members, 27 cleaned zero-exit commands, 54 raw channels, 2,779 current / 2,725
@@ -616,7 +616,7 @@ lossless storage and independent native-cohort composition without C replay.
 
 [Run 40347086313](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40347086313)
 passed at `a53bb3595eddc6990868a3a9299f9781834bedc3`. Its
-[separate durable receipt](evidence/protected-stream-classdir-kernfs-objects-2026-10-26.json)
+[separate durable receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/protected-stream-classdir-kernfs-objects-2026-10-26.json)
 binds nine ELF64 x86-64 relocatable objects, 52 source inputs / 369 derived rows,
 74 safe archive members, 28 cleaned zero-exit commands / 56 raw channels, 2,781
 current before/after Git materials and 2,725 original baseline materials. The
@@ -649,7 +649,7 @@ lossless contract storage do not relabel the executed a53 source or replay C.
 
 [Run 40368865475](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40368865475)
 passed at `cbab64b24c966966e8983708372be7a319c70894`. Its
-[separate durable receipt](evidence/protected-stream-netdev-directory-objects-2026-10-26.json)
+[separate durable receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/protected-stream-netdev-directory-objects-2026-10-26.json)
 binds nine changed ELF64 x86-64 relocatable objects, 55 source inputs / 371
 derived rows, 74 safe archive members, 28 cleaned zero-exit commands / 56 raw
 channels, 2,786 current before/after Git materials and 2,725 original baseline
@@ -681,7 +681,7 @@ independent source composition has identical inputs.
 
 The first [eleven-object layout programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40391149294)
 passed at source `85c56752e8b766aab8ad0e1f5f5670925201ff2e` (PR #1518).
-The [dated evidence](evidence/protected-stream-layout-objects-2026-10-26.json)
+The [dated evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/protected-stream-layout-objects-2026-10-26.json)
 binds the sole 1,954,503-byte artifact, all eleven ELF64 x86-64 relocatable objects,
 59 raw source files, 375 derived files, 2,790 current / 2,725 baseline Git inputs,
 28 zero-exit reaped commands and 56 raw channels. The older eighteen-object job

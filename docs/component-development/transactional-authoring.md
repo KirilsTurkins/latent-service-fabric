@@ -2,7 +2,7 @@
 
 The `transactional-aggregate` template extends each maintained guest authoring recipe with the same transaction, fresh query and deferred intent contract. Its source is an independent application project. The captured `transaction-profile.json`, WIT dependencies, `state-schema.json` and `transaction-binding.json` are build inputs; installing a template grants no namespace or provider authority.
 
-The explicit profile is `lsf-host-abi-phase4-v1`, using `latent:state/key-value@0.2.0` and `latent:intents/staging@0.1.0`. Existing stateless templates retain their Phase 3 profile. A node must support and authorize the selected transaction profile and each operation before executing this example. The checked companion links its capsule, deployment and binding exactly; it cannot request an early guest commit.
+The explicit profile is `lsf-host-abi-phase4-v1`, using `latent:state/key-value@0.2.0` and `latent:intents/staging@0.1.0`. Existing stateless templates retain their stateless profile. A node must support and authorize the selected transaction profile and each operation before executing this example. The checked companion links its capsule, deployment and binding exactly; it cannot request an early guest commit.
 
 Create a project using the selected language's source authoring command:
 
@@ -69,7 +69,7 @@ The frozen Phase 4 ABI remains unchanged. Its native transaction validator separ
 
 The six maintained compiler jobs also run `tools/compile_transaction_guests.py` for both authored variants. With the required pinned tools installed, run `python tools/compile_transaction_guests.py --language rust --output ../transaction-compiler-results`; TypeScript and .NET require their existing `--tools` prefix, and Java requires its pinned `--wasi-sdk` directory. Each result retains the captured source archive, SDK lock, recipe digest, generated binding checks, component identity, actual imports and bounded failure logs. These receipts identify compilation separately from signed node execution and admission rejection; the latter fields remain false until those boundaries are exercised.
 
-Source tool candidates select this template explicitly with `tools/build_dev_guest_tools.py --host-abi lsf-host-abi-phase4-v1`; omitting the option keeps the existing Phase 3 tutorials. The selected profile belongs to the captured compiler inventory, project trust and build receipt. A Phase 4 project requires `artifacts.transactionBinding`, and packaging checks that the bounded, linked declaration is included with identical bytes as a package asset. Installing those compiler inputs does not install a runtime provider or approve namespace access. Its node scenarios require explicit `transactional-state` fixture support, and the portable host rejects this profile.
+Source tool candidates select this template explicitly with `tools/build_dev_guest_tools.py --host-abi lsf-host-abi-phase4-v1`; omitting the option keeps the stateless tutorials. The selected profile belongs to the captured compiler inventory, project trust and build receipt. A Phase 4 project requires `artifacts.transactionBinding`, and packaging checks that the bounded, linked declaration is included with identical bytes as a package asset. Installing those compiler inputs does not install a runtime provider or approve namespace access. Its node scenarios require explicit `transactional-state` fixture support, and the portable host rejects this profile.
 
 After assembling the Phase 4 compiler candidate, run its outside-checkout
 build and packaging probe as an unprivileged Linux user. Use the same language
@@ -86,4 +86,4 @@ operator CLI and verifies that rebuilding unchanged input returns the same
 receipt. Run the signed node scenarios against a separately configured Phase 4
 node. [Configure installed transactions](../development/installed-transaction-rpc.md)
 
-The source-region manifest covers the six guest implementations. External RPC clients have separate contracts and qualification. The completion matrix must record each component digest, captured source and compiler identity, host/profile, actual signed-node cases, failures and cleanup. Definition feasibility and native type checks do not mark those execution cases passed; historical Phase 3 evidence remains unchanged.
+The source-region manifest covers the six guest implementations. External RPC clients have separate contracts and qualification. The completion matrix must record each component digest, captured source and compiler identity, host/profile, actual signed-node cases, failures and cleanup. Definition feasibility and native type checks do not mark those execution cases passed.

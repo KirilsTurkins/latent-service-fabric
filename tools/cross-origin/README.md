@@ -5,8 +5,8 @@
 `native_qualify.py` drives the real node/CLI and `native-browser.mjs` against
 signed static publications. The external Node HTTPS peer serves caller documents
 only, never assets or CORS responses. Use the [native qualification guide](../../docs/testing/cross-origin-static-assets.md)
-for the recorded 19-case browser/11-stage lifecycle result, exact source identity,
-retained receipts and reproduction commands. The [operator guide](../../docs/operations/cross-origin-static-assets.md)
+for the lifecycle checks, regression fixtures and reproduction commands.
+The [operator guide](../../docs/operations/cross-origin-static-assets.md)
 and [validated configuration fragment](../../examples/cross-origin-assets/http-ingress.json)
 describe development usage; this is not released alpha.5 or production TLS qualification.
 
@@ -15,11 +15,9 @@ from the explicit malformed-header wire client. Its tests cover event order,
 redaction, bounds and cleanup. Native Rust controls cover strict defaults, exact
 selection, revocation, disconnect/read-owner retention and capacity refusal.
 
-The [development integration note](../../docs/testing/cross-origin-static-assets.md#development-integration-31-october-2026)
-records the current merge baseline and distinguishes it from the earlier green
-receipts. Native CORS tests are discovered from the current compiled harness; the
-dedicated native/browser campaign is unchanged. Workflow action pins must match the current reviewed
-dependency graph, not the versions recorded by an older qualification.
+The [suite inventory](../../docs/testing/ci-suite-inventory.md) describes how
+the compiled harness discovers native cases. The dedicated browser campaign
+runs separately with the [reviewed action pins](../../docs/development/workflow-action-pins.md).
 
 ## Original separate-peer feasibility experiment
 

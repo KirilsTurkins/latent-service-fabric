@@ -1,6 +1,6 @@
-# Phase 0 activation containment
+# Activation containment
 
-This document describes the retained Phase 0 runner and its current shared Wasmtime containment path. The Phase 1 product lifecycle is documented separately in [activation-lifecycle.md](../activation-lifecycle.md), and current host capabilities in [runtime/capabilities.md](../runtime/capabilities.md). Archived Phase 0 receipts, timing thresholds, and authorization remain unchanged.
+This document describes the retained containment runner and its current shared Wasmtime containment path. The product lifecycle is documented separately in [activation-lifecycle.md](../activation-lifecycle.md), and current host capabilities in [runtime/capabilities.md](../runtime/capabilities.md). Archived receipts, timing thresholds, and authorization remain unchanged.
 
 ## Ownership boundary
 
@@ -11,7 +11,7 @@ This document describes the retained Phase 0 runner and its current shared Wasmt
 3. one contained backend invocation; and
 4. exactly one attempted terminal cell disposition: release or quarantine.
 
-The Wasmtime backend owns invocation-local runtime state: the component instance, store, host state, decoded values, live cancellation probe, limiter state, and log counters with budget accounting. Accepted logs live in the bounded node sink. Prepared component state remains node-owned and is retained by the bounded resident cache, the single shared uncached-preparation slot used by the cache-disabled Phase 0 path, or active invocation/prepared-use pins.
+The Wasmtime backend owns invocation-local runtime state: the component instance, store, host state, decoded values, live cancellation probe, limiter state, and log counters with budget accounting. Accepted logs live in the bounded node sink. Prepared component state remains node-owned and is retained by the bounded resident cache, the single shared uncached-preparation slot used by the cache-disabled path, or active invocation/prepared-use pins.
 
 ## Cleanup ordering
 

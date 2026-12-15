@@ -26,7 +26,7 @@ Original 16-task, two-executor, 16-queue, eight-wait/timer/result and 64-native
 defaults remain. This explicit LOG fixture has a 1024-byte log allowance and no
 extra authority for network operations.
 
-The [signed observation](evidence/typescript-root-lifecycle-signed-2026-10-20.json)
+The [signed observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-root-lifecycle-signed-2026-10-20.json)
 passed all24 calls in [run39401104026](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39401104026/job/118555749380)
 on frozen source `1a4ce9c56a3aeef5a460196bab7f669d6d7525da`. The artifact's
 296 members, all source/build/component identities and raw outcome oracles were

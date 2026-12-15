@@ -1,13 +1,9 @@
 # API surface map
 
-This map distinguishes implemented APIs from declared architectural contracts.
-The published alpha.5 baseline includes the accepted Phase 1–3 standalone
-profiles; [the completion records](development/engineering-records.md) retain
-their exact sources and scope. Development adds explicit transaction and
-activation-runtime profiles with separate remaining acceptance gates. Use
-[Changes since alpha.5](start/development-changes.md) for that distinction.
-Generated bindings and schemas do not themselves implement a service, install a
-provider or qualify a packaged distribution.
+Use the [standalone node reference](reference/standalone-node.md) for available
+interfaces. [Development changes](start/development-changes.md) covers the
+newer SDK and transaction profiles. Check the version that matches your node.
+Generating a binding does not install a provider or enable a service.
 
 ## Guest-facing WIT packages
 
@@ -81,7 +77,7 @@ applicable authentication and validation. Managed deployment requests require
 their audit composition and never silently downgrade to legacy writes.
 See [management services](reference/management-services.md),
 [invocation](protocol/invocation-service.md) and the retained
-[Phase 1 contract](protocol/phase-1-contract-hardening.md).
+[contract requirements](protocol/contract-requirements.md).
 
 Tenant and actor come from trusted authentication, not DTO claims. Missing and
 foreign tenant-scoped objects share absence behavior. Node-level inventory and
@@ -112,7 +108,7 @@ metadata with a genuine historical token: the historical snapshot is sealed.
 A retained package source grants bounded access to exact original comparison
 bytes, not a refreshed execution grant.
 
-[Managed operations](phase-2-operator-workflows.md) retain compact receipts in
+[Managed operations](package-operations.md) retain compact receipts in
 publication-aware catalog format 5, or 6/7 when bindings/HTTP route state are
 present, alongside rollout history. Obsolete formats 1 through 4 are rejected;
 there is no automatic compatibility reader. Exact replay precedes fresh state

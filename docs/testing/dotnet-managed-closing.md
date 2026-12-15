@@ -79,7 +79,7 @@ The original `9af3b431816650679c85f3da6ee4f5ad28a8473e` run and its `fc20` node-
 continuation remain failures. Their request-limit and accepted-child traps do not
 become passing evidence from this source change. The initial managed `5da` attempt
 also remains failed at its unchanged mode 8 oracle. After the source-bound failed
-request abort-cleanup repair, the [owning actual evidence](evidence/dotnet-http-mixed-signed-2026-10-21.json)
+request abort-cleanup repair, the [owning actual evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-http-mixed-signed-2026-10-21.json)
 at source `bac0d48fb447e1e021624b44712c3bd405542f02`, run `39560991123`,
 job `119091932506`, passes every original 20 mixed and 10 independent-tenant case.
 It includes actual mode 8 typed failure and mode 11 Closing/child/body/finally
@@ -105,7 +105,7 @@ join and finalization. The fifteen original controls remain present and pass.
 The read-only queued-token observer exists only in the host test port, never
 in the production copied CoreLib.
 
-The [bounded CLR reference](evidence/dotnet-queued-owner-ack-reference-2026-10-24.json)
+The [bounded CLR reference](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-queued-owner-ack-reference-2026-10-24.json)
 uses the existing SDK10.0.303 installation, changing only the staged test copy's
 global.json SDK value; the normal repository and maintained driver remain
 pinned to10.0.100. All seventeen current controls pass and both original-source

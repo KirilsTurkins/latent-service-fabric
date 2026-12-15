@@ -40,7 +40,7 @@ Four configuration controls passed. The normal node provider startup test
 also passed all 32 installation/retirement cycles, asserting clean retirement
 and zero control, connection, request, worker, broker, I/O and secret ownership
 counters. The source inventory was rechecked after execution. The exact
-[observation](activation-runtime-installation-observation.json) records the
+[observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/activation-runtime-installation-observation.json) records the
 integration parents, tool digests, log identities and retained first failure.
 
 The first attempt compiled the tools but could not compile the test because its
@@ -122,7 +122,7 @@ Restart waits six seconds for the configured five-second supply-chain clock
 lease; this is a bounded test setup wait, not an RPC retry or renewed deadline.
 Its compact receipt is deliberately scoped to HTTP/blob acceptance and reports
 `angularT1Qualified: false`. It does not qualify Angular T1 or selected-publication/web/trigger integration.
-Those behaviors are covered separately by the [management integration record](../phase3-management-integration.md)
+Those behaviors are covered separately by the [management integration record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase3-management-integration.md)
 and [Angular T1 workflow](../testing/angular-t1-workflow.md).
 
 The existing contract gate builds the guests once and runs this workflow with

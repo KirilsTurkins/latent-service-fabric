@@ -21,10 +21,10 @@ export function buildSidebars(pages) {
     .map(name => `component-development/${name}`);
   const generatorGuides = ['rust-dependencies', 'c-generators', 'typescript-generators', 'go-generators', 'java-generators']
     .map(name => `component-development/${name}`);
-  const howTo = new Set(['phase-2-delivery', 'component-development/portable-tests',
+  const howTo = new Set(['package-delivery', 'component-development/portable-tests',
     'component-development/devcontainer', ...libraryGuides, ...generatorGuides]);
-  const references = new Set(['phase-2-operator-workflows', 'phase-2-rollouts', 'phase-2-rollback',
-    'phase-2-canary-promotion', 'phase-2-canary-observation', 'phase-2-audit',
+  const references = new Set(['package-operations', 'deployment-rollouts', 'deployment-rollback',
+    'canary-promotion', 'canary-observation', 'deployment-audit',
     'component-development/guest-sdk',
     'component-development/packaging', 'component-development/sbom', 'component-development/static-sites',
     'component-development/application-dependencies', 'component-development/packaged-resources',
@@ -36,8 +36,7 @@ export function buildSidebars(pages) {
     'how-to/exercise-provider-failure-and-recovery']);
   for (const page of pages.filter(page => page.source.startsWith('docs/'))) {
     let group = 'understand';
-    if (page.id === 'roadmap' || /^(phase-[01]-|phase-[23]-.*(?:completion|review)$|phase3-management-integration$|evidence\/|protocol\/phase-1-contract-hardening$)/.test(page.id)
-      || /^development\/documentation-audit-/.test(page.id)) group = 'records';
+    if (page.id === 'roadmap') group = 'records';
     else if (start.has(page.id) || page.id.startsWith('start/')) group = 'start';
     else if (references.has(page.id)) group = 'reference';
     else if (maintenance.has(page.id)) group = 'contribute';
@@ -67,7 +66,7 @@ export function buildSidebars(pages) {
   sidebars.howTo = sections(sidebars.howTo, [
     {label: 'Application development', ids: ['how-to/developer-commands', 'how-to/inspect-a-composition',
       'component-development/portable-tests', 'component-development/devcontainer']},
-    {label: 'Libraries and generated source', ids: ['how-to/add-application-libraries', ...libraryGuides, ...generatorGuides]},
+    {label: 'Libraries and generated source', ids: ['how-to/add-application-libraries', 'how-to/choose-network-access', ...libraryGuides, ...generatorGuides]},
     {label: 'Transactions and effects', ids: ['operations/run-stateful-order-draft', 'operations/transaction-recovery']},
     {label: 'Web delivery', ids: ['how-to/deliver-a-website', 'how-to/serve-angular-and-docusaurus',
       'how-to/static-site-and-api', 'operations/static-release-workflow', 'operations/static-evidence-renewal',
@@ -76,7 +75,7 @@ export function buildSidebars(pages) {
     {label: 'Run a container node', ids: ['operations/container-runtime', 'operations/local-storage-recovery',
       'operations/local-https-edge', 'operations/readiness-probes', 'operations/headless-publication-ci',
       'operations/container-handover']},
-    {label: 'Operate a node', ids: ['how-to/operate-and-contribute', 'how-to/reconcile-a-policy-change', 'phase-2-delivery',
+    {label: 'Operate a node', ids: ['how-to/operate-and-contribute', 'how-to/reconcile-a-policy-change', 'package-delivery',
       'how-to/operate-capability-providers'], match: id => id.startsWith('operations/')},
   ], 'Operations tasks');
   sidebars.reference = sections(sidebars.reference, [
@@ -92,7 +91,7 @@ export function buildSidebars(pages) {
     {label: 'Application inputs', ids: ['component-development/application-dependencies',
       'component-development/packaged-resources', 'component-development/library-compatibility',
       'component-development/go-dependencies', 'component-development/typescript-dependencies']},
-    {label: 'Rollouts and recovery', match: id => id.startsWith('phase-2-')},
+    {label: 'Rollouts and recovery', ids: ['package-operations', 'deployment-rollouts', 'canary-observation', 'canary-promotion', 'deployment-rollback', 'deployment-audit']},
   ], 'Protocols and management');
   sidebars.understand = sections(sidebars.understand, [
     {label: 'Architecture', ids: ['overview', 'control-plane', 'data-plane', 'execution-cells',

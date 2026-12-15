@@ -26,7 +26,7 @@ and final CoreLib reference, while retaining the intermediate TaskWait digest.
 Unknown, missing, duplicated or original/intermediate final references fail
 closed. Existing entropy and other assembly transformations remain separate.
 
-The [actual metadata derivation](../testing/evidence/dotnet-closed-filesystem-derivation-2026-10-20.json)
+The [actual metadata derivation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-closed-filesystem-derivation-2026-10-20.json)
 uses the pinned5,694,976-byte CoreLib member, SHA256
 `29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735`,
 and pinned Mono.Cecil. The member digest is verified; this audit does not claim
@@ -39,7 +39,7 @@ The [first actual focused run](https://github.com/KirilsTurkins/latent-service-f
 compiled both components with NativeAOT. The pure component passed all39
 outcomes, including three caught `PlatformNotSupportedException` results, six
 original argument errors,18 zero-active-owner samples,36 physical samples and
-clean shutdown. The [bounded observation](../testing/evidence/dotnet-closed-filesystem-pure-signed-2026-10-20.json)
+clean shutdown. The [bounded observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-closed-filesystem-pure-signed-2026-10-20.json)
 binds both component/build identities and the unchanged current application
 inventories to that artifact. The joined component was rejected before entry with
 `incompatible-contract`: the test configured CLOCK but omitted the declared
@@ -61,7 +61,7 @@ those controls. Both phases must retain zero active owners, clean shutdown and
 the exact final CoreLib reference chain. Pure39 plus joined40 (one additional
 authority denial) make79 required outcomes. The [same-component replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39376610797/job/118476056909)
 passed all79 at diagnostic sourcec26632b1927779975a98fd14000c81803fb7957b.
-The [compact observation](../testing/evidence/dotnet-closed-filesystem-joined-signed-2026-10-20.json)
+The [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-closed-filesystem-joined-signed-2026-10-20.json)
 binds artifact12244113860, both original components and their CoreLib chains,
 the separate zero-entry ACTIVATION denial,36 physical and18 zero-active-owner
 samples per phase, and both clean shutdowns. No AOT/native-host rebuild or

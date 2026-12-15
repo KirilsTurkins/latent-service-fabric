@@ -4,7 +4,7 @@ The selected explicit-async WASI HTTP0.2.12 profile has a signed nine-attempt
 limits programme. [Run 39682987900](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39682987900/job/119509893888)
 passed at source `7003c123007c4e87e13296ee48d4472ab743f394` using the unchanged
 88b ordinary-client component, 526 backend and c713 native products. No guest,
-adapter or native compilation occurred. The [source-bound observation](evidence/rust-wasi-http-limits-2026-10-22.json)
+adapter or native compilation occurred. The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-limits-2026-10-22.json)
 retains all earlier failed limits runs.
 
 | Selection | Actual result | Matched fresh call |
@@ -56,7 +56,7 @@ threads, Tokio, Rayon, raw sockets or arbitrary runtime implementations.
 | 9: exact captured inputs and existing installed tooling | Installed6 authenticates the ordinary isolated recipe/inventory, explicit selected world and normal dependency approvals; original backend/tool/compiler/WIT identities and developer-coordinate variation are preserved |
 
 The HTTP, ownership and individual-limit matrix is the union of the [signed64](evidence/rust-wasi-http-signed-2026-10-21.json),
-[installed6](evidence/rust-wasi-http-installed-2026-10-21.json) and individual-limit9
+[installed6](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-installed-2026-10-21.json) and individual-limit9
 observations. The selected profile exposes no guest executor/thread API. Its
 Pump polls every retained readiness owner before blocking, but source alone is
 not a signed sibling-progress witness. The separate fixed image used eight Tasks

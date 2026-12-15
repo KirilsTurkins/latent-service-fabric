@@ -3,10 +3,10 @@
 This is the accepted bounded design contract owned by
 [ADR-0061](../../adr/0061-bound-standard-outbound-streams.md) and
 [#737](https://github.com/KirilsTurkins/latent-service-fabric/issues/737). The
-[owner acceptance](outbound-stream-acceptance-2026-10-16.md) records the exact reviewed inputs.
-Production installation remains disabled pending provider #738, operator #739
-and conformance #740. The current shipped HTTP
-profiles are unchanged. The exact [WIT](../../wit/platform/network/package.wit)
+[owner acceptance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-acceptance-2026-10-16.md) records the exact reviewed inputs.
+The [six-language client profiles](../how-to/choose-network-access.md) use the
+development provider. Production installation remains disabled. HTTP grants
+are independent of stream permissions. The exact [WIT](../../wit/platform/network/package.wit)
 is recognized by host ABI V5; actual installation is restricted to the explicit
 `development-outbound` provider and `development-outbound-streams` node features.
 Ordinary builds accept no stream installation. See the measured
@@ -34,6 +34,19 @@ The signed Linux control exercises both interfaces on one socket and checks
 its physical closure, the cancelled attempt and denial of an undeclared port.
 Host TLS and protected kernel transports currently return `unsupported` for
 the companion operations. [Companion contract and limits](../../research/standard-outbound/nonblocking-v2-decision.md)
+
+## Named IPv4 addresses
+
+For clients that resolve a name before connecting, enable both
+`providers.outboundStreams.nonblocking` and
+`providers.outboundStreams.configuration.namedIpv4`. The latter selects V9
+and the [address interface](../../wit/platform/network-named-ipv4/package.wit).
+A named TCP lookup returns an IPv4 address with a reference to the original
+authority. Use that result for `connect` or `begin-connect` at the same port.
+Budget one request for resolution and one for connection. A grant for a
+hostname never becomes a grant for an arbitrary numeric destination.
+See [operator configuration](outbound-stream-operator.md) and the
+[Rust address lifetime](../../sdk/rust-standard-runtime/README.md#named-ipv4-tcp).
 
 ## ABI, operations and states
 

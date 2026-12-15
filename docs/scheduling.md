@@ -1,6 +1,6 @@
 # Bounded single-node fair scheduling
 
-`latent-scheduler::LocalScheduler` implements Phase 1 #8 above the existing
+`latent-scheduler::LocalScheduler` implements fair queueing above the existing
 fixed execution-cell pool. It consumes an affine admission permit, selects
 queued work fairly, and returns one execution-owned cell and quota reservation.
 It creates no dispatcher task, worker thread, runtime, listener, or per-service
@@ -16,8 +16,7 @@ capacity for reuse.
 
 This Rust API is composed by the [activation lifecycle](activation-lifecycle.md)
 and [standalone node](reference/standalone-node.md) with generic Wasmtime
-dispatch. The retained Phase 0 execution path continues to provide its separate
-echo/containment regression coverage.
+dispatch.
 
 ## Construction and resource topology
 
@@ -97,7 +96,7 @@ instead of waiting for permanently unusable capacity.
 ### Descendant waits under saturation
 
 [ADR-0028](../adr/0028-retain-activation-ownership-across-asynchronous-waits.md)
-adds a Phase 3 progress constraint for isolated-local descendant calls. A parent
+adds a progress constraint for isolated-local descendant calls. A parent
 that awaits a child remains an accepted running activation and keeps its cell,
 Store and execution quota. The ordinary fair queue therefore cannot by itself
 prove progress when every compatible cell is held by waiting ancestors.
@@ -133,7 +132,7 @@ activation ID. Its result is an affine `ScheduledActivation`, not a detached
 An accepted activation remains in the `Accepted` ownership row while its guest
 future is waiting on a provider or child. Yielding the shared runtime thread does
 not create a scheduler release transition. Provider operation leases, staged
-buffers and descendant reservations remain with their owning Phase 3 subsystems
+buffers and descendant reservations remain with their owning subsystems
 until actual retirement or an explicit safe affine transfer; scheduler quota is
 not refunded on the strength of cancellation acceptance or a timeout alone.
 
@@ -246,14 +245,7 @@ concurrent churn. Nonqueueing pool tests cover atomic acquisition and coalescing
 notifications, including release/observe races and unusable-capacity changes.
 Node adapter tests verify shared cancellation identity/reason/wakeup, terminal
 publication ordering, and isolation when an activation ID is registered again.
-Existing Phase 0 pool and activation-runner regressions remain required.
-
-These checks are focused scheduler regressions. The completed
-[Phase 1 gate](phase-1-completion.md) combines the separate scaling/soak evidence
-and the standalone release-to-invocation flow. The
-[extension results](phase-1-extension-completion.md) retain the scheduler's mixed
-timings: eliminating cancellation scans and shifts did not produce uniformly
-faster settlement or lower selected allocations.
+Existing cell pool and activation-runner regressions remain required.
 
 The Rust `ActivationScheduler` seam intentionally evolves to consume an admitted
 request and return an owned assignment. Independent legacy `CellPool`

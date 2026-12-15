@@ -1,6 +1,6 @@
 # Single-node admission and overload control
 
-`latent-admission` implements the Phase 1 `AdmissionController` and local
+`latent-admission` implements the `AdmissionController` and local
 `QuotaProvider` contracts. The controller rejects invalid, unauthorized,
 incompatible, infeasible, and overloaded work before execution-cell allocation.
 It creates no execution cell, cancellation registration, artifact preparation,
@@ -11,7 +11,7 @@ The embedded deployment catalog supplies immutable typed execution policy via
 and retains its reservation with the assigned cell. The delivered
 [activation manager](activation-lifecycle.md) composes these owners in the
 [standalone node](reference/standalone-node.md), which serves the authenticated
-Phase 1 invocation API.
+ invocation API.
 
 ## Ownership and trust boundaries
 
@@ -102,7 +102,7 @@ activation consumption is separately finalized by `ActivationBudget` from #6.
 
 The budget grant is the bounded intersection of the request, capsule ceiling,
 deployment ceiling, and node ceiling. CPU or memory zero makes execution
-infeasible. Later-phase resource dimensions must be zero in Phase 1 requests.
+infeasible. Later-phase resource dimensions must be zero in requests using the basic budget profile.
 An omitted relative wall-time request adds no restriction at that layer; it
 cannot bypass the node's finite relative ceiling. An absolute caller deadline is
 separate and can only shorten the grant.
@@ -249,7 +249,7 @@ admission. Additional tests exercise the real `Phase0ActivationRunner` and
 deadline/fuel interruption, platform failure, and uncertain cleanup. They verify
 cell disposition and quota/cancellation cleanup after terminal outcomes, real
 queue overflow, queued/running cancellation, and dropped futures. This is not a
-claim of new Wasmtime execution coverage; the retained Phase 0 runtime suite
+claim of new Wasmtime execution coverage; the retained runtime suite
 continues to supply that evidence.
 
 These tests belong to the maintained workspace CI, not a permanent workflow for

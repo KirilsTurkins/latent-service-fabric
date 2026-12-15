@@ -389,7 +389,7 @@
           "role": "reference-only"
         },
         {
-          "path": "docs/phase-2-delivery.md",
+          "path": "docs/package-delivery.md",
           "role": "reference-only"
         }
       ],
@@ -477,15 +477,15 @@
           "role": "guide"
         },
         {
-          "path": "docs/phase-2-rollouts.md",
+          "path": "docs/deployment-rollouts.md",
           "role": "reference-only"
         },
         {
-          "path": "docs/phase-2-canary-promotion.md",
+          "path": "docs/canary-promotion.md",
           "role": "reference-only"
         },
         {
-          "path": "docs/phase-2-rollback.md",
+          "path": "docs/deployment-rollback.md",
           "role": "reference-only"
         }
       ],
@@ -581,14 +581,14 @@
           "scope": "Owning validation source is linked, not executed or certified by the website."
         },
         {
-          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/README.md",
+          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "0b99cd92a455c79f9343c54ec00acd3607063a02",
           "scope": "Historical merged six-client execution, retained separately from the exact guide-source run below."
         },
         {
-          "path": "docs/evidence/phase3-sdk-guides-35509915448/README.md",
+          "path": "docs/evidence/phase3-sdk-guides-35509915448/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "8dfcc11583a718a9da2f65ff2f2b162d68a452d6",
@@ -670,14 +670,14 @@
           "scope": "Owning validation source is linked, not executed or certified by the website."
         },
         {
-          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/README.md",
+          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "0b99cd92a455c79f9343c54ec00acd3607063a02",
           "scope": "Historical merged six-client execution, retained separately from the exact guide-source run below."
         },
         {
-          "path": "docs/evidence/phase3-sdk-guides-35509915448/README.md",
+          "path": "docs/evidence/phase3-sdk-guides-35509915448/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "8dfcc11583a718a9da2f65ff2f2b162d68a452d6",
@@ -759,14 +759,14 @@
           "scope": "Owning validation source is linked, not executed or certified by the website."
         },
         {
-          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/README.md",
+          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "0b99cd92a455c79f9343c54ec00acd3607063a02",
           "scope": "Historical merged six-client execution, retained separately from the exact guide-source run below."
         },
         {
-          "path": "docs/evidence/phase3-sdk-guides-35509915448/README.md",
+          "path": "docs/evidence/phase3-sdk-guides-35509915448/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "8dfcc11583a718a9da2f65ff2f2b162d68a452d6",
@@ -848,14 +848,14 @@
           "scope": "Owning validation source is linked, not executed or certified by the website."
         },
         {
-          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/README.md",
+          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "0b99cd92a455c79f9343c54ec00acd3607063a02",
           "scope": "Historical merged six-client execution, retained separately from the exact guide-source run below."
         },
         {
-          "path": "docs/evidence/phase3-sdk-guides-35509915448/README.md",
+          "path": "docs/evidence/phase3-sdk-guides-35509915448/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "8dfcc11583a718a9da2f65ff2f2b162d68a452d6",
@@ -937,14 +937,14 @@
           "scope": "Owning validation source is linked, not executed or certified by the website."
         },
         {
-          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/README.md",
+          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "0b99cd92a455c79f9343c54ec00acd3607063a02",
           "scope": "Historical merged six-client execution, retained separately from the exact guide-source run below."
         },
         {
-          "path": "docs/evidence/phase3-sdk-guides-35509915448/README.md",
+          "path": "docs/evidence/phase3-sdk-guides-35509915448/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "8dfcc11583a718a9da2f65ff2f2b162d68a452d6",
@@ -1026,14 +1026,14 @@
           "scope": "Owning validation source is linked, not executed or certified by the website."
         },
         {
-          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/README.md",
+          "path": "docs/evidence/phase3-sdk-matrix-0b99cd92/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "0b99cd92a455c79f9343c54ec00acd3607063a02",
           "scope": "Historical merged six-client execution, retained separately from the exact guide-source run below."
         },
         {
-          "path": "docs/evidence/phase3-sdk-guides-35509915448/README.md",
+          "path": "docs/evidence/phase3-sdk-guides-35509915448/matrix.json",
           "kind": "execution-receipt",
           "status": "executed",
           "sourceCommit": "8dfcc11583a718a9da2f65ff2f2b162d68a452d6",
@@ -2332,11 +2332,11 @@
           "role": "reference-only"
         },
         {
-          "path": "docs/phase-1-extension-completion.md",
+          "path": "docs/testing/invariants.md",
           "role": "reference-only"
         },
         {
-          "path": "docs/testing/phase-2-resource-profile.md",
+          "path": "docs/testing/resource-measurement.md",
           "role": "reference-only"
         }
       ],

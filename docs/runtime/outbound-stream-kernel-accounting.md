@@ -26,7 +26,6 @@ original descriptor after a maximum-chain handshake and after the PING/PONG
 exchange for both TLS 1.2 and TLS 1.3. The activation retained the TCP and
 262,144-byte TLS allowances while the connection was live. Kernel protocol
 objects and post-close ownership are covered by the separate work below.
-[Source and established queue measurements](../testing/evidence/established-socket-buffers-2026-12-03.json)
 
 ## Original-owner retention
 
@@ -92,7 +91,7 @@ provider and generation identity, and fail closed on missing or lost observation
 Neither a sampled plateau nor cgroup/socket buffer configuration alone supplies
 that contract. No such profile or final-free producer is claimed by this repair.
 `ACCOUNTING_QUALIFIED` and all kernel/full-TLS/production qualification flags
-remain false. #738/#739/#740 remain open.
+remain false.
 
 The separate [Linux 6.12 lineage source prerequisite](../../research/standard-outbound/linux-6.12-lineage/README.md)
 authenticates three complete upstream preimages and derives copied pre-free

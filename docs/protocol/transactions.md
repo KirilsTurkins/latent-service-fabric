@@ -303,7 +303,7 @@ vocabulary across guest models, external client models, HTTP and actual executio
 Every result must name its actual boundary and source/compiler/engine/profile
 identity. The vocabulary and digest vectors claim no execution qualification.
 Reproduce definitions with `python tools/generate_transaction_contracts.py --check`.
-The [observed six-language compiler and HTTP preparation receipts](../evidence/phase4-contract-definitions-2026-10-01/README.md)
+The [observed six-language compiler and HTTP preparation receipts](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/phase4-contract-definitions-2026-10-01/README.md)
 qualify the definition at the exact recorded source and profile. The later real
 guest, external-client, runtime and HTTP integration gates retain independent
 execution evidence; generated stubs do not complete them.

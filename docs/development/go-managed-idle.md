@@ -69,8 +69,4 @@ source/native tuple. Later actual campaigns independently passed ordinary
 [timer43/native17](go-managed-timers.md), each with its own source and original
 limits. These results do not relabel earlier compiled/not-run receipts or
 historical failed guests. The [real live-node-stop](go-node-stop.md) campaign
-remains pending and is not replaced by those earlier idle-node shutdowns. This
-slice does not close [#736](https://github.com/KirilsTurkins/latent-service-fabric/issues/736)
-or [#742](https://github.com/KirilsTurkins/latent-service-fabric/issues/742):
-cross-language lifecycle coverage, complete host stack/TLS costs and the full
-runtime cost/fairness matrix remain separate acceptance requirements.
+remains pending and is not replaced by those earlier idle-node shutdowns.

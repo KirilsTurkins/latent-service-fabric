@@ -32,7 +32,7 @@ There is no native host, engine or five-template rebuild.
 
 The [signed run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39439210885/job/118684299853)
 passed on frozen source `00deb2a75f57ebeeeaa501f2c846c894245420ce`.
-The [compact observation](evidence/typescript-resource-runtime-signed-2026-10-20.json)
+The [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-resource-runtime-signed-2026-10-20.json)
 binds the authenticated artifact, 27 recorded direct helpers, 111 compiler recipe
 rows, the fresh component and the historical V7 products. All 13 outcomes were
 known and reaped: eleven joined lifecycle calls and two runtime-grant denials.
@@ -94,10 +94,9 @@ and supplies no qualification credit. All forty current engine SDK inputs and
 the source-built splicer match their original receipts. No engine is repinned,
 relabeled or rebuilt, and the earlier resource programme keeps its original pins.
 
-
 The [signed late-facility run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39593951578/job/119201530779)
 passed on source `91c43a476b2ade8bc40ef7206a2919657be4377d`.
-The [retained observation](evidence/typescript-resource-late-signed-2026-10-21.json)
+The [retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-resource-late-signed-2026-10-21.json)
 binds the complete 246-member artifact, 197 authenticated Git inputs, 111 recipe
 rows, 91 SDK files, 28 successful normal build commands and one 12,168,066-byte
 component. Both tenant callbacks completed their facilities with exact two-record
@@ -112,5 +111,4 @@ value, completion-log and budget requirements. Integration also applies only the
 two [reviewed C formatting changes](evidence/c-thread-native-rustfmt-2026-10-21.json)
 responsible for the existing development formatting failure. The other 3,322
 native inputs are byte exact, and the successful producer and historical
-compiler cancellation identities remain unchanged. This finite late-facility
-result does not close the remaining Java/.NET late rows or full #681/#736.
+compiler cancellation identities remain unchanged.

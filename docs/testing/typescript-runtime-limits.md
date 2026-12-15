@@ -38,7 +38,7 @@ zero-contact Fetch fixtures. This grants no implicit permission and does not
 relax the real peer's zero-contact check. No resource boundary ran in that attempt.
 
 The [signed programme passed](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39388036371/job/118512548819)
-on `ee93cf81d45b6809d9dfdcede8245d810d545022`. Its [compact observation](evidence/typescript-runtime-limits-signed-2026-10-20.json)
+on `ee93cf81d45b6809d9dfdcede8245d810d545022`. Its [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-runtime-limits-signed-2026-10-20.json)
 binds the authenticated archive, historical native inputs and component.
 All 15 calls had known outcomes and reaped callers; 15 physical retirement
 observations and zero-owner controls passed. All five nodes stopped cleanly,
@@ -66,5 +66,5 @@ callable-root destruction, partial acknowledgements and once-only callbacks.
 They qualify tracking lifetime only; engine/GC semantics and signed execution
 retain their separate evidence. Earlier engine products retain their original
 source identities and are not relabelled as containing this correction.
-The [reference observation](evidence/typescript-tracking-retirement-reference-2026-10-21.json)
+The [reference observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-tracking-retirement-reference-2026-10-21.json)
 binds the exact source files and original-failing/corrected-passing results.

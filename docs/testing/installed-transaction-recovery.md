@@ -2,9 +2,9 @@
 
 The native gateway composes authenticated snapshot, restore, migration and
 effect-close actions through the current protected store. See the [2026-10-15
-progress packet](evidence/recovery970-current-progress-2026-10-15.json) for later
+progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-15.json) for later
 source-scoped results and remaining qualification limits. The [2026-10-14
-clean-source progress packet](evidence/recovery970-current-progress-2026-10-14.json)
+clean-source progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-14.json)
 retains earlier native and early HTTP controls; complete terminal and pending
 restore/close programmes remain unqualified. Every receipt keeps its actual
 tested source; the earlier 573-case receipt binds its earlier checkpoint.
@@ -559,7 +559,7 @@ abort result or retry permission.
 
 ## 2026-10-14 clean-source progress
 
-The [progress packet](evidence/recovery970-current-progress-2026-10-14.json)
+The [progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-14.json)
 binds source `6a380a5990b0d0138fc138e74125c4cf2fe01bea`, tree
 `75971ef5753fb1271f6f59925d0883bab589e9ba` and 9,494 verified tracked files.
 All 1,958 active native controls pass across eleven libraries; all 66 original
@@ -599,10 +599,10 @@ requirements. No ticket closure is inferred from this progress packet or the
 The [original gateway record](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/testing/recovery970-current-gateway-2026-10-12.md)
 retains the individual tuple builds, constructor previews, stopped attempts,
 compiler controls and hosted-image observations. Their compact JSON packets
-remain in the current tree, including the [default tuple](evidence/recovery970-default-tuple-1d7-2026-10-13.json),
-[restored activation](evidence/recovery970-restored-activation-2026-10-13.json),
-[pending conductor](evidence/recovery970-pending-conductor-2026-10-13.json) and
-[native owner controls](evidence/recovery970-native-owner-controls-2026-10-14.json).
+remain in the current tree, including the [default tuple](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-default-tuple-1d7-2026-10-13.json),
+[restored activation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-restored-activation-2026-10-13.json),
+[pending conductor](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-pending-conductor-2026-10-13.json) and
+[native owner controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-native-owner-controls-2026-10-14.json).
 They retain their exact sources and limits; later code needs new evidence.
 Full signed recovery and packaged acceptance cannot be inferred from those
 separate compiler, synthetic-peer or controlled-owner observations.

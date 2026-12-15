@@ -103,7 +103,7 @@ limits before publication. On the pinned Linux x86-64 build this is 288 bytes
 (224-byte owner plus 64-byte allocation bookkeeping) per live input owner;
 other targets use their computed layout. The charge remains until the last
 transport clone releases that allocation, and can cause earlier refusal under
-existing limits. The legacy Phase 1 logical-only profile keeps its prior path.
+existing limits. The legacy logical-only profile keeps its prior path.
 This control covers the streaming input owner; it does not qualify buffered HTTP
 or all other transport allocations.
 

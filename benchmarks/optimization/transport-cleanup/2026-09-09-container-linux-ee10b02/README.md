@@ -147,7 +147,7 @@ python3 tools/run_optimization_backend_revision.py --experiment recovery --profi
   --target-root /workspace/optimization-recovery-data
 ```
 
-Smoke uses the corresponding fresh smoke directories and `--profile smoke`. Replay with `validate_optimization_revision_evidence.py` for warm and `validate_optimization_backend_revision.py` for recovery, each accepting `suite.json` and an `--aggregate` output. Package each full root separately with `package_phase1_evidence.py --compression-level 9 --split-archive`; replay complete new or restored historical packages with `validate_phase1_archive.py`, which never executes retained binaries. The complete procedure is in the [transport interruption recovery method](../../../../docs/testing/phase-1-measurements.md#transport-interruption-recovery).
+Smoke uses the corresponding fresh smoke directories and `--profile smoke`. Replay with `validate_optimization_revision_evidence.py` for warm and `validate_optimization_backend_revision.py` for recovery, each accepting `suite.json` and an `--aggregate` output. Package each full root separately with `package_phase1_evidence.py --compression-level 9 --split-archive`; replay complete new or restored historical packages with `validate_phase1_archive.py`, which never executes retained binaries. The complete procedure is in the [transport interruption recovery method](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase-1-measurements.md#transport-interruption-recovery).
 
 ## Validation and historical diagnostics
 

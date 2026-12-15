@@ -85,15 +85,7 @@ new dependency. The `newcomerApplication.outsideProject` result is separate
 from the Windows portable tests. Earlier receipts without it report
 `not-run` for this application.
 
-The [installed SDK comparison](../testing/evidence/sdk-installed-c5306c4/README.md)
-records the relocated build, the six WSL and portable comparisons, the recovery
-outcomes and the three Linux execution paths for candidate `c5306c41de57`.
-
-The [Linux compiler run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49037287883)
-built and signed the transferred two-crate example with the compiler
-namespace enabled. The installed-CLI transfer covered 135 artifacts and
-100,774,143 bytes. The local node and its clients exited cleanly.
-This run used tools assembled from source in CI and had no publisher approval.
+Check the relocated build independently of the portable tests. See [Windows developer support](windows-qualification-handoff.md) for what each installation path covers.
 
 Use the reviewed `sha256:` digest of `latent.dependencies.lock.json` for
 `REVIEWED_LOCK`. Compare `snapshot` on both machines to check the application
@@ -296,144 +288,7 @@ and the activation runtime. A transitive package queues a microtask,
 waits for two interval callbacks, and cancels its interval and timeout.
 Package assembly alone makes no claim about execution or API coverage.
 
-### Compare independent worker runs
-
-The [six runtime samples](../testing/evidence/sdk-dependencies-runtime-samples-2026-12-12.json)
-cover 18 signed deployments from six separate checkouts. Each run installed,
-updated and removed a dependency. The [Rust run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49034368937)
-exercised child sleep, thread-local storage and join in one invocation and two
-worker pools communicating over a channel in another. The C library created
-and joined a C11 thread. The Go library used a ticker and an unbuffered
-channel. The .NET library awaited a delayed task before reading its resource.
-These jobs used compiler bundles assembled in CI. The clean-host installation
-and publisher checks below require separate release inputs.
-
-The [Java worker](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49029852864)
-and [TypeScript Promise](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49030237752)
-runs also recorded fuel and memory for first and warm calls. The Java
-dependency started and joined a sleeping child with its own thread-local
-state. The TypeScript package used the interval and microtask path above.
-Both returned the expected values and stopped cleanly on each deployment.
-
-To compare separate uploads, repeat `--sample` with the language, workflow
-run and checkout commit. Each row keeps its own component, compiler inputs,
-source and run status. The command lists missing languages and returns a
-nonzero status if a selected sample fails. Use `--run` with `--checkout` for
-the single-source six-language result.
-
-```sh
-python tools/sdk_dependency_qualification.py \
-  --sample java 49029852864 9cb3ca2fe9ffffc1eb37ce5416132db8a1c82b01 \
-  --sample typescript 49030237752 c5800fcce592f7808fde5d9c44396538e2104588 \
-  --output worker-samples.json
-```
-
-In the initial deployment, TypeScript used 13,480,356 fuel units on each
-invocation. The client measured 28,183,496 µs on first use and 114,415 µs
-on the warm call. Java used 5,162,472 units on each call and took 4,149,641
-and 45,275 µs respectively. These are individual samples. Client time
-includes the request and response. The report lists guest consumption,
-node RSS and configured owner limits separately where available.
-
-### Transitive timer selection on 13 December 2026
-
-The [six-language run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49056968441)
-used checkout `96120a6a37274805dd14b4ad3dc8c30b2912e647`. The
-[signed deployment report](../testing/evidence/sdk-dependencies-timers-2026-12-13.json)
-records all 18 builds and their repeat builds. The repeat builds each reported
-zero compiler time. Each language rejected a mismatched review identity and
-a corrupt dependency before installing the reviewed inputs.
-
-The Rust dependency starts an ordinary thread pool, drops one delay and
-resets another before waiting for it. The application still offers a separate
-pool operation after removal. Its warm greeting takes the synchronous path.
-The compiler selects the timer runtime from the
-captured graph. All three invocations use the same configured limits.
-
-| Rust deployment | Component bytes | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Initial | 627,726 | 1,655,273 | 112,036 | 7,863,226 | 122,630,144 |
-| Updated | 627,728 | 1,643,643 | 98,793 | 7,863,219 | 125,833,216 |
-| Removed | 521,141 | 1,286,345 | 26,046 | 3,476,037 | 118,439,936 |
-
-These are individual samples from CI-built candidates. Client timings
-include the local request and response. The run did not install a
-publisher-authenticated toolkit on a clean host.
-
-### Offline transfer and signed deployments on 13 December 2026
-
-The [developer tools run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040852422)
-used checkout `757e95b0b8ed0cd9a6693492120096dfaeba0190` for all six languages.
-Every client rejected an incorrect review identity and a corrupted artifact,
-then built and deployed the initial, updated and removed states. The
-[report](../testing/evidence/sdk-dependencies-six-guests-2026-12-13.json)
-retains the lock, transferred objects, compiler recipe, build and hosted
-job identities. The first and warm peaks below are guest memory in bytes
-for the initial deployment. The report lists node RSS separately.
-
-| Guest | Transferred bytes | Artifacts | First peak | Warm peak |
-| --- | ---: | ---: | ---: | ---: |
-| C | 1,259 | 2 | 6,887,988 | 6,887,988 |
-| .NET | 123,599 | 1 | 62,147,092 | 62,147,092 |
-| Go | 79,674 | 5 | 8,958,500 | 9,378,356 |
-| Java | 4,404 | 3 | 15,249,964 | 15,249,964 |
-| Rust | 100,971,040 | 138 | 7,674,420 | 7,254,564 |
-| TypeScript | 7,697 | 3 | 9,782,904 | 9,782,904 |
-
-TypeScript used the synchronous compiler. The Promise run above used a
-different checkout. All six jobs used source candidates assembled in CI.
-Publisher verification and installation on a clean host remain separate steps.
-
-### Six languages with the TypeScript Promise profile
-
-The [Promise campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49090115518)
-used checkout `1fc0e7af94b212449f6a9f064046642ed663d05c` across all six
-languages. The [18 signed deployments](../testing/evidence/sdk-promises-six-guests-2026-12-13.json)
-include both dependency revisions and removal. TypeScript selected
-`spidermonkey-activation-promises-clocks-imports-v1` for all three builds.
-
-| TypeScript state | First client µs | Warm client µs | Warm guest peak bytes | Warm node RSS bytes |
-| --- | ---: | ---: | ---: | ---: |
-| Initial | 31,743,329 | 125,788 | 14,121,460 | 465,485,824 |
-| Updated | 31,815,960 | 125,974 | 14,961,172 | 479,019,008 |
-| Removed | 31,969,311 | 96,364 | 14,961,142 | 478,150,656 |
-
-These are individual client observations on newly prepared nodes and
-repeat calls on the same deployment. Different checkouts and different
-application work prevent attributing the difference from the synchronous
-run to the Promise runtime alone. This run used CI-built candidates.
-
-### Six-language run on 12 December 2026
-
-The [packaged workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48995739065)
-completed all 18 signed deployments across the initial, updated and removed
-dependency states. The [full report](../testing/evidence/sdk-dependencies-six-guests-2026-12-12.json)
-records the tested merge commit and individual jobs. These are single observations
-from the initial state on hosted runners. The cached column measures the whole
-repeated build command, including checks before reuse.
-
-| Guest | Component bytes | Fresh compile (s) | Cached build (s) | First call (ms) | Warm call (ms) | Warm peak RSS (MiB) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| C | 865359 | 54.51 | 1.50 | 86.23 | 25.86 | 98.5 |
-| .NET | 1903798 | 79.23 | 2.72 | 4286.26 | 54.23 | 188.7 |
-| Go | 2540459 | 19.73 | 2.13 | 6499.44 | 47.58 | 161.6 |
-| Java | 543862 | 45.34 | 2.64 | 772.17 | 24.92 | 114.6 |
-| Rust | 23958 | 98.33 | 56.27 | 94.84 | 14.13 | 98.1 |
-| TypeScript | 11328540 | 22.64 | 2.81 | 31550.85 | 24.14 | 458.2 |
-
-## Adding an outside library to the packaged greeting
-
-The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran
-four outside applications in managed Ubuntu 24.04 WSL2 workspaces. Each started
-from its released greeting template. The application entry point used the
-upstream library directly. The signed workloads exercised the following cases.
-
-| Language | Upstream source | Runtime observation |
-| --- | --- | --- |
-| C | zserge/jsmn, header at `25647e6` | Parsed a one-string JSON array, returned UTF-8 and rejected malformed input. Three additional calls used no grants. |
-| TypeScript | uuid 11.1.0, four original TypeScript files | Parsed UUID bytes and formatted their canonical string. Uppercase, nil, maximum and invalid values exercised the ordinary parser. |
-| Java | minimal-json 0.9.5, 15 original Java sources | Parsed a JSON array with `Json.parse`. Eight signed scenarios included Unicode, malformed input, runtime denial and recovery on the next call. |
-| .NET | Crc32.NET 2.0.0, original `Crc32Algorithm` and `SafeProxy` | Computed CRC32 of UTF-8 bytes, including `123456789`. Eight signed scenarios exercised domain errors, clock refusal and a fresh invocation. |
+## Test an installed application
 
 To reproduce a project, initialize the language's greeting with the packaged
 controller. Obtain the upstream revision in the corresponding `fixture.json`.
@@ -452,34 +307,11 @@ invocation without those grants was denied before guest execution in both
 languages. Recreating the four projects from fresh release templates reproduced
 all 277 source and test inputs byte for byte.
 
-The same release returned `guest-build-failed-last-deployment-retained` for a
-Go greeting with a new `rsc.io/quote` requirement. The newer authenticated Go
-compiler, run in a separate unprivileged WSL2 workspace, added
-`github.com/mattn/go-runewidth@v0.0.16` and a developer-owned `widthlabel`
-module through `add`, `lock`, `resolve` and `review-lock`. The latter embedded its
-own `label.txt`. The reviewed graph included `github.com/rivo/uniseg@v0.2.0`.
-With the original local module directory absent, the packaged recipe built the
-3,180,579-byte component offline in 14.299 seconds. The matching development
-node ran five signed calls. The old Windows controller reported
-`developer-bundle-abi` when asked to install the newer v5 compiler.
-
-The receipt identifies the released compiler inventories, source revisions,
-scenario payload digests, exact component outputs and the separate Go candidate.
-[Outside-library qualification record](../testing/evidence/packaged-language-library-workflows-2026-12-03.json)
-
-On December 4, the Windows x64 controller and all three matching development
-packages at `2186165dc710` built the reviewed Go application in a fresh WSL2
-workspace. The original local `widthlabel` directory was absent. Five signed
-calls checked ASCII, German text, a wide character, a combining mark and the
-declared blank-input error. Each resolved to the deployed component, and the
-node shut down with its provider counters at zero.
-
 Windows bundle acquisition now publishes a verified cache entry after the last
 file has been written. On a host with traditional Windows path limits enabled,
 the source controller acquired and reopened all 1,605 files in the signed Go
 bundle. The longest absolute path was 341 characters. Initializing a greeting
 from that cache reproduced all 136 files in the template snapshot.
-[Windows Go package and application results](../testing/evidence/packaged-windows-go-library-2026-12-04.json)
 
 The WSL image and packaged Linux qualification image install Ubuntu packages
 from checked-in SHA-256 locks. If Ubuntu's live archive, security mirror and
@@ -487,25 +319,6 @@ dated snapshot cannot return a package, the installer requests the original
 filename from Ubuntu's Launchpad primary archive. Every source must match the
 same digest before offline installation. A superseded Python package exercised
 this path, including refusal of a changed digest.
-[Archive retrieval results](../testing/evidence/packaged-sdk-ubuntu-archive-recovery-2026-12-03.json)
-
-The [alpha.5 toolkit checks](../evidence/developer-toolkit-36440862340/README.md)
-record fresh passing packaged schedules for the current release selection,
-including all six guest languages, Windows recovery and the five supported
-platform entries. Their original observations retain their individual scope.
-
-The earlier [Windows developer handoff](windows-qualification-handoff.md) records
-all five passing packaged entries, dedicated Windows recovery and the reviewed
-clean-machine newcomer walkthrough at approved source `8b6dc33f`. Its combined
-report passes the existing qualification schema validator.
-
-The earlier [five-platform handoff](packaged-platform-handoff.md) retains the
-passing schedule at `0cb5cf08` and its original editor/newcomer acceptance boundary.
-
-The [native Windows qualification](native-windows-qualification.md) records the
-completed Windows/WSL and native schedule at approved source `0cb5cf08`, including
-all six languages and the closed failure/clock differential. It supplies #566's
-earlier evidence; the final handoff records the replacement candidate's native run.
 
 The `Packaged developer qualification` workflow stages a small test conductor on
 a fresh Windows x86-64 runner and a disconnected Linux OS container. The Windows application runs the authenticated native
@@ -679,7 +492,7 @@ deployment after the companion stops and is purged. The five-workspace client
 schedule preserves the individual application/build deadlines. The Linux job's
 160-minute ceiling also includes its separate direct/SSH campaign and OS image
 builds; it is an emergency bound, not a performance claim.
-The [two-user OS setup observation](devcontainer-isolation-os-observation.json)
+The [two-user OS setup observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/devcontainer-isolation-os-observation.json)
 confirms both actual SSH logins and mutual home denial using an unexecuted
 helper placeholder. It records setup only; the installed-node assertions still
 require the independently approved candidate campaign.
@@ -721,13 +534,7 @@ the confirmed greeting remains callable. Restoring valid source must complete
 an error-free diagnostic batch. Status/recover, retained restart, final down and
 exact workspace purge must preserve the authored project and generated tasks.
 
-This is an automated public-command walkthrough, with an exact guide identity
-and real package receipts. It does not record an interactive editor UI review.
-The optional native business test is explicitly not run because no native host
-toolchain is selected; its separate existing-host observation remains in the
-[guide validation record](application-guide-validation.md). The actual installed
-VS Code integration has its own evidence. Adding this sequence to the existing
-manual Windows lane creates no additional always-on runtime or browser pipeline.
+The newcomer workflow runs public commands. Editor tasks and host-native business tests have separate prerequisites. See [editor integration](editor-task-integration.md).
 
 Each command has bounded output and a deadline. The schedule admits at most
 360 completed commands per backend, reserving the last 24 for status, recovery
@@ -764,7 +571,7 @@ when its schedule passes. The [final combined report](windows-qualification-repo
 validates every required entry and scenario, and the accompanying handoff reviews
 the separate editor, newcomer, security/failure and portable support boundaries.
 Completed stages and failed attempts are recorded separately below. The successful
-[hosted WSL preflight](hosted-wsl-preflight-observation.json) proves that the
+[hosted WSL preflight](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/hosted-wsl-preflight-observation.json) proves that the
 Windows runner can execute WSL2; it does not supply those missing receipts.
 The [final source campaign](final-source-campaign-observation.json) records the
 separate successful isolation, watch and recovery source probes and their failed
@@ -774,106 +581,3 @@ retains 34 passing probe, comparison and tutorial receipt identities from the
 complete candidate build at `f5d556d3`. It includes the corrected actual watch
 campaign, all provider cases, and native Windows/Linux comparisons, with their
 cleanup dispositions and original artifact references.
-
-The [first installed-candidate attempt](packaged-candidate-attempt-observation.json)
-retains the actual failed run of the independently approved f5 candidates.
-Windows authenticated and installed the frontend, owned WSL image, runtime and
-Rust tools; built and executed success/declared-error cases; and recovered the
-original release, deployment and invocation identities. The original conductor
-then tried to edit that signed fixture, which correctly rejected the new build.
-Its owned node was reaped and private failed state retained. The corrected
-schedule selects a distinct provider-free watch workspace from the outset.
-The same attempt's disconnected Linux lane authenticated and installed its
-inputs, exercised path/trust rejections, and reached the unchanged 900-second
-build deadline. Its exact container stopped. This failure is retained for
-diagnosis and is not counted as a passing Linux build or complete qualification.
-
-The [second Windows attempt](packaged-candidate-c-install-attempt-observation.json)
-again passed the signed Rust build, tests and original operation recovery. With
-that node still running, it created a distinct C user and installed its runtime,
-then lost the backend connection during C tool installation after 36.49 seconds.
-The frontend preserved an uncertain outcome; the operation was not replayed.
-The original Rust node stopped cleanly. The C installation's private state
-remained on the disposable runner until teardown. The cause is under
-investigation, and this receipt does not count as a successful C installation.
-
-A [local Windows diagnostic](packaged-c-install-local-observation.json) subsequently
-installed the unchanged approved C tools while its signed Rust node remained
-ready, then reaped the Rust node with a clean shutdown. This attempt did not
-reproduce the hosted transport loss; it is not a clean-host or complete language
-qualification. Its first local setup hit the Windows path-length limit in a
-deeply nested custom controller directory. A fresh, shorter state path succeeded
-without changing the host's global path setting or reusing the partial cache.
-
-The [monitor-fix candidate attempt](packaged-monitor-candidate-attempt-observation.json)
-used all ten independently approved `0cb5cf08` bundles. Every language passed
-its signed WSL node cases and its Windows portable cases, with the owned WSL
-distribution removed before native execution. The direct Linux and explicit
-SSH schedules both passed, including simultaneous workspace isolation, retained
-restart, basic watch, closed-profile failures and exact-owner cleanup.
-
-That run remained incomplete in two later conductor stages. The Windows
-closed-profile comparison incorrectly compared node-only deployment, evidence
-and package-source metadata with the portable record. All three exported
-artifact hashes and every completed typed result matched. The comparison now
-requires exactly the shared component, capsule and contracts, while rejecting
-any missing or changed artifact. Clock parity and the remaining native
-cancellation checks were not reached in that attempt.
-
-The devcontainer CLI rejected the conductor's `qualification.json` filename
-before creating its client container; the owned SSH peer stopped. The reviewed
-CLI reproduced that rejection locally. The conductor now uses the accepted
-`.devcontainer.json` name beside the generated configuration, preserving relative
-Dockerfile paths, and retains bounded structured CLI failures. Configuration
-parsing succeeded locally; the later installed campaigns in the final handoff
-passed. Neither correction replaces the original failed receipt.
-
-The seventeen fast conductor regressions exercise archive traversal/alias/device/link
-rejection, modified member bytes, output flooding, finite process deadlines and
-bounded stdin with receipt redaction, plus the actual Windows DACL of the newly
-created conductor directory. A required unsupported-case report must retain its
-non-success exit and cannot be accepted by an ordinary passing-test call. They also
-require the correct native entrypoint and private executable modes on Linux.
-The exact staged conductor inventory must import in an isolated interpreter
-outside the checkout, without loading an LSF source package.
-They run on Windows and Linux and do not count as installed-product evidence.
-The [OS setup observation](qualification-os-smoke-observation.json) additionally
-records an actual disconnected-container SSH handshake between UIDs 23001 and
-23002 with host compilers absent. It uses a harmless helper placeholder and runs
-no LSF candidate, so it validates provisioning only.
-The [terminal devcontainer OS observation](terminal-devcontainer-os-observation.json)
-also records the actual pinned CLI starting the generated unprivileged image,
-the read-only conductor interpreter running there, and a separate SSH handshake
-from UID 10001 to UID 23002. Its application/helper placeholders were never
-executed. The first server-only smoke lacked the client account; that failed
-attempt and both successful cleanup results are retained.
-
-## Newcomer candidate shutdown correction
-
-The independently approved `d8bf53383fea87d9f43c9e9a8921d8ec045e22ea`
-candidates ran with conductor `c20bb931b77c616dd3e120cf0b69924b977d3262`
-in [run 36227800146](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36227800146).
-The [Linux receipts](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36227800146/artifacts/10902454514)
-passed the direct Linux, explicit SSH and opt-in devcontainer schedules, including
-owned cleanup. The conductor is merged in #602 after 24 passing CI checks and
-seven conditional skips.
-
-The [Windows receipt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36227800146/artifacts/10901174597)
-retains a failed newcomer attempt after 348.648 seconds. The greeting's three
-node cases, Hello-to-Welcome edit, focused watch tests, compiler error with the
-last-good deployment still callable, mapped Unicode diagnostics and restored
-build all passed. The requested down confirmed clean node shutdown and reaping,
-but watch returned `helper-operation-failed` after its concurrent status request
-lost the closing supervisor connection. Retained restart, newcomer purge and
-the subsequent Windows matrix were not reached and are not counted as passed.
-
-A deterministic Linux regression reproduces the unread socket reset after the
-supervisor commits its stopped record. The helper now reconciles connection
-reset and broken pipe through the existing durable ownership checks. It sends
-no replacement request and reports uncertainty when the owner is not confirmed
-stopped. Coverage includes status, logs and down; neither a reset nor a generic
-helper error is accepted as proof of cleanup. Replacement authenticated packages
-passed [run 36236145313](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36236145313),
-including the complete newcomer sequence and its zero-exit watch shutdown.
-The [final handoff](windows-qualification-handoff.md) records that proof without
-changing the original failed candidate receipt into a pass.

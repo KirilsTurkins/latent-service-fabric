@@ -84,7 +84,6 @@ Its next clang stage failed on an integer GC-root argument in `TimeZone.c`.
 That separate generated-code failure does not invalidate the observed IR result;
 it still means no component or signed Java invocation was produced.
 
-
 The monitor continuation correction also pins the unmodified `AsyncMethodFinder.java`
 from TeaVM 0.15.0, SHA-256
 `510b04fa6db5c0a47dc9656643bb3b1af0a104ed66cfb32786b88f93bbb4740d`.
@@ -328,10 +327,7 @@ and the owning `CTarget` finder, not just a synthetic call graph. It intentional
 stops before optimization and C generation even though the FULL setting remains
 selected. It does not compile or execute a guest, sign/admit a component, or
 qualify managed sibling fairness and GC roots at runtime. Fresh signed-component
-regressions remain separate work. Historical signed GC and checkpoint receipts
-keep their original source identities; this partial AC3 repair does not retag
-them or complete issue #741.
-
+regressions remain separate work.
 
 ## Exceptional field-cache entries
 

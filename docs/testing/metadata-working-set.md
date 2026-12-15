@@ -2,7 +2,7 @@
 
 This boundary addresses issue #430. It does not change production ceilings,
 remove persistence or fsync, replace the 100,000-publication catalog acceptance
-job, or issue any Phase 2/3 resource qualification.
+job, or issue a resource qualification.
 
 ## Inputs and coverage
 
@@ -167,7 +167,7 @@ LSF_METADATA_RETAIN=canonical cargo test -p latent-control-store --lib --all-fea
 ## Supported-host validation
 
 The exact source, host, commands, exit statuses, observations and stage costs are
-retained in [the validation record](evidence/metadata-working-set-430.json). Full
+retained in [the validation record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/metadata-working-set-430.json). Full
 logs and the successful Cargo inventory are attached to the Actions run identified
 in that record. This is focused validation, not a claim of full repository CI.
 

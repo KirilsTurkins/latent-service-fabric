@@ -28,7 +28,7 @@ python3 tools/dotnet_capsule.py build ./client --tools ./dotnet-tools --output .
 
 The profile supports synchronous client authentication, reads and writes through `System.Net.Security.SslStream`. Grant the TCP endpoint, monotonic and wall clocks, and the random provider's `bytes` and `u64-value` operations. The transport address and the authenticated peer name can differ. The client checks the certificate chain and peer name before exposing application data. The current profile supports TLS 1.2 and TLS 1.3, server authentication and a project-owned trust anchor. Client certificates, online revocation checks and ALPN throw `NotSupportedException`.
 
-Stock .NET and the signed capsule both exchanged encrypted data over direct TLS 1.3 and a TLS 1.2 upgrade, and rejected the wrong peer name. [Signed execution results](../../docs/testing/evidence/dotnet-sslstream-2026-12-08.json)
+Stock .NET and the signed capsule both exchanged encrypted data over direct TLS 1.3 and a TLS 1.2 upgrade, and rejected the wrong peer name.
 
 ## Compiler and supported contract
 
@@ -135,7 +135,6 @@ result together until the caller's execution context has been restored.
 Zero-time queries and already-signalled events return before allocating
 that state. The original aggregate wait frame owns the wake timer and
 restores the outer wait after nested dispatch.
-[Compiler and CLR reference results](../../docs/testing/evidence/dotnet-finite-event-waits-reference-2026-12-07.json)
 
 The selected signed `manual-reset-sibling` probe submits its
 setter from a live queued waiter, rejects an eager setter before `Wait()`, and

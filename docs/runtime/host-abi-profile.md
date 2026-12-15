@@ -32,11 +32,26 @@ error and compatibility contract; [ADR-0032](../../adr/0032-use-bounded-owned-re
 | `latent:runtime/activation@0.1.0` | supported, activation ownership and waits | opt-in engine configuration and exact independent grant; language ports need separate qualification |
 | `latent:network/streams@0.1.0` | supported, exact owned connection/chunk resources | unavailable by default; [development TCP provider](../reference/standalone-streams.md) requires its explicit build feature and separate qualification |
 
-"Built in" identifies a host implementation, not an installed standalone grant.
-The node's [provider configuration](../reference/standalone-providers.md) must
-still install and bind the exact context, log or clock provider required by the
-selected capsule. Generic recognition cannot supply a missing owner, and an
-unlisted composition remains untested by the developer support matrix.
+The standalone [provider configuration](../reference/standalone-providers.md)
+must install and bind the exact context, log or clock provider required by a
+capsule, even for built-in host implementations.
+
+## Optional host profiles
+
+V5 remains the generic default. Each higher stateless profile recognizes the
+preceding interfaces plus one more. Recognition alone gives the guest no
+provider, binding, budget or permission.
+
+| First profile | Additional interface | When to select it |
+| --- | --- | --- |
+| [V6](../../wit/host-abi-phase3-v6.json) | `latent:runtime-native/threads@0.1.0` | [Native thread registration](../reference/standalone-providers.md) for the selected threading runtime |
+| [V7](../../wit/host-abi-phase3-v7.json) | `latent:http/phase-timing@0.4.0` | [Independent connect and read limits](../testing/http-phase-timing.md) on an opted-in streaming HTTP provider |
+| [V8](../../wit/host-abi-phase3-v8.json) | `latent:network-nonblocking/streams@0.2.0` | [Pending connect and polling](outbound-stream-profile.md#optional-nonblocking-tcp-companion) alongside the original stream interface |
+| [V9](../../wit/host-abi-phase3-v9.json) | `latent:network-named-ipv4/addresses@0.1.0` | [Named IPv4 TCP](outbound-stream-profile.md#named-ipv4-addresses) with an address bound to the original endpoint |
+
+The separate [transaction profile](../../wit/host-abi-phase4-v1.json) uses
+[host-owned state and deferred effects](../component-development/transactional-authoring.md).
+A higher stream profile does not make immediate I/O available in a strict command.
 
 An inspected package has no provider authority. Wasmtime preparation rejects a
 required provider that has no installed owner. The generated host/guest

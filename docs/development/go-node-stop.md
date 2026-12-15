@@ -98,11 +98,10 @@ passed all six guest invocations and four clean node stops in
 [run 39433165880/job 118663188069](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39433165880/job/118663188069),
 consumer source `41e8084a573eea94f06fc4f527c4bc718fb7e2ed` with native producer
 `77bf0e3f3b68e17342b6146abd6f2de34a3efa00`. The
-[original receipt](../testing/evidence/go-node-stop-positive-2026-10-20.json)
+[original receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-node-stop-positive-2026-10-20.json)
 retains that exact tuple; the earlier audit-only failures below remain failures.
 This does not qualify independent stack/GC/result/queue costs, every scheduler
-race/late wake or low-level net/DNS/TLS. #742 and #736 remain open for their
-other literal requirements and mandatory evidence.
+race/late wake or low-level net/DNS/TLS.
 
 The later88ae execution compiled and signed the same fixture, then rejected a
 real durable audit epoch before SIGTERM: the reader incorrectly treated it as
@@ -112,7 +111,6 @@ witnesses must share one epoch before their sequence order can be compared.
 The retained three-page sample contains only the earlier fresh activation, so
 parsing it correctly still yields no live-work barrier. No numeric-epoch
 fallback, extra polling allowance, or shutdown success is introduced.
-
 
 The corrected 067003 run parsed those epochs and retained all 16 original polling
 attempts, but still failed before SIGTERM: no complete set of named timer
@@ -184,9 +182,7 @@ zero-owner shutdown field, uncertain invocation outcome and fresh-state call
 after the same signed product restarts remain mandatory.
 
 Focused controls validate source selection and failure handling. The later actual
-V7 observation below additionally proves this finite live-stop programme. Full
-runtime-cost bounds, kernel retirement and whole #742/#736 qualification remain
-open.
+V7 observation below additionally proves this finite live-stop programme. Kernel retirement requires a separate physical observation.
 
 The first V7 attempt at `51190a89242b00b634798c366ac32c20dbd82ee0`, run
 `39424278960`/job `118632749476`, remains failed. It compiled and signed the
@@ -196,7 +192,6 @@ entered wait with eleven tasks, one wait and two charged timers. The reader had
 incorrectly required three entered waits. The corrected regression preserves
 the original live-owner, ordering, deadline, attempt and signal requirements;
 the live-stop and restart outcomes still require their own actual execution.
-
 
 The corrected barrier then reached actual clean pending-work SIGTERM and a known
 cancelled/reaped invocation, but immediate restart failed. The closed native
@@ -209,7 +204,7 @@ client deadline, then starts once. It never deletes or mutates the floor,
 renews a lease, retries failed startup or changes the native guard. Unknown,
 regressed, changed or malformed floor data fails closed.
 
-[Actual source-bound observation](../testing/evidence/go-node-stop-positive-2026-10-20.json):
+[Actual source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-node-stop-positive-2026-10-20.json):
 consumer `41e8084a573eea94f06fc4f527c4bc718fb7e2ed`,
 [run 39433165880/job 118663188069](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39433165880/job/118663188069)
 completed successfully. Both `pending` and `drain` barriers retained successful

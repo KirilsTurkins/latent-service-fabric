@@ -289,7 +289,8 @@ class SvgReferenceTests(unittest.TestCase):
 
     def test_current_documentation_assets_pass_without_byte_changes(self) -> None:
         assets = sorted((ROOT / "docs/assets").glob("*.svg"))
-        self.assertIn(ROOT / "docs/assets/phase2-delivery-boundary.svg", assets)
+        self.assertIn(ROOT / "docs/assets/package-delivery.svg", assets)
+        assets.append(ROOT / "website/versioned_assets/version-0.1.0-alpha.5/docs/assets/phase2-delivery-boundary.svg")
         before = {path: path.read_bytes() for path in assets}
         self.assertEqual(docs.svg_errors(ROOT, assets), [])
         self.assertEqual({path: path.read_bytes() for path in assets}, before)
@@ -299,7 +300,7 @@ class SvgReferenceTests(unittest.TestCase):
         self.assertTrue({"fill", "filter", "marker-end"} <= reference_attributes)
 
     def test_real_asset_missing_definitions_fail_on_both_paths(self) -> None:
-        source = (ROOT / "docs/assets/phase2-delivery-boundary.svg").read_bytes()
+        source = (ROOT / "website/versioned_assets/version-0.1.0-alpha.5/docs/assets/phase2-delivery-boundary.svg").read_bytes()
         for kind in ("background", "arrow", "shadow"):
             with self.subTest(kind=kind):
                 svg = ET.fromstring(source)
@@ -310,7 +311,7 @@ class SvgReferenceTests(unittest.TestCase):
                 errors = self.check()
                 self.assertTrue(errors)
                 self.assertTrue(all(identifier in error and "missing ID" in error for error in errors))
-        self.assertEqual((ROOT / "docs/assets/phase2-delivery-boundary.svg").read_bytes(), source)
+        self.assertEqual((ROOT / "website/versioned_assets/version-0.1.0-alpha.5/docs/assets/phase2-delivery-boundary.svg").read_bytes(), source)
 
     def test_xml_character_references_are_checked_after_xml_decoding(self) -> None:
         path = self.root / "case.svg"

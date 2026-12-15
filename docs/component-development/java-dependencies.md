@@ -14,7 +14,7 @@ preserves its identity and defers initialization until active use. An absent
 name raises `ClassNotFoundException`. A null name raises `NullPointerException`.
 The lookup uses the component's immutable class directory and requires no
 stream grant. The socket qualification includes the released Angus Mail JAR
-and an application class with an observable static initializer. [Stock and signed class lookup](../testing/evidence/java-linked-class-loader-2026-12-07.json)
+and an application class with an observable static initializer.
 
 These commands use the source-owned Java tool from an LSF checkout. Keep its
 compiler and immutable SDK inputs pinned as described in

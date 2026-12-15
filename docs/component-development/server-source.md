@@ -182,7 +182,7 @@ owned rollback/removal. They are compiler/tooling and native model evidence.
 Issue #727's real component integration and #728's source-API translation remain
 separate acceptance work; handwritten web exports do not count as Java lowering.
 
-The [2026-10-15 execution summary](../development/java-runtime-reconciliation/2026-10-15/pr996-evidence.json)
+The [2026-10-15 execution summary](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/java-runtime-reconciliation/2026-10-15/pr996-evidence.json)
 records 52 baseline shared-listener requests and 12 ordinary-source lifecycle
 cases with 18 further HTTP observations. Both nodes ended with zero sampled
 guest/HTTP owners and clean, reaped shutdown; the summary retains the incomplete

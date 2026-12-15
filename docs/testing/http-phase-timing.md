@@ -54,4 +54,4 @@ results. No fresh five-product native build or signed Java/TypeScript V7 campaig
 is claimed yet. Ordinary Java still selects v0.3; its connect/read setters and
 default DavidWebb timeout qualification are not claimed by this backend slice.
 Transactional-state plus phase timing is rejected until a combined profile is
-explicitly defined and qualified. Issues #688 and #741 remain open.
+explicitly defined and qualified.

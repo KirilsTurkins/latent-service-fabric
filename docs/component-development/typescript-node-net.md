@@ -25,14 +25,12 @@ underlying read error rejects the pending pull with the original error.
 All socket iterators in an activation share a limit of 16 pending consumer calls.
 The signed two-chunk exchange used 934,668,425 fuel and the early return used
 407,993,017 in a separate activation. Each used one connection.
-[Stock Node and signed measurements](../testing/evidence/typescript-socket-async-iteration-2026-12-05.json)
 
 The standard `net.isIP`, `net.isIPv4` and `net.isIPv6` functions classify
 numeric address text locally. Both import forms accept strict dotted IPv4,
 compressed and embedded IPv6, and the zone identifiers supported by the
 pinned Node version. The 12 signed address examples used 21,078,677 fuel and
 9,795,273 peak bytes. Neither a DNS query nor a TCP connection is needed.
-[Signed address, stream and cleanup measurements](../testing/evidence/typescript-net-address-literals-2026-12-03.json)
 
 Nested synchronous events on one socket share the current listener array.
 Adding or removing a registration during delivery copies that version once,
@@ -42,7 +40,6 @@ the change. An eight-listener Node control delivered 128 callbacks across
 mutations took two copies. A signed loopback echo exercised both paths on
 the connected socket, and all nine signed Socket cases reclaimed their
 original host resources.
-[Signed outcomes, Node controls and per-case resource use](../testing/evidence/typescript-nested-socket-listeners-2026-12-02.json)
 
 The signed Linux rerun at `704231a7db2007daab2228219d140aee5be91fbe`
 compiled unmodified `is-port-reachable@4.0.0` with the inlined export frame
@@ -51,7 +48,7 @@ published client sent FIN and one original read stayed pending until peer EOF.
 The denied endpoint received zero connections. All eight cases released the
 observed stream, broker, pool, Store and activation owners after root exit.
 The test used the development provider on loopback. The case results, costs
-and compiler identities are in the [signed socket receipt](../testing/evidence/typescript-socket-paused-end-2026-11-23.json).
+and compiler identities are in the [signed socket receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-socket-paused-end-2026-11-23.json).
 
 The follow-up reran the eight cases and exercised a ninth on the same signed
 component. A peer sent one byte and EOF while the primary socket was paused.
@@ -67,7 +64,6 @@ that slot. The 32 pinned Node controls exercise these cases, including a
 second socket opened during listener setup. Nine signed loopback invocations
 on the rebuilt component covered the published client, paused delivery,
 cancellation and post-root cleanup.
-[Socket results and per-invocation resource use](../testing/evidence/typescript-socket-connect-admission-2026-11-24.json)
 
 A socket can pipe incoming bytes into a writable stream. `socket.pipe(target)`
 returns the target and ends it at socket EOF. With `{end: false}` the caller
@@ -84,7 +80,6 @@ target open after EOF. The two cases used about 1.44 and 1.45 billion fuel
 under a two-billion request. The same signed component exhausted a one-billion
 request and released its owners before both successful calls. The original
 sixteen socket cases retain their one-billion limit.
-[Stock and signed pipe results](../testing/evidence/typescript-socket-pipes-2026-12-06.json)
 
 The module factories `net.connect(options)` and `net.createConnection(options)`
 accept the constructor's `allowHalfOpen` and `highWaterMark` options alongside
@@ -113,7 +108,6 @@ zero bytes as the listener received that byte. `writableNeedDrain` reports
 pressure on the socket whose outgoing queue reached its high-water mark.
 The signed pair sent 65,535 bytes and one byte on separate sockets and
 observed the pressure clear before the first socket's write callback.
-[Component identity and observed socket states](../testing/evidence/typescript-socket-flow-state-2026-12-05.json)
 
 Use `cork()` to hold outgoing writes and `uncork()` to release them.
 `writableCorked` counts outstanding cork calls. The final `uncork()` releases
@@ -127,7 +121,6 @@ On Node 24.22.3 a loopback peer received zero bytes with four queued under a
 nested cork. Calling `end()` released all four. The signed client also
 flushed corked writes under the shared write limit. Its two peers received
 65,535 and one byte respectively.
-[Stock and signed socket results](../testing/evidence/typescript-socket-cork-2026-12-05.json)
 
 When backpressure clears, `drain` precedes the callback for the final write that
 emptied the buffer. Calling `end()` while that write is pending suppresses the
@@ -189,7 +182,6 @@ four-byte UTF-8 write. The two peers received the original bytes after the
 caller mutated its input. Closing each socket in its completed write callback
 used 851,012,047 fuel. A separate run asking both sockets to half-close
 gracefully reached the original one-billion-fuel ceiling.
-[Signed outcomes and resource measurements](../testing/evidence/typescript-socket-write-admission-2026-12-03.json)
 
 Native operations retain their original logical result and separate borrow
 release acknowledgement. Destroy first requests cancellation of admitted
@@ -369,8 +361,7 @@ the actual factory profile against the selected limits and owned readiness key;
 the reader requires exact numeric limits and the same identity in all six cases
 and the terminal record. Its normal-build component digest must also match.
 Authenticity still depends on the source-bound owning workflow and raw retained
-command channels; these observations grant no authority. Whole #745 AC7,
-broader published-client compatibility and the whole-cost criterion remain open.
+command channels; these observations grant no authority.
 
 The successful finite owning programme extends the existing signed stream target with
 one normal no-Gate Socket component. Its six cells cover echo/EOF and ordinary
@@ -432,7 +423,6 @@ read was interrupted by a provider drain, and the same publication succeeded
 after restart. Two signed runs used 39 and 607 tenant journal pages respectively.
 Both retained zero stream owners after retirement. The parked-memory workload
 ran on its own installation with the same guest, node and journal limits.
-[Original call, restart and audit observations](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
 
 ## Run the signed reachability example on a standalone node
 
@@ -523,10 +513,10 @@ publication must reach the peer again under its existing grant before revocation
 The per-read observations are in `operator-drain.json` and the successful
 restart is recorded in `result.json`.
 
-The [standalone run](../testing/evidence/stream-operator-standard-client-2026-12-03.json)
+The [standalone run](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/stream-operator-standard-client-2026-12-03.json)
 records the selected npm source, signed publication and native executable
 digests. The granted peer received one connection. The alternate peer and
 the revoked destination received zero. The node reported zero outstanding
 stream owners and zero quarantined connections before deployment cleanup.
 
-The same drain programme measures the installed node before its first guest call, after warm-up, during a pending socket read and after returning peer EOF. The read stays pending across both authenticated provider samples around the OS measurement. On two installations it held two I/O buffers, 32,768 staged bytes, 6,144 bytes of I/O metadata and 16,512 broker-buffer bytes. Those live charges returned to zero after the same call completed. The guest's invocation peak was 14,541,258 bytes. The separately recorded process RSS, proportional set size and private pages include the entire node. Resolving the SpiderMonkey allocator, garbage collector and individual native allocations still requires engine measurements. [Two installed-node measurements and original build identities](../testing/evidence/typescript-signed-parked-socket-memory-2026-12-07.json)
+The same drain programme measures the installed node before its first guest call, after warm-up, during a pending socket read and after returning peer EOF. The read stays pending across both authenticated provider samples around the OS measurement. On two installations it held two I/O buffers, 32,768 staged bytes, 6,144 bytes of I/O metadata and 16,512 broker-buffer bytes. Those live charges returned to zero after the same call completed. The guest's invocation peak was 14,541,258 bytes. The separately recorded process RSS, proportional set size and private pages include the entire node. Resolving the SpiderMonkey allocator, garbage collector and individual native allocations still requires engine measurements.

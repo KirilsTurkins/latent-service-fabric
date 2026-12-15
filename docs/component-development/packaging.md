@@ -34,7 +34,7 @@ Use a new output directory on every export. The writer refuses to overwrite an
 existing directory. The SSR fixture uses the same commands with
 `examples/package-inputs/ssr` and `target/package-ssr`. Neither command starts a
 browser, renderer, server or service instance. This small example drives the
-public Rust API. The [operator CLI](../phase-2-operator-workflows.md) exposes the
+public Rust API. The [operator CLI](../package-operations.md) exposes the
 same build/inspection boundary through `latent package build` and
 `latent package inspect`, plus explicit verification and OCI transfer.
 

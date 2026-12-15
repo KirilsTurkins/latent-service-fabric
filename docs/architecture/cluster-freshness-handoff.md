@@ -1,9 +1,7 @@
 # Route freshness: Phase 5 implementation handoff
 
 [RFC-0004](../../rfcs/0004-route-and-authorization-freshness.md) and
-[ADR-0030](../../adr/0030-bound-disconnected-authorization-validity.md) complete
-Phase 3's design ticket #274. This page assigns the required Phase 5 implementation
-and executable evidence. **The distributed scenarios below have not been
+[ADR-0030](../../adr/0030-bound-disconnected-authorization-validity.md) define the local validity rules and the requirements for cluster support. **The distributed scenarios below have not been
 implemented or run by this documentation change.**
 
 The current [standalone publication boundary](../reference/publication-runtime.md)
@@ -18,17 +16,14 @@ learn revocations from a remote controller.
 | Control-plane desired state and durable storage (`latent-control`) | Serialize current checkpoint/lease issuance with revocation, persist authority epochs/sequences and exact publication associations, define consistent full checkpoints and contiguous deltas. A standby cannot issue from stale state. |
 | Distribution protocol and authenticated node transport (`latent-wire` / cluster adapter) | Versioned bounded route envelopes/leases, authenticated cluster/catalog/node/boot audience, explicit publication and delegation fields, finite decode/verification work and fail-closed old-reader behavior. |
 | Node route and authority installation (`latentd`, `latent-control-store`, `latent-routing`) | Atomic installation under the local start fence, durable replay floors before exposure, bounded staging, no permission from incomplete updates, deterministic reconnect and denial when retention cannot safely compact. |
-| Lifecycle/trust/capability authorities (`latent-artifacts`, `latent-policy`, Phase 3 broker) | Exact independent publication generations/evidence/grants, revocation invalidation, explicit preservation of unchanged bindings, current provider and descendant checks. Never inherit permission from component/native-code sharing. |
+| Lifecycle/trust/capability authorities (`latent-artifacts`, `latent-policy`, capability broker) | Exact independent publication generations/evidence/grants, revocation invalidation, explicit preservation of unchanged bindings, current provider and descendant checks. Never inherit permission from component/native-code sharing. |
 | Supported cluster platform/isolation profile | Trusted time interval, monotonic drift and suspend/restart behavior, fresh boot challenge, protected floors and recovery procedure. Unsupported clocks/hosts reject the profile. |
 | Activation and remote invocation (`latent-activation`, executor/transport adapters) | Recheck queued/ready work at guarded start; preserve exact pins and original deadlines, conserve descendant budgets, retain owners through real cleanup, reject stale remote pins without substitution. |
 | Shared control workers and observability | Finite watch/renewal/reconciliation queues, bytes/timers/leases/floors; no dormant-service worker. Tenant-scoped expiry/outage/currentness diagnostics with redacted bounded evidence. |
 | Phase 5 release gate and operator runbook | Reproducible multi-process fault matrix below, upgrade/recovery instructions, selected platform limits, configured numeric bounds and measured worst observed denial/cutover times with their limitations. |
 
 Phase 5 planning must create implementation tickets for these owners before
-starting cluster work and link them to this accepted contract. This handoff does
-not move the cluster implementation into the Phase 3 completion gate (#240).
-Phase 3 integrated security work (#238) keeps testing the existing local fences;
-it must not label those results distributed-revocation evidence.
+starting cluster work and link them to this accepted contract. Local authorization checks alone cannot demonstrate distributed revocation.
 
 ## Scenario and conformance matrix
 

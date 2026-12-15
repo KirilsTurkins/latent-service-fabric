@@ -49,7 +49,7 @@ refusal and fresh recovery; adding12 scratch/argument calls makes41.
 The outer job remains failed because the diagnostic reporter expected39/36.
 Corrected strict41/38 projection checks those two named baseline controls
 independently and accepts the retained authenticated node receipt; the runtime
-programme was not repeated. The [bounded observation](../testing/evidence/java-closed-filesystem-signed-2026-10-20.json)
+programme was not repeated. The [bounded observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-closed-filesystem-signed-2026-10-20.json)
 retains that failed outer conclusion and the successful actual component data.
 All five current197-entry application inventories and the closed-filesystem
 compiler profile equal the retained builds. Of70 recipe files, only the later

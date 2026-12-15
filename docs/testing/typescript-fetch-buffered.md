@@ -1,6 +1,6 @@
 # Emitted buffered-body limits
 
-The [actual signed run](evidence/typescript-fetch-buffered-signed-2026-10-20.json)
+The [actual signed run](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-fetch-buffered-signed-2026-10-20.json)
 passed all six cases in
 [run39379863502/job118486256487](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39379863502/job/118486256487).
 Artifact12244994066 binds six known/reaped invocation rows, eight original

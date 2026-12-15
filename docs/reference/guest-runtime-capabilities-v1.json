@@ -57,9 +57,9 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/java-http-phase-signed-2026-10-20.json",
-        "docs/testing/evidence/java-http-mixed-signed-2026-10-21.json",
-        "docs/testing/evidence/java-http-late-signed-2026-10-21.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-phase-signed-2026-10-20.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-mixed-signed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-late-signed-2026-10-21.json"
       ],
       "finiteBounds": "Selected ordinary URLConnection/FIO profile with unchanged HttpRequest/Webb/org.json; original phase, ten mixed and four late/fresh signed outcomes plus separate zero-work denials. Historical 6fd native identity stays explicit.",
       "remaining": "The selected #688 HTTP ticket is complete. This does not qualify all JDK networking, HTTPS, standard raw sockets or callbacks after physical Store retirement."
@@ -107,11 +107,12 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/java-scheduler-socket-cost-2026-12-06.json",
-        "docs/testing/evidence/java-socket-audit-retention-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-scheduler-socket-cost-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-socket-audit-retention-2026-12-06.json",
+        "sdk/java-guest/README.md"
       ],
       "finiteBounds": "The java-net-socket-tcp-v1 profile supports granted numeric and publication-bound named TCP connections. One read and one write may be pending on a socket, with up to 16 KiB per transfer. The signed Angus workload drove a scheduled worker through a parked socket read.",
-      "remaining": "Public DNS lookups, JSSE and production transport retirement require further qualification."
+      "remaining": "Public DNS and production transport retirement are outside this profile. JSSE certificate handling uses a separate guest TLS profile."
     },
     {
       "language": "go",
@@ -139,8 +140,8 @@
       },
       "evidence": [
         "docs/testing/go-resource-runtime.md",
-        "docs/testing/evidence/go-resource-runtime-signed-2026-10-21.json",
-        "docs/testing/evidence/go-resource-late-signed-2026-10-21.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-runtime-signed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-resource-late-signed-2026-10-21.json"
       ],
       "finiteBounds": "Explicit go-component-activation-v5: original sixteen-task profile, thirteen joined resource/runtime requests and six already-entered late/fresh requests; immutable 357e native products.",
       "remaining": "Actual retained ordinary go:embed readers, callbacks and retirement passed. No native-thread, asynchronous flush, callback after Store retirement or general raw-network claim."
@@ -194,10 +195,11 @@
       "evidence": [
         "docs/development/go-runtime-admission.md",
         "docs/development/go-runtime-costs.md",
-        "docs/testing/evidence/go-queued-work-signed-2026-10-21.json"
+        "docs/testing/evidence/go-queued-work-signed-2026-10-21.json",
+        "docs/component-development/go-authoring.md"
       ],
       "finiteBounds": "Earlier profile-specific admission/cost programmes remain historical. The v6 queued-work programme has twenty-five attempts, six pre-entry denials, eight prepaid maintenance queues and sixteen total tasks; ordinary queue ceilings 8/9/16 stay distinct.",
-      "remaining": "v6 holds a separate queue reservation until each goroutine is destroyed. Complete physical memory accounting, all scheduling/checkpoint combinations and ordinary standard-net integration remain open."
+      "remaining": "Queue reservations last until goroutine destruction. The networking profile has separate requirements."
     },
     {
       "language": "go",
@@ -220,8 +222,8 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/go-installed-smtp-delivery-2026-12-06.json",
-        "docs/testing/evidence/go-smtp-starttls-signed-2026-10-20.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-installed-smtp-delivery-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-smtp-starttls-signed-2026-10-20.json"
       ],
       "finiteBounds": "Two outside modules used go-component-activation-v7, ordinary go-smtp SendMail and transitive RxGo and backoff workers. The installed provider and stock peer observed delivery and the lost final SMTP reply. Each component retired with zero live and quarantined connections.",
       "remaining": "The measurements cover the two recorded Linux builds. General DNS APIs and production kernel retirement require separate evidence."
@@ -244,7 +246,7 @@
       },
       "evidence": [
         "docs/component-development/rust-standard-entropy.md",
-        "docs/testing/evidence/rust-embedded-resources-signed-2026-10-20.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-embedded-resources-signed-2026-10-20.json"
       ],
       "finiteBounds": "Entropy canonical request at most65536 bytes; empty request makes no provider call; caller/provider limits remain separate.",
       "remaining": "No stable std::random API or ambient OS fallback; these sources do not implement the complete standard runtime."
@@ -280,8 +282,8 @@
       "evidence": [
         "docs/testing/rust-wasi-http-runtime.md",
         "docs/testing/evidence/rust-wasi-http-signed-2026-10-21.json",
-        "docs/testing/evidence/rust-wasi-http-installed-2026-10-21.json",
-        "docs/testing/evidence/rust-wasi-http-limits-2026-10-22.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-installed-2026-10-21.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-wasi-http-limits-2026-10-22.json"
       ],
       "finiteBounds": "Explicit async public contract and selected WASI HTTP runtime beneath unchanged Waki 0.5.1/Golem 0.2.0. Sixty-four attempts at 16MiB/8 outbound, eight tasks/timers, plus a separate six-attempt installed recipe; original 88b guest, 526 backend and c713 native identities remain separate. A separate nine-attempt programme at source 7003c123 qualifies individual memory/Task/Timer differentials, positive controls and matched fresh calls; 17 physical retirement observations and all 18 active provider counters are retained. Memory public detail is empty and the Timer instruction remains unknown.",
       "remaining": "No arbitrary executor, std::thread, raw socket/TLS, current host rebuild or fully released frontend qualification is inferred."
@@ -307,10 +309,11 @@
         }
       },
       "evidence": [
-        "docs/testing/rust-combined-http-diagnostic.md"
+        "docs/testing/rust-combined-http-diagnostic.md",
+        "docs/testing/rust-owned-thread-source.md"
       ],
       "finiteBounds": "One signed diagnostic component used eight Tasks and ten Native owners. Its sibling completed a JSON response and issued another request while the original response headers were held. The peer observed four requests.",
-      "remaining": "The normal builder, the ordinary eight-Native-owner configuration and arbitrary Rust dependencies still require qualification."
+      "remaining": "This test requires ten Native owners. The sibling workload does not fit the eight-owner configuration."
     },
     {
       "language": "rust",
@@ -341,8 +344,8 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/sdk-pr-2409-c11b41d/rust-runtime.json",
-        "docs/testing/evidence/rust-owned-canonical-children-2026-10-16.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2409-c11b41d/rust-runtime.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-owned-canonical-children-2026-10-16.json"
       ],
       "finiteBounds": "One signed worker programme ran 45 calls and a separate polling programme ran 14. Two futures 0.3.31 default executors reached five tasks and eight native owners on the warm call. Two outside timer packages each ran 33 calls including seven resource limits and fresh tenant recovery.",
       "remaining": "Only the selected sysroot, compiler checkpoints, synchronization and executor APIs were exercised. General preemption, Tokio and Rayon are outside this profile. Standard TCP and HTTP use separate recipes."
@@ -364,8 +367,8 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/rust-tcp-vectored-io-2026-12-06.json",
-        "docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-tcp-vectored-io-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json"
       ],
       "finiteBounds": "Both selected standard TCP profiles passed vectored reads and writes in two outside Cargo packages. The stream adapter bounds each transfer to 16 KiB. A separate lettre and rustls build negotiated required STARTTLS over granted TCP with two outside package identities.",
       "remaining": "The two recipes have distinct sysroots and grants. Other reactors, general DNS and production transport retirement require separate qualification."
@@ -405,9 +408,9 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/c-neon-streamed-responses-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-neon-streamed-responses-2026-12-06.json",
         "docs/testing/evidence/c-http-pair-signed-2026-10-31.json",
-        "docs/testing/evidence/c-libcurl-persistent-https-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-persistent-https-2026-12-06.json"
       ],
       "finiteBounds": "The typed HTTP backend ran libfetch and libucl. Released libcurl and neon used ordinary calls over explicit TCP grants. Neon preserved short reads, abandonment and same-session connection reuse in two outside applications. Libcurl exercised HTTPS reuse and guest TLS.",
       "remaining": "Typed HTTP and TCP require separate grants. Each receipt records its own configured library features, costs and native build."
@@ -433,7 +436,7 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json"
       ],
       "finiteBounds": "The c-context144-sync-cooperative-v1 profile exercised 41 signed cases on each of two nodes. Timed semaphore waits preserve an available permit, hand off to a parked waiter and remove timed-out waiters. The selected grants allowed eight tasks, sixteen waits and eight timers.",
       "remaining": "Arbitrary native archives, process-shared synchronization and unmeasured stack or scheduler combinations require separate support."
@@ -455,8 +458,8 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json",
-        "docs/testing/evidence/c-libcurl-named-compiler-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-named-compiler-2026-12-06.json"
       ],
       "finiteBounds": "The named IPv4 companion preserves the granted hostname when a library copies a socket address. The libcurl and Mbed TLS build executed HTTPS and SMTP with required STARTTLS. The stock and signed peers checked trust, the hostname and the configured pin.",
       "remaining": "The optional hostname ABI applies to newly compiled sources. Standalone DNS and arbitrary socket families remain outside the selected profile."
@@ -512,10 +515,11 @@
       "evidence": [
         "docs/testing/typescript-runtime-semantics.md",
         "docs/testing/typescript-runtime-limits.md",
-        "docs/testing/typescript-runtime-retirement.md"
+        "docs/testing/typescript-runtime-retirement.md",
+        "docs/component-development/typescript-node-net.md"
       ],
       "finiteBounds": "Fetch profile:16 tasks,2 executors,16 queued records,8 waits/timers/results,64 native owners; separate limit campaigns are explicitly labelled.",
-      "remaining": "Preserves synchronous run-to-completion. Complete native accounting and standard-net integration remain open; no synchronous realm callback interleaving claim."
+      "remaining": "Synchronous execution runs to completion. The Node socket client uses its own import runtime."
     },
     {
       "language": "typescript",
@@ -538,11 +542,12 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/typescript-socket-text-reads-2026-12-06.json",
-        "docs/testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-socket-text-reads-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json",
+        "docs/component-development/typescript-network-compatibility.md"
       ],
       "finiteBounds": "The selected node:net module ran a published client and sixteen signed socket cases. Incremental decoding preserves split UTF-8 sequences, and binary reads retain Buffer semantics. The recorded grant allowed eight outbound requests and 128 MiB of guest memory.",
-      "remaining": "Public DNS and guest node:tls remain unavailable. A published SMTP DATA transform has separate byte-stream coverage."
+      "remaining": "General DNS remains unavailable. Verified guest TLS requires a separately selected client profile."
     },
     {
       "language": "dotnet",
@@ -620,11 +625,12 @@
         }
       },
       "evidence": [
-        "docs/testing/evidence/dotnet-managed-context-tenant-recovery-2026-12-06.json",
-        "docs/testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json"
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-managed-context-tenant-recovery-2026-12-06.json",
+        "https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json",
+        "sdk/dotnet-guest/README.md"
       ],
       "finiteBounds": "The selected NativeAOT TCP recipes ran ordinary TcpClient, NetworkStream and MailKit operations. Two independently prepared tenants exercised task and callback context, restricted grants and clean recovery. The capsule can set its public machine name for MailKit construction.",
-      "remaining": "SslStream, public DNS and the general SocketsHttpHandler transport require separate support."
+      "remaining": "General DNS and unrestricted SocketsHttpHandler remain outside the profile. Select the separate SslStream client profile for TLS."
     }
   ]
 }

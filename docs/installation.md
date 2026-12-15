@@ -37,7 +37,7 @@ Landlock ABI 3/seccomp compiler sandbox.
 The release includes authenticated acceptance receipts for the published
 archive: local and enforced profiles, reboot, retained deployment, recovery and
 the explicitly supported upgrade pair. Older
-[rehearsal records](evidence/native-upgrade-35821200294/README.md) keep their own
+[rehearsal records](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/native-upgrade-35821200294/README.md) keep their own
 source and artifact identities; they do not qualify newer builds. Current runtime execution and security limits are described in
 [execution profiles](runtime/execution-security-profiles.md).
 

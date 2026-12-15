@@ -93,7 +93,7 @@ and remain hosted-validation obligations.
 
 ## Integration blocker correction
 
-The [follow-up correction](rust-thread-integration-blockers.md) separates the
+The [follow-up correction](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/rust-thread-integration-blockers.md) separates the
 Rust runtime native origin from the historical Java, TypeScript and Audit
 consumers, repairs preservation fixtures and records the remaining security
 and fresh-host validation requirements.

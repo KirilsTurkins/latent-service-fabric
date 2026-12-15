@@ -9,7 +9,7 @@ adds scoped authenticated transfers. [Publisher signature verification](../refer
 binds exact packages to approved keys and current trust state. [Build provenance](../reference/build-provenance.md)
 adds independent builder policy; [SBOM inspection](../component-development/sbom.md)
 binds inventories to package content. [Trusted catalog admission](../reference/package-admission.md)
-and [durable rollout](../phase-2-rollouts.md) complete the delivery path.
+and [durable rollout](../deployment-rollouts.md) complete the delivery path.
 
 ## Identity and compatibility
 

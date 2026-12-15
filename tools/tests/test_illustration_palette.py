@@ -18,7 +18,7 @@ SPEC.loader.exec_module(palette_tool)
 class IllustrationPaletteTests(unittest.TestCase):
     def test_current_inventory_covers_every_svg_and_preserves_exact_originals(self) -> None:
         inventory, palette, outputs = palette_tool.prepare()
-        self.assertEqual(len(inventory["sources"]), 5)
+        self.assertEqual(len(inventory["sources"]), 0)
         versions = json.loads(palette_tool.read_bytes(palette_tool.ROOT, "website/versions.json"))
         expected_snapshots = {}
         for version in versions:
@@ -64,7 +64,7 @@ class IllustrationPaletteTests(unittest.TestCase):
         changed = dict(palette["modes"]["dark"], link="#FFE4A3")
         # Exercise the optional color-only copier with a retained source. Current
         # diagrams are authored for current behavior rather than copied history.
-        entries = inventory["outputs"] or [{"source": "docs/assets/phase0-resource-lifecycle.svg"}]
+        entries = inventory["outputs"] or [{"source": "website/versioned_assets/version-0.1.0-alpha.5/docs/assets/phase0-resource-lifecycle.svg"}]
         for entry in entries:
             source = palette_tool.read_bytes(palette_tool.ROOT, entry["source"])
             expected = palette_tool.render(source, inventory["replacements"], palette["modes"]["dark"])
@@ -84,9 +84,9 @@ class IllustrationPaletteTests(unittest.TestCase):
         original_read = palette_tool.read_bytes
         def altered_read(root: Path, relative: str) -> bytes:
             content = original_read(root, relative)
-            return content + b"\n" if relative == "docs/assets/phase0-gate-decision.svg" else content
+            return content + b"\n" if relative == "website/versioned_assets/version-0.1.0-alpha.5/docs/assets/phase0-gate-decision.svg" else content
         with patch.object(palette_tool, "read_bytes", side_effect=altered_read):
-            with self.assertRaisesRegex(ValueError, "historical bytes changed"):
+            with self.assertRaisesRegex(ValueError, "snapshot SVG bytes changed"):
                 palette_tool.prepare()
         def stale_palette(root: Path, relative: str) -> bytes:
             content = original_read(root, relative)

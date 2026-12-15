@@ -66,7 +66,7 @@ admission and runtime adoption remain separate Phase 2 deliveries.
 
 The separate packaging, evidence, admission and runtime deliveries described in
 this decision are now complete. Their identities remain distinct; see the
-[Phase 2 completion map](../docs/phase-2-completion.md) for the implemented
+[Phase 2 completion map](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/phase-2-completion.md) for the implemented
 composition and its finite validation.
 
 - [OCI image manifest 1.1.1](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md)

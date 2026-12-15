@@ -3,43 +3,7 @@
   "palette": "docs/assets/lsf-palette.json",
   "mode": "dark",
   "generator": "tools/illustration_palette.py",
-  "sources": [
-    {
-      "path": "docs/assets/phase0-gate-decision.svg",
-      "classification": "immutable-historical",
-      "sha256": "f0eaee952678ac1be2bcba3199715e2b59ece24dee54f802236b99134b7a6df7",
-      "generator": "retained hand-authored SVG",
-      "reason": "Dated August 30 measured gate; historical completion page keeps original."
-    },
-    {
-      "path": "docs/assets/phase0-resource-lifecycle.svg",
-      "classification": "immutable-historical",
-      "sha256": "6ff9c70c2809fd064faca2677b04985029f36b77985a799494d6302baf52c6dd",
-      "generator": "retained hand-authored SVG",
-      "reason": "Original composition retained with historical evidence; the current overview uses activation-lifecycle.svg."
-    },
-    {
-      "path": "docs/assets/phase0-scope-boundary.svg",
-      "classification": "immutable-historical",
-      "sha256": "76e4450734b65b91fe4da487043c5cdca43654df53d8ca4f06ca880e0c9b3c6e",
-      "generator": "retained hand-authored SVG",
-      "reason": "Historical measured scope retained with its dated evidence, not the current README."
-    },
-    {
-      "path": "docs/assets/phase1-delivery-boundary.svg",
-      "classification": "immutable-historical",
-      "sha256": "9fbfc43a52a5c2fcee967c543627f1b999a805e578698703f58c33ef75aab1b3",
-      "generator": "retained hand-authored SVG",
-      "reason": "Completed Phase 1 handoff and retained measurement statements; historical links keep original."
-    },
-    {
-      "path": "docs/assets/phase2-delivery-boundary.svg",
-      "classification": "immutable-historical",
-      "sha256": "48d13eeb8997ca87d334417db5928a68c317ff0974a601a499482e359cbfeb12",
-      "generator": "retained hand-authored SVG",
-      "reason": "Historical delivery boundary retained only for the dated completion review; current guides use package-delivery.svg."
-    }
-  ],
+  "sources": [],
   "outputs": [],
   "replacements": {
     "#1b102d": "canvas",
@@ -249,7 +213,7 @@
       "consumers": [
         "README.md",
         "docs/architecture/overview.md",
-        "docs/phase-2-delivery.md",
+        "docs/package-delivery.md",
         "ARCHITECTURE.md",
         "docs/svg-style.md"
       ]

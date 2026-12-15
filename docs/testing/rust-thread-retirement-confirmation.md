@@ -2,7 +2,7 @@
 
 The normal signed five-call campaign now passes for the exact component and
 explicit Rust40 profile below. This supersedes the pending execution boundary
-in the [catalogue integration checkpoint](rust-thread-retirement-catalogue.md).
+in the [catalogue integration checkpoint](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/rust-thread-retirement-catalogue.md).
 It is not universal Rust executor support, completion of #743/#689, or proof
 that the current development merge is qualified.
 
@@ -80,7 +80,7 @@ not a claimed zero-thread host. The same checks pass after deployment deletion.
 The node reports clean shutdown and is reaped; the observation peer is closed
 and reaped with zero requests. The complete programme uses 27 CLI calls.
 
-The [retained evidence index](evidence/rust-default-threadpool-signed-2026-10-31.json)
+The [retained evidence index](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-default-threadpool-signed-2026-10-31.json)
 binds every invocation and retirement member's actual hash, the complete ZIP,
 producer/consumer identities, expected results, measured consumption and shared
 zero-owner observations. Its shared evidence is byte-value-equivalent across

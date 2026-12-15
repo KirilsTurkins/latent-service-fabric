@@ -415,11 +415,4 @@ LSF_ECHO_COMPONENT=target/capsules/echo/echo-capsule.wasm \
     --ignored --nocapture --test-threads=1
 ```
 
-These regressions establish the behavior they exercise and live-resource
-accounting at completion. They do not replace native long-running RSS/mapping,
-helper-topology, or dormant-release scaling evidence. The completed
-[historical runtime gate](../phase-1-completion.md) and
-[extension report](../phase-1-extension-completion.md) record those separate
-measurements and their source-specific limits. New heavy calibration, profiling,
-and soak runs require explicit selection as described in
-[VALIDATION](../../VALIDATION.md).
+Use the [validation guide](../../VALIDATION.md) to select calibration, profiling and soak runs explicitly.

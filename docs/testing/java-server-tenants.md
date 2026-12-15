@@ -12,7 +12,7 @@ removed its tenant but retained an `examples/` service prefix, contrary to the
 existing manifest scope rule. The corrected fixture uses an unqualified service
 name; the manifest validator is unchanged. A metadata regression uses the real
 shared emitter, while the next run also retains the previously omitted packager
-stderr. The [original failure](evidence/java-server-tenants-package-failed-2026-10-16.json)
+stderr. The [original failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-server-tenants-package-failed-2026-10-16.json)
 does not establish tenant isolation or a signed pass.
 
 The normal project creator, compiler, package builder and fresh-store runtime
@@ -45,7 +45,7 @@ and deployment grants permit positive foreign requests. An operator token from
 the wrong tenant cannot select foreign control resources, and an operator bearer
 token does not authorize an HTTP handler.
 
-The [retained first execution](evidence/java-server-tenants-runtime-grant-boundary-2026-10-16.json)
+The [retained first execution](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-server-tenants-runtime-grant-boundary-2026-10-16.json)
 returned the expected foreign HTTP 403 but failed the earlier blanket no-cell
 assertion. That source-bound record distinguishes the observed lease increase
 from the before-Store refusal established by source inspection. Qualification

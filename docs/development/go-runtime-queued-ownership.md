@@ -39,7 +39,7 @@ The actual [44ff run 39366826549](https://github.com/KirilsTurkins/latent-servic
 job 118445451209, passed all 34 required observations and 20 guest activations.
 Libtest reports one passed, zero failed/ignored and 50 filtered cases (38.56 s).
 The three fresh native reference modes 0/1/2 each returned 42 with empty stderr.
-Bounded artifact 12240787508 and the [lossless receipt](../testing/evidence/go-queued-signed-2026-10-20.json)
+Bounded artifact 12240787508 and the [lossless receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-queued-signed-2026-10-20.json)
 bind the exact tested source, component/compiler and 104 unchanged before/after
 Git source identities. The subsequent composition adds only the disjoint Rust
 scratch qualification slice and these evidence/documentation records; every

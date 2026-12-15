@@ -145,12 +145,11 @@ authority keys, executable paths and child diagnostics.
 One successful A/B/reuse sample demonstrates the measured workload, not a stable
 percentage promise across machines. Compare execution savings with the complete
 one-time build/preparation and repeated validation costs; moving work into a
-preparation step alone is not a speedup. Retain new observations separately from
-historical Phase 2/3 security evidence.
+preparation step alone is not a speedup.
 
 ## Retained Linux observation: 20 September 2026
 
-The [new retained observation](evidence/aot-inputs-20260920.json) records run
+The [new retained observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/evidence/aot-inputs-20260920.json) records run
 [35516517404](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35516517404)
 on implementation commit `e8fee1fa1eb7aa3dbd2b5807df75ce6926f6e069`. The same 40
 cases passed with original, prepared and reused inputs (120 case completions).

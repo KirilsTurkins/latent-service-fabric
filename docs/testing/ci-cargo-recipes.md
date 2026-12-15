@@ -291,7 +291,7 @@ commit `4d65364ec0217f1224879b2c2a67331283142ac1`, completed on September 29, 20
 All 60 recipe/cache/observer tests passed on native Linux, without native-test
 skips. Artifact `11022761400` has ZIP SHA-256
 `a204ccd8a3d5932574b65dfac0f268a928de75f3cc1704e55866f724496fad18`.
-The retained [mechanism report](evidence/cargo-cache-mechanism-2026-09-29.json)
+The retained [mechanism report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cargo-cache-mechanism-2026-09-29.json)
 is copied from its `probe/probe.json`, not generated from mocks.
 
 The fixture contains one application and one dependency with exactly three
@@ -343,7 +343,7 @@ The evaluation workflow installs the MSRV declared by current development
 contracts while preserving the immutable v1 inventory and existing test guards.
 This repair changes no ordinary CI cache default or selected build recipe.
 
-The [October 1 mechanism replay](evidence/cargo-cache-mechanism-2026-10-01.json)
+The [October 1 mechanism replay](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cargo-cache-mechanism-2026-10-01.json)
 completed on exact clean source `ecc5ffa994b2e848f3e6c8c5708710ffb836c976`
 in a private native Linux container capped at two CPUs/1 GiB, with Rust1.97.1,
 MSRV1.95.0 and Python3.13.5. All six cold/warm samples executed the three tests;
@@ -448,7 +448,7 @@ and failure assertions. No exporter success waives failed recipe execution.
 [Run 37206419966](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/37206419966)
 completed all six sample jobs and reconciliation on exact development source
 `6de8dc93f867c90cef59f347a51cc82847e44290`. The retained
-[unmodified collector report](evidence/cargo-cache-service-2026-10-04.json)
+[unmodified collector report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/cargo-cache-service-2026-10-04.json)
 comes from artifact `11305359301`, ZIP SHA-256
 `4e09d1dd8a6b4b22cabf129939599a4a9402be9e01a76e25ec7d4761f9b3fea5`.
 The downloaded ZIP and its seven JSON files were checked against the

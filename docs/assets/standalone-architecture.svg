@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1104" role="img" aria-labelledby="standalone-architecture-title standalone-architecture-description">
   <title id="standalone-architecture-title">Standalone node: shared control, fresh execution and optional protected state</title>
-  <desc id="standalone-architecture-description">Management RPC, authenticated invocation RPC and configured HTTP ingress enter one standalone Linux node. Protected catalogs, route and policy views, and bounded immutable-code caches feed static delivery or fixed in-process execution cells. Static requests need no guest Store. Capsules and supported SSR get fresh Stores and original budgets. Host capability calls cross the broker into configured finite provider pools. A separately installed Phase 4 command/query profile supplies host-owned protected state, outbox and outcomes. That optional state path is distinct from ordinary provider installation. Listeners and workers are shared; an inactive deployment owns no guest heap. Profile qualification and the in-process security boundary still apply.</desc>
+  <desc id="standalone-architecture-description">Management RPC, authenticated invocation RPC and configured HTTP ingress enter one standalone Linux node. Protected catalogs, route and policy views, and bounded immutable-code caches feed static delivery or fixed in-process execution cells. Static requests need no guest Store. Capsules and supported SSR get fresh Stores and original budgets. The broker checks each capability call against current policy. Typed HTTP and development TCP use distinct grants. A separately installed Phase 4 command/query profile supplies host-owned protected state, outbox and outcomes. That optional state path is distinct from ordinary provider installation. Listeners and workers are shared; an inactive deployment owns no guest heap. Profile qualification and the in-process security boundary still apply.</desc>
   <defs>
     <marker id="standalone-architecture-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto">
       <path d="M 1 1 L 11 6 L 1 11 z" fill="#F2CA68"/>
@@ -85,11 +85,11 @@
   <rect x="1000" y="768" width="336" height="148" rx="24" fill="#191812" stroke="#9F8C62" stroke-width="2"/>
   <text x="1032" y="812" class="title">Configured providers</text>
   <text x="1032" y="848" class="note">HTTP, blobs, secrets, events</text>
-  <text x="1032" y="880" class="note">Finite pools; current policy</text>
+  <text x="1032" y="880" class="note">TCP needs a separate grant</text>
   </g>
   <text x="136" y="804" class="title">Code may be reused</text>
   <text x="136" y="844" class="note">Guest state stays fresh.</text>
   <text x="136" y="876" class="note">No heap per dormant service.</text>
   <text x="104" y="956" class="label">One Linux latentd: shared listeners, fixed workers and bounded node-owned storage.</text>
-  <text x="72" y="1028" class="note">In-process execution in one Linux node; installed profiles retain their own security and qualification limits.</text>
+  <text x="72" y="1028" class="note">Provider pools share finite limits. TCP requires a development build. An HTTP grant never authorizes raw TCP.</text>
 </svg>

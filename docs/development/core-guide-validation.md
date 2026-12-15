@@ -1,53 +1,6 @@
 # Core learning-path validation
 
-This is the implementation and evidence handoff for
-[#357](https://github.com/KirilsTurkins/latent-service-fabric/issues/357), not
-acceptance of the complete documentation launch or Phase 3. Current prose stays
-in `docs/`; examples stay with their existing source owners. The existing
-[operator guide handoff](operator-guide-acceptance.md) retains its historical
-source/evidence distinctions and is not relabelled by this change.
-
-## Coverage and ownership
-
-| Existing outcome | Learning path | Execution owner / boundary |
-| --- | --- | --- |
-| `evaluate-boundary` | [Choose a path](../start/index.md) | Resource/profile references and native installer status, not an unqualified performance claim. |
-| `install-auth-readiness` | [First node](../start/first-node.md), [native installation](../installation.md) | New finite source-based runner reusing the existing process owner; native bundle/VM and publisher verification remain the installer owner's separate work. |
-| `contributor-checks` | [Contribute to LSF](../contribute/index.md) | Existing docs/website/CI classifier and selected product suites. |
-| `author-capsule` | [Author a capsule](../learn/author-your-first-capsule.md) | Existing Rust echo source, WIT, builder and registry; no second copied program. |
-| `package-sign-publish` | [Author a capsule](../learn/author-your-first-capsule.md), [delivery](../learn/deliver-and-recover-a-capsule.md) | Existing package/operator/registry owners; explicit synthetic signatures versus actual observed-build evidence. |
-| `rollout-uncertain-recovery` | [Delivery/recovery](../learn/deliver-and-recover-a-capsule.md), [operations](../how-to/operate-and-contribute.md) | Existing canary/publication/offline workflows and exact retained operation identities. |
-
-The [coverage inventory](../../website/content/coverage.json) adds guide entries
-to these six existing rows. It does not change the finite required outcome set,
-other guide owners, historical evidence or review status. All six human reviews
-remain pending until the reviewer checks the actual rendered paths at an exact
-commit. Passing synthetic tests cannot supply an `execution-receipt` for LSF.
-
-The documented seven-target [provider embedding command](../evidence/provider-libraries-2026-09-21.json)
-also passed 79 cases plus one isolated environment child execution at `061cad14`.
-The [raw log](../evidence/provider-libraries-2026-09-21.log) and receipt retain
-all selected case names and seven executable hashes. This includes local-call
-authority and descendant cleanup, bounded randomness and custom metrics; it
-leaves rendered human walkthrough review pending.
-
-## Retained integration and native installation
-
-[CI 35818046307](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/35818046307)
-passed after the obsolete alpha API removals. The
-[retained integration set](../evidence/phase3-integration-35818046307/README.md)
-binds actual checkout `58965f399a116eb713dd4a5fc966f682167204f7` to the identical
-tree of selected source `193d52c37635026de416feffd4a2dfd57d082451`. It supplies
-current operator/publication/offline/security, six-client, provider, Angular,
-static-site and bounded-resource receipts with their exact scope limits.
-The coverage inventory links those observations alongside the earlier dedicated
-guide runs below; it does not rewrite their original source identities.
-
-Native installation has separate
-[alpha.4 rehearsal evidence](../evidence/native-upgrade-35821200294/README.md):
-both packaged-artifact VM profiles passed complete compatible-upgrade acceptance,
-including actual reboot and retained invocation; the local profile also passed
-rootless evaluation. Protected publication and all human reviews remain pending.
+Use the [first-node walkthrough](../start/first-node.md) for manual setup. These checks exercise the same interface from a disposable environment.
 
 ## First-node runner contract
 
@@ -156,78 +109,6 @@ rendered snippet, explicit version/profile notices and both base paths. The site
 build only reads reviewed content and never runs the first-node scenario.
 The added sidebar regression uses the real source index, not a standalone list
 that can drift away from published routes.
-
-## Recorded check and acceptance limits
-
-The real source-based walkthrough passes on Linux x86-64 on 2026-09-20.
-The [unaltered native receipt](../evidence/phase3-357-first-node.json) has SHA-256
-`685e99f8a14db878c2f3f29f7c15b21195cee78e5f168b9ba30b70277c2f53f4`.
-The runner and freshly built echo inputs come from guide source
-`04fbd3159d2effe5579662db87334cb7778de05e`; the prebuilt CLI/node are the separately
-qualified `3e4c4692e31ac6a62bc615f6435e417bb769a855` binaries, mounted read-only
-from their owner's artifact volume. The receipt binds those exact binaries and
-all six collector modules by SHA-256 instead of claiming they were rebuilt from
-the guide commit. The echo component digest is
-`sha256:5ed2ad25572df7b223de80feadfa350b13bdca2cc1d41b31e59df4f03a8f7dd2`.
-
-The execution uses 19 CLI processes, two successful invocations, one declared
-error, five explicit failure checks and three retained activation identities.
-The deployment survives restart and is invoked without republishing. Both node
-processes report clean, reaped shutdown and the private temporary outputs are
-removed. The owned `lsf-phase3-core-guides` container uses one CPU, 3 GiB and
-256 PIDs. This establishes the source evaluation walkthrough, not installation
-from a signed native bundle or a reproducible guest build.
-
-The authoring base is development
-`320f56a7ddaabd733433ffe839442939cfcbaeed`. Local focused tests run with Linux
-Python 3.13.5 against byte-verified copies of the unchanged process-owner modules.
-The retained local output distinguishes synthetic subprocess execution from
-native LSF. No historical receipt, release artifact, guest implementation or
-product resource budget is changed by this guide work.
-
-The original authoring environment had no built LSF artifacts and could not resolve the
-GitHub/npm hosts needed to obtain the full repository/dependency graph. The new
-real-node runner was therefore initially unverified; the later execution above
-supplies that evidence. Complete pinned website builds/browser checks, the
-native installed bundle and the human newcomer walkthrough remain separate
-acceptance checks. The original Node 22 host is not the pinned website Node
-24.19.0 qualification.
-
-Before accepting #357, retain a successful real runner receipt with the matching
-build source/toolchain/artifact hashes, recheck changed instructions against the
-applicable delivery/native workflows, then have a maintainer walk the rendered
-paths. Record the reviewer, source, expected/failure observations and cleanup.
-Keep the coverage reviews pending until that evidence exists; do not close #357,
-#237 or #345 merely because the pages and runner are present. A failing,
-interrupted, skipped or unexecuted check remains visible as such.
-
-
-## Reference and contributor commands, 2026-09-21
-
-The [contract and evidence guide](../learn/read-contracts-and-evidence.md),
-[Start route](../start/index.md) and [contributor route](../how-to/operate-and-contribute.md)
-were exercised from clean source `bb2062afeeea8561c1403202a87b6ad4c63ddf83` on Linux with Python 3.13.5.
-The [unaltered command receipt](../evidence/reference-guides-2026-09-21.json)
-has SHA-256 `79cd77d86d1c2d77f69b1fdbb2d82adc9e77f6ffc45c5321fdea782ab99b8881`; it binds the exact guide and validator files,
-commands, expected and actual exits, output hashes and observed output.
-The guide files were byte-identical to that source when this receipt was added.
-Current guides have since been revised; the receipt remains evidence for its
-original source and commands.
-
-Pinned Python prerequisites, repository/documentation validators, the retained
-six-language SDK matrix, the retained provider resource campaign and contributor
-checks all passed. Selecting the parent evidence directory deliberately exited
-1 with `sdk-provider-matrix-incomplete-or-invalid`. The first-node guide suite
-and all 27 resource collector regressions passed on Linux. The checksum validator
-accepts the collector's typed digest and a standard sha256sum record naming the
-exact retained file; this execution leaves the historical receipt unchanged.
-
-This is execution of static contract and retained-evidence validation commands.
-It does not rerun the historic SDK or resource workloads, build an installed
-bundle, measure performance, or supply a human newcomer review. All six affected
-coverage rows keep their human review pending. The complete 27-topic maintainer
-review remains required for gate acceptance; the later native rehearsal is
-recorded separately above.
 
 ## Check an automated first-node receipt
 

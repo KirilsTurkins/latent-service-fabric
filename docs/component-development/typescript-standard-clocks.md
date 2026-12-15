@@ -74,7 +74,6 @@ products are acquired. Original native compiled source remains historical; a
 newly vendored workspace is not relabelled as their producer. This path neither
 rebuilds native hosts nor changes public error disclosure, signing or admission.
 
-This advances the TypeScript clock portion of [issue #681](https://github.com/KirilsTurkins/latent-service-fabric/issues/681).
 It does not qualify timers, durable schedules, unsupported filesystem/scratch,
 cross-tenant/concurrent lifecycle behavior or the whole six-language facility
 matrix. See the separate [entropy boundary](typescript-standard-entropy.md).
@@ -88,7 +87,7 @@ that owner/profile is absent. The corrected campaign installs the same bounded
 owner and eight-operation explicit runtime-support grant used by the maintained
 Fetch programme before testing the three missing-clock cases. No global engine
 feature or limit was relaxed. The corrected run passed all 47 signed outcomes.
-The [compact source-bound observation](../testing/evidence/typescript-standard-clocks-signed-2026-10-20.json)
+The [compact source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-standard-clocks-signed-2026-10-20.json)
 retains exact results, component/recipe identities, two snapshot refusals and
 explicit historical native/engine ancestry. Its original native normal receipt
 has 30 outcomes and remains unchanged; this separate campaign repeats the

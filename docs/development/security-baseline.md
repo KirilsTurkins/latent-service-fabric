@@ -1,13 +1,10 @@
 # Security baseline
 
-This is the operator runbook for [#282](https://github.com/KirilsTurkins/latent-service-fabric/issues/282).
-The [coordinator](../../.github/workflows/security-baseline.yml) reuses the existing
-[RustSec worker](../../.github/workflows/security-rustsec.yml), rather than adding a
-second advisory schedule. It adds SDK inventory, redacted secret checks, reviewed
-source/workflow rules, expiring exceptions and bounded canaries. Deployment and
-finding triage remain explicit gates. Default-branch activation, both-ref scans
-and required-check enforcement are recorded in the
-[dated evidence ledger](security-baseline-evidence.md#verified-activation-22-september-2026).
+The [security workflow](../../.github/workflows/security-baseline.yml) runs
+the [RustSec worker](../../.github/workflows/security-rustsec.yml), SDK inventory,
+redacted secret checks, source and workflow rules, expiry checks and canaries.
+Follow the [monitoring runbook](../operations/maintained-security-monitoring.md)
+to check registration, branch protection and completed scans for each branch.
 
 ## Events and scope
 
@@ -250,8 +247,7 @@ packages are built or launched to perform these scans.
 `@KirilsTurkins` owns security triage and routes dependency findings to the
 affected SDK/example/runtime maintainer. [CODEOWNERS](../../.github/CODEOWNERS)
 routes control, policy, fixture and runbook changes for review; it is not itself
-proof that branch protection enforces a review. The parent Phase 3 reviewer
-centrally audits the exact PR head and decides merges, promotion and issue closure.
+proof that branch protection enforces a review.
 
 1. Treat suspected live credentials privately under the [security policy](../../SECURITY.md)
    and the enabled private vulnerability-reporting channel. Notify the credential
@@ -290,40 +286,15 @@ are accepted. Expiry is exclusive at UTC midnight, with a maximum 30-day lifetim
 expired or future entries fail every invocation, including docs-only scope checks.
 An expired unused entry must still be removed or explicitly re-reviewed.
 
-The original compatibility waiver for the job-level local RustSec call expired
-on 2026-10-03. The workflow and pin validator now support the recommended `$/`
-reference; pinned zizmor 1.30.1 reports no workflow findings, so the obsolete
-`self-repository` exception has been removed.
-
-The sixteen content and location bound Gitleaks false positives were explicitly
-re-reviewed on 2026-10-31 with the pinned 8.30.1 scanner and typed public-source
-field comparisons. The focused scan reproduced exactly the same sixteen
-findings across three unchanged files, with no additional finding. They cover
-one labelled historical API-journal SHA256, fourteen noncredential preparation
-lookup identities and the synthetic denied environment-variable name. Complete
-file identities and content/location fingerprints preserve the previous private
-field associations; long-line scanner coordinates are not treated as absolute
-source offsets. No raw match or decoded field value was retained or exported.
-
-The [current technical review](security-exception-review-2026-10-31.json) records
-the sixteen classifications and all eight fresh maintained scanner canaries.
-The [2026-10-17 receipt](security-exception-review-2026-10-17.json) remains
-historical. The same sixteen exact exceptions have an exclusive proposed expiry
-of **2026-11-14**, subject to explicit parent/security review of the PR. The
-separately reviewed active #970 exception remains unchanged through 2026-11-10.
-The original 30-day maximum, exclusive-expiry and future-created guards remain
-unchanged. Changed content, locations, rules and other occurrences continue to
-fail. No dependency exception, general digest exemption or path allowlist exists.
-The [evidence ledger](security-baseline-evidence.md) retains the independent
-pinned scanner, original producer and canary reviews, and private match
-comparisons.
+Use the [exception registry](../../.github/security/exceptions.json) to check
+the rule, source identity, owner and expiry for each exception. Reproduce the
+finding with the pinned scanner before renewing a record. If the file,
+location or content changes, triage the new finding independently. Do not
+copy raw matches into a review or a public log.
 
 ## Settings and operator commands
 
-The authorized operator enabled and verified alerts, security-update proposals,
-secret scanning/push protection and private reporting on 2026-09-19. The
-[evidence snapshot](security-baseline-evidence.md) distinguishes those live states
-from pending default-branch deployment and required-check configuration.
+Check current settings before relying on alerts or push protection.
 Read-only inventory uses an authenticated operator with repository-admin visibility:
 
 ```powershell
@@ -359,47 +330,10 @@ and 2 for unavailable/invalid data. The [fixture guide](../../tools/security_fix
 describes harmless pass/fail coverage, including why canary success means expected
 bad fixtures were rejected rather than that vulnerable input was accepted.
 
-## Rustls handshake boundary update
+## Updating a shared TLS dependency
 
-[RUSTSEC-2026-0285](https://github.com/RustSec/advisory-db/blob/main/crates/rustls/RUSTSEC-2026-0285.md),
-published on 2026-09-14, affects Rustls 0.23.13 through 0.23.44. The outbound HTTP
-and OCI clients previously pinned 0.23.44 and now pin the reviewed
-[0.23.45 patch](https://github.com/rustls/rustls/releases/tag/v%2F0.23.45).
-`Cargo.lock` selects the same patched version for the shared TLS dependency graph.
-
-The upstream finding concerns accepting TLS 1.3 handshake messages at the wrong
-encryption level. The handshake transcript remains authenticated; this update
-is not evidence of an LSF interception exploit. Rebuild node and client binaries
-and validate actual TLS success/rejection and HTTP/OCI cancellation behavior.
-The advisory gate must pass with the updated lockfile; no suppression is added.
-
-## Phase 3 acceptance handoff
-
-[#240](https://github.com/KirilsTurkins/latent-service-fabric/issues/240) requires
-#282 alongside [#238 integrated adversarial evidence](https://github.com/KirilsTurkins/latent-service-fabric/issues/238).
-Before the parent can claim acceptance, it must review exact exceptions and
-findings, audit the final PR head, promote controls normally to default `release`,
-retain both-ref manual and scheduled results without changing locks, and require
-`Security baseline result` alongside the existing `CI result` once deployed.
-The 2026-09-22 API verification confirms both contexts are required on
-`development`, bound to the GitHub Actions application. Existing strictness and
-the `CI result` requirement were preserved. The older 2026-09-19 snapshot below
-remains historical evidence of the pre-activation state.
-
-The renderer's initial advisory matches are removed by a reviewed, exact
-`@bytecodealliance/weval` 0.5.0 override, without changing the renderer's AOT-disabled
-profile or ComponentizeJS version. Older `release` lock findings, completed
-full-snapshot secret triage and remaining deployment/evidence gaps are listed in the
-[evidence ledger](security-baseline-evidence.md), not silently excepted. A real
-fork execution and synthetic server push rejection were not performed by this
-delivery; static fork-permission fixtures and enabled-service API state should
-not be described as those tests. Parent review determines the remaining evidence
-needed for acceptance. No scan certifies guest isolation, provider safety,
-capability authorization or production hardening.
-
-
-## Maintained release C surface review, 21 September 2026
-
-The `release` snapshot `af3e8680d4132bd99b3299e300af147e53b7fa80` contains exactly two C SDK files: `sdk/c/include/latent/latent.h` (9,873 bytes) and `sdk/c/tests/invocation_identity.c` (18,088 bytes). The header declares the client interface; the C11 fixture supplies a local semantic test implementation. Their includes are the local header and C standard headers. They have no transport implementation, package-manager graph or external library imports to submit as resolved packages.
-
-The normalized file-list identity is `2e038c2e1fe43415f70cbe2771532c8c07f354faf14a87a202a2d9f6975ed61f`. The file digests are respectively `882e771526895cd9474ba15da800ec700167506be06bb8230799afb84fe53473` and `7d9872e216cab4e093c0bf8c74229291a589fc0e96a817aee283b25a4229fd6e`. This exact historical surface is added to the existing reviewed legacy inventory. Any changed, added or removed file fails that identity check; a present dependency lock must pass the normal resolved-graph validator. This is an inventory classification, not an advisory exception or executable transport qualification.
+Review the resolved versions in `Cargo.lock` for the node and its HTTP and
+OCI clients. Rebuild the affected binaries and test certificate validation,
+handshake failure and cancellation. Run the advisory check with the updated
+lockfile. A passing dependency scan alone cannot establish runtime isolation
+or correct capability authorization.

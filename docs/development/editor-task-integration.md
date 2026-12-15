@@ -1,7 +1,7 @@
 # Executed Windows editor tasks
 
 The installed VS Code 1.139.0 ran the generated process tasks against an actual
-WSL node on Windows x86-64. The [compact observation](editor-task-integration-observation.json)
+WSL node on Windows x86-64. The [compact observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/editor-task-integration-observation.json)
 records the frontend bytes, modified source hashes, approved runtime identity,
 task exits, compiler location, revisions and owned cleanup. This is local source
 integration evidence; the rebuilt frontend is not a publisher-authenticated

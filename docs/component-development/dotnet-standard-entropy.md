@@ -38,7 +38,7 @@ case. No raw random bytes are retained. Its explicit experimental policy is
 restricted to the selected publication and does not change default language
 profiles or authorize transactional application entropy.
 
-The [signed secure-RNG programme](../testing/evidence/dotnet-standard-entropy-signed-2026-10-20.json)
+The [signed secure-RNG programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-standard-entropy-signed-2026-10-20.json)
 passed all 46 invocations in run 39337820957 / job 118351634254 on source
 `6ca6ee1929ca895e587c5f40ea101076010b9a99`. All 13 ordinary API cases and
 denial/trap/fuel/fresh recovery passed, every process was reaped, all 25 sampled
@@ -48,9 +48,7 @@ compiled sources; the current vendored workspace is not a new native-build claim
 The Linux owning test also executes a small native reference for exact byte order,
 buffer canaries, all three typed provider errors, partial-output clearing and
 unchanged noncryptographic behavior. This provides no statistical-quality,
-FIPS, transactional replay or concurrency certification. It advances the entropy
-portion of [#681](https://github.com/KirilsTurkins/latent-service-fabric/issues/681);
-the complete multi-language resource/clock/logging requirements remain separate.
+FIPS, transactional replay or concurrency certification.
 
 The pinned WASI `System.Security.Cryptography` assembly contains unsupported RNG
 stubs. The compiler therefore retains an exact private copy of that assembly and

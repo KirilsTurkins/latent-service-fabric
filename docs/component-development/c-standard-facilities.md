@@ -5,14 +5,6 @@ The opt-in `c-standard-clock-entropy-v1` compiler profile ports the pinned Zig
 does not install an ambient WASI host. The compiler selects the maintained port
 automatically beneath ordinary application and dependency calls.
 
-**Qualification: signed-node qualification for this finite profile.** The
-[recorded corrected programme](../testing/evidence/c-standard-facilities-passed-2026-10-16.json)
-passed all 38 expected invocation outcomes on the captured ordinary native tuple.
-Source, compiler, component and retirement identities remain bound to that
-receipt. This profile does not
-complete [resource and runtime facilities #681](https://github.com/KirilsTurkins/latent-service-fabric/issues/681)
-or [C runtime #744](https://github.com/KirilsTurkins/latent-service-fabric/issues/744).
-
 The maintained contributor qualification captures a new outside-checkout
 library using ordinary libc calls, removes its original sources, builds all
 five existing C authoring controls and signs them on an explicitly selected
@@ -63,7 +55,7 @@ inputs and runtime selection bind that transformation. The SDK binding check
 and original-source recheck remain separate. Neither original WIT nor the
 vendored SDK is edited during compilation.
 
-The [first hosted qualification failure](../testing/evidence/c-standard-facilities-failed-2026-10-16.json)
+The [first hosted qualification failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-facilities-failed-2026-10-16.json)
 records the unavailable POSIX CPU-clock declaration. The replacement runtime
 probe calls the pinned raw WASI clock API with CPU-clock ID 2, requires
 `ENOTSUP`, and verifies that its output remains unchanged. This does not add a
@@ -74,7 +66,7 @@ node execution. Its ungranted clock activations were rejected before guest
 execution. The random-grant probe incorrectly expected a guest declared error;
 the corrected probe requires the original rejected admission receipt for every
 ungranted capability, with known outcome and zero guest fuel and memory. Failed
-denial observations are retained before assertions. The [corrected native programme](../testing/evidence/c-standard-facilities-passed-2026-10-16.json)
+denial observations are retained before assertions. The [corrected native programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-facilities-passed-2026-10-16.json)
 passed all 38 invocations: three rejected grant admissions, eight facility
 checks, and the 27 existing tutorial and recovery cases. The five ordinary
 default native products, compiler inputs and actual components are digest
@@ -129,7 +121,7 @@ outcomes remain required, with clean node and peer shutdown.
 
 The C workflow adds this programme after the original clock/entropy and stdio
 programmes, reusing their exact native tuple within the unchanged job and node
-deadlines. The [combined-profile signed receipt](../testing/evidence/c-standard-combined-passed-2026-10-19.json)
+deadlines. The [combined-profile signed receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-combined-passed-2026-10-19.json)
 records the actual 37 successful outcomes: four independent pre-admission grant
 denials, six combined calls and the 27 original outcomes. All invocation
 processes retired, all 16 sampled provider inventories were idle, and the node
@@ -138,9 +130,6 @@ original files were removed before compilation. The original clock/entropy
 38-case and stdio 41-case campaigns also passed on the same ordinary native
 tuple. This evidence retains its exact historical source and component identities;
 it does not qualify later recipe changes or the separate C23 resource campaign.
-This finite slice advances facility composition in issue #681; concurrency,
-pthreads, asynchronous initialization, full six-language parity and production
-publisher authentication remain separate requirements.
 
 ## Standard sockets and stream grants
 
@@ -155,7 +144,7 @@ returned `ENOTCONN`. The direct binding reported `denied` with zero accepted
 bytes. With a stream grant, two fresh activations each delivered `xyz` to
 the selected peer. Neither interface contacted a second listening port.
 Missing and revoked grants stopped before guest execution. The [eight signed
-observations](../testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
+observations](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
 include both policy decisions, peer counts, and the five native product digests.
 
 ### Optional nonblocking streams
@@ -192,7 +181,6 @@ The signed C client opens two connect-only sessions through libcurl. A peer
 holds the first reply until the client reads and acknowledges the second.
 The stock client uses the same source, and both verify an elapsed wait, two
 ready bits on one socket and EOF after the peer half-closes.
-[Stock and signed socket selection](../testing/evidence/c-libcurl-select-2026-12-05.json)
 
 With libcurl 8.23.0, one multi handle can drive two HTTP transfers on separate
 sockets to one granted endpoint. The peer received both requests before replying.
@@ -200,7 +188,7 @@ The fast transfer completed while its sibling waited. Refusing the fast write
 callback produced `CURLE_WRITE_ERROR` for that handle and the other transfer
 finished normally. Removing the pending handle closed its socket without a
 body callback or a completion message for it. Each pair consumed two outbound
-requests. [Stock and signed multi-handle results](../testing/evidence/c-libcurl-simultaneous-http-2026-12-06.json)
+requests.
 
 Two pthreads can each call blocking `curl_easy_perform` against separate granted
 ports. The write callback runs on its calling pthread with the original user
@@ -209,7 +197,6 @@ transfer able to finish. Both calls share the original activation budget. The
 provider admits one connection setup at a time for each destination. A second
 initial dial to that destination can return `CURLE_COULDNT_CONNECT` while the
 first dial is active.
-[Stock and signed pthread results](../testing/evidence/c-libcurl-blocking-pthreads-2026-12-06.json)
 
 ### Name-bound IPv4 sockets
 
@@ -232,7 +219,6 @@ The signed libcurl check uses two names at the same address and port, observes
 their distinct HTTP Host headers, and connects copied addresses in reverse
 order. It also checks DNS traffic, request charges, retirement, and denials
 after changing the tuple or moving the address to another invocation.
-[Signed named IPv4 evidence](../testing/evidence/c-named-ipv4-2026-12-05.json)
 
 ## Configuring a published CMake dependency
 
@@ -264,7 +250,6 @@ configured but ungranted redirect target receives zero connections. With one
 outbound request left, even a granted second endpoint receives zero connections.
 A second redirect returns `CURLE_TOO_MANY_REDIRECTS` before a third connection.
 The signed run used 17 connections across 18 cases, with clean node shutdown.
-[Signed libcurl qualification](../testing/evidence/c-libcurl-redirects-2026-12-05.json)
 
 For a binary POST, `CURLOPT_POSTFIELDSIZE_LARGE` selects four bytes, including
 an embedded NUL. The peer receives the caller's later mutation with
@@ -279,7 +264,6 @@ the peer and waits for a second invocation to enter the node queue. Cancelling
 the queued invocation consumes zero guest fuel, memory and outbound requests.
 Cancelling the original invocation closes the connection after one charged
 request. The committed bytes remain at the peer and a fresh GET succeeds.
-[Signed POST and cancellation results](../testing/evidence/c-libcurl-post-2026-12-05.json)
 
 Ordinary libcurl uploads can supply binary data incrementally with
 `CURLOPT_READFUNCTION`. The client pauses after a prefix and resumes from its
@@ -288,7 +272,7 @@ bytes to the peer with a declared content length and with HTTP/1.1 chunked
 framing. Returning `CURL_READFUNC_ABORT` after resuming ended the transfer
 with error 42. The peer received three bytes and closed without a complete
 request. The subsequent GET succeeded.
-[Stock and signed uploads](../testing/evidence/c-libcurl-upload-2026-12-05.json) ·
+[Stock and signed uploads](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-upload-2026-12-05.json) ·
 [libcurl read callbacks](https://curl.se/libcurl/c/CURLOPT_READFUNCTION.html) ·
 [libcurl pause and resume](https://curl.se/libcurl/c/curl_easy_pause.html)
 
@@ -298,7 +282,6 @@ the cooperative verifier's 163,840-instruction limit. The previous build
 produced 163,887. All 18 signed hostname cases passed on a disk-backed node,
 including the three SMTP dispositions checked against stock libcurl. Every
 case finished with zero stream owners and zero quarantined connections.
-[Compiler and signed SMTP measurements](../testing/evidence/c-libcurl-named-compiler-2026-12-06.json)
 
 ### HTTPS with guest-side TLS
 
@@ -316,7 +299,7 @@ A target outside the grant returns curl error 6 before DNS or a second connectio
 The stock and signed clients returned the HTTP 418 status and its body, curl error 18
 for an incomplete body with a TLS close notification, error 56 after an abrupt TLS close,
 and error 23 when the response callback refused a 17-byte body. A subsequent transfer
-succeeded on a fresh connection. [Stock, signed and peer observations](../testing/evidence/c-libcurl-https-redirects-and-responses-2026-12-06.json)
+succeeded on a fresh connection.
 
 This build selects `c-context144-sync-cooperative-large-library-v1` during
 authoring. Enable the corresponding development node feature and reserve the
@@ -327,7 +310,6 @@ The signed fixture and the native reference use the same generated Mbed TLS
 configuration. Both exercised TLS 1.2 and 1.3, the trust-root, hostname and
 pin rejection paths, and recovery on the next invocation.
 [Preparation profile](../development/c-thread-preparation.md) ·
-[Stock and signed HTTPS measurements](../testing/evidence/c-libcurl-guest-https-2026-12-06.json)
 
 ### SMTP with required STARTTLS
 
@@ -344,12 +326,10 @@ that message. The qualification records the accepted bytes and the number of
 connections alongside the ordinary libcurl result. In the signed run, the
 journal paired all 69 original stream operations. It recorded one uncertain
 final write and a committed close. The peer had already accepted all 42 bytes.
-[Stock and signed STARTTLS measurements](../testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json)
 
 The HTTPS and STARTTLS qualifications each use a node with a 4,096-record journal and an 8 MiB
 node metadata allowance. All eight SMTP upgrade cases run together, including the lost reply and
 the subsequent fresh delivery. The two nodes retained 2,680 and 2,891 records after cleanup.
-[Journal usage and signed deliveries](../testing/evidence/c-libcurl-signed-audit-capacity-2026-12-06.json)
 
 ## Derived WIT source handling
 
@@ -365,8 +345,7 @@ comments or strings fail before a derived directory is published.
 The pinned generator and component validator enforce the derived contract.
 The lexical controls cover source selection. The published libcurl component
 above exercises the derived socket world. The separate libfetch and libucl
-components exercised the typed HTTP backend. Issue #690 tracks the remaining
-client and lifecycle coverage.
+components exercised the typed HTTP backend.
 [Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)
 
 ### HTTPS connection reuse
@@ -383,7 +362,6 @@ DNS query or second connection. The first request had already completed with HTT
 200. A fresh activation then completed both same-origin requests. Each signed
 activation finished with zero observed stream owners and quarantined connections.
 That connection-reuse run used a libcurl build with cookies and proxies disabled.
-[Stock and signed connection reuse](../testing/evidence/c-libcurl-persistent-https-2026-12-06.json)
 
 ### In-memory session cookies
 
@@ -402,7 +380,7 @@ quarantined stream owners.
 
 This runtime has no cookie-jar filesystem. Its ordinary `rename` and
 `unlink` calls return `-1` with `ENOTSUP`. Proxies remain disabled in the
-qualified build. [Stock and signed cookie exchanges](../testing/evidence/c-libcurl-session-cookies-2026-12-06.json)
+qualified build.
 
 ## Sleeping on a selected clock
 

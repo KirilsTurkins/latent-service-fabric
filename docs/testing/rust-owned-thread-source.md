@@ -15,7 +15,7 @@ The library verifies its thread-local destructor has run when the explicit
 join returns. Two independently captured packages produced the same values
 on stock Rust and on two fresh signed calls per package. Each of the fourteen
 signed calls in the two runs physically retired under the original project
-limits. [Scoped worker results](evidence/rust-scoped-worker-borrows-2026-12-06.json)
+limits.
 
 Ordinary `Mutex` and `RwLock` guards now provide a cooperative scheduling
 point after Rust has updated poison state, released the lock, and woken its
@@ -25,7 +25,6 @@ turns between two scoped threads. Its spin loops have no explicit yield. Stock
 Rust and the signed capsule returned the same result. All eight signed calls
 retired their physical owners. A separate signed application used the same standard library
 with two default HTTP worker pools, completed four requests to a real peer, and shut down cleanly.
-[Lock progress results](evidence/rust-standard-lock-guard-progress-2026-12-08.json)
 
 A failed public `Mutex::try_lock`, `RwLock::try_read` or `RwLock::try_write`
 now counts toward the same 64-operation turn. The checkpoint runs after the
@@ -34,7 +33,6 @@ repeated the ordinary nonblocking call while its sibling held a conflicting
 guard. The sibling resumed after at least 128 busy results, released the guard
 and let the worker acquire it. The standalone node retired all eleven
 invocations and returned its cell to service.
-[Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
 
 The owned-thread build counts an incomplete public `Once::is_completed`,
 `OnceLock::get` or `LazyLock::get` toward that same turn. Rust still checks
@@ -107,7 +105,6 @@ the original boxed value at the same address each time. The checkpoint runs afte
 the channel has released its private guards. The pinned core hint stays in the
 allocator, thread-ID generator and internal channel backoff. All four cases
 matched stock Rust and all 23 signed calls retired.
-[Signed spin and channel results](evidence/rust-spin-and-channel-progress-2026-12-08.json)
 
 The same scheduling counter covers unsuccessful `JoinHandle::is_finished`
 and `ScopedJoinHandle::is_finished` probes. The public wrapper first reads the
@@ -122,7 +119,6 @@ after its sibling released it. The stock and signed programs returned the same
 capacity and checksum. The original activation recorded a 5,689,238-byte peak for the
 empty vector, 7,851,911 bytes for the retained vector, and 5,689,238 bytes in
 a fresh invocation. Each call returned the execution cell to service.
-[Parked capture measurements](evidence/rust-parked-capture-2026-12-08.json)
 
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
@@ -153,7 +149,7 @@ The outside project `neighbourhood-quantities` builds through the published
 standard channel and return 84. Cold, warm and post-error calls each returned
 `outside-quantities:84` on the signed standalone node. The same package
 returned its declared application error and then greeted Ada. Each of the five
-calls retired its measured runtime owners. [Signed observations](evidence/rust-normal-thread-package-2026-12-03.json)
+calls retired its measured runtime owners.
 
 ## Optional futures-timer preparation
 
@@ -170,7 +166,6 @@ Across all three applications, the host matched 516 functions, 931 data definiti
 constructor. The existing thread-only component retained its digest and passed all five
 signed activations with the same contracts tool. Signed timer execution still requires
 verification of callback dispatch and wake ownership.
-[Compiler, stock, native and signed results](evidence/rust-futures-timer-standard-library-2026-12-06.json)
 
 ## Two default ThreadPools with WASI HTTP
 
@@ -208,7 +203,6 @@ JSON, and issued a second request. The peer observed four requests. The call
 used 1,235,858 fuel and peaked at 12,577,726 bytes under the project's original
 16 MiB ceiling. The missing-grant call spent zero fuel, the foreign peer
 received zero connections, and all 18 active owner counters returned to zero.
-[Signed observations](evidence/rust-worker-http-normal-sdk-2026-12-03.json)
 
 The [12 December worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/48970157030)
 prepared the admitted publication before checking the missing native grant.
@@ -704,7 +698,6 @@ received its original response. The peer saw four requests and the foreign
 endpoint saw zero. During an earlier cold run the five-second admission
 deadline expired before guest entry. Each subsequent fresh node returned
 permission denied for the missing grant and then ran the authorized package.
-[Compiler, signed peer and deadline observations](evidence/rust-worker-http-reproducible-adapter-2026-12-03.json)
 
 ## 31 October: matched repaired compiler and ordinary native origin
 

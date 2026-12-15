@@ -52,5 +52,4 @@ ownership, and observation redaction. These are source controls for the peer.
 Actual signed component execution, provider authority, rotation, quarantine,
 TLS credentials and all six SDK ports still require their separate acceptance
 observations. The peer installs no provider, grants no authority, and enables
-no production stream profile. The architecture/security prerequisite in
-[#737](https://github.com/KirilsTurkins/latent-service-fabric/issues/737) remains.
+no production stream profile.

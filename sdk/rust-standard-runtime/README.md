@@ -8,13 +8,13 @@ HTTP and standard TCP projects have distinct build and admission requirements.
 See the [runtime matrix](../../docs/component-development/runtime-capabilities.md#rust)
 for the tested combinations.
 
-The [signed worker and timer measurements](../../docs/testing/evidence/sdk-pr-2409-c11b41d/README.md#rust-worker-and-timer-measurements)
+The [signed worker and timer measurements](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2409-c11b41d/README.md#rust-worker-and-timer-measurements)
 compare first, warm and no-worker calls, including native stack mappings.
 The [two-pool HTTP run](../../docs/testing/rust-owned-thread-source.md#two-default-threadpools-with-wasi-http)
 separately exercised sibling progress with pending headers. Compiler
 checkpoints cover specific loop forms. Use the
 [integration guide](../../docs/testing/rust-thread-development-integration.md)
-and [earlier blocker review](../../docs/testing/rust-thread-integration-blockers.md)
+and [earlier blocker review](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/rust-thread-integration-blockers.md)
 to distinguish the tested compiler and component inputs from earlier
 source-only trials.
 
@@ -137,7 +137,6 @@ Neither operation confirms remote delivery.
 Stock Rust and both signed socket profiles exchanged 16,403 bytes across
 unequal slices and a cloned handle. The signed clients each used two writes
 and left the last three bytes of the receive buffer untouched at EOF.
-[Stock and signed vectored I/O](../../docs/testing/evidence/rust-tcp-vectored-io-2026-12-06.json)
 
 Run `tools/qualify_rust_standard_tcp.py` with the pinned Rust binary directory, the five native products
 from the signed stream job and a fresh output directory. It captures an external Cargo dependency,
@@ -145,14 +144,13 @@ builds offline, and runs its original source on both stock Rust and the signed n
 cover missing and revoked grants, an alternate endpoint, send half-close, fragmented reads, a 16,403-byte
 echo, a read timeout and a fresh call. Linux returned `WouldBlock` at its receive timeout and the
 component returned `TimedOut`. The open Rust work includes general hostname resolution, reactor readiness,
-TLS and composition with the owned-thread profile. [Signed observations](../../docs/testing/evidence/rust-standard-tcp-2026-12-05.json)
+TLS and composition with the owned-thread profile.
 
 The unchanged external crate also set socket options through cloned handles,
 dropped the original and split its writes and reads across the remaining handles.
 The stock and signed clients both received `pong`. A separate exchange closed
 on the final drop. Each exchange used one connection, two writes and one close
 in the signed provider journal.
-[Stock and signed cloned-handle results](../../docs/testing/evidence/rust-tcp-cloned-handles-2026-12-05.json)
 
 ## Named IPv4 TCP
 
@@ -194,7 +192,6 @@ from one prepared standard library. The stock and signed clients both observed
 a pending read before a peer replied. They then switched modes through cloned
 handles, transferred the reply and observed EOF. The signed journal recorded
 one connection and one close for each exchange.
-[Stock and signed socket results](../../docs/testing/evidence/rust-tcp-nonblocking-2026-12-06.json)
 
 ## Released Rust SMTP client
 
@@ -238,7 +235,7 @@ Two independently captured Cargo libraries called the published lettre SMTP tran
 numeric destination. Each signed component matched four stock client and peer outcomes. In the
 lost-reply case the server accepted one message, the client returned an incomplete-response error,
 and the next invocation established a fresh connection. All signed attempts retired their stream
-owners. [Authoring instructions](../../docs/component-development/rust-authoring.md#numeric-smtp-with-the-wasi-socket-profile) · [Wire and admission observations](../../docs/testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
+owners. [Authoring instructions](../../docs/component-development/rust-authoring.md#numeric-smtp-with-the-wasi-socket-profile) · [Wire and admission observations](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
 
 ### Wall clock and system entropy for socket clients
 
@@ -260,7 +257,7 @@ Two signed invocations produced wall times within the host observation intervals
 independent random samples. A missing wall-clock or random grant was refused before
 guest execution. An eight-byte operation ceiling admitted the stock word requests.
 A four-byte ceiling stopped the invocation before it returned a value. All eight
-cases finished with zero outbound contacts. [Signed observations](../../docs/testing/evidence/rust-wasi-granted-clock-entropy-2026-12-06.json)
+cases finished with zero outbound contacts.
 
 ### Required STARTTLS with lettre and rustls
 
@@ -278,7 +275,6 @@ Two independently named Cargo libraries used lettre 0.11.25, rustls 0.23.48 and 
 Each signed client matched seven native SMTP exchanges, including TLS 1.2 and 1.3, a missing
 or refused upgrade, a certificate name mismatch and a missing final reply. After the peer
 accepted the message and disconnected, the next invocation delivered over a fresh connection.
-[Signed and stock results](../../docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json)
 
 ## Owned std build and ordinary clock control
 
@@ -534,7 +530,7 @@ Task/two Native slots. Actual native execution is required before claiming this
 gate passed. This fixture executes no Rust/std source and establishes no ordinary
 thread, TLS, mutex, condition variable or executor compatibility.
 
-The [2026-10-16 mechanism evidence](../../docs/testing/evidence/rust-owned-canonical-children-2026-10-16.json)
+The [2026-10-16 mechanism evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-owned-canonical-children-2026-10-16.json)
 binds the 48 recipe inputs to revision `21e24c85`, the actual native test binary,
 three encoded components and nine signed executions. All sampled original owners
 retired in each execution; 119 focused native controls also passed. Hosted CI and

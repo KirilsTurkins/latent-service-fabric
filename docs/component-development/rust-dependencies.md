@@ -1,4 +1,4 @@
-﻿# Captured Cargo dependencies
+# Captured Cargo dependencies
 
 Edit the ordinary application `Cargo.toml` and generate/review its native `Cargo.lock` independently of `sdk-lock.json`. Public registry, exact git revisions and outside-project path crates use Cargo's resolver. Package names identify provenance and do not require LSF catalogue entries. Keep the SDK workspace inheritance and maintained guest/WIT dependency declarations pinned.
 
@@ -66,7 +66,6 @@ The developer image includes Bubblewrap for isolated, offline Cargo builds.
 Projects created with the published alpha.5 toolkit retain their original
 binding-generator version. The clean-host example moved the outside crate
 after capture and invoked the signed component with its embedded label.
-[Clean-host build and signed results](../testing/evidence/packaged-rust-outside-library-2026-12-03.json)
 
 ## Ship a JSON resource with an HTTP client
 
@@ -82,7 +81,6 @@ The example pins the existing transitive `ahash` dependency to `0.8.12` in
 the outside crate's `Cargo.toml`. This keeps the offline build within the
 sixteen executable inputs reviewed for this example. The capture and signed
 results include both tenant deployments and their peer observations.
-[Private library evidence](../testing/evidence/sdk-private-library-invocations-2026-11-23.json)
 
 ## Call a local crate from the greeting handler
 

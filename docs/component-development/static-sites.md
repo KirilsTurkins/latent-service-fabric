@@ -355,7 +355,7 @@ and final node inventories retain zero granted cells, active activations and
 compiled images; request owners return to baseline and the actual node joins
 its HTTP, asset, compiler and control owners during shutdown. Cold and warm
 request timings are bounded observations, not throughput or CDN benchmarks.
-The [retained local qualification](../evidence/static-site-local-2026-09-22.json)
+The [retained local qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/static-site-local-2026-09-22.json)
 records Chromium 153, 73 actual CLI processes, ten committed static operations
 across 15 audit pages, and the exact CLI/node and package digests. The CI receipt
 is produced independently from its checked-out source and built executables.

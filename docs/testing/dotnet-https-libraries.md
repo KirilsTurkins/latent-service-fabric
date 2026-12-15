@@ -5,11 +5,10 @@ component produced by the [captured library programme](../development/dotnet-pub
 It adds no guest handler, compiler adaptation or native host build.
 [Run39485635750/job118845191640](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39485635750/job/118845191640)
 passed all fifteen signed cases at source `f5e93b7ca0e9231586159ae4a6032b2c03e0bb34`.
-The [durable raw receipts](evidence/dotnet-https-signed-2026-10-20.json)
+The [durable raw receipts](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-https-signed-2026-10-20.json)
 retain both original programme/node objects, the independent review and public
 server/trust DER bytes. Archive12293927136 has SHA-256
 `74b91522f74d1fa4f6058a3149b6588a6e5ed2c406c1ca806a6e1850a39764a3`.
-This bounded HTTPS slice does not complete #693.
 
 The `dotnet-https-libraries.yml` owning workflow authenticates the original
 7e3 component archive, generator approval, captured SDK/compiler inputs and

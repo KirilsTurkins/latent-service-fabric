@@ -6,7 +6,7 @@
 - Decision owner: [provider #738](https://github.com/KirilsTurkins/latent-service-fabric/issues/738).
 - Contract: [#737](https://github.com/KirilsTurkins/latent-service-fabric/issues/737),
   [ADR-0061](0061-bound-standard-outbound-streams.md) and its
-  [recorded owner acceptance](../docs/runtime/outbound-stream-acceptance-2026-10-16.md#accepted-scope).
+  [recorded owner acceptance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-acceptance-2026-10-16.md#accepted-scope).
 
 ## Decision
 
@@ -44,7 +44,7 @@ closed and report the exact unsatisfied bound; this decision cannot waive it.
 
 ## Contract and existing OS boundary
 
-The literal [#737 criteria 6 and 10](../docs/runtime/outbound-stream-acceptance-2026-10-16.md#literal-design-criterion-reconciliation)
+The literal [#737 criteria 6 and 10](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-acceptance-2026-10-16.md#literal-design-criterion-reconciliation)
 require native/kernel costs, finite cleanup/quarantine and separate
 implementation gates. [ADR-0061's ownership clause](0061-bound-standard-outbound-streams.md#authority-and-ownership)
 requires original budgets and existing cleanup owners; its

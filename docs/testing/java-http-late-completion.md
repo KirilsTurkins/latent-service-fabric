@@ -39,13 +39,11 @@ revisions, both cancellation-marker/pending-owner/release/suffix-completion
 sequences, per-case retirement and raw clean/reaped node/stopped peer were
 independently verified. The 4,034,052-byte component has SHA-256
 `ae90c6c77f4d1886f1cf1b81e080702814c0df43c0d4fc04e98ae33fd5ca48b3`.
-The [fixed evidence](evidence/java-http-late-signed-2026-10-21.json) preserves the
+The [fixed evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-late-signed-2026-10-21.json) preserves the
 historical native source and explicitly records the three unrelated integration
 material changes. All five qualified feature blobs and 199 Java SDK/WIT
 preimages remain unchanged. No new native or guest compilation was needed for
 that composition. The five source/JDK controls remain separate evidence.
-
-This finite result supplies the selected accepted-task late-completion case;
-whole #688 acceptance still requires its cumulative literal audit. Broader #741,
+Broader #741,
 callbacks into retired Stores, arbitrary JVM scheduling, HTTPS and release
 qualification are not claimed.

@@ -44,7 +44,7 @@ and response publication. No permissive default runtime or new listener exists.
 or report fabricated cluster state.
 
 An omitted audit owner makes both audit calls return `Unimplemented` after
-authentication and scope validation. See [durable audit](../phase-2-audit.md) and
+authentication and scope validation. See [durable audit](../deployment-audit.md) and
 the node's [durable audit settings](standalone-node.md#optional-durable-audit).
 
 `GetRelease` and `GetDeployment` return an absent optional record for both missing
@@ -237,7 +237,7 @@ selection uses the restored base. Exact retained operation replay returns the
 original receipt without another mutation, including after restart. Rejections
 have bounded audit acknowledgement and no committed rollout receipt. Audit
 attempts preserve the requested target separately from a committed outcome's
-validated target and new route generation. See [atomic rollback](../phase-2-rollback.md)
+validated target and new route generation. See [atomic rollback](../deployment-rollback.md)
 for recovery and durability boundaries.
 
 ### Declared canary evaluation and promotion
@@ -348,7 +348,7 @@ critical publication audit begins only after the exact response and receipt
 preflight succeeds, before durable catalog mutation, on the bounded control
 worker outside lifecycle and authority fences. Consequently, a rejected
 response preflight can leave a verification diagnostic while leaving no
-critical mutation attempt. See [audit ordering and recovery](../phase-2-audit.md).
+critical mutation attempt. See [audit ordering and recovery](../deployment-audit.md).
 
 ### Typed contract metadata
 
@@ -472,7 +472,7 @@ encoding and retained HTTP frames. Full response and audit preflight precede
 durable audit acceptance; the mutation-start marker and synchronous commit have
 no intervening await. No deployment worker is added. Startup reconciles exact
 deployment receipts before the generic audit fallback, including with rollout
-RPCs disabled. See [operator workflows](../phase-2-operator-workflows.md).
+RPCs disabled. See [operator workflows](../package-operations.md).
 
 ## Audit acknowledgements and queries
 
@@ -528,7 +528,7 @@ work and retained response owners. A page allowance remains owned through
 conversion, delayed protobuf encoding and HTTP body/frame consumption or drop;
 transport-retained bytes still count. The absolute query deadline includes
 conversion and is at most five seconds. These calls do not perform audit work
-on the invocation path. See [durable audit](../phase-2-audit.md) for persistence,
+on the invocation path. See [durable audit](../deployment-audit.md) for persistence,
 loss accounting, producer scope and shutdown guarantees.
 
 ## Pages, routes, and inventory

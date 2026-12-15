@@ -21,8 +21,13 @@ and storage, see the [provider integration exercise](../development/provider-sou
 | Read a named secret | Secrets | [Secrets](../runtime/local-secrets.md) |
 | Report measurements | Custom metrics | [Metrics](../runtime/custom-metrics.md) |
 | Read time or obtain randomness | Clocks or random bytes | [Guest SDK reference](../component-development/guest-sdk.md) |
+| Read request context or emit a log entry | Context and logging | [Built-in interfaces](../runtime/capabilities.md) |
+| Publish an event immediately | NATS JetStream | [Receipts and uncertain outcomes](../runtime/nats-events.md) |
+| Wait for a task or timer during a call | Activation runtime | [Task ownership and limits](../runtime/activation-runtime.md) |
+| Use independent HTTP timeouts or an ordinary TCP client | HTTP phase timing or development streams | [Choose network access](../how-to/choose-network-access.md) |
+| Commit business state and request later delivery | Protected transactions | [Commands, queries and intents](../component-development/transactional-authoring.md) |
 
-Each language's guest SDK wraps these typed interfaces. The [guest SDK reference](../component-development/guest-sdk.md)
+Choose a language profile that supports the operation. The [guest SDK reference](../component-development/guest-sdk.md)
 links the Rust, C, TypeScript, Go, Java and C# APIs and explains how to release
 their resources. This is different from the client SDK used by a separate
 application to call your capsule.
@@ -41,11 +46,12 @@ from the guest SDK. Handle its success and error results. A request can fail
 because the destination is denied, the service is unavailable, or a resource
 limit was reached. Do not treat those results as an empty successful response.
 
-Three things must agree before the request can run:
+Before a request can run, check all four conditions.
 
-1. The node has an HTTP provider installed.
-2. Your deployed capsule has a grant for that capability.
-3. The grant permits the requested destination, method and path within its budget.
+1. The node has the required HTTP provider installed.
+2. The [binding](../runtime/capability-bindings.md) selects that provider for this service and contract.
+3. The deployment has a grant and [current policy](../runtime/capability-policies.md) permits the destination, method and path.
+4. The activation has enough time, request and byte budget left.
 
 Importing the interface does not grant internet access. Likewise, a blob handle
 is not an arbitrary filesystem path, and a secret name is not permission to read

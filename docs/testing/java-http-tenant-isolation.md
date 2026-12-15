@@ -49,6 +49,4 @@ included in public records.
 Eight focused Python controls exercise configuration preservation, independent
 credential scopes, complete descriptor validation before policy writes, exact
 neutral signing ancestry, deployment isolation, strict result classification,
-and cleanup identity. These are controller/source controls. Actual signed
-same-node HTTP behavior, the default phase programme and public transport SPI
-remain separate gates for #688/#741. This branch alone closes neither issue.
+and cleanup identity. These are controller/source controls. This branch alone closes neither issue.

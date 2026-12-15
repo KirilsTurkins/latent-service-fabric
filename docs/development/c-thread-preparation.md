@@ -1,8 +1,8 @@
 # Selected C context preparation
 
 `c-context144-sync-cooperative-v1` has passed a signed twenty-case
-[ordinary C lifecycle and synchronization programme](../testing/evidence/c-synchronization-runtime-2026-10-22.json),
-preserving the original seventeen-case lifecycle prefix. This finite result does not complete #744.
+[ordinary C lifecycle and synchronization programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-synchronization-runtime-2026-10-22.json),
+preserving the original seventeen-case lifecycle prefix.
 The default C project and the existing Rust context40 profile keep their
 selection and serialized settings.
 
@@ -72,7 +72,7 @@ below uses the separately authenticated 128-control native tuple.
 
 The cooperative C profile offers runnable siblings a turn after every 64 completed public mutex releases while children are live. This applies to `pthread_mutex_unlock` and `mtx_unlock`. The runtime completes its release fence, ownership transfer and waiter notification first. A recursive decrement, a failed unlock and the internal condition-wait release do not advance the count. Applications that create no worker use the original mutex fast path without a scheduler call.
 
-Two outside C libraries exchanged 32 updates using only standard mutexes and thread creation. Stock C and both signed installations returned 65,069 with pthreads and 24,574 with C11 threads. Before this change the signed pthread caller reached its polling bound before the other worker ran. Both installations also returned 16,232 in the single-thread control and retired every measured owner after the calls. The release checkpoint applies to these mutex-protected loops. [Stock, signed and baseline measurements](../testing/evidence/c-public-mutex-scheduling-2026-12-07.json)
+Two outside C libraries exchanged 32 updates using only standard mutexes and thread creation. Stock C and both signed installations returned 65,069 with pthreads and 24,574 with C11 threads. Before this change the signed pthread caller reached its polling bound before the other worker ran. Both installations also returned 16,232 in the single-thread control and retired every measured owner after the calls. The release checkpoint applies to these mutex-protected loops.
 
 A loop can also poll a busy pthread mutex, C11 mutex, pthread read/write lock or empty semaphore. After 64 unsuccessful public probes, a runnable sibling can take a turn. Each call returns its original busy result even if the sibling has since released the object. This path registers no wait or timer. Private libc lock operations and internal admission retries keep their existing behavior.
 
@@ -199,7 +199,7 @@ The complete 309-member archive authenticates 104 executed Git materials,
 25 successful normal build commands. The component, selected compatibility
 supplement, original base inspection, native proof and signing/package bindings
 were checked together. The five tools came from the immutable
-[128-control producer](../testing/evidence/host-codec-owned-reply-native-2026-10-22.json);
+[128-control producer](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/host-codec-owned-reply-native-2026-10-22.json);
 all 3,628 native source files and 148 auxiliary inputs matched before use. The
 later `4745793ea95` commit repairs generic CI fetch inputs and two test mocks;
 it is a separate CI-only head, not the signed programme's producer.
@@ -216,14 +216,13 @@ is the measured 18 observation escrows plus one concurrent control-query escrow,
 Application/provider limits and the production best-effort audit contract stay
 unchanged.
 
-All nine complete #744 acceptance criteria remain open. Mutex/condition/timed
+ Mutex/condition/timed
 waits, compiled CPU-loop checkpoints, independent executor queues, standard
 sockets, recurring timers, broad callback/unwind behavior, unchanged published
 libraries and a transitive worker/timer case need their own actual qualification.
 This programme does not prove cross-tenant reuse or general POSIX/C++ support.
 Earlier failures and partial runs remain failed, with no retroactive credit;
 their fixed origins are recorded in the lifecycle evidence.
-
 
 ## Actual ordinary synchronization extension
 
@@ -243,7 +242,7 @@ through one captured component. Both synchronization cases observed two original
 Waits and parked tasks, three Tasks, two Results and six Native owners while the
 independently eligible producer ran. All twenty retirements had zero physical
 and active-provider owners; node and peer shutdown were clean. The complete
-[finite result and failed attempt history](../testing/evidence/c-synchronization-runtime-2026-10-22.json)
+[finite result and failed attempt history](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-synchronization-runtime-2026-10-22.json)
 record the exact archive, component, source, limits and unsupported operations.
 Thirteen serialized source controls and a compiled fixture object are separate
 source evidence; they do not qualify canonical scheduling or physical cleanup.
@@ -254,11 +253,6 @@ competing callers retain their original Wait until completion. A recursive call
 cannot report success, and ordinary exit/cancellation unwind is unsupported.
 The 19 serialized cases and the separate mixed-API interleaving use explicit
 scheduler and broker doubles; they do not constitute a signed guest result.
-
-Timed waits, robust/process-shared mutexes, ordinary exit/cancellation unwind,
-compiled CPU checkpoints, shared-memory atomics and broad library compatibility
-remain required before broader support or issue #744 completion.
-
 
 ## Historical native producer observations
 
@@ -287,7 +281,6 @@ retain offset 80, typed logical token retirement and all original quotas; the
 negative fixture still requires refusal before allocating opcode decoding.
 None of these failed runs supplies passing qualification credit.
 
-
 The first ordinary C owning [run 39586182661](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39586182661)
 failed during linking: the original libc and the selected source PAL both defined
 `pthread_setspecific`. No component or guest result was produced. The selected
@@ -296,7 +289,7 @@ private source-PAL namespace across ordinary declarations, application calls and
 PAL definitions. Its generation-checked keys stay in the charged TLS context;
 libc retains its original internal keys and TLS `errno`. Static archives remain
 unsupported by this first profile. No multiple-definition allowance is used.
-[The retained failure and preprocessing control](../testing/evidence/c-thread-runtime-link-failure-2026-10-21.json)
+[The retained failure and preprocessing control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-thread-runtime-link-failure-2026-10-21.json)
 provide source evidence only; all seventeen runtime cases remain required.
 
 A separate actual development formatter failure is repaired with the pinned
@@ -317,7 +310,6 @@ explicit enum defaults in the existing engine test. It records the compiled and
 current identities separately; the other 3324 or 3323 native files remain byte exact.
 At that stage, all seventeen signed C lifecycle outcomes still required actual
 guest execution.
-
 
 The c713-backed [ordinary C attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39606172348)
 passed linking, full derivation, final proof binding, validation and contract

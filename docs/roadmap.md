@@ -1,55 +1,26 @@
 # Engineering roadmap
 
-The latest published runtime and developer toolkit is **0.1.0-alpha.5**.
-Development contains newer merged source and explicitly selected profiles. Use
-[Changes since alpha.5](start/development-changes.md) to find their application
-workflows and [the post-release audit](development/documentation-audit-2026-10-14.md)
-for the source-bound inventory. A merged implementation slice does not complete
-its collective acceptance gate or publish a new distribution.
+## Available today
 
-## Completed foundations
-
-| Phase | Delivered boundary | Acceptance record |
-| --- | --- | --- |
-| Phase 0: executable spike | Fixed cells, real echo execution, containment and single-host measurements | [Feasibility gate](phase-0-completion.md) |
-| Phase 1: single-node stateless fabric | Durable publication/deployment, bounded routing, admission, scheduling, invocation, CLI and six client contracts | [Functional completion](phase-1-completion.md) and [performance extension](phase-1-extension-completion.md) |
-| Phase 2: packaging and supply chain | Exact packages, OCI transfer, publisher/build trust, admission, isolated AOT, audit and controlled rollout/recovery | [Package delivery gate](phase-2-completion.md) |
-| Phase 3: capabilities and application hosting | Declared standalone providers, HTTP/static/Angular delivery, six guest SDKs, packaged developer workflow and learning site | [Integration gate](phase-3-gate-review.md) |
-| First integration feedback | Static/publication/container workflows, qualified developer selection and alpha.5 distribution | [Published alpha.5 evidence](development/native-release-gate.md#published-alpha5-evidence) |
-
-These reports retain their original sources, measurements and limitations.
-They do not establish production sizing, a universal latency SLO, arbitrary
-library compatibility or acceptance for later source changes. Current
-installation and operator instructions live in the task guides; reproduction
-of an old result requires its recorded revision.
-
-## Phase 3: capabilities and application hosting
-
-The accepted standalone profiles are the published baseline. Later dependency,
-activation-runtime and transaction work uses separate selected profiles and
-acceptance owners; it does not broaden the original completion decision.
+The [standalone node](reference/standalone-node.md) runs stateless capsules in
+fixed execution cells, serves static releases and supports selected Angular
+rendering profiles. Operators can [deliver signed packages](package-delivery.md),
+shift traffic, observe a canary and roll back a deployment.
+Use the [installation guide](installation.md) for the published alpha.5 binaries
+and [Development changes](start/development-changes.md) for source workflows.
 
 ## SDK libraries and activation runtimes
 
-[Epic #677](https://github.com/KirilsTurkins/latent-service-fabric/issues/677)
-tracks ordinary application-library and runtime integration. Merged source now
-captures closed dependency graphs, immutable resources, approved generators,
-server declarations, final compatibility reports and authenticated build/watch
-inputs. Start with [application libraries](how-to/add-application-libraries.md)
-and [composition inspection](how-to/inspect-a-composition.md).
+Rust, C, TypeScript, Go, Java and C# applications can [add dependencies](how-to/add-application-libraries.md),
+review their locks and rebuild offline. Select a supported [runtime](component-development/runtime-capabilities.md)
+and [network profile](how-to/choose-network-access.md) before choosing a library.
+The [compatibility catalogue](compatibility-catalogue/README.md) lists tested
+combinations. An application can use an unlisted package under the same rules.
 
-Selected standard-facility, resource, HTTP-client, timer/task and library/watch
-programmes now have executed evidence in several languages. The
-[runtime capability matrix](component-development/runtime-capabilities.md)
-keeps their source-specific status; [Development changes](start/development-changes.md)
-links later Buffer/net, managed-wait and C/Rust continuation work. These finite
-programmes do not close the complete six-language thread/executor/reactor,
-private/update/watch, exhaustion/cancellation or installed-distribution matrices.
-Those gates remain owned by their language tickets. Neither a captured package
-nor independent successful fixtures qualify all combinations on the current
-host. [Protected outbound streams](reference/standalone-streams.md) have an
-accepted bounded design and separate implementation/production-enablement gates;
-an approved design or source-only operator helper is not an enabled provider.
+The [SDK milestone](https://github.com/KirilsTurkins/latent-service-fabric/milestone/10)
+is complete for those profiles. The default node still rejects development
+TCP installation. [Provider limits](runtime/outbound-stream-qualification.md)
+describe the remaining production requirements.
 
 ## Phase 4: state and effects
 
@@ -73,7 +44,7 @@ state/outbox/result/inbox persistence and independent fresh queries.
 | Linked retention, command-floor retirement, checkpoint/restore and format custody | [Linked retention](architecture/state-and-effects.md#incoming-identity-formats-and-linked-retention), [retirement reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-12/pr974-reconciliation.md), [checkpoints](development/transaction-checkpoint.md) |
 
 The [installed recovery guide](testing/installed-transaction-recovery.md)
-tracks the remaining terminal and pending scenarios. The [six-guest evidence](testing/phase4-guest-progress-2026-11-09.md)
+tracks the remaining terminal and pending scenarios. The [six-guest evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase4-guest-progress-2026-11-09.md)
 covers specific signed components and brokers. Operators can configure outbound
 JetStream effects today. [Transactional incoming triggers](runtime/nats-triggers.md#transactional-inbox-status)
 still require protected source custody before standalone installation can open.

@@ -72,7 +72,7 @@ root workspace test selection does not include that package implicitly. The
 [local runner guide](../../docs/development/local-tests.md) owns preparation and
 exact execution. Source/encoder checks, authenticated object graphs and actual
 native component invocation establish different boundaries. The original
-[source receipt](../../docs/testing/evidence/shared-component-threading-source-2026-10-16.json),
+[source receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/shared-component-threading-source-2026-10-16.json),
 [C preparation contract](../../docs/development/c-thread-preparation.md) and
 [Rust native source programme](../../docs/testing/rust-owned-thread-native-source.md)
 retain their own exact selectors, sources and remaining gates. An earlier

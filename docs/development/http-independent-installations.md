@@ -40,6 +40,6 @@ foreign sealed session before any outbound charge. Native compilation and all si
 [run39443901256](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39443901256/job/118700610031),
 including both real protected stores, exact selection and the zero-charge foreign
 session refusal. The complete source/product bindings are retained in the
-[native evidence](../testing/evidence/http-tenant-native-products-2026-10-20.json).
+[native evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/http-tenant-native-products-2026-10-20.json).
 Signed same-node cross-tenant Java/TypeScript programmes remain separate and
 pending. Historical single-provider receipts are not promoted.

@@ -96,4 +96,4 @@ retains its unavailable observation, whose precise original refusal branch is
 unknown. The corrected pinned-writer control is not a reconstruction of that
 private graph. An unavailable sidecar projects only an inspected static refusal
 code or `unknown`; it never publishes raw exception text, response arguments or
-graph labels. Whole #679 and arbitrary library worker quiescence remain open.
+graph labels. The compiler cannot establish quiescence for arbitrary library workers.

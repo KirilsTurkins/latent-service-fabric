@@ -59,7 +59,7 @@ they do not execute Rust, syscalls or a VM. They also passed in the owning job.
 
 [Run 40151621360](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40151621360)
 passed at source `30ca4fbaa91471835e372e8d9e21916a1d791fdc`. The
-[source-bound receipt](../testing/evidence/kernel-bank-reclamation-2026-10-25.json)
+[source-bound receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-bank-reclamation-2026-10-25.json)
 retains the exact artifact, all 45 member hashes, nineteen zero-exit commands,
 twenty Rust control identities, original selected kernel products and raw UART
 observations. The 6,484 current execution/recipe inputs were identical before

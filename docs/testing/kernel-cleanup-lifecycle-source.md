@@ -9,7 +9,7 @@ actual current WORK are separate. The consumer remains unselected.
 
 The [owning job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39874235766/job/120155805516)
 passed on `136f60f73f38b2640e7714ace4a43e3e600a6cc8`. The
-[compiled observation](evidence/kernel-cleanup-lifecycle-objects-compiled-2026-10-23.json)
+[compiled observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-cleanup-lifecycle-objects-compiled-2026-10-23.json)
 records 24 unlinked x86 objects, 111 retained GLOBAL function requirements,
 17 real defining-TU geometry sections, 19 hosted source controls and 48 completed,
 cleaned commands. Independent verification covers 146 CRC-checked artifact

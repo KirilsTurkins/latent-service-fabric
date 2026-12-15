@@ -60,4 +60,3 @@ exercised both crate aliases, real 404 responses and repeated requests. All
 requests, zero mutations and closed connections. Each private crate used its
 57-byte embedded price card to check the successful domain response. Both nodes
 shut down cleanly. The receipt records the component, package and both runs.
-[Installed package and execution record](evidence/sdk-private-library-invocations-2026-11-23.json)

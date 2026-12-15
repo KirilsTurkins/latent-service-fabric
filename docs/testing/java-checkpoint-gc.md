@@ -18,7 +18,6 @@ consumed zero guest fuel and memory. Both nodes shut down cleanly.
 The reference JDK independently checked both programs. The original and
 corrected TeaVM frontend controls also exercised class initializers, unmanaged
 methods, reachable loops, monitors and isolated compiler classloaders.
-[Component digests, controls and observed calls](evidence/java-current-checkpoints-2026-12-03.json)
 
 Prepared source for a finite part of #741. No new component or collection has
 been qualified yet. The original [six-case dependency/monitor programme](java-dependency-checkpoints.md)
@@ -61,8 +60,7 @@ component using the existing five native193 products without rebuilding them. Th
 unchanged. Only activation and the two clock contracts are granted.
 
 Whole scheduler, memory accounting, timer/executor and socket qualification remain
-open. No #741 acceptance criterion is marked complete from this source proposal.
-
+open.
 
 The first GC producer (`a5c4385`, run `39960502389`) completed the reference and
 real compiler controls, component and all twenty-four original C captures. Its reader then
@@ -79,7 +77,6 @@ JAR. It runs the unchanged four signed cases and two denials, with zero guest or
 native compilations. The retained selection keeps its exact compiled-input/source bridge and refuses
 changed inputs; it cannot relabel this historical component as a newer build. Reference/control results retain their original failed-job origin;
 only new signed results can establish the component's collection witnesses.
-
 
 The retained-only attempt (`6b72fccc`, run `39966347038`) passed authentication,
 package recovery and both grant denials, then its first GC call trapped after

@@ -1,6 +1,5 @@
 # Java mixed response-body qualification
 
-This finite programme advances #688's remaining body and lifecycle requirements.
 It uses ordinary `HttpURLConnection` and unchanged `http-request:6.0` through the
 explicit Java phase-timing/FIO profile. The public SPI is not used. The normal
 captured dependency review still binds the original JARs and transitive resources.
@@ -66,7 +65,7 @@ raw outcomes/revisions, two pending physical observations, ten per-case provider
 retirements and final clean/reaped node/stopped peer were independently verified.
 The component is 7,721,494 bytes, SHA-256
 `642b2b7038fa79d18f8c75cd3620788365f3c7ac5c967b78ac80849614fc8862`.
-The [fixed receipt](evidence/java-http-mixed-signed-2026-10-21.json) preserves
+The [fixed receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-mixed-signed-2026-10-21.json) preserves
 both failed attempts and the separately compiled historical native source.
 
 The current integration preserves all 199 Java SDK/WIT preimages. Its only two

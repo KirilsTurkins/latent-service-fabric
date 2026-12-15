@@ -160,7 +160,7 @@ Compiler invocations use their independently curated environment.
 Source controls perform real capture, graph/inventory verification, offline
 review, descriptor/path/tamper denial and staged imports. Native Node/npm outputs
 and remote frontend dispatch are deliberately modelled. The
-[source-control receipt](../testing/evidence/typescript-library-authoring-source-2026-10-02.json)
+[source-control receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-library-authoring-source-2026-10-02.json)
 records the exact checked source, test inventory and remaining acceptance work.
 These controls do not
 establish actual private-feed interoperability, signed module execution or

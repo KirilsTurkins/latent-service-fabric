@@ -46,7 +46,7 @@ attempt. No write is retried, no result is inferred from a timeout, and no
 provider, credential, effect rule or namespace grant is installed by this helper.
 
 The separate actual diagnostic TeaVM/C/WASI compilation is recorded in
-[compiler R1](../evidence/java-transaction-diagnostic-compiler-r1/README.md).
+[compiler R1](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/java-transaction-diagnostic-compiler-r1/README.md).
 Its original process succeeded, but a subsequent Docker engine provisioning
 failure left the original component export unavailable. The retained measured
 identity is distinct from artifact availability and from the still-required

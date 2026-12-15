@@ -1,6 +1,6 @@
 # TypeScript library ingestion qualification
 
-The [16 October 2026 evidence](evidence/typescript-dependency-ingestion-2026-10-16.json)
+The [16 October 2026 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-dependency-ingestion-2026-10-16.json)
 records actual npm artifacts compiled through the maintained TypeScript, esbuild,
 Jco and ComponentizeJS recipe and invoked on the ordinary enforced-admission
 node. The explicit network acquisition captures `@jridgewell/trace-mapping`
@@ -42,8 +42,7 @@ All 98 recipe files match their Git objects and the qualifier records its own
 bytes before and after execution. This gate covers `spidermonkey-public-sync-v1`.
 It does not qualify the native Promise/import engine, a publisher-authenticated
 installation, private registry credentials, installed update/remove/watch,
-generator-emitted components or memory/fuel/cancellation recovery. Those remain
-separate acceptance work in #685 and its runtime dependencies.
+generator-emitted components or memory/fuel/cancellation recovery.
 
 The maintained TypeScript workflow now also runs this integrity programme after
 its preceding maintained dependency qualification. `--prepared-qualification` may

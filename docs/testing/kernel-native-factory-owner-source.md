@@ -47,7 +47,7 @@ immutable physical-provider role reaches the full creator. Ordinary and legacy
 requests preserve their original paths. Version 1 socket operations require
 real readiness and still have no selected production consumer.
 
-The [verified Linux receipt](evidence/kernel-native-factory-owner-linux-2026-10-23.json)
+The [verified Linux receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-native-factory-owner-linux-2026-10-23.json)
 records ten registered and executed controls, zero failures or ignored cases,
 and the original thirty stream cases filtered for this focused programme. Run
 39885802954 tested source `abd96e62028e60e3e54b5d6597b3209001dadb5f`
@@ -68,7 +68,7 @@ bounds and production enablement still require separate qualification.
 
 ## Actual isolated constructor and child retirement
 
-The [verified VM observation](evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
+The [verified VM observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-vm-child-retirement-2026-10-23.json)
 records [run39997758059](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39997758059/job/120565620433)
 at exact source `000860214497535901b1aee49ea8f58e4823be2d`. All 33 source
 controls passed. The full maintained kernel linked in 710.509 seconds and the
@@ -105,7 +105,7 @@ any historical application birth or device construction still retains the bank.
 Opened/generation state and permanent observer seals remain sticky; no reopen,
 static bootstrap refund, new authority or native release certificate is added.
 
-The separate [physical return observation](evidence/kernel-constructor-root-physical-return-2026-10-23.json)
+The separate [physical return observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/kernel-constructor-root-physical-return-2026-10-23.json)
 records actual [run40023871153/job120655010480](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/40023871153/job/120655010480)
 at source `eef89f053e7729c314235471a5ec984b0541a474`. All 43 mandatory controls
 passed. The full kernel linked in 728.028 seconds; the VM passed in 3.242 seconds.

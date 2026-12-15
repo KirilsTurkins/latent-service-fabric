@@ -19,7 +19,7 @@ The library supports capsule, browser-assets and SSR package subjects from the
 [package format](../protocol/package-format.md). The [packager](../component-development/packaging.md)
 checks supplied component semantics separately. Explicit `trusted-local`
 publication remains available for controlled local use. Signature production uses the host
-library API described here. The [operator CLI](../phase-2-operator-workflows.md)
+library API described here. The [operator CLI](../package-operations.md)
 transfers supplied signatures and performs local diagnostic verification; its
 package build command does not sign or create provenance.
 

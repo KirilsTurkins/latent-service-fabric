@@ -320,6 +320,17 @@ credential. Production credentials must be supplied by the operator.
 
 ## Streaming HTTP installation
 
+For separate providers in different tenant and service scopes, configure
+`providers.additionalHttpStreaming` with the same installation shape as
+`providers.httpStreaming`. Each identity owns its credentials and epoch.
+The node still shares its descriptor and worker limits across installations.
+See [independent installations](../development/http-independent-installations.md).
+
+Set `phaseTiming` to `true` on an installation that needs
+[`latent:http/phase-timing@0.4.0`](../testing/http-phase-timing.md). Use its
+own binding and grant. Connect covers DNS and the connection handshake.
+Waiting for headers uses the read limit. Neither limit extends the activation.
+
 The `httpStreaming` entry uses the same explicit HTTP destination, DNS, TLS and
 protected file-credential configuration. Its `limits` object is required and
 selects finite transfer, chunk and retained-chunk ceilings. This example installs
@@ -520,7 +531,7 @@ requires an explicit build feature and retains its architecture/security and
 qualification gates.
 
 
-The [activation alias native controls](../testing/evidence/activation-runtime-aliases-native-2026-10-20.json)
+The [activation alias native controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/activation-runtime-aliases-native-2026-10-20.json)
 passed exact binding-scope/configuration refusal checks and two repeated node
 startup/shutdown cycles with both tenant descriptors. All 456 previous native
 cases remain registered. These controls do not claim guest cross-tenant execution.

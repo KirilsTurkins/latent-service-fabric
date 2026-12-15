@@ -257,7 +257,7 @@ through the normal workspace recovery commands before any retry. These commands
 require an authenticated frontend project descriptor; a flat direct capsule uses
 the signing and node workflow in [C authoring](c-authoring.md).
 
-The [October 2 lifecycle controls](../testing/evidence/c-dependency-authoring-lifecycle-2026-10-02.json)
+The [October 2 lifecycle controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-dependency-authoring-lifecycle-2026-10-02.json)
 record 19 new authoring cases and 47 existing C/static/dependency regressions on
 pinned Linux Python 3.13.5, with no skips. They exercise real declaration edits,
 capture, lock verification, private HTTPS success/denial, trust invalidation and
@@ -359,10 +359,8 @@ only after the ordinary process owner has physically retired; cleanup and
 ownership failures retain `unconfirmed`. A later independent generator stage
 must still succeed after the deadline case.
 
-The [October 1 observation](../development/c-capsule-qualification.md#captured-library-observation-on-october-1-2026)
-records actual source and static-archive component runs and these controls at
-their exact inputs. Full maintained SDK, printed-guide and final-source CI
-qualification remain separate requirements.
+Use the [C capsule checks](../development/c-capsule-qualification.md) to test source and static archive builds separately.
+
 
 `c_capsule.py test` and `watch` use the existing frontend commands. When running
 from a staged language recipe, select the separately authenticated standalone

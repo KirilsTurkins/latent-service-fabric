@@ -48,8 +48,7 @@ closure, SHA256 CAS refusal before review, changed published originals,
 historical-product mutation and original exception preservation. They are
 source controls, not JAR/TeaVM execution. The actual two-client signed result
 passed on the source identified below. HTTPS/certificate APIs, independent timeout phases, applicable
-pending/sibling/cancellation behavior and broader #688/#741 requirements remain
-separate and open.
+pending/sibling/cancellation behavior require separate tests.
 
 ### Retained compiler blocker and type boundary
 
@@ -63,7 +62,6 @@ The source correction supplies a canonical abstract HTTPS type with explicit
 unsupported construction/mutators, retaining plain HTTP identity and the
 original HTTPS factory refusal. Host type/refusal controls are source evidence;
 the corrected two-component signed gate subsequently passed as recorded below.
-
 
 The corrected `fb8209c` attempt (`39349722856` / `118390793119`) compiled
 the real Webb component, establishing the selected HTTPS type closure without

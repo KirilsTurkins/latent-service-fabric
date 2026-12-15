@@ -37,7 +37,7 @@ and 24 retained 128 KiB allocations. The same operations completed with an
 A third project exceeded the 2 MiB limit in its package initializer. Its two
 calls both trapped and retired their activation owners. Numeric Wasm frames
 from the same emitted components identify the allocator guard in the worker
-and initializer failures. [Signed cases and source mappings](../testing/evidence/go-managed-heap-2026-12-03.json)
+and initializer failures.
 
 
 For ordinary `fmt`, `log` and `os` writes with explicit typed log authority, see
@@ -69,8 +69,8 @@ Create an independent Go project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout and
 uses a pinned copy of the maintained guest SDK.
 
-Compiler decisions, source identities and measured validation belong to the
-[developer qualification record](../development/go-capsule-qualification.md).
+For a repeatable build and execution check, see the
+[Go capsule checks](../development/go-capsule-qualification.md).
 
 The examples allow up to 120 seconds for a cold invocation, including component
 compilation. Warm calls still start with fresh guest state. This is an explicit

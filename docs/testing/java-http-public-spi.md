@@ -35,7 +35,7 @@ pure factory reference installed in the first activation makes the next fresh
 default call a concrete static-state reset check. The factory retains no
 connection or credential.
 
-The [source-specific receipt](evidence/java-http-public-spi-signed-2026-10-20.json)
+The [source-specific receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-http-public-spi-signed-2026-10-20.json)
 records all six raw case identities, the component, final peer/shutdown records
 and source differences. Artifact `12300055737` is 136,464 bytes with SHA-256
 `6b46c8ff132f79f12eafa95fc091a9bf6f5776bb49df8834d443ea0c600f9853`;
@@ -86,5 +86,4 @@ remain unchanged. The public node record projects the actual selected ceiling.
 The same-node twelve-case [tenant programme](java-http-tenant-isolation.md)
 remains incomplete: cold preparation outlasted the original activation/control
 request deadline before any HTTP contact. This SPI programme gives no
-cross-tenant credit. The mixed HTTP limit/lifecycle requirements and broader
-#688/#741 remain open. It introduces neither HTTP aliases nor shared credentials.
+cross-tenant credit.  It introduces neither HTTP aliases nor shared credentials.

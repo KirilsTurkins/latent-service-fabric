@@ -49,10 +49,6 @@ the failed stage and command records. Reaching C generation, producing a Wasm
 file, or uploading an artifact is not by itself signed-runtime qualification.
 Historical signed receipts keep their original component and source identities.
 
-Even a successful focused GC programme does not close every #741 requirement:
-independent lifecycle, timer, socket and general preemption coverage remain
-subject to their own evidence.
-
 ## First fresh-build observation and monitor-control repair
 
 Run `41299505595`, source `d6dfdbe0d2858aa1500739f2d59d840dd2a47fb2`,

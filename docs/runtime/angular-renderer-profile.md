@@ -33,7 +33,7 @@ The Angular packages move together at the same patch version. Updating them
 also changes the installed renderer profile digest. Historical qualification
 reports retain the versions exercised by their recorded builds.
 
-The [22.2.6 repair observation](../testing/evidence/pr2248-ci-repair-2026-11-29.json)
+The [22.2.6 repair observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/pr2248-ci-repair-2026-11-29.json)
 reproduces the mixed-patch npm failure and verifies clean installation, AOT
 compilation, both bundles and two native Node SSR calls. It does not requalify
 browser hydration, Wasm execution or signed node admission for the new inputs.
@@ -154,8 +154,5 @@ The existing [execution security profiles](execution-security-profiles.md)
 remain authoritative and reject unsupported selectors. None of this qualification
 certifies production, hostile multitenancy or absence of engine/compiler defects.
 
-See the [retained observations](../testing/angular-renderer-qualification.md)
-for actual versioned evidence and limitations. #239 owns integrated release-build
-performance; #235 owns browser defenses; #238 owns the integrated adversarial
-matrix. No feasibility timing should be promoted into an infrastructure-wide
-performance or density claim.
+See the [renderer checks](../testing/angular-renderer-qualification.md) for
+browser and cleanup tests. Measure capacity under the intended deployment limits.

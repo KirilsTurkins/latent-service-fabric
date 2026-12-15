@@ -33,7 +33,6 @@ all three provider error ordinals, clearing, guard bytes and fresh source calls.
 Their scope is separate from the actual signed programme below. No FIPS,
 statistical quality, concurrency or transactional replay claim is made.
 
-
 The separate `standard-entropy` qualification job builds one owned entropy std
 sysroot from the authenticated Rust 1.97.1 archive, then captures an outside
 library with ordinary getrandom 0.3.4, rand_core 0.9.3 OsRng, a transitive UTF-8
@@ -54,10 +53,10 @@ outbound/log/effect use and physical process/provider retirement. The 65536-byte
 provider aggregate and original invocation budgets are unchanged. This programme
 does not claim aggregate-quota exhaustion. The actual owned-std and signed programme passed all 45 invocations in
 [run 39341096377](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39341096377/job/118362565604).
-The [retained proof](../testing/evidence/rust-standard-entropy-signed-2026-10-20.json)
+The [retained proof](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-standard-entropy-signed-2026-10-20.json)
 binds source, compiler, component, all invocations, 24 provider-idle samples,
 40 physical observations and clean reaped shutdown. Exact normal approval covered
 both getrandom and the resolved wit-bindgen build scripts. Native helpers and
 companions retain historical source attribution; this run does not compile a new
 native host. The final runner composition adds only the separately qualified,
-default-off .NET entropy campaign. Broader #681 requirements remain open.
+default-off .NET entropy campaign.

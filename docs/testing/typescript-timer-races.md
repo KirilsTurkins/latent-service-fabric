@@ -34,7 +34,7 @@ networking and broader retirement requirements remain separate ticket work.
 
 
 [Run39416012080/job118605073892](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39416012080/job/118605073892)
-passed at sourceb57dc18c7d78c27c3beeab5290c89a280e116bf0. The [source-bound observation](evidence/typescript-timer-races-signed-2026-10-20.json)
+passed at sourceb57dc18c7d78c27c3beeab5290c89a280e116bf0. The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-timer-races-signed-2026-10-20.json)
 authenticates artifact12260979552 (8,658,825 bytes), its complete archive digest,
 all198 members,176 exact Git inputs,111 recipe rows and96 captured source rows.
 The12,389,843-byte component passed all11 known/reaped outcomes,11 physical

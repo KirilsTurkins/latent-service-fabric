@@ -1,6 +1,6 @@
-# Phase 0 fixed execution-cell pool
+# Bounded fixed execution-cell pool
 
-Issue #20 introduces one node-owned `FixedCellPool` implementation for the Phase 0 spike. The pool is deliberately narrower than a production scheduler: one configured `CellClass`, one fixed capacity established at construction, FIFO admission, and a bounded wait queue.
+Issue #20 introduces one node-owned `FixedCellPool` implementation for the echo workload. The pool is deliberately narrower than a production scheduler: one configured `CellClass`, one fixed capacity established at construction, FIFO admission, and a bounded wait queue.
 
 ## Resource model
 
@@ -24,7 +24,7 @@ available + active_leases + quarantined = capacity
 
 ## Open pool seam and affine leases
 
-`CellPool` remains an open architectural seam. Its original `acquire`, `release`, `capacity`, and `available` methods remain required. The Phase 0 `cancel_waiting`, `quarantine`, and `observations` additions have conservative defaults, so an independent implementation does not become source-broken merely because it does not yet expose those extensions.
+`CellPool` remains an open architectural seam. Its original `acquire`, `release`, `capacity`, and `available` methods remain required. The `cancel_waiting`, `quarantine`, and `observations` additions have conservative defaults, so an independent implementation does not become source-broken merely because it does not yet expose those extensions.
 
 `CellLease` is intentionally no longer cloneable, and external implementations now use `CellLease::new` instead of a struct literal because the lifecycle control remains hidden. These are explicit source-level compatibility changes: duplicate lease values and uncontrolled lease construction are incompatible with exactly-once release or quarantine. They do not seal the `CellPool` trait.
 
@@ -52,10 +52,10 @@ Release validates the pool owner and immutable lease identity recorded by `Activ
 
 Sequence exhaustion is fail-closed. If the internal lease-token sequence is exhausted, the affected cell is quarantined and every queued acquisition is failed instead of leaving requests stranded behind apparently available capacity.
 
-Quarantine is intentionally one-way. The Phase 1 [local scheduler](../scheduling.md)
+Quarantine is intentionally one-way. The [local scheduler](../scheduling.md)
 now composes startup-fixed class pools with bounded fair queues and priority/
 deadline/aging policy through nonqueueing acquisition and bounded change
-notifications. This document describes the retained single-class Phase 0 pool;
+notifications. This document describes the retained single-class cell pool;
 repair/replacement, autoscaling, and cross-node placement remain later work.
 
 ## Validation

@@ -21,7 +21,7 @@ published default client also passes that finite provider matrix. The later
 JSON parser. The [private-JAR campaign](../testing/java-private-http.md) passed
 its separate 26-case captured-source gate. Those source-bound results leave the
 complete profile unqualified.
-Issue #688 remains open.
+
 It is independent of the listener-free Java HttpServer profile. Selecting both
 profiles merges their SDK compiler provider lists without replacing either list.
 
