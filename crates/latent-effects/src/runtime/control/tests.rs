@@ -10,6 +10,30 @@ use latent_state::embedded::{EmbeddedStore, StoreLimits};
 mod fences;
 
 #[test]
+fn repeated_dispatcher_failure_cannot_keep_waking_its_own_driver() {
+    use crate::runtime::DispatcherError;
+    use std::future::Future;
+    use std::task::{Context, Waker};
+
+    let fixture = Fixture::new(false, false);
+    let shared = &fixture.shared;
+    let mut context = Context::from_waker(Waker::noop());
+    shared.fail(DispatcherError::AdmissionClosed);
+    assert!(std::pin::pin!(shared.notify.notified())
+        .poll(&mut context)
+        .is_ready());
+    shared.fail(DispatcherError::InvalidAdapter);
+    assert!(std::pin::pin!(shared.notify.notified())
+        .poll(&mut context)
+        .is_pending());
+    assert!(!shared.available());
+    assert_eq!(
+        shared.state.lock().unwrap().failure,
+        Some(DispatcherError::AdmissionClosed)
+    );
+}
+
+#[test]
 fn original_live_gate_denial_prevents_receipt_and_logical_acceptance_after_native_plan() {
     let fixture = Fixture::new(false, false);
     let original = fixture.request("original-deadline", DispatcherControlAction::Pause);

@@ -188,10 +188,16 @@ impl Shared {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A failed store can return immediately on every count refresh.
+        // Re-notifying on the same sticky failure would let the driver wake
+        // itself forever, including while its runtime is shutting down.
+        let first = state.failure.is_none();
         state.failure.get_or_insert(error);
         state.paused = true;
         drop(state);
-        self.notify.notify_one();
+        if first {
+            self.notify.notify_one();
+        }
     }
 
     pub fn admit(
