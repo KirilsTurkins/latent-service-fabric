@@ -63,7 +63,7 @@ mod tests {
                            "duplicateWindowMillis":30000}],
                 "idempotencyNamespace":"example","maximumPayloadBytes":8192,"timeoutMillis":5000},
             "qualification":{"formatVersion":1,"serverVersion":"2.14.6","streamCreated":"2026-10-12T12:31:29Z",
-                "maximumMessages":64,"maximumBytes":1048576,"maximumAgeMillis":0,"maximumMessageBytes":65536}})
+                "maximumMessages":64,"maximumBytes":1_048_576,"maximumAgeMillis":0,"maximumMessageBytes":65536}})
     }
 
     #[test]

@@ -31,6 +31,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
             before = {'disposition': 'query', 'state-view': responses.token(old)}
             flow = campaign.Campaign.__new__(campaign.Campaign)
             flow.service, flow.request_count = cfg.SERVICE, 0
+            flow.tokens = cfg.TOKENS
             flow.client = SimpleNamespace(evidence=Mock())
             flow.transport = Mock()
             flow.transport.request.side_effect = [responses.fresh(ready), conflict(), responses.fresh(ready)]
