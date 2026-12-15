@@ -19,16 +19,16 @@ impl Catalog {
     /// The decoder supplies only the reviewed schema, never an operator grant.
     /// Resume requires the actual installed writer and has no override.
     pub(super) fn reviewed_schema(&self, action: &Action) -> Result<&ReviewedSchema, StoreError> {
-        let writer = match action {
-            Action::StageMigration {
-                target_writer: Some(writer),
-                ..
-            }
-            | Action::CompleteMigration {
-                target_writer: Some(writer),
-                ..
-            } => writer,
-            _ => return Ok(&self.primary().schema),
+        let (Action::StageMigration {
+            target_writer: Some(writer),
+            ..
+        }
+        | Action::CompleteMigration {
+            target_writer: Some(writer),
+            ..
+        }) = action
+        else {
+            return Ok(&self.primary().schema);
         };
         let source = self.primary();
         let target = self
