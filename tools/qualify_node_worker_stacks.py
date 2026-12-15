@@ -20,7 +20,7 @@ from tools.test_run import digest, redact
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = "sdk/node-worker-stacks/reference-Cargo.lock"
-LOCK_SHA256 = "d47d9af143e5b1e3a7c34de048fca39541a8b4c3e78f0243a82a649824678814"
+LOCK_SHA256 = "c7f64e8eab76640ecbf0ce398a86ee6215c9deee5a5e01b5a9c6095cc9c3bab6"
 PROFILE = "apps/latentd/src/worker_stacks.rs"
 TESTS = "apps/latentd/src/worker_stacks/tests.rs"
 STACK, GUARD, AMBIENT = 2 * 1024 * 1024, 64 * 1024, 8 * 1024 * 1024

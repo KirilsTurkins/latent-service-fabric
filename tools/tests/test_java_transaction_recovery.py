@@ -37,7 +37,8 @@ class NativeRecoveryOracle(unittest.TestCase):
                     evidence=SimpleNamespace(write=lambda *_: None,
                         record=lambda *_: events.append('record')))
                 native = recovery.Recovery.__new__(recovery.Recovery)
-                native.client, native.node, native.calls = client, object(), 0
+                native.client, native.node = client, object()
+                native.calls, native.inspections = 0, 0
                 native.directory, native.helper = Path(temporary), Path('helper')
                 native.credential, native.sources = Path('credential'), None
                 with patch.object(recovery, 'require_stopped_owner'), \
@@ -53,7 +54,7 @@ class NativeRecoveryOracle(unittest.TestCase):
                                             {'action': 'inspect-namespace'})
                         self.assertEqual(actual, value)
                 self.assertEqual(events, ['record', 'lease'] if current and retired else ['record'])
-                self.assertEqual(native.calls, 1)
+                self.assertEqual((native.calls, native.inspections), (1, 0))
 
     def test_current_report_keeps_original_failure_retryability_and_separate_retirement(self):
         value = observed()
@@ -164,7 +165,7 @@ class NativeRecoveryOracle(unittest.TestCase):
     def test_original_cli_generation_refuses_numeric_zero_unicode_and_overflow(self):
         from tools.java_transaction_qualification import offline_campaign
         self.assertEqual(offline_campaign.generation(str(2**64 - 1)), str(2**64 - 1))
-        for value in (True, 1, "0", "01", "١", str(2**64), "1" * 100):
+        for value in (True, 1, "0", "01", "Ù¡", str(2**64), "1" * 100):
             with self.assertRaises(ValueError):
                 offline_campaign.generation(value)
 

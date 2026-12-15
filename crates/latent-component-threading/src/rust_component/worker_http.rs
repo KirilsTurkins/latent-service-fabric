@@ -22,9 +22,20 @@ mod current {
         digest: [u8; 32],
     }
 
-    // The dependency-updated SDK builds the 0.2.12 HTTP adapter with 12 more
-    // bytes in its core. Its WIT and application child routing stay the same.
+    // The current SDK's HTTP adapter changes the runtime section by 158
+    // bytes. Keep the application shell, original delta and WIT checks exact.
     const OUTER: Shell = Shell {
+        offset: 339070,
+        kind: 4,
+        bytes: 361456,
+        digest: [
+            0x42, 0x81, 0xde, 0xe6, 0xe3, 0x06, 0xbe, 0xa9, 0xe2, 0x9d, 0x61, 0x7b, 0xf1, 0xc5,
+            0x5e, 0xb6, 0xab, 0x17, 0x64, 0xcf, 0xcb, 0x6c, 0xab, 0x3b, 0xae, 0x1b, 0xed, 0x42,
+            0xc9, 0xd8, 0x2a, 0xe1,
+        ],
+    };
+    // Packages built with the larger pre-update adapter remain readable.
+    const LARGER_OUTER: Shell = Shell {
         offset: 339228,
         kind: 4,
         bytes: 361614,
@@ -113,6 +124,7 @@ mod current {
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
         let application = child(component, &OUTER)
+            .or_else(|_| child(component, &LARGER_OUTER))
             .or_else(|_| child(component, &PREVIOUS_OUTER))
             .or_else(|_| child(component, &LEGACY_OUTER))?;
         let (main, guard_shell) = match child(application, &APPLICATION) {
