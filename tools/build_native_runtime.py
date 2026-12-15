@@ -182,6 +182,9 @@ def build(arguments) -> dict:
         extract(descriptor, staging, manifest["files"])
     check_tree(staging, manifest["files"])
     files.remove_tree(staging, maximum=8192)
+    # Retire the isolated SDK project and its Cargo target separately from the
+    # small, fixed native executable and inventory set.
+    files.remove_tree(materialized / "counter", maximum=4096)
     files.remove_tree(materialized, maximum=16)
     return {"schemaVersion": "latent.native-build-result.v1", "version": arguments.version, "sourceCommit": commit,
             "archiveSha256": manifest["archive"]["sha256"], "signed": False, "published": False,
