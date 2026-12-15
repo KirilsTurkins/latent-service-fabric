@@ -5,6 +5,7 @@ import base64
 import copy
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -90,6 +91,71 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             with self.assertRaises(common.DevError):
                 build_artifacts.verify_receipt(source, {"artifacts": artifacts}, {"artifacts": recorded})
 
+    def _reviewed_application(self, language, captured, payload, identity):
+        from tools.dev_workflow import transaction_profile as profile
+        policies = {"state": "aggregate-state", "staging": "aggregate-stage"}
+        if language in {"java", "dotnet", "go"}:
+            policies["clockMonotonic"] = "clock-nanos"
+        if language in {"java", "go"}:
+            policies["clockWall"] = "clock-wall"
+        if language == "go":
+            policies["random"] = "random"
+        selected = {"schemaVersion": "latent.dev.transaction-profile.v1", "policies": policies,
+                    "idempotencyProfile": "js-window-v1:" + "4" * 64}
+        template = json.loads((captured / "template.json").read_bytes())
+        author = payload / "author"
+        project.scaffold(captured, author, template, identity, transaction_profile=selected)
+        descriptor = project.load(author)[0]
+        self.assertEqual(profile.policies(descriptor), policies)
+        original = template["project"]
+        self.assertNotIn("transactionProfile", original)
+        self.assertNotEqual(project.trust_identity(descriptor), project.trust_identity(original))
+        marker = json.loads((author / "app" / f"{language}-current-event-profile.json").read_bytes())
+        self.assertEqual(marker["idempotencyProfile"], selected["idempotencyProfile"])
+        event = "deferred-event-requirements.json"
+        raw = (author / "app" / event).read_bytes()
+        self.assertEqual(json.loads(raw)["idempotencyProfile"], marker["idempotencyProfile"])
+        # Exercise the package handoff separately from compilation.
+        artifacts = descriptor["artifacts"]
+        (author / "output").mkdir()
+        (author / artifacts["transactionBinding"]).write_bytes((author / "app/transaction-binding.json").read_bytes())
+        imports = [{"contract": profile.CAPABILITIES[name], "optional": False} for name in policies]
+        (author / artifacts["capsule"]).write_bytes(common.encode({"imports": imports}))
+        recipe = author / artifacts["packageSource"]
+        recipe.write_bytes(common.encode({"layers": [{"path": event, "source": event, "role": "asset",
+                                                     "mediaType": "application/json"}]}))
+        (recipe.parent / event).write_bytes(raw)
+        grants = profile.deployment_grants(descriptor, author)
+        self.assertEqual({row["policy"] for row in grants}, set(policies.values()))
+        self.assertNotIn("publish", [op for row in grants for op in row["operations"]])
+        (recipe.parent / event).write_bytes(raw + b" ")
+        with self.assertRaisesRegex(common.DevError, "transaction-profile-package-mismatch"):
+            profile.deployment_grants(descriptor, author)
+        (recipe.parent / event).write_bytes(raw)
+        imports[0]["optional"] = True
+        (author / artifacts["capsule"]).write_bytes(common.encode({"imports": imports}))
+        with self.assertRaisesRegex(common.DevError, "transaction-profile-imports-changed"):
+            profile.deployment_grants(descriptor, author)
+        for bad in (dict(selected, token="forbidden"), dict(selected, idempotencyProfile="*"),
+                    dict(selected, policies=dict(policies, staging=policies["state"])),
+                    dict(selected, policies=dict(policies, dispatch="not-authorized"))):
+            with self.assertRaises(common.DevError):
+                project.scaffold(captured, payload / "failed", template, identity, transaction_profile=bad)
+            self.assertFalse((payload / "failed").exists())
+
+    def test_command_budget_intersects_selected_capsule_and_node_before_recording_intent(self):
+        from tools.dev_workflow.node_scenarios import command_budget
+        original = dict(effectCount=32, stateReadBytes=7, stateWriteBytes=30, outboundRequests=0)
+        node = {"budgetProfile": dict(mode="phase4", maximumEffectCount=2, maximumStateReadBytes=10,
+                                      maximumStateWriteBytes=20)}
+        self.assertEqual(command_budget(original, node, {"expectedEffectCount": 1}),
+                         dict(effectCount=2, stateReadBytes=7, stateWriteBytes=20, outboundRequests=0))
+        self.assertEqual(original["effectCount"], 32)
+        with self.assertRaisesRegex(common.DevError, "insufficient-effect-budget"):
+            command_budget(original, node, {"expectedEffectCount": 3})
+        with self.assertRaisesRegex(common.DevError, "requires-phase4-budgets"):
+            command_budget(original, {}, {})
+
     def test_six_distribution_templates_capture_selected_profile_without_runtime_grants(self):
         from tools.dev_tool_distribution import compiler_inventory, templates
         with tempfile.TemporaryDirectory() as temporary:
@@ -131,6 +197,7 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertEqual(rejected["transactionCommand"]["expectedEffectCount"], 0)
                 self.assertEqual(json.loads((captured / rejected["input"]).read_bytes()), [{"delta": 1, "reject": True}])
                 self.assertNotIn("execution", cases[0])
+                self._reviewed_application(language, captured, payload, result["transactional-aggregate"]["identity"])
                 if language == "rust":
                     other = payload / "default"
                     # The default still distributes the three existing tutorials.
@@ -188,6 +255,42 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 inventories.add(inventory["identity"])
                 self.assertEqual(set(json.loads((target / "templates.json").read_bytes())["templates"]), expected)
             self.assertEqual(len(inventories), 2)
+
+    @unittest.skipUnless(sys.platform == "linux", "owned node credentials require Linux")
+    def test_transaction_scenario_uses_only_the_installed_subject_on_the_same_node(self):
+        from tools.dev_workflow import cleanup, paths, state, transaction_profile
+        from tools.dev_workflow.client import Client
+        from tools.native_runtime.configuration import client_document
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "test-caller"
+            paths.new_directory(root)
+            directory = root / "runtime/config"
+            directory.mkdir(parents=True, mode=0o700)
+            node = {"bind": "127.0.0.1:55335", "credentials": [
+                {"subject": "op", "role": "operator", "tenant": "examples", "token": "test-control"},
+                {"subject": "alice", "role": "invoke", "tenant": "examples", "token": "test-data"}]}
+            state.atomic(directory, "node.json", node)
+            client = Client(root / "latent", directory / "client.json", root, phase4=True)
+            selected = client_document(node)
+            state.atomic(root, "transaction-caller.json", selected)
+            with self.assertRaisesRegex(common.DevError, "installed-transaction-invoke-credential-required"):
+                transaction_profile.application_client(root, client)
+            selected["profiles"][0]["token"] = "test-data"
+            state.atomic(root, "transaction-caller.json", selected)
+            app, subject = transaction_profile.application_client(root, client)
+            self.assertEqual(subject, "alice")
+            self.assertEqual(app.expected_config_digest, common.digest((root / "transaction-caller.json").read_bytes()))
+            with self.assertRaisesRegex(common.DevError, "transaction-recovery-requires-original-caller"):
+                transaction_profile.application_client(root, client, original="bob")
+            selected["profiles"][0]["endpoint"] = "http://127.0.0.1:55336"
+            state.atomic(root, "transaction-caller.json", selected)
+            with self.assertRaisesRegex(common.DevError, "transaction-application-client-must-match-local-node"):
+                transaction_profile.application_client(root, client)
+            state.atomic(root, "operations.json", {"pending": {"kind": "transaction-command"}})
+            with self.assertRaisesRegex(common.DevError, "recover-original-transaction-before-purge"):
+                cleanup.purge(root, root.name, root.name)
+            self.assertTrue((root / "transaction-caller.json").exists())
+            self.assertEqual(state.load(root, "operations.json")["pending"]["kind"], "transaction-command")
 
     def test_phase4_fixture_preparation_preserves_installed_state_and_providers(self):
         selected = {**descriptor(), "hostAbi": common.TRANSACTION_HOST_ABI}

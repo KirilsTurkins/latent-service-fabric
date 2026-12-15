@@ -78,7 +78,7 @@ def preflight(layout: Layout, candidate: str | None = None, *, retained_state: b
     return {"schemaVersion": "latent.native-preflight.v1", "host": observation, "profile": report}
 
 
-def readiness(layout: Layout, timeout: float = 20) -> dict:
+def readiness(layout: Layout, timeout: float = 20, *, exited=None) -> dict:
     require(isinstance(timeout, (int, float)) and 0 < timeout <= 120, "readiness-timeout-bound")
     identity = service_identity(layout)
     node = load(layout, identity)
@@ -93,6 +93,8 @@ def readiness(layout: Layout, timeout: float = 20) -> dict:
         # Fast connection refusals must not exhaust a fixed attempt count before
         # the requested startup deadline. Polls remain bounded at two per second.
         for _attempt in range(math.ceil(timeout * 2)):
+            if exited is not None:
+                require(not exited(), "owned-runtime-exited-before-readiness")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
@@ -107,6 +109,8 @@ def readiness(layout: Layout, timeout: float = 20) -> dict:
                 # execute completed its existing cleanup without a response.
                 status, output = None, b""
             if status == 0:
+                if exited is not None:
+                    require(not exited(), "owned-runtime-exited-before-readiness")
                 result = document(output, 262144)
                 inventory = result.get("data", {}).get("inventory", {})
                 attributes = inventory.get("node", {}).get("attributes", {})

@@ -148,6 +148,55 @@ chosen retry. The file contains `requestId` and `expectedAbort`, with `commandId
 input and expectations and use a new request ID for the expressly approved
 retry. An ambiguous timeout or an unconfirmed cancellation supplies no fence.
 
+## Publish and bind a disposable aggregate
+
+Start with the [reviewed aggregate profile](../component-development/transactional-authoring.md#bind-the-aggregate-to-a-reviewed-event-destination).
+The following sequence uses the local experimental profile on a disposable
+Linux node. Use the same toolkit commands through direct Linux, SSH, the
+devcontainer or the tool-owned Windows WSL2 backend. The portable runner
+cannot exercise this node profile.
+
+1. With the node stopped, the operator installs the state configuration
+   with `formatVersion: 2`, the Phase 4 budget, protected checkpoint and
+   store locations and the reviewed event provider. Start with an empty
+   operation list. Keep the installation operator credential for management.
+   Create a separate `invoke` credential for the `examples` tenant. Store its
+   local client configuration as `transaction-caller.json` in the protected
+   Linux test workspace, outside the project. This is the installation's
+   single-profile client document with only the token replaced. Keep it
+   owner-readable only and use the same subject for recovery after rotation.
+2. Run `latent-dev dev prepare-test --workspace test-stateful --admission signed-fixture --consent-test-fixtures --tool-root "$Tools"`
+   using the directory returned by `install-tools`. Then run
+   `latent-dev dev prepare-state-roots --workspace test-stateful`. The signer
+   is local, time-limited and scoped to this test. It grants no capabilities.
+3. Start `latent-dev dev up --workspace test-stateful` in one terminal.
+   From another terminal run
+   `latent-dev dev deploy --workspace test-stateful --publish-only`.
+   Keep the returned publication and operation IDs. This stops before a
+   deployment switch. On uncertainty, use `dev recover` before proceeding.
+4. Stop the node with `dev down`. Inspect the event profile and the
+   transaction hosts against the selected publication. Bind the real
+   configuration digests and epochs for state, staging and dispatch.
+   Grant the application caller only the reviewed state operations and
+   staging. Grant delivery of `updated` to the inspected dispatch service.
+   Use the original caller scope for reading results and a separate
+   operator scope for namespace creation. The
+   [disposable operator example](https://github.com/KirilsTurkins/latent-service-fabric/blob/development/tools/dev_packaged_transaction_operator.py)
+   constructs these documents from the installed hosts.
+5. Start with operations still disabled, apply the reviewed bindings and
+   policies, then run `latent-dev dev deploy --workspace test-stateful`.
+   An unchanged signed input reuses the original publication. Stop again,
+   activate the reviewed update, query and scan selectors, restart and
+   create the namespace with the exact signed schema, incarnation and
+   finite quota. Run the rejection before the first update.
+
+Use `latent-dev dev up --workspace test-stateful --watch --build-only --project "$Project"`
+to keep the last deployment live while compiling changes. A successful edit
+emits `built` with `publicationAttempted` set to false. A compiler failure
+leaves the selected deployment unchanged. Review, sign and admit a changed
+component separately. Never replace the original signing receipt or journal
+to make an edit current.
+
 ## Test a deployed command from the developer toolkit
 
 Select a `test-` workspace with the exact installed Phase 4 operation. In the
@@ -202,9 +251,9 @@ The [installed native recovery helper](../testing/installed-transaction-recovery
 now composes authenticated snapshot, restore, migration and effect-close actions
 through the current protected owners. These actions require exact source and
 destination identity, current authority and positive physical retirement; they
-are separate from the read/control lookup sequence. Complete terminal/pending
-native and packaged qualification remains outstanding. Preserved Java compiler
-captures and failed receipts qualify only their recorded sources.
+are separate from the read/control lookup sequence. A successful native recovery drill covers its selected runtime and
+state format. The packaged workflow also verifies source and installer identity,
+retained restart, acknowledgements and application cleanup.
 
 `latentd transaction-recovery --diagnose-startup` runs ordinary startup and shutdown
 and may advance the durable node epoch. Its result is a startup observation,

@@ -84,11 +84,14 @@ class Frontend:
             finally:
                 self.report['commands'].append({**process.receipt(), **receipt})
 
-    def start(self, workspace, *, project=None, selection=None, editor_diagnostics=False):
+    def start(self, workspace, *, project=None, selection=None, editor_diagnostics=False, build_only=False, tool_root=None):
         require(workspace not in self.running, 'foreground-already-owned')
         arguments = ['up', '--workspace', workspace]
         if project is not None:
-            arguments.extend(['--watch', '--project', project, '--test-select', selection])
+            arguments.extend(['--watch', '--project', project])
+            arguments.extend(['--build-only'] if build_only else ['--test-select', selection])
+            if tool_root is not None:
+                arguments.extend(['--tool-root', tool_root])
         process = self.command(*arguments, editor_diagnostics=editor_diagnostics)
         self.running[workspace] = process
         try:
@@ -163,7 +166,7 @@ def negative_bundles(api, config, *, target='windows-x86_64'):
             'wrongPublisherRejected': True, 'rejectedCandidateBecameUsable': False}
 
 
-def inputs(api, config, language, index):
+def inputs(api, config, language, index, *, transaction=False):
     trust = config['trust']
     common = {'version': config['version'], 'trustedRoot': trust['trustedRoot'], 'verifier': trust['guestVerifier'],
               'verifierSha256': trust['guestVerifierSha256'], 'allowCandidate': True, 'consent': True}
@@ -171,7 +174,11 @@ def inputs(api, config, language, index):
         'releaseDirectory': config['artifacts']['native'], 'profile': 'local-experimental-v1', 'port': 18080 + index}
     tools = {**common, 'schemaVersion': 'latent.dev.tool-inputs.v1', 'publisherPolicy': trust['developerPolicy'],
         'bundleDirectory': config['artifacts'][language], 'language': language}
-    runtime_path, tools_path = api.root / f'{language}-runtime.json', api.root / f'{language}-tools.json'
+    if transaction:
+        require(language == 'c', 'explicit-c-transaction-probe-required')
+        tools.update(hostAbi='lsf-host-abi-phase4-v1', bundleDirectory=config['artifacts']['cTransaction'])
+    label = language + ('-transaction' if transaction else '')
+    runtime_path, tools_path = api.root / f'{label}-runtime.json', api.root / f'{label}-tools.json'
     write_json(runtime_path, runtime)
     write_json(tools_path, tools)
     return runtime_path, tools_path
@@ -416,6 +423,11 @@ def run(config, output):
         retained['purge'] = api.call('purge', '--workspace', retained['workspace'], '--confirm-workspace', retained['workspace'], timeout=120)
         retained['authoredSourceAfterPurge'] = preserved_source(retained)
         report['watchApplication'] = watch_campaign(api, config, inventory['helperSha256'])
+        if __package__:
+            from .dev_packaged_transaction import campaign as transactions
+        else:
+            from dev_packaged_transaction import campaign as transactions
+        report['transactionApplication'] = transactions(api, config, inventory['helperSha256'], 'wsl')
         if __package__:
             from .dev_packaged_failures import node_campaign, portable_campaign
         else:

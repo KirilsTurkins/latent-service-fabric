@@ -85,20 +85,13 @@ impl NatsPublisher {
                 u16::try_from(credential).map_err(|_| AuthorityError::Invalid)?,
             )
             .map_err(|error| authority_error(error.into()))?;
-        let mut hash = ProfileHash(Sha256::new());
-        hash.0.update(b"lsf-jetstream-effect-profile-v1\0");
-        serde_json::to_writer(&mut hash, &(&self.inner.config, row, &qualification))
-            .map_err(|_| AuthorityError::Invalid)?;
         let profile = DispatchProfile {
             provider: self.inner.installed.logical_id().into(),
             destination: topic.into(),
             adapter: NATS_DEFERRED_PROFILE.into(),
             intent_format: 1,
             payload_format: "nats-event-value-v1".into(),
-            idempotency_profile: format!(
-                "js-window-v1:{:x}",
-                latent_core::digest::HexDigest(hash.0.finalize())
-            ),
+            idempotency_profile: profile_id(&self.inner.config, row, &qualification)?,
         };
         Ok(JetStreamEffectAdapter {
             publisher: self.clone(),
@@ -281,6 +274,41 @@ fn event(
 }
 
 /// JSON hashing keeps bounded public configuration out of a second full buffer.
+/// Compute the application input from an operator's topic and qualification.
+/// This never opens a credential, connects, authorizes a grant or verifies a live stream.
+pub fn event_idempotency_profile(
+    config: &crate::NatsConfig,
+    tenant: &str,
+    topic: &str,
+    qualification: &JetStreamQualification,
+) -> Result<String, AuthorityError> {
+    config.validate().map_err(authority_error)?;
+    let row = config
+        .topics
+        .iter()
+        .position(|mapping| mapping.tenant == tenant && mapping.topic == topic)
+        .ok_or(AuthorityError::PolicyBlocked)?;
+    qualification
+        .validate(&config.topics[row], config)
+        .map_err(authority_error)?;
+    profile_id(config, row, qualification)
+}
+
+fn profile_id(
+    config: &crate::NatsConfig,
+    row: usize,
+    qualification: &JetStreamQualification,
+) -> Result<String, AuthorityError> {
+    let mut hash = ProfileHash(Sha256::new());
+    hash.0.update(b"lsf-jetstream-effect-profile-v1\0");
+    serde_json::to_writer(&mut hash, &(config, row, qualification))
+        .map_err(|_| AuthorityError::Invalid)?;
+    Ok(format!(
+        "js-window-v1:{:x}",
+        latent_core::digest::HexDigest(hash.0.finalize())
+    ))
+}
+
 struct ProfileHash(Sha256);
 impl io::Write for ProfileHash {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

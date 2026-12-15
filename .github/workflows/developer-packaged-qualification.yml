@@ -117,6 +117,7 @@ jobs:
           foreach ($Language in @('rust','c','java','dotnet','go','typescript')) {
               $Names[$Language] = "developer-$Language-tools-candidate-$Sha"
           }
+          $Names['cTransaction'] = "developer-c-transaction-tools-candidate-$Sha"
           $Selection.artifacts = @{}
           foreach ($Name in $Names.Keys) {
               $Destination = Join-Path $Artifacts $Name
@@ -194,6 +195,7 @@ jobs:
           for name, kind, artifact in (
               ('linux', 'developer', 'developer-linux-candidate-' + sha),
               ('rust', 'developer', 'developer-rust-tools-candidate-' + sha),
+              ('cTransaction', 'developer', 'developer-c-transaction-tools-candidate-' + sha),
               ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)):
               destination = target / name
               subprocess.run(['gh', 'run', 'download', str(selected['candidateRuns'][kind]['id']),

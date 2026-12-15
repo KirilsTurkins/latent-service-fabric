@@ -11,10 +11,11 @@ import time
 
 PASSWORD = "lsf-public-nats-password"
 class Client:
-    def __init__(self, port, ca, token_auth=None, *, server_name="127.0.0.1"):
+    def __init__(self, port, ca, token_auth=None, *, server_name="127.0.0.1", password=PASSWORD):
         if server_name not in ("127.0.0.1", "localhost"):
             raise ValueError("invalid loopback fixture certificate name")
         self.server_name = server_name
+        self.password = password
         self.port, self.ca = int(port), Path(ca)
         if not 0 < self.port < 65536: raise ValueError("invalid test port")
         if token_auth is None:
@@ -39,7 +40,7 @@ class Client:
                         if len(data)>8192 or not data.endswith(b"\r\n"): raise RuntimeError("invalid fixture frame")
                         return data[:-2]
                     if not line().startswith(b"INFO "): raise RuntimeError("fixture INFO missing")
-                    auth = {"auth_token": PASSWORD} if self.token_auth else {"user":"operator", "pass":PASSWORD}
+                    auth = {"auth_token": self.password} if self.token_auth else {"user":"operator", "pass":self.password}
                     connect=json.dumps({"verbose":False,"pedantic":True,"tls_required":True,"headers":True, **auth}).encode()
                     stream.sendall(b"CONNECT "+connect+b"\r\nSUB _INBOX.ADMIN.LSF 1\r\nPING\r\n")
                     for _ in range(8):

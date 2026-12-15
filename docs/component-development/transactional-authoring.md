@@ -100,6 +100,62 @@ compiler inventory and binding lock. The package includes the exact
 authority separately before running the [node scenarios](../development/installed-transaction-rpc.md).
 The portable host refuses this profile.
 
+### Bind the aggregate to a reviewed event destination
+
+For a deployable aggregate, obtain the operator's public profile before
+running `dev init`. The operator can calculate the profile on an unprivileged
+Linux host with the selected native package before a signed node exists.
+Read the exact `configuration` and the selected topic's `qualification`
+from the reviewed JetStream provider inputs. Include the stream creation time
+observed at the broker. Keep all tokens, client files and signing keys out
+of the application tree.
+
+```bash
+latentd compute-event-profile < event-input.json
+```
+
+The input is one JSON object of at most 128 KiB with `formatVersion` set to
+`1`, `tenant` set to `examples`, `topic` set to `updated`, and the two
+objects `configuration` and `qualification`. The result identifies those
+bytes after typed decoding. It neither contacts a broker nor authorizes a
+publication. The operator must compare the result with
+`latentd inspect-configured-event-effects --config "$StoppedConfig"`
+on the installed, stopped node before activating those operations. A changed
+stream incarnation, topic mapping, endpoint or trust root requires a fresh
+selection and build.
+
+Create `aggregate-profile.json` outside the project. Replace the example
+fingerprint with the returned `idempotencyProfile` and use the exact names
+of the policies the operator will install for the publication.
+
+```json
+{
+  "schemaVersion": "latent.dev.transaction-profile.v1",
+  "idempotencyProfile": "js-window-v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "policies": {
+    "state": "aggregate-state",
+    "staging": "aggregate-stage"
+  }
+}
+```
+
+C, Rust and TypeScript use these two references. Add `clockMonotonic`
+for .NET, both `clockMonotonic` and `clockWall` for Java, and both clocks plus
+`random` for Go. Every value is a distinct policy name. Provider delivery
+uses a separate service policy and never appears in this file.
+
+```powershell
+dev init "$Project" --bundle $Bundle --template "$Language/transactional-aggregate" `
+    --template-sha256 $Identity --transaction-profile ./aggregate-profile.json
+dev trust --workspace $Workspace --project "$Project"
+dev build --workspace $Workspace --project "$Project"
+```
+
+The controller binds the profile to the trusted recipe and captures the
+application's event requirements as a package asset. It checks the signed
+companion, exact import set and package bytes before publishing. Continue
+with the [operator handoff and original-key recovery](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate).
+
 ### Build a local candidate
 
 Select `--host-abi lsf-host-abi-phase4-v1` on

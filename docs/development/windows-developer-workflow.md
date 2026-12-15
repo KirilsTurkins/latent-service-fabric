@@ -509,6 +509,17 @@ comparison requires the same descriptor bytes, typed results, exact exports and
 confirmed exporter/queue cleanup. A truncated observation cannot pass this
 comparison. Runtime catalog series remain bounded metadata until owner drop.
 
+### Watch a signed aggregate without switching releases
+
+Use [the aggregate operator handoff](installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+before testing on WSL2. `dev deploy --publish-only` provides the publication
+ID an operator needs to bind scoped policies. `dev up --watch --build-only`
+compiles edits without publishing, switching a route or running deployment
+tests. These actions leave an uncertain command in the original workspace.
+Run `dev recover` as its original application subject. Purge refuses a
+pending transaction and removes the private application client only after
+the runtime has retired.
+
 ## Editor tasks and compiler locations
 
 The [optional terminal devcontainer](../component-development/devcontainer.md)

@@ -1,0 +1,243 @@
+"""Exercise delivered transactional tools through a selected authenticated frontend."""
+import base64
+import io
+import json
+from pathlib import Path
+import zipfile
+
+if __package__:
+    from .dev_packaged_guest import guest_argv
+    from .dev_packaged_process import Command, MAX_COMMANDS, digest, read_json, require, write_json
+else:
+    from dev_packaged_guest import guest_argv
+    from dev_packaged_process import Command, MAX_COMMANDS, digest, read_json, require, write_json
+
+ARCHIVE = 'sha256:61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c'
+ABI = 'lsf-host-abi-phase4-v1'
+MODULES = ('dev_packaged_transaction_guest', 'dev_packaged_transaction_peer', 'dev_packaged_transaction_operator',
+           'native_vm_counter', 'nats_test_support', 'nats_deferred_support')
+LAUNCH = r"""
+import base64, hashlib, json, os, stat, sys, tempfile
+from pathlib import Path
+os.umask(0o077)
+def pin(raw, expected):
+    if 'sha256:' + hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError('transaction-conductor-or-helper-digest')
+    return raw
+helper, expected, probe, workspace, mode = sys.argv[1:]
+selected=Path(helper)
+if not selected.is_absolute() or '..' in selected.parts or os.geteuid()==0:
+    raise ValueError('explicit-transaction-helper-path')
+for parent in selected.parents:
+    info=parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, os.geteuid()) or (
+        info.st_mode & 0o022 and not (info.st_uid == 0 and info.st_mode & stat.S_ISVTX)):
+        raise ValueError('protected-transaction-helper-parent')
+fd=os.open(helper, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+info=os.fstat(fd)
+if (not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid not in (0,os.geteuid())
+        or info.st_mode & 0o022 or not 1<=info.st_size<=16777216):
+    raise ValueError('protected-transaction-helper')
+with os.fdopen(os.dup(fd),'rb') as f:pin(f.read(16777217),expected)
+packet=json.loads(sys.stdin.buffer.read(2097153))
+with tempfile.TemporaryDirectory(prefix='lsf-qualified-') as temporary:
+    archive=Path(temporary)/'probe.zip'
+    archive.write_bytes(pin(base64.b64decode(packet.pop('probe'),validate=True),probe))
+    sys.path[0:0]=['/proc/self/fd/'+str(fd),str(archive)]
+    from dev_packaged_transaction_guest import run
+    print(json.dumps(run(workspace,mode,packet),sort_keys=True))
+"""
+
+
+def pack(source, target):
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, 'w') as archive:
+        for name in MODULES:
+            raw = (source / (name + '.py')).read_bytes()
+            require(len(raw) <= 65536, 'bounded-transaction-conductor-module')
+            entry = zipfile.ZipInfo(name + '.py', (2026, 9, 23, 0, 0, 0))
+            archive.writestr(entry, raw, compress_type=zipfile.ZIP_DEFLATED)
+    require(len(output.getvalue()) <= 65536, 'bounded-transaction-conductor')
+    target.write_bytes(output.getvalue())
+    return digest(target)
+
+
+def guest(api, config, item, mode, **fields):
+    require(len(api.report['commands']) < MAX_COMMANDS - 24, 'transaction-conductor-command-limit')
+    backend = read_json(api.state / item['workspace'] / 'backend.json')
+    require(backend['helperSha256'] == item['helperSha256'], 'transaction-conductor-helper-identity')
+    probe = Path(config['faultProbe']).with_name('transaction-probe.zip')
+    require(probe.stat().st_size <= 65536 and digest(probe) == config['transactionProbeSha256'],
+            'reviewed-transaction-conductor-required')
+    argv = guest_argv(api, item, ['/usr/local/bin/python3.13', '-I', '-B', '-c', LAUNCH,
+                      backend.get('helper', '/opt/latent-dev/helper.pyz'), item['helperSha256'],
+                      config['transactionProbeSha256'], item['workspace'], mode])
+    payload = {'probe': base64.b64encode(probe.read_bytes()).decode(), 'owner': item.get('peerOwner'), **fields}
+    command = Command(argv, api.root, api.env, input_bytes=json.dumps(payload).encode())
+    try:
+        require(command.finish(330) == 0, 'installed-transaction-' + mode + '-failed')
+        return json.loads(command.raw())
+    finally:
+        try:
+            command.abort_controller()
+        finally:
+            # Never include the input packet, broker credentials, or helper source.
+            observation = command.receipt()
+            observation.pop('argv')
+            api.report['commands'].append({**observation, 'purpose': 'transaction-' + mode})
+
+
+def initialize(api, config, item):
+    archive = Path(config['faultProbe']).with_name('transaction-nats.tar.gz')
+    require(not archive.is_symlink() and archive.stat().st_size == 6874606 and digest(archive) == ARCHIVE,
+            'reviewed-jetstream-qualification-archive')
+    with archive.open('rb') as source:
+        for index in range(5):
+            data = base64.b64encode(source.read(1440000)).decode()
+            result = guest(api, config, item, 'part', part=index, data=data)
+            require(result['part'] == index and result['owner'] == item.setdefault('peerOwner', result['owner']),
+                    'transaction-peer-transfer-owner')
+    return guest(api, config, item, 'configure')
+
+
+def application(api, config, helper_sha, target, backend_config, project_parent):
+    if __package__:
+        from .dev_packaged_windows import acquire, inputs, configure_test
+    else:
+        from dev_packaged_windows import acquire, inputs, configure_test
+    workspace = 'test-tx-c-' + target
+    if target == 'wsl':
+        user = api.call('wsl-workspace', '--workspace', workspace, '--helper-sha256', helper_sha)['user']
+    else:
+        import os
+        import pwd
+        backend = read_json(backend_config)
+        require(backend['helperSha256'] == helper_sha and backend['kind'] == ('linux' if target == 'direct' else 'ssh'),
+                'explicit-transaction-test-backend')
+        api.call('connect', '--workspace', workspace, '--backend-config', backend_config)
+        user = backend.get('user', pwd.getpwuid(os.getuid()).pw_name)
+    item = {'workspace': workspace, 'helperSha256': helper_sha, 'user': user, 'target': target}
+    candidate = config['artifacts']['cTransaction']
+    runtime, tools = inputs(api, config, 'c', 19, transaction=True)
+    item['installation'] = api.call('install', '--workspace', workspace, '--runtime-inputs', runtime, timeout=1200)
+    item['tools'] = api.call('install-tools', '--workspace', workspace, '--tool-inputs', tools, timeout=1800)
+    require(item['tools']['publisherAuthenticated'] is True and item['tools']['hostAbi'] == ABI
+            and item['tools']['sourceCommit'] == config['sourceCommit'], 'authenticated-transaction-tools-required')
+    cache = acquire(api, config, candidate, 'linux-x86_64')
+    require(cache['bundle'] == item['tools']['bundle'], 'selected-transaction-template-must-match-compiler')
+    templates = api.state / 'bundles' / cache['bundle']
+    entry = read_json(templates / 'templates.json')['templates']['transactional-aggregate']
+    relative = Path(entry['path']).relative_to('templates').as_posix()
+    profile = initialize(api, config, item)
+    profile_path = api.root / 'transaction-profile.json'
+    write_json(profile_path, profile)
+    project = (project_parent or api.root) / ('Owned aggregate ' + target)
+    api.call('init', project, '--bundle', cache['bundle'], '--template', relative,
+             '--template-sha256', entry['identity'], '--transaction-profile', profile_path)
+    item.update(project=str(project), transactionProfile=profile, template=entry['identity'])
+    api.call('trust', '--workspace', workspace, '--project', project)
+    item['build'] = api.call('build', '--workspace', workspace, '--project', project, timeout=1200)
+    configure_test(api, item, 'signed-fixture')
+    roots = api.call('prepare-state-roots', '--workspace', workspace, timeout=200)
+    require(roots['createdStoreRoot'] and roots['createdCheckpointRoot'], 'protected-transaction-roots')
+    return item
+
+
+def deploy(api, config, item):
+    name = item['workspace']
+    item['bootstrap'] = api.start(name)
+    published = api.call('deploy', '--workspace', name, '--publish-only', timeout=360)
+    require(published['deployed'] is False
+            and published['componentDigest'] == item['build']['artifacts']['component'], 'confirmed-signed-publication')
+    api.down(name)
+    item['review'] = guest(api, config, item, 'review')
+    api.start(name)
+    item['authority'] = guest(api, config, item, 'policy')
+    deployment = api.call('deploy', '--workspace', name, timeout=360)
+    require(deployment['publication'] == published['publication'] == item['review']['publication']
+            == item['authority']['publication'], 'original-publication-and-policy-required')
+    item.update(publication=published, deployment=deployment)
+    api.down(name)
+    item['activation'] = guest(api, config, item, 'activate')
+    item['active'] = api.start(name)
+    item['namespace'] = guest(api, config, item, 'create')
+
+
+def exercise(api, config, item):
+    name = item['workspace']
+
+    def scenario(suffix, *options):
+        result = api.call('test', '--workspace', name, '--environment', 'node', '--select',
+                          'transactional-aggregate-' + suffix, *options, timeout=325)
+        require(result['passed'] is True and len(result['results']) == 1
+                and result['results'][0]['status'] == 'passed', 'actual-selected-transaction-scenario-required')
+        return result['results'][0]
+
+    item['firstRead'] = scenario('0')
+    item['rejected'] = scenario('reject', '--allow-transaction-commands')
+    discarded = guest(api, config, item, 'lose')
+    item['afterLoss'] = api.down(name)
+    api.start(name)
+    result = api.call('recover', '--workspace', name)
+    recovered = result['data']['command']
+    require(result['category'] == 'success' and recovered['key']['clientKey'] == discarded['operation']
+            and recovered['commandId'] == discarded['commandId'] and recovered['attemptId'] == discarded['attemptId']
+            and recovered['commit'] == discarded['commit'], 'recover-original-transaction-no-replay')
+    item['discarded'] = discarded
+    item['freshRead'] = scenario('0')
+    item['retained'] = guest(api, config, item, 'retained')
+    require(item['retained']['accepted'] == discarded['accepted'], 'original-stream-message-must-survive-restart')
+    api.down(name)
+
+
+def watch(api, config, item, *, tool_root=None):
+    workspace = item['workspace']
+    project = Path(item['project'])
+    code = project / 'app/src/main.c'
+    before = code.read_bytes()
+    marker = b'frame->count += frame->delta;'
+    require(before.count(marker) == 1, 'specific-maintained-c-aggregate-source')
+    updated = before.replace(marker, b'frame->count += frame->delta + 1;')
+    api.start(workspace, project=project, build_only=True,
+              **({'tool_root': tool_root} if tool_root is not None else {}))
+    process = api.running[workspace]
+    try:
+        initial = process.until(lambda event: event.get('event') == 'built', 1200)
+        require(initial['build']['artifacts']['component'] == item['build']['artifacts']['component'],
+                'watch-original-compiled-component-required')
+        after = len(process.events())
+        code.write_bytes(updated)
+        changed = process.until(lambda event: event.get('event') == 'built', 1200, after=after)
+        component = changed['build']['artifacts']['component']
+        require(component != initial['build']['artifacts']['component'] and changed['publicationAttempted'] is False,
+                'edited-component-must-remain-unpublished')
+        after = len(process.events())
+        code.write_bytes(updated + b'\n#error deliberate compiler failure in disposable aggregate\n')
+        failure = process.until(lambda event: event.get('event') == 'edit-failed', 1200, after=after)
+        require(failure['phase'] == 'build' and failure['uncertain'] is False
+                and failure['code'] == 'guest-build-failed-last-deployment-retained', 'real-compiler-failure-required')
+        require(not any(event.get('event') == 'deployed' for event in process.events()), 'no-automatic-switch-on-edit')
+        item['afterEdit'] = guest(api, config, item, 'after-edit')
+        require(item['afterEdit'] == {**item['retained'], 'afterEdit': True}, 'unchanged-deployed-aggregate-after-edit')
+        item['editedComponent'] = component
+    finally:
+        try:
+            api.down(workspace)
+        finally:
+            code.write_bytes(updated)
+    item['preservedSource'] = digest(code)
+
+
+def campaign(api, config, helper_sha, target, *, backend_config=None, project_parent=None):
+    require(target in {'direct', 'ssh', 'wsl', 'container'}, 'closed-transaction-platform')
+    item = application(api, config, helper_sha, target, backend_config, project_parent)
+    name = item['workspace']
+    deploy(api, config, item)
+    exercise(api, config, item)
+    watch(api, config, item)
+    item['retirement'] = guest(api, config, item, 'retire-peer')
+    item['purge'] = api.call('purge', '--workspace', name, '--confirm-workspace', name, timeout=180)
+    require(item['purge']['state'] == 'purged' and item['preservedSource'] == digest(Path(item['project']) / 'app/src/main.c'),
+            'purge-only-owned-resources')
+    item['passed'] = True
+    return item

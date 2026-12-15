@@ -247,7 +247,7 @@ def helper(output: Path, resource_snapshot=None) -> str:
                  "guest_api_analysis", "guest_compiler_capture", "guest_compiler_edges",
                  "application_dependencies", "application_dependency_store", "application_dependency_tools",
                  "application_dependency_approval", "guest_dependency_inputs", "rust_compiler_environment",
-                 "build_snapshot", "rust_capsule_project", "guest_resources", "outbound_stream_operator"):
+                 "build_snapshot", "rust_capsule_project", "guest_resources", "outbound_stream_operator", "transaction_guest_project"):
         entries[f"tools/{name}.py"] = (ROOT / f"tools/{name}.py").read_bytes()
     # The helper only inspects Rust builds. Freeze the matching producer's
     # recipe names here so an installed viewer never needs a source checkout.

@@ -33,7 +33,7 @@ def validate(case: dict) -> None:
         integer(scope["expectedEffectCount"], 0, 128)
 
 
-def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: dict) -> dict:
+def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: dict, *, caller=None) -> dict:
     if journal.read()["pending"] is not None:
         raise DevError("recover-original-operation-before-new-mutation", uncertain=True)
     scope = case["transactionCommand"]
@@ -47,6 +47,8 @@ def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: 
               "entity": scope.get("entity"), "route": scope.get("route"), "publication": revision["publicationId"],
               "inputSha256": digest(raw), "budgetSha256": digest(encode(budget)),
               "expectedVersionsSha256": digest(encode(expected))}
+    if caller is not None:
+        intent["caller"] = caller
     operation = journal.begin("transaction-command", intent)
     options = []
     for field in ("entity", "route"):

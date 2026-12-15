@@ -27,7 +27,8 @@ CONDUCTORS = ('dev_packaged_probe', 'dev_packaged_process', 'dev_packaged_bootst
     'dev_packaged_failures', 'dev_failure_case_inputs', 'dev_clock_case_inputs', 'dev_packaged_security',
     'dev_packaged_isolation', 'dev_packaged_watch_guest', 'dev_packaged_watch_observer',
     'dev_watch_case_inputs', 'dev_watch_inflight', 'dev_watch_revocation', 'dev_packaged_authority',
-    'dev_packaged_recovery_guest', 'dev_packaged_recovery_windows', 'dev_packaged_newcomer')
+    'dev_packaged_recovery_guest', 'dev_packaged_recovery_windows', 'dev_packaged_newcomer',
+    'dev_packaged_transaction')
 
 
 def checked(condition, code):
@@ -104,12 +105,21 @@ def main():
         from .dev_packaged_container_host import CLI_SHA512
     else:
         from dev_packaged_container_host import CLI_SHA512
+    if __package__:
+        from .dev_packaged_transaction import ARCHIVE, pack
+    else:
+        from dev_packaged_transaction import ARCHIVE, pack
+    probe = pack(ROOT / 'tools', target / 'transaction-probe.zip')
+    broker = download('https://github.com/nats-io/nats-server/releases/download/v2.14.6/nats-server-v2.14.6-linux-amd64.tar.gz',
+                      maximum=8 * 1024**2)
+    checked('sha256:' + hashlib.sha256(broker).hexdigest() == ARCHIVE, 'reviewed-transaction-peer-digest')
+    (target / 'transaction-nats.tar.gz').write_bytes(broker)
     archive = download('https://registry.npmjs.org/@devcontainers/cli/-/cli-0.89.0.tgz')
     checked(base64.b64encode(hashlib.sha512(archive).digest()).decode() == CLI_SHA512, 'reviewed-devcontainer-cli-digest')
     (target / 'devcontainer-cli.tgz').write_bytes(archive)
     plan = {'sourceCommit': source, 'version': selected['developer']['version'],
         'approvedDeveloperPolicy': selected['developer'], 'approvedRuntimePolicy': selected['runtime'],
-        'consentProvisionAndInstall': True, 'independentPolicyApproved': True,
+        'consentProvisionAndInstall': True, 'independentPolicyApproved': True, 'transactionProbeSha256': probe,
         'verificationInputs': {'verifierSha256': verifiers, 'trustedRootSha256': 'sha256:' + TRUSTED_ROOT_SHA},
         'candidateRuns': runs, 'conductorSourceCommit': os.environ['GITHUB_SHA'],
         'newcomerGuide': {'path': guide.relative_to(ROOT).as_posix(),

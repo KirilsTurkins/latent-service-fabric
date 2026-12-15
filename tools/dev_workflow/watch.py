@@ -10,10 +10,12 @@ from .common import DevError, MAX_DEPLOY_SECONDS, require
 
 def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emit,
         editor_diagnostics: bool = False, check_session=lambda: None, test_selection: list[str] | None = None,
-        executable_approval=None, measure_runtime=False) -> dict:
+        executable_approval=None, measure_runtime=False, build_only=False) -> dict:
     from tools.build_process_signals import owned_cancellation
     require(source is not None, "watch-project-required")
     selection = test_selection or []
+    require(type(build_only) is bool and not (build_only and (selection or measure_runtime)),
+            "build-only-without-deployment-tests-required")
     require(not selection or workspace.name.startswith("test-"), "focused-watch-tests-require-test-workspace")
     require(len(selection) <= 128 and len(set(selection)) == len(selection), "focused-test-selection-limit")
     source = source.absolute()
@@ -22,6 +24,8 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
         from .executable_approval import selection as approval_selection
         approval_selection(project.load(source)[0], executable_approval)
     approval = {'executable_approval': executable_approval} if executable_approval is not None else {}
+    if build_only:
+        approval["build_only"] = True
     last_observed, last_error = None, None
     current = state.load(workspace, "watch-deployment.json") if (workspace / "watch-deployment.json").exists() else None
     def event(name: str, **fields):
@@ -64,6 +68,9 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
                                   editor_diagnostics=editor_diagnostics, **approval)
                     require(observation() == observed_source, "guest-build-superseded")
                     require(connection.call("status", {}).get("state") == "ready", "workspace-stopped-before-deployment")
+                    if build_only:
+                        event("built", build=built, publicationAttempted=False)
+                        continue
                     phase = "deploy"
                     # Once dispatched, this mutation completes or becomes uncertain.
                     # A subsequent edit never cancels it into an automatic replay.
