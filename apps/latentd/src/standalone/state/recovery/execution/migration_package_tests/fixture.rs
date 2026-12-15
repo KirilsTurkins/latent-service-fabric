@@ -109,7 +109,7 @@ impl Fixture {
         )
         .unwrap();
         let namespace = capture_namespace(&store, &current, &original).await;
-        let (runtime, review) = Codecs::identities(&catalog, &authority.actor).unwrap();
+        let (runtime, review) = Codecs::identities(&catalog, &authority.actor, &action).unwrap();
         let checkpoint =
             ExternalCheckpoint::initial(settings.store_identity.clone(), 1, 1, 1_100_000).unwrap();
         let codecs = Arc::new(Codecs {
@@ -229,6 +229,7 @@ impl Fixture {
             .unwrap();
         self.idle().await;
         self.reseal(Action::StageMigration {
+            target_writer: None,
             operation_id: "installed-migration".into(),
             file: self.file(name),
             expected_view: expected,

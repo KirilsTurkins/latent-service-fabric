@@ -214,6 +214,34 @@ class SchemaViewControls(unittest.TestCase):
             self.assertEqual(requests[2], {"action": "inspect-migration", "operationId": requests[1]["operationId"]})
             self.assertEqual(requests[4], requests[2])
 
+    def test_current_writer_deployment_waits_for_verified_rewrite(self):
+        with self.descriptors() as (old, new, original, target):
+            for drift in (False, True):
+                subject = self.conductor(old, new, original, target)
+                activation = SimpleNamespace(active="put-once-compatible-v2", select_metadata=Mock())
+                subject.node.current_activation = activation
+                subject.publication = "writer"
+                if drift:
+                    subject.responses[-1]["migration"]["packageDigest"] = "sha256:" + "5" * 64
+                observed = []
+
+                def action(value, **_):
+                    activation.select_metadata.assert_not_called()
+                    self.assertEqual(subject.publication, "compatible")
+                    observed.append(value)
+                    return subject.responses[len(observed) - 1]
+
+                subject.action.side_effect = action
+                with self.assertRaises(ValueError if drift else AfterSchema):
+                    subject.schema(4)
+                self.assertEqual([row.get("targetWriter") for row in observed],
+                                 [None, "writer", None, "writer", None])
+                if drift:
+                    activation.select_metadata.assert_not_called()
+                else:
+                    activation.select_metadata.assert_called_once_with(subject.writer, "writer-metadata")
+                    self.assertEqual(subject.publication, "writer")
+
     def test_reopened_checkpoint_and_migration_refuse_drift_before_next_write(self):
         with self.descriptors() as (old, new, original, target):
             for index, field, value in [(0, "manifestDigest", "sha256:" + "4" * 64),

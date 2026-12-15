@@ -12,6 +12,45 @@ use fixture::*;
 use latent_state::{embedded::StoreError, recovery::snapshot::RequiredArtifact};
 
 #[tokio::test]
+async fn a_decoder_or_current_publication_id_alone_cannot_select_a_migration_writer() {
+    let fixture = Box::pin(Fixture::new(2)).await;
+    let catalog = &fixture.codecs.catalog;
+    let original = catalog.primary().schema.declaration_digest();
+    let mut action = Action::StageMigration {
+        operation_id: "select-writer".into(),
+        file: fixture.file("installed.snapshot"),
+        expected_view: vec![],
+        checkpoint_digest: "unused".into(),
+        checkpoint_manifest_digest: "unused".into(),
+        target_writer: None,
+    };
+    assert_eq!(
+        catalog
+            .reviewed_schema(&action)
+            .unwrap()
+            .declaration_digest(),
+        original
+    );
+    for publication in catalog
+        .schemas
+        .iter()
+        .map(|one| one.operation.publication().publication().as_str())
+        .chain(["missing"])
+    {
+        let Action::StageMigration { target_writer, .. } = &mut action else {
+            unreachable!()
+        };
+        *target_writer = Some(publication.to_owned());
+        assert!(matches!(
+            catalog.reviewed_schema(&action),
+            Err(StoreError::UnsupportedFormat)
+        ));
+        assert!(Codecs::identities(catalog, "operator", &action).is_err());
+    }
+    assert!(fixture.finish().await);
+}
+
+#[tokio::test]
 async fn protected_snapshot_receipt_recovers_only_the_original_archive() {
     let mut fixture = Box::pin(Fixture::new(1)).await;
     let written = fixture.snapshot().await;

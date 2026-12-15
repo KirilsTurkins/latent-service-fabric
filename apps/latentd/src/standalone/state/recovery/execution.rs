@@ -590,6 +590,7 @@ async fn migration(
         expected_view,
         checkpoint_digest,
         checkpoint_manifest_digest,
+        ..
     }
     | Action::CompleteMigration {
         operation_id,
@@ -597,10 +598,16 @@ async fn migration(
         expected_view,
         checkpoint_digest,
         checkpoint_manifest_digest,
+        ..
     }) = &codecs.action
     else {
         return Err(super::denied());
     };
+    let schema = codecs
+        .catalog
+        .reviewed_schema(&codecs.action)
+        .map_err(storage)?
+        .clone();
     let selected = Arc::clone(&codecs);
     let operation = operation_id.clone();
     let view_token = expected_view.clone();
@@ -660,7 +667,7 @@ async fn migration(
             .migrate_aggregate(
                 snapshot,
                 request,
-                codecs.catalog.primary().schema.clone(),
+                schema,
                 (
                     latent_state::recovery::migration::AggregateMigrationRecipe::JavaAggregate,
                     phase,
