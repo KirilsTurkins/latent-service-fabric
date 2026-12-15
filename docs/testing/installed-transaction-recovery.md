@@ -521,6 +521,9 @@ protected-file/audit/policy/binding requirements; the exact counter field is
 `{"formatVersion":1,"mode":"signed-service-integration"}`. This native effect
 owner requires the exact signed nonoptional INTENT import and deferred
 requirements, and refuses an immediate HTTP import or guest deployment grant.
+The separate [HTTP denial profile](../development/deferred-http-installation.md#selecting-service-dispatch)
+requires the HTTP ABI, zero outbound budget and no guest HTTP grant. It lets
+a signed guest observe a permission error after staging an intent.
 Every dispatch still requires current publication, provider, configuration,
 credential reference and HTTP policy/binding fences for the derived service
 principal. The selected scope and grant restriction remain sealed in the

@@ -1,12 +1,53 @@
 """The installed fixture uses one immutable selection per supported signing group."""
 from dataclasses import replace
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from tools.java_transaction_qualification import installed_inputs as installed
+from tools.java_transaction_qualification import installed_capture as capture, installed_inputs as installed
 from tools.java_transaction_qualification.current_inputs import CurrentSelection, NAMES
+
+
+class InstalledCapture(unittest.TestCase):
+    def test_only_selected_inputs_copy_and_every_original_digest_is_checked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, out = root / "run", root / "portable"
+            (source / "compiled").mkdir(parents=True)
+            (source / "project").mkdir()
+            (source / "project/capsule-project.json").write_bytes(b"{}")
+            (source / "compiler-cache").write_bytes(b"unselected")
+            pins = {}
+            for key, name in capture.MATERIAL.items():
+                target = source / "compiled" / name if key == "component" else source / name
+                raw = key.encode()
+                pins[key] = {"bytes": len(raw), "sha256": capture.digest(raw)}
+                target.write_bytes(raw)
+
+            def verify(directory, row):
+                self.assertEqual((directory / "project/capsule-project.json").read_bytes(), b"{}")
+                self.assertFalse((directory / "compiler-cache").exists())
+                return SimpleNamespace(name=row.variant, component_digest=row.component_digest,
+                                       compiler_source=row.source_commit)
+
+            row = capture.capture(source, out, "aggregate", pins, verify)
+            self.assertEqual(row["componentDigest"], capture.digest(b"component"))
+            self.assertEqual((out / "component.wasm").read_bytes(), b"component")
+            for key in capture.MATERIAL:
+                bad = dict(pins)
+                bad[key] = dict(pins[key], sha256=capture.digest(b"replacement"))
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "material-mismatch"):
+                    capture.capture(source, root / ("bad-" + key), "aggregate", bad, verify)
+
+    def test_reject_output_overlapping_the_original_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaisesRegex(ValueError, "separate-installed-java-output"):
+                capture.prepare(schema=root, diagnostic=root, acceptance=root,
+                                early_http=root, poststage=root, output=root / "prepared")
+            self.assertEqual(list(root.iterdir()), [])
 
 
 class InstalledJavaInputs(unittest.TestCase):

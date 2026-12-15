@@ -45,6 +45,26 @@ service identity, publication and actual provider reference. Each actual GET,
 POST and lookup path is checked again against that current policy before network
 polls. Lookup never falls through to POST. Audit-required dispatch fails closed.
 
+### Selecting service dispatch
+
+If `deferredHttp.dispatchAuthority` is absent, dispatch must match the
+original deployment grant. To separate the service dispatcher from the guest,
+set `formatVersion` to `1` and choose one explicit `mode`.
+
+| Mode | Guest interface |
+| --- | --- |
+| `signed-service-integration` | No immediate HTTP import or HTTP deployment grant |
+| `signed-service-integration-deny-guest-http` | One required HTTP import for typed denial, no HTTP deployment grant and zero outbound requests in the signed capsule and deployment |
+
+Both modes require the signed, nonoptional intent interface, the exact deferred
+requirements and current service dispatch policy. The second mode lets a strict
+guest handle a denied call after staging work. It supplies no network access.
+JetStream accepts only the first mode. Changing the mode changes the installed
+configuration identity. Review the binding before restarting the node.
+
+See [the signed Java checks](../testing/java-transaction-qualification.md)
+for a rejection that discards both the staged write and the intent.
+
 Rule publication retains the captured policy generation, current signed source
 and namespace lifecycle, original native reservation and resident metadata.
 Dispatch stays paused until all configured installations finish and readiness
