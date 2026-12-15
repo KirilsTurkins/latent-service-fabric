@@ -55,7 +55,12 @@ python3 tools/compile_transaction_guests.py --language rust --output "$guest_roo
 LSF_TRANSACTION_GUEST_ROOT="$guest_root" cargo test --locked -p latent-wire --lib   phase4::local_transaction::tests::mixed_queries:: -- --ignored --nocapture --test-threads=1
 ```
 
-The control reads an original view while a write is paused, then uses each
+The result-boundary component also calls the command constructor directly
+before and during a query. Its query can only succeed if the host returns
+`WrongMode` each time. Check that the repeated query over the same minimum
+leaves command, result, inbox, outbox and business state counts at zero.
+
+The mixed control reads an original view while a write is paused, then uses each
 commit's version as the minimum for a fresh query. It times 24 successful
 commits, queries and original-result replays with two activation cells and
 a paused dispatcher. The assertions check the final business value, one

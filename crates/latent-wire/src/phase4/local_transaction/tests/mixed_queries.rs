@@ -81,6 +81,28 @@ async fn mixed_queries_keep_fresh_views_without_growing_durable_history() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires the maintained compiled Rust result-boundary guest"]
+async fn command_resource_is_refused_before_and_during_each_read_only_guest_view() {
+    let fixture = Fixture::with_large_result_guest().await;
+    // The guest calls the command import directly. It can only return a value
+    // if every acquisition reports WrongMode and the ordinary query still works.
+    let (count, view) = query(&fixture, None).await;
+    assert_eq!(count, 0);
+    assert_eq!(query(&fixture, Some(view.clone())).await, (0, view));
+    for family in [
+        Family::Command,
+        Family::Result,
+        Family::Inbox,
+        Family::Outbox,
+        Family::State,
+    ] {
+        assert_eq!(fixture.rows(family).await, 0);
+    }
+    assert_eq!(fixture.executions(), 0);
+    fixture.shutdown().await;
+}
+
 async fn query(fixture: &Fixture, minimum_view_version: Option<Vec<u8>>) -> (u64, Vec<u8>) {
     let request = t::QueryRequest {
         profile: Some(latent_rpc::phase4::current_profile()),
