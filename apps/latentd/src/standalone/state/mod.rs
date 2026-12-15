@@ -19,6 +19,8 @@ mod maintenance;
 mod preparation;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod recovery;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod retained;
 mod runtime;
 mod stateless;
 mod store;
@@ -37,42 +39,7 @@ pub use runtime::StateRetirementReport;
 pub(in crate::standalone) use stateless::require_stateless_mode;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) fn check_retained(
-    settings: &crate::config::NodeSettings,
-) -> Result<(), latent_core::PlatformError> {
-    use latent_core::{ActivationClock, SystemActivationClock};
-    use latent_effects::dispatch_store::DispatchCatalog;
-    use latent_state::protected_store::ProtectedCheckpointConfig;
-    use std::sync::Arc;
-
-    let state = settings.state.as_ref().ok_or_else(unavailable)?;
-    if state.create_if_missing {
-        let root = latent_protected_files::ProtectedRoot::open(&state.store.root)?;
-        if root.check_empty().is_ok() {
-            // A surviving external checkpoint still owns the prior store.
-            // An empty replacement directory is not a new installation.
-            return latent_protected_files::ProtectedRoot::open(&state.checkpoint_root)?
-                .check_empty();
-        }
-    }
-    let clock: Arc<dyn ActivationClock> = Arc::new(SystemActivationClock);
-    let mut bootstrap = StateBootstrap::new_state(state, &clock)?;
-    let original = bootstrap.original();
-    let quotas = validation::quotas(state);
-    state
-        .store
-        .check_retained_installation(
-            bootstrap.take_memory()?,
-            crate::config::state::STARTUP_VALIDATOR_BYTES,
-            &ProtectedCheckpointConfig {
-                root: state.checkpoint_root.clone(),
-            },
-            &state.store_identity,
-            DispatchCatalog::checkpoint,
-            |view| validation::validate_inventory(view, &state.store_identity, &quotas, &original),
-        )
-        .map_err(|_| unavailable())
-}
+pub(crate) use retained::check_retained;
 
 fn unavailable() -> latent_core::PlatformError {
     super::error(

@@ -47,7 +47,7 @@ impl ProtectedStoreConfig {
         validator_bytes: u64,
         checkpoint: &super::ProtectedCheckpointConfig,
         identity: &crate::store_identity::StoreIdentity,
-        dispatch: fn(
+        dispatch: impl FnOnce(
             &crate::embedded::ReadView,
         ) -> Result<Option<(u64, u64)>, crate::embedded::StoreError>,
         inventory: impl FnOnce(

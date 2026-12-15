@@ -380,6 +380,16 @@ external checkpoint, catalogs and configuration together. Restore the
 complete matching backup if they were separated. A held owner requires a
 clean stop before another attempt.
 
+For an initial installation, use ordinary preflight and start the node once
+before testing retained state. Even with `createIfMissing`, two empty roots
+cannot prove that a previous installation survived. When local immutable
+payloads are configured, retain the original `provider-blobs-<id>` directory
+with its owner, lock, object files and durable mode. Candidate checks reopen
+that directory, verify its binding and read the bytes required by the retained
+state, results and effects. A missing owner, changed provider epoch or corrupt
+object prevents activation. The check cannot enable retention on an ordinary
+provider or grant access to any payload.
+
 If that check refuses an upgrade of a running systemd service requested with
 `--start`, the installer verifies the original release, unit and retained store,
 then starts the still-selected original service and checks authenticated
