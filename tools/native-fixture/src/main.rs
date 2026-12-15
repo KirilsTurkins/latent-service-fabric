@@ -147,15 +147,7 @@ fn package(bundled: &Path) -> Result<latent_packaging::PackageBundle> {
 }
 
 fn counter_package(directory: &Path) -> Result<latent_packaging::PackageBundle> {
-    let limits = PackagingLimits {
-        manifest_profile: latent_manifest::ManifestValidationProfile::phase4(
-            latent_core::BudgetProfile::Phase4,
-            latent_core::PHASE4_HOST_ABI_V1,
-            &latent_manifest::phase4_host_abi_digest(),
-        )
-        .map_err(|_| "fixture-counter-profile")?,
-        ..PackagingLimits::default()
-    };
+    let limits = PackagingLimits::phase4().map_err(|error| error.message)?;
     let source = latent_packaging::decode_package_source(
         &read(&directory.join("package-source.json"))?,
         limits,

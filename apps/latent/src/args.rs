@@ -75,17 +75,14 @@ impl Cli {
         if !self.phase4 {
             return Ok(latent_manifest::ManifestValidationProfile::default());
         }
-        latent_manifest::ManifestValidationProfile::phase4(
-            latent_core::BudgetProfile::Phase4,
-            latent_core::PHASE4_HOST_ABI_V1,
-            &latent_manifest::phase4_host_abi_digest(),
-        )
-        .map_err(|_| {
-            crate::error::Failure::local(
-                "unsupported-manifest-profile",
-                "The selected transaction manifest profile is unsupported.",
-            )
-        })
+        latent_packaging::PackagingLimits::phase4()
+            .map(|limits| limits.manifest_profile)
+            .map_err(|_| {
+                crate::error::Failure::local(
+                    "unsupported-manifest-profile",
+                    "The selected transaction manifest profile is unsupported.",
+                )
+            })
     }
 }
 

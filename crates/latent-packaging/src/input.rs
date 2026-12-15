@@ -85,6 +85,25 @@ pub struct PackagingLimits {
 }
 
 impl PackagingLimits {
+    /// Select the built-in transaction ABI and accounting profile explicitly.
+    /// Package bytes cannot request this profile or confer runtime authority.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the built-in host and manifest profiles disagree.
+    pub fn phase4() -> Result<Self, PlatformError> {
+        let manifest_profile = latent_manifest::ManifestValidationProfile::phase4(
+            latent_core::BudgetProfile::Phase4,
+            latent_core::PHASE4_HOST_ABI_V1,
+            &latent_manifest::phase4_host_abi_digest(),
+        )
+        .map_err(|_| crate::invalid("unsupported-manifest-profile"))?;
+        Ok(Self {
+            manifest_profile,
+            ..Self::default()
+        })
+    }
+
     pub(crate) fn validate(self) -> Result<(), PlatformError> {
         self.package.validate()?;
         self.semantics.validate()?;
