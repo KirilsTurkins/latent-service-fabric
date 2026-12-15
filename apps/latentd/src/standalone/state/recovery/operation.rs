@@ -169,6 +169,7 @@ async fn prepare(
         && !matches!(
             &request.request,
             Action::InspectNamespace {}
+                | Action::InspectRetainedCapacity {}
                 | Action::InspectMigration { .. }
                 | Action::InspectPayloadOwners { .. }
                 | Action::InspectRetiredPayloads { .. }
@@ -331,7 +332,15 @@ async fn prepare(
                         original,
                         _metadata: metadata,
                     });
-                    codecs.closure(&view).map_err(|_| super::denied())?;
+                    if matches!(codecs.action, Action::InspectRetainedCapacity {}) {
+                        // This read exposes one ledger. It cannot certify the decoders
+                        // for a backup, mutation or any other namespace in this store.
+                        codecs
+                            .validate_installation(&view)
+                            .map_err(|_| super::denied())?;
+                    } else {
+                        codecs.closure(&view).map_err(|_| super::denied())?;
+                    }
                     Ok(codecs)
                 })();
                 Ok(result)

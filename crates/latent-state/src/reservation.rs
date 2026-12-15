@@ -5,7 +5,7 @@
 
 use crate::embedded::{Family, RowKey, StoreError};
 mod ledger;
-pub use ledger::{namespace_ledger_key, NamespaceLedger};
+pub use ledger::{namespace_ledger_key, NamespaceCharges, NamespaceLedger};
 
 pub const KEY_PREFIX: &[u8] = b"logical-reservation-v1\0";
 const MAGIC: &[u8] = b"LSR\x01";

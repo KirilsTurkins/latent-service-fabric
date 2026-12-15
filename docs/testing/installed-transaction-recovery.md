@@ -34,6 +34,7 @@ Current action fields are:
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-snapshot` | original `operationId` and `file: {root,name}` |
 | `inspect-namespace` | none |
+| `inspect-retained-capacity` | none. The current publication selects the namespace. Omit `decoderSources`. |
 | `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` or `reviewReclamation` |
 | `inspect-retired-payloads` | optional `cursor` |
 | `reclaim-retired-payload` | `digest`, `sizeBytes`, `mediaType`, exact `expectedView` and `reclaimToken` from a reviewed inspection |
@@ -76,6 +77,24 @@ available for drain or explicit reconciliation. Run the check while the
 publication still has inspection authority. The bounded `retainedFormats` array names
 each retained decoder dependency and reports its row, byte and unresolved
 counts as decimal strings. One record can require more than one decoder.
+
+For a stopped installation with several namespaces, select one current
+publication and use `inspect-retained-capacity` with `namespace-inspect`
+permission. The node checks the protected installation, current grant, schema,
+incarnation, clock and durable ledger. The response names only the selected
+tenant, namespace, incarnation and generation alongside `retainedCapacity`.
+This action makes no changes. It cannot certify full backup or restore
+compatibility across namespaces.
+
+Both namespace inspection and the narrower read report `retainedCapacity`.
+With status `accounted`, each counter lists `used`, `limit` and `remaining`.
+The effect byte charge includes space for delivery history. A command that
+stages two effects needs room for both even when their payloads are tiny.
+`reservedResultBytes` is part of `resultBytes.used` and includes the recovery
+reservation. Adding those counters together would count the same bytes twice.
+`not-recorded` and `legacy-unaccounted` give no headroom estimate. A missing
+ledger with retained results or unresolved effects fails inspection.
+Tenant limits and physical file capacity can independently restrict new work.
 
 Namespace inspection reports the protected file through `storeCapacity`, including
 its observed length, configured limit, growth headroom and compaction activity.

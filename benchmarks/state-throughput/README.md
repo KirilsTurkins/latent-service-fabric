@@ -116,6 +116,34 @@ them on the same host and filesystem. This schedule measures 108 HTTP
 exchanges and 84 guest executions. Use the [paired delivery check](../../examples/stateful-reference/README.md#check-the-paired-deliveries)
 on a separate browser run for actual recipient and stream observations.
 
+## Saturate the effect byte budget
+
+Use the same inputs with `--hold-backlog` on a **fresh disposable installation**.
+The operator needs dispatcher control, status and namespace inspection for both
+users. Give each namespace 96 effect rows, 4 MiB of effect bytes, 64 command
+rows and 1 MiB for recovery. Use the reference three-attempt effect profile.
+Reserve enough tenant-wide capacity for both namespaces. Keep the two peers
+available for independent observation. The workload takes ownership of the
+node and deliberately leaves delivery paused across shutdown and restart.
+
+Each of the six signed backends commits four edits for Alice. Two additional
+edits on the last backend fill the byte budget to 4,085,276 bytes. Each effect
+reserves 78,563 bytes including history. Only 109,028 bytes remain, less than
+the 157,126 needed for a pair. The next edit must produce a recoverable
+technical abort with the same fence on lookup, no effects and no state change.
+Bob then commits independently. The operator reasserts the pause at capacity
+and retrieves its audited receipt. No failed request is resubmitted.
+
+The driver stops the node, checks that the application credential cannot read
+operator capacity and verifies both ledgers with the installed operator.
+A new process must recover the same two views and 54 pending effects, with
+no active dispatch jobs, claims or guest owners. Inspect the private
+`*-pressure.json`, `overflow.json`, `filled.json`, `capacity-*.json`,
+`reopened.json` and `summary.json` files. Timings for operator calls include
+CLI startup. This schedule measures a held dispatcher. Provider outage,
+redelivery and recipient acknowledgement require separate observations.
+Keep this installation isolated from production destinations.
+
 ## Required metrics
 
 - `transactions_per_second`
