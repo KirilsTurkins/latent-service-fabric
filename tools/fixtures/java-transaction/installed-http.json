@@ -118,6 +118,31 @@
           "applicationSchemaInputs": {"sha256": "sha256:e4d0e234295fb4b9c1ec931721f3bd32a28d784ac563d032e2a620804c5deb62", "bytes": 512},
           "poststageDeclaration": {"sha256": "sha256:462971666047cb6b3e0e530b661d18062f59542f1aaff0aa23c10f389e3b857e", "bytes": 645}
         }
+      },
+      "forbidden-child": {
+        "materials": {
+          "component": {"sha256": "sha256:8211d0cbf90a924267ab08d553b9ccfb74976dc1e01ebe04549bfd764ab632e8", "bytes": 1261203},
+          "report": {"sha256": "sha256:28412703b182b88e161760a7f4e9bad6f8e1026120cb1eff25e6061ca22de1ab", "bytes": 86437},
+          "sourceInputs": {"sha256": "sha256:57915c49e87827d7b2c0cfc92fac28cb9f2ea195ea8b14a3e85301a6c76113ae", "bytes": 83240},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:9317a5d457cf1c5836e0787b9b80a67a96d865c0180fc7055a20cf927d027fe0", "bytes": 12713},
+          "sourceArchive": {"sha256": "sha256:9de596da799e4774aa35e0c1bd21cff317c73579faa85bcb7e0296de0bd9adb3", "bytes": 504737},
+          "companion": {"sha256": "sha256:46f945a8d8987234c8c22b07c706659248c5e0655a608bf90e45608a5ae2a49c", "bytes": 977},
+          "capsuleSource": {"sha256": "sha256:960f057b09a0f29384ff08ad5638507b1a29de32196e9de98a3001dec44b4dc5", "bytes": 4487}
+        }
+      },
+      "forbidden-http-before-stage": {
+        "materials": {
+          "component": {"sha256": "sha256:f95f2358a832ae32f8b7f3806ef0f065e29e5f04ac761684a45376a93f8f9b96", "bytes": 1027194},
+          "report": {"sha256": "sha256:dcc5e25e708aaf10811a8f9947fdd9924605dacb272c2daa3874993ba297c97b", "bytes": 85045},
+          "sourceInputs": {"sha256": "sha256:4954f91aa13f00052fd65845d453b211613b248622d72d2c54425be09579ef4c", "bytes": 83370},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:0c28c19aa24c24688fe5ff5b36db9ae3a62cf00a08de2cc4ce83f85710b46290", "bytes": 12850},
+          "sourceArchive": {"sha256": "sha256:6a3a2172fc3d3b0ad589b17692bf47b479fd624f152188b32df99af081576c32", "bytes": 505061},
+          "companion": {"sha256": "sha256:1169abe0b6b6e621208798c06cd61b0e9ede51feb3858baec075685f16fbbf56", "bytes": 1013},
+          "capsuleSource": {"sha256": "sha256:4edfb96fcd6ce531877eecb9fdff474cfdeeb4e9403b5d76a5c5756f68aad579", "bytes": 4360},
+          "declaration": {"sha256": "sha256:81a0ace713ac452d8dc05ad04b4dac4be8cf9477bb5fcac6e6a63eaf849f9226", "bytes": 807}
+        }
       }
     }
   }

@@ -64,13 +64,16 @@ fn load_selected(
     let packet: Value = serde_json::from_slice(selected_pins)?;
     let variant = if child { CHILD_VARIANT } else { VARIANT };
     let service = if child { CHILD_SERVICE } else { SERVICE };
-    let capture = if child {
-        &packet["variants"][CHILD_VARIANT]
+    let (source, capture) = if let Some(installed) = packet.get("captures") {
+        (&installed["sourceCommit"], &installed["variants"][variant])
+    } else if child {
+        (&packet["sourceCommit"], &packet["variants"][CHILD_VARIANT])
     } else {
-        &packet
+        require(packet["variant"] == variant, "early HTTP variant mismatch")?;
+        (&packet["sourceCommit"], &packet)
     };
     require(
-        packet["sourceCommit"] == expected_source && (child || capture["variant"] == variant),
+        source == expected_source,
         "early HTTP captured source owner mismatch",
     )?;
     let pins = &capture["materials"];
@@ -250,6 +253,17 @@ fn load_selected(
         "early HTTP fixture package, world or distinct service mismatch",
     )?;
     Ok(build)
+}
+
+pub(super) fn sign_installed_denial(
+    output: &Path,
+    input: &Path,
+    source: &str,
+    pins: &[u8],
+    child: bool,
+) -> Result<()> {
+    let build = load_selected(input, pins, source, child)?;
+    sign_checked(output, vec![build], false, Some(source))
 }
 
 pub(crate) fn sign_child(output: &Path, compiler_source: &str, paths: &[OsString]) -> Result<()> {

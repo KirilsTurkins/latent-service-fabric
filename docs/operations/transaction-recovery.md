@@ -385,20 +385,24 @@ Code rollback cannot reverse an external action.
 
 Use the protected native command on a stopped node. Quiesce the single
 namespace and drain unresolved external work while its original publication
-remains authorized. Select the reviewed writer package and original decoder
-sources in the installed recovery configuration. Take a verified `snapshot`
-under that selection and keep its path, snapshot digest and manifest digest.
-Use the reviewed writer publication with current schema-migration permission.
+remains authorized. Select the compatible reader as the current publication
+with schema-migration permission. Include the signed V2 writer and all
+required original decoders in `decoderSources`. Take a verified `snapshot`
+and keep its path, snapshot digest and manifest digest.
 
 1. Use the paused namespace's inspected view, a new operation ID and both
-   checkpoint digests in `stage-migration`. Keep that request. Use the same
-   fields in `complete-migration` after the stage succeeds.
+   checkpoint digests in `stage-migration`. Set `targetWriter` to the signed
+   writer's publication ID. Use the same fields in `complete-migration`
+   after the stage succeeds. Keep the compatible binding installed throughout.
 2. After an interruption or lost response, use `inspect-migration` with that
    operation ID and the same authorized operator subject. `staged` identifies
    the original interrupted migration. `completed` confirms the fixed rewrite
    and leaves the namespace paused. Preserve the checkpoint and original
    request fields in either case.
-3. Use a separate `resume-migration` operation with current resume authority.
+3. Once completion is confirmed, install the reviewed V2 writer. Keep the
+   namespace paused. Select the writer as current, move the compatible
+   publication to the decoder list and keep the same set of packages.
+4. Use a separate `resume-migration` operation with current resume authority.
    Supply the inspected current view as `expectedView` and the original
    stage view as `migrationExpectedView`. Confirm the receipt before starting
    normal ingress and load a fresh application view.

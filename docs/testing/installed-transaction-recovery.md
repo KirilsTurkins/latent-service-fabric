@@ -52,7 +52,7 @@ Current action fields are:
 | `close-effects` | `operationId`, exact inspected `plan`, `acknowledgement` |
 | `review` | exact `expectedView`, `snapshotDigest` and `windowAcknowledgement` |
 | `resume` | `operationId`, exact `expectedView` byte array |
-| `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest` |
+| `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `targetWriter` |
 | `inspect-migration` | original `operationId` |
 | `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
@@ -176,6 +176,15 @@ after all required work is reconciled. Resending the identical review after a
 lost response recovers its original approval while that exact view remains
 current. Start a separate explicit resume after reviewing the receipt.
 
+For a Java V1 namespace with the compatible reader installed, keep its
+`publication` and place the signed V2 writer in `decoderSources` before taking
+the checkpoint. Set `targetWriter` to that writer's publication ID on both
+migration actions. Only the installed compatible profile can use this selector.
+The native owner verifies the signed writer schema, codec, recipe and package.
+The operator still needs migration authority on the installed publication.
+When the installed publication already supplies the reviewed writer, omit
+`targetWriter`.
+
 Use `inspect-migration` after an interrupted or lost migration response. This
 read checks current `namespace-inspect` permission and uses the original
 operator subject, operation ID and selected namespace incarnation. The
@@ -183,6 +192,12 @@ operator subject, operation ID and selected namespace incarnation. The
 manifest and package digests. A null result means no current-format receipt
 was found for this exact selector. The separate `view` is the current view.
 Keep the original request's `expectedView` for recovering stage or completion.
+
+After completion and before resume, install the V2 writer while ingress remains
+paused. Use the writer as the current `publication` and move the compatible
+publication into `decoderSources`. Keep the same four signed inputs for the
+Java qualification run. Resume checks the actual writer, the original
+checkpoint and the same reviewed package. It accepts no writer override.
 
 Migration resume returns action `resume-migration`,
 encoded current `receipt`, current `view`, and `resourcePhysicallyRetired`.
@@ -528,6 +543,10 @@ and original migration resume now consume the same scoped decoder/custody work,
 retaining the existing broad-profile refusal and every qualification ceiling.
 
 ## Pending recovery conductor
+
+For an installed run, pass the same absolute path to `latentd` for `--node`
+and `--recovery-helper`. The conductor invokes `transaction-recovery` on that
+binary. A separate recovery example accepts the recovery arguments directly.
 
 `tools/run_java_pending_recovery_qualification.py` is a separate finite current
 conductor. It selects six named ordinary node sessions and one empty-operation

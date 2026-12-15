@@ -12,14 +12,28 @@ const PINS: &[u8] = include_bytes!(concat!(
 ));
 
 pub(crate) fn sign_installed_java(args: &[OsString]) -> Result<()> {
-    let names: &[&str] = match args.first().and_then(|mode| mode.to_str()) {
+    let [mode, output, source, paths @ ..] = args else {
+        return Err("expected output, compiler source and selected inputs".into());
+    };
+    let names: &[&str] = match mode.to_str() {
         Some("fixture-sign-installed-java-schema") => &NAMES,
         Some("fixture-sign-installed-java-values") => &["put-once-values"],
         Some("fixture-sign-installed-java-poststage") => &["put-once-poststage-http-denial"],
+        Some("fixture-sign-installed-java-child" | "fixture-sign-installed-java-early") => {
+            if source != SOURCE || paths.len() != 1 {
+                return Err(
+                    "expected one installed strict command input and its compiler source".into(),
+                );
+            }
+            return super::super::early_http::sign_installed_denial(
+                Path::new(output),
+                Path::new(&paths[0]),
+                SOURCE,
+                PINS,
+                mode == "fixture-sign-installed-java-child",
+            );
+        }
         _ => return Err("unrecognized installed Java fixture".into()),
-    };
-    let [_, output, source, paths @ ..] = args else {
-        return Err("expected output, compiler source and selected inputs".into());
     };
     sign_selected(
         Path::new(output),
@@ -47,6 +61,8 @@ mod tests {
         let mut digests = std::collections::BTreeSet::new();
         for name in NAMES.into_iter().chain([
             "forbidden-http",
+            "forbidden-child",
+            "forbidden-http-before-stage",
             "put-once-values",
             "put-once-poststage-http-denial",
         ]) {

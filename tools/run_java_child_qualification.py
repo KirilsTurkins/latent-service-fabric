@@ -105,6 +105,9 @@ def package(args, item, output, timeout):
 
 
 def signing_mode(item):
+    from tools.java_transaction_qualification import installed_inputs
+    if item.compiler_source == installed_inputs.SOURCE:
+        return installed_inputs.signing_mode("child", (item,))
     packet = read_json(Path(__file__).resolve().parents[1] /
                        'docs/testing/evidence/java-acceptance-inputs-5f-2026-11-05.json')
     expected = packet['variants']['forbidden-child']['materials']['report']['sha256']

@@ -107,6 +107,9 @@ def package(args, item, output, timeout):
 
 
 def signing_mode(item):
+    from tools.java_transaction_qualification import installed_inputs
+    if item.compiler_source == installed_inputs.SOURCE:
+        return installed_inputs.signing_mode("early", (item,))
     packet = read_json(Path(__file__).resolve().parents[1] /
         'docs/testing/evidence/java-early-http-rebuilt-capture-2026-10-13.json')
     report = inputs.digest(read_file(item.directory / 'report.json', 262144))

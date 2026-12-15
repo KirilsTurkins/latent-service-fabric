@@ -12,6 +12,8 @@ PROFILE = "qualified-http-v1:06ebbd52091425f1bf868cf2b375b96d67d51ef5f154fba1401
 SETS = {
     "schema": frozenset(NAMES) - {"forbidden-http"},
     "values": frozenset({"put-once-values"}),
+    "child": frozenset({"forbidden-child"}),
+    "early": frozenset({"forbidden-http-before-stage"}),
     "poststage": frozenset({"put-once-poststage-http-denial"}),
 }
 
