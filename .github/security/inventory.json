@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "5e7c3ac8c2d01d99393bf0a76fa8081174058dc2d1ff257bbfb4bdabd389d172"
+      "sha256": "8da07d234ebebf64af1d6a873f7455cd27748a99eb1526e597aba042cfabbc05"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "929a22685d8e1ba3911caf351d1d4b0082128ae29622280fa0070d66c13e0d85"
+      "sha256": "cf3a2c2139846dfad31e77d4acd9d1e8bcbf2f9ecc382cd13a4d76dd47b87901"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

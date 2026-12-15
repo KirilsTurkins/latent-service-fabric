@@ -146,6 +146,15 @@ class SdkGraphTests(unittest.TestCase):
         tls_packages = tomllib.loads(read_file(root, encrypted).decode())["package"]
         self.assertEqual((tls_scan["coverage"], tls_scan["packages"]), ("RustSec", len(tls_packages)))
         self.assertTrue({("ring", "0.17.14"), ("rustls", "0.23.48")} <= {(p["name"], p["version"]) for p in tls_packages})
+        # A stale SDK build script or derive macro turns into a new executable
+        # input at capture time. Both SMTP profiles use the reviewed SDK copies.
+        def serde_inputs(rows):
+            return sorted((row["name"], row["version"], row["checksum"]) for row in rows
+                          if row["name"] in {"serde", "serde_core", "serde_derive"})
+        reviewed = serde_inputs(tomllib.loads(read_file(root, "tools/rust_capsule.lock").decode())["package"])
+        self.assertEqual(len(reviewed), 3)
+        self.assertEqual(serde_inputs(packages), reviewed)
+        self.assertEqual(serde_inputs(tls_packages), reviewed)
         paths = tracked_paths(root)
         for missing in (runtime, entry["lock"], smtp, encrypted):
             with self.subTest(missing=missing), patch("tools.security_inventory.tracked_paths",
