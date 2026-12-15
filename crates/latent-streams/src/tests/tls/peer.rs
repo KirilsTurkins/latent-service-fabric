@@ -32,7 +32,7 @@ impl Peer {
             rustls::pki_types::PrivatePkcs8KeyDer::from(certified.signing_key.serialize_der()),
         );
         let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            latent_network::ring_tls_provider(),
         ))
         .with_protocol_versions(versions)
         .unwrap()

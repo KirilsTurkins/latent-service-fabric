@@ -39,7 +39,7 @@ latent-http = { path = "../latent-http" }
 latent-ingress = { path = "../latent-ingress" }
 latent-manifest = { path = "../latent-manifest" }
 latent-nats = { path = "../latent-nats" }
-latent-network = { path = "../latent-network" }
+latent-network = { path = "../latent-network", features = ["tls-ring"] }
 latent-node = { path = "../latent-node" }
 latent-packaging = { path = "../latent-packaging" }
 latent-policy = { path = "../latent-policy" }
@@ -51,15 +51,15 @@ latent-signing = { path = "../latent-signing" }
 latent-stream-factory-native = { path = "../latent-stream-factory-native" }
 latent-telemetry = { path = "../latent-telemetry" }
 latent-vault = { path = "../latent-vault" }
-pin-project-lite = "=0.2.18"
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+pin-project-lite = "=0.2.19"
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
 rustix = { version = "=1.1.6", features = ["event", "fs", "net", "time"] }
 rustls = { package = "latent-rustls-outbound", path = "../vendor/rustls-outbound", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-upstream = { package = "rustls", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-upstream = { package = "rustls", version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-socket2 = "=0.6.5"
+socket2 = "=0.6.7"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "test-util", "fs", "time"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }

@@ -41,7 +41,7 @@ INPUTS = (PROFILE, TESTS, LOCK, "Cargo.lock", "Cargo.toml", "rust-toolchain.toml
           "crates/latent-wasmtime/src/config/renderer.rs", "tools/qualify_node_worker_stacks.py")
 MANIFEST = (b'[package]\nname="node-worker-stack-reference"\nversion="0.0.0"\nedition="2021"\n'
             b'[workspace]\nresolver="2"\n[dependencies]\n'
-            b'tokio={version="=1.54.1",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
+            b'tokio={version="=1.54.2",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
 
 
 def read(root: Path, name: str, maximum: int = 4 * 1024 * 1024) -> bytes:

@@ -12,8 +12,8 @@ compatibility evidence is [recorded separately](EVIDENCE.md).
 | nghttp2 | 1.71.0, Git `80dcb8140af050fac91a7e6af4fc6dd013404bd1` | Native C HTTP/2 library only |
 | sfparse | Git `88a137ab8864556bf6d44cc5639c06f6bafcee57` | Runtime source bundled inside nghttp2 |
 | nanopb | 0.4.9.3, Git `93550bb52a6216a7396d0a168a42b3a88223d811` | Native C protobuf runtime and official C generator |
-| protoc | 36.2, Git `2c74169b34066ceb8ddb6b882fcb3fb32d737a55` | Official Linux x86-64 generator executable only |
-| Python protobuf | 7.36.2 | Descriptor generation and independent test peer only |
+| protoc | 37.0, Git `0ff1aa5eaf4fca1b1c1c6c857182328d02c475b3` | Official Linux x86-64 generator executable only |
+| Python protobuf | 7.37.0 | Descriptor generation and independent test peer only |
 | Python h2 | 4.4.1 | Independent HTTP/2 test peer only |
 | Python hpack | 4.2.0 | h2 test dependency only |
 | Python hyperframe | 6.1.0 | h2 test dependency only |
@@ -27,8 +27,8 @@ remain `version`, optional `commit`, `role`, `purl`, `url`, `sha256`.
 The runtime consists of liblatent (including nanopb), libnghttp2 (including
 sfparse), and system libc. nghttp2 application/HTTP3/TLS/mruby dependencies are not
 compiled by `--enable-lib-only`. The release's C++23 application requirement is
-not a requirement for this C library profile. Matching protoc 36.2/Python protobuf
-7.36.2 and nanopb 0.4.9.3 successfully generate/compile the authoritative selected
+not a requirement for this C library profile. Matching protoc 37.0/Python protobuf
+7.37.0 and nanopb 0.4.9.3 successfully generate/compile the authoritative selected
 proto3 messages with the supported C11 compiler. Python wheels are extracted into
 the selected build directory, not installed into the host environment.
 
@@ -54,10 +54,10 @@ the selected build directory, not installed into the host environment.
 - nanopb tag `0.4.9.3` directly names the locked commit. The codeload URL itself
   selects that commit, not a mutable branch.
   [Tag reference](https://api.github.com/repos/nanopb/nanopb/git/ref/tags/0.4.9.3).
-- Protobuf annotated tag `v36.2`, object
-  `424e1b0a184baa5a3c75061a1febd5f60a0a3707`, resolves to the locked compiler source
+- Protobuf annotated tag `v37.0`, object
+  `ea5de4fb8e11b872a1e35099a3fbf970af40149b`, resolves to the locked compiler source
   commit. The prebuilt Linux archive is independently hash-pinned.
-  [Tag object](https://api.github.com/repos/protocolbuffers/protobuf/git/tags/424e1b0a184baa5a3c75061a1febd5f60a0a3707).
+  [Tag object](https://api.github.com/repos/protocolbuffers/protobuf/git/tags/ea5de4fb8e11b872a1e35099a3fbf970af40149b).
 
 ## Independent upstream advisory review
 

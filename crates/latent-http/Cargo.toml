@@ -13,20 +13,20 @@ workspace = true
 [dependencies]
 latent-core = { path = "../latent-core" }
 latent-effects = { path = "../latent-effects" }
-latent-network = { path = "../latent-network" }
+latent-network = { path = "../latent-network", features = ["tls-ring"] }
 latent-capabilities = { path = "../latent-capabilities" }
 latent-policy = { path = "../latent-policy" }
 bytes = "=1.12.2"
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
-getrandom = "=0.4.3"
+getrandom = "=0.4.4"
 hickory-proto = "=0.26.4"
-http = "=1.5.0"
+http = "=1.6.0"
 http-body.workspace = true
 http-body-util = "=0.1.5"
-hyper = { version = "=1.13.0", features = ["client", "http1"] }
+hyper = { version = "=1.13.1", features = ["client", "http1"] }
 hyper-util.workspace = true
 ipnet = { version = "=2.12.3", features = ["serde"] }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -41,7 +41,7 @@ zeroize = { version = "=1.9.2", features = ["alloc"] }
 latent-commit = { path = "../latent-commit" }
 latent-state = { path = "../latent-state" }
 latent-secrets = { path = "../latent-secrets" }
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
 tempfile.workspace = true
 latent-artifacts = { path = "../latent-artifacts" }
 latent-manifest = { path = "../latent-manifest" }

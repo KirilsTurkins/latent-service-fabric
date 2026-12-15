@@ -437,14 +437,13 @@ async fn maximum_peer(tls12: bool, ready: tokio::sync::oneshot::Sender<MaximumPe
     };
     // TLS1.3 per-entry encoded extension overhead is eight bytes, so 4088
     // OCSP payload bytes fill the unchanged 4096-byte entry-extension cap.
-    let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[version])
-    .unwrap()
-    .with_no_client_auth()
-    .with_single_cert_with_ocsp(chain, key, vec![0; 4088])
-    .unwrap();
+    let mut server =
+        rustls::ServerConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_protocol_versions(&[version])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert_with_ocsp(chain, key, vec![0; 4088])
+            .unwrap();
     server.send_tls13_tickets = 0;
     let acceptor = TlsAcceptor::from(Arc::new(server));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

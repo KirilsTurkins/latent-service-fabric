@@ -57,13 +57,12 @@ fn builder(config: &RegistryConfig) -> Result<ClientBuilder> {
             .add(rustls::pki_types::CertificateDer::from(certificate.clone()))
             .map_err(|_| invalid("invalid-oci-tls-root"))?;
     }
-    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| invalid("invalid-oci-tls-configuration"))?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let tls =
+        rustls::ClientConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|_| invalid("invalid-oci-tls-configuration"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
     Ok(Client::builder()
         .tls_backend_preconfigured(tls)
         .redirect(reqwest::redirect::Policy::none())

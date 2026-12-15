@@ -12,24 +12,24 @@ See the [build foundation](build-foundation.md) for generated sources, checks an
 | Rust MSRV | 1.95.0 | Oldest compiler checked for all native workspace targets |
 | Rust binding-check target | `wasm32-wasip2` | Compile generated Rust guest bindings against Preview 2 |
 | Rust component-core target | `wasm32-unknown-unknown` | Build self-contained cores before explicit componentization |
-| Tokio | 1.54.1 | Fixed node runtimes, async adapters, and explicit test runtimes |
+| Tokio | 1.54.2 | Fixed node runtimes, async adapters, and explicit test runtimes |
 | Prost | 0.14.6 | Generated Protobuf message implementation |
-| Tonic / `tonic-prost` | 0.14.9 / 0.14.9 | Generated RPC clients, servers, and Prost codec |
-| `tonic-prost-build` | 0.14.9 | Build-time Rust generation from every authoritative `.proto` |
-| Hyper | 1.13.0 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
+| Tonic / `tonic-prost` | 0.14.10 / 0.14.10 | Generated RPC clients, servers, and Prost codec |
+| `tonic-prost-build` | 0.14.10 | Build-time Rust generation from every authoritative `.proto` |
+| Hyper | 1.13.1 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
 | `protoc-bin-vendored` | 3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
 | `tokio-rustls` | 0.26.6 | Direct TLS adapter dependency |
-| Tracing / tracing-subscriber | 0.1.44 / 0.3.23 | Structured instrumentation baseline and compile probe |
+| Tracing / tracing-subscriber | 0.1.45 / 0.3.24 | Structured instrumentation baseline and compile probe |
 | Wasmtime | 48.0.11 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
-| redb | 5.0.0 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
+| redb | 5.0.1 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
 | `wasmparser` | 0.263.0 | Direct component binary validation; the threading source profile uses 0.263.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
 | `wasm-encoder` | 0.263.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
 | `wit-parser` | 0.263.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
 | `wit-bindgen` Rust macro | 0.63.0 | Rust guest bindings generated from WIT |
 | `wit-bindgen-cli` | 0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
-| Serde / `serde_json` | 1.0.229 / 1.0.157 | Rust contract serialization |
+| Serde / `serde_json` | 1.0.230 / 1.0.157 | Rust contract serialization |
 | TOML | 1.2.3 | Configuration parsing and serialization |
-| BLAKE3 / SHA-256 | 1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
+| BLAKE3 / SHA-256 | 1.8.9 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` | 4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
 | `libc` | 0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
 | `wasm-tools` | 1.256.0 | WIT parsing, validation, componentization, and interface extraction |

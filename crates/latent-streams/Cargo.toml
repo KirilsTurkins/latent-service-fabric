@@ -24,12 +24,12 @@ latent-network = { path = "../latent-network" }
 latent-capabilities = { path = "../latent-capabilities" }
 latent-policy = { path = "../latent-policy" }
 latent-protected-files = { path = "../latent-protected-files" }
-pin-project-lite = "=0.2.18"
+pin-project-lite = "=0.2.19"
 rustls = { package = "latent-rustls-outbound", path = "../vendor/rustls-outbound", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-socket2 = "=0.6.5"
+socket2 = "=0.6.7"
 tokio = { workspace = true, features = ["net", "io-util"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -37,10 +37,11 @@ rustix = { version = "=1.1.6", features = ["event", "fs", "net", "time"] }
 latent-stream-factory-native = { path = "../latent-stream-factory-native" }
 
 [dev-dependencies]
+latent-network = { path = "../latent-network", features = ["tls-ring"] }
 latent-capabilities = { path = "../latent-capabilities", features = ["test-support"] }
-rustls-upstream = { package = "rustls", version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-upstream = { package = "rustls", version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 hickory-proto = "=0.26.4"
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 latent-artifacts = { path = "../latent-artifacts" }
 latent-manifest = { path = "../latent-manifest" }

@@ -21,13 +21,12 @@ pub(crate) fn configure(
     {
         return Err(HttpError::InvalidRequest);
     }
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| HttpError::InvalidRequest)?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let mut tls =
+        rustls::ClientConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|_| HttpError::InvalidRequest)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
     tls.alpn_protocols = vec![b"http/1.1".to_vec()];
     tls.resumption = rustls::client::Resumption::disabled();
     tls.enable_early_data = false;

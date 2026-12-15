@@ -55,7 +55,7 @@ digests before execution, then the exact version. It uses prebuilt binaries, not
 External actions keep the [#281 immutable action policy](workflow-action-pins.md):
 checkout `3d3c42e5aac5ba805825da76410c181273ba90b1` and setup-python
 `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`. Only static/canary jobs install the
-reviewed PyYAML 6.0.4 CPython 3.13 wheel from the
+reviewed PyYAML 6.0.5 CPython 3.13 wheel from the
 [hash-locked requirements](../../.github/security/requirements.txt), with binary
 wheels, `--no-deps` and `--require-hashes`. Docs-only scanning needs no Python
 package installation. Tool updates require a new upstream identity/digest review
@@ -123,7 +123,7 @@ that combination.
 The v8 bundle installs tar 8.0.5 and adapts npm, pacote, node-gyp and libnpmdiff to its stream API. It uses selector-parser 7.2.1 with its single util-deprecate
 dependency. It also carries ip-address 10.7.7
 and undici 6.29.1. Current frontend locks pin tinypool 2.2.0, source-map-js 1.3.0,
-KaTeX 0.19.1, serialize-javascript 7.1.4, launch-editor 2.14.2 and
+KaTeX 0.19.1, serialize-javascript 7.1.5, launch-editor 2.14.2 and
 follow-redirects 1.16.3. The [website toolchain guide](website.md) owns the
 installation sequence. Every resolved upstream package remains visible to OSV;
 old v4 scan observations keep their original distribution identity.

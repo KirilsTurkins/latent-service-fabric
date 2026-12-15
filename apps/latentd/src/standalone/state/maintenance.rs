@@ -19,7 +19,7 @@ impl Origin {
         ORIGIN
             .get_or_init(|| {
                 let mut boot = [0; 32];
-                rustls::crypto::ring::default_provider()
+                latent_network::ring_tls_provider()
                     .secure_random
                     .fill(&mut boot)
                     .map_err(|_| ())?;

@@ -119,13 +119,12 @@ pub(crate) fn tls_for(
             .add(rustls::pki_types::CertificateDer::from(cert.clone()))
             .map_err(|_| EventError::InvalidEvent)?;
     }
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| EventError::InvalidEvent)?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let mut tls =
+        rustls::ClientConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|_| EventError::InvalidEvent)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
     tls.resumption = rustls::client::Resumption::disabled();
     tls.enable_early_data = false;
     tls.cert_decompressors.clear();
