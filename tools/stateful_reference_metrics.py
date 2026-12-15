@@ -71,13 +71,15 @@ def retry_headers(stale, request):
 class Workload:
     """One edit, one stale precondition and one business rejection per backend."""
 
-    def __init__(self, users, deadline, *, overlap=False):
+    def __init__(self, users, deadline, *, overlap=False, concurrent_retry=False):
+        require(not concurrent_retry or overlap, "draft-retry-requires-overlap")
         require(type(users) is list and len(users) == 2 and {u["subject"] for u in users} == {"alice", "bob"}
                 and all(re.fullmatch(r"[A-Za-z0-9._~-]{16,512}", u["token"]) for u in users)
                 and users[0]["token"] != users[1]["token"], "draft-private-users")
         self.tokens = {u["subject"]: u["token"] for u in users}
         self.http = DraftHttp(HOST, deadline, maximum_requests=120 if overlap else 108)
         self.reader = DraftHttp(HOST, deadline, maximum_requests=6) if overlap else None
+        self.contender = DraftHttp(HOST, deadline, maximum_requests=6) if concurrent_retry else None
 
     def concurrent_edit(self, original, key, units):
         # The reader has its own connection and request budget. Only the controlling thread can mutate.
@@ -88,19 +90,46 @@ class Workload:
             snapshot, elapsed = future.result()
         return commit, duration, projection(snapshot), elapsed
 
+    def competing_retries(self, key, edit, left, right):
+        """Submit two distinct, deliberate requests against the same retired owner."""
+        pair = InFlight()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            other = pool.submit(self.request, "edit", key=key, edit=edit, extra=right, transport=self.contender, pair=pair)
+            attempts = [self.request("edit", key=key, edit=edit, extra=left, pair=pair), other.result()]
+        statuses = [value["status"] for value, _ in attempts]
+        require(sorted(statuses) == [409, 503], f"draft-retry-outcomes-{statuses[0]}-{statuses[1]}")
+        winner = statuses.index(409)
+        admitted, elapsed = attempts[winner]
+        refused, refusal = attempts[1 - winner]
+        require(refused["body"] == b"Unavailable\n"
+                and not any(k.lower() == "set-cookie" for k, _ in refused["headers"]), "draft-retry-refusal")
+        return (web.response(409, admitted["body"], admitted["headers"]), elapsed,
+                {"winningIndex": winner, "competingStatus": 503, "competingNanos": refusal})
+
     def retry_stale(self, record, key, edit, original):
         request = "retry-" + uuid4().hex
         headers = retry_headers(original, request)
-        record("retry", {"requestId": request, "clientKey": key, "fence": original["abort-fence"],
-                         "expectedRevision": str(edit[0][0]), "ifMatch": edit[0][2], "units": edit[1]})
-        retried, duration = self.call("edit", 409, key=key, edit=edit, extra=headers)
+        saved = {"requestId": request, "clientKey": key, "fence": original["abort-fence"],
+                 "expectedRevision": str(edit[0][0]), "ifMatch": edit[0][2], "units": edit[1]}
+        if self.contender:
+            saved["contenderId"] = "retry-" + uuid4().hex
+            require(saved["contenderId"] != request, "draft-retry-request-identities")
+            other = retry_headers(original, saved["contenderId"])
+        record("retry", saved)
+        competition = {}
+        if self.contender:
+            retried, duration, competition = self.competing_retries(key, edit, headers, other)
+        else:
+            retried, duration = self.call("edit", 409, key=key, edit=edit, extra=headers)
         require(retried["disposition"] == "aborted" and retried["command-id"] == original["command-id"]
                 and retried["attempt-id"] == "2" and not retried["effect-ids"]
                 and retried["abort-fence"]["owner-fence"] != original["abort-fence"]["owner-fence"],
                 "draft-explicit-stale-retry")
         recovered, lookup = self.call("result", 409, key=key)
-        require(recovered["abort-fence"] == retried["abort-fence"], "draft-recovered-abort-fence")
-        return {"attempt": retried["attempt-id"], "retryNanos": duration, "lookupNanos": lookup}
+        require(all(recovered[name] == retried[name] for name in
+                    ("command-id", "attempt-id", "disposition", "effect-ids", "abort-fence")),
+                "draft-recovered-abort-fence")
+        return {**competition, "attempt": retried["attempt-id"], "retryNanos": duration, "lookupNanos": lookup}
 
     def request(self, operation, *, key=None, edit=None, subject="alice", extra=(), transport=None, pair=None,
                 entity="alice"):

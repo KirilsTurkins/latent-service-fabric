@@ -110,6 +110,16 @@ attempt. There are 126 HTTP exchanges and 90 guest executions across six
 publications in this mode. A lost response stops the run. Recover it with the
 saved key before doing anything else.
 
+Use `--concurrent-retry` instead of `--overlap` for two competing explicit
+retry requests per stale edit. They use independent connections and distinct
+retry IDs with the same original command, stale precondition and returned
+fence. The client writes both IDs before either request. Exactly one response
+must identify attempt two with a new abort fence. The other receives a
+redacted refusal. The original-key lookup must agree with the winning receipt,
+and a fresh query must confirm that the order was untouched. This adds six
+exchanges (132 total) without increasing the 90 guest executions. A refusal
+by itself never proves that a mutation did or did not commit.
+
 In the default schedule each language has twelve fresh reads, one commit with two effects, commit
 recovery, refusal of a second subject, a stale edit, a declared rejection and
 its recovery. The initial, post-commit and final samples check idle workers,

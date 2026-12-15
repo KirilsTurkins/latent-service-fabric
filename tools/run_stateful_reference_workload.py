@@ -76,7 +76,9 @@ def held_backlog(client, binary, config, token, plans, users, executable):
     })
 
 
-def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False, hold_backlog=False, failure_limits=False):
+def run(source: Path, binary: Path, config: Path, output: Path, *,
+        overlap=False, hold_backlog=False, failure_limits=False, concurrent_retry=False):
+    overlap = overlap or concurrent_retry
     require(sum((overlap, hold_backlog, failure_limits)) <= 1, "one-draft-workload")
     require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
     inputs = private(source)
@@ -95,7 +97,7 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
         if hold_backlog:
             return held_backlog(client, binary, config.absolute(), profile["token"], plans,
                                 inputs["browser"]["users"], executable)
-        workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap)
+        workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap, concurrent_retry=concurrent_retry)
         began = time.monotonic_ns()
         node = connect(client, binary, directory, config.absolute(), "examples", "draft-workload",
                        startup_timeout=120, token=profile["token"])
@@ -143,12 +145,15 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
         })
         return
     requests = workload.http.requests + (workload.reader.requests if overlap else 0)
-    require(requests == (126 if overlap else 108) and len(records) == 6
+    if concurrent_retry:
+        requests += workload.contender.requests
+    expected = 132 if concurrent_retry else 126 if overlap else 108
+    require(requests == expected and len(records) == 6
             and len({key for row in records for key in row["commands"]}) == 18
             and len({effect for row in records for effect in row["effectIds"]}) == 12, "draft-complete-schedule")
     write_json(destination / "summary.json", {
         "schemaVersion": "latent.stateful-reference.prepared-workload.v1", "executable": executable,
-        "requests": requests, "overlap": overlap, "guestCount": len(records), "node": node.reported_identity,
+        "requests": requests, "overlap": overlap, "concurrentRetry": concurrent_retry, "guestCount": len(records), "node": node.reported_identity,
         "guestExecutions": sum(record["guestExecutions"] for record in records),
         "readinessNanos": startup, "shutdownNanos": elapsed, "clean": shutdown["record"]["clean"],
         "processReaped": shutdown["reaped"], "providerDeliveryMeasured": False,
@@ -166,9 +171,11 @@ def main():
     mode.add_argument("--failure-limits", action="store_true",
                       help="Exercise fuel, memory, deadlines and postcommit cancellation with delivery held")
     mode.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
+    mode.add_argument("--concurrent-retry", action="store_true",
+                      help="Run the overlapping workload with two competing requests per proven technical abort")
     args = parser.parse_args()
     run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog,
-        failure_limits=args.failure_limits)
+        failure_limits=args.failure_limits, concurrent_retry=args.concurrent_retry)
 
 
 if __name__ == "__main__":
