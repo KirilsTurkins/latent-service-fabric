@@ -2,8 +2,24 @@
 from __future__ import annotations
 
 from hashlib import sha256
+import json
+import os
+from pathlib import Path
 
 from tools.stateful_reference_browser_protocol import BrowserProtocolError, require
+
+
+# One six-backend receipt includes 24 durable commands, 36 effect records
+# and the bounded inventory of both CLI roles. Child frames stay at 32 KiB.
+MAX_RECEIPT_BYTES = 1024 * 1024
+
+
+def write_receipt(path: Path, value: dict) -> None:
+    data = json.dumps(value, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    require(len(data) <= MAX_RECEIPT_BYTES, "browser-receipt-byte-bound")
+    descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(descriptor, "wb") as target:
+        target.write(data)
 
 
 def finalize(browser, report: dict, evidence, path, write, *, completed: bool,

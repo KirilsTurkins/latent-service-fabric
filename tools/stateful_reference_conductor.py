@@ -240,12 +240,14 @@ def attest_originals(client, backend: Backend, browser: dict) -> list[dict]:
     require(backend.entity == "alice" and browser.get("language") == backend.language,
             "original-browser-backend-association")
     records = []
-    for key, expected in (("lostCommit", "COMMAND_OUTCOME_COMMITTED"),
-                          ("lostRejection", "COMMAND_OUTCOME_REJECTED")):
-        observed = browser[key]
+    delivered = browser["deliveredCommits"]
+    require(isinstance(delivered, list) and len(delivered) == 2, "original-app-delivered-commits")
+    ordered = [(browser["lostCommit"], True), (browser["lostRejection"], False)]
+    ordered.extend((item, True) for item in delivered)
+    for observed, committed in ordered:
+        expected = "COMMAND_OUTCOME_COMMITTED" if committed else "COMMAND_OUTCOME_REJECTED"
         require(isinstance(observed, dict) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", observed["clientKey"]),
                 "original-browser-client-key")
-        committed = key == "lostCommit"
         actual = client.call("transaction", "lookup", "--namespace", "order-drafts-alice",
                              "--incarnation", "1", "--authorization-publication", backend.publication,
                              "--operation", "edit", "--entity", "alice",

@@ -55,8 +55,6 @@ class Scenario:
                 raise WorkflowFailure(reason)
 
         def write_json(path, value):
-            if path.name == "receipt.json":
-                scenario.trace.append("write-receipt")
             with path.open("xb") as stream:
                 stream.write(json.dumps(value).encode())
             path.chmod(0o600)
@@ -86,16 +84,21 @@ class Scenario:
 
         class Client:
             def __init__(self, executable, directory, cancellation, deadline, evidence, **kwargs):
-                self.calls, self.directory = 0, directory
+                self.calls, self.directory, self.evidence = 0, directory, evidence
 
         def select(client, backend, **kwargs):
             scenario.trace.append("select-" + backend.language)
-            client.calls += 1
+            client.calls += 13 if kwargs.get("install_triggers", True) else 3
             return {"language": backend.language, "entity": backend.entity}
 
         def attest_originals(client, backend, observed):
             scenario.trace.append("attest-" + backend.language)
             scenario.attestations.append(backend.language)
+            # Four original commands and six effect lookups per language.
+            for _ in range(10):
+                client.calls += 1
+                require(client.calls <= 256, "per-client-call-limit")
+                client.evidence.record(f"cli-{client.calls:03d}-process", {"synthetic": True})
             if scenario.attest_error and backend.language == scenario.fail_language:
                 raise scenario.attest_error
             return [{"synthetic": True}]
@@ -162,6 +165,13 @@ class Scenario:
         # The real run(), new parser, state machine and finalizer execute intact.
         with patch.dict(sys.modules, modules):
             spec.loader.exec_module(module)
+        publish = module.write_receipt
+
+        def traced_receipt(path, value):
+            scenario.trace.append("write-receipt")
+            publish(path, value)
+
+        module.write_receipt = traced_receipt
         return module
 
     def execute(self):
@@ -181,6 +191,19 @@ class Scenario:
 
 
 class OrchestrationControls(unittest.TestCase):
+    def test_report_supports_six_backend_inventory_without_widening_input_fixtures(self):
+        module = Scenario().load()
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "receipt.json"
+            with self.assertRaisesRegex(BrowserProtocolError, "browser-receipt-byte-bound"):
+                module.write_receipt(path, {"data": "x" * (1024 * 1024)})
+            self.assertFalse(path.exists())
+            record = {"data": "x" * 300000}
+            module.write_receipt(path, record)
+            self.assertEqual(json.loads(path.read_bytes()), record)
+            with self.assertRaises(FileExistsError):
+                module.write_receipt(path, {"data": "other"})
+
     def test_exact_single_and_full_six_phase_paths(self):
         for count in (1, 6):
             case = Scenario(count)
@@ -190,6 +213,8 @@ class OrchestrationControls(unittest.TestCase):
                 self.assertTrue(saved["passed"] and saved["coreBrowserQualified"] and saved["browserProcessReaped"])
                 self.assertFalse(saved["phase4ApplicationQualified"] or saved["retryAuthorized"])
                 self.assertEqual(case.attestations, [row["language"] for row in case.sources])
+                names = [name for name, _ in case.evidence if name.startswith("alice-cli-")]
+                self.assertEqual(names, [f"alice-cli-{n:03d}-process" for n in range(1, count * 10 + 1)])
                 self.assertEqual(len(case.signals), count)
                 self.assertTrue(all(call.args == (12345678, signal.SIGUSR1) for call in case.signals))
                 self.assertLess(case.trace.index("complete-process"), case.trace.index("attest-rust"))

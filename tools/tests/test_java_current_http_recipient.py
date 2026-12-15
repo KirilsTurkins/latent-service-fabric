@@ -30,6 +30,24 @@ class CurrentRecipient(unittest.TestCase):
         return self.peer.handle(method, path, self.headers if headers is None else headers,
                                 self.body if body is None else body)
 
+    def test_reference_profile_requires_explicit_selection_and_preserves_its_limit_across_restart(self):
+        root = self.root / "order-draft"
+        root.mkdir(mode=0o700)
+        declaration = current.endpoint(self.declaration["origin"], "e" * 64, profile="order-draft")
+        self.assertEqual(declaration["maximumPayloadBytes"], 64)
+        with self.assertRaisesRegex(ValueError, "original-declaration"):
+            current.Recipient(root, declaration, self.credential)
+        self.peer = current.Recipient(root, declaration, self.credential, profile="order-draft")
+        self.assertEqual(self.call("GET", body=b"")[1]["maximumPayloadBytes"], 64)
+        for size in (65, 64):
+            data = b"x" * size
+            headers = dict(self.headers, **{"lsf-body-sha256": hashlib.sha256(data).hexdigest()})
+            status, _, _ = self.call(body=data, headers=headers)
+            self.assertEqual(status, 400 if size == 65 else 201)
+        self.peer = current.Recipient(root, declaration, self.credential, profile="order-draft")
+        self.assertEqual(len(self.peer.records), 1)
+        self.assertTrue(self.call(body=data, headers=headers)[1]["duplicate"])
+
     def test_probe_and_absent_lookup_create_no_mutation(self):
         status, profile, lost = self.call('GET', body=b'')
         self.assertEqual(status, 200)
