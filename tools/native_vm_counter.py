@@ -51,7 +51,10 @@ class Counter:
         self.node = self.config / "node.json"
         self.root = Path(plan.get("inputDirectory", guest.ROOT))
         self.client = self.root / "counter-user.json"
-        self.example = self.prefix / "current/examples/counter"
+        release = self.prefix / "current"
+        if "counterRelease" in plan:
+            release = self.prefix / "releases" / plan["counterRelease"]
+        self.example = release / "examples/counter"
         self.fixture = Path(plan["counterFixture"])
         self.operator = self.config / "client/client.json"
 

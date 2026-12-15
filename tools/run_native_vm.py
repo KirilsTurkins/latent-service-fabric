@@ -22,6 +22,7 @@ import urllib.request
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.native_release_gate import counter_upgrades
 from tools.native_runtime import archive, files, verify
 from tools.native_runtime.common import InstallError, document, encode, execute, require
 
@@ -200,6 +201,7 @@ def provision(guest, args, policy, root, report):
     metadata = document(files.read(release / "release.json"))
     trust = verify.PublisherTrust(policy, args.trusted_root, args.verifier, args.purpose == "candidate")
     with verify.release(release, args.version, trust) as verified:
+        require(metadata == verified.metadata, "native-manifest-changed-during-verification")
         report["archiveSha256"] = verified.metadata["archive"]["sha256"]
         report["authentication"] = verified.authentication
         counter = next((entry["sha256"] for entry in verified.metadata["files"]
@@ -237,6 +239,11 @@ def provision(guest, args, policy, root, report):
                            "archiveSha256": previous.metadata["archive"]["sha256"]}
             require(predecessor in metadata["compatibility"]["upgradeFrom"], "release-does-not-declare-exact-predecessor")
             previous_archive = previous.metadata["archive"]["name"]
+            if counter is not None:
+                previous_counter = next((entry["sha256"] for entry in previous.metadata["files"]
+                                         if entry["path"] == "examples/counter/component.wasm"), None)
+                require(previous_counter is not None, "packaged-predecessor-counter-required")
+                report["predecessorCounterSha256"] = previous_counter
         guest.ssh(["sudo", "install", "-d", "-m", "0755", "/opt/lsf-native-test/predecessor"])
         inputs += [(args.predecessor_directory / name, "/opt/lsf-native-test/predecessor/" + name, "0644") for name in
                    (previous_archive, "release.json", "lsf-install.pyz", "SHA256SUMS", "SHA256SUMS.sigstore.json")]
@@ -244,8 +251,12 @@ def provision(guest, args, policy, root, report):
         plan["predecessor"] = {**plan, "version": previous_policy["version"], "sourceCommit": previous_policy["sourceCommit"],
                                "sourceRef": previous_policy["sourceRef"], "releaseDirectory": "/opt/lsf-native-test/predecessor",
                                "publisherPolicy": "/opt/lsf-verification/predecessor-policy.json"}
-        if args.profile == "external-capsule-v1":
+        plan["predecessor"].pop("counterFixture", None)
+        if args.profile == "external-capsule-v1" or counter is not None:
             older_fixture = fresh_fixture(args, args.predecessor_directory, args.predecessor_policy, root, "predecessor-admission")
+            if counter is not None:
+                check_public_fixture(older_fixture / "counter", previous_counter)
+                plan["predecessor"]["counterFixture"] = "/opt/lsf-verification/predecessor-admission/counter"
             inputs += fixture_inputs(guest, older_fixture, "/opt/lsf-verification/predecessor-admission")
             plan["predecessor"].update({"admissionPolicy": "/opt/lsf-verification/predecessor-admission/policy.json",
                                         "packageDirectory": "/opt/lsf-verification/predecessor-admission/package",
@@ -258,6 +269,7 @@ def provision(guest, args, policy, root, report):
         guest.copy(source, temporary)
         guest.ssh(["sudo", "install", "-o", "root", "-g", "root", "-m", mode, temporary, destination])
         guest.ssh(["rm", "--", temporary])
+    return metadata
     report["guestPrerequisites"] = {"ghSha256": files.digest(args.verifier), "ghTrustedBeforeBundle": True,
                                     "noGuestPackageInstallation": True, "sshHostKeyPinnedBeforeBoot": True,
                                     "network": guest.profile["network"]}
@@ -292,7 +304,7 @@ def run(args):
                 guest.start()
                 boot = guest.ready()
                 report["initialBootId"] = boot
-                provision(guest, args, root / "publisher-policy.json", root, report)
+                manifest = provision(guest, args, root / "publisher-policy.json", root, report)
 
                 def phase(name, user="root"):
                     result = document(guest.ssh(["sudo", "-H", "-u", user, "/usr/bin/python3", "-I",
@@ -313,9 +325,11 @@ def run(args):
                 phase("retained")
                 if args.predecessor_directory is not None:
                     phase("upgrade")
-                    report["gaps"] = []
                 if args.profile == "local-experimental-v1":
                     phase("rootless", "lsf-test")
+                if args.predecessor_directory is not None:
+                    counter_upgrades(report, manifest)
+                    report["gaps"] = []
                 report["passed"] = True
                 report["acceptanceComplete"] = not report["gaps"]
             finally:

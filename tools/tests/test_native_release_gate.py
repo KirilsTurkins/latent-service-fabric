@@ -72,6 +72,50 @@ class ReleaseGateTests(unittest.TestCase):
                     receipts(Path("synthetic-structural-receipts"), manifest)
             reports[selected] = original
 
+    def test_counter_gate_requires_both_transitions_and_actual_command_recovery(self):
+        from tools.native_release_gate import counter_upgrades
+
+        digest = "d" * 64
+        manifest, _ = fixture()
+        manifest["files"].append({"path": "examples/counter/component.wasm", "sha256": digest})
+        previous = {"version": "0.1.0-test.0", "sourceCommit": "b" * 40}
+        previous_guest = "e" * 64
+        original = {"selected": {"componentDigest": "sha256:" + previous_guest},
+                    "commit": "a" * 64, "reject": "b" * 64, "minimum": "view"}
+        pair = {"fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
+                "toVersion": manifest["version"], "toCommit": manifest["sourceCommit"],
+                "unsupportedDowngradeRejected": True, "counter": original, "stateBeforeUpgrade": True}
+
+        def phase(name, *checks, **details):
+            return {"phase": name, "details": details, "checks": [
+                "retained-counter-commit-rejection-and-minimum-view-" + check for check in checks]}
+
+        external = [phase("initial", "original", "same-version"),
+                    phase("retained", "reboot", "stopped-backup", "remove-and-reinstall"),
+                    phase("upgrade", "retained-upgrade", "stateless-downgrade-refusal", "stateful-downgrade-refusal",
+                          upgrade=dict(pair, stateBeforeUpgrade=False), retainedUpgrade=pair)]
+        local = [phase("rootless", "rootless-reinstall", "rootless-remove-and-reinstall",
+                       "rootless-retained-upgrade", "rootless-downgrade-refusal", retainedUpgrade=pair)]
+        for profile, phases in (("local-experimental-v1", local), ("external-capsule-v1", external)):
+            report = {"profile": profile, "counterComponentSha256": digest, "predecessorCounterSha256": previous_guest,
+                      "guestResults": phases, "predecessor": previous}
+            counter_upgrades(report, manifest)
+            for change in ({"stateBeforeUpgrade": False}, {"unsupportedDowngradeRejected": False},
+                           {"fromCommit": "f" * 40}, {"counter": dict(original, reject=original["commit"])},
+                           {"counter": dict(original, minimum="")}):
+                broken = copy.deepcopy(report)
+                broken["guestResults"][-1]["details"]["retainedUpgrade"].update(change)
+                with self.subTest(profile=profile, change=list(change)), self.assertRaises(InstallError):
+                    counter_upgrades(broken, manifest)
+            broken = copy.deepcopy(report)
+            broken["guestResults"][-1]["checks"].pop()
+            with self.assertRaisesRegex(InstallError, "result-and-view"):
+                counter_upgrades(broken, manifest)
+            with self.assertRaisesRegex(InstallError, "guest-identity"):
+                counter_upgrades(dict(report, counterComponentSha256="0" * 64), manifest)
+            with self.assertRaisesRegex(InstallError, "actual-counter-upgrade-pair"):
+                counter_upgrades(dict(report, predecessorCounterSha256=digest), manifest)
+
     def test_vm_only_diagnostics_select_only_exact_own_candidate_workflows(self):
         run = {"head_sha": "a" * 40, "head_branch": "feat/native", "event": "push",
                "path": ".github/workflows/native-runtime.yml", "head_repository": {"full_name": REPOSITORY}}
