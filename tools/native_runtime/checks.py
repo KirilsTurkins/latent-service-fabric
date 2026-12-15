@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import math
 from pathlib import Path
@@ -13,7 +12,7 @@ from .common import InstallError, document, encode, execute, require
 from .configuration import EXTERNAL, client_document, load, validate_layout
 from . import files, host
 from .layout import Layout, service_identity
-from .verify import TRANSACTION_ABI_PATH, transaction_engine, version
+from .verify import abi_profile, require_storage_profile, version
 
 
 def current(layout: Layout) -> Path:
@@ -28,29 +27,8 @@ def current(layout: Layout) -> Path:
     return result
 
 
-def abi_profile(root: Path, node: dict, engine: dict) -> str:
-    if node.get("state") is None:
-        return engine["hostAbiProfile"]
-    profile = transaction_engine(engine)
-    require(profile is not None, "selected-release-does-not-admit-transaction-state")
-    abi_bytes = files.read(root / TRANSACTION_ABI_PATH, 65536)
-    require(hashlib.sha256(abi_bytes).hexdigest() == profile["abiFileSha256"],
-            "transaction-runtime-abi-file-mismatch")
-    abi = document(abi_bytes, 65536)
-    require(abi.get("id") == profile["hostAbiProfile"] and abi.get("digest") == profile["hostAbiDigest"]
-            and abi.get("wasmtimeVersion") == engine["wasmtimeVersion"], "transaction-runtime-abi-mismatch")
-    return profile["hostAbiProfile"]
-
-
 def require_original_storage_profile(layout: Layout, node: dict) -> None:
-    if node.get("state") is not None:
-        return
-    with files.directory(layout.data, {0, os.geteuid()}) as data:
-        try:
-            os.stat("state", dir_fd=data, follow_symlinks=False)
-        except FileNotFoundError:
-            return
-    require(False, "existing-transaction-storage-requires-state-configuration")
+    require_storage_profile(layout.data, node)
 
 
 def preflight(layout: Layout, candidate: str | None = None, *, retained_state: bool = False) -> dict:

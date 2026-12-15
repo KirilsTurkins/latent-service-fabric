@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from native_runtime import files
 from native_runtime.common import InstallError, document, encode, require
-from ownership import acquire
 
 ROOTS = ('config', 'data', 'cache')
 MAX_ENTRIES = 16384
@@ -129,6 +128,23 @@ def copy(source: Path, target: Path, rows: dict, deadline: float):
                 os.fsync(descriptor)
 
 
+def validate_storage_profile(node: dict, rows: dict) -> None:
+    require(node.get('dataDirectory') == '/var/lib/lsf', 'snapshot-requires-managed-data-root')
+    state = node.get('state')
+    if state is None:
+        require('data/state' not in rows and 'data/state-checkpoint' not in rows,
+                'snapshot-existing-transaction-storage-requires-state-configuration')
+        return
+    require(isinstance(state, dict) and state.get('checkpointRoot') == '/var/lib/lsf/state-checkpoint',
+            'snapshot-requires-managed-checkpoint-root')
+    for root in ('data/state', 'data/state-checkpoint'):
+        entry = rows.get(root, {})
+        require(entry.get('kind') == 'directory' and entry.get('mode') == 0o700,
+                'snapshot-requires-private-state-and-checkpoint-roots')
+    store = rows.get('data/state/transaction-state.redb', {})
+    require(store.get('kind') == 'file' and store.get('size', 0) > 0, 'snapshot-requires-existing-state-store')
+
+
 def transfer(source: Path, output: Path, mode: str) -> dict:
     source, output = source.absolute(), output.absolute()
     files.absolute(source)
@@ -136,10 +152,13 @@ def transfer(source: Path, output: Path, mode: str) -> dict:
     require(not output.is_relative_to(source) and not source.is_relative_to(output), 'snapshot-roots-must-be-disjoint')
     require(not output.exists(), 'fresh-snapshot-destination-required')
     os.umask(0o077)
+    from ownership import acquire
     owner = acquire(source / 'data')
     try:
         deadline = time.monotonic() + 120
         before = scan(source, deadline)
+        node = document(files.read(source / 'config/node.json', 65536, owners={0, 10001}, private=True), 65536)
+        validate_storage_profile(node, before)
         if mode == 'restore':
             receipt = document(files.read(source / 'SNAPSHOT-COMPLETE.json', 8 * 1024 * 1024,
                                           owners={0, 10001}, private=True), 8 * 1024 * 1024)

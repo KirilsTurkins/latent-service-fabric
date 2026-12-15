@@ -174,6 +174,18 @@ without hard links or changes to the original checkout, runner ACLs or installer
 path policy. This is host build/test infrastructure, not a guest prerequisite.
 The installer continues to reject extended ACLs and unsafe owners and ancestors.
 
+## Check the local container candidate
+
+The local experimental profile in the native candidate workflow runs
+`--qualify-container` after closing the VM. It independently verifies the
+archive against the candidate policy and uses the ordinary runtime Dockerfile.
+A separate controller image holds the public counter fixture. Credentials
+are generated on disposable private volumes. The VM report's
+`containerCounter` field identifies the image, archive, source, volume checks
+and [stopped replacement exercise](../operations/local-storage-recovery.md).
+The production context builder continues to require release trust.
+A candidate run publishes no image.
+
 ## Test an upgrade between development snapshots
 
 Use a successful **Native runtime candidate** push run on `development` as the

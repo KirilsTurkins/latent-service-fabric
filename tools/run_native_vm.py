@@ -336,8 +336,6 @@ def run(args):
                 if args.predecessor_directory is not None:
                     counter_upgrades(report, manifest)
                     report["gaps"] = []
-                report["passed"] = True
-                report["acceptanceComplete"] = not report["gaps"]
             finally:
                 guest.close()
                 if guest.serial.exists():
@@ -346,6 +344,12 @@ def run(args):
                         serial = source.read(16384).decode(errors="replace")
                     public_lines = [line for line in serial.splitlines() if re.match(r"^\[[ 0-9.]+\]", line)]
                     report["bootKernelDiagnostics"] = public_lines[-24:]
+            if args.qualify_container:
+                from tools.container_runtime.qualification_counter import qualify_candidate
+                require("counterComponentSha256" in report, "packaged-container-counter-required")
+                report["containerCounter"] = qualify_candidate(args, root, root / "publisher-policy.json", root / "admission")
+            report["passed"] = True
+            report["acceptanceComplete"] = not report["gaps"]
     except (InstallError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         report["diagnostic"] = str(error) if isinstance(error, InstallError) else "vm-prerequisite-or-input-failure"
     files.create(args.output, encode(report))
@@ -370,6 +374,7 @@ def main():
     parser.add_argument("--profile", choices=("local-experimental-v1", "external-capsule-v1"), required=True)
     parser.add_argument("--predecessor-sha256", default="")
     parser.add_argument("--require-upgrade", action="store_true")
+    parser.add_argument("--qualify-container", action="store_true")
     return run(parser.parse_args())
 
 

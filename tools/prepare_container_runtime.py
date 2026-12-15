@@ -17,10 +17,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare(args) -> dict:
+    trust = verify.PublisherTrust(args.publisher_policy.absolute(), args.trusted_root.absolute(), args.verifier.absolute())
+    return prepare_authenticated(args, trust)
+
+
+def prepare_authenticated(args, trust: verify.PublisherTrust) -> dict:
+    """Materialize only artifacts verified against the caller's publisher policy."""
     require(sys.platform == 'linux', 'prepare-in-a-linux-workspace')
     output = args.output.absolute()
     require(not output.exists(), 'fresh-container-output-required')
-    trust = verify.PublisherTrust(args.publisher_policy.absolute(), args.trusted_root.absolute(), args.verifier.absolute())
     with verify.release(args.release_directory.absolute(), args.version, trust) as authenticated:
         identity = (os.geteuid(), os.getegid())
         files.mkdir(output, 0o700, identity, owners={0, identity[0]})

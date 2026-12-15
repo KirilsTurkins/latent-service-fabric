@@ -44,14 +44,15 @@ def state_profile(root: Path, identifier: str) -> dict:
 
 
 class Counter:
-    def __init__(self, plan, guest):
+    def __init__(self, plan, guest, *, release_directory=None):
         self.plan, self.g = plan, guest
         self.prefix = Path(plan.get("localDirectory", guest.PREFIX))
         self.config = self.prefix / "config" if plan.get("localDirectory") else guest.CONFIG
         self.node = self.config / "node.json"
         self.root = Path(plan.get("inputDirectory", guest.ROOT))
         self.client = self.root / "counter-user.json"
-        release = self.prefix / "current"
+        self.current = release_directory or self.prefix / "current"
+        release = self.current
         if "counterRelease" in plan:
             release = self.prefix / "releases" / plan["counterRelease"]
         self.example = release / "examples/counter"
@@ -74,7 +75,7 @@ class Counter:
         temporary.chmod(stat.S_IMODE(original.st_mode))
         temporary.replace(self.node)
 
-    def enable(self):
+    def configure(self):
         node = self.g.value(self.node)
         self.g.require("state" not in node, "counter-expects-first-enablement")
         if node["supplyChain"]["mode"] == "trusted-local":
@@ -93,6 +94,9 @@ class Counter:
         client["profiles"][0]["token"] = user["token"]
         self.g.write(self.client, client)
         self.replace_node(node)
+
+    def enable(self):
+        self.configure()
         prepared = self.g.bootstrap(self.plan, "prepare-state-roots")[1]
         self.g.require(prepared["createdStoreRoot"] and prepared["createdCheckpointRoot"], "first-state-roots-created")
         for key in ("storeRoot", "checkpointRoot"):
@@ -101,7 +105,7 @@ class Counter:
                            and path.stat().st_uid != 0, "private-state-root-required")
 
     def call(self, *arguments, user=False, codes=(0,)):
-        code, output = self.g.run([self.prefix / "current/bin/latent", "--phase4", "--config",
+        code, output = self.g.run([self.current / "bin/latent", "--phase4", "--config",
                                    self.client if user else self.operator, "--output", "json",
                                    "--rpc-timeout-ms", "120000", *arguments], codes=codes, timeout=130)
         result = json.loads(output)
@@ -132,8 +136,8 @@ class Counter:
         active = self.active(selected)
         state = active["state"]
         self.replace_node(active)
-        identity = None if self.plan.get("localDirectory") else self.g.service_identity()
-        status, output = self.g.run([self.prefix / "current/bin/latentd", "inspect-transaction-hosts",
+        identity = self.g.service_identity() if os.geteuid() == 0 and not self.plan.get("localDirectory") else None
+        status, output = self.g.run([self.current / "bin/latentd", "inspect-transaction-hosts",
                                      "--config", self.node], identity=identity, timeout=120)
         hosts = json.loads(output)
         self.g.require(status == 0 and hosts["schemaVersion"] == "latent.transaction-host-inspection.v1"

@@ -375,10 +375,10 @@ Readiness does not override an operator's durable pause. Follow the
 [snapshot custody](../development/protected-snapshots.md) and
 [state/effect retention rules](../architecture/state-and-effects.md#incoming-identity-formats-and-linked-retention).
 The [container backup helper](local-storage-recovery.md) copies only its fixed
-`config`, `data` and `cache` roots. It can omit an external checkpoint and its
-receipt does not approve a transactional restore. The operator CLI commands
-above expose inspection and effect management, not a general checkpoint/restore
-workflow; those native and packaged acceptance requirements remain separate.
+`config`, `data` and `cache` roots. It refuses a checkpoint root outside
+`/var/lib/lsf/state-checkpoint` or incomplete transaction storage. Its receipt
+covers a stopped copy. Use the reviewed restore and reconciliation process
+above before serving an earlier history or resuming delivery.
 Code rollback cannot reverse an external action.
 
 ## Recover a fixed aggregate migration
