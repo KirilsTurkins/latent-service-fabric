@@ -101,6 +101,7 @@ def counter_upgrades(report: dict, manifest: dict) -> None:
 
 
 def receipts(root: Path, manifest: dict) -> dict:
+    require(not verify.upgrade_version(manifest["version"]), "upgrade-test-artifact-is-not-a-release")
     require("developmentTest" not in manifest, "development-test-artifact-is-not-a-release")
     reports = {}
     for profile in ("local-experimental-v1", "external-capsule-v1"):

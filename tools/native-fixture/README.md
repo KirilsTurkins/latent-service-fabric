@@ -1,8 +1,9 @@
 # latent-native-vm-fixture
 
 Explicit test-only package/evidence generator for the native VM qualification
-runner. It takes the echo example from an authenticated extracted toolkit,
-builds a checked package with an embedded SBOM, generates fresh ephemeral
+runner. It takes echo and, when present, the transaction counter from an
+authenticated extracted toolkit. It builds checked packages with embedded
+SBOMs, generates fresh ephemeral
 publisher/builder keys and exports public verification policy plus detached
 evidence. It does not run a VM, start a node or compile the supplied component.
 
@@ -18,6 +19,7 @@ The implementation is [src/main.rs](src/main.rs). Its main stages are:
 | --- | --- |
 | `read` / `write_json` | Bounded regular input files and create-new JSON outputs |
 | `package` | Exact echo component identity, capsule/contracts/WIT layers, WIT lock and SBOM associations |
+| `counter_package` | Select the transaction ABI and validate the counter world, package layers, binding and WIT lock |
 | `policy` | Fresh, finite test publisher/builder policy and revocation snapshots |
 | `synthetic_observation` | Clearly synthetic test build assertion with an invalid example repository and fixed marker material |
 | `export` | Ephemeral keys, signatures, public verification, checked directory export and fixture metadata |
@@ -30,6 +32,8 @@ The implementation is [src/main.rs](src/main.rs). Its main stages are:
    private output location.
 2. The helper verifies the bundled echo component digest, builds deterministic
    package layers and embeds the bounded inventory through `latent-packaging`.
+   The counter, when present, receives a separate checked package under `counter/`
+   with its own public evidence and component identity under the same test trust.
 3. Fresh key owners sign the exact package subject. Test policy admits only the
    explicit test identities and tenant; the helper performs public verification
    before exporting the fixture.
@@ -44,7 +48,7 @@ The implementation is [src/main.rs](src/main.rs). Its main stages are:
 `fixture.json` explicitly records `syntheticTestTrust: true`,
 `privateKeysExported: false`, `runtimeDefaultTrust: false` and
 `actualBuildProvenanceClaim: false`. The signed observation exercises evidence
-plumbing; it is not a claim that this helper observed the echo compiler or a
+plumbing; it is not a claim that this helper observed the guest compilers or a
 reproducible release build.
 
 Do not install the generated test policy as production default trust. Runtime

@@ -7,6 +7,10 @@ on:
         description: Build a nonpublishing disposable-test runtime with explicit guest fixtures
         type: boolean
         default: false
+      upgrade_from:
+        description: Optional development predecessor as run ID, source SHA, version and archive SHA-256 separated by colons
+        type: string
+        default: ""
       artifact_run:
         description: Optional prior native candidate run for VM-only diagnostics, never release authority
         type: string
@@ -30,6 +34,7 @@ on:
       - tools/native_release_gate.py
       - tools/tests/test_native_release_gate.py
       - tools/select_native_vm_artifact.py
+      - tools/native_upgrade_candidate.py
 
 permissions:
   contents: read
@@ -98,10 +103,16 @@ jobs:
         env:
           NATIVE_VERSION: ${{ steps.identity.outputs.version }}
           DEVELOPMENT_TEST_NODE: ${{ inputs.development_test_node || false }}
+          VM_UPGRADE_FROM: ${{ inputs.upgrade_from }}
         run: |
           cd "$NATIVE_WORKSPACE"
           version="$NATIVE_VERSION"
           fixture_args=()
+          if [ -n "$VM_UPGRADE_FROM" ]; then
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            test "$DEVELOPMENT_TEST_NODE" = false
+            fixture_args=(--upgrade-from "$VM_UPGRADE_FROM")
+          fi
           if [ "$DEVELOPMENT_TEST_NODE" = true ]; then fixture_args=(--development-test-node); fi
           python3 tools/build_native_runtime.py --commit "$GITHUB_SHA" --version "$version" --output "$PWD/target/native-release" "${fixture_args[@]}"
       - name: Build separately authenticated public-only VM fixture helper
@@ -167,6 +178,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VM_ARTIFACT_RUN: ${{ inputs.artifact_run }}
+          VM_UPGRADE_FROM: ${{ inputs.upgrade_from }}
         run: python3 tools/select_native_vm_artifact.py
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -180,6 +192,14 @@ jobs:
           run-id: ${{ env.NATIVE_ARTIFACT_RUN }}
           github-token: ${{ github.token }}
           path: ${{ env.NATIVE_WORKSPACE }}/target/native-test-tools
+      - name: Fetch the independently selected development predecessor
+        if: ${{ inputs.upgrade_from != '' && github.event_name == 'workflow_dispatch' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-runtime-candidate-${{ env.NATIVE_PREDECESSOR_COMMIT }}
+          run-id: ${{ env.NATIVE_PREDECESSOR_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ env.NATIVE_WORKSPACE }}/target/native-predecessor
       - name: Provision host QEMU and independent verification trust
         env:
           GH_TOKEN: ${{ github.token }}
@@ -194,7 +214,12 @@ jobs:
           NATIVE_PROFILE: ${{ matrix.profile }}
         run: |
           cd "$NATIVE_WORKSPACE"
-          python3 tools/run_native_vm.py --release-directory "$PWD/target/native-candidate" \
+          arguments=()
+          if [ -n "${NATIVE_PREDECESSOR_RUN:-}" ]; then
+            arguments+=(--predecessor-directory "$PWD/target/native-predecessor" --predecessor-policy "$NATIVE_TRUST/predecessor-policy.json"
+                        --predecessor-sha256 "$NATIVE_PREDECESSOR_SHA256" --require-upgrade)
+          fi
+          python3 tools/run_native_vm.py "${arguments[@]}" --release-directory "$PWD/target/native-candidate" \
             --trusted-root "$NATIVE_TRUST/trusted_root.jsonl" --verifier "$(readlink -f "$(command -v gh)")" \
             --version "$NATIVE_VERSION" --commit "$NATIVE_ARTIFACT_COMMIT" --source-ref "$NATIVE_ARTIFACT_REF" \
             --purpose candidate --profile "$NATIVE_PROFILE" --fixture-helper "$PWD/target/native-test-tools/fixture-helper" \

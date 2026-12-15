@@ -55,6 +55,11 @@ def version(value: str) -> str:
     return value
 
 
+def upgrade_version(value: str) -> bool:
+    """Reserve this package suffix for candidate-only VM transition checks."""
+    return re.search(r"[.-]vm-pair\.[a-f0-9]{16}\.[a-f0-9]{16}\Z", value) is not None
+
+
 def relative(value: str) -> str:
     require(isinstance(value, str) and 0 < len(value) <= 240, "archive-path-limit")
     require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", part)
@@ -166,6 +171,7 @@ def publisher_policy(value: dict, selected: str, allow_candidate: bool = False) 
             and value["version"] == version(selected) and isinstance(value["sourceCommit"], str)
             and SOURCE.fullmatch(value["sourceCommit"]), "publisher-policy-exact-source-required")
     if value["purpose"] == "release":
+        require(not upgrade_version(selected), "upgrade-test-artifact-is-not-a-release")
         require(value["workflow"] == RELEASE_WORKFLOW and value["sourceRef"] == "refs/tags/" + selected,
                 "publisher-policy-release-workflow-and-tag-required")
     else:
@@ -183,6 +189,8 @@ def publisher_id(policy: dict) -> str:
 
 
 def development_publisher(metadata: dict, policy: dict) -> None:
+    require(not upgrade_version(metadata["version"]) or policy["purpose"] == "candidate",
+            "upgrade-test-artifact-is-not-a-release")
     require("developmentTest" not in metadata or policy["purpose"] == "candidate",
             "development-test-artifact-is-not-a-release")
 

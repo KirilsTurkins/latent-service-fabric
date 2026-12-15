@@ -20,6 +20,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.native_counter import assets as counter_assets
+from tools.native_upgrade_candidate import Upgrade
 from tools.native_runtime import files, verify
 from tools.native_runtime.common import InstallError, document, encode, execute, require
 from tools.native_runtime_build import assemble, dependency_inventory, elf_identity
@@ -35,6 +36,10 @@ def build(arguments) -> dict:
     baseline = tomllib.loads((ROOT / "tools/toolchain.toml").read_text())
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     require(arguments.version == workspace["workspace"]["package"]["version"], "release-version-must-match-source")
+    pair = Upgrade.parse(arguments.upgrade_from, arguments.commit) if arguments.upgrade_from else None
+    require(not verify.upgrade_version(arguments.version), "reserved-native-candidate-version")
+    require(pair is None or not arguments.development_test_node, "separate-native-test-profiles-required")
+    package_version = pair.package_version(arguments.version, arguments.commit) if pair else arguments.version
     require(toolchain == baseline["rust"]["toolchain"], "toolchain-baseline-mismatch")
     output = files.absolute(arguments.output)
     require(output.is_relative_to(ROOT / "target") and output != ROOT / "target", "build-output-must-be-under-own-target")
@@ -93,7 +98,7 @@ def build(arguments) -> dict:
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text())
     redb = [item["version"] for item in lock["package"] if item["name"] == verify.TRANSACTION_STORE["engine"]]
     require(len(redb) == 1, "one-native-transaction-engine-required")
-    identity = {"version": arguments.version, "sourceCommit": commit, "target": verify.TARGET,
+    identity = {"version": package_version, "sourceCommit": commit, "target": verify.TARGET,
                 "toolchain": {"rust": toolchain, "lockSha256": files.digest(ROOT / "Cargo.lock")},
                 "engine": {"wasmtimeVersion": abi["wasmtimeVersion"], "hostAbiProfile": abi["id"],
                            "compilerSha256": files.digest(assets["bin/latent-aot-compiler"]),
@@ -156,7 +161,7 @@ def build(arguments) -> dict:
                               if name.startswith(("bin/", "examples/echo/", "examples/counter/", "schemas/"))
                               or name == verify.TRANSACTION_ABI_PATH],
                   "predicate": {"buildDefinition": {"buildType": "https://github.com/KirilsTurkins/latent-service-fabric/native-build/v1",
-                  "externalParameters": {"version": arguments.version, "sourceCommit": commit, "target": verify.TARGET},
+                  "externalParameters": {"version": package_version, "sourceCommit": commit, "target": verify.TARGET},
                   "internalParameters": {"rustc": compiler, "wasmTools": wasm_tools,
                                          "command": build_command, "rustflags": environment["RUSTFLAGS"],
                                          "guestBuild": "python3 -m tools.native_counter",
@@ -170,6 +175,11 @@ def build(arguments) -> dict:
                   "runDetails": {"builder": {"id": "lsf-native-runtime-builder-v1-observed-local-build"},
                                  "metadata": {"startedOn": started, "finishedOn": datetime.now(timezone.utc).isoformat()}}}}
     compatibility = document(files.read(ROOT / "packaging/linux/compatibility.json"))
+    if pair:
+        compatibility["upgradeFrom"] = [pair.identity()]
+        parameters = provenance["predicate"]["buildDefinition"]["externalParameters"]
+        parameters.update(workspaceVersion=arguments.version, candidatePredecessor=pair.identity(),
+                          candidateRun=pair.run, releaseAuthority=False)
     require(not run(["git", "status", "--porcelain", "--untracked-files=all"]).strip(), "source-changed-during-build")
     print('{"nativeBuildStage":"bounded-native-archive"}', flush=True)
     manifest = assemble(output, ROOT, identity, assets, compatibility, provenance, sbom, epoch)
@@ -186,7 +196,7 @@ def build(arguments) -> dict:
     # small, fixed native executable and inventory set.
     files.remove_tree(materialized / "counter", maximum=4096)
     files.remove_tree(materialized, maximum=16)
-    return {"schemaVersion": "latent.native-build-result.v1", "version": arguments.version, "sourceCommit": commit,
+    return {"schemaVersion": "latent.native-build-result.v1", "version": package_version, "sourceCommit": commit,
             "archiveSha256": manifest["archive"]["sha256"], "signed": False, "published": False,
             "cleanVmValidated": False}
 
@@ -196,6 +206,8 @@ def main() -> int:
     parser.add_argument("--commit", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--upgrade-from", default="", metavar="RUN:COMMIT:VERSION:ARCHIVE_SHA256",
+                        help="Build a distinct, nonpublishing candidate for a pinned VM predecessor")
     parser.add_argument("--development-test-node", action="store_true",
                         help="Nonpublishing candidate for disposable rootless test nodes; never a runtime release")
     arguments = parser.parse_args()
