@@ -105,6 +105,11 @@ python3 tools/run_java_values_qualification.py "${native[@]}" "${recipient[@]}" 
 | `run_java_early_http_qualification.py` | `forbidden-http-before-stage` | `early-http.json` | Typed denial, no TCP contact and no state change |
 | `run_java_values_qualification.py` | `put-once-poststage-http-denial` | `poststage.json` | Typed denial after staging, retained rejection, no committed state or intent and no recipient POST |
 
+For a separate [six-client recovery run](installed-transaction-recovery.md#recover-with-all-six-external-sdks),
+pass the prepared SDK products with `--client-products` and use a fresh
+output directory. This selects reply loss and recovery instead of the
+unsigned value boundary checks.
+
 Both HTTP denial guests use a fixed loopback destination. Run them in an
 isolated test network where the unprivileged test process can bind
 `127.0.0.1:1`. Reserve that port for the observer. The post-stage check opts

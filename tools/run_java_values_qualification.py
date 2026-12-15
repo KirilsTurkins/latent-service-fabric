@@ -33,7 +33,8 @@ from tools.rust_capsule_project import fresh, read_file
 
 NAME = 'put-once-values'
 POSTSTAGE = poststage_http_inputs.VARIANT
-COLLECTORS = ('tools/run_java_values_qualification.py',
+COLLECTORS = ('tools/run_java_values_qualification.py', 'tools/build_phase4_client_probes.py', 'tools/phase4_client_campaign.py',
+              'tools/phase4_client_probes.py', 'tools/run_phase4_client_reply_loss.py',
               'tools/java_transaction_qualification/acceptance_inputs.py',
               'tools/java_transaction_qualification/early_http_campaign.py',
               'tools/java_transaction_qualification/poststage_http_inputs.py',
@@ -159,6 +160,7 @@ def execute(client, configuration, path, signed, item, publication, documents, r
 
 def parse():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--client-products', type=Path, help='Run six prepared external SDKs with reply loss and restart')
     for name in ('cli', 'node', 'aot-compiler', 'contracts-tool', 'signer', 'capture', 'selection',
                  'current-http-endpoint', 'current-http-installation', 'current-http-tls', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
@@ -223,7 +225,7 @@ def environment(client, args, work, signed, item):
         client.evidence.record('values-native-preview', preview)
         lifecycle.admission_lease_interval(client)
         node = lifecycle.Node(client, args.node, node_root, current_publication_program=True,
-                              current_program='early-http')
+                              current_program='early-http-recovery' if args.client_products else 'early-http')
         return peer, configuration, node
     except BaseException:
         peer.close()
@@ -249,6 +251,10 @@ def run(args):
             deadline = staging.deadline(clock, args.timeout)
             selected = selection(args.selection, args.selection_digest)
             poststage = selected.variant == POSTSTAGE
+            inputs.require(not (poststage and args.client_products), "client-campaign-requires-values-guest")
+            if args.client_products:
+                from tools import phase4_client_campaign
+                record.update(schemaVersion="latent.external-client-recovery.v1", externalRecoveryQualified=False)
             loader = poststage_http_inputs if poststage else acceptance_inputs
             if poststage:
                 record.update(schemaVersion="latent.java.poststage-qualification.v1", postStageRollbackQualified=False)
@@ -301,12 +307,16 @@ def run(args):
                 stage = 'actual-java-poststage' if poststage else 'actual-java-values'
                 node.start(path, current_session='early-http-runtime')
                 invocation = (client, configuration, path, signed, item, publication, documents, receipts)
-                if poststage:
+                if args.client_products:
+                    stage = "external-client-recovery"
+                    record["campaign"] = phase4_client_campaign.execute(args.client_products, *invocation, peer, node)
+                elif poststage:
                     record["campaign"] = early_http_campaign.execute(*invocation, node, poststage_peer=peer)
                 else:
                     record["campaign"] = execute(*invocation, peer, node)
-                inputs.require(node.ordinal == 4 and node.restore_authority_sessions == 0 and len(node.shutdown) == 4,
-                               'exact-values-four-retired-sessions')
+                sessions = 5 if args.client_products else 4
+                inputs.require(node.ordinal == sessions and node.restore_authority_sessions == 0 and len(node.shutdown) == sessions,
+                               'exact-values-retired-sessions')
                 evidence.passed('values-physical-retirement', {'nodeSessions': node.shutdown, 'recipient': peer.shutdown})
                 stage = 'identity-recheck'
                 inputs.require(loader.load(args.capture, selection(args.selection, args.selection_digest)) == item
@@ -326,7 +336,7 @@ def run(args):
                       measuredCases=list(evidence.cases))
         if terminal.finalize_inventory(record, evidence, 'inventory') and record['passed']:
             field = 'postStageRollbackQualified' if 'postStageRollbackQualified' in record else 'valueRoundtripQualified'
-            record[field] = True
+            record['externalRecoveryQualified' if args.client_products else field] = True
         write_json(work / 'campaign-receipt.json', record)
     print(bounded_receipt(record))
     return 0 if record['passed'] else 1

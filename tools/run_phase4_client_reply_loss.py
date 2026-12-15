@@ -81,7 +81,7 @@ def withhold_reply(node, client, held):
                 held.set()
 
 
-def run(endpoint: str, participant: list[str], timeout: int):
+def run(endpoint: str, participant: list[str], timeout: int, *, environment=None, directory=None, required_marker=None):
     port = fixture_port(endpoint)
     if not participant or not 1 <= timeout <= 30:
         raise FixtureError("supply one client process and a timeout from 1 to 30 seconds")
@@ -124,8 +124,9 @@ def run(endpoint: str, participant: list[str], timeout: int):
         worker = threading.Thread(target=proxy)
         worker.start()
         try:
-            environment = dict(os.environ, LSF_401_ENDPOINT=f"127.0.0.1:{listener.getsockname()[1]}")
-            result = run_owned(participant, cwd=Path.cwd(), env=environment, timeout=timeout)
+            child = dict(os.environ if environment is None else environment,
+                         LSF_401_ENDPOINT=f"127.0.0.1:{listener.getsockname()[1]}")
+            result = run_owned(participant, cwd=directory or Path.cwd(), env=child, timeout=timeout)
             reply_observed = held.is_set()
         finally:
             release_socket(listener)
@@ -136,7 +137,9 @@ def run(endpoint: str, participant: list[str], timeout: int):
         raise FixtureError(problems[0])
     if result.returncode or not result.cleaned:
         raise FixtureError("the client probe failed or did not retire")
-    observed_markers = UNKNOWN_MARKERS.intersection(result.output.splitlines())
+    if required_marker is not None and result.output.splitlines().count(required_marker.encode()) != 1:
+        raise FixtureError("the participant did not confirm the requested local cancellation")
+    observed_markers = [line for line in result.output.splitlines() if line in UNKNOWN_MARKERS]
     if not reply_observed or len(observed_markers) != 1:
         raise FixtureError("the client did not report an unknown outcome after a withheld reply")
     # The caller still looks up the original command on the real node.
