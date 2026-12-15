@@ -14,8 +14,30 @@ from tools.java_transaction_qualification import configuration as cfg, early_htt
 from tools.java_transaction_qualification.inputs import digest
 from tools.phase2_operator_process import write_json
 from tools import run_java_early_http_qualification as runner
+from tools import run_java_values_qualification as installed
 
 PUBLICATION = 'publication:sha256:' + 'a' * 64
+
+
+class PoststageSelection(unittest.TestCase):
+    def test_denial_variant_is_separate_from_values_and_requires_its_installed_source(self):
+        row = dict(sourceCommit=installed.installed_inputs.SOURCE, variant=installed.POSTSTAGE,
+                   reportDigest='sha256:' + 'b' * 64, componentDigest='sha256:' + 'c' * 64,
+                   compilerInputsDigest='sha256:' + 'd' * 64)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'selection.json'
+
+            def select(kind, **changes):
+                raw = json.dumps(dict(schemaVersion='latent.java.' + kind + '-selection.v1',
+                                      selection=row | changes)).encode()
+                path.write_bytes(raw)
+                return installed.selection(path, digest(raw))
+
+            self.assertEqual(select('poststage').variant, installed.POSTSTAGE)
+            for schema, fields in [('values', {}), ('poststage', {'variant': installed.NAME}),
+                                   ('poststage', {'sourceCommit': '3' * 40})]:
+                with self.subTest(schema=schema, fields=fields), self.assertRaises(ValueError):
+                    select(schema, **fields)
 
 
 def hosts():

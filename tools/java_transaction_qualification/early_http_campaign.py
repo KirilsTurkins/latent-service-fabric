@@ -152,9 +152,12 @@ def typed_denial(result):
             'actual-early-declared-typed-http-denial')
 
 
-def execute(client, configuration, path, signed, item, publication, documents, receipts, node):
+def execute(client, configuration, path, signed, item, publication, documents, receipts, node, *, poststage_peer=None):
+    poststage = poststage_peer is not None
+    expected = "put-once-poststage-http-denial" if poststage else "forbidden-http-before-stage"
+    require(item.name == expected, "specific-denial-input-required")
     campaign = Campaign(client, configuration, path, signed, (item,), {item.name: publication},
-                        documents, receipts, None, node, service=SERVICE)
+                        documents, receipts, poststage_peer, node, service=cfg.SERVICE if poststage else SERVICE)
     # The captured URL is fixed at loopback port 1. Reserve its actual TCP
     # listener before execution so any contact remains observable through close.
     with socket.socket() as listener:
@@ -162,7 +165,8 @@ def execute(client, configuration, path, signed, item, publication, documents, r
         listener.listen(1)
         listener.setblocking(False)
         before, original = campaign.query(0)
-        key, body = 'java-early-http-denial', command_input(1)
+        key = 'java-poststage-http-denial' if poststage else 'java-early-http-denial'
+        body = command_input(1)
         result = campaign.result(campaign.socket('command', original_key=key, body=body,
                                                 condition=precondition(original)))
         typed_denial(result)
@@ -187,6 +191,12 @@ def execute(client, configuration, path, signed, item, publication, documents, r
         require(contacts == 0, 'early-http-denial-has-no-actual-tcp-contact')
     observed = {'original': result, 'durable': durable, 'replayed': replay, 'retained': retained,
                 'before': before, 'after': after, 'actualTcpContacts': contacts,
-                'postStageRollbackQualified': False}
-    client.evidence.passed('signed-early-http-typed-denial', observed)
+                'postStageRollbackQualified': poststage}
+    if poststage:
+        poststage_peer.stop()
+        observation = campaign.recipient_observation()
+        require(observation["posts"] == observation["mutations"] == observation["retainedRecords"] == 0,
+                "rejected-intent-must-not-reach-recipient")
+        observed["recipient"] = observation
+    client.evidence.passed('signed-poststage-http-denial' if poststage else 'signed-early-http-typed-denial', observed)
     return observed

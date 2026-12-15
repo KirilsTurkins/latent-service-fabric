@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one exact signed Java state-value component with native witnesses.
+"""Run one exact signed Java state-value or post-stage HTTP component.
 
 This isolated fixture grants only state, staging and deferred-dispatch authority;
 no immediate HTTP authority is granted to the guest. It retains failed evidence.
@@ -25,14 +25,18 @@ from tools.java_transaction_qualification import configuration as cfg, current_r
 from tools.java_transaction_qualification import http, inputs, lifecycle, packaging, policies, acceptance_inputs, staging
 from tools.java_transaction_qualification.campaign import Campaign, command_input, precondition, rpc_result
 from tools.java_transaction_qualification.current_inputs import CurrentSelection
+from tools.java_transaction_qualification import early_http_campaign, installed_inputs, poststage_http_inputs
 from tools.java_transaction_qualification.evidence import Evidence, RecordingClient, native
 from tools.phase2_operator_process import bounded_receipt, read_json, write_json
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import fresh, read_file
 
 NAME = 'put-once-values'
+POSTSTAGE = poststage_http_inputs.VARIANT
 COLLECTORS = ('tools/run_java_values_qualification.py',
               'tools/java_transaction_qualification/acceptance_inputs.py',
+              'tools/java_transaction_qualification/early_http_campaign.py',
+              'tools/java_transaction_qualification/poststage_http_inputs.py',
               'docs/testing/evidence/java-values-capture-5f-2026-11-05.json')
 
 
@@ -43,20 +47,22 @@ def selection(path, expected):
     inputs.require(inputs.digest(raw) == expected, 'values-selection-digest')
     value = inputs.decode(raw, 8192)
     inputs.require(set(value) == {'schemaVersion', 'selection'}
-                   and value['schemaVersion'] == 'latent.java.values-selection.v1'
+                   and value['schemaVersion'] in ('latent.java.values-selection.v1', 'latent.java.poststage-selection.v1')
                    and isinstance(value['selection'], dict)
                    and set(value['selection']) == early.terminal_current_fields(), 'closed-values-selection')
     row = value['selection']
     result = CurrentSelection(row['sourceCommit'], row['variant'], row['reportDigest'],
                               row['componentDigest'], row['compilerInputsDigest'])
-    result._validate((NAME,))
+    poststage = value['schemaVersion'] == 'latent.java.poststage-selection.v1'
+    result._validate((POSTSTAGE,) if poststage else (NAME,))
+    inputs.require(not poststage or result.source_commit == installed_inputs.SOURCE, "installed-poststage-source")
     return result
 
 
 def operations(item, publication, incarnation):
     raw = read_file(item.directory / 'project/transaction-binding.json', 131072)
     companion = inputs.decode(raw)
-    inputs.require(inputs.digest(raw) == item.companion_digest and item.name == NAME
+    inputs.require(inputs.digest(raw) == item.companion_digest and item.name in (NAME, POSTSTAGE)
         and item.requirements_digest is not None and companion['capsule'] == cfg.SERVICE
         and companion['deployment'] == companion['binding'] == cfg.DEPLOYMENT
         and companion['namespace'] == cfg.NAMESPACE
@@ -86,24 +92,26 @@ def package(args, item, output, timeout):
     output = fresh(output)
     commands = Commands(output, output, build_environment(output), deadline_seconds=timeout,
                         command_seconds=min(timeout, 600))
-    packaging.prepare(item, output / NAME, args.contracts_tool, args.signer, commands)
-    from tools.java_transaction_qualification import installed_inputs
-    mode = (installed_inputs.signing_mode("values", (item,)) if item.compiler_source == installed_inputs.SOURCE
+    group = "poststage" if item.name == POSTSTAGE else "values"
+    inputs.require(item.name == NAME or (item.name == POSTSTAGE and item.compiler_source == installed_inputs.SOURCE),
+                   "exact-installed-denial-or-values")
+    mode = (installed_inputs.signing_mode(group, (item,)) if item.compiler_source == installed_inputs.SOURCE
             else 'fixture-sign-java-values-input')
+    packaging.prepare(item, output / item.name, args.contracts_tool, args.signer, commands)
     commands.run('values-signing', args.signer, mode,
-                 output / 'signed', item.compiler_source, output / NAME)
+                 output / 'signed', item.compiler_source, output / item.name)
     releases = read_json(output / 'signed/release-set.json')
     inputs.require(releases['schemaVersion'] == 'latent.component.signing-fixture.v1'
         and releases['trust'] == 'ephemeral-native-package-test-only' and len(releases['releases']) == 1
         and releases['releases'][0]['componentDigest'] == item.component_digest
-        and releases['releases'][0]['name'] == 'java718-' + NAME, 'exact-values-signed-package')
+        and releases['releases'][0]['name'] == 'java718-' + item.name, 'exact-values-signed-package')
     write_json(output / 'package-fixture-receipt.json', {'passed': True, 'commands': commands.records,
         'input': item.observation(), 'guestCompiledAgain': False, 'signedExecutionQualified': False})
     return output / 'signed'
 
 
 def execute(client, configuration, path, signed, item, publication, documents, receipts, peer, node):
-    campaign = Campaign(client, configuration, path, signed, (item,), {NAME: publication}, documents, receipts, peer, node)
+    campaign = Campaign(client, configuration, path, signed, (item,), {item.name: publication}, documents, receipts, peer, node)
     before, current = campaign.query(0)
     inputs.require(current['key-version'] == {'none': None}, 'values-initial-key-absent')
     observed = []
@@ -223,7 +231,11 @@ def run(args):
             clock = staging.clock(args.timeout)
             deadline = staging.deadline(clock, args.timeout)
             selected = selection(args.selection, args.selection_digest)
-            item = acceptance_inputs.load(args.capture, selected)
+            poststage = selected.variant == POSTSTAGE
+            loader = poststage_http_inputs if poststage else acceptance_inputs
+            if poststage:
+                record.update(schemaVersion="latent.java.poststage-qualification.v1", postStageRollbackQualified=False)
+            item = loader.load(args.capture, selected)
             tools = {name: file_identity(getattr(args, name), name, 1073741824)
                      for name in ('cli', 'node', 'aot_compiler', 'contracts_tool', 'signer')}
             collectors = collector_identity()
@@ -250,7 +262,7 @@ def run(args):
                 value = inputs.decode(native(client, args.node, 'values-host-inspection',
                     'inspect-transaction-hosts', '--config', path, timeout=120), 262144)
                 hosts = policies.ObservedHosts.read(value, rows, intent_operation='http', single_http=True)
-                documents = policies.documents(hosts, {NAME: publication}, current_http_endpoint=terminal.current_endpoint(args),
+                documents = policies.documents(hosts, {item.name: publication}, current_http_endpoint=terminal.current_endpoint(args),
                                                single_http=True)
                 inputs.require({row['capability'] for row in documents['deploymentGrants']} == {
                     policies.STATE_CONTRACT, policies.INTENT_CONTRACT, *[v[0] for v in cfg.CLOCKS.values()]},
@@ -269,19 +281,22 @@ def run(args):
                 lifecycle.create_namespace(client, item, publication)
                 node.stop()
                 lifecycle.admission_lease_interval(client)
-                stage = 'actual-java-values'
+                stage = 'actual-java-poststage' if poststage else 'actual-java-values'
                 node.start(path, current_session='early-http-runtime')
-                record['campaign'] = execute(client, configuration, path, signed, item, publication,
-                                             documents, receipts, peer, node)
+                invocation = (client, configuration, path, signed, item, publication, documents, receipts)
+                if poststage:
+                    record["campaign"] = early_http_campaign.execute(*invocation, node, poststage_peer=peer)
+                else:
+                    record["campaign"] = execute(*invocation, peer, node)
                 inputs.require(node.ordinal == 4 and node.restore_authority_sessions == 0 and len(node.shutdown) == 4,
                                'exact-values-four-retired-sessions')
                 evidence.passed('values-physical-retirement', {'nodeSessions': node.shutdown, 'recipient': peer.shutdown})
                 stage = 'identity-recheck'
-                inputs.require(acceptance_inputs.load(args.capture, selection(args.selection, args.selection_digest)) == item
+                inputs.require(loader.load(args.capture, selection(args.selection, args.selection_digest)) == item
                     and collector_identity() == collectors
                     and {name: file_identity(getattr(args, name), name, 1073741824) for name in tools} == tools,
                     'values-qualification-input-changed')
-                record.update(passed=True, signedGuestExecutionQualified=True, valueRoundtripQualified=True)
+                record.update(passed=True, signedGuestExecutionQualified=True)
             except BaseException as error:
                 primary = error
                 raise
@@ -289,12 +304,12 @@ def run(args):
                 terminal.close_owners(record, cancellation, node, peer, primary=primary)
     except BaseException as error:
         terminal.failure(record, stage, error)
-        record['valueRoundtripQualified'] = False
     finally:
         record.update(seconds=round(time.monotonic() - started, 6), cliProcesses=client.calls if client else 0,
                       measuredCases=list(evidence.cases))
-        if not terminal.finalize_inventory(record, evidence, 'inventory'):
-            record['valueRoundtripQualified'] = False
+        if terminal.finalize_inventory(record, evidence, 'inventory') and record['passed']:
+            field = 'postStageRollbackQualified' if 'postStageRollbackQualified' in record else 'valueRoundtripQualified'
+            record[field] = True
         write_json(work / 'campaign-receipt.json', record)
     print(bounded_receipt(record))
     return 0 if record['passed'] else 1
