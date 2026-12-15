@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import time
+from threading import Barrier
 from uuid import uuid4
 
 from tools.java_transaction_qualification import http as web
@@ -41,17 +43,66 @@ def projection(query):
     return integer(value["revision"]), value["units"], match
 
 
+class InFlight:
+    """Hold both responses until the two independent HTTP requests are on the wire."""
+
+    def __init__(self):
+        self.both = Barrier(2, timeout=5)
+
+    def attach(self, _socket):
+        self.both.wait()
+
+    def detach(self):
+        pass
+
+
+def coherent(observed, prior, current):
+    require(observed in (prior, current), "draft-mixed-view")
+    return "before" if observed == prior else "after"
+
+
+def retry_headers(stale, request):
+    require(stale["disposition"] == "aborted" and stale["attempt-id"] == "1"
+            and stale["abort-fence"] and not stale["effect-ids"], "draft-first-proven-abort-required")
+    fence = json.dumps(stale["abort-fence"], separators=(",", ":"), sort_keys=True).encode()
+    return [("Command-Retry-Key", request), ("Command-Abort-Fence", base64.b64encode(fence).decode("ascii"))]
+
+
 class Workload:
     """One edit, one stale precondition and one business rejection per backend."""
 
-    def __init__(self, users, deadline):
+    def __init__(self, users, deadline, *, overlap=False):
         require(type(users) is list and len(users) == 2 and {u["subject"] for u in users} == {"alice", "bob"}
                 and all(re.fullmatch(r"[A-Za-z0-9._~-]{16,512}", u["token"]) for u in users)
                 and users[0]["token"] != users[1]["token"], "draft-private-users")
         self.tokens = {u["subject"]: u["token"] for u in users}
-        self.http = DraftHttp(HOST, deadline, maximum_requests=108)
+        self.http = DraftHttp(HOST, deadline, maximum_requests=120 if overlap else 108)
+        self.reader = DraftHttp(HOST, deadline, maximum_requests=6) if overlap else None
 
-    def call(self, operation, status, *, key=None, edit=None, subject="alice"):
+    def concurrent_edit(self, original, key, units):
+        # The reader has its own connection and request budget. Only the controlling thread can mutate.
+        pair = InFlight()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(self.call, "query?input=WyJhbGljZSJd", 200, transport=self.reader, pair=pair)
+            commit, duration = self.call("edit", 200, key=key, edit=(original, units, False), pair=pair)
+            snapshot, elapsed = future.result()
+        return commit, duration, projection(snapshot), elapsed
+
+    def retry_stale(self, record, key, edit, original):
+        request = "retry-" + uuid4().hex
+        headers = retry_headers(original, request)
+        record("retry", {"requestId": request, "clientKey": key, "fence": original["abort-fence"],
+                         "expectedRevision": str(edit[0][0]), "ifMatch": edit[0][2], "units": edit[1]})
+        retried, duration = self.call("edit", 409, key=key, edit=edit, extra=headers)
+        require(retried["disposition"] == "aborted" and retried["command-id"] == original["command-id"]
+                and retried["attempt-id"] == "2" and not retried["effect-ids"]
+                and retried["abort-fence"]["owner-fence"] != original["abort-fence"]["owner-fence"],
+                "draft-explicit-stale-retry")
+        recovered, lookup = self.call("result", 409, key=key)
+        require(recovered["abort-fence"] == retried["abort-fence"], "draft-recovered-abort-fence")
+        return {"attempt": retried["attempt-id"], "retryNanos": duration, "lookupNanos": lookup}
+
+    def call(self, operation, status, *, key=None, edit=None, subject="alice", extra=(), transport=None, pair=None):
         headers = [("Authorization", "Bearer " + self.tokens[subject])]
         if key is not None:
             headers.append(("Idempotency-Key", key))
@@ -62,8 +113,8 @@ class Workload:
             data = json.dumps([{"draft-id": "alice", "expected-revision": str(revision), "units": units,
                                 "reject": reject}], separators=(",", ":")).encode()
         began = time.monotonic_ns()
-        response = self.http.request("GET" if data is None else "POST", "/drafts/alice/" + operation,
-                                     body=data, headers=headers)
+        response = (transport or self.http).request("GET" if data is None else "POST", "/drafts/alice/" + operation,
+                                                  body=data, headers=[*headers, *extra], owner=pair)
         elapsed = time.monotonic_ns() - began
         require(response["status"] == status,
                 f"draft-{operation.split('?')[0]}-expected-{status}-received-{response['status']}")
@@ -87,7 +138,10 @@ class Workload:
             before.append(elapsed)
         units = 37 if prior[1] != 37 else 38
         record("originals", {"clientKeys": keys, "expectedRevision": str(prior[0]), "ifMatch": prior[2], "units": units})
-        commit, edit = self.call("edit", 200, key=keys["edit"], edit=(prior, units, False))
+        if self.reader:
+            commit, edit, snapshot, read_time = self.concurrent_edit(prior, keys["edit"], units)
+        else:
+            commit, edit = self.call("edit", 200, key=keys["edit"], edit=(prior, units, False))
         require(commit["disposition"] == "committed" and len(set(commit["effect-ids"])) == 2,
                 "draft-committed-pair")
         after = []
@@ -105,6 +159,10 @@ class Workload:
         stale, conflict = self.call("edit", 409, key=keys["stale"], edit=(prior, units, False))
         require(stale["disposition"] == "aborted" and stale["abort-fence"] and not stale["effect-ids"],
                 "draft-stale-edit-not-aborted")
+        controls = {}
+        if self.reader:
+            controls["concurrentQuery"] = {"observed": coherent(snapshot, prior, current), "elapsedNanos": read_time}
+            controls["explicitRetry"] = self.retry_stale(record, keys["stale"], (prior, units, False), stale)
         unchanged, after_conflict = self.query()
         require(unchanged == current, "draft-stale-edit-wrote-state")
         record("rejection", {"clientKey": keys["reject"], "expectedRevision": str(current[0]),
@@ -115,19 +173,19 @@ class Workload:
         web.replay(rejected, retained)
         final, last = self.query()
         require(final == current, "draft-failure-wrote-state")
-        return {"timingsNanos": {"firstPreparedQuery": cold, "before": before, "commit": edit, "after": after,
+        return {**controls, "timingsNanos": {"firstPreparedQuery": cold, "before": before, "commit": edit, "after": after,
                                  "replay": recovered, "denied": denied, "stale": conflict, "reject": rejection,
                                  "afterStale": after_conflict, "replayRejection": recovered_rejection, "finalQuery": last},
                 "commands": [c["command-id"] for c in (commit, stale, rejected)], "effectIds": commit["effect-ids"],
                 "afterCommit": success, "afterFailures": observe()}
 
 
-def ledger_deltas(before, after_commit, after_failures):
+def ledger_deltas(before, after_commit, after_failures, *, overlap=False):
     """Count execution owners, independently of the HTTP result dispositions."""
     first, committed, last = (integer(row["retiredLedgers"]) for row in (before, after_commit, after_failures))
-    # Ten queries and one edit, then two queries and a declared rejection.
+    # Ten serial queries, one optional concurrent query and one edit. Then two queries and a rejection.
     # Recovery, subject checks and a stale precondition cannot execute the guest.
-    require((committed - first, last - committed) == (11, 3), "draft-guest-execution-count")
+    require((committed - first, last - committed) == (11 + int(overlap), 3), "draft-guest-execution-count")
     return last - first
 
 

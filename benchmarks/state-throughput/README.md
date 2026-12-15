@@ -94,7 +94,18 @@ a prepared publication. It cannot measure cold compilation. The runner saves
 the original client keys and preconditions before submission so an interrupted
 run can be reconciled by lookup.
 
-Each language has twelve fresh reads, one commit with two effects, commit
+For an overlapping read and edit, use a fresh installation and output directory
+and add `--overlap` to the same command. Both requests are sent over independent
+connections before either response is read. The query must return the complete
+original or committed projection, including its matching key version. The
+runner also makes one explicit retry of the stale edit using the original
+precondition, original key, a separate retry ID and the server's abort fence.
+It requires a second aborted attempt on the same command and looks up that
+attempt. There are 126 HTTP exchanges and 90 guest executions across six
+publications in this mode. A lost response stops the run. Recover it with the
+saved key before doing anything else.
+
+In the default schedule each language has twelve fresh reads, one commit with two effects, commit
 recovery, refusal of a second subject, a stale edit, a declared rejection and
 its recovery. The initial, post-commit and final samples check idle workers,
 runtime roots, memory and stack accounting as well as the process tree and
