@@ -226,13 +226,36 @@ It writes private inputs and evidence outside the checkout. Its receipt describe
 the common browser boundary separately from inbox, provider recovery, schema,
 retention, dormancy and packaged-workflow qualification.
 
-Current source checks cover creation of all six captured projects, identical
-export contracts, preserved SDK bytes and runtime worlds, pinned canonical
-binding generation and nine browser-client unit transport scenarios. The Java
-guest has passed the maintained TeaVM/C/closed-runtime component compiler;
-Angular has passed its maintained source guard, compiler and bundler. These
-checks establish authored source and compiler behavior. Signed admission,
-the remaining guest builds, supported live SSR composition, real browser
-DOM hydration/recovery, transactional incoming-event handling, restart,
-schema/retention/rollout and provider/physical-owner scenarios still require
-the exact-source integrated node campaign before #402 can close.
+## Check the paired deliveries
+
+Use isolated loopback fixtures for this check. Start the qualified HTTP test
+recipient with `--profile order-draft` and an empty private record directory.
+The endpoint declaration must bind the same HTTPS origin and incarnation and
+allow 64-byte payloads. The default Java profile retains its own limit. Use a
+dedicated TLS JetStream fixture with the test client's credentials, stream
+`DURABLE`, subject `lsf.deferred.allowed`, a 64-message limit, discard-new
+policy and delete and purge disabled. Record the stream creation timestamp
+and last sequence before starting the six-backend journey. Reserve room for
+18 messages and keep other publishers off that subject.
+
+After all effects settle, stop the HTTP recipient cleanly and leave the same
+broker available. From the repository root, use the actual fixture paths and
+the TLS name on the broker certificate.
+
+```sh
+python tools/stateful_reference_delivery.py \
+  --browser-receipt ../browser-evidence/receipt.json \
+  --recipient-root "$recipient_root" --declaration "$endpoint_json" --session 1 \
+  --ca "$broker_ca" --port "$broker_port" --server-name localhost \
+  --stream-created "$stream_created" --previous-sequence "$last_sequence"
+```
+
+The check reads the stopped recipient's records and the exact JetStream
+sequence range. It matches each delivery to the original command, attempt,
+effect ID, acknowledged provider, payload and recorded receipt. It refuses
+missing, extra, duplicate or reordered receipt associations. The browser
+performs five edits per language. Three commit and emit one effect per
+provider, the stale edit aborts and the business rejection emits no effects.
+The [browser protocol](browser-evidence.md) describes the bounded evidence
+and failure handling. Incoming events, restart and reconciliation use
+separate schedules.

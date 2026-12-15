@@ -48,8 +48,8 @@ public final class OrderDraftRecovery {
     }
 
     public static void main(String[] args) {
-        if (args.length != 8) {
-            System.err.println("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE");
+        if (args.length != 8 && !(args.length == 9 && args[8].equals("--verify-restored"))) {
+            System.err.println("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]");
             System.exit(2);
         }
         try {
@@ -117,16 +117,29 @@ public final class OrderDraftRecovery {
                     "examples:order-draft/api@1.0.0", "query", Optional.of(route));
             var budget = new Management.ResourceBudget(1_000_000_000, 67_108_864,
                     0, 0, 1_048_576, 0, 0, 0, 0, 0, Optional.of(10_000L));
-            var invocation = new Management.InvokeRequest(Optional.of("java-order-draft-" + UUID.randomUUID()),
+            java.util.function.Supplier<Management.InvokeRequest> invocation = () -> new Management.InvokeRequest(Optional.of("java-order-draft-" + UUID.randomUUID()),
                     Optional.empty(), Optional.empty(), Optional.of(target),
                     ByteBuffer.wrap("[\"alice\"]".getBytes(StandardCharsets.UTF_8)), MEDIA_TYPE,
                     Optional.empty(), 0, Optional.empty(), Optional.of(budget), Map.of());
-            var query = new Transactions.QueryRequest(profile, Optional.of(invocation),
+            var query = new Transactions.QueryRequest(profile, Optional.of(invocation.get()),
                     Optional.of(namespace), Optional.of(ENTITY), Optional.of(commit.committedVersion()));
+            if (args.length == 9) {
+                try {
+                    await(client.query(query, OPTIONS));
+                    throw new IllegalStateException("accepted pre-restore minimum");
+                } catch (ExecutionException refused) {
+                    var error = TransactionClient.clientFailure(refused).orElseThrow();
+                    require(error.transport().grpcStatus().equals(Optional.of(10)) && error.observed().isEmpty(),
+                            "expected pre-restore minimum conflict");
+                }
+                query = new Transactions.QueryRequest(profile, Optional.of(invocation.get()),
+                        Optional.of(namespace), Optional.of(ENTITY), Optional.empty());
+            }
             var draft = await(client.query(query, OPTIONS));
             var success = draft.invocation().orElseThrow().success().orElseThrow();
             require(draft.source().orElseThrow().publicationId().equals(publication.orElseThrow().id())
                     && draft.view().orElseThrow().namespace().equals(Optional.of(namespace))
+                    && (args.length == 8 || !draft.view().orElseThrow().version().equals(commit.committedVersion()))
                     && draft.view().orElseThrow().version().hasRemaining() && success.payload().hasRemaining()
                     && success.committedStateVersion().isEmpty() && success.effectIds().isEmpty(), "fresh read-only view");
             // lsf-example-end: query-order-draft

@@ -11,7 +11,10 @@ import time
 
 PASSWORD = "lsf-public-nats-password"
 class Client:
-    def __init__(self, port, ca, token_auth=None):
+    def __init__(self, port, ca, token_auth=None, *, server_name="127.0.0.1"):
+        if server_name not in ("127.0.0.1", "localhost"):
+            raise ValueError("invalid loopback fixture certificate name")
+        self.server_name = server_name
         self.port, self.ca = int(port), Path(ca)
         if not 0 < self.port < 65536: raise ValueError("invalid test port")
         if token_auth is None:
@@ -29,7 +32,7 @@ class Client:
         if len(encoded)>8192: raise RuntimeError("fixture request too large")
         context=ssl.create_default_context(cafile=str(self.ca))
         with socket.create_connection(("127.0.0.1",self.port),timeout=2) as raw:
-            with context.wrap_socket(raw,server_hostname="127.0.0.1") as stream:
+            with context.wrap_socket(raw,server_hostname=self.server_name) as stream:
                 with stream.makefile("rb") as reader:
                     def line():
                         data=reader.readline(8193)

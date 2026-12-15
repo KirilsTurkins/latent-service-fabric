@@ -53,6 +53,21 @@ pub(crate) struct ResponseSettings {
     pub reason: Option<IoBuffer>,
 }
 impl HttpConnection {
+    /// The driver is deliberately dormant while parked. Poll it once before
+    /// enqueueing a new request so Hyper can consume an idle EOF, TLS close
+    /// or unsolicited bytes. A close racing an actual send remains uncertain.
+    async fn ready_for_reuse(&mut self) -> bool {
+        let Some(driver) = self.driver.as_mut() else {
+            return false;
+        };
+        std::future::poll_fn(|cx| {
+            let open = Pin::new(&mut *driver).poll(cx).is_pending()
+                && matches!(self.sender.poll_ready(cx), Poll::Ready(Ok(())));
+            Poll::Ready(open)
+        })
+        .await
+    }
+
     pub fn take_reason(
         &mut self,
         version: http::Version,
@@ -147,11 +162,11 @@ async fn connect_for_settings(
     let reused = checkout_for(client, scope).await?;
     if let Some(mut connection) = reused {
         if let Network::Http(http) = connection.resource() {
-            let valid = http.driver.is_some()
-                && answers.contains(canonical(http.peer.ip()))
+            scope.checkpoint()?;
+            let valid = answers.contains(canonical(http.peer.ip()))
                 && destination.addresses.permits(http.peer.ip())
                 && (settings.reason.is_none() || http.reason.is_some());
-            if valid {
+            if valid && http.ready_for_reuse().await {
                 if let Some(capture) = &http.reason {
                     *capture.lock().map_err(|_| HttpError::ConnectionFailed)? =
                         settings.reason.take().map(crate::reason::Reason::new);

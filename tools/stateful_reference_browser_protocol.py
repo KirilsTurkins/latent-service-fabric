@@ -14,7 +14,7 @@ SCOPES = {"single-backend": range(1, 2), "partial-backend-matrix": range(2, 6),
           "six-backend-matrix": range(6, 7)}
 IDENTITY_FIELDS = {"language", "entity", "publication", "componentDigest", "compilerInputsDigest",
                    "compilerIdentityKind", "sourceSnapshotDigest", "hostAbiDigest", "companionDigest"}
-OBSERVATION_FIELDS = {"language", "backendInput", "ssrDigest", "revisions", "commandPosts", "lostCommit",
+OBSERVATION_FIELDS = {"language", "backendInput", "ssrDigest", "revisions", "commandPosts", "lostCommit", "deliveredCommits",
                       "lostRejection", "staleCommand", "originalEffectDispositions", "bobSsrDigest",
                       "sameTenantForeignResultStatus", "sameTenantForeignEffectStatus", "tokenRotationSameCommand"}
 
@@ -155,6 +155,10 @@ def validate_observation(row: dict, backend: dict, completion: list[str]) -> Non
     before, after = map(int, revisions)
     require(after < 2**64 and after == before + 3, "browser-revision-progression")
     require(integer(row["commandPosts"], 5, 5), "browser-command-count")
+    delivered = row["deliveredCommits"]
+    require(type(delivered) is list and len(delivered) == 2, "browser-delivered-commits")
+    for item in delivered:
+        validate_original(item, True)
     validate_original(row["lostCommit"], True)
     validate_original(row["lostRejection"], False)
     require([row[key]["commandId"] for key in ("lostCommit", "lostRejection")] == completion,
@@ -214,7 +218,7 @@ class BrowserEvidence:
         closed(value, {"schemaVersion", "passed", "scope", "transport", "responseLoss", "requests",
                        "observedFrontendAssetDigest", "observations", "backendSelectionRequiresConductorAttestation"},
                "browser-receipt-shape")
-        require(value["schemaVersion"] == "latent.stateful-reference.browser.v1" and value["passed"] is True
+        require(value["schemaVersion"] == "latent.stateful-reference.browser.v2" and value["passed"] is True
                 and value["scope"] == self.scope and value["transport"] == "real-node-http"
                 and value["responseLoss"] == "actual-terminal-reply-then-abort"
                 and value["backendSelectionRequiresConductorAttestation"] is True
@@ -225,12 +229,13 @@ class BrowserEvidence:
         commands, keys, effects = set(), set(), set()
         for row, backend, completion in zip(rows, self.backends, self.completions):
             validate_observation(row, backend, completion)
-            ids = [row[key]["commandId"] for key in ("lostCommit", "lostRejection", "staleCommand")]
-            client_keys = [row[key]["clientKey"] for key in ("lostCommit", "lostRejection")]
-            effect_ids = row["lostCommit"]["effectIds"]
-            require(len(set(ids)) == 3 and not commands.intersection(ids), "browser-command-reuse")
-            require(len(set(client_keys)) == 2 and not keys.intersection(client_keys), "browser-client-key-reuse")
-            require(not effects.intersection(effect_ids), "browser-effect-reuse")
+            originals = [*row["deliveredCommits"], row["lostCommit"], row["lostRejection"]]
+            ids = [item["commandId"] for item in originals] + [row["staleCommand"]["commandId"]]
+            client_keys = [item["clientKey"] for item in originals]
+            effect_ids = [effect for item in originals for effect in item["effectIds"]]
+            require(len(set(ids)) == 5 and not commands.intersection(ids), "browser-command-reuse")
+            require(len(set(client_keys)) == 4 and not keys.intersection(client_keys), "browser-client-key-reuse")
+            require(len(set(effect_ids)) == 6 and not effects.intersection(effect_ids), "browser-effect-reuse")
             commands.update(ids)
             keys.update(client_keys)
             effects.update(effect_ids)

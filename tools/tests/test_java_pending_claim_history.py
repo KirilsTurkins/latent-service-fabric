@@ -12,6 +12,7 @@ def acknowledged_snapshot():
     return {
         'generation': {'ownerEpoch': '1', 'revision': '2'},
         'failure': 'DISPATCHER_FAILURE_NONE',
+        'dispatchingEffects': '0', 'unresolvedPayloadBytes': '0', 'oldestUnresolvedAgeMillis': None,
         'queued': '0', 'activeJobs': '0', 'retainedAttemptBytes': '0',
         'liveWorkers': '3', 'acceptedEffects': '0', 'physicalOwners': '0',
         'quarantinedPhysicalOwners': '0', 'commandOwners': '0', 'claims': '1',
@@ -73,6 +74,23 @@ class PendingClaimHistory(unittest.TestCase):
         self.assertEqual(value['liveWorkers'], '3')
         self.assertEqual(len(fixture.calls), 1)
         self.assertEqual(fixture.sleeps, [])
+
+    def test_unresolved_snapshot_counters_preserve_full_width_and_reject_malformed_values(self):
+        for age in (None, '0', str(2**64 - 1)):
+            data = acknowledged_snapshot() | {'pendingEffects': '2', 'unresolvedPayloadBytes': '42',
+                                               'oldestUnresolvedAgeMillis': age}
+            with self.subTest(age=age), ReadFixture(data).installed() as client:
+                self.assertEqual(controls.drained_dispatcher(client), data)
+        for field in ('dispatchingEffects', 'unresolvedPayloadBytes', 'oldestUnresolvedAgeMillis'):
+            for invalid in (False, '01', '-1', str(2**64)):
+                with self.subTest(field=field, invalid=invalid), \
+                        ReadFixture(acknowledged_snapshot() | {field: invalid}).installed() as client, \
+                        self.assertRaises(ValueError):
+                    controls.inspect_dispatcher(client)
+            omitted = acknowledged_snapshot()
+            del omitted[field]
+            with ReadFixture(omitted).installed() as client, self.assertRaises(ValueError):
+                controls.inspect_dispatcher(client)
 
     def test_each_real_physical_owner_still_refuses_with_the_same_claim_history(self):
         for field in ('queued', 'activeJobs', 'retainedAttemptBytes', 'acceptedEffects',

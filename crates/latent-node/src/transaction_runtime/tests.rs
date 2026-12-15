@@ -629,6 +629,35 @@ async fn entity_admission_waits_for_commit_before_opening_the_next_snapshot() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancellation_during_an_admission_read_keeps_the_original_stop_cause() {
+    let fixture = Fixture::new().await;
+    let (admission, envelope, budget) = fixture.entity_invocation("cancel-read", "hot");
+    let control = fixture.admission_control(&envelope, &budget);
+    let unchanged = control
+        .wait(async { Err::<(), _>(super::authorization::denied()) })
+        .await;
+    let stopped = control
+        .wait(async {
+            // The token was polled before this read. A concurrent cancellation
+            // invalidates its authority before the same poll can return.
+            fixture.cancel_original(&envelope);
+            Err::<(), _>(super::authorization::denied())
+        })
+        .await;
+    drop(admission);
+    assert_eq!(fixture.rows(Family::Command).await, 0);
+    fixture.shutdown().await;
+    assert_eq!(
+        unchanged.unwrap_err().code,
+        latent_core::PlatformErrorCode::PermissionDenied
+    );
+    assert_eq!(
+        stopped.unwrap_err().code,
+        latent_core::PlatformErrorCode::Cancelled
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cancelling_queued_entity_admission_removes_its_reservation_before_claim() {
     let fixture = Fixture::new().await;
     let (first, first_envelope, first_budget) = fixture.entity_invocation("first-cancel", "hot");
@@ -900,9 +929,7 @@ async fn cold_entity_admission_progresses_while_the_hot_entity_waits() {
         .await
         .expect("the cancelled hot command did not leave the queue")
         .unwrap();
-    assert!(
-        matches!(cancelled, Err(error) if error.code == latent_core::PlatformErrorCode::Cancelled)
-    );
+    let cancellation = cancelled.err();
     for (claim, host) in [(hot_claim, hot_host), (cold_claim, cold_host)] {
         let retirement = claim.retirement();
         host.finish_guest_access();
@@ -917,6 +944,11 @@ async fn cold_entity_admission_progresses_while_the_hot_entity_waits() {
     assert_eq!(fixture.owners.lanes.snapshot().keys, 0);
     drop((hot, cold, waiting_admission, overflow));
     fixture.shutdown().await;
+    assert_eq!(
+        cancellation.as_ref().map(|error| error.code),
+        Some(latent_core::PlatformErrorCode::Cancelled),
+        "unexpected queued admission result: {cancellation:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

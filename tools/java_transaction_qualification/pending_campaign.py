@@ -116,7 +116,8 @@ class PendingCampaign(OfflineCampaign):
                     'actual-pending-restored-store-identity')
         require(self.observation() == recipient, 'restored-pending-does-not-contact-recipient')
         copied = restore_installation.catalogs(self.client, self.node, source_data, destination_data,
-                                               Path(settings['state']['checkpointRoot']))
+                                               Path(settings['state']['checkpointRoot']),
+                                               settings=settings, restored=restored)
         self.client.evidence.record('pending-stopped-catalog-custody-copy', copied)
         selected = restore_installation.selection(settings, destination_data, checkpoint,
                                                    identity=(restored['destinationIdentity']

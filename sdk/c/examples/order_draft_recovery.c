@@ -10,7 +10,7 @@ typedef struct observation {
     latent_string publication, command, attempt, incarnation;
     const char *stage;
     unsigned callbacks;
-    bool ok;
+    bool ok, restored;
     int32_t grpc_status;
     char receipt[257], effects[2][257];
     uint8_t version[8192];
@@ -99,14 +99,25 @@ static void fresh_view(const latent_transaction_query_result *result,
                        const latent_transaction_client_failure *failure, void *data) {
     observation *out = data;
     ++out->callbacks;
+    if (failure != NULL && failure->transport.has_grpc_status) out->grpc_status = failure->transport.grpc_status;
     if (failure != NULL || result == NULL) return;
     const latent_transaction_query_response *read = &result->value;
     out->ok = read->has_view && read->view.has_namespace && equal(read->view.namespace.tenant, TEXT("examples"))
         && equal(read->view.namespace.namespace, TEXT("order-drafts-alice"))
         && equal(read->view.namespace.incarnation, out->incarnation) && read->view.version.length != 0
+        && (!out->restored || read->view.version.length != out->version_length
+            || memcmp(read->view.version.data, out->version, out->version_length) != 0)
         && read->has_source && equal(read->source.publication_id, out->publication)
         && read->has_invocation && read->invocation.has_success && read->invocation.success.payload.length != 0
         && !read->invocation.success.has_committed_state_version && read->invocation.success.effect_ids_count == 0;
+}
+
+static void restored_conflict(const latent_transaction_query_result *result,
+                              const latent_transaction_client_failure *failure, void *data) {
+    observation *out = data;
+    ++out->callbacks;
+    out->ok = result == NULL && failure != NULL && failure->transport.has_grpc_status
+        && failure->transport.grpc_status == 10 && !failure->observed.has_command;
 }
 
 static bool wait_for(latent_transport *owner, latent_profile_call *call, observation *out) {
@@ -183,6 +194,13 @@ static bool run(latent_transport *owner, latent_transport *other, char **args, o
             },
         },
     };
+    if (out->restored) {
+        out->stage = "expected pre-restore minimum conflict";
+        if (!wait_for(owner, api->query(client, &query, NULL, restored_conflict, out), out)) return false;
+        query.has_minimum_view_version = false;
+        query.minimum_view_version = (latent_bytes){0};
+        out->stage = "view after restore";
+    }
     return wait_for(owner, api->query(client, &query, NULL, fresh_view, out), out);
     // lsf-example-end: query-order-draft
 }
@@ -195,7 +213,7 @@ static latent_transport *open_transport(const char *endpoint) {
         if (byte < 33 || byte > 126 || length == sizeof(token)) return NULL;
         token[length++] = (uint8_t)byte;
     }
-    if (!length) return NULL;
+    if (!length || byte != '\n') return NULL;
     latent_transport_config settings = latent_transport_defaults();
     settings.endpoint = string(endpoint);
     settings.tenant = TEXT("examples");
@@ -212,11 +230,12 @@ static bool close_transport(latent_transport *owner) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 9) {
-        fputs("Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE\n", stderr);
+    if (argc != 9 && !(argc == 10 && strcmp(argv[9], "--verify-restored") == 0)) {
+        fputs("Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]\n", stderr);
         return 2;
     }
     observation out = {
+        .restored = argc == 10,
         .publication = string(argv[3]), .command = string(argv[6]),
         .attempt = string(argv[7]), .incarnation = string(argv[2]), .stage = "client configuration",
     };

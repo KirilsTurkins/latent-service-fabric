@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "guest/order-draft",
+  "title": "Update a signed draft and stage both notifications",
+  "audience": "guest-author",
+  "target": "guest",
+  "variants": [
+    {
+      "language": "rust",
+      "kind": "maintained",
+      "source": "examples/stateful-reference/guests/rust.rs",
+      "regions": [
+        "order-draft"
+      ],
+      "validation": {
+        "target": "tools/stateful_reference_project.py",
+        "instructions": "docs/learn/recover-a-draft.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "typescript",
+      "kind": "maintained",
+      "source": "examples/stateful-reference/guests/typescript.ts",
+      "regions": [
+        "order-draft"
+      ],
+      "validation": {
+        "target": "tools/stateful_reference_project.py",
+        "instructions": "docs/learn/recover-a-draft.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "go",
+      "kind": "maintained",
+      "source": "examples/stateful-reference/guests/go.go",
+      "regions": [
+        "order-draft"
+      ],
+      "validation": {
+        "target": "tools/stateful_reference_project.py",
+        "instructions": "docs/learn/recover-a-draft.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "c",
+      "kind": "maintained",
+      "source": "examples/stateful-reference/guests/c.c",
+      "regions": [
+        "order-draft"
+      ],
+      "validation": {
+        "target": "tools/stateful_reference_project.py",
+        "instructions": "docs/learn/recover-a-draft.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "java",
+      "kind": "maintained",
+      "source": "examples/stateful-reference/guests/java.java",
+      "regions": [
+        "order-draft"
+      ],
+      "validation": {
+        "target": "tools/stateful_reference_project.py",
+        "instructions": "docs/learn/recover-a-draft.mdx",
+        "evidence": null
+      }
+    },
+    {
+      "language": "csharp",
+      "kind": "maintained",
+      "source": "examples/stateful-reference/guests/dotnet.cs",
+      "regions": [
+        "order-draft"
+      ],
+      "validation": {
+        "target": "tools/stateful_reference_project.py",
+        "instructions": "docs/learn/recover-a-draft.mdx",
+        "evidence": null
+      }
+    }
+  ]
+}

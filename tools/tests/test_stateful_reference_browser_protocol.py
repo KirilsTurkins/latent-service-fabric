@@ -40,15 +40,18 @@ def fixture(count=1):
                               "bodyDigest": sha(500 + n), "resultDigest": sha(600 + n), "effectIds": []}
         committed, rejected = original(1), original(2)
         committed["effectIds"] = [ident(1000 + i * 10 + n) for n in (1, 2)]
+        delivered = [original(4), original(5)]
+        for ordinal, item in enumerate(delivered):
+            item["effectIds"] = [ident(2000 + i * 10 + ordinal * 2 + n) for n in (1, 2)]
         rejected["reloadedBeforeLookup"] = True
         rows.append({"language": source["language"], "backendInput": deepcopy(source), "ssrDigest": sha(70),
-                     "revisions": ["0", "3"], "commandPosts": 5, "lostCommit": committed,
+                     "revisions": ["0", "3"], "commandPosts": 5, "lostCommit": committed, "deliveredCommits": delivered,
                      "lostRejection": rejected, "staleCommand": {"commandId": ident(100 + i * 10 + 3),
                                                                  "status": 409, "effectCount": 0},
                      "originalEffectDispositions": ["pending", "pending"], "bobSsrDigest": sha(71),
                      "sameTenantForeignResultStatus": 403, "sameTenantForeignEffectStatus": 403,
                      "tokenRotationSameCommand": True})
-    receipt = {"schemaVersion": "latent.stateful-reference.browser.v1", "passed": True, "scope": scope,
+    receipt = {"schemaVersion": "latent.stateful-reference.browser.v2", "passed": True, "scope": scope,
                "transport": "real-node-http", "responseLoss": "actual-terminal-reply-then-abort",
                "requests": 20 * count, "observedFrontendAssetDigest": sha(42), "observations": rows,
                "backendSelectionRequiresConductorAttestation": True}
@@ -233,6 +236,19 @@ class ProtocolControls(unittest.TestCase):
         for name, value in (("reloadedBeforeLookup", 1), ("effectIds", [ident(1)])):
             protocol, receipt = prepared(); receipt["observations"][0]["lostRejection"][name] = value
             with self.subTest(field=name), self.assertRaises(BrowserProtocolError):
+                protocol.receipt(receipt)
+
+    def test_each_delivered_edit_has_distinct_command_key_and_effects(self):
+        for field in ("commandId", "clientKey", "effectIds"):
+            protocol, receipt = prepared()
+            row = receipt["observations"][0]
+            row["deliveredCommits"][1][field] = row["lostCommit"][field]
+            with self.subTest(field=field), self.assertRaisesRegex(BrowserProtocolError, "reuse"):
+                protocol.receipt(receipt)
+        for malformed in (None, [], [{}], [None, None]):
+            protocol, receipt = prepared()
+            receipt["observations"][0]["deliveredCommits"] = malformed
+            with self.subTest(malformed=malformed), self.assertRaises(BrowserProtocolError):
                 protocol.receipt(receipt)
 
     def test_distinct_commands_keys_and_effects_across_the_matrix(self):

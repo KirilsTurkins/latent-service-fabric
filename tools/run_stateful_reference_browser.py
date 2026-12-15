@@ -21,12 +21,25 @@ from tools.rust_capsule_project import fresh
 from tools.stateful_reference_conductor import Backend, attest_originals, decode, prepare_frontend, regular, select
 from tools.stateful_reference_deployment import HOST
 from tools.stateful_reference_browser_protocol import BrowserEvidence, BrowserProtocolError, read_message
-from tools.stateful_reference_browser_retirement import finalize
+from tools.stateful_reference_browser_retirement import finalize, write_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("rust", "c", "typescript", "go", "java", "dotnet")
 BACKEND_COUNTS = {"single-backend": range(1, 2), "partial-backend-matrix": range(2, 6),
                   "six-backend-matrix": range(6, 7)}
+
+
+class OriginalEvidence:
+    """Keep the two CLI counters independent under one file and byte budget."""
+
+    def __init__(self, evidence: Evidence):
+        self.evidence = evidence
+
+    def stream(self, name, data):
+        return self.evidence.stream("alice-" + name, data)
+
+    def record(self, name, value):
+        return self.evidence.record("alice-" + name, value)
 
 
 def validate_inputs(inputs: dict) -> tuple[str, list[dict]]:
@@ -80,7 +93,7 @@ def run(source: Path, output: Path) -> dict:
                                    phase4=True, profile=None)
         operator.environment = build_environment(output)
         operator.config = Path(inputs["operatorConfiguration"])
-        user = RecordingClient(Path(inputs["cli"]), output, cancellation, deadline, evidence,
+        user = RecordingClient(Path(inputs["cli"]), output, cancellation, deadline, OriginalEvidence(evidence),
                                phase4=True, profile=None)
         user.environment = build_environment(output)
         user.config = Path(inputs["aliceConfiguration"])
@@ -149,13 +162,12 @@ def run(source: Path, output: Path) -> dict:
             require(actual.stdout == b"", "browser-unexpected-trailing-output")
             require(browser.owner.finished is True, "browser-process-not-reaped")
             stage = "original-attestation"
-            user.calls = operator.calls  # One evidence ordinal space for both profiles.
             for observation in observed["observations"]:
                 active_language = observation["language"]
                 report["originals"].append({"language": observation["language"],
                     "records": attest_originals(user, backends[observation["language"]]["alice"], observation)})
             report.update(browser=observed,
-                          qualificationBoundary="real common browser flow and current original-command/effect association")
+                          qualificationBoundary="real browser flow, three committed edits and one recovered rejection per backend")
             completed = True
         except BaseException as error:
             primary_error = error
@@ -168,7 +180,7 @@ def run(source: Path, output: Path) -> dict:
             report["remainingApplicationGates"] = ["transactional-inbox-real-broker", "restart-before-dispatch",
                 "policy-blocked-and-uncertain-reconciliation", "schema-rollout-and-retention", "physical-dormancy",
                 "packaged-create-build-sign-admit-run-cleanup"]
-            finalize(browser, report, evidence, output / "receipt.json", write_json,
+            finalize(browser, report, evidence, output / "receipt.json", write_receipt,
                      completed=completed, primary_error=primary_error)
     return report
 

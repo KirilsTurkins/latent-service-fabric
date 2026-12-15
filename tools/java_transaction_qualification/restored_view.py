@@ -31,10 +31,10 @@ def minimum_refused(campaign, count, before, inspected_view, resumed_view, recov
             and int.from_bytes(ready[43:51], "little") >= int.from_bytes(resumed[43:51], "little"),
             "actual-ready-restored-query-view")
     refusal = campaign.socket("query", minimum=before["state-view"], subject=cfg.ALICE)
-    # Epoch incompatibility maps to Unavailable, separately from a future
-    # generation's Conflict. Redacted HTTP does not reveal its private producer.
-    require(type(refusal["status"]) is int and refusal["status"] == 503
-            and refusal.get("bodyLost", False) is False and refusal.get("body") == b"Unavailable\n",
+    # A healthy view from another recovery epoch conflicts with this minimum.
+    # Require the inspected epoch change above to distinguish a future generation.
+    require(type(refusal["status"]) is int and refusal["status"] == 409
+            and refusal.get("bodyLost", False) is False and refusal.get("body") == b"Conflict\n",
             "actual-incompatible-restore-minimum-refusal")
     following, _ = campaign.query(count)
     require(following["disposition"] == "query"

@@ -59,10 +59,27 @@ impl WebAdmissionGrant for Grant {
         action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
         let state = self.owner.commit()?;
-        self.check(&self.owner, &state)?;
+        self.checked_callback(&state, action)
+    }
+    fn with_current_use(
+        &self,
+        action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        let state = self.owner.read()?;
+        let _scope = super::super::CallbackScope::enter(&self.owner)?;
+        self.checked_callback(&state, action)
+    }
+}
+impl Grant {
+    fn checked_callback(
+        &self,
+        state: &State,
+        action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        self.check(&self.owner, state)?;
         action(&Checker {
             initial: self,
-            state: &state,
+            state,
         })
     }
 }

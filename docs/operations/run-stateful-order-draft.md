@@ -36,6 +36,11 @@ python tools/stateful_reference_project.py \
   --language "$GuestLanguage" --draft-id bob --output "../order-draft-bob-$GuestLanguage"
 ```
 
+Each named draft has its own service and deployment. For example, the Go
+commands create `order-draft-go-alice` and `order-draft-go-bob`. When upgrading
+an existing deployment, pass its original project name with `--name` to keep
+its service identity. Use a distinct name for each guest and draft pair.
+
 Use the [guest authoring workflow](../component-development/transactional-authoring.md)
 for the selected compiler, package, signing and admission steps. Install each
 build's actual publication and signed transaction companion. For the two
@@ -181,12 +186,19 @@ rotation. A different user in the tenant needs an explicit delegation.
 When the result includes effect IDs, choose **Check effect status** with the
 required current permission. A provider acknowledgement describes the
 notification's dispatch disposition. For the original command, inspect the
-commit and effects separately. [Transaction recovery](transaction-recovery.md)
+commit and effects separately. See [transaction recovery](transaction-recovery.md).
+For the isolated six-language fixture, [check both providers](../../examples/stateful-reference/README.md#check-the-paired-deliveries)
+against the browser receipt after the HTTPS recipient has stopped. The check
+uses the original JetStream history and performs no additional edits.
 
 External applications can run the same command, fresh query and lookup on the
 maintained client transport. Select the language-specific SDK from the
 [transaction clients](../development/transaction-clients.md) and keep the
 original request and preconditions through cancellation or response loss.
+The [six recovery examples](../development/transaction-clients.md#recover-an-order-draft-after-restart)
+all read the same retained records. For repeatable request timings and idle
+resource checks, run the [signed workload](../../benchmarks/state-throughput/README.md#six-signed-order-draft-backends)
+on a dedicated installation.
 
 When finished with the test namespace, quiesce it using its observed generation.
 Inspect outstanding effects and durable commands before retiring it. Keep the

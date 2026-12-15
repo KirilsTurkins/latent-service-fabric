@@ -92,6 +92,19 @@ impl TransactionAdmissionControl {
             &self.transport,
         )
         .await
+        .map_err(|error| {
+            // Cancellation can invalidate the read's grant in the same poll
+            // that observed a live token. Preserve the original stop cause
+            // for this pre-claim wait only. A successful claim or published
+            // outcome must never be replaced by a later cancellation.
+            if error.code == latent_core::PlatformErrorCode::PermissionDenied
+                && self.token.is_cancelled()
+            {
+                super::control::cancelled(&self.token)
+            } else {
+                error
+            }
+        })
     }
 
     #[cfg(all(test, unix))]

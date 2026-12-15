@@ -19,3 +19,29 @@ test('the actual Rust guest registration selects its maintained implementation, 
   assert.match(regions.get('echo').code, /^impl Guest for EchoCapsule/);
   assert.match(regions.get('echo').code, /result\.map_err/);
 });
+
+test('Order Draft guest and recovery guides select all six maintained sources and complete regions', () => {
+  const read = path => fs.readFileSync(new URL(path, root), 'utf8');
+  const registry = parseMetadata(read('examples/guides/registry.json'), readSchema('registry'));
+  const guide = 'docs/learn/recover-a-draft.mdx';
+  for (const [id, names] of [
+    ['guest/order-draft', ['order-draft']],
+    ['client/order-draft-recovery', ['recover-order-draft', 'query-order-draft']]
+  ]) {
+    const path = `examples/guides/${id.split('/')[1]}/example.json`;
+    assert.ok(registry.scenarios.includes(path));
+    const scenario = parseMetadata(read(path), readSchema('scenario'));
+    assert.equal(scenario.id, id);
+    assert.deepEqual(scenario.variants.map(item => item.language).sort(), ['c', 'csharp', 'go', 'java', 'rust', 'typescript']);
+    for (const variant of scenario.variants) {
+      assert.equal(variant.kind, 'maintained');
+      assert.equal(variant.validation.instructions, guide);
+      assert.deepEqual(variant.regions, names);
+      const regions = extractRegions(read(variant.source));
+      for (const name of names) {
+        assert.ok(regions.get(name)?.code.trim(), `${variant.source} missing ${name}`);
+        assert.ok(read(guide).includes(`example="${id}" region="${name}"`));
+      }
+    }
+  }
+});

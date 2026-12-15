@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Measure a fixed read/edit/replay schedule on stopped, preinstalled draft fixtures."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import sys
+import time
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.build_process_signals import owned_cancellation
+from tools.phase2_operator_process import Client, require, stopped_record, write_json
+from tools.phase2_operator_scenario import connect, stop
+from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_os import Probe
+from tools.run_stateful_reference_browser import ROOT, validate_inputs
+from tools.rust_capsule_project import fresh
+from tools.stateful_reference_conductor import Backend, decode, regular, select
+from tools.stateful_reference_metrics import Workload, ledger_deltas, retired
+
+
+class Operator(Client):
+    def call(self, *args, **kwargs):
+        require(self.calls < 512, "draft-operator-call-bound")
+        if "--rpc-timeout-ms" not in args:
+            args = ("--rpc-timeout-ms", "60000", *args)
+        kwargs["timeout"] = max(70, kwargs.get("timeout", 0))
+        return super().call("--phase4", *args, **kwargs)
+
+
+def private(path: Path):
+    info = path.stat()
+    require(info.st_uid == os.getuid() and info.st_mode & 0o077 == 0, "private-order-draft-input")
+    return decode(regular(path.parent, path.name, 32768))
+
+
+def run(source: Path, binary: Path, config: Path, output: Path):
+    require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
+    inputs = private(source)
+    scope, plans = validate_inputs(inputs)
+    require(scope == "six-backend-matrix", "draft-all-guest-publications")
+    profile, = private(Path(inputs["operatorConfiguration"]))["profiles"]
+    require(profile["name"] == "operator" and profile["tenant"] == "examples", "draft-operator-profile")
+    binary = binary.absolute()
+    executable = file_identity(binary)
+    destination = fresh(output.absolute())
+    directory = config.absolute().parent
+    deadline = time.monotonic() + 900
+    workload = Workload(inputs["browser"]["users"], deadline)
+    records = []
+    with owned_cancellation() as cancellation:
+        client = Operator(Path(inputs["cli"]), destination, cancellation, deadline)
+        began = time.monotonic_ns()
+        node = connect(client, binary, directory, config.absolute(), "examples", "draft-workload",
+                       startup_timeout=120, token=profile["token"])
+        startup = time.monotonic_ns() - began
+        try:
+            probe = Probe(node, executable)
+            for plan in plans:
+                language, entry = plan["language"], plan["entities"]["alice"]
+                backend = Backend.read(language, "alice", Path(entry["directory"]), entry["publication"])
+                start = time.monotonic_ns()
+                select(client, backend, result_policy=entry["resultPolicy"], state_policies=entry["statePolicies"],
+                       grants=entry["grants"])
+                selection = time.monotonic_ns() - start
+                deployment = backend.deployment["metadata"]["name"]
+
+                def observe():
+                    return retired(client, probe, deployment)
+
+                def retain(stage, command):
+                    write_json(destination / f"{language}-{stage}.json", command)
+
+                before = observe()
+                measured = workload.run(retain, observe)
+                executions = ledger_deltas(before, measured["afterCommit"], measured["afterFailures"])
+                row = {"guestExecutions": executions, "source": backend.observation(), "selectionAndPreparationNanos": selection,
+                       "before": before, **measured}
+                write_json(destination / (language + "-sample.json"), row)
+                records.append(row)
+        finally:
+            began = time.monotonic_ns()
+            stop(client, node)
+            shutdown = stopped_record(node)
+            elapsed = time.monotonic_ns() - began
+    require(workload.http.requests == 108 and len(records) == 6
+            and len({key for row in records for key in row["commands"]}) == 18
+            and len({effect for row in records for effect in row["effectIds"]}) == 12, "draft-complete-schedule")
+    write_json(destination / "summary.json", {
+        "schemaVersion": "latent.stateful-reference.prepared-workload.v1", "executable": executable,
+        "requests": workload.http.requests, "guestCount": len(records), "node": node.reported_identity,
+        "guestExecutions": sum(record["guestExecutions"] for record in records),
+        "readinessNanos": startup, "shutdownNanos": elapsed, "clean": shutdown["record"]["clean"],
+        "processReaped": shutdown["reaped"], "providerDeliveryMeasured": False,
+        "measurements": "prepared HTTP request through complete response, one connection per call",
+    })
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("inputs", "node", "config", "output"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    args = parser.parse_args()
+    run(args.inputs, args.node, args.config, args.output)
+
+
+if __name__ == "__main__":
+    main()

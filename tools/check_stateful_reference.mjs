@@ -164,6 +164,26 @@ async function submit(page, units) {
   await page.locator('#units').fill(String(units));
   await page.locator('#submit-draft').click();
 }
+async function deliveredCommit(page, units) {
+  const route = config.origin + '/drafts/alice/edit';
+  const [reply] = await Promise.all([
+    page.waitForResponse(r => r.url() === route && r.request().method() === 'POST', {timeout: 15000}),
+    submit(page, units),
+  ]);
+  assert.equal(reply.status(), 200);
+  assert.equal(reply.headers()['set-cookie'], undefined);
+  const bytes = await reply.body();
+  assert.ok(bytes.length <= 192 * 1024 && forbidden.every(value => !bytes.includes(Buffer.from(value))));
+  const envelope = JSON.parse(bytes);
+  assert.equal(envelope.profile, 'transaction-http-v1');
+  assert.equal(envelope.disposition, 'committed');
+  const request = reply.request();
+  assert.match(request.headers()['if-match'], /^"(?:absent|[A-Za-z0-9+/]{90}==)"$/);
+  await status(page, 'committed');
+  return {commandId: envelope['command-id'], clientKey: request.headers()['idempotency-key'],
+    bodyDigest: digest(request.postDataBuffer()),
+    resultDigest: digest(Buffer.from(envelope.result['body-base64'], 'base64')), effectIds: envelope['effect-ids']};
+}
 async function responseLoss(page, expectedDisposition) {
   const route = config.origin + '/drafts/alice/edit';
   const observed = {};
@@ -270,7 +290,7 @@ try {
     for (const selected of [first, second]) selected.on('request', request => {
       if (new URL(request.url()).pathname === '/drafts/alice/edit' && request.method() === 'POST') commandPosts++;
     });
-    await submit(a.page, 3); await status(a.page, 'committed');
+    const firstCommit = await deliveredCommit(a.page, 3);
     assert.equal(await revision(a.page), a.original + 1n);
     assert.equal(await a.page.locator('#draft-units').textContent(), 'Units 3');
     const effects = await a.page.locator('#effect-status').textContent();
@@ -301,7 +321,7 @@ try {
     await status(b.page, 'uncertain');
     assert.equal(await b.page.locator('#submit-draft').isDisabled(), true);
     await a.page.locator('#finish-original-draft').click();
-    await submit(a.page, 5); await status(a.page, 'committed');
+    const secondCommit = await deliveredCommit(a.page, 5);
     assert.equal(await revision(a.page), a.original + 2n);
     await readCurrent(b.page, a.original + 2n);
     assert.equal(await revision(b.page), a.original + 2n);
@@ -339,6 +359,7 @@ try {
     assert.equal(deniedEffect.headers()['set-cookie'], undefined);
     observations.push({language: backend.language, backendInput: backend, ssrDigest: a.ssrDigest,
       revisions: [a.original.toString(), (a.original + 3n).toString()], commandPosts,
+      deliveredCommits: [firstCommit, secondCommit],
       lostCommit: {commandId: lostCommit.observed.commandId, clientKey: lostCommit.observed.key,
         bodyDigest: lostCommit.observed.bodyDigest, resultDigest: lostCommit.observed.resultDigest,
         effectIds: lostCommit.observed.effectIds},
@@ -355,7 +376,7 @@ try {
   }
   assert.deepEqual(failures, []);
   assert.ok(assets.every(value => value === config.frontend.client.digest));
-  emit({schemaVersion: 'latent.stateful-reference.browser.v1', passed: true, scope: config.scope,
+  emit({schemaVersion: 'latent.stateful-reference.browser.v2', passed: true, scope: config.scope,
     transport: 'real-node-http', responseLoss: 'actual-terminal-reply-then-abort', requests,
     observedFrontendAssetDigest: config.frontend.client.digest, observations,
     backendSelectionRequiresConductorAttestation: true});

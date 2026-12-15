@@ -360,5 +360,5 @@ java -cp sdk/java-client/build/latent-java-client.jar dev.latent.sdk.examples.Or
 ```
 
 Use the node's numeric loopback management endpoint with the `http://` scheme.
-The [C example](../c/README.md#recover-an-order-draft-after-restart) accepts the
-same inputs.
+All [six recovery examples](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart)
+accept these inputs.

@@ -477,6 +477,14 @@
       "runtime_identifier": "linux-x64"
     },
     {
+      "absent_when_directory_missing": "sdk/dotnet/Latent.Sdk.OrderDraftRecovery",
+      "kind": "nuget-locked",
+      "lock": "sdk/dotnet/Latent.Sdk.OrderDraftRecovery/packages.lock.json",
+      "manifest_sha256": "457efe94aaecbbb74e0244f3642ac8c5f02ad9d2eff218ec7b3a2240edd8adb8",
+      "path": "sdk/dotnet/Latent.Sdk.OrderDraftRecovery/Latent.Sdk.OrderDraftRecovery.csproj",
+      "runtime_identifier": "linux-x64"
+    },
+    {
       "absent_when_directory_missing": "sdk/go-guest/runtime/checkpoints-captured-conformance/module",
       "kind": "no-external-packages",
       "path": "sdk/go-guest/runtime/checkpoints-captured-conformance/module/go.mod",

@@ -280,9 +280,7 @@ or [policy reconciliation](../how-to/reconcile-a-policy-change.md).
 For detailed limits and language-specific ownership rules, see the
 [shared client API reference](../../sdk/profile/README.md).
 
-For Development transaction clients, use the
-[six transport facades](../development/transaction-clients.md) and
-[original command/effect recovery](../operations/transaction-recovery.md).
-Their explicit Phase 4 node, namespace and current result-read requirements are
-separate from this stateless provider tutorial. A cancelled client wait does not
-provide a durable command abort or authorize another attempt.
+Next, [recover an Order Draft after restart](recover-a-draft.mdx) using a
+signed guest, a browser and an external client. The
+[transaction client reference](../development/transaction-clients.md)
+explains the required namespace, publication and result-read grants.

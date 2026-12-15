@@ -556,6 +556,10 @@
           "role": "guide"
         },
         {
+          "path": "docs/learn/recover-a-draft.mdx",
+          "role": "guide"
+        },
+        {
           "path": "docs/protocol/invocation-service.md",
           "role": "reference-only"
         },
@@ -642,6 +646,10 @@
       "pages": [
         {
           "path": "docs/learn/use-a-client.mdx",
+          "role": "guide"
+        },
+        {
+          "path": "docs/learn/recover-a-draft.mdx",
           "role": "guide"
         },
         {
@@ -734,6 +742,10 @@
           "role": "guide"
         },
         {
+          "path": "docs/learn/recover-a-draft.mdx",
+          "role": "guide"
+        },
+        {
           "path": "docs/protocol/invocation-service.md",
           "role": "reference-only"
         },
@@ -820,6 +832,10 @@
       "pages": [
         {
           "path": "docs/learn/use-a-client.mdx",
+          "role": "guide"
+        },
+        {
+          "path": "docs/learn/recover-a-draft.mdx",
           "role": "guide"
         },
         {
@@ -912,6 +928,10 @@
           "role": "guide"
         },
         {
+          "path": "docs/learn/recover-a-draft.mdx",
+          "role": "guide"
+        },
+        {
           "path": "docs/protocol/invocation-service.md",
           "role": "reference-only"
         },
@@ -998,6 +1018,10 @@
       "pages": [
         {
           "path": "docs/learn/use-a-client.mdx",
+          "role": "guide"
+        },
+        {
+          "path": "docs/learn/recover-a-draft.mdx",
           "role": "guide"
         },
         {

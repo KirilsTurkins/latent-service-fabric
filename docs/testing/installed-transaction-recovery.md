@@ -131,20 +131,17 @@ offers a new token to retire the remaining head. A successful metadata-only
 retirement reports `reclaimedBytes: 0`. After an uncertain response, inspect
 the original object again and use only a current token for another attempt.
 
-To review a staged restore, use the restored namespace's inspected `view` as
-`expectedView`, the original snapshot digest and the restore's acknowledged
-window digest. Review requires the same paused namespace and current authority
-after all required work is reconciled. Resending the identical review after a
-lost response recovers its original approval while that exact view remains
-current. Start a separate explicit resume after reviewing the receipt.
+## Preserve payloads during recovery
 
-The same response includes the namespace incarnation's retained local payload
+Namespace inspection reports the namespace incarnation's retained local payload
 owners by state, result, effect and snapshot. The decimal bytes field sums the
 size for each independent owner. When owners share a payload, every owner still
 needs that content through its own retention window.
 
 Use `inspect-payload-owners` with the exact digest, size and media type of a
-local retained payload. The action uses the configured local durable provider
+local retained payload. The request takes a JSON integer for `sizeBytes`.
+The response carries the byte count as a decimal string. Convert it losslessly
+when making a follow-up request. The action uses the configured local durable provider
 and the selected publication's `namespace-inspect` permission. It returns the
 selected namespace incarnation's owner identities, generations, formats and
 provider identities. Keep the same payload identity and pass the returned
@@ -153,6 +150,24 @@ A change to the namespace view, operator selection or physical owner
 generation makes the continuation fail with `state-conflict`. Start again from
 the first page after inspecting the new view. An empty inventory does not
 grant authority to release the provider's original blob reference.
+
+After restoring a snapshot with retained payloads, check
+`destinationPayloadRoot` on the native receipt. It names the new
+`provider-blobs-<id>` directory next to the restored `state` directory.
+The native restore writes the snapshot's verified objects and binds them to
+the new store. Preserve both directories when copying stopped publication
+catalogs. Exclude the source business store, its checkpoint and the original
+durable blob tree. Copying that tree can introduce newer objects or an
+incompatible store identity. Treat unexpected destination entries as a
+failed restore and keep both installations stopped until investigated.
+
+Inspect the restored provider identities. Rebind the affected providers under
+current policy, retaining the approved operations and scope. A changed
+configuration digest can deny application requests even when the offline
+administrator can inspect the restored namespace. Check the original command
+and effect IDs against both providers before approving recovery. Closing a
+pending effect without another dispatch records an operator decision. It
+does not create a provider acknowledgement.
 
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged
@@ -573,56 +588,6 @@ Staging witnesses describe the original command/attempt/transaction/publication
 association without making staged data durable or granting effect delivery.
 Unknown stored error codes remain unavailable; they cannot manufacture a durable
 abort result or retry permission.
-
-## 2026-10-14 clean-source progress
-
-The [progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-14.json)
-binds source `6a380a5990b0d0138fc138e74125c4cf2fe01bea`, tree
-`75971ef5753fb1271f6f59925d0883bab589e9ba` and 9,494 verified tracked files.
-All 1,958 active native controls pass across eleven libraries; all 66 original
-ignores remain registered. Three explicit compiled-guest controls pass, and six
-independently copied native tools were built from that exact clean source.
-The packet records the actual compiler profiles, tool hashes, collector bytes
-and private receipt hashes. Later documentation commits do not change that
-execution identity.
-
-| Signed programme on that source | Actual result |
-| --- | --- |
-| Early HTTP denial | Passed with typed denial, unchanged business state, zero TCP contact and physical retirement. |
-| Terminal recovery | Failed at stale-edit abort proof after eighteen measured cases. All four individual post-stage trap, fuel, cancellation and native-memory cases passed; the memory case satisfied the existing strict diagnostic and original durable-abort checks. |
-| Pending restore/close | Failed at the original offline resume after nine measured cases. Namespace inspection, snapshot and catalogue retirement succeeded; the retained effect remained literal unattempted Pending work. |
-
-The terminal stale precondition returned `recovery-required` without a durable
-abort fence. The pending resume refused a nested publication/policy fence;
-neither refusal supplies a terminal result or retry authority. Both failed
-attempts remain preserved and unqualified. Their separate fixes require fresh
-native tools and complete signed programmes before these results can advance.
-
-The new [native-memory capture packet](evidence/java-current-native-memory-capture-2026-10-14.json)
-contains six actual captures from clean compiler source `eba0d96e`. The five
-ordinary components remain unchanged. The diagnostic memory probe uses bounded
-direct buffers under the original 4 MiB Java heap and 64 MiB native grant;
-it does not relabel the earlier managed-heap trap as native exhaustion.
-The closed custody controls passed nineteen signer cases, fifty-two actual
-signing/material/tamper checks and eighteen Python cases. Those checks remain
-separate from complete runtime and packaged-distribution acceptance.
-
-Issues #707, #399, #388, #391, #709 and #718 remain open for their broader
-requirements. No ticket closure is inferred from this progress packet or the
-51 successful/skipped hosted checks observed on `6a380a5990b0`.
-
-## Earlier source and custody records
-
-The [original gateway record](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/testing/recovery970-current-gateway-2026-10-12.md)
-retains the individual tuple builds, constructor previews, stopped attempts,
-compiler controls and hosted-image observations. Their compact JSON packets
-remain in the current tree, including the [default tuple](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-default-tuple-1d7-2026-10-13.json),
-[restored activation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-restored-activation-2026-10-13.json),
-[pending conductor](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-pending-conductor-2026-10-13.json) and
-[native owner controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-native-owner-controls-2026-10-14.json).
-They retain their exact sources and limits; later code needs new evidence.
-Full signed recovery and packaged acceptance cannot be inferred from those
-separate compiler, synthetic-peer or controlled-owner observations.
 
 ## Withhold a single client reply
 

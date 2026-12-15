@@ -156,7 +156,7 @@ impl WebUseEligibility {
         }
         let _fence = self.owner.read()?;
         self.check_generation()?;
-        self.grant.with_current(&mut |checker| {
+        self.grant.with_current_use(&mut |checker| {
             let checked = Recheck {
                 token: self,
                 inner: checker,

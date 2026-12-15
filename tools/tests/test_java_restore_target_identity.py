@@ -64,7 +64,7 @@ class RestoreTargetIdentity(unittest.TestCase):
         runner.action = action
         return runner, settings, snapshot, requests
 
-    def copied_catalogs(self, client, node, source, destination, checkpoint):
+    def copied_catalogs(self, client, node, source, destination, checkpoint, *, settings, restored):
         self.assertEqual(list(destination.iterdir()), [destination / 'state'])
         (destination / 'current-admission-floor').write_text('copied after staging', encoding='utf-8')
         return {'sourceStateCopied': False, 'currentAuthorityInferred': False}

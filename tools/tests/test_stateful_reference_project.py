@@ -20,7 +20,7 @@ class StatefulReferenceProject(unittest.TestCase):
             root = Path(temporary)
             for language in app.LANGUAGES:
                 with self.subTest(language=language):
-                    name = "order-draft-" + language
+                    name = "order-draft-" + language + "-alice"
                     seed = app.creator(language)(root / (language + "-seed"), "transactional-aggregate", name)
                     project = app.create(root / language, language, draft_id="alice")
                     self.assertEqual(snapshot(seed / "vendor"), snapshot(project / "vendor"))
@@ -43,6 +43,30 @@ class StatefulReferenceProject(unittest.TestCase):
                     self.assertEqual({key: value for key, value in before.items() if key not in {"stateReadBytes", "stateWriteBytes", "effectCount"}},
                                      {key: value for key, value in after.items() if key not in {"stateReadBytes", "stateWriteBytes", "effectCount"}})
                     self.assertEqual((after["stateReadBytes"], after["stateWriteBytes"], after["effectCount"]), (1024 * 1024, 64 * 1024, 2))
+
+    def test_two_entities_sign_as_distinct_services_without_overriding_the_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            names = set()
+            for language in app.LANGUAGES:
+                for draft in ("alice", "bob"):
+                    expected = f"order-draft-{language}-{draft}"
+                    project = app.create(Path(temporary) / expected, language, draft_id=draft)
+                    model = json.loads((project / "capsule-project.json").read_bytes())
+                    declaration = json.loads((project / "transaction-binding.json").read_bytes())
+                    self.assertEqual(model["name"], expected)
+                    self.assertEqual(declaration["deployment"], expected)
+                    self.assertEqual(declaration["capsule"], model["service"])
+                    self.assertNotIn(model["service"], names)
+                    names.add(model["service"])
+
+    def test_demo_explicit_and_non_kebab_draft_names_remain_usable(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            def create(label, draft, name=None):
+                path = app.create(Path(temporary) / label, "go", name=name, draft_id=draft)
+                return json.loads((path / "capsule-project.json").read_bytes())["name"]
+            self.assertEqual(create("default", "demo"), "order-draft-go")
+            self.assertEqual(create("named", "alice", "existing-app"), "existing-app")
+            self.assertNotEqual(create("one", "a-"), create("two", "a--"))
 
     def test_six_notification_captures_package_exact_profile_bytes_without_grants(self):
         from tools.transaction_guest_project import EVENT_REQUIREMENTS, HTTP_REQUIREMENTS, package_effect_assets
@@ -134,7 +158,7 @@ class StatefulReferenceProject(unittest.TestCase):
     def test_draft_identity_is_bounded_before_the_language_creator_can_write(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for ordinal, draft in enumerate(("", "-alice", "Alice", "a/b", "a\x00b", "a" * 33, "Ã©")):
+            for ordinal, draft in enumerate(("", "-alice", "Alice", "a/b", "a\x00b", "a" * 33, "é")):
                 with self.subTest(draft=draft):
                     output = root / str(ordinal)
                     with self.assertRaisesRegex(ValueError, "order-draft identity"):

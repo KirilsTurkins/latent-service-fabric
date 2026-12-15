@@ -29,12 +29,22 @@ command IDs must equal the corresponding lost-commit and lost-rejection IDs in
 the final receipt. Unexpected fields, omitted fields, reused identities and
 trailing stdout after the final receipt are refused before original attestation.
 
-The existing journey still requires five edit POSTs, a three-revision progression,
-a no-effect stale abort, two original committed effects, a no-effect recovered
-rejection after reload, credential rotation and HTTP 403 for foreign result and
-effect access. Validation does not convert an observed effect disposition into
-provider-success evidence. The browser's aggregate 256-request bound is retained;
-this change neither increases it nor adds retries.
+The v2 receipt carries the two normally delivered commits alongside the lost
+commit and recovered rejection. Each includes the original command ID, client
+key, request and result digests and ordered effect IDs. Across backends the
+conductor checks uniqueness of all five command IDs (including the stale
+edit), four retained client keys and six effects per language. It also checks
+the three-revision progression, stale abort, recovered rejection, credential
+rotation and HTTP 403 responses for foreign results and effects.
+
+The full journey uses 204 operator calls and 60 Alice lookups. Each role
+retains its own 256-call bound. Alice's records use the `alice-cli-` prefix
+in the same private directory as the operator's `cli-` records. The shared
+32 MiB and 1,024-file caps still apply. The browser has a separate limit of
+256 requests. The combined private report has a 1 MiB cap and is written
+once with owner-only permissions. Each individual browser frame still has its
+32 KiB cap. Verify actual provider receipts with the
+[paired delivery check](README.md#check-the-paired-deliveries).
 
 ## Qualification and failure retention
 
@@ -66,13 +76,12 @@ Run from the repository root:
 
 ```sh
 python -m unittest tools.tests.test_stateful_reference_browser_protocol \
-  tools.tests.test_stateful_reference_browser_orchestration -v
+  tools.tests.test_stateful_reference_browser_orchestration \
+  tools.tests.test_stateful_reference_delivery -v
 ```
 
-These are synthetic contract/refusal and orchestration controls, plus a real
-subprocess pipe-framing test. The orchestration controls execute the actual
-conductor function with explicit doubles at the process and operator boundaries.
-They do not run Chromium, signed guests, the node's physical process owner,
-provider delivery or the single-install six-guest campaign. They do not diagnose
-or fix the previously reported intermittent HTTP 503. Real browser and exact-head
-repository CI evidence are still required.
+These tests exercise pipe framing, orchestrated failures and provider record
+matching with controlled inputs. Run the signed node and Chromium journey
+separately to check live rendering, hydration and HTTP delivery. The HTTP
+provider checks an idle connection for closure before placing a new request
+on it. A failure after a possible write still requires explicit recovery.

@@ -1,0 +1,98 @@
+import CodeExample from '@site/src/components/CodeExample';
+
+# Recover an Order Draft after restart
+
+A shopper saves a draft and loses the response. Did the edit commit? Was it
+rejected? Did the notifications arrive? This exercise answers each question
+separately. Use the Development build with transactional state enabled.
+The browser calls the application over HTTP. Your external client uses a
+separate management connection on the node's loopback interface.
+
+## 1. Install the draft
+
+Follow [Run a stateful order draft](../operations/run-stateful-order-draft.md)
+to create the Alice and Bob projects, sign and admit them, install their
+namespace grants, connect the HTTPS and JetStream recipients and publish
+the Angular frontend. For the client exercise, use the Rust backend for
+`examples/order-drafts-alice`. You can choose any of the six client languages
+independently of the guest.
+
+Switch languages to see how each guest checks the revision, updates the
+draft and stages both notifications in one command.
+
+<CodeExample example="guest/order-draft" region="order-draft" />
+
+## 2. Keep the identity of each edit
+
+Open Alice's draft in two tabs. For each save, retain the original client
+key, request and preconditions until you have a known outcome. Keep these
+records private. The [browser journey](../../examples/stateful-reference/README.md)
+can also exercise real response loss and capture the original identities.
+
+1. Change the units in the first tab and choose **Save draft**. Record its
+   client key as `COMMITTED_KEY`. If you lose the response, choose
+   **Recover original command**. Save the original command and attempt IDs
+   as `COMMAND` and `ATTEMPT` and keep the two effect IDs.
+2. Save from the stale second tab. Resolve that command and refresh the draft.
+   A conflict leaves the first tab's committed units intact.
+3. On a fresh view, select **Reject this edit** and save with a distinct key.
+   Record it as `REJECTED_KEY`. The rejection is durable. It leaves the
+   revision and units unchanged and creates no effects.
+
+Stop the node cleanly and restart it with the same installation. Keep the
+original namespace incarnation and select the current publication authorized
+to read Alice's results. Credential rotation can preserve the same subject.
+Bob has a different identity and must have no delegated access to Alice.
+
+## 3. Recover from an external process
+
+Build your chosen [client example](../development/transaction-clients.md#recover-an-order-draft-after-restart).
+Its lookup checks the original attempt, the exact commit receipt, both linked
+effects and the independent rejection. It also checks that Bob cannot read
+Alice's result. The example sends no edits.
+
+<CodeExample example="client/order-draft-recovery" region="recover-order-draft" />
+
+To compare all six, build each linked example at its documented output path.
+From the repository root on Linux, set the eight
+[selectors](../development/transaction-clients.md#recover-an-order-draft-after-restart).
+Point `PRIVATE_CREDENTIAL_INPUT` at an owner-only file outside the checkout
+containing Alice's current token on the first line and Bob's on the second.
+Use 1 to 256 printable, non-space ASCII characters per token. End each line with LF. Keep tokens out of command arguments and shell history.
+
+```bash
+python3 tools/run_order_draft_clients.py \
+  "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND" "$ATTEMPT" "$ROUTE" \
+  < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+Look for one `PASS` line per client. The command stops at the first refusal.
+Run the named example directly to identify the failing lookup.
+
+## 4. Read the current draft
+
+Use the committed version as a lower bound for a fresh query. Later edits can
+advance the visible draft while the original receipt stays the same.
+
+<CodeExample example="client/order-draft-recovery" region="query-order-draft" />
+
+An [older-history restore](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore)
+changes the recovery epoch. Once an operator verifies that change, completes
+reconciliation and resumes the restored namespace, run the same command with
+`--verify-restored` after `"$ROUTE"`. Use a snapshot containing both original
+commands. The clients must now see a conflict on the old minimum and obtain
+a different fresh view. Never use this mode to clear an unexplained conflict
+on an ordinary restart.
+
+| Observation | Next step |
+| --- | --- |
+| Committed edit | Show the original outcome and use a fresh view for the next edit. |
+| Durable rejection | Show its reason. Start a new edit only after the user changes their intent. |
+| Lost response or unknown outcome | Preserve the key and request. Look up the original before deciding what to do next. |
+| Denied lookup | Check the current subject, publication and grants. Keep the record private. |
+| Minimum view refused after restore | Follow [transaction recovery](../operations/transaction-recovery.md) and obtain a fresh view before editing. |
+| Pending or ambiguous effect | Use **Check effect status** and [inspect the two recipients](../../examples/stateful-reference/README.md#check-the-paired-deliveries) before considering redelivery. |
+
+A commit establishes the state change and the two durable intents. Check
+delivery separately against the original effect IDs and payloads.

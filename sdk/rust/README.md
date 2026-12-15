@@ -162,3 +162,19 @@ metadata and malformed response handling. These are not installed-bundle,
 browser or whole-process RSS isolation claims.
 
 The registered tests include controlled TCP/gRPC peers. Those peers verify wire and local ownership behavior; use the real-node participant and its source-bound records for provider execution evidence.
+
+## Recover an Order Draft after restart
+
+The [Rust recovery example](examples/order_draft_recovery.rs) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+The example uses a fresh RPC call for each lookup and drains both authenticated clients before returning.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+cargo run --locked -p latent-sdk --example order_draft_recovery -- "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```

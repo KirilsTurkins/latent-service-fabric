@@ -27,6 +27,7 @@ OPERATION_PATH = "/effect"
 LOOKUP_PREFIX = "/receipts/"
 RETENTION_MILLIS = 600000
 MAXIMUM_PAYLOAD_BYTES = 27
+PROFILE_LIMITS = {"java": MAXIMUM_PAYLOAD_BYTES, "order-draft": 64}
 MAXIMUM_REQUESTS = 64
 MAXIMUM_CONNECTIONS = 96
 MAXIMUM_RECORDS = 32
@@ -41,7 +42,8 @@ FIELDS = {"formatVersion", "endpointIncarnation", "idempotencyKey", "bodyDigest"
           "sequence", "createdAtMillis", "payloadBase64"}
 
 
-def endpoint(origin: dict, incarnation: str) -> dict:
+def endpoint(origin: dict, incarnation: str, *, profile: str = "java") -> dict:
+    require(type(profile) is str and profile in PROFILE_LIMITS, "current-recipient-payload-profile")
     require(set(origin) == {"scheme", "host", "port"} and origin["scheme"] == "https"
             and origin["host"] == "localhost" and type(origin["port"]) is int
             and 1 <= origin["port"] <= 65535 and DIGEST.fullmatch(incarnation),
@@ -49,10 +51,10 @@ def endpoint(origin: dict, incarnation: str) -> dict:
     return {"formatVersion": 1, "origin": origin, "operationPath": OPERATION_PATH,
             "lookupPrefix": LOOKUP_PREFIX, "endpointIncarnation": incarnation,
             "retentionMillis": RETENTION_MILLIS, "mediaType": "application/octet-stream",
-            "maximumPayloadBytes": MAXIMUM_PAYLOAD_BYTES}
+            "maximumPayloadBytes": PROFILE_LIMITS[profile]}
 
 
-def request(connection, deadline: float):
+def request(connection, deadline: float, *, profile: str = "java"):
     buffer = bytearray()
     while b"\r\n\r\n" not in buffer:
         remaining = deadline - time.monotonic()
@@ -75,7 +77,7 @@ def request(connection, deadline: float):
     require("transfer-encoding" not in headers, "current-recipient-framing")
     length = headers.get("content-length", "0")
     require(re.fullmatch(r"0|[1-9][0-9]{0,3}", length)
-            and int(length) <= MAXIMUM_PAYLOAD_BYTES and len(body) <= int(length),
+            and int(length) <= PROFILE_LIMITS[profile] and len(body) <= int(length),
             "current-recipient-payload-bound")
     while len(body) < int(length):
         remaining = deadline - time.monotonic()
@@ -98,7 +100,7 @@ def response(status: int, record: dict, incarnation: str) -> bytes:
     return head.encode("ascii") + raw
 
 
-def retained_record(path: Path, incarnation: str) -> dict:
+def retained_record(path: Path, incarnation: str, *, profile: str = "java") -> dict:
     require(path.is_file() and not path.is_symlink(), "current-recipient-record-file")
     row = decode(read_file(path, 8192), 8192)
     require(set(row) == FIELDS and type(row["formatVersion"]) is int and row["formatVersion"] == 1
@@ -108,14 +110,14 @@ def retained_record(path: Path, incarnation: str) -> dict:
             and type(row["createdAtMillis"]) is int and 0 < row["createdAtMillis"] < 2**64,
             "current-recipient-record-identity")
     payload = base64.b64decode(row["payloadBase64"], validate=True)
-    require(len(payload) <= MAXIMUM_PAYLOAD_BYTES
+    require(len(payload) <= PROFILE_LIMITS[profile]
             and hashlib.sha256(payload).hexdigest() == row["bodyDigest"],
             "current-recipient-record-payload")
     return row
 
 
 class Recipient:
-    def __init__(self, root: Path, declaration: dict, credential: bytes):
+    def __init__(self, root: Path, declaration: dict, credential: bytes, *, profile: str = "java"):
         require(root.is_absolute() and root.is_dir() and not root.is_symlink(),
                 "current-recipient-private-root")
         if os.name == "posix":
@@ -123,11 +125,12 @@ class Recipient:
         require(type(declaration.get("formatVersion")) is int
                 and type(declaration.get("retentionMillis")) is int
                 and type(declaration.get("maximumPayloadBytes")) is int
-                and declaration == endpoint(declaration["origin"], declaration["endpointIncarnation"]),
+                and declaration == endpoint(declaration["origin"], declaration["endpointIncarnation"], profile=profile),
                 "current-recipient-original-declaration")
         require(0 < len(credential) <= 4096 and all(32 <= byte < 127 for byte in credential),
                 "current-recipient-credential")
         self.root, self.declaration, self.credential = root, declaration, credential
+        self.maximum_payload = PROFILE_LIMITS[profile]
         self.incarnation = declaration["endpointIncarnation"]
         retained_declaration = root / "current-endpoint.json"
         if retained_declaration.exists():
@@ -151,7 +154,7 @@ class Recipient:
                 if name.startswith("lsf-effect-"):
                     paths.append(root / name)
         for path in sorted(paths):
-            row = retained_record(path, self.incarnation)
+            row = retained_record(path, self.incarnation, profile=profile)
             self.records[row["idempotencyKey"]] = row
         require(len(self.records) <= MAXIMUM_RECORDS
                 and {row["sequence"] for row in self.records.values()} == set(range(1, len(self.records) + 1)),
@@ -182,12 +185,12 @@ class Recipient:
                 self.probes += 1
                 return 200, {"formatVersion": 1, "contract": CONTRACT,
                     "endpointIncarnation": self.incarnation, "retentionMillis": RETENTION_MILLIS,
-                    "maximumPayloadBytes": MAXIMUM_PAYLOAD_BYTES}, False
+                    "maximumPayloadBytes": self.maximum_payload}, False
             if path != LOOKUP_PREFIX + key:
                 return 404, {}, False
         elif method == "POST":
             self.posts += 1
-            if (path != OPERATION_PATH or len(body) > MAXIMUM_PAYLOAD_BYTES
+            if (path != OPERATION_PATH or len(body) > self.maximum_payload
                     or headers.get("content-type") != self.declaration["mediaType"]
                     or hashlib.sha256(body).hexdigest() != digest):
                 return 400, {}, False
@@ -275,14 +278,15 @@ def stopped_observation(value: dict, incarnation: str) -> dict:
     return value
 
 
-def run(root: Path, tls: Path, declaration_path: Path, credential_path: Path, deadline: float, session: int):
+def run(root: Path, tls: Path, declaration_path: Path, credential_path: Path, deadline: float, session: int,
+        *, profile: str = "java"):
     import fcntl
     require(0 < deadline - time.monotonic() <= 1200 and type(session) is int and 1 <= session <= 3,
             "current-recipient-finite-lifetime")
     declaration = decode(read_file(declaration_path, 8192), 8192)
     stopped = root / f"current-recipient-stopped-{session}.json"
     require(not stopped.exists() and not stopped.is_symlink(), "current-recipient-original-session")
-    peer = Recipient(root, declaration, read_file(credential_path, 4096))
+    peer = Recipient(root, declaration, read_file(credential_path, 4096), profile=profile)
     stop = False
     def stopping(_signal, _frame):
         nonlocal stop
@@ -329,7 +333,7 @@ def run(root: Path, tls: Path, declaration_path: Path, credential_path: Path, de
                 try:
                     with context.wrap_socket(accepted, server_side=True) as connection:
                         try:
-                            status, body, disconnected = peer.handle(*request(connection, deadline))
+                            status, body, disconnected = peer.handle(*request(connection, deadline, profile=profile))
                         finally:
                             peer.publish_observation()
                         if not disconnected:
@@ -350,8 +354,9 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--deadline", type=float, required=True)
     parser.add_argument("--session", type=int, default=1)
+    parser.add_argument("--profile", choices=tuple(PROFILE_LIMITS), default="java")
     args = parser.parse_args()
-    run(args.root, args.tls, args.declaration, args.credential_file, args.deadline, args.session)
+    run(args.root, args.tls, args.declaration, args.credential_file, args.deadline, args.session, profile=args.profile)
 
 
 if __name__ == "__main__":

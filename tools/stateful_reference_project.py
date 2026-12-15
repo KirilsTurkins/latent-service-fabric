@@ -78,7 +78,17 @@ def create(output: Path, language: str, name: str | None = None, draft_id: str =
     if event_profile is not None and (not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("configured JetStream idempotency profile is required")
-    name = "order-draft-" + language if name is None else name
+    if name is None:
+        # Keep the original demo name. Multiple entities are published together
+        # and must have distinct service, deployment and signing identities.
+        name = "order-draft-" + language
+        if draft_id != "demo":
+            if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", draft_id):
+                name += "-" + draft_id
+            else:
+                # The draft grammar permits trailing and repeated hyphens.
+                digest = hashlib.sha256(draft_id.encode("ascii")).hexdigest()
+                name = f"order-draft-id-{language}-{digest[:32]}"
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("order-draft project name must be bounded lowercase kebab case")
     # The ordinary maintained creator performs fresh-target ownership checks,

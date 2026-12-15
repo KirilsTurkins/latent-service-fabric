@@ -139,3 +139,21 @@ framing (`"2201"` and `"4"` stay exact unsigned decimal values). Four actual hel
 requests distinguish local cancellation, explicit Cancel, deadline and shutdown.
 The [qualification evidence](EVIDENCE.md) separates this real-node execution
 from controlled peer tests and the remaining shared CI integration.
+
+## Recover an Order Draft after restart
+
+The [.NET recovery example](Latent.Sdk.OrderDraftRecovery/Program.cs) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+The active deadline covers the lookups and query. Both clients are disposed asynchronously on success or failure.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+(cd sdk/dotnet && dotnet restore Latent.Sdk.OrderDraftRecovery --locked-mode --configfile nuget.transport.config && \
+  dotnet build Latent.Sdk.OrderDraftRecovery --no-restore)
+dotnet sdk/dotnet/Latent.Sdk.OrderDraftRecovery/bin/Debug/net8.0/Latent.Sdk.OrderDraftRecovery.dll "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```
