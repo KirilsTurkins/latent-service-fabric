@@ -37,6 +37,9 @@ def stage_write_bytes(operation):
 
 def same_pending_after_crash(before, after):
     """Compare only original stable identity; a restarted clock may change horizons."""
+    require(before.get("outcome") == "COMMAND_OUTCOME_IN_PROGRESS"
+            and after.get("outcome") == "COMMAND_OUTCOME_RECOVERY_REQUIRED",
+            "expected-loss-of-original-live-command-owner")
     require(all(before[name] == after[name] for name in
                 ('key', 'commandId', 'attemptId', 'fingerprintSha256', 'source')),
             'crashed-original-command-identity-changed')
@@ -65,7 +68,7 @@ def staging_witness(node, record, original=None, *, intent_operation="put-once")
             "original-staging-serial-and-immutable-claim-identity")
     require(isinstance(record, dict) and (record.get("outcome") == "COMMAND_OUTCOME_ABORTED"
                 and record.get("metadataDurable") is True
-            or record.get("outcome") == "COMMAND_OUTCOME_RECOVERY_REQUIRED"
+            or record.get("outcome") == "COMMAND_OUTCOME_IN_PROGRESS"
                 and record.get("metadataDurable") is False)
             and isinstance(record.get("source"), dict)
             and witness["commandId"] == record.get("commandId")
@@ -79,7 +82,7 @@ def staging_witness(node, record, original=None, *, intent_operation="put-once")
                 and witness["transactionId"] == proof.get("transactionId"),
                 "staging-witness-matches-original-abort-transaction")
     else:
-        require(record.get("outcome") == "COMMAND_OUTCOME_RECOVERY_REQUIRED"
+        require(record.get("outcome") == "COMMAND_OUTCOME_IN_PROGRESS"
                 and isinstance(record.get("retention"), dict)
                 and isinstance(record["retention"].get("requiredRecordIds"), list)
                 and len(record["retention"]["requiredRecordIds"]) == 3
@@ -427,7 +430,7 @@ class DiagnosticCampaign:
                 and observed['outcomeKnown'] is False and set(observed['data']) == {'command'},
                 'crashed-original-outcome-remains-unknown')
         after = read_observer.pending_claim(observed['data']['command'], self.publication,
-                                             self.input.item.component_digest, key)
+                                             self.input.item.component_digest, key, after_crash=True)
         same_pending_after_crash(before, after)
         require(roots(self.client) == after_roots, 'restart-and-lookup-must-not-run-a-guest')
         _, after_value = c.query(0)

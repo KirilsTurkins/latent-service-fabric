@@ -221,7 +221,11 @@ class RollbackOracle(unittest.TestCase):
         original = {'key': {'clientKey': 'original'}, 'commandId': 'one', 'attemptId': '1',
                     'fingerprintSha256': 'fingerprint', 'source': {'publicationId': 'original'},
                     'retention': {'remainingRecoveryMillis': '10'}}
+        original['outcome'] = 'COMMAND_OUTCOME_IN_PROGRESS'
         recovered = copy.deepcopy(original)
+        with self.assertRaisesRegex(ValueError, "original-live-command-owner"):
+            campaign.same_pending_after_crash(original, recovered)
+        recovered['outcome'] = 'COMMAND_OUTCOME_RECOVERY_REQUIRED'
         recovered['retention']['remainingRecoveryMillis'] = '9'
         campaign.same_pending_after_crash(original, recovered)
         for field in ('key', 'commandId', 'attemptId', 'fingerprintSha256', 'source'):

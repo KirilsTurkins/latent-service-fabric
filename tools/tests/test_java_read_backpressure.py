@@ -35,8 +35,19 @@ class ReadBackpressureControls(unittest.TestCase):
         self.assertTrue(all(args[:2] == ('transaction', 'lookup') and args[-2:] == ('--client-key', 'original-key')
                             and kwargs['codes'] == (0, 5, 6) and 0 < kwargs['timeout'] <= 10 for args, kwargs in calls))
         self.assertFalse(claimed['metadataDurable'])
-        self.assertEqual(claimed['outcome'], 'COMMAND_OUTCOME_RECOVERY_REQUIRED')
+        self.assertEqual(claimed['outcome'], 'COMMAND_OUTCOME_IN_PROGRESS')
         self.assertTrue(all(claimed[name] is None for name in ('commit', 'provenAbort', 'retainedResult')))
+
+    def test_live_command_and_crashed_owner_have_distinct_nonterminal_outcomes(self):
+        live = pending_claim()
+        crashed = dict(live, outcome='COMMAND_OUTCOME_RECOVERY_REQUIRED')
+        selector = live['source']['publicationId'], live['source']['componentDigest'], live['key']['clientKey']
+        for lost, right, wrong in ((False, live, crashed), (True, crashed, live)):
+            self.assertIs(read_observer.pending_claim(right, *selector, after_crash=lost), right)
+            with self.assertRaisesRegex(ValueError, 'precommit-command-attempt'):
+                read_observer.pending_claim(wrong, *selector, after_crash=lost)
+        with self.assertRaises(ValueError):
+            fault.staging_witness(terminal('cancel')[1], crashed)
 
     def test_busy_dispatcher_reads_keep_original_cutoff_and_require_actual_audited_snapshot(self):
         clock = Clock()
@@ -121,7 +132,7 @@ class ReadBackpressureControls(unittest.TestCase):
         self.fatal_dispatcher(value)
 
     def test_pending_lookup_rejects_terminal_substitution_missing_source_and_wrong_attempt(self):
-        for field, changed in [('outcome', 'COMMAND_OUTCOME_IN_PROGRESS'), ('outcome', 'COMMAND_OUTCOME_ABORTED'),
+        for field, changed in [('outcome', 'COMMAND_OUTCOME_RECOVERY_REQUIRED'), ('outcome', 'COMMAND_OUTCOME_ABORTED'),
                 ('metadataDurable', True), ('applicationStateCommitted', True), ('source', None),
                 ('attemptId', '2'), ('attemptId', '01'), ('retainedResult', {}), ('commit', {}),
                 ('provenAbort', {}), ('cleanupFailure', {}), ('commandId', 'not-original')]:

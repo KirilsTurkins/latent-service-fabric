@@ -69,9 +69,10 @@ def hex_id(value):
     return isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value) is not None
 
 
-def pending_claim(record, publication, component, original_key):
+def pending_claim(record, publication, component, original_key, *, after_crash=False):
+    expected = 'COMMAND_OUTCOME_RECOVERY_REQUIRED' if after_crash else 'COMMAND_OUTCOME_IN_PROGRESS'
     require(isinstance(record, dict) and set(record) == CLAIM
-            and record['outcome'] == 'COMMAND_OUTCOME_RECOVERY_REQUIRED'
+            and record['outcome'] == expected
             and record['metadataDurable'] is False and record['applicationStateCommitted'] is False
             and all(record[name] is None for name in ('retainedResult', 'commit', 'provenAbort', 'cleanupFailure'))
             and hex_id(record['commandId']) and record['attemptId'] == '1', 'actual-original-precommit-command-attempt')
