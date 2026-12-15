@@ -322,7 +322,7 @@ async fn lost_mutation_reply_recovers_only_by_lookup_with_one_durable_remote_mut
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn absent_or_expired_lookup_retains_uncertainty_and_never_performs_another_post() {
     for expired in [false, true] {
-        let fixture = Fixture::new(Fault::LosePostReply).await;
+        let fixture = Fixture::new(Fault::HoldThenLosePostReply).await;
         let effect = fixture
             .commit(if expired {
                 "expired-record"
@@ -331,6 +331,15 @@ async fn absent_or_expired_lookup_retains_uncertainty_and_never_performs_another
             })
             .await;
         fixture.owner.as_ref().unwrap().resume().unwrap();
+        // RetryScheduled alone proves neither remote acceptance nor the
+        // existence of the receipt whose retention this test is varying.
+        fixture.proxy.wait_gate().await;
+        let key = format!("lsf-effect-{}", effect.link().effect);
+        let receipt = fixture.endpoint.record(&key).await;
+        assert_eq!(receipt["idempotencyKey"], key);
+        assert_eq!(receipt["sequence"], 1);
+        assert_eq!(receipt["createdAtMillis"], 100);
+        fixture.proxy.release();
         fixture.settled(&effect, Disposition::RetryScheduled).await;
         if expired {
             fixture.endpoint.clock.store(20_000, Ordering::Release);

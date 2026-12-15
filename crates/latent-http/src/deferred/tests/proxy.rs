@@ -18,6 +18,7 @@ use tokio::{
 pub enum Fault {
     Normal,
     LosePostReply,
+    HoldThenLosePostReply,
     LosePostReplyHoldLookupTls,
     HoldPostReply,
     HoldSecondTls,
@@ -239,10 +240,10 @@ async fn forward(services: &Shared, request: WireRequest) -> Option<Vec<u8>> {
     }
     match services.fault {
         Fault::LosePostReply | Fault::LosePostReplyHoldLookupTls => None,
-        Fault::HoldPostReply => {
+        Fault::HoldPostReply | Fault::HoldThenLosePostReply => {
             services.entered.notify_one();
             services.release.notified().await;
-            Some(reply)
+            (services.fault == Fault::HoldPostReply).then_some(reply)
         }
         Fault::MalformedPost => Some(endpoint::response(200, &"c".repeat(64), b"{not-json")),
         Fault::OversizedPost => Some(endpoint::response(200, &"c".repeat(64), &[b'x'; 2049])),

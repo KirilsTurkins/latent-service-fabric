@@ -4,12 +4,12 @@
 f3857b0863ac5cfd4263e9bf6cfb1d4be88d5321e4070d5bc2b62b0949e6c86f  pool/main/libb/libbsd/libbsd0_0.12.1-1build1.1_amd64.deb
 6ae45862612eb5d9918a005b882a67b722428cfde06d56bb651d3c04a47f4d2d  pool/main/libc/libcbor/libcbor0.10_0.10.2-1.2ubuntu2_amd64.deb
 3afbc8ddf835049dd4d88275b9d13680e4c4cdd59e191cbd63424152cc08e00e  pool/main/libe/libedit/libedit2_3.1-20230828-1build1_amd64.deb
-2f602b6436fc3364c17cdc185c9108f8a7ed223577966bac300a4dc3a2291417  pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.8_amd64.deb
+a0e034d5f62655f7176c888da29ce30578513d8fdfebccad7d0bc3decae224c2  pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.9_amd64.deb
 1dfed970b870e3c949b983f2bcc28e33e1a1207c6cf5a60ee2cb226bb02b1da7  pool/main/libf/libfido2/libfido2-1_1.14.0-1build3_amd64.deb
 fb8564afd7b7d74d55207070ba50339478e22d29a39ec740dc482f069ac7ee65  pool/main/g/gdbm/libgdbm-compat4t64_1.23-5.1build1_amd64.deb
 18d6d74a5c038b458d95ba0c0909e0f086cd50bb9a0fee32697902724fc5645e  pool/main/g/gdbm/libgdbm6t64_1.23-5.1build1_amd64.deb
 c55fd903e1906f38fc9ccf7ecc4f1f38c72a9a417ae2a4642cdcbfd53b3b7677  pool/main/k/krb5/libgssapi-krb5-2_1.20.1-6ubuntu2.12_amd64.deb
-1a4465788cd7b4dc9ebb48d1111794c00d3404c3a25c4b899c909258f95e1f8b  pool/main/i/icu/libicu74_74.2-1ubuntu3.2_amd64.deb
+8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0  pool/main/i/icu/libicu74_74.2-1ubuntu3.3_amd64.deb
 418e89e180a4869997c1e67c3a60c0288e47ff2c86da64a48acc6a2ae87a1622  pool/main/k/krb5/libk5crypto3_1.20.1-6ubuntu2.12_amd64.deb
 0679f198b0128179e46cdf956fb2022c23c758664c00bc8efa0382d509683a8a  pool/main/k/keyutils/libkeyutils1_1.6.3-3build1_amd64.deb
 54b88e9bb6a98d6f4792948d6d87a1fdcfbcfef2b98498b59d71208c3cdf2c66  pool/main/k/krb5/libkrb5-3_1.20.1-6ubuntu2.12_amd64.deb
