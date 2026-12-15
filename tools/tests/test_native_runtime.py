@@ -108,6 +108,22 @@ class StatefulServiceStopTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_counter_requires_complete_guest_inventory_and_authenticated_transaction_abi(self):
+        metadata, _ = fixture()
+        names = verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH} | verify.COUNTER_FILES
+        metadata["files"].extend({"path": name, "size": 1, "sha256": "b" * 64, "mode": 0o644}
+                                 for name in sorted(names))
+        with self.assertRaisesRegex(InstallError, "incomplete-transaction-counter-example"):
+            verify.manifest(metadata, metadata["version"])
+        metadata["engine"]["transactionState"] = {
+            "hostAbiProfile": verify.TRANSACTION_ABI, "hostAbiDigest": "sha256:" + "a" * 64,
+            "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
+        self.assertEqual(verify.manifest(metadata, metadata["version"]), metadata)
+        for missing in sorted(verify.COUNTER_FILES):
+            partial = [row for row in metadata["files"] if row["path"] != missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(InstallError, "incomplete-transaction-counter-example"):
+                verify.manifest({**metadata, "files": partial}, metadata["version"])
+
     def test_native_upgrade_preserves_the_approved_retained_transaction_profile(self):
         from types import SimpleNamespace
 
