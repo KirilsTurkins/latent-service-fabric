@@ -152,7 +152,7 @@ class BoundedTlsProviderReference(unittest.TestCase):
             records = []
             for label, package, manifest in (
                 ("bounded", "path+file:///owned#latent-rustls-outbound@0.23.46", root / reference.provider.PROVIDER / "Cargo.toml"),
-                ("peer", "registry+https://github.com/rust-lang/crates.io-index#rustls@0.23.46", root / "registry/rustls/Cargo.toml"),
+                ("peer", "registry+https://github.com/rust-lang/crates.io-index#rustls@0.23.49", root / "registry/rustls/Cargo.toml"),
             ):
                 library = deps / ("librustls-" + label + ".rlib")
                 library.write_bytes(label.encode())
@@ -175,9 +175,9 @@ class BoundedTlsProviderReference(unittest.TestCase):
                 elif kind == "duplicate":
                     changed.append(changed[0])
                 elif kind == "old-peer":
-                    changed[1]["package_id"] = changed[1]["package_id"].replace("0.23.46", "0.23.45")
+                    changed[1]["package_id"] = changed[1]["package_id"].replace("0.23.49", "0.23.46")
                 elif kind == "local-peer":
-                    changed[1]["package_id"] = "path+file:///foreign#rustls@0.23.46"
+                    changed[1]["package_id"] = "path+file:///foreign#rustls@0.23.49"
                 elif kind == "unreviewed-feature":
                     changed[0]["features"].append("aws_lc_rs")
                 else:

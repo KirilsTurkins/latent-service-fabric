@@ -51,6 +51,9 @@ use std::sync::{
     Arc, Mutex,
 };
 
+/// Host result metadata while the cell owner waits for native commit custody.
+pub const DEFERRED_GUEST_CLEANUP_DISPOSITION: &str = "retained-through-transaction-completion";
+
 /// Continuity is supplied by the protected node time/restore owner. Local wall
 /// time alone cannot assert continuity after an older restore or process loss.
 pub trait CommandTimeSource: Send + Sync {

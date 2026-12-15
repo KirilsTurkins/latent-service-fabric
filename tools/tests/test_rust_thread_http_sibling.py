@@ -104,6 +104,32 @@ class RustThreadHttpSiblingTests(unittest.TestCase):
             self.assertEqual(len(specs), 2)
             self.assertEqual(source.count('applicationTransportInjected'), 0)
 
+    def test_measurement_waits_only_for_release_of_the_original_worker_ledger(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tools import rust_thread_http_sibling_node as node
+
+        def reading(count):
+            values = dict.fromkeys(node.ACTIVE_COUNTERS, '0')
+            values.update(broker_memory_registered='3', broker_memory_released=count)
+            return {'nodeUsage': {'counters': values}}
+
+        client = SimpleNamespace(deadline=float('inf'))
+        settled = reading('3')
+        with patch.object(node, 'usage', side_effect=[reading('2'), settled]) as usage, \
+                patch.object(node.time, 'sleep') as sleep:
+            self.assertIs(node.retired_usage(client, 'deployment', measure=True), settled)
+            self.assertEqual(usage.call_count, 2)
+            sleep.assert_called_once_with(0.025)
+        active = reading('2')
+        active['nodeUsage']['counters'][next(iter(node.ACTIVE_COUNTERS))] = '1'
+        for sample in (active, reading('4'), reading('invalid'), reading('2')):
+            with patch.object(node, 'usage', return_value=sample), \
+                    patch.object(node.time, 'monotonic', side_effect=[0, 5]), \
+                    patch.object(node.time, 'sleep') as sleep, self.assertRaises(WorkflowError):
+                node.retired_usage(client, 'deployment', measure=True)
+            sleep.assert_not_called()
+
     def test_peer_refusal_retains_bounded_observation_without_masking_refusal(self):
         from tools import rust_thread_http_sibling_node as node
         observation = {'generation': 'a' * 32, 'failure': None,

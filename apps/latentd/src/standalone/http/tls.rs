@@ -47,14 +47,13 @@ pub(crate) fn configuration(
     if keys.next().is_some() {
         return Err(failure());
     }
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .map_err(|_| failure())?
-    .with_no_client_auth()
-    .with_single_cert(certificates, key)
-    .map_err(|_| failure())?;
+    let mut config =
+        rustls::ServerConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|_| failure())?
+            .with_no_client_auth()
+            .with_single_cert(certificates, key)
+            .map_err(|_| failure())?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     config.max_early_data_size = 0;
     config.send_tls13_tickets = 0;

@@ -89,7 +89,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "43edf1d6e364c4f0ac05070cac1b24af7cd16ee26e428fc8022fa4c54e70af7e",
+        "lock_sha256": "a0e5967fe1078c505a4fe4f511b9d5f231fb7e7605a4b2403256878f788e8db5",
         "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
@@ -117,7 +117,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "46bb4fd1830bc76a5b38cd7c1542b7da25cc903aa482c5d11d13a8fb30aa009a",
+        "lock_sha256": "0b4bf4ee98d90b4ecd8840ab45ee11f82bc51e3f2cf918f33a967c1118025b1b",
         "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
@@ -255,7 +255,7 @@
       ],
       "kind": "nuget-locked",
       "lock": "sdk/dotnet/Latent.Sdk.Transport/packages.lock.json",
-      "manifest_sha256": "73cb6c51a5618b4dca5dcac8c068c91db54150e7882be607d323f3cacfa6195f",
+      "manifest_sha256": "d27787bb800264119c31bfa4fd2dff681b451d7027de81026263b81ecf20e126",
       "path": "sdk/dotnet/Latent.Sdk.Transport/Latent.Sdk.Transport.csproj",
       "runtime_identifier": "linux-x64"
     },
@@ -304,13 +304,13 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "5e7c3ac8c2d01d99393bf0a76fa8081174058dc2d1ff257bbfb4bdabd389d172"
+      "sha256": "8da07d234ebebf64af1d6a873f7455cd27748a99eb1526e597aba042cfabbc05"
     },
     {
       "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
-      "sha256": "929a22685d8e1ba3911caf351d1d4b0082128ae29622280fa0070d66c13e0d85"
+      "sha256": "cf3a2c2139846dfad31e77d4acd9d1e8bcbf2f9ecc382cd13a4d76dd47b87901"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

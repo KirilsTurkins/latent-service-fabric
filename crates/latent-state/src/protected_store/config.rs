@@ -198,6 +198,8 @@ impl ProtectedStoreConfig {
 pub(super) fn inspection_profile(limits: StoreLimits) -> (&'static str, [u8; 32]) {
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
+    // The domain identifies the persisted 5.0 profile. Keep it stable across
+    // compatible patches so old checkpoints still match the installed store.
     digest.update(b"lsf-protected-redb-5.0.0-immediate-ext4-v1\0");
     digest.update(b"latent.transaction-store.v1\0");
     for value in [

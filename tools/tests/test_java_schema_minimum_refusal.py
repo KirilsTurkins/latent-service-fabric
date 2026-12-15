@@ -246,16 +246,24 @@ class SchemaMinimumRefusalControls(unittest.TestCase):
                 subject.recipient, subject.quiesce, subject.originals = Mock(return_value={}), Mock(), Mock()
                 subject.inspect = Mock(side_effect=[{'view': old}, {'view': migrated}])
                 subject.snapshot = Mock(return_value=({'root': 'snapshot'}, {'snapshotDigest': 's', 'manifestDigest': 'm'}))
+                subject.inspect_checkpoint = Mock()
+                subject.inspect_migration = Mock(return_value='verified-package')
                 subject.action = Mock(side_effect=[{'completed': False}, {'completed': True}, {}])
                 with self.subTest(current=current), patch.object(lifecycle, 'deploy'), \
                         patch.object(schema_view, 'advanced'), patch.object(offline_campaign, 'epoch_advanced'), \
                         patch.object(schema_view, 'minimum_refused', return_value={'state-view': token(ready)}) as checked:
                     subject.schema(4)
                 if current:
+                    self.assertEqual([call.args[2] for call in subject.inspect_checkpoint.call_args_list],
+                                     ['java-schema-checkpoint', 'java-restore-checkpoint'])
+                    self.assertEqual([call.args[1:] for call in subject.inspect_migration.call_args_list],
+                                     [('staged', old), ('completed', migrated)])
                     checked.assert_called_once_with(subject.campaign, 4, before, old, migrated, original, target)
                     subject.campaign.refusal.assert_not_called()
                     subject.campaign.socket.assert_not_called()
                 else:
+                    subject.inspect_checkpoint.assert_not_called()
+                    subject.inspect_migration.assert_not_called()
                     checked.assert_not_called()
                     subject.campaign.refusal.assert_called_once_with('schema-refuses-stale-query-minimum', {'status': 409}, {409})
                     subject.campaign.socket.assert_called_once_with('query', minimum=before['state-view'])

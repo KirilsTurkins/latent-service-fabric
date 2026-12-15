@@ -53,6 +53,7 @@ Current action fields are:
 | `review` | exact `expectedView`, `snapshotDigest` and `windowAcknowledgement` |
 | `resume` | `operationId`, exact `expectedView` byte array |
 | `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest` |
+| `inspect-migration` | original `operationId` |
 | `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
 
@@ -159,6 +160,14 @@ window digest. Review requires the same paused namespace and current authority
 after all required work is reconciled. Resending the identical review after a
 lost response recovers its original approval while that exact view remains
 current. Start a separate explicit resume after reviewing the receipt.
+
+Use `inspect-migration` after an interrupted or lost migration response. This
+read checks current `namespace-inspect` permission and uses the original
+operator subject, operation ID and selected namespace incarnation. The
+`migration` object reports `staged` or `completed` and the original checkpoint,
+manifest and package digests. A null result means no current-format receipt
+was found for this exact selector. The separate `view` is the current view.
+Keep the original request's `expectedView` for recovering stage or completion.
 
 Migration resume returns action `resume-migration`,
 encoded current `receipt`, current `view`, and `resourcePhysicallyRetired`.
@@ -509,7 +518,15 @@ retaining the existing broad-profile refusal and every qualification ceiling.
 conductor. It selects six named ordinary node sessions and one empty-operation
 restore-authority session. The default terminal program remains fourteen
 sessions; current HTTP terminal qualification explicitly selects eighteen before
-its first start. The pending program remains six sessions. Its twelve native
+its first start. The current Java schema run makes four additional read-only calls.
+It reopens each snapshot and checks its file size, manifest, attribution and digests.
+It also inspects the migration after staging and after completion. Both reads
+must identify the original operation, checkpoint, manifest and package. Each
+must match the namespace view at that point. A mismatch stops the run before
+the next write. These inspections cannot increase the limit of twelve other
+recovery calls.
+
+The pending program remains six sessions. Its twelve native
 actions export an actual
 unattempted pending effect, resume the original installation for real remote
 acceptance and reply loss, restore the older pending bytes, inspect and close

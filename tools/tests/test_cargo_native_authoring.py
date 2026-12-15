@@ -369,7 +369,7 @@ version="1.0.0"
 [workspace.package]
 license="Apache-2.0"
 [workspace.dependencies]
-serde={version="=1.0.229",features=["derive"]}
+serde={version="=1.0.230",features=["derive"]}
 [workspace.dependencies."wit-bindgen"]
 version="=0.62.0"
 [profile.release]
@@ -430,7 +430,7 @@ panic="abort"
                 locking.preserve_workspace_recipe(original, selected)
 
     def test_inline_layout_and_header_like_string_content_cannot_change_unrelated_semantics(self):
-        original = b'workspace={dependencies={serde="=1.0.229"}}\n[package]\nname="app"\n'
+        original = b'workspace={dependencies={serde="=1.0.230"}}\n[package]\nname="app"\n'
         selected = b'workspace={}\n[package]\nname="app"\n'
         with self.assertRaisesRegex(DependencyError, 'workspace-preservation'):
             locking.preserve_workspace_recipe(original, selected)

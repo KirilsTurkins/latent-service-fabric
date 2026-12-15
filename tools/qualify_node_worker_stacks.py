@@ -20,7 +20,7 @@ from tools.test_run import digest, redact
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = "sdk/node-worker-stacks/reference-Cargo.lock"
-LOCK_SHA256 = "d47d9af143e5b1e3a7c34de048fca39541a8b4c3e78f0243a82a649824678814"
+LOCK_SHA256 = "c7f64e8eab76640ecbf0ce398a86ee6215c9deee5a5e01b5a9c6095cc9c3bab6"
 PROFILE = "apps/latentd/src/worker_stacks.rs"
 TESTS = "apps/latentd/src/worker_stacks/tests.rs"
 STACK, GUARD, AMBIENT = 2 * 1024 * 1024, 64 * 1024, 8 * 1024 * 1024
@@ -41,7 +41,7 @@ INPUTS = (PROFILE, TESTS, LOCK, "Cargo.lock", "Cargo.toml", "rust-toolchain.toml
           "crates/latent-wasmtime/src/config/renderer.rs", "tools/qualify_node_worker_stacks.py")
 MANIFEST = (b'[package]\nname="node-worker-stack-reference"\nversion="0.0.0"\nedition="2021"\n'
             b'[workspace]\nresolver="2"\n[dependencies]\n'
-            b'tokio={version="=1.54.1",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
+            b'tokio={version="=1.54.2",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
 
 
 def read(root: Path, name: str, maximum: int = 4 * 1024 * 1024) -> bytes:

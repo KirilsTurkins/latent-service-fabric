@@ -187,7 +187,7 @@ def compiled_tls(root: Path, inventory: Path, target: Path) -> dict:
                    and row["target"].get("name") == "rustls"
                    and (Path(row["manifest_path"]).resolve() == manifest.resolve() if manifest
                         else row["package_id"].startswith("registry+")
-                        and row["package_id"].endswith("#rustls@0.23.46"))]
+                        and row["package_id"].endswith("#rustls@0.23.49"))]
         if len(matches) != 1:
             raise ValueError("tls-provider-reference-compiled-identity")
         row = matches[0]

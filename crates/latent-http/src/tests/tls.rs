@@ -3,14 +3,13 @@ pub(super) fn certificate() -> (Vec<u8>, tokio_rustls::TlsAcceptor) {
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
     let der = cert.cert.der().clone();
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
-    let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .unwrap()
-    .with_no_client_auth()
-    .with_single_cert(vec![der.clone()], key.into())
-    .unwrap();
+    let mut tls =
+        rustls::ServerConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![der.clone()], key.into())
+            .unwrap();
     tls.alpn_protocols = vec![b"http/1.1".to_vec()];
     (der.to_vec(), tokio_rustls::TlsAcceptor::from(Arc::new(tls)))
 }

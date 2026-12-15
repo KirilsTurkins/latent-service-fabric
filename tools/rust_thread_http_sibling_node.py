@@ -118,12 +118,32 @@ def reap_live_stop(client, node, peer, offset, row, pending, selected, activatio
             'terminal': terminal, 'shutdown': shutdown}
 
 
+def retired_usage(client, target, *, measure):
+    # Store recycling can precede release of the final allocation by a worker.
+    # Observe the same deployment until its ledger closes. Never replay a call.
+    deadline = min(client.deadline, time.monotonic() + 5)
+    while True:
+        observed = usage(client, target)
+        counters = observed['nodeUsage']['counters']
+        require(all(unsigned(counters[name]) == 0 for name in ACTIVE_COUNTERS),
+                'rust-thread-http-provider-not-retired')
+        if not measure:
+            return observed
+        registered = unsigned(counters.get('broker_memory_registered'))
+        released = unsigned(counters.get('broker_memory_released'))
+        if released == registered:
+            return observed
+        require(released < registered and time.monotonic() < deadline,
+                'rust-thread-http-pending-memory-release')
+        time.sleep(0.025)
+
+
 def invoke(client, node, target, peer, probe, output: Path, component_digest: str, *, drain=False,
            interruption=None, fresh=False, measure=False, population=1, recovery=None):
     from tools.sdk_runtime_costs import retired_cost
     require(interruption in (None, 'cancel', 'deadline', 'stop') and (interruption is None or drain and not fresh),
             'rust-thread-http-interruption-profile')
-    baseline = usage(client, target)['nodeUsage']['counters'] if measure else None
+    baseline = retired_usage(client, target, measure=True)['nodeUsage']['counters'] if measure else None
     budget = target['budget']
     require(budget['outboundRequests'] == 8 and budget['memoryBytes'] == 16_777_216
             and budget['cpuFuel'] == 1_000_000_000 and budget['wallTimeLimitMillis'] == 5000,
@@ -211,9 +231,7 @@ def invoke(client, node, target, peer, probe, output: Path, component_digest: st
     require(peer.observation()['openConnections'] == 0 and not peer.gates(),
             'rust-thread-http-peer-not-retired')
     retired = sample(client, probe, 'rust-thread-http-retired', population)
-    counters = usage(client, target)
-    require(all(unsigned(counters['nodeUsage']['counters'][name]) == 0 for name in ACTIVE_COUNTERS),
-            'rust-thread-http-provider-not-retired')
+    counters = retired_usage(client, target, measure=measure)
     result = {'status': 'passed', 'component': component_digest, 'selectedRevision': selected,
               'invocation': row, 'pending': pending, 'siblingBeforeOriginalRelease': causal,
               'retired': retired, 'providerUsage': counters, 'peer': current(peer.observation(), offset),

@@ -37,7 +37,8 @@ class NativeRecoveryOracle(unittest.TestCase):
                     evidence=SimpleNamespace(write=lambda *_: None,
                         record=lambda *_: events.append('record')))
                 native = recovery.Recovery.__new__(recovery.Recovery)
-                native.client, native.node, native.calls = client, object(), 0
+                native.client, native.node = client, object()
+                native.calls, native.inspections = 0, 0
                 native.directory, native.helper = Path(temporary), Path('helper')
                 native.credential, native.sources = Path('credential'), None
                 with patch.object(recovery, 'require_stopped_owner'), \
@@ -53,7 +54,7 @@ class NativeRecoveryOracle(unittest.TestCase):
                                             {'action': 'inspect-namespace'})
                         self.assertEqual(actual, value)
                 self.assertEqual(events, ['record', 'lease'] if current and retired else ['record'])
-                self.assertEqual(native.calls, 1)
+                self.assertEqual((native.calls, native.inspections), (1, 0))
 
     def test_current_report_keeps_original_failure_retryability_and_separate_retirement(self):
         value = observed()

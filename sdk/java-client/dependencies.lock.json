@@ -51,15 +51,15 @@
       "platform": "any"
     },
     {
-      "path": "com/google/protobuf/protobuf-java/4.36.2/protobuf-java-4.36.2.jar",
-      "sha256": "0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da",
-      "size": 1795062,
+      "path": "com/google/protobuf/protobuf-java/4.37.0/protobuf-java-4.37.0.jar",
+      "sha256": "043e6078ef32c2d68f161e22740b6b5002800f4b850b6ed918381f241f49c781",
+      "size": 1827236,
       "platform": "any"
     },
     {
-      "path": "com/google/api/grpc/proto-google-common-protos/2.82.0/proto-google-common-protos-2.82.0.jar",
-      "sha256": "3b65da59f807ea6b4f27335c41b8fe669e5aa6df85b54a109b891ab56965fc3e",
-      "size": 2830148,
+      "path": "com/google/api/grpc/proto-google-common-protos/2.84.0/proto-google-common-protos-2.84.0.jar",
+      "sha256": "7e50265c5a47ad38b2534137c5cb47d0e7984c45859e57e2884bbe63f91aae48",
+      "size": 2830149,
       "platform": "any"
     },
     {
@@ -93,8 +93,8 @@
       "platform": "any"
     },
     {
-      "path": "com/google/errorprone/error_prone_annotations/2.53.0/error_prone_annotations-2.53.0.jar",
-      "sha256": "cd2d6921538eaa749a38b026c7a2bebad8c4d461add3177ddc07187755fac644",
+      "path": "com/google/errorprone/error_prone_annotations/2.54.0/error_prone_annotations-2.54.0.jar",
+      "sha256": "9f3877ad183ae1bd881f5fa609e3a912652e93b7b60029aa3b416c28adfa2829",
       "size": 20731,
       "platform": "any"
     },
@@ -111,9 +111,9 @@
       "platform": "any"
     },
     {
-      "path": "org/codehaus/mojo/animal-sniffer-annotations/1.29.2/animal-sniffer-annotations-1.29.2.jar",
-      "sha256": "98273a86343bf3aba047ef081060c6bb149c0ba67f2260e98bdb06636fb73a46",
-      "size": 3200,
+      "path": "org/codehaus/mojo/animal-sniffer-annotations/1.30.0/animal-sniffer-annotations-1.30.0.jar",
+      "sha256": "ca86ca20bce6b544298bc9dd49a73d66c684f8f49781e70c426b2b30aff0af7f",
+      "size": 3198,
       "platform": "any"
     },
     {
@@ -135,9 +135,9 @@
       "platform": "any"
     },
     {
-      "path": "com/google/protobuf/protoc/4.36.2/protoc-4.36.2-windows-x86_64.exe",
-      "sha256": "5a1b5350308309c9729ce4484a798981f281c10909144c4bdefd6a37688e4b1f",
-      "size": 13269764,
+      "path": "com/google/protobuf/protoc/4.37.0/protoc-4.37.0-windows-x86_64.exe",
+      "sha256": "a742f5800c7fc6f5ee5b3581b12767ca8ad8bb610ba83b7e88e7d29bb90e682f",
+      "size": 13740352,
       "platform": "windows-x86_64"
     },
     {
@@ -147,9 +147,9 @@
       "platform": "windows-x86_64"
     },
     {
-      "path": "com/google/protobuf/protoc/4.36.2/protoc-4.36.2-linux-x86_64.exe",
-      "sha256": "f6ee22d65361338459208da8bff801c9ca689741cba9187b34990dd45198f864",
-      "size": 10627256,
+      "path": "com/google/protobuf/protoc/4.37.0/protoc-4.37.0-linux-x86_64.exe",
+      "sha256": "c1a0b2f4ad929f6ab168eb7eb1af9b6be10c9ad634cc37f858ecc4ca3b9eb2f8",
+      "size": 11006424,
       "platform": "linux-x86_64"
     },
     {

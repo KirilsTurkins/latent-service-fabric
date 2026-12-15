@@ -62,7 +62,7 @@ impl Peer {
         let certificate = rcgen::generate_simple_self_signed(names).unwrap();
         let der = certificate.cert.der().clone();
         let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            latent_network::ring_tls_provider(),
         ))
         .with_safe_default_protocol_versions()
         .unwrap()

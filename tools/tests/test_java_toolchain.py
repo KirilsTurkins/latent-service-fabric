@@ -93,6 +93,19 @@ class BuildWiringTests(unittest.TestCase):
         self.assertEqual(open_.call_count, 3)
         self.assertEqual(sleep.call_args_list, [mock.call(15), mock.call(30)])
 
+    def test_locked_download_recovers_mirror_lag_and_shared_central_throttle(self):
+        artifact = {"size": 3, "sha256": hashlib.sha256(b"jar").hexdigest()}
+        urls = ["https://maven-central.storage-download.googleapis.com/maven2/group/jar",
+                "https://repo.maven.apache.org/maven2/group/jar",
+                "https://repository.jboss.org/nexus/repository/central/group/jar"]
+        replies = [urllib.error.HTTPError(urls[0], 404, "absent", {}, None),
+                   urllib.error.HTTPError(urls[1], 429, "busy", {}, None), io.BytesIO(b"jar")]
+        with mock.patch.object(build.urllib.request, "urlopen", side_effect=replies) as request, \
+                mock.patch.object(build.time, "sleep") as sleep:
+            self.assertEqual(build.download_locked(urls[1], artifact), b"jar")
+        self.assertEqual([call.args[0] for call in request.call_args_list], urls)
+        sleep.assert_called_once_with(30)
+
     def test_locked_download_does_not_retry_integrity_auth_or_unbounded_backoff(self):
         artifact = {"size": 3, "sha256": hashlib.sha256(b"jar").hexdigest()}
         for reply in [io.BytesIO(b"bad"), io.BytesIO(b"jar-extra"),

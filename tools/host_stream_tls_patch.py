@@ -25,6 +25,15 @@ CURRENT_BOUNDS = {"genericListElements": 64, "certificateEntries": 8,
 def current_upstream() -> dict:
     """Only the exact current provider pin and registry lock select this capture."""
     package = tomllib.loads(read_file(ROOT / "crates/latent-streams/Cargo.toml", 65536).decode("utf-8"))
+    alias = package.get("dependencies", {}).get("rustls", {})
+    if isinstance(alias, dict) and alias.get("package") == "latent-rustls-outbound":
+        # The bounded fork and ordinary TLS may advance independently. Verify
+        # the selected local package, its entire tree and the original archive
+        # against the authenticated provider record before applying the patch.
+        from tools import host_stream_tls_provider
+        return host_stream_tls_provider.verify(ROOT)["upstream"]
+    if not isinstance(alias, dict) or "package" in alias or "path" in alias:
+        raise ValueError("host-tls-current-provider-pin")
     lock = tomllib.loads(read_file(ROOT / "Cargo.lock", 4 * 1024 * 1024).decode("utf-8"))
     rows = [row for row in lock.get("package", [])
             if row.get("name") == "rustls" and row.get("version") == "0.23.46"]

@@ -53,7 +53,7 @@ new dependencies or nested shadow copies are rejected.
 The selector parser now depends only on `util-deprecate` 1.0.2. The website and framework inventories also
 pin tinypool 2.2.0, source-map-js 1.3.0, postcss-selector-parser 7.2.1 and KaTeX
 0.19.1, including transitive copies, for the October 2026 advisory fixes. Current
-website overrides also pin serialize-javascript 7.1.4, launch-editor 2.14.2 and
+website overrides also pin serialize-javascript 7.1.5, launch-editor 2.14.2 and
 follow-redirects 1.16.3 and qs 6.17.1. The source/lock and authenticated distribution records
 own the exact graph; older build receipts keep their v4 identity.
 This is not an upstream npm release. The [toolchain instructions](../../website/README.md)

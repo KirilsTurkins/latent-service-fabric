@@ -47,8 +47,9 @@ their original rows across this metadata-only transition.
 The v2 metadata retains the exact
 `redb-4.3/immediate/records-v1/families-1-10/raw-key-value` decoder identifier in
 [the format implementation](../../crates/latent-state/src/embedded/format.rs).
-The selected dependency is now redb 5.0.0; its version does not rename that
-persisted layout contract or authorize a data migration. Operator-tunable cache,
+redb 5.0.1 preserves that layout and the `lsf-protected-redb-5.0.0-immediate-ext4-v1`
+configuration digest domain. Installing this patch does not migrate data.
+Operator-tunable cache,
 row, value, queue and view ceilings retain their
 existing validation and are checked against the original rows before upgrading.
 No row is copied, transformed, dropped or reinterpreted. On the same fixed

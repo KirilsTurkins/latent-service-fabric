@@ -18,6 +18,7 @@ use tokio::{
 pub enum Fault {
     Normal,
     LosePostReply,
+    HoldThenLosePostReply,
     LosePostReplyHoldLookupTls,
     HoldPostReply,
     HoldSecondTls,
@@ -239,10 +240,10 @@ async fn forward(services: &Shared, request: WireRequest) -> Option<Vec<u8>> {
     }
     match services.fault {
         Fault::LosePostReply | Fault::LosePostReplyHoldLookupTls => None,
-        Fault::HoldPostReply => {
+        Fault::HoldPostReply | Fault::HoldThenLosePostReply => {
             services.entered.notify_one();
             services.release.notified().await;
-            Some(reply)
+            (services.fault == Fault::HoldPostReply).then_some(reply)
         }
         Fault::MalformedPost => Some(endpoint::response(200, &"c".repeat(64), b"{not-json")),
         Fault::OversizedPost => Some(endpoint::response(200, &"c".repeat(64), &[b'x'; 2049])),
@@ -279,14 +280,13 @@ fn certificate() -> (Vec<u8>, tokio_rustls::TlsAcceptor) {
     let certificate = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
     let der = certificate.cert.der().clone();
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(certificate.signing_key.serialize_der());
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .unwrap()
-    .with_no_client_auth()
-    .with_single_cert(vec![der.clone()], key.into())
-    .unwrap();
+    let mut config =
+        rustls::ServerConfig::builder_with_provider(Arc::new(latent_network::ring_tls_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![der.clone()], key.into())
+            .unwrap();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     (
         der.to_vec(),

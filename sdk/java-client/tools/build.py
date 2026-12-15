@@ -34,8 +34,15 @@ def download_locked(url, artifact):
     # Never retry an integrity mismatch or put partial/unverified bytes in cache.
     central = "https://repo.maven.apache.org/maven2/"
     mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
-    for attempt in range(3):
-        location = mirror + url[len(central):] if attempt == 0 and url.startswith(central) else url
+    # A new coordinate may be absent from the mirror even when Central
+    # already serves it. Both Central hostnames may share a rate limit.
+    # Keep the three-GET cap and identical content checks on the JBoss mirror.
+    locations = [url] * 3
+    if url.startswith(central):
+        coordinate = url[len(central):]
+        locations[0] = mirror + coordinate
+        locations[2] = "https://repository.jboss.org/nexus/repository/central/" + coordinate
+    for attempt, location in enumerate(locations):
         try:
             with urllib.request.urlopen(location, timeout=30) as response:
                 content = response.read(artifact["size"] + 1)
@@ -43,7 +50,7 @@ def download_locked(url, artifact):
         except urllib.error.HTTPError as error:
             retry_after = error.headers.get("Retry-After", "0") if error.headers else "0"
             error.close()
-            if location != url and error.code in (403, 404):
+            if attempt == 0 and location != url and error.code in (403, 404):
                 continue
             if (attempt == 2 or error.code not in (429, 502, 503, 504)
                     or not retry_after.isascii() or not retry_after.isdigit()
@@ -55,7 +62,7 @@ def download_locked(url, artifact):
             time.sleep(max(delay, int(retry_after)))
         except (urllib.error.URLError, ConnectionResetError, TimeoutError) as error:
             reason = error.reason if isinstance(error, urllib.error.URLError) else error
-            if location != url:
+            if attempt == 0 and location != url and isinstance(reason, (ConnectionResetError, TimeoutError)):
                 continue
             if attempt == 2 or not isinstance(reason, (ConnectionResetError, TimeoutError)):
                 raise

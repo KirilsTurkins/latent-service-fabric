@@ -149,6 +149,24 @@ class OfflineCampaign:
         result = self.action({"action": "snapshot", "operationId": operation, "file": file})
         return file, original_snapshot(result, operation)
 
+    def inspect_checkpoint(self, file, checkpoint, operation):
+        recovered = self.action({"action": "inspect-snapshot", "operationId": operation, "file": file})
+        original_snapshot(recovered, operation)
+        require(all(recovered[key] == checkpoint[key]
+                    for key in ("snapshotDigest", "manifestDigest", "fileBytes", "manifest")),
+                "actual-native-reopened-checkpoint")
+
+    def inspect_migration(self, migration, status, view):
+        recovered = self.action({"action": "inspect-migration", "operationId": migration["operationId"]})
+        progress = recovered.get("migration")
+        require(recovered.get("operationId") == migration["operationId"]
+                and recovery.original_view(recovered["view"]) == view
+                and isinstance(progress, dict) and progress.get("status") == status
+                and all(progress.get(key) == migration[key]
+                        for key in ("checkpointDigest", "checkpointManifestDigest")),
+                "actual-native-reopened-migration")
+        return recovery.original_digest(progress["packageDigest"])
+
     def originals(self, label):
         original_publication = self.campaign.publications["put-once-legacy-v1"]
         for key, outcome in (("java-original-1", "commit"), ("java-original-rejection", "rejection")):
@@ -168,6 +186,8 @@ class OfflineCampaign:
             self.configuration = activation.select_metadata(self.writer, 'writer-metadata')
         observed = self.inspect()
         file, checkpoint = self.snapshot("schema-checkpoint-v1.snapshot", "java-schema-checkpoint")
+        if self.current_v2:
+            self.inspect_checkpoint(file, checkpoint, "java-schema-checkpoint")
         migration = {"operationId": "java-schema-v1-to-v2", "file": file,
             "expectedView": recovery.original_view(observed["view"]),
             "checkpointDigest": checkpoint["snapshotDigest"],
@@ -176,11 +196,15 @@ class OfflineCampaign:
         staged = self.action(dict(migration, action="stage-migration"),
                              action="stage-migration" if self.current_v2 else "migration")
         require(staged["completed"] is False, "actual-native-migration-staged")
+        if self.current_v2:
+            package = self.inspect_migration(migration, "staged", observed["view"])
         completed = self.action(dict(migration, action="complete-migration"),
                                 action="complete-migration" if self.current_v2 else "migration")
         require(completed["completed"] is True, "actual-native-migration-completed")
         after = self.inspect()
         if self.current_v2:
+            require(self.inspect_migration(migration, "completed", after["view"]) == package,
+                    "actual-native-migration-package-continuity")
             from . import schema_view
             schema_view.advanced(observed["view"], after["view"],
                 self.campaign.items["put-once-legacy-v1"], self.campaign.items[self.writer])
@@ -189,6 +213,8 @@ class OfflineCampaign:
         # Capture the quiesced V2 state before any later command. All effects in
         # this profile were already positively acknowledged by the base campaign.
         snapshot_file, snapshot = self.snapshot("restore-checkpoint-v2.snapshot", "java-restore-checkpoint")
+        if self.current_v2:
+            self.inspect_checkpoint(snapshot_file, snapshot, "java-restore-checkpoint")
         resume_request = {"action": "resume", "operationId": "java-schema-resume",
                           "expectedView": recovery.original_view(after["view"])}
         if self.current_v2:
@@ -373,6 +399,6 @@ class OfflineCampaign:
             'recipientAcceptance': self.campaign.peer_record(changed['effect-ids'][0])})
         file, snapshot, current = self.schema(count)
         self.restore(count, file, snapshot, current)
-        require(self.native.calls == 12, "original-bounded-recovery-sequence")
+        require(self.native.calls == (16 if self.current_v2 else 12), "original-bounded-recovery-sequence")
         return {"nativeActions": self.native.calls, "pendingEffectRestoreQualified": False,
                 "signedJavaSchemaAndTerminalRestoreObserved": True}

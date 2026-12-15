@@ -1,9 +1,9 @@
 2461f1beee9cb04c8942739fe1a2b37e7b7c2a3d518f0779dc75f9245baa3094  pool/main/b/bubblewrap/bubblewrap_0.9.0-1ubuntu0.3_amd64.deb
 6feae1120bdccd6ed2c8895b965f83868e6d9bbe02ea95a37c1546ac86608364  pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.24.04.1_all.deb
-2f602b6436fc3364c17cdc185c9108f8a7ed223577966bac300a4dc3a2291417  pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.8_amd64.deb
+a0e034d5f62655f7176c888da29ce30578513d8fdfebccad7d0bc3decae224c2  pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.9_amd64.deb
 fb8564afd7b7d74d55207070ba50339478e22d29a39ec740dc482f069ac7ee65  pool/main/g/gdbm/libgdbm-compat4t64_1.23-5.1build1_amd64.deb
 18d6d74a5c038b458d95ba0c0909e0f086cd50bb9a0fee32697902724fc5645e  pool/main/g/gdbm/libgdbm6t64_1.23-5.1build1_amd64.deb
-1a4465788cd7b4dc9ebb48d1111794c00d3404c3a25c4b899c909258f95e1f8b  pool/main/i/icu/libicu74_74.2-1ubuntu3.2_amd64.deb
+8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0  pool/main/i/icu/libicu74_74.2-1ubuntu3.3_amd64.deb
 57ebb378c59d2f9ef479bee0abc933c560878cc10e2c3af8e05d6fdb2ed63da4  pool/main/p/python3-defaults/libpython3-stdlib_3.12.3-0ubuntu2.1_amd64.deb
 d79b8b27a0c92f47658ee72dd5c120063dba237c7d2e54c3748496ec867b17db  pool/main/p/python3.12/libpython3.12-minimal_3.12.3-1ubuntu0.18_amd64.deb
 25749b7d11d40a3ee0b0acb8d6def294e9cdf5910a11d10ddb9a0114bfeaa1f9  pool/main/p/python3.12/libpython3.12-stdlib_3.12.3-1ubuntu0.18_amd64.deb
