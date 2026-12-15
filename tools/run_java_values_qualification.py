@@ -87,7 +87,10 @@ def package(args, item, output, timeout):
     commands = Commands(output, output, build_environment(output), deadline_seconds=timeout,
                         command_seconds=min(timeout, 600))
     packaging.prepare(item, output / NAME, args.contracts_tool, args.signer, commands)
-    commands.run('values-signing', args.signer, 'fixture-sign-java-values-input',
+    from tools.java_transaction_qualification import installed_inputs
+    mode = (installed_inputs.signing_mode("values", (item,)) if item.compiler_source == installed_inputs.SOURCE
+            else 'fixture-sign-java-values-input')
+    commands.run('values-signing', args.signer, mode,
                  output / 'signed', item.compiler_source, output / NAME)
     releases = read_json(output / 'signed/release-set.json')
     inputs.require(releases['schemaVersion'] == 'latent.component.signing-fixture.v1'

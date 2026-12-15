@@ -311,6 +311,9 @@ def _package_items(items, output, contracts_tool, signer, *, timeout, compiler_s
 
 
 def current_signing_mode(items):
+    from . import installed_inputs
+    if any(item.compiler_source == installed_inputs.SOURCE for item in items):
+        return installed_inputs.signing_mode("schema", items)
     actual = {item.name: digest(read_file(item.directory / 'report.json', 262144)) for item in items}
     require(len(items) == 5 and len(actual) == len(items), 'five-distinct-current-capture-reports')
     current_465 = {

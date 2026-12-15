@@ -1,0 +1,124 @@
+{
+  "captures": {
+    "sourceCommit": "72078151e2129962ddb26725d93668a928c1fbb8",
+    "nativeIdempotencyProfile": "qualified-http-v1:06ebbd52091425f1bf868cf2b375b96d67d51ef5f154fba1401f0635cd52155b",
+    "variants": {
+      "aggregate": {
+        "materials": {
+          "component": {"sha256": "sha256:6e4b67f1bf037ec43cb0328f2fffc7462d994665aff7c7f62c33d560ce22a473", "bytes": 1088487},
+          "report": {"sha256": "sha256:1fe7503f534612ab71cd102c7a31fa9f51a66d5a9f1382cda707c54d2784767d", "bytes": 81655},
+          "sourceInputs": {"sha256": "sha256:9de4dc9fbef57b0d71d33934196c82bb316cfb8550066e960814437d6f3972cc", "bytes": 83109},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:9317a5d457cf1c5836e0787b9b80a67a96d865c0180fc7055a20cf927d027fe0", "bytes": 12713},
+          "sourceArchive": {"sha256": "sha256:a19a2568bad351211e2ce2331ce424e6d0f9eb99d65e6a2c7da7b193b9602874", "bytes": 504039},
+          "companion": {"sha256": "sha256:6554b968e80b2e3132742d3c95e21ba2056fa4fa9f846b419c36daf2da3a57e4", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:28939cbc29ad95e2f963cc2e7e6b13fe126368427ee70b0206a3012ad5006039", "bytes": 3684}
+        }
+      },
+      "put-once-legacy-v1": {
+        "materials": {
+          "component": {"sha256": "sha256:1348a863c65897f9f93112417f2a4bd1d25b6bd9582a50dd667773ddb61137e8", "bytes": 1092834},
+          "report": {"sha256": "sha256:7128ce80ac1d37775f529caab52c47091909eb05d373e72d59761aed3d8228a3", "bytes": 82419},
+          "sourceInputs": {"sha256": "sha256:2fef7793681fd6c6bfe85e5953f45371c58aa185bc1963dfb3f910f667f1383a", "bytes": 83907},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:93662b182fc3a387299708eb742f11b9f158095f9848fb2c9a98c2109fed5c89", "bytes": 13300},
+          "sourceArchive": {"sha256": "sha256:754ab80ed1a036c4885a5bd2aa8dd295b7c3b1dc7d1e6f7fcca99c371812ac16", "bytes": 505165},
+          "companion": {"sha256": "sha256:24a689c7166ffbdbaacefa8d7d7efe18a98d532adc94fc4392968aaab837349d", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:31ae58fe2dac40229b9719930cf6dacaad3ea97790db6039b9d76044368ccf12", "bytes": 3925},
+          "currentHttpMarker": {"sha256": "sha256:6af24ed58b8988a5f01537aa0cb2a01df238b6e24c204f5ba41cca43e4ecb8e2", "bytes": 176},
+          "requirements": {"sha256": "sha256:d2375f690450ea3d01a5db7117636341aebbb491cb845bdb504d2263c468946d", "bytes": 787},
+          "applicationSchemaInputs": {"sha256": "sha256:85053de6baff57cdabd85753fd8829894ad4cebbd0dbd81e481a828f6e3d439f", "bytes": 512}
+        }
+      },
+      "put-once-compatible-v2": {
+        "materials": {
+          "component": {"sha256": "sha256:49057c5bccbead449e137a1908197ab14563b4f70e17656f995ccc993b17deb0", "bytes": 1091739},
+          "report": {"sha256": "sha256:c43b5280f4a4928bee339541c418adc4b38cd0b48166ddc4a8a4235ae22df9f1", "bytes": 82921},
+          "sourceInputs": {"sha256": "sha256:1f46717484f115982639a616da037d5162cc46ada6151522e6b1db4bde9cb576", "bytes": 84045},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:93662b182fc3a387299708eb742f11b9f158095f9848fb2c9a98c2109fed5c89", "bytes": 13300},
+          "sourceArchive": {"sha256": "sha256:b0bb93b1c6143a380ea792050e56d85e465723e4d3c47c5cf2f1264deed35edd", "bytes": 505602},
+          "companion": {"sha256": "sha256:24a689c7166ffbdbaacefa8d7d7efe18a98d532adc94fc4392968aaab837349d", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:71a1ad4e95e4601a148a3642b6593c112771f443623699ed26da4e76665766ba", "bytes": 3819},
+          "currentHttpMarker": {"sha256": "sha256:6af24ed58b8988a5f01537aa0cb2a01df238b6e24c204f5ba41cca43e4ecb8e2", "bytes": 176},
+          "requirements": {"sha256": "sha256:d2375f690450ea3d01a5db7117636341aebbb491cb845bdb504d2263c468946d", "bytes": 787},
+          "applicationSchemaInputs": {"sha256": "sha256:12360858819356371de20bb326b1096cdc4a490635d6c2e9dec5c415efff2f9d", "bytes": 595}
+        }
+      },
+      "put-once-writer-v2": {
+        "materials": {
+          "component": {"sha256": "sha256:a31b92bcdc00938589380c497c0bd80351872aab2d2a57e103cee8c689d2864f", "bytes": 1091739},
+          "report": {"sha256": "sha256:1168b059f4f6e25a43fcfe3b79fe805416fa47ca3ca75e2f2f8c7beb26d90264", "bytes": 82787},
+          "sourceInputs": {"sha256": "sha256:6c72cd31705ba264830eb6ea959acc20b3f713780ad4dcd36c59e603377bac68", "bytes": 84045},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:93662b182fc3a387299708eb742f11b9f158095f9848fb2c9a98c2109fed5c89", "bytes": 13300},
+          "sourceArchive": {"sha256": "sha256:a174de563de6ec781dc41f6f85d27f11d485b3bc6a871c036ba443403aadddc0", "bytes": 505618},
+          "companion": {"sha256": "sha256:e5719a610fb20811a402aed0531d13d71547978104048d9e275ae7b7ae061c49", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:2ea02a9201cad1a5214724315e36fbb128aee101878568826918363bf3f0f743", "bytes": 3818},
+          "currentHttpMarker": {"sha256": "sha256:6af24ed58b8988a5f01537aa0cb2a01df238b6e24c204f5ba41cca43e4ecb8e2", "bytes": 176},
+          "requirements": {"sha256": "sha256:ce3253218187905eca59c9db04eb7fc22493d33fdf5570214e7f1b790cd6cff4", "bytes": 787},
+          "applicationSchemaInputs": {"sha256": "sha256:3c9b9439afc4d81be04685b11f8165be508b85a199ca4706b1eaf32c1ef17b70", "bytes": 591}
+        }
+      },
+      "put-once-diagnostics": {
+        "materials": {
+          "component": {"sha256": "sha256:874c2671a0058a19307310b45457d4022b162cf556479459fa252b3673408fe4", "bytes": 1104623},
+          "report": {"sha256": "sha256:07508be1ed75e860a9833d7162e8585cc61bf44d72d844b119deae95c8056054", "bytes": 82902},
+          "sourceInputs": {"sha256": "sha256:5da782a58469153cd68e8ef26dc1938b0fa43f114a54806bebbf5ca3891c9dd1", "bytes": 84187},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:e46fdd428286121b4345204e1f57d7de93ce06a162cd3a90eea512c5fa6315e4", "bytes": 13597},
+          "sourceArchive": {"sha256": "sha256:ca93f355a51fb53841d75ad2b092091de6233957c567a6a094d5c93162118740", "bytes": 506236},
+          "companion": {"sha256": "sha256:24a689c7166ffbdbaacefa8d7d7efe18a98d532adc94fc4392968aaab837349d", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:ac4a89a75bc9868350f21924eefcf2c20ceefd6dc200b0b9c3c4e6064c51b1d8", "bytes": 4147},
+          "currentHttpMarker": {"sha256": "sha256:6af24ed58b8988a5f01537aa0cb2a01df238b6e24c204f5ba41cca43e4ecb8e2", "bytes": 176},
+          "requirements": {"sha256": "sha256:d2375f690450ea3d01a5db7117636341aebbb491cb845bdb504d2263c468946d", "bytes": 787},
+          "applicationSchemaInputs": {"sha256": "sha256:c12d550e271d5638cce287f89a3b4d62e55e1768b3654e90bbbd3c2d14347d00", "bytes": 512}
+        }
+      },
+      "forbidden-http": {
+        "materials": {
+          "component": {"sha256": "sha256:d50229e3c7cb743ddcc35b0ed29d9b9e8306bf745e83a3dd7c49e6e4ebedbcf1", "bytes": 1186568},
+          "report": {"sha256": "sha256:58c752561c8a7251147daf3cfe8e462e8c7c82f94efa2db2d34d1e39f8270f0a", "bytes": 84461},
+          "sourceInputs": {"sha256": "sha256:7acf482cee11f1dfd07a6473a54dc7e09d365516edec55857b66492c944f7ad5", "bytes": 83237},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:9317a5d457cf1c5836e0787b9b80a67a96d865c0180fc7055a20cf927d027fe0", "bytes": 12713},
+          "sourceArchive": {"sha256": "sha256:33a8490382c171c19789b14c6f2f00ad9a259f8186bd8f915e9237717e855fae", "bytes": 504548},
+          "companion": {"sha256": "sha256:2b71f2d1e6151f97478c258a477ef06470fe43c1f13f37387de39efdd63541a3", "bytes": 974},
+          "capsuleSource": {"sha256": "sha256:239e151da4f0bb402f75d378663be4e8d441ed250ddc99c25df4ee32389bd5fa", "bytes": 4360}
+        }
+      },
+      "put-once-values": {
+        "materials": {
+          "component": {"sha256": "sha256:85606d5ea0ac273dd95980e502f787877067a2652750b2c032b29d67179c42c0", "bytes": 1150843},
+          "report": {"sha256": "sha256:0dd56e473e6292f2c92cc9db2a05c67245cadf80377dc6ecdd4c78316db3c643", "bytes": 82420},
+          "sourceInputs": {"sha256": "sha256:1724dba2d10f049e38c40d2d8cc2132d8f115e5035c96415ba551d167bbe025c", "bytes": 84036},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:d3e242122b5853c6e1d131e2adef3db046006fb31401bd0273d9c577813fc6d7", "bytes": 13432},
+          "sourceArchive": {"sha256": "sha256:d3ec58dbbe97e0571c4b19c2813ee0ed5d6e79c9875f852df30895c7e8309925", "bytes": 506012},
+          "companion": {"sha256": "sha256:24a689c7166ffbdbaacefa8d7d7efe18a98d532adc94fc4392968aaab837349d", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:64dad5b577bddc4d98ec86dc4e8b017c776ad7226bbd5d33be8bdbd6ba6caa52", "bytes": 5498},
+          "currentHttpMarker": {"sha256": "sha256:6af24ed58b8988a5f01537aa0cb2a01df238b6e24c204f5ba41cca43e4ecb8e2", "bytes": 176},
+          "requirements": {"sha256": "sha256:d2375f690450ea3d01a5db7117636341aebbb491cb845bdb504d2263c468946d", "bytes": 787},
+          "applicationSchemaInputs": {"sha256": "sha256:e42937d4e02b0b67971a75b4c2f7d3774b781b56ed0a4e20839195918af03e9d", "bytes": 512},
+          "valueDeclaration": {"sha256": "sha256:55a7f1e14868fc792fb1a78012135c5104a75483de8a47c874388fb9bab90031", "bytes": 1043}
+        }
+      },
+      "put-once-poststage-http-denial": {
+        "materials": {
+          "component": {"sha256": "sha256:969d13537fcb7767f80bfe1505676765e0323b9dd92ed49462dc8bba446fc0eb", "bytes": 1192510},
+          "report": {"sha256": "sha256:f9a658272c067d6800ccf8b00cce0cd1aa440f67f50256424a41f53734127e7e", "bytes": 85724},
+          "sourceInputs": {"sha256": "sha256:072a79db260e49984c585c0496f050091de9c3c1152d0869f2c3576c027fd21d", "bytes": 84171},
+          "compilerInputs": {"sha256": "sha256:3095fb9c3deae8ac61c7bdf79e756cc1f6b88b931524350f67355e7b0f595b9b", "bytes": 3035715},
+          "recipeInputs": {"sha256": "sha256:080e53b098fa6937c3328a5e293a31b25b733a54a10041d8ab11027fa48b2dda", "bytes": 13440},
+          "sourceArchive": {"sha256": "sha256:52d1f8a4fdf46736b3a34772d18a01747471b5ca38250787ab037040c9aaea99", "bytes": 505917},
+          "companion": {"sha256": "sha256:24a689c7166ffbdbaacefa8d7d7efe18a98d532adc94fc4392968aaab837349d", "bytes": 959},
+          "capsuleSource": {"sha256": "sha256:492d21667f098f4d0a2879e4dfe473543d667884b2cf28073b4b5914e2543b04", "bytes": 4601},
+          "currentHttpMarker": {"sha256": "sha256:6af24ed58b8988a5f01537aa0cb2a01df238b6e24c204f5ba41cca43e4ecb8e2", "bytes": 176},
+          "requirements": {"sha256": "sha256:d2375f690450ea3d01a5db7117636341aebbb491cb845bdb504d2263c468946d", "bytes": 787},
+          "applicationSchemaInputs": {"sha256": "sha256:e4d0e234295fb4b9c1ec931721f3bd32a28d784ac563d032e2a620804c5deb62", "bytes": 512},
+          "poststageDeclaration": {"sha256": "sha256:462971666047cb6b3e0e530b661d18062f59542f1aaff0aa23c10f389e3b857e", "bytes": 645}
+        }
+      }
+    }
+  }
+}
