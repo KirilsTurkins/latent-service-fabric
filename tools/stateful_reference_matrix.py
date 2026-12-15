@@ -197,10 +197,14 @@ def compare(args):
             "phase4ApplicationQualified": False}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def arguments(parser):
     for argument in ("inputs", "browser", "delivery", "retry", "limits", "backlog", "rollout"):
         parser.add_argument("--" + argument, type=Path, required=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    arguments(parser)
     args = parser.parse_args()
     try:
         summary = compare(args)

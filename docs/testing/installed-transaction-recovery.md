@@ -727,3 +727,40 @@ Expect `pausedBeforeDispatch` and `recipientRecords` to equal seven,
 `pausedOperations` to equal six and `pendingEffects` to equal zero.
 Recipient acceptance covers this controlled endpoint only. Keep all
 generated inputs and receipts private.
+
+## Check the executed guest and client combinations
+
+Run the comparison on Linux with the original runtimes on `PATH`. Use the
+directories produced by the [signed Java campaigns](java-transaction-qualification.md)
+and the [Order Draft workloads](../../benchmarks/state-throughput/README.md).
+Keep the same compiler captures for the three crash and recovery schedules.
+Use the same Java values component for the query boundaries and client run.
+Use explicit directories for the browser run and the independent provider
+comparison from that run.
+
+```bash
+umask 077
+python3 tools/transaction_conformance.py \
+  --inputs "$BrowserInputs" --browser "$BrowserRun" --delivery "$PairedDelivery" \
+  --retry "$ConcurrentRetry" --limits "$GuestLimits" --backlog "$HeldBacklog" \
+  --rollout "$RetainedRollout" --terminal "$TerminalRun" --pending "$PendingRun" \
+  --precommit "$PrecommitRun" --early "$EarlyHttpRun" --poststage "$PostStageRun" \
+  --values "$ValuesRun" --child "$ChildAdmission" \
+  --external "$Runs/external-recovery" --client-products "$Runs/clients" \
+  > "$Runs/executed-combinations.json"
+```
+
+Check the exit status before using the output. The comparison reopens the
+twelve application builds and the SDK products, binds the original case
+files to their inventories, and compares component, source and host ABI
+digests. It checks all six original client effects against the seven
+recipient records, including the control. It makes no requests and issues
+no commands to the installation.
+
+Read `application.rows` for six guest backends. Read `externalClients` for
+six transports targeting one Java component. The admission-only child case
+never starts a guest. The listed compiler inputs include negative fixtures
+that were never invoked. Check each campaign's claim, executable digests,
+supplied build identities and selected cases before reusing a result.
+The comparison cannot authenticate a package publisher or qualify a
+different runtime. Keep the output with the private run directories.

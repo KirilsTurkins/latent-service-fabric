@@ -24,14 +24,15 @@ class Evidence:
         self.files, self.cases, self.total = [], [], 0
         self.lock = threading.RLock()
 
-    @classmethod
-    def retain(cls, directory: Path, original: dict):
+    @staticmethod
+    def verify(directory: Path, original: dict, *, sealed=False):
+        """Check original bytes and return only the named observations at final comparison."""
         require(directory.is_dir() and not directory.is_symlink()
                 and isinstance(original, dict) and set(original) == {"files", "bytes", "cases"}
                 and isinstance(original["files"], list) and len(original["files"]) <= 1024
                 and isinstance(original["cases"], list) and len(original["cases"]) <= 64,
                 "original-bounded-evidence-inventory")
-        names, total = set(), 0
+        names, total, observations = set(), 0, {}
         for row in original["files"]:
             require(isinstance(row, dict) and set(row) == {"path", "bytes", "digest"}
                     and isinstance(row["path"], str) and re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,95}", row["path"])
@@ -43,14 +44,30 @@ class Evidence:
             require(len(raw) == row["bytes"] and digest(raw) == row["digest"], "original-evidence-file-drift")
             names.add(row["path"])
             total += len(raw)
+            if sealed and path.name.startswith("case-") and path.suffix == ".json":
+                case = path.stem[5:]
+                value = decode(raw, 1048576)
+                require(value["passed"] is True and isinstance(value["observed"], dict),
+                        "original-case-result")
+                observations[case] = value["observed"]
+        if sealed:
+            # inventory.json itself is bound by the caller's campaign receipt.
+            require("inventory.json" not in names and observations.keys() == set(original["cases"]),
+                    "original-sealed-cases")
+            names.add("inventory.json")
         require({path.name for path in directory.iterdir()} == names and type(original["bytes"]) is int
                 and original["bytes"] == total <= 33554432
                 and all(isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name)
                         and "case-" + name + ".json" in names for name in original["cases"])
                 and len(set(original["cases"])) == len(original["cases"]),
                 "original-evidence-counts-or-files-drift")
+        return observations
+
+    @classmethod
+    def retain(cls, directory: Path, original: dict):
+        cls.verify(directory, original)
         value = cls.__new__(cls)
-        value.directory, value.files, value.cases, value.total = directory, list(original["files"]), list(original["cases"]), total
+        value.directory, value.files, value.cases, value.total = directory, list(original["files"]), list(original["cases"]), original["bytes"]
         value.lock = threading.RLock()
         return value
 
