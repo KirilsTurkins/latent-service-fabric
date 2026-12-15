@@ -62,7 +62,11 @@ impl Codecs {
         Ok(root)
     }
 
-    pub fn identities(catalog: &Catalog, actor: &str) -> Result<([u8; 32], [u8; 32]), StoreError> {
+    pub fn identities(
+        catalog: &Catalog,
+        actor: &str,
+        action: &Action,
+    ) -> Result<([u8; 32], [u8; 32]), StoreError> {
         let mut runtime = Sha256::new();
         runtime.update(b"latent.current.installed-offline-review.v2\0");
         runtime.update(latent_state::embedded::STORE_FORMAT);
@@ -71,8 +75,12 @@ impl Codecs {
         let mut review = Sha256::new();
         review.update(b"latent.current.native-schema-review.v3\0");
         review.update(runtime);
-        review.update(catalog.primary().schema.proof_digest());
-        review.update(catalog.primary().schema.declaration_digest());
+        // The target's proofs must remain identical through the later
+        // activation under the newly installed writer. All participants,
+        // including the current publication, are still covered below.
+        let schema = catalog.reviewed_schema(action)?;
+        review.update(schema.proof_digest());
+        review.update(schema.declaration_digest());
         let mut sources = catalog.schemas.iter().collect::<Vec<_>>();
         sources.sort_by(|one, two| {
             one.operation

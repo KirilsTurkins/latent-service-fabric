@@ -93,6 +93,17 @@ fn signed_service_dispatch_selection_is_explicit_closed_and_never_a_guest_http_g
         .as_ref()
         .unwrap()
         .service_integration());
+    assert!(!selected.operations[0]
+        .deferred_http
+        .as_ref()
+        .unwrap()
+        .requires_denied_http_import());
+    let mut denied = wire.clone();
+    denied["operations"][0]["deferredHttp"]["dispatchAuthority"]["mode"] =
+        serde_json::json!("signed-service-integration-deny-guest-http");
+    let selected = derive(&serde_json::from_value(denied).unwrap(), &data()).unwrap();
+    let http = selected.operations[0].deferred_http.as_ref().unwrap();
+    assert!(http.service_integration() && http.requires_denied_http_import());
     for hostile in [
         serde_json::Value::Null,
         serde_json::json!([]),

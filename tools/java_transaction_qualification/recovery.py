@@ -207,7 +207,10 @@ class Recovery:
             target.write(raw)
         path.chmod(0o600)
         self.client.evidence.write(stage + ".input", raw)
-        result = report(native(self.client, self.helper, stage, "--config", configuration,
+        # The installed node exposes the same offline owner as a subcommand.
+        # A separately built recovery example still takes the arguments directly.
+        command = ("transaction-recovery",) if self.helper == self.node.executable else ()
+        result = report(native(self.client, self.helper, stage, *command, "--config", configuration,
             "--credential-file", self.credential, "--tenant", cfg.TENANT, "--request-file", path,
             timeout=90))
         self.client.evidence.record(stage + "-report", result)

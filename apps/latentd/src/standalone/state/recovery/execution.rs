@@ -580,6 +580,35 @@ async fn inspect_migration(
     awaited(job, codecs).await?.map_err(protected)
 }
 
+async fn open_migration_checkpoint(
+    store: &ProtectedStoreOwner,
+    codecs: &Arc<Codecs>,
+    file: &File,
+) -> Result<ProtectedSnapshot, PlatformError> {
+    let row = Arc::clone(codecs);
+    let current = Arc::clone(codecs);
+    let (snapshot, opened) = awaited(
+        store
+            .open_snapshot_profile(
+                file_config(file),
+                Arc::clone(&codecs.original),
+                move |key, bytes| row.row(key, bytes),
+                Arc::new(move || current.check()),
+                codecs.authority.file_bytes,
+                latent_state::protected_store::ProtectedSnapshotProfile::SingleNamespace,
+            )
+            .map_err(protected)?,
+        codecs,
+    )
+    .await?;
+    let opened = opened.map_err(protected)?.map_err(snapshot_error);
+    if let Err(error) = opened {
+        retire(snapshot, codecs).await;
+        return Err(error);
+    }
+    Ok(snapshot)
+}
+
 async fn migration(
     store: &ProtectedStoreOwner,
     codecs: Arc<Codecs>,
@@ -590,6 +619,7 @@ async fn migration(
         expected_view,
         checkpoint_digest,
         checkpoint_manifest_digest,
+        ..
     }
     | Action::CompleteMigration {
         operation_id,
@@ -597,10 +627,16 @@ async fn migration(
         expected_view,
         checkpoint_digest,
         checkpoint_manifest_digest,
+        ..
     }) = &codecs.action
     else {
         return Err(super::denied());
     };
+    let schema = codecs
+        .catalog
+        .reviewed_schema(&codecs.action)
+        .map_err(storage)?
+        .clone();
     let selected = Arc::clone(&codecs);
     let operation = operation_id.clone();
     let view_token = expected_view.clone();
@@ -629,27 +665,7 @@ async fn migration(
     .await?
     .map_err(protected)?
     .map_err(storage)?;
-    let row = Arc::clone(&codecs);
-    let current = Arc::clone(&codecs);
-    let (snapshot, opened) = awaited(
-        store
-            .open_snapshot_profile(
-                file_config(file),
-                Arc::clone(&codecs.original),
-                move |key, bytes| row.row(key, bytes),
-                Arc::new(move || current.check()),
-                codecs.authority.file_bytes,
-                latent_state::protected_store::ProtectedSnapshotProfile::SingleNamespace,
-            )
-            .map_err(protected)?,
-        &codecs,
-    )
-    .await?;
-    let opened = opened.map_err(protected)?.map_err(snapshot_error);
-    if let Err(error) = opened {
-        retire(snapshot, &codecs).await;
-        return Err(error);
-    }
+    let snapshot = open_migration_checkpoint(store, &codecs, file).await?;
     let phase = if matches!(codecs.action, Action::StageMigration { .. }) {
         latent_state::recovery::migration::MigrationPhase::Stage
     } else {
@@ -660,7 +676,7 @@ async fn migration(
             .migrate_aggregate(
                 snapshot,
                 request,
-                codecs.catalog.primary().schema.clone(),
+                schema,
                 (
                     latent_state::recovery::migration::AggregateMigrationRecipe::JavaAggregate,
                     phase,

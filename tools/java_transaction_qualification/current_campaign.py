@@ -31,6 +31,8 @@ def selections(root: Path, path: Path, expected_digest: str):
             and len({row.source_commit for row in selected}) == 1
             and len({row.component_digest for row in selected}) == 6,
             "distinct-six-current-captures-and-single-compiler-source")
+    from .installed_inputs import check_selections
+    check_selections(selected)
     return tuple((root / row.variant, row) for row in selected)
 
 

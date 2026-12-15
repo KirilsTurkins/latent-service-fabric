@@ -16,7 +16,7 @@ COMPONENT = 'sha256:' + 'a' * 64
 def pending_claim(key='original-key'):
     return {'commandId': '1' * 64, 'attemptId': '1',
         'fingerprintSha256': {'encoding': 'base64', 'data': base64.b64encode(bytes(32)).decode()},
-        'outcome': 'COMMAND_OUTCOME_RECOVERY_REQUIRED', 'metadataDurable': False,
+        'outcome': 'COMMAND_OUTCOME_IN_PROGRESS', 'metadataDurable': False,
         'applicationStateCommitted': False, 'retainedResult': None, 'commit': None,
         'provenAbort': None, 'cleanupFailure': None, 'retention': {
             'recordFormat': 'lsf-command-v4', 'recordVersion': 4, 'payloadExpiresAtUnixMillis': '200000',

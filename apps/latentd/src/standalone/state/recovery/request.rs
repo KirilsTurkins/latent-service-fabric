@@ -134,6 +134,8 @@ pub(super) enum Action {
         expected_view: Vec<u8>,
         checkpoint_digest: String,
         checkpoint_manifest_digest: String,
+        #[serde(default)]
+        target_writer: Option<String>,
     },
     CompleteMigration {
         operation_id: String,
@@ -141,6 +143,8 @@ pub(super) enum Action {
         expected_view: Vec<u8>,
         checkpoint_digest: String,
         checkpoint_manifest_digest: String,
+        #[serde(default)]
+        target_writer: Option<String>,
     },
     ResumeMigration {
         operation_id: String,
@@ -626,6 +630,7 @@ impl Action {
                 expected_view,
                 checkpoint_digest,
                 checkpoint_manifest_digest,
+                target_writer,
             }
             | Self::CompleteMigration {
                 operation_id,
@@ -633,7 +638,13 @@ impl Action {
                 expected_view,
                 checkpoint_digest,
                 checkpoint_manifest_digest,
+                target_writer,
             } => {
+                if let Some(writer) = target_writer {
+                    writer
+                        .parse::<PublicationId>()
+                        .map_err(|_| super::denied())?;
+                }
                 identity(operation_id)?;
                 file(input)?;
                 view(expected_view)?;

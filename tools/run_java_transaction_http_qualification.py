@@ -62,6 +62,8 @@ COLLECTORS += ('tools/java_transaction_qualification/restored_view.py',)
 COLLECTORS += ('docs/testing/evidence/java-current-http-refreshed-capture-2026-10-16.json',)
 COLLECTORS += ('docs/testing/evidence/java-current-http-capture-2026-11-04.json',)
 COLLECTORS += ('docs/testing/evidence/java-current-http-capture-465-2026-11-04.json',)
+COLLECTORS += ('tools/java_transaction_qualification/installed_inputs.py',
+               'tools/fixtures/java-transaction/installed-http.json')
 COLLECTORS += ('docs/testing/evidence/java-current-http-reconstructed-capture-2026-10-15.json',)
 REMAINING = ["reviewed-schema-and-restore-original-results", "trap-and-fuel-after-staging",
              "cancellation-before-commit", "memory-exhaustion-before-commit", "crash-before-commit",
@@ -75,7 +77,7 @@ def parse():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--native-source-commit", required=True, help="Exact source supplied by the binary build owner")
     parser.add_argument("--conductor-source-commit", required=True, help="Separate frozen collector source identity")
-    parser.add_argument("--recovery-helper", type=Path, help="Optional actual installed native recovery executable")
+    parser.add_argument("--recovery-helper", type=Path, help="Use the same path as --node for installed recovery, or a standalone native recovery executable")
     parser.add_argument("--recovery-source-commit", help="Must match the original coherent native build source")
     parser.add_argument("--prepare-authority-only", action="store_true", help="Stop before candidate policy mutations")
     parser.add_argument("--resume-candidate", type=Path, help="Consume the exact stopped original candidate once")

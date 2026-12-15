@@ -312,8 +312,9 @@ async fn prepare(
                         .schema
                         .require_namespace(&namespace)
                         .map_err(|_| super::denied())?;
-                    let (runtime, review) = Codecs::identities(&catalog, &authority.actor)
-                        .map_err(|_| super::denied())?;
+                    let (runtime, review) =
+                        Codecs::identities(&catalog, &authority.actor, &request.request)
+                            .map_err(|_| super::denied())?;
                     let codecs = Arc::new(Codecs {
                         catalog,
                         authority,

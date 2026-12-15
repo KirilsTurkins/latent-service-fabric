@@ -126,6 +126,14 @@ impl ActivationHandle {
         &self.activation_id
     }
 
+    /// Whether this activation crossed the backend invocation boundary.
+    /// A recovered transaction or a refusal before execution leaves it false.
+    /// This does not imply successful guest execution or durable completion.
+    #[must_use]
+    pub fn backend_started(&self) -> bool {
+        self.transport_stop.backend_started()
+    }
+
     /// Consumes this exact lifecycle owner after its transport deadline expires.
     /// Inner execution is dropped before the existing lifecycle guard finalizes
     /// accounting and publishes the terminal state. An already accepted explicit

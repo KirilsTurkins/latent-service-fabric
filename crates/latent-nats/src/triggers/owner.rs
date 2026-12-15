@@ -184,6 +184,7 @@ impl NatsTriggers {
             active: AtomicU64::new(0),
             pulls: AtomicU64::new(0),
             executions: AtomicU64::new(0),
+            backend_starts: AtomicU64::new(0),
             recovered_terminal: AtomicU64::new(0),
             acknowledged: AtomicU64::new(0),
             retries: AtomicU64::new(0),

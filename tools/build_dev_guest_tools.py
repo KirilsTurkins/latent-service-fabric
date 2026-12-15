@@ -244,9 +244,9 @@ def main() -> int:
         environment["CARGO_TARGET_DIR"] = str(target)
     logs = output / "logs"
     logs.mkdir()
-    def run(name: str, *command, maximum=16 * 1024 * 1024):
+    def run(name: str, *command, maximum=16 * 1024 * 1024, timeout=600):
         result = run_bounded_result([str(item) for item in command], cwd=ROOT, env=environment,
-                                    timeout_seconds=600, max_output_bytes=maximum)
+                                    timeout_seconds=timeout, max_output_bytes=maximum)
         (logs / (name + ".stdout")).write_bytes(result.stdout)
         (logs / (name + ".stderr")).write_bytes(result.stderr)
         if result.returncode != 0:
@@ -278,9 +278,11 @@ def main() -> int:
         configuration.extend(["--config", "profile.dev.package.latent-component-threading.opt-level=3"])
     if node_features:
         node_arguments.extend(["--features", ",".join(node_features)])
+    # A cold build with the test node also compiles Wasmtime and the AOT
+    # compiler. Give that one build its own budget on shared runners.
     run("host-tools", tools["cargo"], *configuration, "build", "--locked", "-p", "latent-packaging", "--example", "capsule_contracts",
         "-p", "latent-policy", "--example", "capsule_authoring",
-        "-p", "latent", "--bin", "latent", *node_arguments)
+        "-p", "latent", "--bin", "latent", *node_arguments, timeout=1200 if args.node_tests else 600)
     run("strip-operator", "strip", "-o", output / "latent-test", target / "debug/latent")
     if args.node_tests:
         from tools.build_dev_frontend import helper

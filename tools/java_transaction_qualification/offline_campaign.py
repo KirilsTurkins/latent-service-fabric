@@ -182,13 +182,19 @@ class OfflineCampaign:
         recipient = self.recipient("schema-before")
         self.quiesce(self.campaign.publications["put-once-compatible-v2"], "java-schema-quiesce")
         activation = getattr(self.node, 'current_activation', None)
+        target = {}
         if activation is not None:
-            self.configuration = activation.select_metadata(self.writer, 'writer-metadata')
+            # The catalog rejects a V2 binding while the namespace is V1.
+            # Authorize the offline rewrite under the compatible publication.
+            require(self.current_v2 and activation.active == "put-once-compatible-v2",
+                    "compatible-publication-before-schema-rewrite")
+            target["targetWriter"] = self.publication
+            self.publication = self.campaign.publications[activation.active]
         observed = self.inspect()
         file, checkpoint = self.snapshot("schema-checkpoint-v1.snapshot", "java-schema-checkpoint")
         if self.current_v2:
             self.inspect_checkpoint(file, checkpoint, "java-schema-checkpoint")
-        migration = {"operationId": "java-schema-v1-to-v2", "file": file,
+        migration = {**target, "operationId": "java-schema-v1-to-v2", "file": file,
             "expectedView": recovery.original_view(observed["view"]),
             "checkpointDigest": checkpoint["snapshotDigest"],
             "checkpointManifestDigest": checkpoint["manifestDigest"]}
@@ -210,6 +216,9 @@ class OfflineCampaign:
                 self.campaign.items["put-once-legacy-v1"], self.campaign.items[self.writer])
         else:
             epoch_advanced(observed["view"], after["view"], "schema")
+        if activation is not None:
+            self.publication = target["targetWriter"]
+            self.configuration = activation.select_metadata(self.writer, 'writer-metadata')
         # Capture the quiesced V2 state before any later command. All effects in
         # this profile were already positively acknowledged by the base campaign.
         snapshot_file, snapshot = self.snapshot("restore-checkpoint-v2.snapshot", "java-restore-checkpoint")

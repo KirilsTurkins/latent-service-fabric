@@ -1,5 +1,8 @@
 //! Current fixed protected migration, separate from retained v1 recipe/receipts.
-use super::codecs::Codecs;
+use super::{
+    assets::RecoveryCodec, catalog::Catalog, codecs::Codecs, profile::Profile, request::Action,
+};
+use latent_state::namespace::compatibility::ReviewedSchema;
 use latent_state::{
     embedded::{ReadView, RowKey, StoreError},
     protected_store::{AggregateMigrationOwners, MigrationCommitFence, MigrationResumeCommitFence},
@@ -9,6 +12,46 @@ use latent_state::{
         snapshot::{RequiredArtifact, SnapshotClosure},
     },
 };
+
+impl Catalog {
+    /// Stage and complete can use an explicitly named, signed writer while
+    /// the compatible publication still holds the installed V1 binding.
+    /// The decoder supplies only the reviewed schema, never an operator grant.
+    /// Resume requires the actual installed writer and has no override.
+    pub(super) fn reviewed_schema(&self, action: &Action) -> Result<&ReviewedSchema, StoreError> {
+        let (Action::StageMigration {
+            target_writer: Some(writer),
+            ..
+        }
+        | Action::CompleteMigration {
+            target_writer: Some(writer),
+            ..
+        }) = action
+        else {
+            return Ok(&self.primary().schema);
+        };
+        let source = self.primary();
+        let target = self
+            .schemas
+            .iter()
+            .find(|candidate| candidate.operation.publication().publication().as_str() == writer)
+            .ok_or(StoreError::UnsupportedFormat)?;
+        if !matches!(
+            (source.codec, target.codec),
+            (
+                RecoveryCodec::Aggregate(Profile::CurrentCompatible),
+                RecoveryCodec::Aggregate(Profile::CurrentWriter)
+            )
+        ) || !source.operation.supplies_current_authority()
+            || target.operation.supplies_current_authority()
+            || source.operation.target().service != target.operation.target().service
+            || source.operation.binding() != target.operation.binding()
+        {
+            return Err(StoreError::UnsupportedFormat);
+        }
+        Ok(&target.schema)
+    }
+}
 
 impl Codecs {
     pub(super) fn migration_request(
@@ -38,7 +81,11 @@ impl Codecs {
                 .map_err(|_| StoreError::Invalid)?,
             checkpoint_manifest_digest: super::assets::digest_bytes(checkpoint_manifest_digest)
                 .map_err(|_| StoreError::Invalid)?,
-            package_digest: self.catalog.primary().schema.declaration().package_digest,
+            package_digest: self
+                .catalog
+                .reviewed_schema(&self.action)?
+                .declaration()
+                .package_digest,
             review_digest: self.review,
         })
     }
@@ -48,7 +95,12 @@ impl Codecs {
             || request.scope.tenant != operation.target().tenant
             || request.scope.namespace.0 != operation.namespace()
             || request.scope.incarnation != operation.incarnation()
-            || request.package_digest != self.catalog.primary().schema.declaration().package_digest
+            || request.package_digest
+                != self
+                    .catalog
+                    .reviewed_schema(&self.action)?
+                    .declaration()
+                    .package_digest
             || request.review_digest != self.review
         {
             return Err(StoreError::Unavailable);
@@ -74,9 +126,13 @@ impl AggregateMigrationOwners for Codecs {
     ) -> Result<(), StoreError> {
         self.require_migration(request)?;
         self.authority.check("namespace-schema-migrate")?;
-        if observed.schema.proof_digest() != self.catalog.primary().schema.proof_digest()
+        if observed.schema.proof_digest()
+            != self.catalog.reviewed_schema(&self.action)?.proof_digest()
             || observed.schema.declaration_digest()
-                != self.catalog.primary().schema.declaration_digest()
+                != self
+                    .catalog
+                    .reviewed_schema(&self.action)?
+                    .declaration_digest()
         {
             return Err(StoreError::UnsupportedFormat);
         }

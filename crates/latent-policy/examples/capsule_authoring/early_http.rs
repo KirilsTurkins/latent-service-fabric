@@ -64,13 +64,16 @@ fn load_selected(
     let packet: Value = serde_json::from_slice(selected_pins)?;
     let variant = if child { CHILD_VARIANT } else { VARIANT };
     let service = if child { CHILD_SERVICE } else { SERVICE };
-    let capture = if child {
-        &packet["variants"][CHILD_VARIANT]
+    let (source, capture) = if let Some(installed) = packet.get("captures") {
+        (&installed["sourceCommit"], &installed["variants"][variant])
+    } else if child {
+        (&packet["sourceCommit"], &packet["variants"][CHILD_VARIANT])
     } else {
-        &packet
+        require(packet["variant"] == variant, "early HTTP variant mismatch")?;
+        (&packet["sourceCommit"], &packet)
     };
     require(
-        packet["sourceCommit"] == expected_source && (child || capture["variant"] == variant),
+        source == expected_source,
         "early HTTP captured source owner mismatch",
     )?;
     let pins = &capture["materials"];
@@ -250,6 +253,76 @@ fn load_selected(
         "early HTTP fixture package, world or distinct service mismatch",
     )?;
     Ok(build)
+}
+
+fn check_child_import(root: &Path) -> Result<()> {
+    use latent_manifest::{
+        JsonManifestCodec, ManifestCodec, ManifestValidationProfile, ManifestValidator,
+    };
+
+    let raw = read(root, "capsule.json", 65_536)?;
+    let manifest = JsonManifestCodec::default()
+        .decode_capsule(&raw)
+        .map_err(|_| "invalid child capsule")?;
+    let profile = ManifestValidationProfile::phase4(
+        latent_core::BudgetProfile::Phase4,
+        latent_core::PHASE4_HOST_ABI_V1,
+        &latent_manifest::phase4_host_abi_digest(),
+    )
+    .map_err(|_| "invalid child validation profile")?;
+    let contract = "latent:service/invoke@0.1.0";
+    let index = manifest
+        .imports
+        .iter()
+        .position(|import| import.contract.0 == contract && !import.optional)
+        .ok_or("missing required child-call import")?;
+    let violations = profile
+        .validate_capsule(&manifest)
+        .err()
+        .ok_or("child-call import unexpectedly admitted")?;
+    let [violation] = violations.as_slice() else {
+        return Err("unrelated child capsule violations".into());
+    };
+    require(
+        violation.path == format!("$.imports[{index}]")
+            && violation.code == "unsupported-transaction-host-import",
+        "expected the child import as the only violation",
+    )?;
+    println!(
+        "{}",
+        serde_json::json!({
+            "schemaVersion": "latent.java.child-import-refusal.v1",
+            "contract": contract,
+            "path": violation.path,
+            "code": violation.code,
+            "manifestDigest": latent_artifacts::package::artifact_blob_digest(&raw).as_str()
+        })
+    );
+    Ok(())
+}
+
+pub(super) fn qualify_installed_denial(
+    output: &Path,
+    input: &Path,
+    source: &str,
+    pins: &[u8],
+    child: bool,
+) -> Result<()> {
+    let loaded = load_selected(input, pins, source, child);
+    if child {
+        // Check the actual package path and then resolve its deliberately
+        // coarse error with the very same transactional manifest validator.
+        let error = loaded
+            .err()
+            .ok_or("child-call fixture unexpectedly packaged")?;
+        require(
+            error.to_string() == "unsupported-package-capsule-manifest",
+            "expected package capsule profile refusal",
+        )?;
+        return check_child_import(input);
+    }
+    let build = loaded?;
+    sign_checked(output, vec![build], false, Some(source))
 }
 
 pub(crate) fn sign_child(output: &Path, compiler_source: &str, paths: &[OsString]) -> Result<()> {

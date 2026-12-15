@@ -103,7 +103,11 @@ impl DeferredHttpConfig {
     pub(super) fn validate(&self) -> Result<(), PlatformError> {
         super::checked_digest(&self.requirements_digest)?;
         if self.dispatch_authority.as_ref().is_some_and(|authority| {
-            authority.format_version != 1 || authority.mode != "signed-service-integration"
+            authority.format_version != 1
+                || !matches!(
+                    authority.mode.as_str(),
+                    "signed-service-integration" | "signed-service-integration-deny-guest-http"
+                )
         }) {
             return Err(super::super::invalid(
                 "state.deferredHttp.dispatchAuthority",
@@ -142,5 +146,11 @@ impl DeferredHttpConfig {
     }
     pub(crate) fn service_integration(&self) -> bool {
         self.dispatch_authority.is_some()
+    }
+
+    pub(crate) fn requires_denied_http_import(&self) -> bool {
+        self.dispatch_authority
+            .as_ref()
+            .is_some_and(|authority| authority.mode == "signed-service-integration-deny-guest-http")
     }
 }

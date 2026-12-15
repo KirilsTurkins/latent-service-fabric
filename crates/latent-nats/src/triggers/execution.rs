@@ -49,6 +49,7 @@ pub(super) async fn execute(
     payload: &[u8],
     stop: &mut watch::Receiver<bool>,
     transaction: Option<(&InboxDelivery, Arc<NativeTransactionAdmission>)>,
+    backend_starts: &std::sync::atomic::AtomicU64,
 ) -> DeliveryOutcome {
     reservation.input_buffer()[..payload.len()].copy_from_slice(payload);
     let Ok(mut activation) = reservation.start(payload.len()) else {
@@ -61,8 +62,11 @@ pub(super) async fn execute(
     let receipt = tokio::select! {
         biased;
         ()=stopped(stop)=>{
-            let cleanup = activation.interrupt_for_cleanup(ActivationTransportInterruption::Disconnected);
-            let _ = tokio::time::timeout(Duration::from_secs(3), cleanup).await;
+            let mut cleanup = activation.interrupt_for_cleanup(ActivationTransportInterruption::Disconnected);
+            let _ = tokio::time::timeout(Duration::from_secs(3), &mut cleanup).await;
+            if cleanup.backend_started() {
+                crate::provider::tick(backend_starts);
+            }
             let (terminal, ack) = interrupted(transaction.is_some());
             return DeliveryOutcome {
                 stopping: true,
@@ -72,6 +76,9 @@ pub(super) async fn execute(
         },
         receipt=&mut activation=>receipt,
     };
+    if activation.backend_started() {
+        crate::provider::tick(backend_starts);
+    }
     if let Some((delivery, admission)) = transaction {
         let completion = admission.take_owned_completion().ok().flatten();
         transaction_outcome(completion, delivery)
