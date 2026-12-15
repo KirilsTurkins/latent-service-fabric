@@ -163,6 +163,28 @@ fn persisted_owner_identity_and_finite_limits_cannot_be_omitted_or_downgraded() 
 }
 
 #[test]
+fn response_retention_defaults_to_a_day_and_rejects_out_of_range_or_null_values() {
+    let mut wire = input();
+    let default = derive(&serde_json::from_value(wire.clone()).unwrap(), &data()).unwrap();
+    assert_eq!(default.result_retention_millis, 86_400_000);
+    for duration in [60_000u64, 86_400_000] {
+        wire["resultRetentionMillis"] = duration.into();
+        let config = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(
+            derive(&config, &data()).unwrap().result_retention_millis,
+            duration
+        );
+    }
+    for duration in [0u64, 59_999, 86_400_001, u64::MAX] {
+        wire["resultRetentionMillis"] = duration.into();
+        let config = serde_json::from_value(wire.clone()).unwrap();
+        assert!(derive(&config, &data()).is_err());
+    }
+    wire["resultRetentionMillis"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<StateConfig>(wire).is_err());
+}
+
+#[test]
 fn checkpoint_paths_and_original_startup_duration_remain_bounded_and_separate() {
     for path in [
         PathBuf::from("relative"),

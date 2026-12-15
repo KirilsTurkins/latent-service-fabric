@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"time"
 
 	"latent.dev/sdk/go/profile"
@@ -45,6 +46,13 @@ func (d *draft) lookup(key string) tx.LookupCommandRequest {
 	}, AuthorizationPublication: &d.publication}
 }
 
+func expiredBody(row *tx.CommandInspection) bool {
+	window := row.Retention
+	return window != nil && !window.PayloadAvailable && row.Success == nil && row.BusinessRejection == nil &&
+		window.PayloadExpiresAtUnixMillis != nil && window.IdentityExpiresAtUnixMillis != nil &&
+		*window.PayloadExpiresAtUnixMillis < *window.IdentityExpiresAtUnixMillis && slices.Contains(window.RequiredRecordIds, row.CommandId)
+}
+
 // lsf-example-begin: recover-order-draft
 func (d *draft) recover(ctx context.Context, client, other *transport.Client, args []string) ([]byte, error) {
 	lookup := d.lookup(args[3])
@@ -53,9 +61,10 @@ func (d *draft) recover(ctx context.Context, client, other *transport.Client, ar
 	if err != nil {
 		return nil, errors.New("commit lookup")
 	}
+	expired := len(args) == 9 && args[8] == "--verify-expired"
 	original := found.Value.Command
 	if original == nil || original.Outcome != tx.CommandOutcomeCommitted || !original.MetadataDurable || !original.ApplicationStateCommitted ||
-		original.CommandId != args[5] || original.AttemptId != args[6] || original.Commit == nil {
+		original.CommandId != args[5] || original.AttemptId != args[6] || original.Commit == nil || (expired && !expiredBody(original)) {
 		return nil, errors.New("committed attempt")
 	}
 	receipt := original.Commit
@@ -74,7 +83,7 @@ func (d *draft) recover(ctx context.Context, client, other *transport.Client, ar
 			return nil, errors.New("effect lookup")
 		}
 		effect := status.Value.Effect
-		if effect == nil || effect.EffectId != id || effect.CommandId != original.CommandId || effect.CommandAttemptId != original.AttemptId {
+		if effect == nil || effect.EffectId != id || effect.CommandId != original.CommandId || effect.CommandAttemptId != original.AttemptId || (expired && effect.Disposition != tx.EffectDispositionPending) {
 			return nil, errors.New("effect ownership")
 		}
 	}
@@ -83,7 +92,8 @@ func (d *draft) recover(ctx context.Context, client, other *transport.Client, ar
 		return nil, errors.New("rejection lookup")
 	}
 	r := rejected.Value.Command
-	if r == nil || r.Outcome != tx.CommandOutcomeRejected || !r.MetadataDurable || r.BusinessRejection == nil || r.ApplicationStateCommitted || r.Commit != nil {
+	if r == nil || r.Outcome != tx.CommandOutcomeRejected || !r.MetadataDurable || r.ApplicationStateCommitted || r.Commit != nil ||
+		(expired && !expiredBody(r)) || (!expired && r.BusinessRejection == nil) {
 		return nil, errors.New("durable business rejection")
 	}
 	_, err = other.LookupCommand(ctx, lookup, options)
@@ -185,12 +195,12 @@ func run(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	return d.query(ctx, client, minimum, len(args) == 9)
+	return d.query(ctx, client, minimum, len(args) == 9 && args[8] == "--verify-restored")
 }
 
 func main() {
-	if len(os.Args) != 9 && !(len(os.Args) == 10 && os.Args[9] == "--verify-restored") {
-		fmt.Fprintln(os.Stderr, "Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]")
+	if len(os.Args) != 9 && !(len(os.Args) == 10 && (os.Args[9] == "--verify-restored" || os.Args[9] == "--verify-expired")) {
+		fmt.Fprintln(os.Stderr, "Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored | --verify-expired]")
 		os.Exit(2)
 	}
 	if err := run(os.Args[1:]); err != nil {

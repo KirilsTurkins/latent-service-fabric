@@ -12,7 +12,7 @@ class DraftClients(unittest.TestCase):
     def setUp(self):
         self.args = SimpleNamespace(endpoint="http://127.0.0.1:48127", incarnation="1",
                                     publication="publication", committed_key="original", rejected_key="reject",
-                                    command="commit", attempt="1", route="draft", verify_restored=False)
+                                    command="commit", attempt="1", route="draft", verify_restored=False, verify_expired=False)
         self.pair = b"alice-private\nbob-private\n"
 
     def test_closed_local_destination_and_two_bounded_lines_before_any_process(self):
@@ -49,6 +49,20 @@ class DraftClients(unittest.TestCase):
         self.assertEqual(run.call_count, 6)
         for call in run.call_args_list:
             self.assertEqual(call.args[0][-2:], ["draft", "--verify-restored"])
+
+    def test_expired_recovery_requires_its_own_scenario(self):
+        self.args.verify_expired = True
+        with patch.object(matrix.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+             patch("builtins.print"):
+            matrix.run(self.args, io.BytesIO(self.pair))
+            self.assertEqual(run.call_count, 6)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0][-2:], ["draft", "--verify-expired"])
+            run.reset_mock()
+            self.args.verify_restored = True
+            with self.assertRaises(ValueError):
+                matrix.run(self.args, io.BytesIO(self.pair))
+            run.assert_not_called()
 
     def test_failed_or_timed_out_client_stops_without_another_attempt(self):
         for result in (SimpleNamespace(returncode=1), OSError("private"), subprocess.TimeoutExpired("private", 60)):

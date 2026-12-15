@@ -85,6 +85,10 @@ pub use owners::{
 mod tenant;
 pub use tenant::{TenantLimitsConfig, TenantQuotaConfig};
 
+const fn default_result_retention_millis() -> u64 {
+    86_400_000
+}
+
 configuration_object! {
 #[derive(Clone)]
 pub struct StateConfig {
@@ -95,6 +99,8 @@ pub struct StateConfig {
     pub store_identity: String,
     pub checkpoint_root: PathBuf,
     pub startup_timeout_millis: u64,
+    #[serde(default = "default_result_retention_millis")]
+    pub result_retention_millis: u64,
     pub store: StorageLimitsConfig,
     pub native: NativeLimitsConfig,
     pub dispatcher: DispatcherLimitsConfig,
@@ -148,6 +154,7 @@ pub(crate) struct StateSettings {
     pub dispatcher: latent_effects::runtime::DispatcherConfig,
     pub checkpoint_root: PathBuf,
     pub startup_timeout: Duration,
+    pub result_retention_millis: u64,
     pub startup_work_bytes: u64,
     pub operations: Vec<OperationSettings>,
     pub tenant_quotas: Vec<TenantQuotaConfig>,
@@ -229,6 +236,9 @@ pub(super) fn check_protected_roots(
 
 pub(crate) fn derive(value: &StateConfig, data: &Path) -> Result<StateSettings, PlatformError> {
     let business_root = data.join("state");
+    if !(60_000..=default_result_retention_millis()).contains(&value.result_retention_millis) {
+        return Err(super::invalid("state.resultRetentionMillis"));
+    }
     if value.format_version != 2
         || value.configuration_epoch == 0
         || value.operations.len() > 128
@@ -269,6 +279,7 @@ pub(crate) fn derive(value: &StateConfig, data: &Path) -> Result<StateSettings, 
         dispatcher,
         checkpoint_root: value.checkpoint_root.clone(),
         startup_timeout: Duration::from_millis(value.startup_timeout_millis),
+        result_retention_millis: value.result_retention_millis,
         startup_work_bytes,
         operations,
         tenant_quotas,

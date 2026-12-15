@@ -59,6 +59,19 @@ impl Draft<'_> {
         }
     }
 
+    fn expired_body(row: &tx::CommandInspection) -> bool {
+        row.retention.as_ref().is_some_and(|window| {
+            !window.payload_available
+                && row.success.is_none()
+                && row.business_rejection.is_none()
+                && window.required_record_ids.contains(&row.command_id)
+                && matches!(
+                    (window.payload_expires_at_unix_millis, window.identity_expires_at_unix_millis),
+                    (Some(body), Some(identity)) if body < identity
+                )
+        })
+    }
+
     // lsf-example-begin: recover-order-draft
     async fn recover(
         &self,
@@ -66,6 +79,7 @@ impl Draft<'_> {
         other: &RpcClient,
         args: &[String],
     ) -> Result<Vec<u8>> {
+        let expired = args.get(8).is_some_and(|mode| mode == "--verify-expired");
         let lookup = self.lookup(&args[3]);
         let original = client
             .lookup_command(lookup.clone(), options())
@@ -79,6 +93,7 @@ impl Draft<'_> {
             || !original.metadata_durable
             || original.command_id != args[5]
             || original.attempt_id != args[6]
+            || (expired && !Self::expired_body(&original))
         {
             return Err("committed attempt");
         }
@@ -121,6 +136,7 @@ impl Draft<'_> {
             if effect.effect_id != *id
                 || effect.command_id != original.command_id
                 || effect.command_attempt_id != original.attempt_id
+                || (expired && effect.disposition != tx::EffectDisposition::PENDING)
             {
                 return Err("effect ownership");
             }
@@ -134,7 +150,11 @@ impl Draft<'_> {
             .ok_or("rejected command")?;
         if rejection.outcome != CommandOutcome::REJECTED
             || !rejection.metadata_durable
-            || rejection.business_rejection.is_none()
+            || if expired {
+                !Self::expired_body(&rejection)
+            } else {
+                rejection.business_rejection.is_none()
+            }
             || rejection.application_state_committed
             || rejection.commit.is_some()
         {
@@ -263,7 +283,13 @@ async fn run(args: &[String]) -> Result<()> {
             .shutdown(Instant::now() + Duration::from_secs(5))
             .await
             .map_err(|_| "second client shutdown")?;
-        draft.query(&client, minimum?, args.len() == 9).await
+        draft
+            .query(
+                &client,
+                minimum?,
+                args.get(8).is_some_and(|mode| mode == "--verify-restored"),
+            )
+            .await
     }
     .await;
     client
@@ -276,9 +302,12 @@ async fn run(args: &[String]) -> Result<()> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
-    if args.len() != 8 && !(args.len() == 9 && args[8] == "--verify-restored") {
+    if args.len() != 8
+        && !(args.len() == 9
+            && matches!(args[8].as_str(), "--verify-restored" | "--verify-expired"))
+    {
         eprintln!(
-            "Usage: order_draft_recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]"
+            "Usage: order_draft_recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored | --verify-expired]"
         );
         return 2.into();
     }

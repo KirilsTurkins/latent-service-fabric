@@ -154,8 +154,10 @@ root is an independent trust anchor. Capsule admission policy is separate.
 
 The builder checks clean source before and after the build, exact commit and
 workspace version, Cargo.lock, pinned Rust/wasm-tools and observed ELF identities.
-It builds `latent`, `latentd`, `latent-aot-compiler`, and the maintained echo
-component with its manifests and WIT inputs. The archive includes SPDX, observed
+It builds `latent`, `latentd`, `latent-aot-compiler`, the echo capsule and a
+transactional Rust counter with the guest SDK. The counter includes its lock,
+state schema, binding, WIT, source and separate guest SPDX inventory. The archive
+includes observed
 build provenance and license texts; no private test keys or expiring admission
 policy are runtime assets. This is not a reproducible-build or SLSA-level claim.
 
@@ -171,6 +173,36 @@ checkout into a fresh private `/tmp/lsf-native-*/source` on the disposable host,
 without hard links or changes to the original checkout, runner ACLs or installer
 path policy. This is host build/test infrastructure, not a guest prerequisite.
 The installer continues to reject extended ACLs and unsafe owners and ancestors.
+
+## Test an upgrade between development snapshots
+
+Use a successful **Native runtime candidate** push run on `development` as the
+predecessor. Check its head commit, ordinary package version and authenticated
+archive SHA-256. Select a different reviewed target commit. Dispatch the same
+workflow on that target branch with `development_test_node` off. Use the exact
+predecessor values in `upgrade_from`.
+
+```bash
+gh workflow run native-runtime.yml --ref "$TARGET_BRANCH" \
+  -f upgrade_from="$RUN_ID:$SOURCE_COMMIT:$VERSION:$ARCHIVE_SHA256"
+```
+
+The workspace version stays unchanged. The nonpublishing package adds a
+`vm-pair` suffix derived from the target commit and predecessor archive. The
+complete identities are in the signed manifest and build provenance. The
+installer still checks the exact predecessor, compiler, host ABI, dependencies
+and retained store format. A different archive under the same installed version
+is refused. Release policies reject these test versions.
+
+Inspect both VM reports. A stateless service must retain the original echo
+publication through upgrade and explicit state enablement. A service that
+already has state must recover the original committed value and rejection after
+upgrade, including after a refused downgrade. The rootless run repeats the
+retained-state checks without systemd. The old application keeps its original
+publisher policy even when the new archive carries different example bytes.
+For a VM-only retry, supply the target `artifact_run` and the same
+`upgrade_from` value. An ordinary run without a predecessor leaves the
+cross-version check open.
 
 ## Real VM evidence
 

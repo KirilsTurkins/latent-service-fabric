@@ -25,6 +25,7 @@ use latent_state::{
 use serde::Serialize;
 use std::{sync::Arc, time::Instant};
 
+mod capacity;
 mod compaction;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod migration_package_tests;
@@ -894,7 +895,10 @@ async fn metadata_action(
     settings: &crate::config::state::StateSettings,
 ) -> Result<serde_json::Value, PlatformError> {
     let worker = Arc::clone(&codecs);
-    let kind = if matches!(&codecs.action, Action::InspectNamespace {}) {
+    let kind = if matches!(
+        &codecs.action,
+        Action::InspectNamespace {} | Action::InspectRetainedCapacity {}
+    ) {
         StoreIoKind::RecoveryRead
     } else {
         StoreIoKind::RecoveryWrite
@@ -910,6 +914,18 @@ async fn metadata_action(
         let _memory = memory;
         let outcome = (|| {
             let view = engine.snapshot()?;
+            if matches!(worker.action, Action::InspectRetainedCapacity {}) {
+                worker.validate_installation(&view)?;
+                let namespace = worker.selected_view(&view)?.namespace;
+                let result = serde_json::json!({
+                    "action":"inspect-retained-capacity",
+                    "tenant":namespace.tenant.0, "namespace":namespace.id.0,
+                    "incarnation":namespace.version.incarnation, "generation":namespace.version.generation,
+                    "retainedCapacity":capacity::inspect(&view, &namespace)?,
+                });
+                worker.check()?;
+                return Ok((result, false));
+            }
             let closure = worker.closure(&view)?;
             let observed = worker.selected_view(&view)?;
             let mut batch = AtomicBatch::default();
@@ -927,6 +943,7 @@ async fn metadata_action(
                     "retainedPayloads": retained_payloads(&worker, &view)?,
                     "retainedFormats":retained_formats(&closure.inventory),
                     "storeCapacity":store_capacity(engine)?,
+                    "retainedCapacity":capacity::inspect(&view, &observed.namespace)?,
                     "resultMaintenance":retention::inspect(&view)?
                 }),
                 Action::InspectCloseEffects { operation_id, effect_ids, reason } => {

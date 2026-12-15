@@ -51,7 +51,13 @@ impl Guest for Capsule {
             "a".repeat(quarter + bytes % 4))
     }
     async fn query() -> Result<Aggregate, BusinessError> {
+        // Use the real imported resource constructor. Both state writes and
+        // intent staging need this resource, even while a query view is live.
+        for _ in 0..2 {
+            assert!(matches!(Command::acquire(), Err(latent_guest::state::StateError::WrongMode)));
+        }
         let mut query = Query::acquire().expect("admitted fresh query");
+        assert!(matches!(Command::acquire(), Err(latent_guest::state::StateError::WrongMode)));
         let value = query.get(KEY.to_vec()).await.expect("fresh state read");
         let version = query.info().expect("view identity").version;
         Ok(Aggregate { count: count(value.as_ref())?, version })

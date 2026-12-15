@@ -17,6 +17,26 @@ fn ledger(accounted: bool) -> Vec<u8> {
 }
 
 #[test]
+fn charges_read_the_current_counters_without_double_counting_reservations() {
+    let mut current = NamespaceLedger::decode(&ledger(true)).unwrap();
+    current.adjust_effect_bytes(256, 1).unwrap();
+    assert_eq!(
+        current.charges(),
+        Some(NamespaceCharges {
+            result_rows: 1,
+            result_bytes: 1024,
+            effect_rows: 1,
+            effect_bytes: 1793,
+            payload_bytes: 128,
+            reserved_result_bytes: 256,
+            recovery_bytes: 128,
+        })
+    );
+    let legacy = NamespaceLedger::decode(&ledger(false)).unwrap();
+    assert_eq!(legacy.charges(), None);
+}
+
+#[test]
 fn supported_namespace_ledgers_preserve_exact_legacy_and_accounted_formats() {
     for (accounted, version) in [(false, 1), (true, 2)] {
         let original = ledger(accounted);

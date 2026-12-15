@@ -123,6 +123,21 @@ view. Use the independent [restore checks](../testing/installed-transaction-reco
 to confirm the recovery epoch changed. A conflict by itself cannot establish
 that. Leave this option off after an ordinary restart.
 
+To check the shorter response window, use a disposable namespace. Pause and
+drain the dispatcher before submitting the original pair so both effects stay
+pending. Save both keys and the committed receipt. Stop the node and follow
+[installed result maintenance](../testing/installed-transaction-recovery.md)
+to expire both bodies after their recorded deadlines. Restart the same node
+before identity expiry, leaving dispatch paused. Append `--verify-expired`
+after `ROUTE` instead of using the restore mode.
+
+Each reader requires two retained identities, unavailable response payloads,
+a result deadline earlier than the identity deadline and both pending effects
+on the committed edit. The original minimum still works. A missing rejection
+body means its business reason may be unavailable. Never reconstruct the reason
+from current state or resubmit the command to obtain it. Review outstanding
+effects before resuming dispatch.
+
 ## Transport and recovery APIs
 
 Rust exposes `latent_sdk::transaction::TransactionClient` on the existing

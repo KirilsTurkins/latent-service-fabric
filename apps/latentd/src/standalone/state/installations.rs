@@ -298,6 +298,7 @@ async fn capture(
 ) -> Result<(Option<TransactionInstallation>, StateManagementBinding), PlatformError> {
     let deadline = kernel.original_deadline()?;
     let profile = state::installation_profile(&settings.store);
+    let result_millis = settings.result_retention_millis;
     let original = Arc::new(
         kernel
             .native
@@ -468,7 +469,9 @@ async fn capture(
                         ResultPolicy {
                             replay: ReplayPolicy::Full,
                             maximum_result_bytes: latent_core::transaction_contract::VALUE_BYTES,
-                            result_millis: 86_400_000,
+                            // The original claim persists both horizons. Neither replay
+                            // nor a later installation recalculates those deadlines.
+                            result_millis,
                             identity_millis: 604_800_000,
                             maximum_attempts: 16,
                         },

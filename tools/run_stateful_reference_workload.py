@@ -20,6 +20,8 @@ from tools.run_stateful_reference_browser import ROOT, validate_inputs
 from tools.rust_capsule_project import fresh
 from tools.stateful_reference_conductor import Backend, decode, regular, select
 from tools.stateful_reference_metrics import Workload, ledger_deltas, retired
+from tools.stateful_reference_capacity import inspect as inspect_capacity
+from tools.stateful_reference_pressure import Pressure
 
 
 class Operator(Client):
@@ -27,7 +29,11 @@ class Operator(Client):
         require(self.calls < 512, "draft-operator-call-bound")
         if "--rpc-timeout-ms" not in args:
             args = ("--rpc-timeout-ms", "60000", *args)
-        kwargs["timeout"] = max(70, kwargs.get("timeout", 0))
+        if "cutoff" in kwargs:
+            kwargs["timeout"] = min(kwargs.get("timeout", 25), kwargs.pop("cutoff") - time.monotonic())
+            require(kwargs["timeout"] > 0, "draft-dispatcher-read-deadline")
+        else:
+            kwargs["timeout"] = max(70, kwargs.get("timeout", 0))
         return super().call("--phase4", *args, **kwargs)
 
 
@@ -37,7 +43,41 @@ def private(path: Path):
     return decode(regular(path.parent, path.name, 32768))
 
 
-def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False):
+def held_backlog(client, binary, config, token, plans, users, executable):
+    pressure = Pressure(users, client.deadline, client.directory)
+    boots = []
+    for phase in ("fill", "reopen"):
+        if phase == "reopen":
+            inspect_capacity(client, binary, config, token, users, expected)
+            # Ordinary admission clock lease from the first process.
+            time.sleep(6)
+        start = time.monotonic_ns()
+        node = connect(client, binary, config.parent, config, "examples", phase,
+                       startup_timeout=120, token=token)
+        ready = time.monotonic_ns() - start
+        try:
+            probe = Probe(node, executable)
+            if phase == "fill":
+                expected = pressure.fill(client, probe, plans)
+            else:
+                pressure.reopen(client, probe, users, expected)
+        finally:
+            began = time.monotonic_ns()
+            stop(client, node)
+            stopped = stopped_record(node)
+            require(stopped["record"]["clean"] and stopped["reaped"], "pressure-physical-shutdown")
+            boots.append({"phase": phase, "node": node.reported_identity, "readinessNanos": ready,
+                          "shutdownNanos": time.monotonic_ns() - began, "clean": True, "reaped": True})
+    write_json(client.directory / "summary.json", {
+        "schemaVersion": "latent.stateful-reference.held-workload.v1", "executable": executable,
+        "requests": 66, "guestCount": len(plans), "boots": boots, "dispatcherLeftPaused": True,
+        "committed": len(pressure.commands), "pendingEffects": len(pressure.effects),
+        "providerDeliveryMeasured": False,
+    })
+
+
+def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False, hold_backlog=False):
+    require(not (overlap and hold_backlog), "one-draft-workload")
     require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
     inputs = private(source)
     scope, plans = validate_inputs(inputs)
@@ -49,10 +89,13 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
     destination = fresh(output.absolute())
     directory = config.absolute().parent
     deadline = time.monotonic() + 900
-    workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap)
     records = []
     with owned_cancellation() as cancellation:
         client = Operator(Path(inputs["cli"]), destination, cancellation, deadline)
+        if hold_backlog:
+            return held_backlog(client, binary, config.absolute(), profile["token"], plans,
+                                inputs["browser"]["users"], executable)
+        workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap)
         began = time.monotonic_ns()
         node = connect(client, binary, directory, config.absolute(), "examples", "draft-workload",
                        startup_timeout=120, token=profile["token"])
@@ -104,9 +147,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("inputs", "node", "config", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hold-backlog", action="store_true",
+                      help="Fill a disposable node with 54 pending effects and leave its dispatcher paused")
+    mode.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
     args = parser.parse_args()
-    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap)
+    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog)
 
 
 if __name__ == "__main__":

@@ -28,13 +28,13 @@ def version(value, kind):
     return encoded
 
 
-def projection(query):
+def projection(query, entity="alice"):
     require(query["disposition"] == "query", "draft-expected-fresh-query")
     frame = decode(web.canonical_base64(query["result"]["body-base64"], 4096), 4096)
     require(type(frame) is list and len(frame) == 1 and set(frame[0]) == {"ok"}, "draft-query-result")
     value = frame[0]["ok"]
     require(set(value) == {"draft-id", "revision", "units", "namespace-view", "key-version"}
-            and value["draft-id"] == "alice" and type(value["revision"]) is str
+            and value["draft-id"] == entity and type(value["revision"]) is str
             and type(value["units"]) is int and 0 <= value["units"] <= 10000
             and version(value["namespace-view"], b"NV") == query["state-view"], "draft-query-view")
     key = value["key-version"]
@@ -102,7 +102,9 @@ class Workload:
         require(recovered["abort-fence"] == retried["abort-fence"], "draft-recovered-abort-fence")
         return {"attempt": retried["attempt-id"], "retryNanos": duration, "lookupNanos": lookup}
 
-    def call(self, operation, status, *, key=None, edit=None, subject="alice", extra=(), transport=None, pair=None):
+    def request(self, operation, *, key=None, edit=None, subject="alice", extra=(), transport=None, pair=None,
+                entity="alice"):
+        require(entity in ("alice", "bob"), "draft-entity")
         headers = [("Authorization", "Bearer " + self.tokens[subject])]
         if key is not None:
             headers.append(("Idempotency-Key", key))
@@ -110,12 +112,15 @@ class Workload:
         if edit is not None:
             (revision, _, match), units, reject = edit
             headers.append(("If-Match", '"' + match + '"'))
-            data = json.dumps([{"draft-id": "alice", "expected-revision": str(revision), "units": units,
+            data = json.dumps([{"draft-id": entity, "expected-revision": str(revision), "units": units,
                                 "reject": reject}], separators=(",", ":")).encode()
         began = time.monotonic_ns()
-        response = (transport or self.http).request("GET" if data is None else "POST", "/drafts/alice/" + operation,
+        response = (transport or self.http).request("GET" if data is None else "POST", f"/drafts/{entity}/" + operation,
                                                   body=data, headers=[*headers, *extra], owner=pair)
-        elapsed = time.monotonic_ns() - began
+        return response, time.monotonic_ns() - began
+
+    def call(self, operation, status, **arguments):
+        response, elapsed = self.request(operation, **arguments)
         require(response["status"] == status,
                 f"draft-{operation.split('?')[0]}-expected-{status}-received-{response['status']}")
         if status == 403:
@@ -123,9 +128,10 @@ class Workload:
             return None, elapsed
         return web.response(status, response["body"], response["headers"]), elapsed
 
-    def query(self):
-        value, elapsed = self.call("query?input=WyJhbGljZSJd", 200)
-        return projection(value), elapsed
+    def query(self, entity="alice"):
+        encoded = base64.urlsafe_b64encode(json.dumps([entity]).encode()).rstrip(b"=").decode("ascii")
+        value, elapsed = self.call("query?input=" + encoded, 200, subject=entity, entity=entity)
+        return projection(value, entity), elapsed
 
     def run(self, record, observe):
         keys = {kind: "measure-" + uuid4().hex for kind in ("edit", "stale", "reject")}

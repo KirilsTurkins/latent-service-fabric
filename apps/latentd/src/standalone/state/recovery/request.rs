@@ -38,6 +38,7 @@ pub(super) enum Action {
         file: File,
     },
     InspectNamespace {},
+    InspectRetainedCapacity {},
     InspectMigration {
         operation_id: String,
     },
@@ -322,6 +323,11 @@ impl NativeRecoveryRequest {
             .publication
             .parse::<PublicationId>()
             .map_err(|_| super::denied())?;
+        if matches!(request.request, Action::InspectRetainedCapacity {})
+            && !request.decoder_sources.is_empty()
+        {
+            return Err(super::denied());
+        }
         if request.decoder_sources.len() > 3 {
             return Err(super::capacity());
         }
@@ -409,6 +415,7 @@ impl Action {
                 ..
             } => &["namespace-inspect", "reclaim-retired-payload"],
             Self::InspectNamespace {}
+            | Self::InspectRetainedCapacity {}
             | Self::InspectMigration { .. }
             | Self::InspectPayloadOwners { .. }
             | Self::InspectPublicationEffects { .. }
@@ -530,7 +537,9 @@ impl Action {
             Self::InspectRetiredPayloads { cursor } => cursor
                 .as_ref()
                 .map_or(Ok(()), RetiredPayloadCursor::validate),
-            Self::InspectNamespace {} | Self::InspectResultMaintenance {} => Ok(()),
+            Self::InspectNamespace {}
+            | Self::InspectRetainedCapacity {}
+            | Self::InspectResultMaintenance {} => Ok(()),
             Self::InspectMigration { operation_id } => identity(operation_id),
             Self::ExpireResultBody {
                 command_id,
@@ -767,6 +776,27 @@ fn view(bytes: &[u8]) -> Result<(), PlatformError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_capacity_only_uses_the_installed_publication_for_namespace_inspection() {
+        let publication = format!("publication:sha256:{}", "1".repeat(64));
+        let mut input = serde_json::json!({
+            "publication":publication, "request":{"action":"inspect-retained-capacity"}
+        });
+        let accepted = NativeRecoveryRequest::decode(&serde_json::to_vec(&input).unwrap()).unwrap();
+        assert_eq!(accepted.request.purposes(), &["namespace-inspect"]);
+        input["request"]["namespace"] = serde_json::json!("unrelated");
+        assert!(NativeRecoveryRequest::decode(&serde_json::to_vec(&input).unwrap()).is_err());
+        input["request"]
+            .as_object_mut()
+            .unwrap()
+            .remove("namespace");
+        input["decoderSources"] = serde_json::json!([{
+            "componentDigest":format!("sha256:{}", "3".repeat(64)),
+            "publication":format!("publication:sha256:{}", "2".repeat(64))
+        }]);
+        assert!(NativeRecoveryRequest::decode(&serde_json::to_vec(&input).unwrap()).is_err());
+    }
+
     #[test]
     fn native_request_refuses_approval_fields_arbitrary_actions_and_malformed_original_view() {
         let publication =

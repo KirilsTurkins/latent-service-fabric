@@ -237,6 +237,9 @@ def provision(guest, args, policy, root, report):
         with verify.release(args.predecessor_directory, previous_policy["version"], previous_trust) as previous:
             predecessor = {"version": previous.metadata["version"], "sourceCommit": previous.metadata["sourceCommit"],
                            "archiveSha256": previous.metadata["archive"]["sha256"]}
+            if args.predecessor_sha256:
+                require(predecessor["archiveSha256"] == args.predecessor_sha256,
+                        "native-predecessor-archive-identity")
             require(predecessor in metadata["compatibility"]["upgradeFrom"], "release-does-not-declare-exact-predecessor")
             previous_archive = previous.metadata["archive"]["name"]
             if counter is not None:
@@ -280,6 +283,9 @@ def run(args):
     profile = document(files.read(PROFILE))
     require(args.output.is_relative_to(ROOT / "target") and not args.output.exists(), "new-owned-vm-receipt-path-required")
     require((args.predecessor_directory is None) == (args.predecessor_policy is None), "predecessor-bundle-and-independent-policy-required-together")
+    if verify.upgrade_version(args.version):
+        require(args.purpose == "candidate" and args.require_upgrade and args.predecessor_directory is not None
+                and verify.SHA256.fullmatch(args.predecessor_sha256), "exact-upgrade-test-profile-required")
     args.output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     policy = verify.publisher_policy({"schemaVersion": "latent.native-publisher-policy.v1", "repository": verify.REPOSITORY,
                                       "workflow": verify.RELEASE_WORKFLOW if args.purpose == "release" else verify.CANDIDATE_WORKFLOW,
@@ -362,6 +368,7 @@ def main():
     parser.add_argument("--source-ref", required=True)
     parser.add_argument("--purpose", choices=("release", "candidate"), required=True)
     parser.add_argument("--profile", choices=("local-experimental-v1", "external-capsule-v1"), required=True)
+    parser.add_argument("--predecessor-sha256", default="")
     parser.add_argument("--require-upgrade", action="store_true")
     return run(parser.parse_args())
 

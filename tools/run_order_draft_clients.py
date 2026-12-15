@@ -42,8 +42,12 @@ def run(args, stream):
     selectors = tuple(getattr(args, field) for field in FIELDS)
     if args.committed_key == args.rejected_key or any(not item or len(item) > 512 for item in selectors):
         raise ValueError("use the two distinct original keys and bounded draft selectors")
+    if args.verify_restored and args.verify_expired:
+        raise ValueError("use one recovery scenario per installation")
     if args.verify_restored:
         selectors += ("--verify-restored",)
+    elif args.verify_expired:
+        selectors += ("--verify-expired",)
     pair = credentials(stream)
     for language, command in participants().items():
         try:
@@ -58,8 +62,11 @@ def run(args, stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify-restored", action="store_true",
-                        help="After reviewed restore, require conflict on the old minimum and read the new history.")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--verify-expired", action="store_true",
+                          help="Require expired commit and rejection bodies, both original identities and pending effects.")
+    scenario.add_argument("--verify-restored", action="store_true",
+                          help="After reviewed restore, require conflict on the old minimum and read the new history.")
     for field in FIELDS:
         parser.add_argument(field)
     args = parser.parse_args()

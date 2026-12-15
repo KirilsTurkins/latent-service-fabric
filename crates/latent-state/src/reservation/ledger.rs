@@ -20,7 +20,34 @@ pub struct NamespaceLedger {
     accounted: bool,
 }
 
+/// Command and outbox charges from one recorded namespace incarnation.
+/// Reserved result bytes are included in the total, and include recovery.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NamespaceCharges {
+    pub result_rows: u64,
+    pub result_bytes: u64,
+    pub effect_rows: u64,
+    pub effect_bytes: u64,
+    pub payload_bytes: u64,
+    pub reserved_result_bytes: u64,
+    pub recovery_bytes: u64,
+}
+
 impl NamespaceLedger {
+    /// Legacy counters do not cover the current history and recovery reservations.
+    #[must_use]
+    pub fn charges(&self) -> Option<NamespaceCharges> {
+        self.accounted.then_some(NamespaceCharges {
+            result_rows: self.values[0],
+            result_bytes: self.values[1],
+            effect_rows: self.values[2],
+            effect_bytes: self.values[3],
+            payload_bytes: self.values[4],
+            reserved_result_bytes: self.values[5],
+            recovery_bytes: self.values[6],
+        })
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<Self, StoreError> {
         let accounted = bytes.starts_with(super::QUOTA_MAGIC);
         if !accounted && !bytes.starts_with(LEGACY_MAGIC) {

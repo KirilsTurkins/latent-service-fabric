@@ -55,7 +55,12 @@ python3 tools/compile_transaction_guests.py --language rust --output "$guest_roo
 LSF_TRANSACTION_GUEST_ROOT="$guest_root" cargo test --locked -p latent-wire --lib   phase4::local_transaction::tests::mixed_queries:: -- --ignored --nocapture --test-threads=1
 ```
 
-The control reads an original view while a write is paused, then uses each
+The result-boundary component also calls the command constructor directly
+before and during a query. Its query can only succeed if the host returns
+`WrongMode` each time. Check that the repeated query over the same minimum
+leaves command, result, inbox, outbox and business state counts at zero.
+
+The mixed control reads an original view while a write is paused, then uses each
 commit's version as the minimum for a fresh query. It times 24 successful
 commits, queries and original-result replays with two activation cells and
 a paused dispatcher. The assertions check the final business value, one
@@ -115,6 +120,34 @@ guest. Keep the per-language samples and `summary.json` private. Compare
 them on the same host and filesystem. This schedule measures 108 HTTP
 exchanges and 84 guest executions. Use the [paired delivery check](../../examples/stateful-reference/README.md#check-the-paired-deliveries)
 on a separate browser run for actual recipient and stream observations.
+
+## Saturate the effect byte budget
+
+Use the same inputs with `--hold-backlog` on a **fresh disposable installation**.
+The operator needs dispatcher control, status and namespace inspection for both
+users. Give each namespace 96 effect rows, 4 MiB of effect bytes, 64 command
+rows and 1 MiB for recovery. Use the reference three-attempt effect profile.
+Reserve enough tenant-wide capacity for both namespaces. Keep the two peers
+available for independent observation. The workload takes ownership of the
+node and deliberately leaves delivery paused across shutdown and restart.
+
+Each of the six signed backends commits four edits for Alice. Two additional
+edits on the last backend fill the byte budget to 4,085,276 bytes. Each effect
+reserves 78,563 bytes including history. Only 109,028 bytes remain, less than
+the 157,126 needed for a pair. The next edit must produce a recoverable
+technical abort with the same fence on lookup, no effects and no state change.
+Bob then commits independently. The operator reasserts the pause at capacity
+and retrieves its audited receipt. No failed request is resubmitted.
+
+The driver stops the node, checks that the application credential cannot read
+operator capacity and verifies both ledgers with the installed operator.
+A new process must recover the same two views and 54 pending effects, with
+no active dispatch jobs, claims or guest owners. Inspect the private
+`*-pressure.json`, `overflow.json`, `filled.json`, `capacity-*.json`,
+`reopened.json` and `summary.json` files. Timings for operator calls include
+CLI startup. This schedule measures a held dispatcher. Provider outage,
+redelivery and recipient acknowledgement require separate observations.
+Keep this installation isolated from production destinations.
 
 ## Required metrics
 

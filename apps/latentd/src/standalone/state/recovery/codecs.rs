@@ -151,6 +151,11 @@ impl Codecs {
         Ok(observed)
     }
     pub fn closure(&self, view: &ReadView) -> Result<SnapshotClosure, StoreError> {
+        self.validate_installation(view)?;
+        self.catalog.closure(view, self.authority.deadline)
+    }
+
+    pub(super) fn validate_installation(&self, view: &ReadView) -> Result<(), StoreError> {
         self.inbox_custody(view)?;
         let owner = DispatchCatalog::checkpoint(view)?.ok_or(StoreError::Corrupt)?;
         if owner.0 < self.checkpoint.dispatch_owner_epoch()
@@ -159,7 +164,7 @@ impl Codecs {
         {
             return Err(StoreError::Unavailable);
         }
-        self.catalog.closure(view, self.authority.deadline)
+        Ok(())
     }
     pub(super) fn inbox_custody(
         &self,

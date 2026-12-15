@@ -10,7 +10,7 @@ typedef struct observation {
     latent_string publication, command, attempt, incarnation;
     const char *stage;
     unsigned callbacks;
-    bool ok, restored;
+    bool ok, restored, expired;
     int32_t grpc_status;
     char receipt[257], effects[2][257];
     uint8_t version[8192];
@@ -32,6 +32,17 @@ static bool copy_id(char output[257], latent_string id) {
     return true;
 }
 
+static bool expired_body(const latent_transaction_command_inspection *row) {
+    const latent_transaction_linked_retention *window = &row->retention;
+    if (!row->has_retention || window->payload_available || row->has_success || row->has_business_rejection
+        || !window->has_payload_expires_at_unix_millis || !window->has_identity_expires_at_unix_millis
+        || window->payload_expires_at_unix_millis >= window->identity_expires_at_unix_millis) return false;
+    for (size_t i = 0; i < window->required_record_ids_count; ++i) {
+        if (equal(window->required_record_ids[i], row->command_id)) return true;
+    }
+    return false;
+}
+
 // lsf-example-begin: recover-order-draft
 static void committed(const latent_transaction_lookup_command_result *result,
                       const latent_transaction_client_failure *failure, void *data) {
@@ -42,6 +53,7 @@ static void committed(const latent_transaction_lookup_command_result *result,
     const latent_transaction_command_inspection *row = &result->value.command;
     const latent_transaction_commit_receipt *receipt = &row->commit;
     if (row->outcome != LATENT_TRANSACTION_COMMAND_OUTCOME_COMMITTED || !row->metadata_durable
+        || (out->expired && !expired_body(row))
         || !row->application_state_committed || !row->has_commit || !equal(row->command_id, out->command)
         || !equal(row->attempt_id, out->attempt) || receipt->effect_ids_count != 2
         || receipt->committed_version.length == 0 || receipt->committed_version.length > sizeof(out->version)
@@ -73,7 +85,8 @@ static void rejected(const latent_transaction_lookup_command_result *result,
     if (failure != NULL || result == NULL || !result->value.has_command) return;
     const latent_transaction_command_inspection *row = &result->value.command;
     out->ok = row->outcome == LATENT_TRANSACTION_COMMAND_OUTCOME_REJECTED && row->metadata_durable
-        && row->has_business_rejection && !row->application_state_committed && !row->has_commit;
+        && (out->expired ? expired_body(row) : row->has_business_rejection)
+        && !row->application_state_committed && !row->has_commit;
 }
 
 static void denied(const latent_transaction_lookup_command_result *result,
@@ -91,6 +104,7 @@ static void effect_found(const latent_transaction_get_effect_result *result,
     if (failure != NULL || result == NULL || !result->value.has_effect) return;
     const latent_transaction_effect_receipt *effect = &result->value.effect;
     out->ok = result->metadata.identity.has_effect_id && equal(effect->effect_id, result->metadata.identity.effect_id)
+        && (!out->expired || effect->disposition == LATENT_TRANSACTION_EFFECT_DISPOSITION_PENDING)
         && equal(effect->command_id, out->command) && equal(effect->command_attempt_id, out->attempt);
 }
 // lsf-example-end: recover-order-draft
@@ -230,12 +244,14 @@ static bool close_transport(latent_transport *owner) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 9 && !(argc == 10 && strcmp(argv[9], "--verify-restored") == 0)) {
-        fputs("Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]\n", stderr);
+    if (argc != 9 && !(argc == 10 && (strcmp(argv[9], "--verify-restored") == 0
+                                   || strcmp(argv[9], "--verify-expired") == 0))) {
+        fputs("Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored | --verify-expired]\n", stderr);
         return 2;
     }
     observation out = {
-        .restored = argc == 10,
+        .restored = argc == 10 && strcmp(argv[9], "--verify-restored") == 0,
+        .expired = argc == 10 && strcmp(argv[9], "--verify-expired") == 0,
         .publication = string(argv[3]), .command = string(argv[6]),
         .attempt = string(argv[7]), .incarnation = string(argv[2]), .stage = "client configuration",
     };

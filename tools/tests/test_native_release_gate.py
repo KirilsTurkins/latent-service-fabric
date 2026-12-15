@@ -116,6 +116,47 @@ class ReleaseGateTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallError, "actual-counter-upgrade-pair"):
                 counter_upgrades(dict(report, predecessorCounterSha256=digest), manifest)
 
+    def test_candidate_upgrades_pin_both_packages_and_never_grant_release_authority(self):
+        from tools.native_upgrade_candidate import Upgrade
+        from tools.native_runtime import verify
+        from tools.select_native_vm_artifact import predecessor_policy
+
+        manifest, _ = fixture()
+        target, previous, archive = "a" * 40, "b" * 40, "c" * 64
+        version = manifest["version"]
+        selection = f"71:{previous}:{version}:{archive}"
+        pair = Upgrade.parse(selection, target)
+        self.assertEqual(pair.identity(), {"sourceCommit": previous, "version": version, "archiveSha256": archive})
+        candidate = pair.package_version(version, target)
+        self.assertNotEqual(candidate, version)
+        self.assertNotEqual(candidate, pair.package_version(version, "d" * 40))
+        alternative = Upgrade.parse(selection.replace(archive, "d" * 64), target)
+        self.assertNotEqual(candidate, alternative.package_version(version, target))
+        run = {"id": 71, "head_sha": previous, "head_branch": "development", "event": "push",
+               "path": verify.CANDIDATE_WORKFLOW, "head_repository": {"full_name": verify.REPOSITORY},
+               "status": "completed", "conclusion": "success"}
+        with patch("tools.select_native_vm_artifact.github", return_value=run) as get:
+            policy = predecessor_policy(pair)
+            get.assert_called_once_with("actions/runs/71")
+        self.assertEqual(policy["purpose"], "candidate")
+        self.assertEqual(policy["sourceCommit"], previous)
+        self.assertEqual(policy["version"], version)
+        for change in ({"head_sha": target}, {"status": "in_progress"}, {"conclusion": "failure"}, {"id": 72},
+                       {"head_branch": "other"}, {"event": "workflow_dispatch"}, {"path": verify.RELEASE_WORKFLOW}):
+            with self.subTest(change=change), patch("tools.select_native_vm_artifact.github", return_value=run | change), \
+                    self.assertRaises(InstallError):
+                predecessor_policy(pair)
+        for value in ("", "71:abc", selection.replace(previous, target), selection.replace(archive, "0" * 63),
+                      selection.replace("71", "0"), selection.replace(version, candidate), selection + "\n"):
+            with self.subTest(value=value), self.assertRaises(InstallError):
+                Upgrade.parse(value, target)
+        manifest["version"] = candidate
+        release_policy = policy_fixture(manifest)
+        with self.assertRaisesRegex(InstallError, "upgrade-test-artifact-is-not-a-release"):
+            verify.publisher_policy(release_policy, candidate, allow_candidate=True)
+        with self.assertRaisesRegex(InstallError, "upgrade-test-artifact-is-not-a-release"):
+            receipts(Path("synthetic-structural-receipts"), manifest)
+
     def test_vm_only_diagnostics_select_only_exact_own_candidate_workflows(self):
         run = {"head_sha": "a" * 40, "head_branch": "feat/native", "event": "push",
                "path": ".github/workflows/native-runtime.yml", "head_repository": {"full_name": REPOSITORY}}

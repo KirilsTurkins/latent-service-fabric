@@ -6,6 +6,22 @@ The response-expiry and explicit reviewed-retention ports use the existing
 [serializable transaction contract](state-and-effects.md). They contribute the
 linked retention and physical recovery-capacity parts of #397.
 
+## Result windows for new commands
+
+An installed operator can set `state.resultRetentionMillis` to an integer from
+60,000 to 86,400,000 milliseconds. Omission keeps the one-day default. Null, zero
+and values outside that interval fail configuration validation. Choose a window
+long enough for execution and the application's lost-response recovery procedure.
+The clock starts at the durable original claim, including when that command
+eventually returns a business rejection.
+
+The claim stores its result and identity deadlines. Reopening with a different
+setting changes the window for new commands only. An explicit abort retry
+continues the same identity and deadline. The seven-day identity window,
+provider horizons and sixteen-attempt bound remain unchanged. After the body
+deadline, use authorized command and effect status to reconcile the outcome.
+Expiration never permits a fresh mutation under the original key.
+
 ## Linked response expiry
 
 One node-owned `ResultMaintenanceOwner` inspects one indexed command per step.
@@ -52,10 +68,10 @@ a retired namespace, exact version, drained original dependencies, current
 destroy permission and its composed audit/receipt batch. Quiescing, deployment
 deletion and ordinary expiry cannot release it.
 
-These are implemented lower-level ports, not an automatic node janitor or an
-assertion that every management/CLI workflow and #397 gate is complete. The
-installed integration must supply current authority and the actual physical
-recovery owner; a retained request or maintenance flag grants neither.
+The [installed recovery commands](../testing/installed-transaction-recovery.md)
+inspect, expire and reclaim under current operator authority while the server is
+stopped. The operator controls the maintenance schedule. A retained request or
+maintenance flag grants no authority.
 
 ## Conservative time and current permission
 

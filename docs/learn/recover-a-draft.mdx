@@ -85,10 +85,18 @@ commands. The clients must now see a conflict on the old minimum and obtain
 a different fresh view. Never use this mode to clear an unexplained conflict
 on an ordinary restart.
 
+If the operator [expires both result bodies](../testing/installed-transaction-recovery.md)
+while dispatch is paused and both effects are pending, run the same command
+with `--verify-expired` after `"$ROUTE"`. Do this before identity expiry on
+the original installation. The clients recover the commit and rejection by
+key, check the two pending effects and read the draft using the original
+minimum. A receipt can outlive the response it describes.
+
 | Observation | Next step |
 | --- | --- |
 | Committed edit | Show the original outcome and use a fresh view for the next edit. |
-| Durable rejection | Show its reason. Start a new edit only after the user changes their intent. |
+| Durable rejection | Show its reason when available. Start a new edit only after the user changes their intent. |
+| Expired response body | Show the retained outcome. Keep the original key and avoid resubmitting to recover missing data. |
 | Lost response or unknown outcome | Preserve the key and request. Look up the original before deciding what to do next. |
 | Denied lookup | Check the current subject, publication and grants. Keep the record private. |
 | Minimum view refused after restore | Follow [transaction recovery](../operations/transaction-recovery.md) and obtain a fresh view before editing. |
