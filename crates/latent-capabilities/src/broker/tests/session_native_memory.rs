@@ -347,6 +347,38 @@ fn original_session_native_owned_payloads_and_both_headers_share_exact_profile_b
 }
 
 #[test]
+fn registration_contention_precedes_session_allocation_and_only_one_session_can_open() {
+    let fixture = Fixture::new(CapabilityBrokerLimits::default());
+    let (request, control) =
+        super::resource_table_memory::selected(&fixture, BudgetProfile::Phase3);
+    let open = || {
+        fixture.broker.open_session(
+            fixture.plan.clone(),
+            &request,
+            &control,
+            &fixture.publication,
+        )
+    };
+    let before = fixture.broker.snapshot();
+    let used = control.budget.host_memory_bytes();
+    let registry = fixture.broker.inner.sessions.lock().unwrap();
+    let refusal = open().err().unwrap();
+    assert!(crate::broker::is_registration_busy(&refusal));
+    assert!(!crate::broker::is_registration_busy(&crate::broker::busy()));
+    assert!(!crate::broker::is_registration_busy(
+        &crate::broker::capacity()
+    ));
+    assert_eq!(fixture.broker.snapshot(), before);
+    assert_eq!(control.budget.host_memory_bytes(), used);
+    drop(registry);
+    let session = open().unwrap();
+    assert_eq!(fixture.broker.snapshot().sessions, before.sessions + 1);
+    let duplicate = open().err().unwrap();
+    assert_eq!(duplicate.code, PlatformErrorCode::PermissionDenied);
+    drop(session);
+}
+
+#[test]
 fn original_session_native_refusal_rolls_back_unallocated_preparations_and_admission() {
     let fixture = Fixture::new(CapabilityBrokerLimits::default());
     let (request, control) =

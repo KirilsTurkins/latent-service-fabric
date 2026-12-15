@@ -5,11 +5,18 @@ use latent_capabilities::broker::{
 };
 use latent_core::{DeploymentId, PlatformError, PlatformErrorCode, PublicationId, RevisionId};
 use latent_routing::ResolvedRevision;
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, RwLock, Weak};
 
 #[derive(Default)]
-pub(in crate::deployments) struct Generations(Mutex<Vec<Weak<CompiledCatalog>>>);
+pub(in crate::deployments) struct Generations(RwLock<Vec<Weak<CompiledCatalog>>>);
 impl Generations {
+    #[cfg(test)]
+    pub(in crate::deployments) fn inspect(
+        &self,
+    ) -> std::sync::RwLockReadGuard<'_, Vec<Weak<CompiledCatalog>>> {
+        self.0.try_read().unwrap()
+    }
+
     pub(in crate::deployments) fn retain(
         &self,
         catalog: &Arc<CompiledCatalog>,
@@ -17,18 +24,27 @@ impl Generations {
         let Some(owner) = &catalog.bindings.owner else {
             return Ok(());
         };
-        let mut entries = self.0.try_lock().map_err(|_| busy())?;
-        entries.retain(|entry| entry.strong_count() != 0);
-        if entries
+        // Every HTTP selection pins its immutable generation. Only a new
+        // generation needs exclusive access to prune weak entries and add one.
+        let candidate = Arc::downgrade(catalog);
+        if self
+            .0
+            .try_read()
+            .map_err(|_| busy())?
             .iter()
-            .any(|entry| entry.ptr_eq(&Arc::downgrade(catalog)))
+            .any(|entry| entry.ptr_eq(&candidate))
         {
+            return Ok(());
+        }
+        let mut entries = self.0.try_write().map_err(|_| busy())?;
+        entries.retain(|entry| entry.strong_count() != 0);
+        if entries.iter().any(|entry| entry.ptr_eq(&candidate)) {
             return Ok(());
         }
         if entries.len() >= owner.limits.maximum_retained_generations {
             return Err(capacity());
         }
-        entries.push(Arc::downgrade(catalog));
+        entries.push(candidate);
         Ok(())
     }
 }
@@ -44,12 +60,13 @@ impl CapabilityPlanSource for DirectoryDeploymentRepository {
             return lookup(&current.routes, revision);
         }
         drop(current);
-        let entries = self.binding_generations.0.try_lock().map_err(|_| busy())?;
+        let entries = self.binding_generations.0.try_read().map_err(|_| busy())?;
         let catalog = entries
             .iter()
             .filter_map(Weak::upgrade)
             .find(|c| c.generation == revision.route_generation)
             .ok_or_else(denied)?;
+        drop(entries);
         lookup(&catalog, revision)
     }
 }

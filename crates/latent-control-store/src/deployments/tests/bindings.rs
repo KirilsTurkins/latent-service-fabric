@@ -28,6 +28,27 @@ fn checked_structural_values_do_not_require_or_create_provider_bindings() {
 }
 
 #[test]
+fn simultaneous_pins_of_a_registered_catalog_share_the_original_generation() {
+    let fixture = Fixture::new();
+    fixture.install();
+    let first = fixture.store.pin().unwrap();
+    let entries = fixture.store.binding_generations.inspect();
+    let before = entries.len();
+    let second = fixture.store.pin().unwrap();
+    assert_eq!(entries.len(), before);
+    let revision = first.resolve(&target(), None).unwrap();
+    assert_eq!(
+        revision.route_generation,
+        second.resolve(&target(), None).unwrap().route_generation
+    );
+    assert!(fixture
+        .store
+        .plan(&revision)
+        .unwrap()
+        .matches_revision(&revision));
+}
+
+#[test]
 fn identical_consumers_reuse_one_transient_package_but_never_a_previous_compilation() {
     use crate::DeploymentStore;
     use latent_core::DeploymentId;

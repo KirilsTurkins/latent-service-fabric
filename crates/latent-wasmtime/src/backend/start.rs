@@ -69,7 +69,7 @@ impl WasmtimeBackend {
         // no session or Store and starts no provider or guest work. Timer-less
         // callers fail closed. The read window does not extend the original stop.
         let result = window
-            .check(|| {
+            .before_guest(|| {
                 if let Some(outcome) =
                     cancellation_before_execution(&request.activation.activation_id, cancellation)?
                 {

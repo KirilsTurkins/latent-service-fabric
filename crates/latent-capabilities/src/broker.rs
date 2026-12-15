@@ -209,6 +209,23 @@ fn denied() -> PlatformError {
         "capability-denied",
     ))
 }
+fn registration_busy() -> PlatformError {
+    error(
+        PlatformErrorCode::ResourceExhausted,
+        "capability-registration-busy",
+    )
+}
+
+/// Only the pre-reservation session registry read can yield this diagnostic.
+/// It never denotes a quota refusal, a published session or an accepted call.
+#[must_use]
+pub fn is_registration_busy(failure: &PlatformError) -> bool {
+    failure.code == PlatformErrorCode::ResourceExhausted
+        && failure.message == "capability-registration-busy"
+        && !failure.retryable
+        && failure.details.is_empty()
+}
+
 fn busy() -> PlatformError {
     error(PlatformErrorCode::ResourceExhausted, "capability-busy")
 }
