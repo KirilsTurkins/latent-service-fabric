@@ -116,8 +116,23 @@ def execute(client, configuration, path, signed, item, publication, documents, r
     campaign = Campaign(client, configuration, path, signed, (item,), {item.name: publication}, documents, receipts, peer, node)
     before, current = campaign.query(0)
     inputs.require(current['key-version'] == {'none': None}, 'values-initial-key-absent')
+    # Use raw wire bytes for invalid input. The regular generated helper cannot
+    # construct a WIT u32 outside its declared range.
+    key = 'java-values-delta-over-limit'
+    bad = campaign.socket('command', original_key=key, condition=precondition(current),
+                          body=b'[{"delta":4294967296,"reject":false}]')
+    inputs.require(bad['status'] == 400 and bad['body'] == b'Bad request\n',
+                   'actual-unsigned-argument-refusal')
+    inputs.require(campaign.socket('result', original_key=key)['status'] == 404
+                   and lifecycle.inspect_namespace(client, publication)['commandCount'] == '0',
+                   'invalid-value-must-not-create-command')
+    fresh, current = campaign.query(0)
+    inputs.require(current['key-version'] == {'none': None}, 'no-write-from-invalid-value')
+    client.evidence.passed('signed-java-over-limit-input-and-fresh-query', {
+        'status': bad['status'], 'after': fresh, 'commandCount': 0})
     observed = []
-    for key, selector, expected in (('java-values-high-bit', 4294967280, 9223372036854775808),
+    for key, selector, expected in (('java-values-unsigned-input-maximum', 4294967295, 4294967295),
+                                    ('java-values-high-bit', 4294967280, 9223372036854775808),
                                     ('java-values-unsigned-maximum', 4294967281, 18446744073709551615)):
         condition = precondition(current)
         body = command_input(selector)

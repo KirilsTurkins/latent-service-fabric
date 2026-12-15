@@ -100,7 +100,7 @@ python3 tools/run_java_values_qualification.py "${native[@]}" "${recipient[@]}" 
 
 | Runner in `tools/` | Capture | Selection | Required observation |
 | --- | --- | --- | --- |
-| `run_java_values_qualification.py` | `put-once-values` | `values.json` | Exact high-bit and maximum unsigned values, UTF-8 data, absent values and fresh instances |
+| `run_java_values_qualification.py` | `put-once-values` | `values.json` | HTTP 400 for a delta above u32 with no command or state change, then exact u32 maximum, high-bit and maximum u64 values, UTF-8 data, absent values and fresh instances |
 | `run_java_child_qualification.py` | `forbidden-child` | `child.json` | The package rejects the required synchronous invocation import as its only violation, before signing |
 | `run_java_early_http_qualification.py` | `forbidden-http-before-stage` | `early-http.json` | Typed denial, no TCP contact and no state change |
 | `run_java_values_qualification.py` | `put-once-poststage-http-denial` | `poststage.json` | Typed denial after staging, retained rejection, no committed state or intent and no recipient POST |
