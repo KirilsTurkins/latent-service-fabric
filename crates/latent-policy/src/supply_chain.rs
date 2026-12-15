@@ -51,6 +51,7 @@ struct Inner {
     // Immutable readers do not exclude final publication. The separate fence
     // preserves exclusive commits and rejects nested entry without a wait queue.
     commit_fence: Mutex<()>,
+    committing: AtomicBool,
     // Durable control operations acquire ledger before state. Grant checkpoints
     // acquire only state and never wait for the filesystem owner.
     ledger: Mutex<Ledger>,
@@ -89,8 +90,15 @@ impl Drop for CallbackScope {
 }
 
 struct CommitFence<'owner> {
+    committing: &'owner AtomicBool,
     _scope: CallbackScope,
     _guard: MutexGuard<'owner, ()>,
+}
+
+impl Drop for CommitFence<'_> {
+    fn drop(&mut self) {
+        self.committing.store(false, Ordering::Release);
+    }
 }
 
 struct CurrentnessWrite<'owner> {
@@ -279,6 +287,7 @@ impl SupplyChainAuthority {
                 halted: AtomicBool::new(false),
                 reader_poisoned: AtomicBool::new(false),
                 commit_fence: Mutex::new(()),
+                committing: AtomicBool::new(false),
                 clock_metadata: clock::Metadata::new(&state),
                 state: RwLock::new(state),
             }),
@@ -609,8 +618,11 @@ impl Inner {
             std::sync::TryLockError::WouldBlock => unavailable("admission-authority-busy"),
             std::sync::TryLockError::Poisoned(_) => unavailable("admission-authority-poisoned"),
         })?;
+        let scope = CallbackScope::enter(self)?;
+        self.committing.store(true, Ordering::Release);
         Ok(CommitFence {
-            _scope: CallbackScope::enter(self)?,
+            committing: &self.committing,
+            _scope: scope,
             _guard: guard,
         })
     }
@@ -646,7 +658,9 @@ impl Inner {
         if self.commit_fence.is_poisoned() {
             return Err(unavailable("admission-authority-poisoned"));
         }
-        if ACTIVE_FENCE.get() == Some(std::ptr::from_ref(self)) {
+        if self.committing.load(Ordering::Acquire)
+            || ACTIVE_FENCE.get() == Some(std::ptr::from_ref(self))
+        {
             return Err(unavailable("admission-authority-busy"));
         }
         let state = self.state.try_read().map_err(|error| match error {

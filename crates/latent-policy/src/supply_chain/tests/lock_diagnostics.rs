@@ -106,7 +106,7 @@ fn unwinding_shared_reader_retires_currentness_for_readers_and_writers() {
 }
 
 #[test]
-fn independent_reader_checks_live_grant_during_publication_without_entering_another_commit() {
+fn exclusive_publication_blocks_capability_checks_on_every_thread() {
     let fixture = Fixture::new();
     let directory = tempfile::tempdir().unwrap();
     let authority = owner(&fixture, directory.path());
@@ -124,7 +124,17 @@ fn independent_reader_checks_live_grant_during_publication_without_entering_anot
             );
             let concurrent = Arc::clone(&reader);
             std::thread::spawn(move || {
-                concurrent.check_current().unwrap();
+                assert_eq!(
+                    concurrent.check_current().unwrap_err().message,
+                    "admission-authority-busy"
+                );
+                assert_eq!(
+                    concurrent
+                        .with_current_use(&mut |_| panic!("concurrent use"))
+                        .unwrap_err()
+                        .message,
+                    "admission-authority-busy"
+                );
                 assert_eq!(
                     concurrent
                         .with_current(&mut |_| panic!("nested commit"))
