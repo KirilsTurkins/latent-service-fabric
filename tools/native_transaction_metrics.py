@@ -44,7 +44,9 @@ def store_size(path):
     entry = path.stat()
     require(path.is_file() and not path.is_symlink() and 0 < entry.st_size <= 268435456,
             "counter-database-file")
-    return {"fileBytes": entry.st_size, "allocatedBytes": entry.st_blocks * 512}
+    blocks = getattr(entry, "st_blocks", None)
+    require(type(blocks) is int and blocks >= 0, "counter-database-blocks")
+    return {"fileBytes": entry.st_size, "allocatedBytes": blocks * 512}
 
 
 def idle(client, probe, node_id):

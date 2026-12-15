@@ -1,6 +1,7 @@
 """Controls for the installed workload. No test creates keys or launches a node."""
 import copy
-import os
+from types import SimpleNamespace
+from unittest.mock import Mock
 from pathlib import Path
 import tempfile
 import unittest
@@ -67,7 +68,6 @@ class InstalledMetrics(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(WorkflowError):
                 metrics.calls(row, 70)
 
-    @unittest.skipUnless(hasattr(os.stat_result, "st_blocks"), "physical block count required")
     def test_physical_file_size_requires_existing_data(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "database"
@@ -75,7 +75,24 @@ class InstalledMetrics(unittest.TestCase):
             with self.assertRaises(WorkflowError):
                 metrics.store_size(path)
             path.write_bytes(b"counter")
-            self.assertEqual(metrics.store_size(path)["fileBytes"], 7)
+            entry = path.stat()
+            if hasattr(entry, "st_blocks"):
+                self.assertEqual(metrics.store_size(path),
+                                 {"fileBytes": 7, "allocatedBytes": entry.st_blocks * 512})
+            else:
+                with self.assertRaises(WorkflowError):
+                    metrics.store_size(path)
+
+    def test_logical_bytes_never_substitute_for_physical_bytes(self):
+        path = Mock(spec=Path)
+        path.is_symlink.return_value = False
+        path.is_file.return_value = True
+        path.stat.return_value = SimpleNamespace(st_size=7, st_blocks=8)
+        self.assertEqual(metrics.store_size(path), {"fileBytes": 7, "allocatedBytes": 4096})
+        for row in ({}, {"st_blocks": True}, {"st_blocks": -1}):
+            path.stat.return_value = SimpleNamespace(st_size=7, **row)
+            with self.assertRaises(WorkflowError):
+                metrics.store_size(path)
 
 
 if __name__ == "__main__":
