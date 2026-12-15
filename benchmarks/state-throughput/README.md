@@ -182,6 +182,35 @@ CLI startup. This schedule measures a held dispatcher. Provider outage,
 redelivery and recipient acknowledgement require separate observations.
 Keep this installation isolated from production destinations.
 
+## Switch publications with outstanding work
+
+Use `--rollout` on a fresh six-backend installation. Set
+`state.resultRetentionMillis` to 150000 for this exercise. Give Alice's
+six bindings one explicitly reviewed result policy, for example
+`draft-alice-recovery`. Set the same identifier on their state operations,
+HTTP routes and scoped grants. Keep the six publication-specific access
+policies, staging and dispatch authorities separate. Bob needs his own
+result policy. Supply a second credential for the same Alice subject as
+`rotatedToken`. The control rejects a different or missing recovery scope.
+
+The operator pauses and drains dispatch before any edit. Each backend
+rejects one request and commits another. The test rejects GET and HEAD
+on the command route and a changed request under the committed key.
+After shutdown, a new process selects a different publication for each
+pair, checks both original replies through the rotated identity and
+confirms Bob cannot obtain them. Each lookup checks the original pending
+effect IDs without dispatching them. A third process starts after all
+recorded body deadlines. It selects a third publication, repeats the
+checks with receipt-only results and verifies the latest draft.
+
+The schedule checks 126 requests, 36 retired guest executions, 12 command
+records and 12 pending effects. On a slow machine a body can expire before
+the first handover. Preserve the incomplete run and start a fresh disposable
+installation with a window of up to 180000 milliseconds. Never rerun edits
+against that history. Keep the test dispatcher paused while inspecting or
+retiring the installation. Use the separate paired-delivery workload for
+provider acknowledgements.
+
 ## Required metrics
 
 - `transactions_per_second`

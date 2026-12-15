@@ -37,10 +37,10 @@ class Operator(Client):
         return super().call("--phase4", *args, **kwargs)
 
 
-def private(path: Path):
+def private(path: Path, maximum=32768):
     info = path.stat()
     require(info.st_uid == os.getuid() and info.st_mode & 0o077 == 0, "private-order-draft-input")
-    return decode(regular(path.parent, path.name, 32768))
+    return decode(regular(path.parent, path.name, maximum))
 
 
 def held_backlog(client, binary, config, token, plans, users, executable):
@@ -76,10 +76,39 @@ def held_backlog(client, binary, config, token, plans, users, executable):
     })
 
 
+def rollout(client, binary, config, token, plans, users, executable):
+    from tools.stateful_reference_rollout import Rollout
+    window = private(config, 262144)["state"].get("resultRetentionMillis")
+    require(type(window) is int and 120000 <= window <= 180000, "rollout-select-short-result-window")
+    campaign = Rollout(client, plans, users)
+    boots = []
+    for phase in ("original", "replacement", "expired"):
+        if phase != "original":
+            time.sleep(6)
+        if phase == "expired":
+            campaign.wait_for_expiry()
+        node = connect(client, binary, config.parent, config, "examples", phase,
+                       startup_timeout=120, token=token)
+        try:
+            probe = Probe(node, executable)
+            result = campaign.seed(probe) if phase == "original" else campaign.check(probe, expired=phase == "expired")
+        finally:
+            stop(client, node)
+            stopped = stopped_record(node)
+            require(stopped["record"]["clean"] and stopped["reaped"], "rollout-physical-shutdown")
+        observed = {"phase": phase, "node": node.reported_identity, "clean": True, "reaped": True, "verification": result}
+        write_json(client.directory / (phase + "-handover.json"), observed)
+        boots.append(observed)
+    write_json(client.directory / "summary.json", {
+        "schemaVersion": "latent.stateful-reference.rollout.v1", "executable": executable,
+        "boots": boots, **campaign.totals(),
+    })
+
+
 def run(source: Path, binary: Path, config: Path, output: Path, *,
-        overlap=False, hold_backlog=False, failure_limits=False, concurrent_retry=False):
+        overlap=False, hold_backlog=False, failure_limits=False, concurrent_retry=False, switch=False):
     overlap = overlap or concurrent_retry
-    require(sum((overlap, hold_backlog, failure_limits)) <= 1, "one-draft-workload")
+    require(sum((overlap, hold_backlog, failure_limits, switch)) <= 1, "one-draft-workload")
     require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
     inputs = private(source)
     scope, plans = validate_inputs(inputs)
@@ -94,6 +123,9 @@ def run(source: Path, binary: Path, config: Path, output: Path, *,
     records = []
     with owned_cancellation() as cancellation:
         client = Operator(Path(inputs["cli"]), destination, cancellation, deadline)
+        if switch:
+            return rollout(client, binary, config.absolute(), profile["token"], plans,
+                           inputs["browser"]["users"], executable)
         if hold_backlog:
             return held_backlog(client, binary, config.absolute(), profile["token"], plans,
                                 inputs["browser"]["users"], executable)
@@ -173,9 +205,11 @@ def main():
     mode.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
     mode.add_argument("--concurrent-retry", action="store_true",
                       help="Run the overlapping workload with two competing requests per proven technical abort")
+    mode.add_argument("--rollout", action="store_true",
+                      help="Switch all six signed backends over retained results and pending effects across two restarts")
     args = parser.parse_args()
     run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog,
-        failure_limits=args.failure_limits, concurrent_retry=args.concurrent_retry)
+        failure_limits=args.failure_limits, concurrent_retry=args.concurrent_retry, switch=args.rollout)
 
 
 if __name__ == "__main__":

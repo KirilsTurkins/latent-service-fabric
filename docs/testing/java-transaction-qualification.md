@@ -105,6 +105,19 @@ python3 tools/run_java_values_qualification.py "${native[@]}" "${recipient[@]}" 
 | `run_java_early_http_qualification.py` | `forbidden-http-before-stage` | `early-http.json` | Typed denial, no TCP contact and no state change |
 | `run_java_values_qualification.py` | `put-once-poststage-http-denial` | `poststage.json` | Typed denial after staging, retained rejection, no committed state or intent and no recipient POST |
 
+In the values run, the first update writes two keys. Read one entry and
+save the returned continuation. After two more commits, the signed scan
+must reject that continuation in a fresh activation. The fixture unwraps
+the refused guest operation, so HTTP returns 502 with an empty query
+receipt and no state view. A new scan starts from the prefix. Never use a
+continuation as a request for a historical snapshot.
+
+The same run sends an out-of-range byte in the prefix and in a present
+optional cursor, then a limit above u32. All three are rejected before
+execution. A valid maximum byte finds no matching entries. A two-entry
+scan and a point query must agree on the latest view. Inspect command
+and pending-effect counts before and after the reads.
+
 For a separate [six-client recovery run](installed-transaction-recovery.md#recover-with-all-six-external-sdks),
 pass the prepared SDK products with `--client-products` and use a fresh
 output directory. This selects reply loss and recovery instead of the
