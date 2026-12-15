@@ -104,3 +104,81 @@ fn unwinding_shared_reader_retires_currentness_for_readers_and_writers() {
         "admission-authority-poisoned"
     );
 }
+
+#[test]
+fn independent_reader_checks_live_grant_during_publication_without_entering_another_commit() {
+    let fixture = Fixture::new();
+    let directory = tempfile::tempdir().unwrap();
+    let authority = owner(&fixture, directory.path());
+    let admitted = authority
+        .verify(&TenantId("tests".into()), fixture.upload())
+        .unwrap();
+    let reader = Arc::clone(&admitted.grant);
+    admitted
+        .grant
+        .with_current(&mut |checker| {
+            checker.check()?;
+            assert_eq!(
+                admitted.grant.check_current().unwrap_err().message,
+                "admission-authority-busy"
+            );
+            let concurrent = Arc::clone(&reader);
+            std::thread::spawn(move || {
+                concurrent.check_current().unwrap();
+                assert_eq!(
+                    concurrent
+                        .with_current(&mut |_| panic!("nested commit"))
+                        .unwrap_err()
+                        .message,
+                    "admission-authority-busy"
+                );
+            })
+            .join()
+            .unwrap();
+            checker.check()
+        })
+        .unwrap();
+    admitted
+        .grant
+        .with_current(&mut |checker| checker.check())
+        .unwrap();
+    authority.retire();
+    assert!(reader.check_current().is_err());
+}
+
+#[test]
+fn independent_capability_checks_share_the_epoch_but_reject_recursive_entry() {
+    let fixture = Fixture::new();
+    let directory = tempfile::tempdir().unwrap();
+    let authority = owner(&fixture, directory.path());
+    let admitted = authority
+        .verify(&TenantId("tests".into()), fixture.upload())
+        .unwrap();
+    let grant = admitted.grant;
+    grant
+        .with_current_use(&mut |checker| {
+            checker.check()?;
+            assert!(grant.check_current().is_err());
+            assert!(grant
+                .with_current_use(&mut |_| panic!("recursive access"))
+                .is_err());
+            assert!(grant
+                .with_current(&mut |_| panic!("recursive publication"))
+                .is_err());
+            let concurrent = Arc::clone(&grant);
+            std::thread::spawn(move || {
+                concurrent
+                    .with_current_use(&mut |other| other.check())
+                    .unwrap();
+            })
+            .join()
+            .unwrap();
+            assert!(authority.inner.state.try_write().is_err());
+            checker.check()
+        })
+        .unwrap();
+    authority.retire();
+    assert!(grant
+        .with_current_use(&mut |_| panic!("retired grant"))
+        .is_err());
+}

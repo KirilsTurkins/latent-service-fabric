@@ -51,7 +51,6 @@ struct Inner {
     // Immutable readers do not exclude final publication. The separate fence
     // preserves exclusive commits and rejects nested entry without a wait queue.
     commit_fence: Mutex<()>,
-    committing: AtomicBool,
     // Durable control operations acquire ledger before state. Grant checkpoints
     // acquire only state and never wait for the filesystem owner.
     ledger: Mutex<Ledger>,
@@ -64,15 +63,34 @@ struct Inner {
 
 struct VerificationPermit<'owner>(&'owner AtomicBool);
 
-struct CommitFence<'owner> {
-    committing: &'owner AtomicBool,
-    _guard: MutexGuard<'owner, ()>,
+// A callback may recheck through its borrowed checker, but cannot recurse
+// into the original owner. Guards live only on the synchronous calling thread.
+// Another thread can sample the same policy under an independent read lock.
+thread_local! {
+    static ACTIVE_FENCE: std::cell::Cell<Option<*const Inner>> = const { std::cell::Cell::new(None) };
 }
 
-impl Drop for CommitFence<'_> {
-    fn drop(&mut self) {
-        self.committing.store(false, Ordering::Release);
+struct CallbackScope;
+
+impl CallbackScope {
+    fn enter(owner: &Inner) -> Result<Self, PlatformError> {
+        if ACTIVE_FENCE.get().is_some() {
+            return Err(unavailable("admission-authority-busy"));
+        }
+        ACTIVE_FENCE.set(Some(std::ptr::from_ref(owner)));
+        Ok(Self)
     }
+}
+
+impl Drop for CallbackScope {
+    fn drop(&mut self) {
+        ACTIVE_FENCE.set(None);
+    }
+}
+
+struct CommitFence<'owner> {
+    _scope: CallbackScope,
+    _guard: MutexGuard<'owner, ()>,
 }
 
 struct CurrentnessWrite<'owner> {
@@ -261,7 +279,6 @@ impl SupplyChainAuthority {
                 halted: AtomicBool::new(false),
                 reader_poisoned: AtomicBool::new(false),
                 commit_fence: Mutex::new(()),
-                committing: AtomicBool::new(false),
                 clock_metadata: clock::Metadata::new(&state),
                 state: RwLock::new(state),
             }),
@@ -592,9 +609,8 @@ impl Inner {
             std::sync::TryLockError::WouldBlock => unavailable("admission-authority-busy"),
             std::sync::TryLockError::Poisoned(_) => unavailable("admission-authority-poisoned"),
         })?;
-        self.committing.store(true, Ordering::Release);
         Ok(CommitFence {
-            committing: &self.committing,
+            _scope: CallbackScope::enter(self)?,
             _guard: guard,
         })
     }
@@ -630,7 +646,7 @@ impl Inner {
         if self.commit_fence.is_poisoned() {
             return Err(unavailable("admission-authority-poisoned"));
         }
-        if self.committing.load(Ordering::Acquire) {
+        if ACTIVE_FENCE.get() == Some(std::ptr::from_ref(self)) {
             return Err(unavailable("admission-authority-busy"));
         }
         let state = self.state.try_read().map_err(|error| match error {

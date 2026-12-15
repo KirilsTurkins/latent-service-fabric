@@ -39,6 +39,54 @@ async fn shared_idle_connection_owns_no_activation_and_reuses_the_real_socket() 
     server.await.unwrap();
 }
 #[tokio::test]
+async fn idle_peer_fin_is_consumed_before_submitting_the_next_request() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (release, parked) = tokio::sync::oneshot::channel();
+    let (closed, fin) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(async move {
+        let (mut original, _) = listener.accept().await.unwrap();
+        read_request(&mut original).await;
+        original
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .await
+            .unwrap();
+        parked.await.unwrap();
+        original.shutdown().await.unwrap();
+        closed.send(()).unwrap();
+        // Keep the read half open so a write followed by a retry cannot pass.
+        assert_eq!(original.read(&mut [0]).await.unwrap(), 0);
+        let (mut replacement, _) = listener.accept().await.unwrap();
+        let request = read_request(&mut replacement).await;
+        assert!(request.starts_with(b"GET /allowed HTTP/1.1\r\n"));
+        replacement
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            .await
+            .unwrap();
+    });
+    let f = Fixture::new(config(port));
+    let fetch = || async {
+        let (session, _) = f.session(5000);
+        let done = f
+            .provider
+            .start(&session, request(port, HttpMethod::Get))
+            .unwrap()
+            .await
+            .unwrap();
+        assert!(done.response.is_ok(), "{:?}", done.response.err());
+    };
+    fetch().await;
+    assert_eq!(f.pools.snapshot().unwrap().idle_connections, 1);
+    release.send(()).unwrap();
+    fin.await.unwrap();
+    // Give the local reactor a turn to observe the already-sent FIN.
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    fetch().await;
+    server.await.unwrap();
+    f.clean().await;
+}
+
+#[tokio::test]
 async fn healthy_inflight_requests_share_bounded_provider_capacity() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();

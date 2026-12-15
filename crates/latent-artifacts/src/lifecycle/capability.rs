@@ -473,7 +473,9 @@ impl ReleaseUseEligibility {
                 },
             )
         } else if let Some(proof) = entries.iter().find_map(|entry| entry.admission.as_ref()) {
-            proof.with_current(&mut |admission| {
+            // This path holds only a lifecycle read guard on an existing
+            // release. Catalog adoption retains the exclusive grant fence.
+            proof.with_current_use(&mut |admission| {
                 let checker = Checked {
                     owner: &first.lifecycle.owner,
                     entries,

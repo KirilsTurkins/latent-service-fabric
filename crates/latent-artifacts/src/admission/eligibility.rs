@@ -168,14 +168,32 @@ impl ReleaseEligibility {
         action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
         self.owner.check()?;
-        self.grant.with_current(&mut |checker| {
-            let checked = OwnerRecheck {
-                owner: &self.owner,
-                checker,
-            };
-            checked.check()?;
-            action(&checked)
-        })
+        self.grant
+            .with_current(&mut |checker| self.with_checked_owner(checker, action))
+    }
+
+    /// Hold current authority for a capability operation on an existing
+    /// publication. Catalog adoption still requires the exclusive callback.
+    pub fn with_current_use(
+        &self,
+        action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        self.owner.check()?;
+        self.grant
+            .with_current_use(&mut |checker| self.with_checked_owner(checker, action))
+    }
+
+    fn with_checked_owner(
+        &self,
+        checker: &dyn AdmissionRecheck,
+        action: &mut dyn FnMut(&dyn AdmissionRecheck) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        let checked = OwnerRecheck {
+            owner: &self.owner,
+            checker,
+        };
+        checked.check()?;
+        action(&checked)
     }
 }
 
