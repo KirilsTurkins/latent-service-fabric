@@ -682,6 +682,7 @@ and its dependencies unchanged until the last process exits.
 ```bash
 umask 077
 python3 sdk/c/tools/build.py --build-dir "$Runs/c-sdk"
+python3 sdk/go/generate.py
 python3 sdk/java-client/tools/build.py build
 (cd sdk/typescript-client && npm ci --ignore-scripts)
 python3 tools/build_phase4_client_probes.py \
@@ -705,6 +706,21 @@ Inspect `campaign-receipt.json` for `externalRecoveryQualified` and all six
 participants. Each must preserve identity across recovery, refuse a changed
 input and two out-of-scope callers, read at the committed minimum and abort
 a stale edit without changing the business key. The seed and six commits
-leave seven effects pending while dispatch is paused. Use the separate
-delivery workload to verify provider acknowledgements. Keep all generated
-inputs and receipts private.
+leave seven effects pending while dispatch is paused. For each client,
+check the original commit by receipt, cancellation after commit, a pending
+effect and its bounded history. The application must be refused dispatcher
+inspection.
+
+A separate process uses the test operator role. Each SDK checks the namespace
+and paused dispatcher, submits an incompatible profile that must fail, then
+uses the original generation for one explicit pause. A second lookup with
+the same action and generation must match the receipt. The CLI independently
+checks the operator, generation change and durable audit acknowledgement.
+
+After explicit resume the isolated HTTPS recipient must hold exactly seven
+distinct records. Each client reads its own acknowledgement and walks the
+history one row at a time, following a cursor even after an empty page.
+Expect `pausedBeforeDispatch` and `recipientRecords` to equal seven,
+`pausedOperations` to equal six and `pendingEffects` to equal zero.
+Recipient acceptance covers this controlled endpoint only. Keep all
+generated inputs and receipts private.

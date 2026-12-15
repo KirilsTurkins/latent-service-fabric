@@ -39,7 +39,11 @@ typedef struct probe {
 } probe;
 
 static void finish(probe *p, latent_profile_call *call) {
-    assert(call != NULL);
+    if (!call) {
+        /* A rejected profile completes inline and returns no local handle. */
+        assert(p->stale && p->completed == 1);
+        return;
+    }
     for (unsigned step = 0; p->completed == 0 && step < 1000; ++step)
         assert(latent_transport_poll(p->owner, 10));
     assert(p->completed == 1);
@@ -181,7 +185,7 @@ static void receipt(const probe *p, const latent_transaction_dispatcher_operatio
 RECEIVE(paused, control_dispatcher) {
     probe *p = context;
     if (p->stale) {
-        assert(!r && failure);
+        assert(!r && failure && failure->transport.category == LATENT_PROFILE_FAILURE_CATEGORY_INVALID_REQUEST);
     } else {
         assert(!failure && r && r->value.has_receipt && r->value.paused && r->value.has_audit_ack);
         assert(!r->value.replayed && r->value.published);

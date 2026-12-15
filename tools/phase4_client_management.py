@@ -23,6 +23,7 @@ def check_pause(client, operation, before):
     after = {"ownerEpoch": before["ownerEpoch"], "revision": str(int(before["revision"]) + 1)}
     require(reply["outcomeKnown"] is True and reply["data"]["auditAcknowledgement"] is not None
             and receipt["authenticatedOperator"] == lifecycle.operator_actor()
+            and receipt["actorTenant"] == lifecycle.cfg.TENANT
             and receipt["operationId"] == operation and receipt["action"] == "DISPATCHER_ACTION_PAUSE"
             and receipt["disposition"] == "STATE_OPERATION_DISPOSITION_COMMITTED"
             and receipt["beforeGeneration"] == before and receipt["afterGeneration"] == after
