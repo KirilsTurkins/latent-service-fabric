@@ -101,6 +101,7 @@ pub(super) fn settings(root: &std::path::Path, store: ProtectedStoreConfig) -> S
         dispatcher: latent_effects::runtime::DispatcherConfig::default(),
         checkpoint_root: root.join("checkpoint"),
         startup_timeout: Duration::from_secs(5),
+        result_retention_millis: 86_400_000,
         operations: Vec::new(),
         tenant_quotas: vec![serde_json::from_value(json!({
             "tenant":"examples","limits":{"stateKeys":32,"stateBytes":65536,

@@ -92,6 +92,12 @@ receipt reports the actual file sizes, I/O and elapsed time. Physical
 uncertainty holds the store for recovery. Business records and recovery
 floors are preserved by successful compaction.
 
+The optional `state.resultRetentionMillis` setting applies to **new** claims.
+A value of `60000` selects a one-minute response window for a disposable test.
+The default is one day. Changing the setting and restarting cannot shorten or
+extend an existing claim. Inspect its actual result deadline before planning
+maintenance. Keep delivery and recovery windows long enough for real clients.
+
 For a stopped single-namespace installation with its namespace active and
 ready, use `sweep-result-bodies` with protected `purge-expired-payload`
 permission. Copy the inspected `view`

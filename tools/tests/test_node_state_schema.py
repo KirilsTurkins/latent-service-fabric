@@ -84,12 +84,15 @@ class NodeStateSchema(unittest.TestCase):
     def test_original_startup_deadline_and_reserved_recovery_bounds_are_finite(self):
         for name, values in {
             "startupTimeoutMillis": (0, 1, 999, 60001, True, None, 1.5),
+            "resultRetentionMillis": (0, 59999, 86400001, None, True, 60000.5),
             "configurationEpoch": (0, 18446744073709551616, True, None),
             "checkpointRoot": ("", "relative", None, "/" + "x" * 4096),
             "storeIdentity": ("", "x" * 129, "ambiguous identity", None),
         }.items():
             for value in values:
                 self.assertFalse(VALIDATOR.is_valid(dict(configuration(), **{name: value})), (name, value))
+        for horizon in (60000, 86400000):
+            VALIDATOR.validate(dict(configuration(), resultRetentionMillis=horizon))
         for duration in (1000, 60000):
             VALIDATOR.validate(dict(configuration(), startupTimeoutMillis=duration))
         for section, name, value in (("native", "maximumLifetimeMillis", 3600001),
