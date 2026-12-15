@@ -256,7 +256,6 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertEqual(set(json.loads((target / "templates.json").read_bytes())["templates"]), expected)
             self.assertEqual(len(inventories), 2)
 
-    @unittest.skipUnless(sys.platform == "linux", "owned node credentials require Linux")
     def test_transaction_scenario_uses_only_the_installed_subject_on_the_same_node(self):
         from tools.dev_workflow import cleanup, paths, state, transaction_profile
         from tools.dev_workflow.client import Client
@@ -264,6 +263,18 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "test-caller"
             paths.new_directory(root)
+            if sys.platform == "win32":
+                # Exercise the same credential, identity and purge checks using the
+                # frontend's private files. Only Linux owns the uid and supervisor.
+                def read_caller(path, maximum, *, private, owners):
+                    self.assertTrue(private)
+                    self.assertEqual(owners, {0, 10001})
+                    self.assertEqual(path, root / "transaction-caller.json")
+                    return paths.read(root, path.name, maximum)
+
+                self.enterContext(patch("os.geteuid", create=True, return_value=10001))
+                self.enterContext(patch("tools.native_runtime.files.read", side_effect=read_caller))
+                self.enterContext(patch("tools.dev_workflow.service.request", side_effect=FileNotFoundError))
             directory = root / "runtime/config"
             directory.mkdir(parents=True, mode=0o700)
             node = {"bind": "127.0.0.1:55335", "credentials": [

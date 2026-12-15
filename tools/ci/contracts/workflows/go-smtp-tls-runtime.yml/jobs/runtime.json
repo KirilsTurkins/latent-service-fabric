@@ -29,7 +29,7 @@
       {
         "if": "${{ github.event_name == 'pull_request' || github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}",
         "name": "Install captured Go compiler namespace for published client",
-        "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        "run": "sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
       },
       {
         "name": "Check exact input ownership cancellation and fail-closed selection",
@@ -128,7 +128,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Verify the packaged operator audit against the original client certificate refusal on the same tenant",
+  "reviewReason": "Use signed Ubuntu sources for the Ubuntu bubblewrap package so the unrelated Microsoft repository cannot block guest TLS.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
