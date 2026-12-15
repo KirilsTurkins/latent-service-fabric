@@ -420,7 +420,7 @@ def exercise_counter(counter, run_stage):
     return run_stage(lambda: counter.commit(selected))
 
 
-def system_counter(plan, retained):
+def system_counter(plan, retained, *, check_checkpoint=False):
     def stage(operation):
         start_service(plan)
         try:
@@ -434,6 +434,8 @@ def system_counter(plan, retained):
     protected = protected_hashes()
     counter.refuse_downgrade()
     time.sleep(6)
+    if check_checkpoint:
+        counter.refuse_missing_checkpoint()
     bootstrap(plan, "preflight", "--retained-state", identity=service_identity())
     start_service(plan)
     before = systemctl("show", "lsf.service", "--property=MainPID", "--value")
@@ -499,7 +501,7 @@ def initial(plan):
     passed("same-version-configuration-key-credential-and-process-preservation")
     counter = None
     if "counterFixture" in plan and plan["profile"] == "external-capsule-v1":
-        counter = system_counter(plan, retained)
+        counter = system_counter(plan, retained, check_checkpoint=True)
         protected = protected_hashes()
     write(STATE, {"installationId": result["installationId"], "retained": retained, "protected": protected,
                   "counter": counter,
@@ -681,6 +683,8 @@ def rootless_counter(target, *, upgrade=False):
     original = exercise_counter(counter, stage)
     counter.refuse_downgrade()
     time.sleep(6)
+    if not upgrade:
+        counter.refuse_missing_checkpoint()
     bootstrap(plan, "preflight", "--retained-state")
     protected = protected_hashes(directory / "config")
     if upgrade:

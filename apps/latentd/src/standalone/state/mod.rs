@@ -41,7 +41,8 @@ pub(crate) fn check_retained(
     settings: &crate::config::NodeSettings,
 ) -> Result<(), latent_core::PlatformError> {
     use latent_core::{ActivationClock, SystemActivationClock};
-    use latent_state::{embedded::StoreError, store_identity::StoreIdentity};
+    use latent_effects::dispatch_store::DispatchCatalog;
+    use latent_state::protected_store::ProtectedCheckpointConfig;
     use std::sync::Arc;
 
     let state = settings.state.as_ref().ok_or_else(unavailable)?;
@@ -60,15 +61,15 @@ pub(crate) fn check_retained(
     let quotas = validation::quotas(state);
     state
         .store
-        .check_retained(
+        .check_retained_installation(
             bootstrap.take_memory()?,
             crate::config::state::STARTUP_VALIDATOR_BYTES,
-            |view| {
-                if StoreIdentity::inspect(view)?.as_ref() != Some(&state.store_identity) {
-                    return Err(StoreError::UnsupportedFormat);
-                }
-                validation::validate(view, &state.store_identity, &quotas, &original)
+            &ProtectedCheckpointConfig {
+                root: state.checkpoint_root.clone(),
             },
+            &state.store_identity,
+            DispatchCatalog::checkpoint,
+            |view| validation::validate_inventory(view, &state.store_identity, &quotas, &original),
         )
         .map_err(|_| unavailable())
 }

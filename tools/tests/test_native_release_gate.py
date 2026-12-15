@@ -99,6 +99,9 @@ class ReleaseGateTests(unittest.TestCase):
         for profile, phases in (("local-experimental-v1", local), ("external-capsule-v1", external)):
             report = {"profile": profile, "counterComponentSha256": digest, "predecessorCounterSha256": previous_guest,
                       "guestResults": phases, "predecessor": previous}
+            with self.assertRaisesRegex(InstallError, "missing-checkpoint-control"):
+                counter_upgrades(report, manifest)
+            phases[0]["checks"].insert(0, "refused-missing-checkpoint-without-initialization")
             counter_upgrades(report, manifest)
             for change in ({"stateBeforeUpgrade": False}, {"unsupportedDowngradeRejected": False},
                            {"fromCommit": "f" * 40}, {"counter": dict(original, reject=original["commit"])},

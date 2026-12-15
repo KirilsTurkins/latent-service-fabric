@@ -298,7 +298,11 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
             if node.get("supplyChain", {}).get("mode") == "enforced":
                 # Preserve the stopped node's existing admission lease interval.
                 time.sleep(6)
-        if state and state["currentVersion"] != selected and node.get("state") is not None:
+        # Reinstall after removal selects an executable again, even if its
+        # version is unchanged. An in-place refresh of a running installation
+        # must not open the live state store for stopped-node inspection.
+        if (state and node.get("state") is not None
+                and (state["status"] == "removed" or state["currentVersion"] != selected)):
             preflight = retained_upgrade_preflight(layout, state, identity, selected, pending, restore_running)
         # A resumed preflight can succeed and then stop during activation.
         # Retire the earlier refusal before changing configuration or selection.

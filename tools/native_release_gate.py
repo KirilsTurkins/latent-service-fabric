@@ -83,6 +83,9 @@ def counter_upgrades(report: dict, manifest: dict) -> None:
         required = {"rootless": {"rootless-reinstall", "rootless-remove-and-reinstall",
                                  "rootless-retained-upgrade", "rootless-downgrade-refusal"}}
         transitions = [("rootless", "retainedUpgrade", True)]
+    target_phase = "initial" if external else "rootless"
+    require("refused-missing-checkpoint-without-initialization" in phases[target_phase].get("checks", []),
+            "candidate-missing-checkpoint-control-required")
     for phase, checks in required.items():
         observed = phases[phase].get("checks", [])
         require(all(("retained-counter-commit-rejection-and-minimum-view-" + check) in observed

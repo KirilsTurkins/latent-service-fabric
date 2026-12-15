@@ -42,6 +42,52 @@ pub(in crate::protected_store) struct CheckpointFile {
     original: Arc<NativeReservation>,
 }
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+impl ProtectedCheckpointConfig {
+    /// Candidate checks have no fresh-store witness. In particular, ordinary
+    /// startup's permission to initialize a lock file does not apply here.
+    pub(in crate::protected_store) fn check_existing(
+        &self,
+        business: &ProtectedRoot,
+        identity: &StoreIdentity,
+        dispatch: Option<(u64, u64)>,
+        inventory: impl FnOnce() -> Result<
+            Option<crate::store_identity::InboxCustodyWatermark>,
+            StoreError,
+        >,
+    ) -> Result<(), StoreError> {
+        let unsafe_root = |_| StoreError::Unavailable;
+        let root = ProtectedRoot::open(&self.root).map_err(unsafe_root)?;
+        root.require_private_owner().map_err(unsafe_root)?;
+        if root.filesystem_type().map_err(unsafe_root)? != 0xef53
+            || !business.is_separate_from(&root).map_err(unsafe_root)?
+        {
+            return Err(StoreError::Invalid);
+        }
+        let (lock, lock_fence) = root
+            .open_mutable_file(LOCK_NAME, 1, false)
+            .map_err(unsafe_root)?;
+        lock.try_lock().map_err(|_| StoreError::Conflict)?;
+        let maximum = u64::try_from(ExternalCheckpoint::MAXIMUM_ENCODED_BYTES)
+            .expect("bounded checkpoint length");
+        let (file, fence) = root
+            .open_mutable_file(FILE_NAME, maximum, false)
+            .map_err(unsafe_root)?;
+        let current = read_record(&file)?;
+        CheckpointFile::check_observation(
+            &current,
+            identity,
+            dispatch,
+            InventoryObservation::Observed(inventory()?),
+        )?;
+        if read_record(&file)? != current {
+            return Err(StoreError::Conflict);
+        }
+        root.check_mutable_file(&fence).map_err(unsafe_root)?;
+        root.check_mutable_file(&lock_fence).map_err(unsafe_root)
+    }
+}
+
 impl CheckpointFile {
     #[cfg_attr(
         not(all(target_os = "linux", target_arch = "x86_64")),

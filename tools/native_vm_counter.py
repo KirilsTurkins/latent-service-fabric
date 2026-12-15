@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import secrets
 import stat
+import tempfile
 
 NAME = "native-counter"
 SERVICE = "examples/native-counter"
@@ -268,6 +269,26 @@ class Counter:
                        and namespace["view"]["namespace"] == read["view"]["namespace"],
                        "counter-read-wrote-command")
         self.g.passed("retained-counter-commit-rejection-and-minimum-view-" + stage)
+
+    def refuse_missing_checkpoint(self):
+        """Keep the original store intact while the candidate checks an empty private sibling."""
+        node = self.g.value(self.node)
+        identity = None if self.plan.get("localDirectory") else self.g.service_identity()
+        with tempfile.TemporaryDirectory(prefix="counter-check-", dir=node["dataDirectory"]) as name:
+            path = Path(name)
+            if identity is not None:
+                os.chown(path, *identity)
+            temporary = dict(node, state=dict(node["state"], checkpointRoot=name))
+            self.replace_node(temporary)
+            try:
+                status, diagnostic = self.g.bootstrap(
+                    self.plan, "preflight", "--retained-state", codes=None, identity=identity)
+                self.g.require(status != 0 and diagnostic.get("diagnostic") ==
+                               "retained-transaction-state-check-failed-use-original-release-and-recovery"
+                               and not any(path.iterdir()), "missing-checkpoint-accepted-or-recreated")
+            finally:
+                self.replace_node(node)
+        self.g.passed("refused-missing-checkpoint-without-initialization")
 
     def refuse_downgrade(self):
         node = self.g.value(self.node)

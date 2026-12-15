@@ -370,8 +370,17 @@ approved predecessor. A running server upgrade also requires `--start`.
 Four release inventories are the hard retention ceiling.
 
 For an existing stateful installation, the candidate checks retained
-transaction formats after physical stop and before release selection. If that
-check refuses an upgrade of a running systemd service requested with
+transaction formats after physical stop and before release selection. The
+same check runs when reinstalling a removed runtime that kept its state,
+including the same version. The candidate must find the original store mode,
+checkpoint and owner locks. It compares the dispatch epoch, clock floor and
+enrolled inbox history against the stopped store. The check cannot repair a
+missing marker or create a new checkpoint. If it fails, keep the store,
+external checkpoint, catalogs and configuration together. Restore the
+complete matching backup if they were separated. A held owner requires a
+clean stop before another attempt.
+
+If that check refuses an upgrade of a running systemd service requested with
 `--start`, the installer verifies the original release, unit and retained store,
 then starts the still-selected original service and checks authenticated
 readiness. The candidate remains unselected, the upgrade returns an error, and
