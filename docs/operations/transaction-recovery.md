@@ -183,6 +183,17 @@ the node's original disposition. The broker progress confirms settlement
 separately. If the broker redelivers that sequence, the authorized input route
 can recover the same disposition and settle it without another business edit.
 
+For a retained attempt, compare `selectedDelivery.retention` (or
+`latestDeliveryRetention` for the latest broker delivery) before and after a
+restart. The fields are unsigned decimal strings. `attemptGeneration` and
+`effectCount` identify the attempt and how many effects it committed.
+`resultExpiresAtUnixMillis` limits response replay. The longer
+`identityExpiresAtUnixMillis` records the original protection window.
+The node can still identify a duplicate and settle its original disposition
+after the response body expires. Never use a local clock comparison to
+authorize a retry, delete a record or acknowledge a message. The node checks
+clock continuity, live ownership, source history and linked retention.
+
 To inspect an earlier delivery after the broker has advanced, include its
 original `streamSequence` as a positive decimal string in the same request.
 The response includes the current `brokerProgress` and the selected sequence

@@ -347,6 +347,18 @@ Supply a positive decimal string as `streamSequence` to look up that original
 delivery instead of the latest broker position. The result uses
 `selectedDelivery.history` and includes `selectedDelivery.abort` only when
 the selected sequence has a retained technical-abort selector.
+For each retained attempt, `selectedDelivery.retention` gives its generation,
+effect count and the original response and identity deadlines as decimal
+strings. Without a selector, use `latestDeliveryRetention`. On an isolated
+test stream hold a rejection before settlement, advance the business data
+by a separate approved command and wait past the response deadline. Inspect
+the same stream sequence again. The attempt, zero effects and both deadlines
+must still match. Resume the original consumer and compare the broker's
+acknowledgement floor with the node's recovered terminal deliveries. A
+recovered rejection terminates the delivery without another backend start
+or new effects. For a held commit, confirm the original effect IDs and
+a single acknowledgement instead. Keep response expiry separate from
+retirement of the protected input identity.
 Use `inspect-inbox-delivery` with the same protected scope and sequence during
 a broker outage. This operation reports `selectedDelivery` from retained node
 history, even when broker progress is unavailable.

@@ -285,6 +285,7 @@ fn scoped_equal_retries_share_one_attempt_and_keep_original_source_and_expiry() 
         ),
         Ok(Some(InboxDeliveryInspection {
             outcome: Outcome::Aborted,
+            retention: InboxRetention::from(&original),
             abort: Some(InboxAbortSelector {
                 command: original.id(),
                 attempt_generation: original.attempt(),
@@ -335,6 +336,7 @@ fn scoped_equal_retries_share_one_attempt_and_keep_original_source_and_expiry() 
         ),
         Ok(Some(InboxDeliveryInspection {
             outcome: Outcome::Pending,
+            retention: InboxRetention::from(&winner),
             abort: None,
             poison_review: None,
         }))
@@ -372,6 +374,90 @@ fn scoped_equal_retries_share_one_attempt_and_keep_original_source_and_expiry() 
         view.get(&attempt_row_key(original.id(), 1)).unwrap(),
         Some(original.encode().unwrap())
     );
+    for family in [
+        Family::Command,
+        Family::State,
+        Family::Outbox,
+        Family::Inbox,
+    ] {
+        assert_eq!(view.scan(family, b"", 16, 1024 * 1024).unwrap().len(), 1);
+    }
+}
+
+#[test]
+fn simultaneous_inbox_retry_ids_advance_one_owner_and_only_one_effect() {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Barrier,
+    };
+
+    let (_dir, store, effects) = accounted::setup(8);
+    let scope = scope();
+    install(&store, &scope);
+    let original = aborted(&store, &effects, &scope);
+    let view = store.snapshot().unwrap();
+    let attempts = ["retry-blue", "retry-green"].map(|id| {
+        let request = retry_request(&original, id);
+        (prepare(&view, &scope, &request, 102), request)
+    });
+    drop(view);
+    let ready = Barrier::new(2);
+    let accepted = AtomicUsize::new(0);
+    let publish_one = |(plan, retry): (PreparedAdmission, RetryRequest)| {
+        ready.wait();
+        let outcome = plan.publish_retry_or_existing(
+            &store,
+            &request(&scope),
+            &retry,
+            || Ok(time(103)),
+            || {
+                accepted.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            permission,
+        );
+        (retry, outcome)
+    };
+    let [mut left, mut right] = std::thread::scope(|threads| {
+        let jobs = attempts.map(|attempt| threads.spawn(move || publish_one(attempt)));
+        jobs.map(|job| job.join().unwrap())
+    });
+    if left.1.is_err() {
+        std::mem::swap(&mut left, &mut right);
+    }
+    let (retry, Ok(PublishedAdmission::New(claim))) = left else {
+        panic!("one new fenced inbox retry expected");
+    };
+    assert!(matches!(right.1, Err(AtomicError::RecoveryRequired)));
+    assert_eq!(accepted.load(Ordering::SeqCst), 1);
+    assert_eq!(claim.record().attempt(), 2);
+    assert_eq!(claim.record().inbox_identity(), original.inbox_identity());
+
+    let view = store.snapshot().unwrap();
+    let envelope = CompleteEnvelope::success(
+        &view,
+        claim,
+        Some(stage(&view)),
+        vec![intent()],
+        value(b"once"),
+        &effects,
+        time(104),
+    )
+    .unwrap();
+    drop(view);
+    let committed = settle(envelope, &store, &effects, 104);
+    assert_eq!(committed.effect_ids().len(), 1);
+    let view = store.snapshot().unwrap();
+    let AdmissionDecision::Existing(replay) =
+        PreparedAdmission::retry(&view, &request(&scope), &retry, time(105), permission).unwrap()
+    else {
+        panic!("winner recovery must not admit new work");
+    };
+    assert_eq!(replay, committed);
+    assert!(matches!(
+        PreparedAdmission::retry(&view, &request(&scope), &right.0, time(105), permission),
+        Err(AtomicError::RecoveryRequired)
+    ));
     for family in [
         Family::Command,
         Family::State,
