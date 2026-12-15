@@ -13,7 +13,7 @@ impl TransactionStagingObserver for Observed {
     }
 }
 
-fn intent(binding: &str) -> Intent {
+pub(super) fn intent(binding: &str) -> Intent {
     Intent {
         binding: binding.into(),
         operation: "event".into(),

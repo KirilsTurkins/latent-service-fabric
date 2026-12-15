@@ -80,13 +80,14 @@ impl Fixture {
     }
 
     pub async fn with_staging() -> Self {
-        Self::with_native_configuration(
-            latent_core::native_capacity::NativeCapacityLimits::default(),
-            true,
-            false,
-            false,
-        )
-        .await
+        Self::with_staging_limits(latent_core::native_capacity::NativeCapacityLimits::default())
+            .await
+    }
+
+    pub async fn with_staging_limits(
+        limits: latent_core::native_capacity::NativeCapacityLimits,
+    ) -> Self {
+        Self::with_native_configuration(limits, true, false, false).await
     }
 
     pub async fn with_trigger() -> Self {

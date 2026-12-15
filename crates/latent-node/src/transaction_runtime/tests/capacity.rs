@@ -1,3 +1,5 @@
+mod publication;
+
 use super::*;
 use latent_core::native_capacity::NativeCapacityLimits;
 use latent_manifest::TransactionOperationMode;
