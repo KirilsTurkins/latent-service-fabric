@@ -27,9 +27,9 @@ static void Require(bool valid, string stage)
     if (!valid) throw new InvalidOperationException(stage);
 }
 
-if (args.Length != 8)
+if (args.Length != 8 && !(args.Length == 9 && args[8] == "--verify-restored"))
 {
-    Console.Error.WriteLine("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE");
+    Console.Error.WriteLine("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]");
     return 2;
 }
 
@@ -94,10 +94,28 @@ async Task Query(BoundedClient client, ReadOnlyMemory<byte> minimum, Cancellatio
         Encoding.UTF8.GetBytes("[\"alice\"]"), "application/vnd.latent.wit-values.v1+json", null, 0, null,
         budget, new Dictionary<string, string>());
     var request = new Tx.QueryRequest(profile, invocation, ns, Entity, minimum);
+    if (args.Length == 9)
+    {
+        try
+        {
+            await client.QueryAsync(request, options, token);
+            throw new InvalidOperationException("Accepted pre-restore minimum");
+        }
+        catch (Tx.TransactionException refused) when (refused.Failure.Transport.GrpcStatus == 10 &&
+                                                       refused.Failure.Observed is null)
+        {
+            request = request with
+            {
+                Invocation = invocation with { ActivationId = "dotnet-order-draft-" + Guid.NewGuid() },
+                MinimumViewVersion = null
+            };
+        }
+    }
     var value = (await client.QueryAsync(request, options, token)).Value;
     var view = value.View ?? throw new InvalidOperationException("Missing query view");
     var success = value.Invocation?.Success ?? throw new InvalidOperationException("Missing query result");
     Require(value.Source?.PublicationId == publication.Id && view.Namespace == ns && !view.Version.IsEmpty &&
+            (args.Length == 8 || !view.Version.Span.SequenceEqual(minimum.Span)) &&
             success.CommittedStateVersion is null && success.EffectIds.Count == 0, "Fresh read-only view");
     using var frame = JsonDocument.Parse(success.Payload);
     var draft = frame.RootElement[0].GetProperty("ok");

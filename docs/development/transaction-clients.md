@@ -106,13 +106,22 @@ Every example takes the same eight positional arguments in order.
 6. `ROUTE` is the installed Alice service name without the `examples/` prefix.
 
 Supply Alice's current token followed by Bob's token on private standard
-input, each one to 8192 printable non-space ASCII bytes followed by LF.
+input, each one to 256 printable non-space ASCII bytes followed by LF for the shared
+exercise. The C transport sets this common limit.
 Use an owner-only file outside the checkout or a protected pipe. The examples
 never submit an edit. They check the original command, its exact commit,
 both linked effects, rejection without business writes and Bob's denial.
 The query uses the committed version as a lower bound. A newer coherent
 view is valid even when it differs from the original response. An effect
 record alone does not establish that the recipient processed its payload.
+
+For a reviewed older-history restore, append `--verify-restored` to the same
+example command. The commit and rejection must both survive. The original
+minimum must conflict with gRPC status 10 and no observed outcome. Only then
+does the example make a separate read without a minimum and require a different
+view. Use the independent [restore checks](../testing/installed-transaction-recovery.md)
+to confirm the recovery epoch changed. A conflict by itself cannot establish
+that. Leave this option off after an ordinary restart.
 
 ## Transport and recovery APIs
 

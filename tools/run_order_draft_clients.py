@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = ("endpoint", "incarnation", "publication", "committed_key", "rejected_key", "command", "attempt", "route")
-MAX_CREDENTIAL = 8192
+MAX_CREDENTIAL = 256  # Shared ceiling of the six transports, including C.
 
 
 def participants():
@@ -30,7 +30,7 @@ def participants():
 
 def credentials(stream):
     pair = [stream.readline(MAX_CREDENTIAL + 2) for _ in range(2)]
-    if not all(re.fullmatch(rb"[!-~]{1,8192}\n", line) for line in pair) or pair[0] == pair[1]:
+    if not all(len(line) <= MAX_CREDENTIAL + 1 and re.fullmatch(rb"[!-~]+\n", line) for line in pair) or pair[0] == pair[1]:
         raise ValueError("two distinct LF-terminated credentials required on standard input")
     return b"".join(pair)
 
@@ -42,6 +42,8 @@ def run(args, stream):
     selectors = tuple(getattr(args, field) for field in FIELDS)
     if args.committed_key == args.rejected_key or any(not item or len(item) > 512 for item in selectors):
         raise ValueError("use the two distinct original keys and bounded draft selectors")
+    if args.verify_restored:
+        selectors += ("--verify-restored",)
     pair = credentials(stream)
     for language, command in participants().items():
         try:
@@ -56,6 +58,8 @@ def run(args, stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-restored", action="store_true",
+                        help="After reviewed restore, require conflict on the old minimum and read the new history.")
     for field in FIELDS:
         parser.add_argument(field)
     args = parser.parse_args()

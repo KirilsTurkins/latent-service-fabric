@@ -5,7 +5,7 @@ import { RpcClient } from "../dist/node/index.js";
 import { CommandOutcome, currentProfile } from "../dist/transactions.js";
 
 const tenant = "examples", entity = "alice";
-const [endpoint, incarnation, publication, committedKey, rejectedKey, commandId, attemptId, route] =
+const [endpoint, incarnation, publication, committedKey, rejectedKey, commandId, attemptId, route, mode] =
   process.argv.slice(2);
 const namespace = { tenant, namespace: "order-drafts-alice", incarnation };
 const authorizationPublication = { tenant, id: publication };
@@ -80,7 +80,19 @@ async function query(client, minimumViewVersion) {
       logBytes: 0n, effectCount: 0, wallTimeLimitMillis: 10_000n,
     },
   };
-  const { value } = await client.query({ profile: currentProfile(), namespace, entity, minimumViewVersion, invocation });
+  const request = { profile: currentProfile(), namespace, entity, invocation };
+  const original = client.query({ ...request, minimumViewVersion });
+  let response;
+  if (mode === "--verify-restored") {
+    await assert.rejects(original, error =>
+      error?.failure?.grpcStatus === 10 && error.failure.observedTransaction === undefined);
+    response = await client.query({ ...request,
+      invocation: { ...invocation, activationId: "typescript-order-draft-" + randomUUID() } });
+    assert.notDeepEqual(Array.from(response.value.view.version), Array.from(minimumViewVersion));
+  } else {
+    response = await original;
+  }
+  const { value } = response;
   assert.equal(value.source?.publicationId, publication);
   assert.deepEqual(value.view?.namespace, namespace);
   const success = value.invocation?.success;
@@ -108,8 +120,8 @@ async function run() {
   }
 }
 
-if (process.argv.length !== 10) {
-  console.error("Usage: node order-draft-recovery.mjs ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE");
+if (process.argv.length !== 10 && !(process.argv.length === 11 && mode === "--verify-restored")) {
+  console.error("Usage: node order-draft-recovery.mjs ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]");
   process.exitCode = 2;
 } else {
   try {

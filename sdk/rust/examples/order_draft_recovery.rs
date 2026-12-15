@@ -150,44 +150,53 @@ impl Draft<'_> {
     // lsf-example-end: recover-order-draft
 
     // lsf-example-begin: query-order-draft
-    async fn query(&self, client: &RpcClient, minimum: Vec<u8>) -> Result<()> {
+    async fn query(&self, client: &RpcClient, minimum: Vec<u8>, restored: bool) -> Result<()> {
         let timestamp = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_err(|_| "clock")?
             .as_nanos();
-        let response = client
-            .query(
-                tx::QueryRequest {
-                    profile: Some(tx::current_profile()),
-                    invocation: Some(InvokeRequest {
-                        activation_id: Some(format!("rust-order-draft-{timestamp}")),
-                        target: Some(InvocationTarget {
-                            tenant: TENANT.into(),
-                            service: format!("{TENANT}/{}", self.route),
-                            contract: "examples:order-draft/api@1.0.0".into(),
-                            function: "query".into(),
-                            route: Some(self.route.into()),
-                        }),
-                        payload: br#"["alice"]"#.to_vec(),
-                        media_type: "application/vnd.latent.wit-values.v1+json".into(),
-                        budget: Some(ResourceBudget {
-                            cpu_fuel: 1_000_000_000,
-                            memory_bytes: 67_108_864,
-                            state_read_bytes: 1_048_576,
-                            wall_time_limit_millis: Some(10_000),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    }),
-                    namespace: Some(self.namespace.clone()),
-                    entity: Some(ENTITY.into()),
-                    minimum_view_version: Some(minimum),
-                },
-                options(),
-            )
-            .await
-            .map_err(|_| "query")?
-            .value;
+        let request = |activation, lower_bound| tx::QueryRequest {
+            profile: Some(tx::current_profile()),
+            invocation: Some(InvokeRequest {
+                activation_id: Some(format!("rust-order-draft-{timestamp}-{activation}")),
+                target: Some(InvocationTarget {
+                    tenant: TENANT.into(),
+                    service: format!("{TENANT}/{}", self.route),
+                    contract: "examples:order-draft/api@1.0.0".into(),
+                    function: "query".into(),
+                    route: Some(self.route.into()),
+                }),
+                payload: br#"["alice"]"#.to_vec(),
+                media_type: "application/vnd.latent.wit-values.v1+json".into(),
+                budget: Some(ResourceBudget {
+                    cpu_fuel: 1_000_000_000,
+                    memory_bytes: 67_108_864,
+                    state_read_bytes: 1_048_576,
+                    wall_time_limit_millis: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            namespace: Some(self.namespace.clone()),
+            entity: Some(ENTITY.into()),
+            minimum_view_version: lower_bound,
+        };
+        let original = client
+            .query(request(1, Some(minimum.clone())), options())
+            .await;
+        let response = if restored {
+            match original {
+                Err(conflict)
+                    if conflict.transport.grpc_status == Some(10)
+                        && conflict.observed.is_none() => {}
+                _ => return Err("expected pre-restore minimum conflict"),
+            }
+            client.query(request(2, None), options()).await
+        } else {
+            original
+        }
+        .map_err(|_| "query")?
+        .value;
         let view = response.view.ok_or("query view")?;
         let success = response
             .invocation
@@ -199,6 +208,7 @@ impl Draft<'_> {
         if response.source.as_ref().map(|s| &s.publication_id) != Some(&self.publication.id)
             || view.namespace.as_ref() != Some(&self.namespace)
             || view.version.is_empty()
+            || (restored && view.version == minimum)
             || projection["draft-id"] != ENTITY
             || projection["namespace-view"] != serde_json::json!(view.version)
             || success.committed_state_version.is_some()
@@ -253,7 +263,7 @@ async fn run(args: &[String]) -> Result<()> {
             .shutdown(Instant::now() + Duration::from_secs(5))
             .await
             .map_err(|_| "second client shutdown")?;
-        draft.query(&client, minimum?).await
+        draft.query(&client, minimum?, args.len() == 9).await
     }
     .await;
     client
@@ -266,13 +276,17 @@ async fn run(args: &[String]) -> Result<()> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
-    if args.len() != 8 {
-        eprintln!("Usage: order_draft_recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE");
+    if args.len() != 8 && !(args.len() == 9 && args[8] == "--verify-restored") {
+        eprintln!(
+            "Usage: order_draft_recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]"
+        );
         return 2.into();
     }
     match run(&args).await {
         Ok(()) => {
-            println!("Recovered commit, effects and rejection, verified subject isolation and queried the draft.");
+            println!(
+                "Recovered commit, effects and rejection, verified subject isolation and queried the draft."
+            );
             ExitCode::SUCCESS
         }
         Err(stage) => {

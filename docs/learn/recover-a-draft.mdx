@@ -58,7 +58,7 @@ From the repository root on Linux, set the eight
 [selectors](../development/transaction-clients.md#recover-an-order-draft-after-restart).
 Point `PRIVATE_CREDENTIAL_INPUT` at an owner-only file outside the checkout
 containing Alice's current token on the first line and Bob's on the second.
-End each line with LF. Keep tokens out of command arguments and shell history.
+Use 1 to 256 printable, non-space ASCII characters per token. End each line with LF. Keep tokens out of command arguments and shell history.
 
 ```bash
 python3 tools/run_order_draft_clients.py \
@@ -76,6 +76,14 @@ Use the committed version as a lower bound for a fresh query. Later edits can
 advance the visible draft while the original receipt stays the same.
 
 <CodeExample example="client/order-draft-recovery" region="query-order-draft" />
+
+An [older-history restore](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore)
+changes the recovery epoch. Once an operator verifies that change, completes
+reconciliation and resumes the restored namespace, run the same command with
+`--verify-restored` after `"$ROUTE"`. Use a snapshot containing both original
+commands. The clients must now see a conflict on the old minimum and obtain
+a different fresh view. Never use this mode to clear an unexplained conflict
+on an ordinary restart.
 
 | Observation | Next step |
 | --- | --- |

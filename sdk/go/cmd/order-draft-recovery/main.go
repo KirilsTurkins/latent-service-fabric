@@ -97,7 +97,7 @@ func (d *draft) recover(ctx context.Context, client, other *transport.Client, ar
 // lsf-example-end: recover-order-draft
 
 // lsf-example-begin: query-order-draft
-func (d *draft) query(ctx context.Context, client *transport.Client, minimum []byte) error {
+func (d *draft) query(ctx context.Context, client *transport.Client, minimum []byte, restored bool) error {
 	current := tx.CurrentProfile()
 	id := fmt.Sprintf("go-order-draft-%d", time.Now().UnixNano())
 	wall := uint64(10_000)
@@ -112,12 +112,24 @@ func (d *draft) query(ctx context.Context, client *transport.Client, minimum []b
 		},
 	}
 	result, err := client.Query(ctx, request, profile.CallOptions{})
+	if restored {
+		var conflict *tx.ClientFailure
+		if !errors.As(err, &conflict) || conflict.Transport == nil || conflict.Observed != nil ||
+			conflict.Transport.GrpcStatus == nil || *conflict.Transport.GrpcStatus != 10 {
+			return errors.New("expected pre-restore minimum conflict")
+		}
+		fresh := id + "-fresh"
+		request.Invocation.ActivationId = &fresh
+		request.MinimumViewVersion = nil
+		result, err = client.Query(ctx, request, profile.CallOptions{})
+	}
 	if err != nil {
 		return errors.New("query")
 	}
 	response := result.Value
 	if response.Source == nil || response.Source.PublicationId != d.publication.Id || response.View == nil ||
 		response.View.Namespace == nil || *response.View.Namespace != d.namespace || len(response.View.Version) == 0 ||
+		restored && bytes.Equal(response.View.Version, minimum) ||
 		response.Invocation == nil || response.Invocation.Success == nil {
 		return errors.New("query scope")
 	}
@@ -173,12 +185,12 @@ func run(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	return d.query(ctx, client, minimum)
+	return d.query(ctx, client, minimum, len(args) == 9)
 }
 
 func main() {
-	if len(os.Args) != 9 {
-		fmt.Fprintln(os.Stderr, "Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE")
+	if len(os.Args) != 9 && !(len(os.Args) == 10 && os.Args[9] == "--verify-restored") {
+		fmt.Fprintln(os.Stderr, "Usage: order-draft-recovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]")
 		os.Exit(2)
 	}
 	if err := run(os.Args[1:]); err != nil {
