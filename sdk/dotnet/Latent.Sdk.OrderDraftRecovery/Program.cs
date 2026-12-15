@@ -27,11 +27,19 @@ static void Require(bool valid, string stage)
     if (!valid) throw new InvalidOperationException(stage);
 }
 
-if (args.Length != 8 && !(args.Length == 9 && args[8] == "--verify-restored"))
+if (args.Length != 8 && !(args.Length == 9 && args[8] is "--verify-restored" or "--verify-expired"))
 {
-    Console.Error.WriteLine("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]");
+    Console.Error.WriteLine("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored | --verify-expired]");
     return 2;
 }
+
+bool expired = args.Length == 9 && args[8] == "--verify-expired";
+bool restored = args.Length == 9 && args[8] == "--verify-restored";
+static bool ExpiredBody(Tx.CommandInspection row) =>
+    row.Success is null && row.BusinessRejection is null &&
+    row.Retention is { PayloadAvailable: false, PayloadExpiresAtUnixMillis: ulong body,
+        IdentityExpiresAtUnixMillis: ulong identity } window &&
+    body < identity && window.RequiredRecordIds.Contains(row.CommandId);
 
 var ns = new Tx.NamespaceSelector(Tenant, "order-drafts-alice", args[1]);
 var publication = new Profile.PublicationRef(args[2], Tenant);
@@ -49,6 +57,7 @@ async Task<ReadOnlyMemory<byte>> Recover(BoundedClient client, BoundedClient oth
     Require(original.Outcome == Tx.CommandOutcome.Committed && original.MetadataDurable &&
             original.ApplicationStateCommitted && original.CommandId == args[5] && original.AttemptId == args[6],
             "Committed attempt");
+    if (expired) Require(ExpiredBody(original), "Expired response with retained identity");
     var receipt = original.Commit ?? throw new InvalidOperationException("Missing receipt");
     var exact = new Tx.LookupCommitRequest(profile, lookup.Command, receipt.ReceiptId, publication);
     var copy = (await client.LookupCommitAsync(exact, options, token)).Value.Command?.Commit
@@ -65,12 +74,14 @@ async Task<ReadOnlyMemory<byte>> Recover(BoundedClient client, BoundedClient oth
         var request = new Tx.GetEffectRequest(profile, lookup.Command, id, publication);
         var effect = (await client.GetEffectAsync(request, options, token)).Value.Effect;
         Require(effect != null && effect.EffectId == id && effect.CommandId == original.CommandId &&
-                effect.CommandAttemptId == original.AttemptId, "Effect ownership");
+                effect.CommandAttemptId == original.AttemptId && (!expired || effect.Disposition == Tx.EffectDisposition.Pending),
+                "Effect ownership");
     }
 
     var rejected = (await client.LookupCommandAsync(Lookup(args[4]), options, token)).Value.Command;
-    Require(rejected is { MetadataDurable: true, BusinessRejection: not null, ApplicationStateCommitted: false,
-                          Commit: null } && rejected.Outcome == Tx.CommandOutcome.Rejected, "Durable business rejection");
+    Require(rejected is { MetadataDurable: true, ApplicationStateCommitted: false, Commit: null } &&
+            rejected.Outcome == Tx.CommandOutcome.Rejected &&
+            (expired ? ExpiredBody(rejected) : rejected.BusinessRejection is not null), "Durable business rejection");
     try
     {
         await other.LookupCommandAsync(lookup, options, token);
@@ -94,7 +105,7 @@ async Task Query(BoundedClient client, ReadOnlyMemory<byte> minimum, Cancellatio
         Encoding.UTF8.GetBytes("[\"alice\"]"), "application/vnd.latent.wit-values.v1+json", null, 0, null,
         budget, new Dictionary<string, string>());
     var request = new Tx.QueryRequest(profile, invocation, ns, Entity, minimum);
-    if (args.Length == 9)
+    if (restored)
     {
         try
         {
@@ -115,7 +126,7 @@ async Task Query(BoundedClient client, ReadOnlyMemory<byte> minimum, Cancellatio
     var view = value.View ?? throw new InvalidOperationException("Missing query view");
     var success = value.Invocation?.Success ?? throw new InvalidOperationException("Missing query result");
     Require(value.Source?.PublicationId == publication.Id && view.Namespace == ns && !view.Version.IsEmpty &&
-            (args.Length == 8 || !view.Version.Span.SequenceEqual(minimum.Span)) &&
+            (!restored || !view.Version.Span.SequenceEqual(minimum.Span)) &&
             success.CommittedStateVersion is null && success.EffectIds.Count == 0, "Fresh read-only view");
     using var frame = JsonDocument.Parse(success.Payload);
     var draft = frame.RootElement[0].GetProperty("ok");

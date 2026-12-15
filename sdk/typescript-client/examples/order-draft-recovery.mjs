@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { RpcClient } from "../dist/node/index.js";
-import { CommandOutcome, currentProfile } from "../dist/transactions.js";
+import { CommandOutcome, EffectDisposition, currentProfile } from "../dist/transactions.js";
 
 const tenant = "examples", entity = "alice";
 const [endpoint, incarnation, publication, committedKey, rejectedKey, commandId, attemptId, route, mode] =
@@ -33,6 +33,14 @@ async function credentials() {
   }
 }
 
+function requireExpiredBody(row) {
+  const window = row.retention;
+  assert.ok(window && !window.payloadAvailable && window.requiredRecordIds.includes(row.commandId));
+  assert.ok(window.payloadExpiresAtUnixMillis < window.identityExpiresAtUnixMillis);
+  assert.equal(row.success, undefined);
+  assert.equal(row.businessRejection, undefined);
+}
+
 // lsf-example-begin: recover-order-draft
 async function recover(client, other) {
   const lookup = clientKey => ({
@@ -46,6 +54,7 @@ async function recover(client, other) {
   assert.equal(original.commandId, commandId);
   assert.equal(original.attemptId, attemptId);
 
+  if (mode === "--verify-expired") requireExpiredBody(original);
   const receipt = original.commit;
   const exact = await client.lookupCommit({ ...request, receiptId: receipt.receiptId });
   assert.deepEqual(exact.value.command?.commit, receipt);
@@ -56,11 +65,14 @@ async function recover(client, other) {
     assert.equal(effect?.effectId, effectId);
     assert.equal(effect.commandId, commandId);
     assert.equal(effect.commandAttemptId, attemptId);
+    if (mode === "--verify-expired") assert.equal(effect.disposition, EffectDisposition.Pending);
   }
 
   const rejected = (await client.lookupCommand(lookup(rejectedKey))).value.command;
   assert.ok(rejected?.outcome === CommandOutcome.Rejected && rejected.metadataDurable &&
-    rejected.businessRejection && !rejected.applicationStateCommitted && rejected.commit === undefined);
+    !rejected.applicationStateCommitted && rejected.commit === undefined);
+  if (mode === "--verify-expired") requireExpiredBody(rejected);
+  else assert.ok(rejected.businessRejection);
   await assert.rejects(other.lookupCommand(request), error =>
     error?.failure?.grpcStatus === 7 && error.failure.observedTransaction === undefined);
   return receipt.committedVersion;
@@ -120,8 +132,8 @@ async function run() {
   }
 }
 
-if (process.argv.length !== 10 && !(process.argv.length === 11 && mode === "--verify-restored")) {
-  console.error("Usage: node order-draft-recovery.mjs ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]");
+if (process.argv.length !== 10 && !(process.argv.length === 11 && ["--verify-restored", "--verify-expired"].includes(mode))) {
+  console.error("Usage: node order-draft-recovery.mjs ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored | --verify-expired]");
   process.exitCode = 2;
 } else {
   try {

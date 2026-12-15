@@ -48,8 +48,8 @@ public final class OrderDraftRecovery {
     }
 
     public static void main(String[] args) {
-        if (args.length != 8 && !(args.length == 9 && args[8].equals("--verify-restored"))) {
-            System.err.println("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored]");
+        if (args.length != 8 && !(args.length == 9 && (args[8].equals("--verify-restored") || args[8].equals("--verify-expired")))) {
+            System.err.println("Usage: OrderDraftRecovery ENDPOINT INCARNATION PUBLICATION COMMITTED_KEY REJECTED_KEY COMMAND ATTEMPT ROUTE [--verify-restored | --verify-expired]");
             System.exit(2);
         }
         try {
@@ -65,7 +65,17 @@ public final class OrderDraftRecovery {
         }
     }
 
+    private static void expiredBody(Transactions.CommandInspection row) {
+        var window = row.retention().orElseThrow();
+        require(!window.payloadAvailable() && row.success().isEmpty() && row.businessRejection().isEmpty()
+                && window.requiredRecordIds().contains(row.commandId())
+                && Long.compareUnsigned(window.payloadExpiresAtUnixMillis().orElseThrow(),
+                    window.identityExpiresAtUnixMillis().orElseThrow()) < 0, "expired result with retained identity");
+    }
+
     private static void run(String[] args, String caller, String otherSubject) throws Exception {
+        boolean expired = args.length == 9 && args[8].equals("--verify-expired");
+        boolean restored = args.length == 9 && args[8].equals("--verify-restored");
         var namespace = new Transactions.NamespaceSelector(TENANT, "order-drafts-alice", args[1]);
         var publication = Optional.of(new Management.PublicationRef(args[2], TENANT));
         var profile = Optional.of(Transactions.currentProfile());
@@ -82,6 +92,7 @@ public final class OrderDraftRecovery {
             require(original.outcome().equals(Transactions.CommandOutcome.COMMITTED) && original.metadataDurable()
                     && original.applicationStateCommitted() && original.commandId().equals(args[5])
                     && original.attemptId().equals(args[6]), "original commit");
+            if (expired) expiredBody(original);
             var commit = original.commit().orElseThrow();
             var exact = new Transactions.LookupCommitRequest(profile, Optional.of(committed), commit.receiptId(), publication);
             require(await(client.lookupCommit(exact, OPTIONS)).command().orElseThrow()
@@ -91,6 +102,7 @@ public final class OrderDraftRecovery {
             for (var effectId : commit.effectIds()) {
                 var effectRequest = new Transactions.GetEffectRequest(profile, Optional.of(committed), effectId, publication);
                 var effect = await(client.getEffect(effectRequest, OPTIONS)).effect().orElseThrow();
+                if (expired) require(effect.disposition().equals(Transactions.EffectDisposition.PENDING), "pending effect");
                 require(effect.effectId().equals(effectId) && effect.commandId().equals(original.commandId())
                         && effect.commandAttemptId().equals(original.attemptId()), "original effect");
             }
@@ -98,8 +110,9 @@ public final class OrderDraftRecovery {
             var rejectionRequest = new Transactions.LookupCommandRequest(profile, Optional.of(rejected), Optional.empty(), publication);
             var rejection = await(client.lookupCommand(rejectionRequest, OPTIONS)).command().orElseThrow();
             require(rejection.outcome().equals(Transactions.CommandOutcome.REJECTED) && rejection.metadataDurable()
-                    && rejection.businessRejection().isPresent() && !rejection.applicationStateCommitted()
+                    && (expired || rejection.businessRejection().isPresent()) && !rejection.applicationStateCommitted()
                     && rejection.commit().isEmpty(), "durable business rejection");
+            if (expired) expiredBody(rejection);
 
             try {
                 await(other.lookupCommand(keyLookup, OPTIONS));
@@ -123,7 +136,7 @@ public final class OrderDraftRecovery {
                     Optional.empty(), 0, Optional.empty(), Optional.of(budget), Map.of());
             var query = new Transactions.QueryRequest(profile, Optional.of(invocation.get()),
                     Optional.of(namespace), Optional.of(ENTITY), Optional.of(commit.committedVersion()));
-            if (args.length == 9) {
+            if (restored) {
                 try {
                     await(client.query(query, OPTIONS));
                     throw new IllegalStateException("accepted pre-restore minimum");
@@ -139,7 +152,7 @@ public final class OrderDraftRecovery {
             var success = draft.invocation().orElseThrow().success().orElseThrow();
             require(draft.source().orElseThrow().publicationId().equals(publication.orElseThrow().id())
                     && draft.view().orElseThrow().namespace().equals(Optional.of(namespace))
-                    && (args.length == 8 || !draft.view().orElseThrow().version().equals(commit.committedVersion()))
+                    && (!restored || !draft.view().orElseThrow().version().equals(commit.committedVersion()))
                     && draft.view().orElseThrow().version().hasRemaining() && success.payload().hasRemaining()
                     && success.committedStateVersion().isEmpty() && success.effectIds().isEmpty(), "fresh read-only view");
             // lsf-example-end: query-order-draft
