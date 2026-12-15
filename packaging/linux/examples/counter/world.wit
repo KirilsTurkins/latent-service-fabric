@@ -1,0 +1,12 @@
+package examples:native-counter@1.0.0;
+
+interface api {
+    enum business-error { rejected, malformed-state, overflow }
+    update: async func(delta: u32, reject: bool) -> result<u64, business-error>;
+    query: async func() -> result<u64, business-error>;
+}
+
+world service {
+    import latent:state/key-value@0.2.0;
+    export api;
+}

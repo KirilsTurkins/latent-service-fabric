@@ -1,15 +1,14 @@
 # Review and promote a native runtime release
 
 This maintainer runbook connects reviewed development source to authenticated
-developer bundles, a native runtime release and versioned documentation. The
-September 28, 2026 maintainer instruction authorizes `0.1.0-alpha.5` promotion,
-publication and Pages deployment after the required checks. It does not waive
-CI, artifact authentication, VM acceptance or configured environment reviews.
+developer bundles, a native runtime release and versioned documentation. A previous publication approval
+applies only to its named version. Obtain authorization for the selected release
+and keep CI, artifact authentication, VM acceptance and environment reviews in place.
 
-Use the [native release gate](../development/native-release-gate.md) for the
-complete acceptance contract and retained alpha.4 history. That evidence keeps
-its original source and archive identities; a new version requires fresh runs.
-No Azure resources or simulated cloud qualification are part of this release.
+See the [native release gate](../development/native-release-gate.md) for the
+published release identities. The development runtime has a different engine and
+host ABI from the published alpha.5 archive. Matching source version text alone
+cannot authorize a replacement.
 
 ## 1. Prepare and review development
 
@@ -28,19 +27,15 @@ consuming their attestations.
 Run `Packaged developer qualification` against those exact successful run IDs
 and policies for Linux, Windows and WSL2. Select only the newly authenticated
 artifacts in `packaging/dev/release-selection.json`, recording their real sizes
-and hashes. Merge that selection through a reviewed PR. Never rename alpha.4
-bundles to imply an alpha.5 build or copy their hashes into the new selection.
+and hashes. Merge that selection through a reviewed PR. Keep the original artifact names,
+source identities and attestations.
 
 ## 2. Authenticate the actual predecessor
 
-Alpha.5 selects the published alpha.4 runtime as its predecessor:
-
-| Identity | Selection |
-| --- | --- |
-| Version | `0.1.0-alpha.4` |
-| Source | `2d6cc2eafc0a17dfe573be4252fa49835bebbbd6` |
-| Release run | [36278662081](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/36278662081) |
-| Archive SHA-256 | `a823a3c5b06ee81a09e39053451e768ee7b22199e37c3b524f89843db7b045b3` |
+Select an immutable native release tag, exact commit and successful native
+release workflow run. Record the archive SHA-256 from its authenticated manifest.
+Check the engine, host ABI, loader dependencies and retained transaction format.
+A candidate workflow identity cannot supply a release predecessor.
 
 Inspect the immutable tag and completed run. Download its native artifact to a
 new private directory, then follow the
@@ -49,10 +44,19 @@ Require the release workflow's tag/source/signer identities and check every
 listed digest before running downloaded code. The predecessor entry in
 `packaging/linux/compatibility.json` must match the authenticated manifest.
 
-Installer/configuration formats remain 1 with no migration selected. This
-declaration alone is not proof of compatibility: the final native VM campaign
-must install alpha.4, preserve its state while upgrading, and reject an
-unsupported downgrade. The older rc.2 pair remains historical alpha.4 evidence.
+For the packaged state profile, use a predecessor that includes the counter
+and a compatible transaction format. The VM runs the original signed application
+even if the target ships different example bytes. Check the original component,
+command identities and results in both transitions.
+
+- On a stateless systemd installation, verify the existing echo publication after
+  upgrade, then explicitly enable state and commit a change.
+- With state already enabled, commit and reject an update before replacement.
+  Recover both original results and the minimum-view read after upgrading and
+  after refusing the reverse transition. Run this on systemd and rootless hosts.
+
+Keep the upgrade unqualified if the authenticated predecessor is unavailable or
+incompatible. A same-version reinstall exercises a different path.
 
 ## 3. Promote the complete source
 
@@ -64,7 +68,7 @@ actual resulting release commit. A pre-merge PR commit is a different identity.
 Inspect the registered native release workflow and its protected
 `native-runtime-publish` environment. Its deployment allowlist must include the
 exact approved tag, while retaining the required reviewer and existing protection
-rules. Do not substitute a wildcard or disable the review. Create the immutable `0.1.0-alpha.5` tag
+rules. Do not substitute a wildcard or disable the review. Create the approved immutable tag
 once at that exact release commit. Do not move an existing tag to a rebuild.
 
 ## 4. Qualify and publish the runtime
@@ -73,10 +77,10 @@ Dispatch `.github/workflows/native-runtime-release.yml` **at the tag**, supplyin
 
 | Input | Value |
 | --- | --- |
-| `version` | `0.1.0-alpha.5` |
+| `version` | The approved tag and matching workspace version |
 | `commit` | The exact tagged release commit |
 | `ci_run` | Successful CI for that exact commit |
-| `predecessor_run` | `36278662081` |
+| `predecessor_run` | Successful release run verified in step 2 |
 | `publish` | `true`, under the maintainer's publication authorization |
 
 The workflow builds and attests the actual archive, authenticates the committed
@@ -107,5 +111,5 @@ website artifact.
 Use the single `.github/workflows/docs-pages.yml` publisher on `release`, with
 that exact development source, CI run and attempt. Complete its configured
 environment review and live browser checks. A source merge does not deploy Pages.
-Verify live source identity, the alpha.5 selector, setup downloads, language tabs
+Verify live source identity, the new release selector, setup downloads, language tabs
 and new web/container guide navigation before reporting completion.

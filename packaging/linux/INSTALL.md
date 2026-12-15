@@ -27,6 +27,18 @@ checks a state-enabled configuration against that authenticated ABI. Durability
 uses the protected local ext4 store and immediate commits. Enable state
 explicitly in the protected node configuration before starting the service.
 
+The archive includes a precompiled transaction example under
+`examples/counter/`. Check `component.wasm` against its entry in `release.json`.
+The accompanying WIT, Rust source, schema, transaction binding, Cargo lock and
+guest SPDX inventory describe the update and read operations. The example
+stages a little-endian 64-bit counter update before deciding whether to reject
+it. A rejected update must leave the previous value readable.
+
+These files are package inputs. Publishing them requires an independently
+authorized publisher and builder, current evidence and explicit state grants.
+The installer leaves state disabled by default. The native VM test uses its
+own temporary public test policy, which must stay out of an operator deployment.
+
 For first initialization on a stopped systemd node, set
 `state.createIfMissing` to `true` and `state.checkpointRoot` to
 `/var/lib/lsf/state-checkpoint` in the protected node configuration. Run the
@@ -48,6 +60,25 @@ and restore destinations use the authenticated transaction recovery workflow. Fo
 foreground operation with enforced admission, allow six seconds after the
 node has stopped cleanly before starting it again so the original admission
 lease can expire.
+
+For a foreground installation, use the directory from your original install.
+Set `state.checkpointRoot` to the absolute path of
+`$LSF_DIRECTORY/data/state-checkpoint` in the protected configuration and
+prepare the roots as the same unprivileged user.
+
+```sh
+python3 -I "$LSF_DIRECTORY/current/lsf-install.pyz" prepare-state-roots --directory "$LSF_DIRECTORY"
+```
+
+After namespace creation, stop the node cleanly and restart it so the data
+operations open the new namespace. Keep the two original roots, the store
+identity and configuration epoch. A missing state configuration on a host with
+a state directory must fail preflight. Run the following check on the stopped
+installation before activating a retained store.
+
+```sh
+python3 -I "$LSF_DIRECTORY/current/lsf-install.pyz" preflight --directory "$LSF_DIRECTORY" --retained-state
+```
 
 For a version upgrade with state enabled, the installer runs the candidate's
 retained-state check against the stopped original store before selecting the

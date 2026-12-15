@@ -591,7 +591,16 @@ impl ActivationCapabilityBroker {
         budget
             .check_deadline_at(self.inner.clock.monotonic_now())
             .map_err(|e| e.to_platform_error())?;
-        let mut sessions = self.inner.sessions.try_lock().map_err(|_| busy())?;
+        // No slot, native memory or ledger has been reserved yet. Only this
+        // lock observation can wait at the pre-guest admission boundary.
+        let mut sessions = self
+            .inner
+            .sessions
+            .try_lock()
+            .map_err(|error| match error {
+                std::sync::TryLockError::WouldBlock => super::registration_busy(),
+                std::sync::TryLockError::Poisoned(_) => busy(),
+            })?;
         if sessions
             .iter()
             .filter_map(|entry| entry.core.upgrade())

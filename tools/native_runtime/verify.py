@@ -35,6 +35,12 @@ TRANSACTION_SCHEMAS = {
     "schemas/transaction-binding.schema.json",
     "schemas/transaction-durable-record.schema.json",
 }
+COUNTER_FILES = {"examples/counter/" + name for name in (
+    "capsule.json", "compatibility-report.json", "component.rs", "component.wasm", "contracts.json",
+    "deployment.json", "package-source.json", "state-schema.json", "transaction-binding.json",
+    "transaction-profile.json", "wit/world.wit", "wit/deps/intents/package.wit", "wit/deps/state/package.wit",
+    "wit-lock.json", "Cargo.lock", "sbom.spdx.json",
+)}
 REQUIRED = {"bin/latent", "bin/latentd", "bin/latent-aot-compiler", "lsf-install.pyz",
             "systemd/lsf.service", "config/local-experimental-v1.json",
             "config/external-capsule-v1.json", "LICENSE", "NOTICE", "INSTALL.md",
@@ -134,6 +140,10 @@ def manifest(value: dict, selected: str) -> dict:
                                   else 0o644), "release-file-mode")
         total += entry["size"]
     require(total <= 1_073_741_824 and REQUIRED <= names, "release-inventory-incomplete-or-large")
+    # Older authenticated bundles have no counter. A partial example must never
+    # select the legacy stateless-only qualification path.
+    if any(name.startswith("examples/counter/") for name in names):
+        require(transaction is not None and COUNTER_FILES <= names, "incomplete-transaction-counter-example")
     if transaction is not None:
         require(TRANSACTION_SCHEMAS | {TRANSACTION_ABI_PATH} <= names,
                 "transaction-runtime-files-missing")

@@ -63,6 +63,43 @@ def require_remote_tag(version: str, commit: str) -> None:
     raise InstallError("remote-release-tag-not-resolved")
 
 
+def counter_upgrades(report: dict, manifest: dict) -> None:
+    digest = next((entry["sha256"] for entry in manifest["files"]
+                   if entry["path"] == "examples/counter/component.wasm"), None)
+    if digest is None:
+        return
+    prior_guest = report.get("predecessorCounterSha256")
+    require(report.get("counterComponentSha256") == digest and isinstance(prior_guest, str)
+            and verify.SHA256.fullmatch(prior_guest), "counter-upgrade-guest-identity")
+    phases = {item["phase"]: item for item in report["guestResults"]}
+    previous = report["predecessor"]
+    external = report["profile"] == "external-capsule-v1"
+    if external:
+        required = {"initial": {"same-version", "original"},
+                    "retained": {"reboot", "stopped-backup", "remove-and-reinstall"},
+                    "upgrade": {"stateless-downgrade-refusal", "retained-upgrade", "stateful-downgrade-refusal"}}
+        transitions = [("upgrade", "upgrade", False), ("upgrade", "retainedUpgrade", True)]
+    else:
+        required = {"rootless": {"rootless-reinstall", "rootless-remove-and-reinstall",
+                                 "rootless-retained-upgrade", "rootless-downgrade-refusal"}}
+        transitions = [("rootless", "retainedUpgrade", True)]
+    for phase, checks in required.items():
+        observed = phases[phase].get("checks", [])
+        require(all(("retained-counter-commit-rejection-and-minimum-view-" + check) in observed
+                    for check in checks), "counter-upgrade-result-and-view-checks")
+    for phase, name, stateful in transitions:
+        pair = phases[phase].get("details", {}).get(name, {})
+        original = pair.get("counter") or {}
+        require(pair.get("fromVersion") == previous["version"] and pair.get("fromCommit") == previous["sourceCommit"]
+                and pair.get("toVersion") == manifest["version"] and pair.get("toCommit") == manifest["sourceCommit"]
+                and pair.get("stateBeforeUpgrade") is stateful and pair.get("unsupportedDowngradeRejected") is True
+                and original.get("selected", {}).get("componentDigest") == "sha256:" + prior_guest
+                and all(isinstance(original.get(key), str) and re.fullmatch(r"[a-f0-9]{64}", original[key])
+                        for key in ("commit", "reject"))
+                and original["commit"] != original["reject"] and original.get("minimum"),
+                "actual-counter-upgrade-pair-required")
+
+
 def receipts(root: Path, manifest: dict) -> dict:
     require("developmentTest" not in manifest, "development-test-artifact-is-not-a-release")
     reports = {}
@@ -89,6 +126,7 @@ def receipts(root: Path, manifest: dict) -> dict:
                 and upgrade.get("fromVersion") == predecessor["version"] and upgrade.get("fromCommit") == predecessor["sourceCommit"]
                 and upgrade.get("toVersion") == manifest["version"] and upgrade.get("toCommit") == manifest["sourceCommit"]
                 and upgrade.get("unsupportedDowngradeRejected") is True, "actual-declared-version-pair-required")
+        counter_upgrades(report, manifest)
         prerequisite = report.get("guestPrerequisites", {})
         require(prerequisite.get("noGuestPackageInstallation") is True and prerequisite.get("ghTrustedBeforeBundle") is True
                 and prerequisite.get("sshHostKeyPinnedBeforeBoot") is True, "clean-native-guest-verification-prerequisites-required")

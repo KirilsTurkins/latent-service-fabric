@@ -37,7 +37,7 @@ def private(path: Path):
     return decode(regular(path.parent, path.name, 32768))
 
 
-def run(source: Path, binary: Path, config: Path, output: Path):
+def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False):
     require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
     inputs = private(source)
     scope, plans = validate_inputs(inputs)
@@ -49,7 +49,7 @@ def run(source: Path, binary: Path, config: Path, output: Path):
     destination = fresh(output.absolute())
     directory = config.absolute().parent
     deadline = time.monotonic() + 900
-    workload = Workload(inputs["browser"]["users"], deadline)
+    workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap)
     records = []
     with owned_cancellation() as cancellation:
         client = Operator(Path(inputs["cli"]), destination, cancellation, deadline)
@@ -76,7 +76,7 @@ def run(source: Path, binary: Path, config: Path, output: Path):
 
                 before = observe()
                 measured = workload.run(retain, observe)
-                executions = ledger_deltas(before, measured["afterCommit"], measured["afterFailures"])
+                executions = ledger_deltas(before, measured["afterCommit"], measured["afterFailures"], overlap=overlap)
                 row = {"guestExecutions": executions, "source": backend.observation(), "selectionAndPreparationNanos": selection,
                        "before": before, **measured}
                 write_json(destination / (language + "-sample.json"), row)
@@ -86,12 +86,13 @@ def run(source: Path, binary: Path, config: Path, output: Path):
             stop(client, node)
             shutdown = stopped_record(node)
             elapsed = time.monotonic_ns() - began
-    require(workload.http.requests == 108 and len(records) == 6
+    requests = workload.http.requests + (workload.reader.requests if overlap else 0)
+    require(requests == (126 if overlap else 108) and len(records) == 6
             and len({key for row in records for key in row["commands"]}) == 18
             and len({effect for row in records for effect in row["effectIds"]}) == 12, "draft-complete-schedule")
     write_json(destination / "summary.json", {
         "schemaVersion": "latent.stateful-reference.prepared-workload.v1", "executable": executable,
-        "requests": workload.http.requests, "guestCount": len(records), "node": node.reported_identity,
+        "requests": requests, "overlap": overlap, "guestCount": len(records), "node": node.reported_identity,
         "guestExecutions": sum(record["guestExecutions"] for record in records),
         "readinessNanos": startup, "shutdownNanos": elapsed, "clean": shutdown["record"]["clean"],
         "processReaped": shutdown["reaped"], "providerDeliveryMeasured": False,
@@ -103,8 +104,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("inputs", "node", "config", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
     args = parser.parse_args()
-    run(args.inputs, args.node, args.config, args.output)
+    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap)
 
 
 if __name__ == "__main__":

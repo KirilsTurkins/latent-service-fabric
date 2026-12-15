@@ -108,6 +108,22 @@ class StatefulServiceStopTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_counter_requires_complete_guest_inventory_and_authenticated_transaction_abi(self):
+        metadata, _ = fixture()
+        names = verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH} | verify.COUNTER_FILES
+        metadata["files"].extend({"path": name, "size": 1, "sha256": "b" * 64, "mode": 0o644}
+                                 for name in sorted(names))
+        with self.assertRaisesRegex(InstallError, "incomplete-transaction-counter-example"):
+            verify.manifest(metadata, metadata["version"])
+        metadata["engine"]["transactionState"] = {
+            "hostAbiProfile": verify.TRANSACTION_ABI, "hostAbiDigest": "sha256:" + "a" * 64,
+            "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
+        self.assertEqual(verify.manifest(metadata, metadata["version"]), metadata)
+        for missing in sorted(verify.COUNTER_FILES):
+            partial = [row for row in metadata["files"] if row["path"] != missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(InstallError, "incomplete-transaction-counter-example"):
+                verify.manifest({**metadata, "files": partial}, metadata["version"])
+
     def test_native_upgrade_preserves_the_approved_retained_transaction_profile(self):
         from types import SimpleNamespace
 
@@ -298,6 +314,23 @@ class ManifestTests(unittest.TestCase):
             with patch.object(codec_wasmtime, "verify", side_effect=ValueError("tampered-local-donor")), \
                     self.assertRaisesRegex(ValueError, "tampered-local-donor"):
                 inspect(child, [donor], checksums, policy)
+
+    def test_vm_cold_starts_respect_installed_service_burst_without_retry(self):
+        from tools import native_vm_guest as guest
+
+        unit = (ROOT / "packaging/linux/lsf.service").read_text().splitlines()
+        self.assertIn("StartLimitBurst=3", unit)
+        self.assertIn("StartLimitIntervalSec=60", unit)
+        starts = []
+        with patch.object(guest, "SERVICE_STARTS", starts), \
+                patch.object(guest.time, "monotonic", side_effect=[1, 7, 13, 24, 62, 80, 81, 87]), \
+                patch.object(guest.time, "sleep") as pause:
+            for index in range(5):
+                self.assertEqual(guest.cold_start(str, index), str(index))
+            pause.assert_called_once_with(38)
+            with self.assertRaisesRegex(guest.Failure, "start failed"):
+                guest.cold_start(guest.require, False, "start failed")
+            self.assertEqual(starts, [1, 7, 13, 62, 81])
 
     def test_vm_driver_uses_pinned_image_and_actual_reboot(self):
         profile = json.loads((ROOT / "tools/native-vm-profile.json").read_text())

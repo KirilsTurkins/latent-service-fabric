@@ -19,8 +19,9 @@ import traceback
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.native_counter import assets as counter_assets
 from tools.native_runtime import files, verify
-from tools.native_runtime.common import InstallError, document, execute, require
+from tools.native_runtime.common import InstallError, document, encode, execute, require
 from tools.native_runtime_build import assemble, dependency_inventory, elf_identity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +65,8 @@ def build(arguments) -> dict:
                          + r"(?: \([^()\r\n]{1,128}\))?", wasm_tools),
             "pinned-wasm-tools-required")
     build_command = ["cargo", "+" + toolchain, "build", "--locked", "--release", "--target", verify.TARGET,
-                     "-p", "latent", "-p", "latentd", "-p", "latent-wasmtime",
+                     "-p", "latent", "-p", "latentd", "-p", "latent-wasmtime", "-p", "latent-packaging",
+                     "--example", "capsule_contracts",
                      "--bin", "latent", "--bin", "latentd", "--bin", "latent-aot-compiler"]
     feature_arguments = ["--features", "latentd/development-test-node"] if arguments.development_test_node else []
     build_command.extend(feature_arguments)
@@ -108,6 +110,11 @@ def build(arguments) -> dict:
     for name, source in (("echo", "examples/echo-contract/wit/echo.wit"),
                          ("context", "wit/platform/context/package.wit"), ("log", "wit/platform/log/package.wit")):
         assets["examples/echo/wit/" + name + ".wit"] = ROOT / source
+    print('{"nativeBuildStage":"maintained-counter"}', flush=True)
+    counter_command = [sys.executable, "-m", "tools.native_counter", "--contracts",
+                       str(binary_root / "examples/capsule_contracts"), "--root", str(materialized / "counter")]
+    run(counter_command, timeout=1800, maximum=2_097_152)
+    assets.update(counter_assets(materialized / "counter/package"))
     for name in ("LICENSE", "NOTICE"):
         assets[name] = ROOT / name
     for name in sorted(verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH}):
@@ -124,21 +131,42 @@ def build(arguments) -> dict:
     require(any(package["name"] == "redb" and package["versionInfo"] == redb[0]
                 for package in sbom["packages"]), "transaction-engine-missing-from-native-sbom")
     assets.update(licenses)
+    counter_project = materialized / "counter/project"
+    counter_lock = counter_project / "Cargo.lock"
+    counter_metadata = json.loads(run(["cargo", "+" + toolchain, "metadata", "--locked", "--format-version", "1",
+                                       "--manifest-path", str(counter_project / "Cargo.toml"),
+                                       "--filter-platform", "wasm32-unknown-unknown"], maximum=4_194_304, stdout_only=True))
+    counter_sbom, counter_licenses = dependency_inventory(
+        counter_metadata, tomllib.loads(counter_lock.read_text()), commit, epoch, license_policy,
+        root_names=frozenset({"native-counter"}))
+    counter_sbom["name"] = "LSF native counter guest dependency inventory"
+    counter_sbom["documentNamespace"] += "/counter"
+    for name, path in counter_licenses.items():
+        require(name not in licenses or files.digest(licenses[name]) == files.digest(path),
+                "different-license-bytes-for-shared-package")
+        assets[name] = path
+    counter_inventory = materialized / "counter.spdx.json"
+    files.create(counter_inventory, encode(counter_sbom))
+    assets["examples/counter/sbom.spdx.json"] = counter_inventory
+    assets["examples/counter/Cargo.lock"] = counter_lock
     assets["licenses/sources.json"] = ROOT / "packaging/linux/license-sources.json"
     provenance = {"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://slsa.dev/provenance/v1",
                   "subject": [{"name": name, "digest": {"sha256": files.digest(path)}}
                               for name, path in sorted(assets.items())
-                              if name.startswith(("bin/", "examples/echo/", "schemas/"))
+                              if name.startswith(("bin/", "examples/echo/", "examples/counter/", "schemas/"))
                               or name == verify.TRANSACTION_ABI_PATH],
                   "predicate": {"buildDefinition": {"buildType": "https://github.com/KirilsTurkins/latent-service-fabric/native-build/v1",
                   "externalParameters": {"version": arguments.version, "sourceCommit": commit, "target": verify.TARGET},
                   "internalParameters": {"rustc": compiler, "wasmTools": wasm_tools,
                                          "command": build_command, "rustflags": environment["RUSTFLAGS"],
+                                         "guestBuild": "python3 -m tools.native_counter",
                                          "hostKernel": platform.release(), "distribution": "ubuntu-24.04",
                                          "crossHostReproducibilityTested": False},
                   "resolvedDependencies": [{"uri": "git+https://github.com/KirilsTurkins/latent-service-fabric",
                                             "digest": {"gitCommit": commit}},
-                                           {"uri": "Cargo.lock", "digest": {"sha256": identity["toolchain"]["lockSha256"]}}]},
+                                           {"uri": "Cargo.lock", "digest": {"sha256": identity["toolchain"]["lockSha256"]}},
+                                           {"uri": "examples/counter/Cargo.lock",
+                                            "digest": {"sha256": files.digest(counter_lock)}}]},
                   "runDetails": {"builder": {"id": "lsf-native-runtime-builder-v1-observed-local-build"},
                                  "metadata": {"startedOn": started, "finishedOn": datetime.now(timezone.utc).isoformat()}}}}
     compatibility = document(files.read(ROOT / "packaging/linux/compatibility.json"))
@@ -154,6 +182,9 @@ def build(arguments) -> dict:
         extract(descriptor, staging, manifest["files"])
     check_tree(staging, manifest["files"])
     files.remove_tree(staging, maximum=8192)
+    # Retire the isolated SDK project and its Cargo target separately from the
+    # small, fixed native executable and inventory set.
+    files.remove_tree(materialized / "counter", maximum=4096)
     files.remove_tree(materialized, maximum=16)
     return {"schemaVersion": "latent.native-build-result.v1", "version": arguments.version, "sourceCommit": commit,
             "archiveSha256": manifest["archive"]["sha256"], "signed": False, "published": False,

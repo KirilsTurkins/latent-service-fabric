@@ -44,6 +44,39 @@ class DraftMeasurements(unittest.TestCase):
             with self.assertRaises((WorkflowError, ValueError)):
                 metrics.projection(query(number))
 
+    def test_overlapping_read_requires_one_complete_projection_and_an_extra_execution(self):
+        old = (3, 10, "v1")
+        new = (4, 20, "v2")
+        self.assertEqual(metrics.coherent(old, old, new), "before")
+        self.assertEqual(metrics.coherent(new, old, new), "after")
+        for mixed in ((4, 10, "v1"), (3, 20, "v1"), (3, 10, "v2")):
+            with self.assertRaisesRegex(ValueError, "mixed-view"):
+                metrics.coherent(mixed, old, new)
+        samples = [{"retiredLedgers": str(n)} for n in (10, 22, 25)]
+        self.assertEqual(metrics.ledger_deltas(*samples, overlap=True), 15)
+        with self.assertRaisesRegex(ValueError, "guest-execution-count"):
+            metrics.ledger_deltas(*samples)
+
+    def test_explicit_retry_retains_the_original_precondition_and_uses_the_returned_fence(self):
+        workload = metrics.Workload(users(), time.monotonic() + 60, overlap=True)
+        edit = ((5, 37, "original"), 42, False)
+        first = {"disposition": "aborted", "command-id": "fixed", "attempt-id": "1",
+                 "abort-fence": {"owner-fence": "prior"}, "effect-ids": []}
+        second = dict(first, **{"attempt-id": "2", "abort-fence": {"owner-fence": "current"}})
+        workload.call = Mock(side_effect=[(second, 7), (second, 8)])
+        saved = {}
+        workload.retry_stale(saved.__setitem__, "stale", edit, first)
+        mutation, result = workload.call.call_args_list
+        self.assertEqual(mutation.kwargs["edit"], edit)
+        self.assertEqual(mutation.kwargs["key"], result.kwargs["key"])
+        headers = dict(mutation.kwargs["extra"])
+        self.assertEqual(headers["Command-Retry-Key"], saved["retry"]["requestId"])
+        self.assertEqual(json.loads(base64.b64decode(headers["Command-Abort-Fence"])), first["abort-fence"])
+        for invalid in (dict(first, disposition="in-progress"), second, dict(first, **{"abort-fence": None})):
+            with self.assertRaisesRegex(ValueError, "proven-abort-required"):
+                workload.retry_stale(saved.__setitem__, "stale", edit, invalid)
+        self.assertEqual(workload.call.call_count, 2)
+
     def test_unexpected_post_status_keeps_original_and_never_resubmits(self):
         workload = metrics.Workload(users(), time.monotonic() + 60)
         workload.query = Mock(return_value=((3, 37, "original"), 42))
