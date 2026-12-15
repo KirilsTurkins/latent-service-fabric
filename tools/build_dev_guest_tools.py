@@ -23,7 +23,7 @@ from tools.build_observation import build_environment, resolve_tools
 from tools.build_process import BuildProcessError, run_bounded_result
 from tools.dev_distribution import assemble, file_digest, project_notices
 from tools.dev_guest_tools import ZIG_BYTES, ZIG_SHA256, ZIG_VERSION
-from tools.dev_workflow.common import GUEST_HOST_ABIS, HOST_ABI, PROTOCOL, encode, require
+from tools.dev_workflow.common import GUEST_HOST_ABIS, HOST_ABI, PROTOCOL, TRANSACTION_HOST_ABI, encode, require
 from tools.dev_workflow.project import LANGUAGES
 from tools.install_guest_bindgen import URL as BINDGEN_URL
 
@@ -155,6 +155,38 @@ def download(destination: Path, source: dict, *, cache: Path | None = None) -> N
         raise
 
 
+def assemble_profiles(output: Path, payload: Path, *, language: str, host_abi: str, provenance: dict,
+                      transaction_projects: Path | None, version: str, epoch: int, executables: set[str]) -> dict:
+    """Seal both opt-in selections with a single captured compiler and separate inventories."""
+    commit = provenance["sourceCommit"]
+
+    def capture(abi, destination, archive_suffix):
+        inventory = distribution.compiler_inventory(payload, commit, language, host_abi=abi)
+        distribution.templates(payload, commit, language, host_abi=abi)
+        (payload / "build-provenance.json").write_bytes(encode(
+            {**provenance, "hostAbi": abi, "toolInventory": inventory["identity"]}))
+        return assemble(payload, destination, commit=commit, version=version, target="linux-x86_64", epoch=epoch,
+                        executables=executables, host_abi=abi,
+                        archive_name=f"latent-dev-linux-x86_64-{language}-{archive_suffix}.zip")
+
+    if transaction_projects is not None:
+        from tools.run_dev_guest_tools_tests import exercise
+        require(host_abi == HOST_ABI, "transaction-companion-requires-default-primary")
+        companion = output / "transaction"
+        transaction = capture(TRANSACTION_HOST_ABI, companion / "candidate", "transaction-tools")
+        receipt = exercise(payload, output / "latent-test", transaction_projects, language,
+                           host_abi=TRANSACTION_HOST_ABI)
+        require(receipt["passed"] and receipt["cleanup"] == "reaped", "transaction-compiler-probe-failed")
+        # Save only the generated selectors. Keep the large immutable SDK, recipe
+        # and licenses in place, without links or changing the first archive.
+        selectors = companion / "selectors"
+        selectors.mkdir(mode=0o700)
+        for name in ("templates", "templates.json", "guest-tools.json", "build-provenance.json"):
+            (payload / name).rename(selectors / name)
+        (transaction_projects / "candidate-archive.json").write_bytes(encode(transaction["archive"]))
+    return capture(host_abi, output / "candidate", "tools")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -163,6 +195,8 @@ def main() -> int:
     parser.add_argument("--language", choices=sorted(LANGUAGES), required=True)
     parser.add_argument("--host-abi", choices=sorted(GUEST_HOST_ABIS), default=HOST_ABI,
                         help="Explicit captured guest profile; grants no node authority")
+    parser.add_argument("--transaction-projects", type=Path,
+                        help="Also seal and exercise the transaction profile in a new directory outside the checkout")
     parser.add_argument("--node-tests", action="store_true", help="Also stage source-built node executables for focused contributor tests")
     parser.add_argument("--compiler-cache", type=Path, default=os.environ.get("LSF_DEV_COMPILER_CACHE"),
                         help="Untrusted digest-addressed archives, reverified before use; defaults to LSF_DEV_COMPILER_CACHE")
@@ -189,6 +223,10 @@ def main() -> int:
     parser.add_argument('--java-compiler-input', type=Path, default=os.environ.get('LSF_DEV_JAVA_COMPILER_INPUT'),
                         help='Verified prepared compiler inputs for the normal Java bundle; not an application option')
     args = parser.parse_args()
+    if args.transaction_projects is not None:
+        path = args.transaction_projects
+        require(args.host_abi == HOST_ABI and path.is_absolute() and not path.exists()
+                and not path.resolve().is_relative_to(ROOT), "new-external-transaction-projects-required")
     require(args.dotnet_guest_tls_source is None or args.language == 'dotnet', 'guest-tls-source-requires-dotnet-builder')
     require(args.java_guest_tls_source is None or args.language == 'java', 'guest-tls-source-requires-java-builder')
     require(args.typescript_guest_tls_source is None or args.language == 'typescript' and args.typescript_runtime_inputs is not None,
@@ -387,8 +425,6 @@ def main() -> int:
         from tools import dev_rust_thread_runtime
         dev_rust_thread_runtime.prepare(payload, args.rust_thread_source)
     run("python-version", payload / "sdk/bin/python", "-I", "-B", "-c", "import sys; assert sys.version_info[:3] == (3, 13, 17)")
-    inventory = distribution.compiler_inventory(payload, commit, args.language, host_abi=args.host_abi)
-    distribution.templates(payload, commit, args.language, host_abi=args.host_abi)
     metadata = json.loads(run("metadata", tools["cargo"], "metadata", "--locked", "--format-version", "1",
                               "--filter-platform", "x86_64-unknown-linux-gnu"))
     sbom, licenses = native_runtime_build.dependency_inventory(metadata,
@@ -467,16 +503,15 @@ def main() -> int:
                                   "relatedSpdxElement": item["SPDXID"]} for item in extra)
     (payload / "sbom.spdx.json").write_bytes(encode(sbom))
     provenance = {"schemaVersion": "latent.dev.build-provenance.v1",
-        "sourceCommit": commit, "sourceDirty": dirty, "target": "linux-x86_64", "hostAbi": args.host_abi, "protocol": PROTOCOL,
-        "toolInventory": inventory["identity"], "pythonImage": PYTHON_IMAGE, "upstreamArchives": upstream,
+        "sourceCommit": commit, "sourceDirty": dirty, "target": "linux-x86_64", "protocol": PROTOCOL,
+        "pythonImage": PYTHON_IMAGE, "upstreamArchives": upstream,
         "language": args.language, "ownerIssue": LANGUAGES[args.language], "qualification": "assembly-only", "publicRelease": False}
     if java_profile is not None:
         provenance['preparedJavaCompiler'] = java_profile
-    (payload / "build-provenance.json").write_bytes(encode(provenance))
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-    value = assemble(payload, output / "candidate", commit=commit, version=version, target="linux-x86_64", epoch=epoch,
-                     executables=executables, host_abi=args.host_abi,
-                     archive_name="latent-dev-linux-x86_64-" + args.language + "-tools.zip")
+    value = assemble_profiles(output, payload, language=args.language, host_abi=args.host_abi, provenance=provenance,
+                              transaction_projects=args.transaction_projects, version=version, epoch=epoch,
+                              executables=executables)
     print(encode({"archive": value["archive"], "sourceCommit": commit, "publisherAuthenticated": False}).decode(), end="")
     return 0
 

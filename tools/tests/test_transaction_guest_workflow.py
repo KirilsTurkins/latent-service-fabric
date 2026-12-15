@@ -141,6 +141,54 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                     compiler_inventory(other, "a" * 40, language)
                     self.assertEqual(set(templates(other, "a" * 40, language)), {"greeting", "word-count", "shipping"})
 
+    def test_plain_rust_toolkit_captures_transaction_wit_without_socket_or_thread_options(self):
+        from tools import dev_tool_distribution as distribution
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary)
+            distribution.recipe(payload, "rust")
+            for name in ("state", "intents"):
+                relative = Path("wit/platform") / name / "package.wit"
+                self.assertEqual((payload / "recipe" / relative).read_bytes(),
+                                 (distribution.ROOT / relative).read_bytes())
+
+    def test_one_capture_produces_separate_authenticated_inputs_for_each_profile(self):
+        from tools.build_dev_guest_tools import assemble_profiles
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = root / "payload"
+            observations = root / "projects"
+            observations.mkdir()
+            for item in ("sdk/bin/python", "recipe/tools/dev_guest_recipe.py", "sdk/bin/capsule-contracts",
+                         "sdk/bin/capsule-test-signer", "sdk/bin/wasm-tools", "sdk/bin/wit-bindgen",
+                         "licenses/license.txt", "sbom.spdx.json"):
+                path = payload / item
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture bytes")
+            with patch("tools.run_dev_guest_tools_tests.exercise", return_value={"passed": True, "cleanup": "reaped"}) as run:
+                standard = assemble_profiles(root, payload, language="c", host_abi=common.HOST_ABI,
+                    provenance={"sourceCommit": "a" * 40}, transaction_projects=observations,
+                    version="test", epoch=1797375931, executables={"sdk/bin/python"})
+                self.assertEqual(run.call_args.kwargs["host_abi"], common.TRANSACTION_HOST_ABI)
+            transaction = json.loads((root / "transaction/candidate/developer-bundle.json").read_bytes())
+            self.assertNotEqual(transaction["archive"]["sha256"], standard["archive"]["sha256"])
+            self.assertEqual(json.loads((observations / "candidate-archive.json").read_bytes()), transaction["archive"])
+            inventories = set()
+            for candidate, source, abi, expected in (
+                (standard, root / "candidate", common.HOST_ABI, {"greeting", "shipping", "word-count"}),
+                (transaction, root / "transaction/candidate", common.TRANSACTION_HOST_ABI, {"transactional-aggregate"}),
+            ):
+                target = source / "expanded"
+                bundle.extract(source, candidate, target)
+                inventory = json.loads((target / "guest-tools.json").read_bytes())
+                provenance = json.loads((target / "build-provenance.json").read_bytes())
+                self.assertEqual(candidate["hostAbi"], abi)
+                self.assertEqual(inventory["hostAbi"], abi)
+                self.assertEqual(provenance["hostAbi"], abi)
+                self.assertEqual(provenance["toolInventory"], inventory["identity"])
+                inventories.add(inventory["identity"])
+                self.assertEqual(set(json.loads((target / "templates.json").read_bytes())["templates"]), expected)
+            self.assertEqual(len(inventories), 2)
+
     def test_phase4_fixture_preparation_preserves_installed_state_and_providers(self):
         selected = {**descriptor(), "hostAbi": common.TRANSACTION_HOST_ABI}
         retained = {"state": {"formatVersion": 2, "operations": []},

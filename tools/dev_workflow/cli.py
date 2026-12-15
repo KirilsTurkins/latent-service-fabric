@@ -329,6 +329,9 @@ def dispatch(args) -> dict:
         require((digest(raw), len(raw)) == (entry["sha256"], entry["size"]), "authenticated-template-manifest-changed")
         manifest = decode(raw)
         require(len(parts) == 1 or manifest["project"]["language"] == parts[0], "language-template-owner")
+        require(manifest["project"]["hostAbi"] == selected["hostAbi"]
+                and manifest["project"]["template"]["revision"] == selected["sourceCommit"],
+                "template-and-bundle-profile-mismatch")
         return project.scaffold(template, args.destination.absolute(), manifest, args.template_sha256)
     if args.command == "wsl-workspace":
         workspace = state.workspace(root, args.workspace, create=True)

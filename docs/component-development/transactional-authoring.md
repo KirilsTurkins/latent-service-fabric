@@ -69,7 +69,45 @@ The frozen Phase 4 ABI remains unchanged. Its native transaction validator separ
 
 The six maintained compiler jobs also run `tools/compile_transaction_guests.py` for both authored variants. With the required pinned tools installed, run `python tools/compile_transaction_guests.py --language rust --output ../transaction-compiler-results`; TypeScript and .NET require their existing `--tools` prefix, and Java requires its pinned `--wasi-sdk` directory. Each result retains the captured source archive, SDK lock, recipe digest, generated binding checks, component identity, actual imports and bounded failure logs. These receipts identify compilation separately from signed node execution and admission rejection; the latter fields remain false until those boundaries are exercised.
 
-Source tool candidates select this template explicitly with `tools/build_dev_guest_tools.py --host-abi lsf-host-abi-phase4-v1`; omitting the option keeps the stateless tutorials. The selected profile belongs to the captured compiler inventory, project trust and build receipt. A Phase 4 project requires `artifacts.transactionBinding`, and packaging checks that the bounded, linked declaration is included with identical bytes as a package asset. Installing those compiler inputs does not install a runtime provider or approve namespace access. Its node scenarios require explicit `transactional-state` fixture support, and the portable host rejects this profile.
+### Select the transaction compiler bundle
+
+The Developer tools workflow captures the compiler once for each language.
+A development candidate run produces separate archives and attestations for
+the stateless tutorials and `transactional-aggregate`. Select
+`developer-<language>-transaction-tools-candidate-<commit>` for the latter.
+Use `rust`, `c`, `go`, `typescript`, `java` or `dotnet` for the language.
+
+Follow the [workspace setup](../start/development-workspace.md) with a fresh
+`test-` workspace. Point both `dev acquire` and the tool input's
+`bundleDirectory` at that same candidate. Set `hostAbi` in the tool input
+to `lsf-host-abi-phase4-v1` before `dev install-tools`. Omitting the field
+selects the stateless profile. Verify the returned ABI, source and language,
+then read the identity for `transactional-aggregate` from the verified cache.
+
+```powershell
+$Index = Get-Content -LiteralPath (Join-Path $State "bundles/$Bundle/templates.json") -Raw | ConvertFrom-Json
+$Identity = $Index.templates.'transactional-aggregate'.identity
+dev init "$Project" --bundle $Bundle --template "$Language/transactional-aggregate" `
+    --template-sha256 $Identity
+dev trust --workspace $Workspace --project "$Project"
+dev build --workspace $Workspace --project "$Project"
+```
+
+The installer checks the requested ABI before transfer and again against the
+authenticated Linux archive. The project records its template revision,
+compiler inventory and binding lock. The package includes the exact
+`transaction-binding.json` bytes. Configure the node's state and provider
+authority separately before running the [node scenarios](../development/installed-transaction-rpc.md).
+The portable host refuses this profile.
+
+### Build a local candidate
+
+Select `--host-abi lsf-host-abi-phase4-v1` on
+`tools/build_dev_guest_tools.py` to assemble only the transaction compiler.
+To exercise both profiles from the default build, pass
+`--transaction-projects` with a fresh absolute output directory outside the
+checkout. This runs the transaction build probe and writes its separate
+archive under `transaction/candidate` in the build output.
 
 After assembling the Phase 4 compiler candidate, run its outside-checkout
 build and packaging probe as an unprivileged Linux user. Use the same language
@@ -83,7 +121,8 @@ python tools/run_dev_guest_tools_tests.py --language c --host-abi lsf-host-abi-p
 
 The probe builds `transactional-aggregate`, assembles it through the separate
 operator CLI and verifies that rebuilding unchanged input returns the same
-receipt. Run the signed node scenarios against a separately configured Phase 4
-node. [Configure installed transactions](../development/installed-transaction-rpc.md)
+receipt. It signs that component with disposable test trust, checks the
+portable refusal and removes the private signing workspace. The build
+receipt leaves node execution unqualified until the installed cases run.
 
 The source-region manifest covers the six guest implementations. External RPC clients have separate contracts and qualification. The completion matrix must record each component digest, captured source and compiler identity, host/profile, actual signed-node cases, failures and cleanup. Definition feasibility and native type checks do not mark those execution cases passed.
