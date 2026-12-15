@@ -151,7 +151,7 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
         names.add('tools/dev_rust_socket_runtime.py')
         for profile in rust_socket_profiles:
             names.update(source_build_inputs(profile))
-    if rust_socket_profiles or rust_thread_runtime:
+    if language == "rust":
         from tools import host_codec_wasmtime
         # Ship the author's original inputs so the installed "new" command
         # can generate a project with the same target, bindings and lock.

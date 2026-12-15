@@ -461,12 +461,12 @@ def _trigger(client, authority, item, target, mode):
 
 
 @contextmanager
-def as_user(client, subject=cfg.ALICE):
+def as_user(client, subject=cfg.ALICE, *, credential=None):
     require(subject in cfg.TOKENS and client.node is not None, "actual-configured-transport-user")
     path = client.directory / f"user-profile-{client.calls}.json"
     write_json(path, {"formatVersion": 1, "defaultProfile": "operator", "profiles": [{"name": "operator",
         "endpoint": "http://" + client.node.startup_record["endpoint"],
-        "tenant": "foreign" if subject == cfg.FOREIGN else cfg.TENANT, "token": cfg.TOKENS[subject],
+        "tenant": "foreign" if subject == cfg.FOREIGN else cfg.TENANT, "token": cfg.TOKENS[subject] if credential is None else credential,
         "connectTimeoutMillis": 2000, "rpcTimeoutMillis": 15000}]})
     original = client.config
     client.config = path
@@ -476,8 +476,8 @@ def as_user(client, subject=cfg.ALICE):
         client.config = original
 
 
-def lookup(client, publication, original_key):
-    with as_user(client):
+def lookup(client, publication, original_key, *, credential=None):
+    with as_user(client, credential=credential):
         return client.call("transaction", "lookup", *namespace_arguments(publication),
                            "--operation", "update", "--client-key", original_key,
                            codes=(0, 3))["data"]["command"]

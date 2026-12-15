@@ -58,14 +58,14 @@ def cancel_and_confirm(connection, selected: str) -> None:
 
 
 def run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool = False,
-        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None) -> dict:
+        selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None, build_only=False) -> dict:
     # A long-running editor task needs a completed diagnostic batch even when
     # compilation fails. These markers do not authorize or retry any operation.
     if editor_diagnostics:
         print(diagnostics.BUILD_START, file=sys.stderr, flush=True)
     try:
         return _run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics,
-                    expected_snapshot=expected_snapshot,
+                    expected_snapshot=expected_snapshot, build_only=build_only,
                     selected=selected, executable_approval=executable_approval)
     finally:
         if editor_diagnostics:
@@ -73,7 +73,7 @@ def run(workspace: Path, connection, source: Path, tool_root: str | None, *, edi
 
 
 def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, editor_diagnostics: bool,
-         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None) -> dict:
+         selected: tuple[str, str] | None, executable_approval=None, expected_snapshot=None, build_only=False) -> dict:
     require(source is not None, "explicit-project-required")
     source = source.absolute()
     descriptor, raw_identity = project.load(source)
@@ -99,7 +99,9 @@ def _run(workspace: Path, connection, source: Path, tool_root: str | None, *, ed
             arguments['captureAsset'] = completed['identity']
         require(selection(source) == expected, 'captured-inputs-changed-before-association')
     synchronized = connection.call("snapshot", arguments, timeout=120)
-    if selected is not None and "signedTestSource" in synchronized:
+    # Build-only watch never dispatches a signing, publication or deployment
+    # operation. The original signer and deploy checks still pin the exact build.
+    if selected is not None and "signedTestSource" in synchronized and not build_only:
         require(synchronized["signedTestSource"] == selected[1],
                 "signed-test-build-changed-use-new-workspace")
     build_id = secrets.token_hex(16)

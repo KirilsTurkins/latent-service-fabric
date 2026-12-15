@@ -87,6 +87,12 @@ fn scoped_replay_preserves_success_and_rejection_after_reopen_and_body_expiry() 
                 ),
                 Ok(Some(InboxDeliveryInspection {
                     outcome: original.outcome(),
+                    retention: InboxRetention {
+                        attempt_generation: original.attempt(),
+                        result_expires: original.result_expires(),
+                        identity_expires: original.identity_expires(),
+                        effect_count: original.effect_ids().len(),
+                    },
                     abort: None,
                     poison_review: None,
                 }))

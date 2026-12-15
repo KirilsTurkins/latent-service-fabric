@@ -116,7 +116,7 @@ def sync(root: Path, arguments: dict) -> dict:
     return synchronized
 
 
-def deploy(root: Path, *, test_grants: list | None = None, deadline: float | None = None,
+def deploy(root: Path, *, test_grants: list | None = None, deadline: float | None = None, publish_only=False,
            runtime_root: Path | None = None, signing_root: Path | None = None) -> dict:
     deadline = min(deadline if deadline is not None else float("inf"), time.monotonic() + MAX_DEPLOY_SECONDS)
     saved = state.load(root, "project.json")
@@ -136,6 +136,9 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
     require(build_artifacts.package(cli.binary, source, artifacts, min(time.monotonic() + 30, deadline or float("inf")),
             build_cache.monitor(source.parent), cached=True) == receipt["package"], "built-package-modified-before-deploy")
     node = decode(paths.read((runtime_root or root) / "runtime/config", "node.json"))
+    require(type(publish_only) is bool and (not publish_only or "transactionBinding" in artifacts),
+            "publish-only-requires-transaction-profile")
+    reviewed = None
     if "transactionBinding" in artifacts:
         state_config = node.get("state")
         require(isinstance(state_config, dict) and state_config.get("formatVersion") == 2
@@ -143,6 +146,11 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
                 and node["supplyChain"]["mode"] == "enforced",
                 "transaction-deployment-requires-signed-phase4-node")
         require(test_grants is None, "transaction-deployment-requires-reviewed-source-grants")
+        if "transactionProfile" in descriptor:
+            from .transaction_profile import deployment_grants
+            reviewed = deployment_grants(descriptor, source)
+            require(decode(paths.read(source, artifacts["deployment"]))["spec"].get("grants") == [],
+                    "transaction-profile-cannot-replace-other-grants")
     signing = None
     signer = signing_root or root
     if (signer / "test-signing-receipt.json").exists():
@@ -180,7 +188,15 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
             lambda operation: cli.control(descriptor["language"], "release", "publish-package", package_root,
                 "--evidence", evidence, "--operation-id", operation, "--expected-generation", "0"))
         publication = successful(published)["release"]["publication"]["id"]
+    if publish_only:
+        confirmed = state.load(root, "last-publication.json")
+        require(confirmed["publication"] == publication and confirmed["publicationInput"] == publication_input,
+                "transaction-publication-unconfirmed")
+        return {"publication": publication, "componentDigest": receipt["artifacts"]["component"],
+                "operation": confirmed["operation"], "deployed": False}
     deployment = decode(paths.read(source, artifacts["deployment"]))
+    if reviewed is not None:
+        deployment["spec"]["grants"] = reviewed
     if test_grants is not None:
         require(root.name.startswith("test-") and (root / "test-profile.json").exists(), "disposable-test-grants-only")
         deployment["spec"]["grants"] = copy.deepcopy(test_grants)
@@ -316,8 +332,8 @@ def dispatch(request: dict) -> dict:
             with state.lock(root, 'build-control.lock', timeout=1):
                 return read(root)
         if operation == "deploy":
-            members(arguments, set())
-            return deploy(root)
+            members(arguments, set(), {"publishOnly"})
+            return deploy(root, publish_only=arguments.get("publishOnly", False))
         if operation == "prepare-test":
             from .node_test_profile import prepare
             members(arguments, {"consent", "admission"}, {"toolRoot", "fixtures"})
@@ -345,6 +361,9 @@ def dispatch(request: dict) -> dict:
                 return {"state": "no-pending-operation", "workflow": observe(root)}
             if pending["kind"] == "transaction-command":
                 from . import node_transaction_command
+                if "caller" in pending["intent"]:
+                    from .transaction_profile import application_client
+                    cli, _ = application_client(root, cli, original=pending["intent"]["caller"])
                 return node_transaction_command.recover(cli, journal, pending)
             return journal.recover(cli.lookup)
         if operation == "purge":

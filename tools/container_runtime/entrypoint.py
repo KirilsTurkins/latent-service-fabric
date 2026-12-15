@@ -55,15 +55,21 @@ def preflight() -> dict:
                 'external-compiler-and-cache-paths-must-match-image-profile')
     for directory in (DATA, CACHE):
         host.filesystem_probe(directory)
-    status, output = execute([str(RELEASE / 'bin/latentd'), 'check-config', '--config', str(CONFIG)],
-                             timeout=40, maximum=65536, environment=ENVIRONMENT, cwd=str(DATA))
+    verify.require_storage_profile(DATA, node)
+    selected_abi = verify.abi_profile(RELEASE, node, metadata['engine'])
+    command = [str(RELEASE / 'bin/latentd'), 'check-config', '--config', str(CONFIG)]
+    if node.get('state') is not None:
+        require(isinstance(node['state'], dict) and node['state'].get('checkpointRoot') == str(DATA / 'state-checkpoint'),
+                'container-checkpoint-root-must-stay-on-data-volume')
+        command.append('--check-state-roots')
+    status, output = execute(command, timeout=40, maximum=65536, environment=ENVIRONMENT, cwd=str(DATA))
     require(status == 0, 'native-check-config-failed-check-profile-sandbox-and-protected-configuration')
     report = document(output, 65536)
     require(report.get('schemaVersion') == 'latent.standalone.config-check.v1'
             and report.get('profile') == profile and report.get('protectedCredentialFile') is True,
             'native-profile-check-incomplete')
     require(report.get('wasmtimeVersion') == metadata['engine']['wasmtimeVersion']
-            and report.get('hostAbiProfile') == metadata['engine']['hostAbiProfile'],
+            and report.get('hostAbiProfile') == selected_abi,
             'native-engine-identity-mismatch')
     if profile == 'external-capsule-v1':
         require(report.get('admission') == 'enforced' and report.get('authenticatedNativeLoading') is True

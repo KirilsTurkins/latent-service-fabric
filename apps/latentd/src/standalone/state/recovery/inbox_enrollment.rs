@@ -13,8 +13,8 @@ use crate::{
 use latent_capabilities::namespace::{CallerScope, RecoverySelection};
 use latent_commit::atomic::{
     inspect_inbox_delivery_status, AtomicError, CommandTime, InboxDeliveryInspection,
-    InboxDeliveryStatus, InboxPoisonDecision, InboxPoisonRequest, InboxPoisonReview, Outcome,
-    PreparedInboxPoisonReview,
+    InboxDeliveryStatus, InboxPoisonDecision, InboxPoisonRequest, InboxPoisonReview,
+    InboxRetention, Outcome, PreparedInboxPoisonReview,
 };
 use latent_control_store::DeploymentStore;
 use latent_core::{
@@ -439,8 +439,8 @@ async fn inspect_source(
         "view": view,
         "enrolled": existing,
     });
-    if let Some((disposition, abort, review)) = history {
-        report_delivery(&mut report, selected_sequence, disposition, abort, review);
+    if let Some(history) = history {
+        report_delivery(&mut report, selected_sequence, history);
     }
     if let Some(broker) = broker {
         if let Some(sequence) = selected_sequence {
@@ -454,10 +454,14 @@ async fn inspect_source(
 fn report_delivery(
     report: &mut serde_json::Value,
     selected_sequence: Option<u64>,
-    disposition: &'static str,
-    abort: Option<serde_json::Value>,
-    review: Option<InboxPoisonReview>,
+    history: DeliveryHistory,
 ) {
+    let DeliveryHistory {
+        disposition,
+        abort,
+        review,
+        retention,
+    } = history;
     if let Some(sequence) = selected_sequence {
         let mut selected = serde_json::json!({
             "streamSequence": sequence.to_string(),
@@ -469,9 +473,15 @@ fn report_delivery(
         if let Some(review) = review {
             selected["poisonReview"] = review_report(review);
         }
+        if let Some(retention) = retention {
+            selected["retention"] = retention_report(retention);
+        }
         report["selectedDelivery"] = selected;
     } else {
         report["latestDeliveryHistory"] = disposition.into();
+        if let Some(retention) = retention {
+            report["latestDeliveryRetention"] = retention_report(retention);
+        }
         if let Some(abort) = abort {
             report["latestDeliveryAbort"] = abort;
         }
@@ -488,11 +498,32 @@ fn review_report(review: InboxPoisonReview) -> serde_json::Value {
     })
 }
 
-type DeliveryHistory = (
-    &'static str,
-    Option<serde_json::Value>,
-    Option<InboxPoisonReview>,
-);
+fn retention_report(retention: InboxRetention) -> serde_json::Value {
+    serde_json::json!({
+        "attemptGeneration": retention.attempt_generation.to_string(),
+        "resultExpiresAtUnixMillis": retention.result_expires.to_string(),
+        "identityExpiresAtUnixMillis": retention.identity_expires.to_string(),
+        "effectCount": retention.effect_count.to_string(),
+    })
+}
+
+struct DeliveryHistory {
+    disposition: &'static str,
+    abort: Option<serde_json::Value>,
+    review: Option<InboxPoisonReview>,
+    retention: Option<InboxRetention>,
+}
+
+impl DeliveryHistory {
+    fn absent(disposition: &'static str) -> Self {
+        Self {
+            disposition,
+            abort: None,
+            review: None,
+            retention: None,
+        }
+    }
+}
 
 fn delivery_history(
     view: &ReadView,
@@ -501,10 +532,10 @@ fn delivery_history(
     sequence: u64,
 ) -> Result<DeliveryHistory, StoreError> {
     if !enrolled {
-        return Ok(("not-enrolled", None, None));
+        return Ok(DeliveryHistory::absent("not-enrolled"));
     }
     if sequence == 0 {
-        return Ok(("not-yet-delivered", None, None));
+        return Ok(DeliveryHistory::absent("not-yet-delivered"));
     }
     let observed = inspect_inbox_delivery_status(
         view,
@@ -514,13 +545,16 @@ fn delivery_history(
         sequence,
     )?;
     let InboxDeliveryInspection {
+        retention,
         outcome,
         abort,
         poison_review,
     } = match observed {
         Some(InboxDeliveryStatus::Retained(delivery)) => delivery,
-        Some(InboxDeliveryStatus::Expired) => return Ok(("retention-expired", None, None)),
-        None => return Ok(("unconfirmed", None, None)),
+        Some(InboxDeliveryStatus::Expired) => {
+            return Ok(DeliveryHistory::absent("retention-expired"))
+        }
+        None => return Ok(DeliveryHistory::absent("unconfirmed")),
     };
     let disposition = match outcome {
         Outcome::Committed => "retained-commit",
@@ -538,7 +572,12 @@ fn delivery_history(
             "ownerFence": abort.owner_fence.hex(),
         })
     });
-    Ok((disposition, abort, poison_review))
+    Ok(DeliveryHistory {
+        disposition,
+        abort,
+        review: poison_review,
+        retention: Some(retention),
+    })
 }
 
 #[expect(
@@ -695,4 +734,50 @@ fn uncertain() -> PlatformError {
         PlatformErrorCode::Unavailable,
         "inbox-source-enrollment-recovery-required",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{report_delivery, DeliveryHistory, InboxRetention};
+
+    #[test]
+    fn retained_delivery_horizons_stay_exact_and_are_never_synthesized_for_unknown_history() {
+        for sequence in [None, Some(41)] {
+            let mut observed = serde_json::json!({});
+            report_delivery(
+                &mut observed,
+                sequence,
+                DeliveryHistory {
+                    disposition: "retained-rejection",
+                    abort: None,
+                    review: None,
+                    retention: Some(InboxRetention {
+                        attempt_generation: 2,
+                        result_expires: 9_007_199_254_740_993,
+                        identity_expires: u64::MAX,
+                        effect_count: 0,
+                    }),
+                },
+            );
+            let pointer = if sequence.is_some() {
+                "/selectedDelivery/retention"
+            } else {
+                "/latestDeliveryRetention"
+            };
+            assert_eq!(
+                observed.pointer(pointer).unwrap(),
+                &serde_json::json!({
+                    "attemptGeneration": "2",
+                    "resultExpiresAtUnixMillis": "9007199254740993",
+                    "identityExpiresAtUnixMillis": "18446744073709551615",
+                    "effectCount": "0",
+                })
+            );
+            for kind in ["not-enrolled", "unconfirmed", "retention-expired"] {
+                let mut absent = serde_json::json!({});
+                report_delivery(&mut absent, sequence, DeliveryHistory::absent(kind));
+                assert!(absent.pointer(pointer).is_none());
+            }
+        }
+    }
 }

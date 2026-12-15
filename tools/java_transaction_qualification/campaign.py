@@ -56,6 +56,7 @@ class Campaign:
         self.publications, self.proposals, self.policy_receipts = publications, proposals, policy_receipts
         self.peer, self.node = peer, node
         self.full_path = full_path
+        self.tokens = cfg.TOKENS
         self.transport = http.Http(configuration.authority, client.deadline)
         self.originals = {}
         self.request_count = 0
@@ -63,7 +64,7 @@ class Campaign:
 
     def socket(self, mode, *, original_key=None, body=None, condition=None, subject=cfg.ALICE,
                lose_body=False, path=None, minimum=None, request_owner=None):
-        headers = [("Authorization", "Bearer " + cfg.TOKENS[subject])]
+        headers = [("Authorization", "Bearer " + self.tokens[subject])]
         if original_key is not None:
             headers.append(("Idempotency-Key", original_key))
         if condition is not None:

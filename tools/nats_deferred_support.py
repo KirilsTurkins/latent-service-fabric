@@ -16,7 +16,7 @@ class DeferredClient(Client):
     def qualification(self):
         context = ssl.create_default_context(cafile=str(self.ca))
         with socket.create_connection(("127.0.0.1", self.port), timeout=2) as raw:
-            with context.wrap_socket(raw, server_hostname="127.0.0.1") as stream:
+            with context.wrap_socket(raw, server_hostname=self.server_name) as stream:
                 with stream.makefile("rb") as reader:
                     line = reader.readline(8193)
                     if len(line) > 8192 or not line.startswith(b"INFO ") or not line.endswith(b"\r\n"):

@@ -16,7 +16,7 @@ def guest_recipe_arguments(language: str) -> list[str]:
 
 def validate(value: dict) -> dict:
     members(value, {"schemaVersion", "name", "tenant", "service", "language", "template", "hostAbi",
-                    "inputRoots", "exclude", "build", "artifacts", "scenarios"}, {"dependencyInputs", "resourceInputs"})
+                    "inputRoots", "exclude", "build", "artifacts", "scenarios"}, {"dependencyInputs", "resourceInputs", "transactionProfile"})
     if "dependencyInputs" in value:
         dependencies.validate(value["dependencyInputs"])
     if "resourceInputs" in value:
@@ -33,6 +33,9 @@ def validate(value: dict) -> dict:
             "language-template-owner-or-revision")
     sha(template["sha256"])
     guest_host_abi(value["hostAbi"])
+    if "transactionProfile" in value:
+        from .transaction_profile import policies
+        policies(value)
     for key in ("inputRoots", "exclude"):
         require(isinstance(value[key], list) and len(value[key]) <= 64, "project-path-count")
         for name in value[key]:
@@ -106,7 +109,8 @@ def trust_identity(project: dict) -> str:
     return digest(encode(validate(project)))
 
 
-def scaffold(template_root: Path, destination: Path, manifest: dict, expected: str) -> dict:
+def scaffold(template_root: Path, destination: Path, manifest: dict, expected: str, *,
+             transaction_profile: dict | None = None) -> dict:
     """Template bytes must already belong to an authenticated tool inventory."""
     members(manifest, {"schemaVersion", "project", "snapshot"})
     require(manifest["schemaVersion"] == "latent.dev.template.v1", "template-version")
@@ -117,7 +121,18 @@ def scaffold(template_root: Path, destination: Path, manifest: dict, expected: s
     require(project["template"]["sha256"] == record["identity"], "template-source-identity-mismatch")
     require("latent.project.json" not in {item["path"] for item in record["files"]}, "template-descriptor-collision")
     content = {item["path"]: paths.read(template_root, item["path"]) for item in record["files"]}
+    additions = {}
+    if transaction_profile is not None:
+        from .transaction_profile import inputs
+        require("transactionProfile" not in project and project["build"]["workingDirectory"] == "app"
+                and {"app/capsule-project.json", "app/transaction-binding.json"} <= content.keys(),
+                "transaction-profile-requires-unconfigured-aggregate-template")
+        project = validate({**project, "transactionProfile": transaction_profile})
+        additions = inputs(project, content["app/capsule-project.json"], content["app/transaction-binding.json"])
+        require(all("app/" + name not in content for name in additions), "transaction-profile-template-collision")
     snapshot.materialize(destination, record, content)
+    for name, value in additions.items():
+        paths.write_new(destination / "app" / name, value)
     paths.write_new(destination / "latent.project.json", encode(project))
     if ".gitignore" not in content:
         paths.write_new(destination / ".gitignore", b".latent/\noutput/\n*.log\n")

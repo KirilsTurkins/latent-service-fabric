@@ -51,6 +51,19 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     except (FileNotFoundError, ConnectionRefusedError):
         status = state.load(root, "lifecycle.json") if (root / "lifecycle.json").exists() else {"state": "stopped"}
     require(status["state"] in {"stopped", "purged"}, "stop-and-confirm-cleanup-before-purge")
+    caller = root / "transaction-caller.json"
+    if (root / "operations.json").exists():
+        pending = state.load(root, "operations.json")["pending"]
+        require(pending is None or pending["kind"] != "transaction-command" and not caller.exists(),
+                "recover-original-transaction-before-purge")
+    if caller.exists() or caller.is_symlink():
+        from .helper import client
+        from .transaction_profile import application_client
+        selected, _ = application_client(root, client(root)[0])
+        require(selected.config == caller, "transaction-application-client-owner")
+        caller_digest = selected.expected_config_digest
+    else:
+        caller_digest = None
     from . import fixture_cleanup
     # Validate every private fixture before deleting any owned runtime or build
     # state. Reject an existing foreign file or link before the first removal.
@@ -88,6 +101,9 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
         if installed["status"] not in {"removed", "purged"}:
             lifecycle.remove(layout)
         receipt = lifecycle.remove(layout, purge=installed["installationId"])
+    if caller_digest is not None:
+        require(paths.digest_file(root, caller.name, 8192)[0] == caller_digest, "transaction-application-client-changed")
+        caller.unlink()
     if snapshots.exists():
         files.remove_tree(snapshots, maximum=snapshot_maximum)
     from .tool_install import purge as purge_tools

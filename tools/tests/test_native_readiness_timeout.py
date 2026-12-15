@@ -51,6 +51,15 @@ def readiness_fixture():
 
 
 class NativeReadinessTimeouts(unittest.TestCase):
+    def test_dead_supervised_child_cannot_pass_a_probe_or_wait_the_full_window(self):
+        for observations, calls in (([True], 0), ([False, True], 1)):
+            with readiness_fixture() as fixture:
+                fixture.execute.side_effect = [(0, encode(fixture.reply()))]
+                with self.assertRaisesRegex(InstallError, "owned-runtime-exited-before-readiness"):
+                    checks.readiness(fixture.layout, timeout=120, exited=iter(observations).__next__)
+                self.assertEqual(fixture.execute.call_count, calls)
+                self.assertEqual(fixture.now, 0)
+
     def test_completed_timeout_then_strict_ready_keeps_the_original_poll_window(self):
         with readiness_fixture() as fixture:
             def observe(*_arguments, **limits):

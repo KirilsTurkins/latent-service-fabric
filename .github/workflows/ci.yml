@@ -240,7 +240,9 @@ jobs:
         run: python3 -m pip install --requirement tools/requirements.lock
       - name: Install the real Fish completion test shell
         if: matrix.lane == 'tests'
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends --yes fish
+        run: >-
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update &&
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --no-install-recommends --yes fish
       - name: Check selected renderer prerequisites before building
         id: renderer_preflight
         if: (matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular' || matrix.lane == 'publications' || matrix.lane == 'angular-t1') && needs.profile.outputs.renderer == 'true'

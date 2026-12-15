@@ -1,4 +1,5 @@
 //! Product command dispatch.
+mod event_profile;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod inspection;
 mod recovery;
@@ -50,6 +51,8 @@ enum Command {
         #[arg(long, value_name = "PATH")]
         config: PathBuf,
     },
+    /// Derive an event profile from bounded public configuration and qualification on stdin.
+    ComputeEventProfile,
     /// Preview actual configured event effect fingerprints without publications.
     InspectConfiguredEventEffects {
         #[arg(long, value_name = "PATH")]
@@ -92,6 +95,7 @@ pub fn main_entry() -> ExitCode {
             check_retained_state,
         } => run_check_config(&config, check_state_roots, check_retained_state),
         Command::Serve { config } => run_serve(&config),
+        Command::ComputeEventProfile => event_profile::run(),
         Command::InspectTransactionHosts { config } => run_inspection(&config),
         Command::InspectConfiguredHttpEffects { config } => run_http_effect_inspection(&config),
         Command::InspectConfiguredEventEffects { config } => run_event_effect_inspection(&config),

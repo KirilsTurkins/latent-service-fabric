@@ -37,10 +37,10 @@ class Operator(Client):
         return super().call("--phase4", *args, **kwargs)
 
 
-def private(path: Path):
+def private(path: Path, maximum=32768):
     info = path.stat()
     require(info.st_uid == os.getuid() and info.st_mode & 0o077 == 0, "private-order-draft-input")
-    return decode(regular(path.parent, path.name, 32768))
+    return decode(regular(path.parent, path.name, maximum))
 
 
 def held_backlog(client, binary, config, token, plans, users, executable):
@@ -76,8 +76,39 @@ def held_backlog(client, binary, config, token, plans, users, executable):
     })
 
 
-def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False, hold_backlog=False):
-    require(not (overlap and hold_backlog), "one-draft-workload")
+def rollout(client, binary, config, token, plans, users, executable):
+    from tools.stateful_reference_rollout import Rollout
+    window = private(config, 262144)["state"].get("resultRetentionMillis")
+    require(type(window) is int and 120000 <= window <= 180000, "rollout-select-short-result-window")
+    campaign = Rollout(client, plans, users)
+    boots = []
+    for phase in ("original", "replacement", "expired"):
+        if phase != "original":
+            time.sleep(6)
+        if phase == "expired":
+            campaign.wait_for_expiry()
+        node = connect(client, binary, config.parent, config, "examples", phase,
+                       startup_timeout=120, token=token)
+        try:
+            probe = Probe(node, executable)
+            result = campaign.seed(probe) if phase == "original" else campaign.check(probe, expired=phase == "expired")
+        finally:
+            stop(client, node)
+            stopped = stopped_record(node)
+            require(stopped["record"]["clean"] and stopped["reaped"], "rollout-physical-shutdown")
+        observed = {"phase": phase, "node": node.reported_identity, "clean": True, "reaped": True, "verification": result}
+        write_json(client.directory / (phase + "-handover.json"), observed)
+        boots.append(observed)
+    write_json(client.directory / "summary.json", {
+        "schemaVersion": "latent.stateful-reference.rollout.v1", "executable": executable,
+        "boots": boots, **campaign.totals(),
+    })
+
+
+def run(source: Path, binary: Path, config: Path, output: Path, *,
+        overlap=False, hold_backlog=False, failure_limits=False, concurrent_retry=False, switch=False):
+    overlap = overlap or concurrent_retry
+    require(sum((overlap, hold_backlog, failure_limits, switch)) <= 1, "one-draft-workload")
     require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
     inputs = private(source)
     scope, plans = validate_inputs(inputs)
@@ -92,17 +123,24 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
     records = []
     with owned_cancellation() as cancellation:
         client = Operator(Path(inputs["cli"]), destination, cancellation, deadline)
+        if switch:
+            return rollout(client, binary, config.absolute(), profile["token"], plans,
+                           inputs["browser"]["users"], executable)
         if hold_backlog:
             return held_backlog(client, binary, config.absolute(), profile["token"], plans,
                                 inputs["browser"]["users"], executable)
-        workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap)
+        workload = Workload(inputs["browser"]["users"], deadline, overlap=overlap, concurrent_retry=concurrent_retry)
         began = time.monotonic_ns()
         node = connect(client, binary, directory, config.absolute(), "examples", "draft-workload",
                        startup_timeout=120, token=profile["token"])
         startup = time.monotonic_ns() - began
         try:
             probe = Probe(node, executable)
-            for plan in plans:
+            if failure_limits:
+                from tools.stateful_reference_limits import exercise
+                records = exercise(client, probe, plans, inputs["browser"]["users"], Path(inputs["aliceConfiguration"]),
+                                   private(client.config)["profiles"][0]["endpoint"])
+            for plan in plans if not failure_limits else ():
                 language, entry = plan["language"], plan["entities"]["alice"]
                 backend = Backend.read(language, "alice", Path(entry["directory"]), entry["publication"])
                 start = time.monotonic_ns()
@@ -129,13 +167,25 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
             stop(client, node)
             shutdown = stopped_record(node)
             elapsed = time.monotonic_ns() - began
+    if failure_limits:
+        require(shutdown["record"]["clean"] and shutdown["reaped"], "limits-physical-shutdown")
+        write_json(destination / "summary.json", {
+            "schemaVersion": "latent.stateful-reference.limits.v1", "executable": executable,
+            "node": node.reported_identity, "readinessNanos": startup, "shutdownNanos": elapsed,
+            "clean": True, "processReaped": True, "dispatcherLeftPaused": True,
+            "guests": records, "providerDeliveryMeasured": False,
+        })
+        return
     requests = workload.http.requests + (workload.reader.requests if overlap else 0)
-    require(requests == (126 if overlap else 108) and len(records) == 6
+    if concurrent_retry:
+        requests += workload.contender.requests
+    expected = 132 if concurrent_retry else 126 if overlap else 108
+    require(requests == expected and len(records) == 6
             and len({key for row in records for key in row["commands"]}) == 18
             and len({effect for row in records for effect in row["effectIds"]}) == 12, "draft-complete-schedule")
     write_json(destination / "summary.json", {
         "schemaVersion": "latent.stateful-reference.prepared-workload.v1", "executable": executable,
-        "requests": requests, "overlap": overlap, "guestCount": len(records), "node": node.reported_identity,
+        "requests": requests, "overlap": overlap, "concurrentRetry": concurrent_retry, "guestCount": len(records), "node": node.reported_identity,
         "guestExecutions": sum(record["guestExecutions"] for record in records),
         "readinessNanos": startup, "shutdownNanos": elapsed, "clean": shutdown["record"]["clean"],
         "processReaped": shutdown["reaped"], "providerDeliveryMeasured": False,
@@ -150,9 +200,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hold-backlog", action="store_true",
                       help="Fill a disposable node with 54 pending effects and leave its dispatcher paused")
+    mode.add_argument("--failure-limits", action="store_true",
+                      help="Exercise fuel, memory, deadlines and postcommit cancellation with delivery held")
     mode.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
+    mode.add_argument("--concurrent-retry", action="store_true",
+                      help="Run the overlapping workload with two competing requests per proven technical abort")
+    mode.add_argument("--rollout", action="store_true",
+                      help="Switch all six signed backends over retained results and pending effects across two restarts")
     args = parser.parse_args()
-    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog)
+    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog,
+        failure_limits=args.failure_limits, concurrent_retry=args.concurrent_retry, switch=args.rollout)
 
 
 if __name__ == "__main__":

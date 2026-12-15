@@ -102,8 +102,8 @@ jobs:
       - name: Install captured Go compiler namespace for published client
         if: ${{ github.event_name == 'pull_request' || github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check exact input ownership cancellation and fail-closed selection
         run: python3 -m unittest tools.tests.test_go_smtp_tls_runtime tools.tests.test_go_network_runtime -v

@@ -4,7 +4,7 @@ import re
 import time
 
 from . import assets, bundle, paths, project, state, tool_inventory
-from .common import decode, digest, guest_host_abi, members, require, sha
+from .common import HOST_ABI, decode, digest, guest_host_abi, members, require, sha
 
 MAX_SETS = 2
 MAX_ENTRIES = bundle.MAX_ENTRIES * 32 + 16
@@ -46,11 +46,12 @@ def selected_root(workspace: Path, descriptor: dict) -> str:
 
 def inputs(workspace: Path, connection, value: dict) -> dict:
     members(value, {"schemaVersion", "bundleDirectory", "version", "language", "publisherPolicy", "trustedRoot",
-                    "verifier", "verifierSha256", "allowCandidate", "consent"}, {"resume"})
+                    "verifier", "verifierSha256", "allowCandidate", "consent"}, {"resume", "hostAbi"})
     require(value["schemaVersion"] == "latent.dev.tool-inputs.v1" and value["consent"] is True,
             "explicit-guest-tools-install-consent-required")
     require(value["language"] in project.LANGUAGES and type(value["allowCandidate"]) is bool
             and type(value.get("resume", False)) is bool, "guest-tool-inputs")
+    host_abi = guest_host_abi(value.get("hostAbi", HOST_ABI))
     sources = {"trust/" + name: paths.absolute(Path(value[key])) for key, name in (
         ("publisherPolicy", "publisher-policy.json"), ("trustedRoot", "trusted_root.jsonl"), ("verifier", "gh"))}
     raw_policy = paths.read(sources["trust/publisher-policy.json"].parent, sources["trust/publisher-policy.json"].name)
@@ -58,13 +59,14 @@ def inputs(workspace: Path, connection, value: dict) -> dict:
     release = paths.absolute(Path(value["bundleDirectory"]))
     expected = bundle.manifest(decode(paths.read(release, "developer-bundle.json", bundle.MAX_MANIFEST), bundle.MAX_MANIFEST),
         target="linux-x86_64", version=value["version"], commit=policy["sourceCommit"])
+    require(expected["hostAbi"] == host_abi, "guest-tool-requested-abi-mismatch")
     sources.update({"release/" + name: release / name for name in RELEASE | {expected["archive"]["name"]}})
     require(paths.digest_file(sources["trust/gh"].parent, sources["trust/gh"].name, assets.MAX_ASSET)[0]
             == sha(value["verifierSha256"]), "independent-linux-verifier-digest-mismatch")
     transferred = assets.transfer(connection, sources)
     result = selection(connection.call("install-tools", {"assetIdentity": transferred["identity"],
         **{key: value[key] for key in ("version", "language", "verifierSha256", "allowCandidate", "consent")},
-        "resume": value.get("resume", False)}, timeout=615))
+        **({"hostAbi": host_abi} if "hostAbi" in value else {}), "resume": value.get("resume", False)}, timeout=615))
     require(result["bundle"] == expected["archive"]["sha256"][7:] and result["version"] == value["version"]
             and result["hostAbi"] == expected["hostAbi"]
             and result["sourceCommit"] == policy["sourceCommit"] and result["language"] == value["language"]
@@ -77,9 +79,10 @@ def inputs(workspace: Path, connection, value: dict) -> dict:
 
 def install(root: Path, arguments: dict) -> dict:
     """Called under the workspace lock; never execute a compiler during install."""
-    members(arguments, {"assetIdentity", "version", "language", "verifierSha256", "allowCandidate", "consent", "resume"})
+    members(arguments, {"assetIdentity", "version", "language", "verifierSha256", "allowCandidate", "consent", "resume"}, {"hostAbi"})
     require(arguments["consent"] is True and type(arguments["resume"]) is bool
             and type(arguments["allowCandidate"]) is bool, "explicit-guest-tools-install-consent-required")
+    host_abi = guest_host_abi(arguments.get("hostAbi", HOST_ABI))
     language = arguments["language"]
     require(language in project.LANGUAGES, "unsupported-guest-language")
     deadline = time.monotonic() + 600
@@ -94,6 +97,7 @@ def install(root: Path, arguments: dict) -> dict:
     selected = bundle.authenticate(source / "release", source / "trust/publisher-policy.json",
         source / "trust/trusted_root.jsonl", source / "trust/gh", arguments["verifierSha256"],
         target="linux-x86_64", version=arguments["version"], allow_candidate=arguments["allowCandidate"])
+    require(selected["hostAbi"] == host_abi, "guest-tool-authenticated-abi-mismatch")
     require({entry["path"] for entry in transferred["files"]} == {"release/" + name for name in RELEASE | {selected["archive"]["name"]}}
             | {"trust/" + name for name in TRUST}, "guest-tool-input-inventory")
     identity = selected["archive"]["sha256"][7:]

@@ -36,6 +36,20 @@ def _selected_budget(ceilings, timeout, execution):
     return budget
 
 
+def command_budget(budget, node, selection):
+    """Limit the request to what both the signed component and installed node support."""
+    profile = node.get("budgetProfile", {})
+    require(profile.get("mode") == "phase4", "transaction-command-requires-phase4-budgets")
+    bounded = dict(budget)
+    for field, cap in (("effectCount", "maximumEffectCount"), ("stateReadBytes", "maximumStateReadBytes"),
+                       ("stateWriteBytes", "maximumStateWriteBytes"), ("outboundRequests", "maximumOutboundRequests")):
+        if field in bounded:
+            bounded[field] = min(bounded[field], integer(profile.get(cap, 0), 0, _BUDGET_FIELDS[field]))
+    require(bounded.get("effectCount", 0) >= selection.get("expectedEffectCount", 0),
+            "transaction-command-insufficient-effect-budget")
+    return bounded
+
+
 def _collect_node_observations(collector, client, selectors, deadline):
     """After original timed scenarios, inspect at most eight issued roots once."""
     from tools import guest_compatibility_outcomes
@@ -105,6 +119,11 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
     ceilings = manifest["execution"]["limits"]
     layout, current = installation(root)
     node = decode(paths.read(layout.node.parent, layout.node.name))
+    app, caller = cli, None
+    if "transactionProfile" in descriptor:
+        from .transaction_profile import application_client, ensure_prepared
+        app, caller = application_client(root, cli)
+        ensure_prepared(cli, deployed)
     companion = (paths.read(source, descriptor["artifacts"]["transactionBinding"], transaction_binding.MAX_BINDING)
                  if phase4 else None)
     deployment_recoveries = []
@@ -124,8 +143,9 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
             require(not command or allow_commands, "explicit-transaction-command-scenario-selection-required")
             transaction_binding.require_installation(case, descriptor["tenant"], deployed, node["state"], companion)
             if command:
-                return node_transaction_command.execute(root, cli, journal, case, raw, budget, revision)
-            return node_transaction_query.execute(root, cli, case, raw, budget)
+                budget = command_budget(budget, node, case["transactionCommand"])
+                return node_transaction_command.execute(root, app, journal, case, raw, budget, revision, caller=caller)
+            return node_transaction_query.execute(root, app, case, raw, budget)
         execution = case.get("execution", {"grants": []}) if installed is not None else None
         if execution is not None:
             selected = node_test_grants.selection(root, descriptor, deployed["publication"], execution, installed, cli, journal)

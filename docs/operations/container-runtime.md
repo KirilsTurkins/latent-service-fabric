@@ -52,6 +52,27 @@ at most 5000 and allow at least ten seconds for container termination. Readiness
 still requires a usable pressure source, private state and valid credentials
 even if no capsules have been deployed.
 
+### Transactional storage
+
+Use a package whose authenticated manifest includes `engine.transactionState`.
+The original published alpha container has no transaction profile. In a
+Development candidate, explicitly configure the [state store and tenant
+limits](transaction-recovery.md). On the local ext4 data volume, provision
+`state` and `state-checkpoint` as private mode 0700 directories owned by
+UID/GID 10001. Set `state.checkpointRoot` to `/var/lib/lsf/state-checkpoint`.
+Enable `createIfMissing` only for first provisioning. Set it to false after
+the store exists and before handing the volume to a replacement.
+
+The entrypoint authenticates the selected ABI document against the manifest,
+checks the configured state roots and compares the node's engine report with
+that profile. Removing `state` over existing storage stops startup. Preserve
+the original release, complete volume and config for inspection if preflight
+fails. Keep the prior owner stopped before mounting a restored installation.
+Recovering an older history requires the separate
+[transaction recovery procedure](transaction-recovery.md).
+
+### Capsule execution profiles
+
 For componentless static publications, `local-experimental-v1` avoids the isolated
 compiler prerequisite. This remains the T0 local profile: it is **not** the
 security boundary for untrusted guest execution. Static packaging and serving

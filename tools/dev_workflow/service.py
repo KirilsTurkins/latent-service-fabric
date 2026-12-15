@@ -282,7 +282,7 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
             output = NodeOutput(owner.process, redactions)
             # The bounded installer readiness probe checks node identity, credentials,
             # profile, pressure availability and admission-ready state.
-            current["readiness"] = checks.readiness(layout, timeout=120)
+            current["readiness"] = checks.readiness(layout, timeout=120, exited=owner.exited)
             current["providers"] = output.providers(node_config["nodeId"])
             current["state"] = "ready"
             state.atomic(root, "lifecycle.json", current)

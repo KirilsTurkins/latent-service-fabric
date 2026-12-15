@@ -19,6 +19,31 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_transaction_observer_is_reproducible_bounded_and_separate_from_the_runtime(self):
+        from tools import dev_packaged_transaction as transaction
+        self.assertEqual(transaction.pack(Path(transaction.__file__).parent, self.root / 'one.zip'),
+                         transaction.pack(Path(transaction.__file__).parent, self.root / 'two.zip'))
+        with zipfile.ZipFile(self.root / 'one.zip') as archive:
+            self.assertEqual(set(archive.namelist()), {name + '.py' for name in transaction.MODULES})
+            self.assertNotIn('tools/dev_workflow/helper.py', archive.namelist())
+            for name in archive.namelist():
+                compile(archive.read(name), name, 'exec')
+        compile(transaction.LAUNCH, 'packaged-transaction', 'exec')
+
+    def test_transaction_tool_input_requires_a_separate_authenticated_profile(self):
+        from types import SimpleNamespace
+        from tools import dev_packaged_windows as windows
+        api = SimpleNamespace(root=self.root)
+        trust = {key: key for key in ('trustedRoot', 'guestVerifier', 'guestVerifierSha256', 'runtimePolicy', 'developerPolicy')}
+        config = {'trust': trust, 'version': '1.0', 'artifacts': {'native': 'node', 'c': 'standard', 'cTransaction': 'tx'}}
+        ordinary = windows.inputs(api, config, 'c', 1)[1]
+        selected = windows.inputs(api, config, 'c', 19, transaction=True)[1]
+        self.assertNotEqual(ordinary, selected)
+        self.assertEqual(json.loads(ordinary.read_bytes())['bundleDirectory'], 'standard')
+        self.assertNotIn('hostAbi', json.loads(ordinary.read_bytes()))
+        self.assertEqual(json.loads(selected.read_bytes())['bundleDirectory'], 'tx')
+        self.assertEqual(json.loads(selected.read_bytes())['hostAbi'], 'lsf-host-abi-phase4-v1')
+
     def test_all_wsl_compilers_finish_before_retained_signature_and_each_signs_once(self):
         from unittest.mock import Mock, patch
         from tools import dev_packaged_windows as windows

@@ -124,6 +124,12 @@ def run(config, output):
             observation['watchApplication'] = watch_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
             write_json(output / 'observation.json', report)
             observation['closedProfile'] = node_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
+            if __package__:
+                from .dev_packaged_transaction import campaign as transactions
+            else:
+                from dev_packaged_transaction import campaign as transactions
+            observation['transactionApplication'] = transactions(api, config, helper_sha,
+                'direct' if kind == 'linux' else 'ssh', backend_config=api.root / 'backend.json')
             observation['passed'] = True
             write_json(output / 'observation.json', report)
         report.update(passed=True, cleanup='both-owned-node-workspaces-purged-author-source-retained')

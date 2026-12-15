@@ -57,6 +57,8 @@ def parser() -> argparse.ArgumentParser:
     init.add_argument("destination", type=Path)
     init.add_argument("--bundle", required=True)
     init.add_argument("--template", required=True)
+    init.add_argument("--transaction-profile", type=Path,
+                      help="Bind an aggregate to a reviewed event profile and named policy references")
     init.add_argument("--template-sha256", required=True)
     verify = dev.add_parser("acquire", help="verify a preprovisioned offline developer bundle into the private cache")
     for option in ("bundle-directory", "publisher-policy", "trusted-root", "verifier"):
@@ -84,6 +86,9 @@ def parser() -> argparse.ArgumentParser:
                                  help="read live tenant resource use for the last confirmed deployment")
             command.add_argument("--wait-idle", action="store_true",
                                  help="with --runtime, wait for a sample with no retained tenant sessions")
+        if name == "deploy":
+            command.add_argument("--publish-only", action="store_true",
+                                 help="Publish a signed transaction build and stop before changing its deployment")
         if name == "prepare-test":
             command.add_argument("--consent-test-fixtures", action="store_true")
             command.add_argument("--fixtures", type=Path, help="explicit reviewed node fixture configuration")
@@ -107,6 +112,8 @@ def parser() -> argparse.ArgumentParser:
                                  help="measure process memory and configured tenant accounting for 1 to 16 selected signed node tests")
         if name == "up":
             command.add_argument("--watch", action="store_true")
+            command.add_argument("--build-only", action="store_true",
+                                 help="Watch and build changes without publishing or switching deployments")
             command.add_argument("--original-after-refused-upgrade", action="store_true",
                                  help="start the verified original runtime for recovery")
             command.add_argument("--test-select", action="append", default=[], help="focused post-deploy cases in a test- workspace")
@@ -150,16 +157,20 @@ def _backend(root: Path, name: str):
 
 
 def _build(workspace: Path, connection, source: Path, tool_root: str, *, editor_diagnostics: bool = False,
-           selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None) -> dict:
+           selected: tuple[str, str] | None = None, executable_approval=None, expected_snapshot=None,
+           build_only=False) -> dict:
     from .build_client import run
     return run(workspace, connection, source, tool_root, editor_diagnostics=editor_diagnostics, selected=selected,
-               executable_approval=executable_approval, expected_snapshot=expected_snapshot)
+               executable_approval=executable_approval, expected_snapshot=expected_snapshot, build_only=build_only)
 
 
 def watch(workspace: Path, connection, source: Path, tool_root: str, *, editor_diagnostics: bool = False,
-          check_session=lambda: None, test_selection=None, executable_approval=None, measure_runtime=False) -> dict:
+          check_session=lambda: None, test_selection=None, executable_approval=None, measure_runtime=False,
+          build_only=False) -> dict:
     from .watch import run
     approval = {'executable_approval': executable_approval} if executable_approval is not None else {}
+    if build_only:
+        approval["build_only"] = True
     return run(workspace, connection, source, tool_root, build=_build, emit=emit,
                editor_diagnostics=editor_diagnostics, check_session=check_session, test_selection=test_selection,
                measure_runtime=measure_runtime, **approval)
@@ -174,6 +185,8 @@ def foreground_up(args, workspace: Path, connection) -> dict:
     if getattr(args, "measure_runtime", False):
         require(args.watch and 1 <= len(args.test_select) <= 16,
                 "runtime-measurement-needs-focused-signed-tests")
+    build_only = getattr(args, "build_only", False)
+    require(not build_only or args.watch and not args.test_select, "build-only-requires-watch-without-deployment-tests")
     if original:
         require(not args.watch and args.project is None and args.tool_root is None and approval is None,
                 "original-runtime-recovery-requires-startup-only")
@@ -205,7 +218,7 @@ def foreground_up(args, workspace: Path, connection) -> dict:
             if args.watch:
                 return watch(workspace, connection, args.project, args.tool_root,
                              editor_diagnostics=args.editor_diagnostics, check_session=check, test_selection=args.test_select,
-                             measure_runtime=getattr(args, "measure_runtime", False),
+                             measure_runtime=getattr(args, "measure_runtime", False), build_only=build_only,
                              **({'executable_approval': approval} if approval is not None else {}))
             while True:
                 cancellation.check()
@@ -329,7 +342,16 @@ def dispatch(args) -> dict:
         require((digest(raw), len(raw)) == (entry["sha256"], entry["size"]), "authenticated-template-manifest-changed")
         manifest = decode(raw)
         require(len(parts) == 1 or manifest["project"]["language"] == parts[0], "language-template-owner")
-        return project.scaffold(template, args.destination.absolute(), manifest, args.template_sha256)
+        require(manifest["project"]["hostAbi"] == selected["hostAbi"]
+                and manifest["project"]["template"]["revision"] == selected["sourceCommit"],
+                "template-and-bundle-profile-mismatch")
+        options = {}
+        if args.transaction_profile is not None:
+            selection = args.transaction_profile.absolute()
+            value = decode(paths.read(selection.parent, selection.name, 8192), 8192)
+            require(isinstance(value, dict), "transaction-profile-object-required")
+            options["transaction_profile"] = value
+        return project.scaffold(template, args.destination.absolute(), manifest, args.template_sha256, **options)
     if args.command == "wsl-workspace":
         workspace = state.workspace(root, args.workspace, create=True)
         with state.lock(workspace):
@@ -414,7 +436,7 @@ def dispatch(args) -> dict:
                 inputs["allowTransactionCommands"] = True
             return connection.call("test", inputs, timeout=315)
         if args.command == "deploy":
-            return connection.call("deploy", {}, timeout=MAX_DEPLOY_SECONDS + 15)
+            return connection.call("deploy", {"publishOnly": True} if args.publish_only else {}, timeout=MAX_DEPLOY_SECONDS + 15)
         if args.command == "prepare-test":
             require(args.workspace.startswith("test-") and args.consent_test_fixtures,
                     "explicit-disposable-test-fixture-consent-required")

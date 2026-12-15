@@ -84,8 +84,10 @@ requirements are described below.
   `bundleDirectory`, `version`, `language`, `publisherPolicy`, `trustedRoot`,
   Linux `verifier` and its `verifierSha256`, plus `allowCandidate: true` and
   `consent: true`. Paths name separately provisioned host files. The policy must
-  independently approve the exact candidate commit; the installer does not
-  manufacture that approval. At most two compiler selections remain in private
+  independently approve the exact candidate commit. The installer cannot
+  supply that approval. For a [transaction compiler](../component-development/transactional-authoring.md#select-the-transaction-compiler-bundle),
+  include `"hostAbi": "lsf-host-abi-phase4-v1"`. Omission selects the stateless
+  tutorials. At most two compiler selections remain in private
   workspace storage, each within the existing bundle limits. Installation has
   a 600-second deadline. Interrupted extraction requires `resume: true`, checks
   the original ownership record and authenticates the same inputs again.
@@ -506,6 +508,17 @@ counts, truncation and sink-loss counters make missing data visible. Node/native
 comparison requires the same descriptor bytes, typed results, exact exports and
 confirmed exporter/queue cleanup. A truncated observation cannot pass this
 comparison. Runtime catalog series remain bounded metadata until owner drop.
+
+### Watch a signed aggregate without switching releases
+
+Use [the aggregate operator handoff](installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+before testing on WSL2. `dev deploy --publish-only` provides the publication
+ID an operator needs to bind scoped policies. `dev up --watch --build-only`
+compiles edits without publishing, switching a route or running deployment
+tests. These actions leave an uncertain command in the original workspace.
+Run `dev recover` as its original application subject. Purge refuses a
+pending transaction and removes the private application client only after
+the runtime has retired.
 
 ## Editor tasks and compiler locations
 

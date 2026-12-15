@@ -37,6 +37,7 @@ class SchemaMinimumRefusalControls(unittest.TestCase):
             before = {'disposition': 'query', 'state-view': token(minimum)}
             flow = campaign.Campaign.__new__(campaign.Campaign)
             flow.service, flow.request_count = cfg.SERVICE, 0
+            flow.tokens = cfg.TOKENS
             flow.client = SimpleNamespace(evidence=Mock())
             flow.transport = Mock()
             flow.transport.request.side_effect = [fresh(ready), unavailable(), fresh(ready)]

@@ -118,6 +118,20 @@ class GuestTools(unittest.TestCase):
                 self.install(**change)
             self.assertEqual(self.operations, [])
 
+    def test_wrong_profile_is_rejected_before_transfer_and_after_authentication(self):
+        for abi in (common.TRANSACTION_HOST_ABI, "unknown"):
+            with self.assertRaises(common.DevError):
+                self.install(hostAbi=abi)
+            self.assertEqual(self.operations, [])
+        self.selected["hostAbi"] = common.TRANSACTION_HOST_ABI
+        with self.assertRaisesRegex(common.DevError, "guest-tool-authenticated-abi-mismatch"):
+            self.install(hostAbi=common.HOST_ABI)
+        self.assertFalse((self.guest / "tools").exists())
+        self.assertFalse((self.frontend / "tool-selection.json").exists())
+
+    def test_default_and_explicit_stateless_profile_agree(self):
+        self.assertEqual(self.install(), self.install(hostAbi=common.HOST_ABI))
+
     def test_unsafe_partial_payload_cannot_be_followed_or_purged(self):
         result = self.install()
         slot = Path(result["directory"]).parent

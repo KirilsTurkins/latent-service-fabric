@@ -201,8 +201,30 @@ fn validate_linked(view: &ReadView, key: &RowKey, bytes: &[u8]) -> Result<(), At
     Ok(())
 }
 
+/// Original record horizons and effect count. These describe the protected
+/// history, never permission to replay a body, retire an identity or redeliver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InboxRetention {
+    pub attempt_generation: u64,
+    pub result_expires: u64,
+    pub identity_expires: u64,
+    pub effect_count: usize,
+}
+
+impl From<&CommandRecord> for InboxRetention {
+    fn from(record: &CommandRecord) -> Self {
+        Self {
+            attempt_generation: record.attempt(),
+            result_expires: record.result_expires(),
+            identity_expires: record.identity_expires(),
+            effect_count: record.effect_ids().len(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InboxDeliveryInspection {
+    pub retention: InboxRetention,
     pub outcome: Outcome,
     pub abort: Option<InboxAbortSelector>,
     pub poison_review: Option<super::InboxPoisonReview>,
@@ -293,6 +315,7 @@ pub fn inspect_inbox_delivery_status(
         Ok(Some(InboxDeliveryStatus::Retained(
             InboxDeliveryInspection {
                 outcome: record.outcome(),
+                retention: InboxRetention::from(&record),
                 abort: None,
                 poison_review: None,
             },
@@ -343,6 +366,7 @@ fn inspect_inbox_attempt(
     Ok(Some(InboxDeliveryStatus::Retained(
         InboxDeliveryInspection {
             outcome: record.outcome(),
+            retention: InboxRetention::from(&record),
             abort: record.abort_proof().map(|owner_fence| InboxAbortSelector {
                 command: id,
                 attempt_generation: record.attempt(),

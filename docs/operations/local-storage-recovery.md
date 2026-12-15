@@ -3,10 +3,13 @@
 Keep a node's complete durable state and protected configuration together. This
 guide covers the node-owned local Linux container layout from
 [Run a node in a Linux container](container-runtime.md). It uses UID/GID 10001 and
-a fixed `config`, `data`, `cache` root set. It does not follow arbitrary configured
-paths: a Phase 4 `checkpointRoot` outside these roots would be omitted. Its
-snapshot receipt does not qualify a transactional restore, namespace incarnation
-change or dispatcher reconciliation. For Development transactions, use the
+a fixed `config`, `data`, `cache` root set. For transaction-enabled nodes the
+helper requires `state.checkpointRoot` to select `/var/lib/lsf/state-checkpoint`,
+both private directories and the existing, nonempty `state/transaction-state.redb`.
+Snapshot and restore refuse incomplete layouts and removal of the state
+configuration over retained storage. A successful copy does not authorize
+a namespace incarnation change or dispatcher reconciliation. For Development
+transactions, use the
 [protected checkpoint contract](../development/transaction-checkpoint.md) and
 [snapshot custody requirements](../development/protected-snapshots.md) under the
 selected store/restore owner; the container helper is not a substitute.
@@ -90,6 +93,15 @@ query, not permission to restore a revoked publication. Follow the
 A runtime downgrade is separate and must obey the release compatibility policy.
 
 ## What the maintained test establishes
+
+The native candidate workflow also runs the packaged counter with enforced
+test admission and the private readiness probe. It checks a committed update,
+a rejection after staging, exclusion of a second owner and clean stops.
+A replacement starts on a separate restored volume and must recover both
+original results and the minimum-view read without creating a third command.
+This tests a stopped transfer with no pending effects on local ext4. An older
+history or unresolved remote delivery requires
+[transaction recovery](transaction-recovery.md).
 
 The real local-volume drill performs hard-link, held-reader/atomic-replacement,
 file/directory sync, no-follow and separate-process lock checks as UID 10001.

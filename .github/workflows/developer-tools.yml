@@ -186,7 +186,7 @@ jobs:
         with:
           python-version: 3.13.17
       - name: Exercise controller boundaries and actual owned subprocesses
-        run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
+        run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_transaction_guest_workflow tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
       - name: Exercise library authoring frontend and Java dependency boundaries
         run: python -m unittest tools.tests.test_guest_authoring_frontend tools.tests.test_java_dependency_authoring tools.tests.test_java_resource_runtime tools.tests.test_java_private_resolution
       - name: Exercise owned .NET dependency watch fixture boundaries
@@ -391,7 +391,7 @@ jobs:
           then
             options+=(--typescript-runtime-inputs "$RUNNER_TEMP/typescript-runtime")
           fi
-          python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests "${options[@]}"
+          python tools/build_dev_guest_tools.py --language "$LSF_DEV_LANGUAGE" --output target/dev-tools --python-prefix "$LSF_DEV_PYTHON_PREFIX" --node-tests --transaction-projects "$RUNNER_TEMP/dev-transaction-projects" "${options[@]}"
       - name: Save independently verified compiler archive bytes
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/development' && steps.compiler-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -678,6 +678,34 @@ jobs:
         with:
           name: developer-${{ matrix.language }}-tools-candidate-${{ github.sha }}
           path: target/dev-tools/candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Attest the separate transaction guest bundle
+        if: github.event_name != 'pull_request'
+        id: attest-transaction
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/dev-tools/transaction/candidate/SHA256SUMS
+      - name: Retain the transaction guest attestation
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE_PATH: ${{ steps.attest-transaction.outputs.bundle-path }}
+        run: install -m 0644 "$BUNDLE_PATH" target/dev-tools/transaction/candidate/attestation.json
+      - name: Retain the transaction guest candidate
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-${{ matrix.language }}-transaction-tools-candidate-${{ github.sha }}
+          path: target/dev-tools/transaction/candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain transaction template compile and sign observations
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-${{ matrix.language }}-transaction-build-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dev-transaction-projects/receipt.json
+            ${{ runner.temp }}/dev-transaction-projects/candidate-archive.json
           if-no-files-found: error
           retention-days: 7
       - name: Retain compiler and application evidence

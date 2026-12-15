@@ -77,6 +77,47 @@ class DraftMeasurements(unittest.TestCase):
                 workload.retry_stale(saved.__setitem__, "stale", edit, invalid)
         self.assertEqual(workload.call.call_count, 2)
 
+    def test_two_deliberate_retries_match_one_fence_and_only_one_new_owner(self):
+        workload = metrics.Workload(users(), time.monotonic() + 60, overlap=True, concurrent_retry=True)
+        edit = ((5, 37, "original"), 42, False)
+        first = {"disposition": "aborted", "command-id": "fixed", "attempt-id": "1",
+                 "abort-fence": {"owner-fence": "prior"}, "effect-ids": []}
+        second = dict(first, **{"attempt-id": "2", "abort-fence": {"owner-fence": "current"}})
+        saved, sent = {}, {}
+
+        def send(operation, *, key, edit, extra, pair, transport=None):
+            index = 0 if transport is None else 1
+            self.assertIn("retry", saved)
+            self.assertEqual((operation, key), ("edit", "stale"))
+            sent[index] = (edit, dict(extra))
+            pair.attach(None)
+            return {"body": b"Unavailable\n" if not index else b"outcome", "headers": [],
+                    "status": 409 if index else 503}, 17
+
+        workload.request = send
+        workload.call = Mock(return_value=(second, 21))
+        with patch.object(metrics.web, "response", return_value=second) as parse:
+            verdict = workload.retry_stale(saved.__setitem__, "stale", edit, first)
+        parse.assert_called_once_with(409, b"outcome", [])
+        self.assertEqual((verdict["attempt"], verdict["winningIndex"]), ("2", 1))
+        self.assertEqual(len(sent), 2)
+        for index, field in enumerate(("requestId", "contenderId")):
+            actual, headers = sent[index]
+            self.assertEqual(edit, actual)
+            self.assertEqual(headers["Command-Retry-Key"], saved["retry"][field])
+            self.assertEqual(json.loads(base64.b64decode(headers["Command-Abort-Fence"])), first["abort-fence"])
+        self.assertNotEqual(sent[0], sent[1])
+        workload.call.assert_called_once_with("result", 409, key="stale")
+
+    def test_retry_competition_rejects_two_winners_and_disclosure(self):
+        workload = metrics.Workload(users(), time.monotonic() + 60, overlap=True, concurrent_retry=True)
+        for status, body, error in ((409, b"", "outcomes"), (202, b"", "outcomes"), (503, b"detail", "refusal")):
+            def send(*args, transport=None, **kwargs):
+                return {"status": status if transport else 409, "headers": [], "body": body}, 1
+            workload.request = send
+            with self.assertRaisesRegex(ValueError, error):
+                workload.competing_retries("key", (), (), ())
+
     def test_unexpected_post_status_keeps_original_and_never_resubmits(self):
         workload = metrics.Workload(users(), time.monotonic() + 60)
         workload.query = Mock(return_value=((3, 37, "original"), 42))

@@ -140,7 +140,7 @@
           "TYPESCRIPT_RUNTIME_RUN": "${{ inputs.typescript_runtime_run }}"
         },
         "name": "Assemble pinned compiler tools and maintained templates",
-        "run": "set -euo pipefail\noptions=()\nif [[ \"$LSF_DEV_LANGUAGE\" == rust ]]\nthen\n  rustup target add wasm32-wasip2\n  export RUST_SOURCE=\"$RUNNER_TEMP/rust-thread-source.tar.xz\"\n  python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ[\"RUST_SOURCE\"]))'\n  options+=(--rust-thread-source \"$RUST_SOURCE\" --build-rust-socket-runtimes)\nelif [[ \"$LSF_DEV_LANGUAGE\" == typescript && -n \"$TYPESCRIPT_RUNTIME_RUN\" ]]\nthen\n  options+=(--typescript-runtime-inputs \"$RUNNER_TEMP/typescript-runtime\")\nfi\npython tools/build_dev_guest_tools.py --language \"$LSF_DEV_LANGUAGE\" --output target/dev-tools --python-prefix \"$LSF_DEV_PYTHON_PREFIX\" --node-tests \"${options[@]}\"\n",
+        "run": "set -euo pipefail\noptions=()\nif [[ \"$LSF_DEV_LANGUAGE\" == rust ]]\nthen\n  rustup target add wasm32-wasip2\n  export RUST_SOURCE=\"$RUNNER_TEMP/rust-thread-source.tar.xz\"\n  python -B -c 'from pathlib import Path; import os; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(os.environ[\"RUST_SOURCE\"]))'\n  options+=(--rust-thread-source \"$RUST_SOURCE\" --build-rust-socket-runtimes)\nelif [[ \"$LSF_DEV_LANGUAGE\" == typescript && -n \"$TYPESCRIPT_RUNTIME_RUN\" ]]\nthen\n  options+=(--typescript-runtime-inputs \"$RUNNER_TEMP/typescript-runtime\")\nfi\npython tools/build_dev_guest_tools.py --language \"$LSF_DEV_LANGUAGE\" --output target/dev-tools --python-prefix \"$LSF_DEV_PYTHON_PREFIX\" --node-tests --transaction-projects \"$RUNNER_TEMP/dev-transaction-projects\" \"${options[@]}\"\n",
         "shell": "bash"
       },
       {
@@ -461,6 +461,44 @@
         }
       },
       {
+        "id": "attest-transaction",
+        "if": "github.event_name != 'pull_request'",
+        "name": "Attest the separate transaction guest bundle",
+        "uses": "actions/attest-build-provenance",
+        "with": {
+          "subject-path": "target/dev-tools/transaction/candidate/SHA256SUMS"
+        }
+      },
+      {
+        "env": {
+          "BUNDLE_PATH": "${{ steps.attest-transaction.outputs.bundle-path }}"
+        },
+        "if": "github.event_name != 'pull_request'",
+        "name": "Retain the transaction guest attestation",
+        "run": "install -m 0644 \"$BUNDLE_PATH\" target/dev-tools/transaction/candidate/attestation.json"
+      },
+      {
+        "if": "github.event_name != 'pull_request'",
+        "name": "Retain the transaction guest candidate",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "developer-${{ matrix.language }}-transaction-tools-candidate-${{ github.sha }}",
+          "path": "target/dev-tools/transaction/candidate/",
+          "retention-days": 7
+        }
+      },
+      {
+        "name": "Retain transaction template compile and sign observations",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "error",
+          "name": "developer-${{ matrix.language }}-transaction-build-${{ github.sha }}",
+          "path": "${{ runner.temp }}/dev-transaction-projects/receipt.json\n${{ runner.temp }}/dev-transaction-projects/candidate-archive.json\n",
+          "retention-days": 7
+        }
+      },
+      {
         "if": "always()",
         "name": "Retain compiler and application evidence",
         "uses": "actions/upload-artifact",
@@ -489,7 +527,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Reuse the verified wit-bindgen archive or obtain the same size and digest through the fixed GitHub release asset on cache misses",
+  "reviewReason": "Build, sign and seal separate transaction guest candidates with the six existing compiler recipes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

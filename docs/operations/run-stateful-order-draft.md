@@ -200,6 +200,23 @@ all read the same retained records. For repeatable request timings and idle
 resource checks, run the [signed workload](../../benchmarks/state-throughput/README.md#six-signed-order-draft-backends)
 on a dedicated installation.
 
+### Change a draft backend
+
+Before switching the HTTP triggers, check the candidate's signed state
+schema, namespace incarnation and supported retained formats. Select its
+own reviewed grants and keep the original dispatch bindings available
+while their work is pending. A matching draft ID does not transfer access
+to historical results. If the replacement must read them, bind the same
+operator-approved result policy to the same caller and entity on both
+publications. Keep different users' grants separate. A 403 after a switch
+is a reason to check those bindings while preserving the original key.
+
+Use the [rollout exercise](../../benchmarks/state-throughput/README.md#switch-publications-with-outstanding-work)
+to verify an old success and rejection before and after the response body
+expires. Check each original effect separately. A receipt without a body
+still identifies the original command. Never create a replacement edit to
+reconstruct its reply.
+
 When finished with the test namespace, quiesce it using its observed generation.
 Inspect outstanding effects and durable commands before retiring it. Keep the
 state and checkpoint together when stopping the node. [Operator recovery](transaction-recovery.md#choose-operator-actions-deliberately)

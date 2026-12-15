@@ -102,6 +102,24 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             shutil.copytree(source / "output", retained / "output")
             receipt["templates"][name] = {"build": compiled, "cacheHit": True, "outsideCheckout": True,
                                           "authorPathIncludesSpacesAndUnicode": True}
+            if phase4:
+                from tools.dev_workflow import node_test_signing, portable
+                signed = node_test_signing.prepare(root, descriptor, payload)
+                require(signed["component"] == compiled["artifacts"]["component"],
+                        "transaction-signer-selected-another-build")
+                # The ephemeral trust files stay in the disposable workspace.
+                # Exercise the actual portable entry point before any host starts.
+                try:
+                    portable.execute(cli, author, source, descriptor, [], host_identity={})
+                except DevError as error:
+                    require(error.code == "portable-transaction-profile-not-qualified" and not error.uncertain,
+                            "portable-transaction-refusal-required")
+                else:
+                    raise DevError("portable-accepted-transaction-profile")
+                receipt["templates"][name].update(
+                    signedComponent=signed["component"], signedPackage=signed["packageDigest"],
+                    signedCompanion=digest(paths.read(source, descriptor["artifacts"]["transactionBinding"])),
+                    testSigner=signed["signer"], portable="unsupported", nodeQualified=False)
             if source_node is not None:
                 from tools.dev_node_application_probe import run as run_node
                 receipt["templates"][name]["node"] = run_node(root, source_node, payload, descriptor, output / name / "node")

@@ -390,7 +390,8 @@ class SessionFixture:
             raise ValueError('uncertain-trigger')
 
     @contextmanager
-    def user(self, client):
+    def user(self, client, *, credential=None):
+        assert credential is None
         assert client is self.client and client.role == 'operator'
         client.role = 'user'
         self.events.append('user-enter')

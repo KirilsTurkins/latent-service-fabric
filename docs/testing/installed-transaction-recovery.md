@@ -347,6 +347,18 @@ Supply a positive decimal string as `streamSequence` to look up that original
 delivery instead of the latest broker position. The result uses
 `selectedDelivery.history` and includes `selectedDelivery.abort` only when
 the selected sequence has a retained technical-abort selector.
+For each retained attempt, `selectedDelivery.retention` gives its generation,
+effect count and the original response and identity deadlines as decimal
+strings. Without a selector, use `latestDeliveryRetention`. On an isolated
+test stream hold a rejection before settlement, advance the business data
+by a separate approved command and wait past the response deadline. Inspect
+the same stream sequence again. The attempt, zero effects and both deadlines
+must still match. Resume the original consumer and compare the broker's
+acknowledgement floor with the node's recovered terminal deliveries. A
+recovered rejection terminates the delivery without another backend start
+or new effects. For a held commit, confirm the original effect IDs and
+a single acknowledgement instead. Keep response expiry separate from
+retirement of the protected input identity.
 Use `inspect-inbox-delivery` with the same protected scope and sequence during
 a broker outage. This operation reports `selectedDelivery` from retained node
 history, even when broker progress is unavailable.
@@ -658,3 +670,41 @@ endpoint using the original command key. Check the original command, attempt
 and fingerprint. For a committed result, check the original receipt and effect
 and one state transition. For a rejection, check the original business outcome
 and the absence of a commit or effects.
+
+## Recover with all six external SDKs
+
+Use a private Linux workspace with the repository toolchains. Start with the
+[native inputs and recipient](java-transaction-qualification.md#run-the-signed-node)
+and the reviewed `put-once-values` selection. Give each run a fresh directory
+outside the checkout. The builder links back to the prepared SDK tree. Keep it
+and its dependencies unchanged until the last process exits.
+
+```bash
+umask 077
+python3 sdk/c/tools/build.py --build-dir "$Runs/c-sdk"
+python3 sdk/java-client/tools/build.py build
+(cd sdk/typescript-client && npm ci --ignore-scripts)
+python3 tools/build_phase4_client_probes.py \
+  --c-build "$Runs/c-sdk" --output "$Runs/clients"
+python3 tools/run_java_values_qualification.py "${native[@]}" "${recipient[@]}" \
+  --capture "$Inputs/portable/put-once-values" --selection "$Inputs/values.json" \
+  --selection-digest "$ValuesDigest" --client-products "$Runs/clients" \
+  --output "$Runs/external-recovery"
+```
+
+The runner compares the build inventory before and after the campaign. It uses
+a real Rust, C, Go, Node.js, Java and .NET client against one signed Java
+aggregate. Each withholds the reply to a business rejection and to a subsequent
+successful edit. A local cancellation or dropped future leaves the result
+unknown. Read the original command with the current credential after restart.
+The previous credential must fail. Removing read permission must deny recovery
+even to the original caller. Restoring it must recover both original outcomes,
+including the rejection from before the later edit.
+
+Inspect `campaign-receipt.json` for `externalRecoveryQualified` and all six
+participants. Each must preserve identity across recovery, refuse a changed
+input and two out-of-scope callers, read at the committed minimum and abort
+a stale edit without changing the business key. The seed and six commits
+leave seven effects pending while dispatch is paused. Use the separate
+delivery workload to verify provider acknowledgements. Keep all generated
+inputs and receipts private.

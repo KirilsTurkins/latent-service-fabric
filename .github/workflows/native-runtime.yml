@@ -28,6 +28,8 @@ on:
       - tools/native_vm_guest.py
       - tools/native_counter.py
       - tools/native_vm_counter.py
+      - tools/container_runtime/**
+      - tools/prepare_container_runtime.py
       - tools/native-vm-profile.json
       - tools/native-fixture/**
       - tools/prepare_native_workspace.py
@@ -72,7 +74,7 @@ jobs:
         run: python3 -m pip install --requirement tools/requirements.lock
       - name: Fast native artifact and installer safety checks
         run: |
-          python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_runtime_cgroups tools.tests.test_native_release_gate
+          python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_runtime_cgroups tools.tests.test_native_runtime_container tools.tests.test_native_release_gate
           python3 tools/validate_workflow_actions.py
           python3 tools/validate_docs.py
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
@@ -204,8 +206,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils openssh-client
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils openssh-client
           if test -c /dev/kvm; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           gh --version
           gh attestation trusted-root > "$NATIVE_TRUST/trusted_root.jsonl"
@@ -215,6 +217,9 @@ jobs:
         run: |
           cd "$NATIVE_WORKSPACE"
           arguments=()
+          if [ "$NATIVE_PROFILE" = local-experimental-v1 ]; then
+            arguments+=(--qualify-container)
+          fi
           if [ -n "${NATIVE_PREDECESSOR_RUN:-}" ]; then
             arguments+=(--predecessor-directory "$PWD/target/native-predecessor" --predecessor-policy "$NATIVE_TRUST/predecessor-policy.json"
                         --predecessor-sha256 "$NATIVE_PREDECESSOR_SHA256" --require-upgrade)

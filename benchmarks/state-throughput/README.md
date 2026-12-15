@@ -110,6 +110,16 @@ attempt. There are 126 HTTP exchanges and 90 guest executions across six
 publications in this mode. A lost response stops the run. Recover it with the
 saved key before doing anything else.
 
+Use `--concurrent-retry` instead of `--overlap` for two competing explicit
+retry requests per stale edit. They use independent connections and distinct
+retry IDs with the same original command, stale precondition and returned
+fence. The client writes both IDs before either request. Exactly one response
+must identify attempt two with a new abort fence. The other receives a
+redacted refusal. The original-key lookup must agree with the winning receipt,
+and a fresh query must confirm that the order was untouched. This adds six
+exchanges (132 total) without increasing the 90 guest executions. A refusal
+by itself never proves that a mutation did or did not commit.
+
 In the default schedule each language has twelve fresh reads, one commit with two effects, commit
 recovery, refusal of a second subject, a stale edit, a declared rejection and
 its recovery. The initial, post-commit and final samples check idle workers,
@@ -120,6 +130,29 @@ guest. Keep the per-language samples and `summary.json` private. Compare
 them on the same host and filesystem. This schedule measures 108 HTTP
 exchanges and 84 guest executions. Use the [paired delivery check](../../examples/stateful-reference/README.md#check-the-paired-deliveries)
 on a separate browser run for actual recipient and stream observations.
+
+## Test guest limits and cancellation
+
+Run the same command with `--failure-limits` against a fresh disposable
+installation. Use the same namespace quotas as the saturation run below.
+Grant Alice `cancel-command` on her original edit identities through the state
+policy. The operator requires namespace inspection and dispatcher controls.
+Leave both peers available to observe that no work is sent during this test.
+
+Each installed backend receives three authenticated read-only queries with
+smaller budgets. One unit of CPU fuel must reach the signed guest and exhaust
+that unit. A 64 KiB memory allowance and a one-millisecond queue deadline
+must each return their own typed pre-execution refusal. After every failure
+the workload checks physical retirement, then reads the same draft from
+a fresh invocation. These reads cannot add a command or an intent.
+
+The workload then commits an edit, requests cancellation of its original
+attempt and requires the already-committed disposition. It recovers the
+same result and reads the new state. The private `summary.json` includes the
+six component and compiler identities, limits, outcomes, host accounting
+and pending effect pairs. Delivery stays paused. This schedule covers
+postcommit cancellation. Use the commit barrier and staged-cancellation
+tests for earlier boundaries.
 
 ## Saturate the effect byte budget
 
@@ -148,6 +181,35 @@ no active dispatch jobs, claims or guest owners. Inspect the private
 CLI startup. This schedule measures a held dispatcher. Provider outage,
 redelivery and recipient acknowledgement require separate observations.
 Keep this installation isolated from production destinations.
+
+## Switch publications with outstanding work
+
+Use `--rollout` on a fresh six-backend installation. Set
+`state.resultRetentionMillis` to 150000 for this exercise. Give Alice's
+six bindings one explicitly reviewed result policy, for example
+`draft-alice-recovery`. Set the same identifier on their state operations,
+HTTP routes and scoped grants. Keep the six publication-specific access
+policies, staging and dispatch authorities separate. Bob needs his own
+result policy. Supply a second credential for the same Alice subject as
+`rotatedToken`. The control rejects a different or missing recovery scope.
+
+The operator pauses and drains dispatch before any edit. Each backend
+rejects one request and commits another. The test rejects GET and HEAD
+on the command route and a changed request under the committed key.
+After shutdown, a new process selects a different publication for each
+pair, checks both original replies through the rotated identity and
+confirms Bob cannot obtain them. Each lookup checks the original pending
+effect IDs without dispatching them. A third process starts after all
+recorded body deadlines. It selects a third publication, repeats the
+checks with receipt-only results and verifies the latest draft.
+
+The schedule checks 126 requests, 36 retired guest executions, 12 command
+records and 12 pending effects. On a slow machine a body can expire before
+the first handover. Preserve the incomplete run and start a fresh disposable
+installation with a window of up to 180000 milliseconds. Never rerun edits
+against that history. Keep the test dispatcher paused while inspecting or
+retiring the installation. Use the separate paired-delivery workload for
+provider acknowledgements.
 
 ## Required metrics
 

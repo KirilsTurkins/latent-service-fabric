@@ -157,7 +157,7 @@ class WatchTransitions(unittest.TestCase):
         self.assertTrue(observer.superseded)
         self.assertEqual(calls, [("cancel-build", {"buildId": "a" * 32, "reason": "superseded"})])
 
-    def run_watch(self, *, build_failure=None, test_passed=True):
+    def run_watch(self, *, build_failure=None, test_passed=True, build_only=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name) / "test-watch"
@@ -179,9 +179,17 @@ class WatchTransitions(unittest.TestCase):
                 raise build_failure
             return {"source": selected[1], "artifacts": {}}
         with patch.object(build_client, "selection", return_value=selected), patch.object(watch.time, "sleep"):
-            result = watch.run(root, Connection(), root, "/tools", build=build, emit=events.append, test_selection=["focused"])
+            result = watch.run(root, Connection(), root, "/tools", build=build, emit=events.append,
+                               test_selection=[] if build_only else ["focused"], build_only=build_only)
         self.assertEqual(result, {"state": "stopped"})
         return observations, events
+
+    def test_build_only_watch_never_proposes_a_switch_or_runs_deployed_cases(self):
+        observations, events = self.run_watch(build_only=True)
+        self.assertEqual([name for name, _ in observations], ["status", "status", "status"])
+        self.assertEqual([row["event"] for row in events], ["built"])
+        self.assertFalse(events[0]["publicationAttempted"])
+        self.assertEqual(events[0]["build"]["source"], "source-a")
 
     def test_focused_post_deploy_failure_is_visible_and_never_rolls_back(self):
         observations, events = self.run_watch(test_passed=False)

@@ -7,6 +7,7 @@ no immediate HTTP authority is granted to the guest. It retains failed evidence.
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 from pathlib import Path
 import re
@@ -23,6 +24,7 @@ from tools.build_observation import build_environment, file_identity
 from tools.build_process_signals import owned_cancellation
 from tools.java_transaction_qualification import configuration as cfg, current_recipient, diagnostic_campaign
 from tools.java_transaction_qualification import http, inputs, lifecycle, packaging, policies, acceptance_inputs, staging
+from tools.java_transaction_qualification.evidence import encoded
 from tools.java_transaction_qualification.campaign import Campaign, command_input, precondition, rpc_result
 from tools.java_transaction_qualification.current_inputs import CurrentSelection
 from tools.java_transaction_qualification import early_http_campaign, installed_inputs, poststage_http_inputs
@@ -33,7 +35,8 @@ from tools.rust_capsule_project import fresh, read_file
 
 NAME = 'put-once-values'
 POSTSTAGE = poststage_http_inputs.VARIANT
-COLLECTORS = ('tools/run_java_values_qualification.py',
+COLLECTORS = ('tools/run_java_values_qualification.py', 'tools/build_phase4_client_probes.py', 'tools/phase4_client_campaign.py',
+              'tools/phase4_client_probes.py', 'tools/run_phase4_client_reply_loss.py',
               'tools/java_transaction_qualification/acceptance_inputs.py',
               'tools/java_transaction_qualification/early_http_campaign.py',
               'tools/java_transaction_qualification/poststage_http_inputs.py',
@@ -112,12 +115,84 @@ def package(args, item, output, timeout):
     return output / 'signed'
 
 
+def scan_path(prefix, limit=1, cursor=None):
+    raw = encoded([list(prefix), limit, {'none': None} if cursor is None else {'some': list(cursor)}])
+    return lifecycle.PATHS['scan'] + '?input=' + base64.urlsafe_b64encode(raw).decode().rstrip('=')
+
+
+def checked_page(campaign, prefix, limit, count):
+    response = campaign.result(campaign.socket('scan', path=scan_path(prefix, limit)))
+    inputs.require(response['disposition'] == 'query', 'actual-scan-read-only')
+    frame = inputs.decode(http.canonical_base64(response['result']['body-base64'], 131072))
+    inputs.require(isinstance(frame, list) and len(frame) == 1 and set(frame[0]) == {'ok'}, 'actual-scan-result')
+    page = frame[0]['ok']
+    inputs.require(set(page) == {'count', 'encoded-bytes', 'view-version', 'next-cursor'}
+                   and type(page['count']) is int and page['count'] == count
+                   and isinstance(page['encoded-bytes'], str)
+                   and (0 < int(page['encoded-bytes']) <= 4194304 if count else page['encoded-bytes'] == '0')
+                   and bytes(page['view-version']) == http.view_token(response['state-view']),
+                   'signed-scan-page-view')
+    return page
+
+
+def refused_cursor(reply):
+    body = inputs.decode(reply['body'], http.MAX_BODY)
+    inputs.require(reply['status'] == 502 and set(body) == http.FIELDS
+                   and body['profile'] == 'transaction-http-v1' and body['disposition'] == 'query'
+                   and body['representation'] == 'receipt-only' and body['effect-ids'] == []
+                   and all(body[field] is None for field in http.FIELDS - {
+                       'profile', 'disposition', 'representation', 'effect-ids'})
+                   and [v for k, v in reply['headers'] if k.lower() == 'cache-control'] == ['no-store']
+                   and [v for k, v in reply['headers'] if k.lower() == 'content-type'] == [http.RESULT_MEDIA]
+                   and not any(k.lower() == 'set-cookie' for k, _ in reply['headers']),
+                   'stale-scan-cursor-refusal')
+
+
+def scan_boundaries(campaign, publication, cursor):
+    client = campaign.client
+    before = lifecycle.inspect_namespace(client, publication)
+    for path in (scan_path([256]), scan_path(b'aggregate/', cursor=[0, 256]), scan_path([255], 4294967296)):
+        refused = campaign.socket('scan', path=path)
+        inputs.require(refused['status'] == 400 and refused['body'] == b'Bad request\n',
+                       'invalid-list-option-or-count-must-be-refused')
+    # The first page predates two commits. A new activation may not resume it on the new view.
+    stale = campaign.socket('scan', path=scan_path(b'aggregate/', cursor=cursor))
+    refused_cursor(stale)
+    empty = checked_page(campaign, [255], 1, 0)
+    all_keys = checked_page(campaign, b'aggregate/', 2, 2)
+    inputs.require(empty['next-cursor'] == all_keys['next-cursor'] == {'none': None}
+                   and empty['view-version'] == all_keys['view-version'], 'recovered-scan-page')
+    fresh, _ = campaign.query(18446744073709551615)
+    after = lifecycle.inspect_namespace(client, publication)
+    inputs.require(bytes(all_keys['view-version']) == http.view_token(fresh['state-view'])
+                   and all(before[name] == after[name] for name in ('view', 'commandCount', 'pendingEffectCount')),
+                   'signed-scan-no-persistent-change')
+    client.evidence.passed('signed-java-query-value-boundaries', {
+        'overLimit': ['prefix-u8', 'cursor-option-u8', 'page-u32'], 'staleStatus': stale['status'],
+        'originalCursorBytes': len(cursor), 'empty': empty, 'page': all_keys, 'after': fresh})
+
+
 def execute(client, configuration, path, signed, item, publication, documents, receipts, peer, node):
     campaign = Campaign(client, configuration, path, signed, (item,), {item.name: publication}, documents, receipts, peer, node)
     before, current = campaign.query(0)
     inputs.require(current['key-version'] == {'none': None}, 'values-initial-key-absent')
+    # Use raw wire bytes for invalid input. The regular generated helper cannot
+    # construct a WIT u32 outside its declared range.
+    key = 'java-values-delta-over-limit'
+    bad = campaign.socket('command', original_key=key, condition=precondition(current),
+                          body=b'[{"delta":4294967296,"reject":false}]')
+    inputs.require(bad['status'] == 400 and bad['body'] == b'Bad request\n',
+                   'actual-unsigned-argument-refusal')
+    inputs.require(campaign.socket('result', original_key=key)['status'] == 404
+                   and lifecycle.inspect_namespace(client, publication)['commandCount'] == '0',
+                   'invalid-value-must-not-create-command')
+    fresh, current = campaign.query(0)
+    inputs.require(current['key-version'] == {'none': None}, 'no-write-from-invalid-value')
+    client.evidence.passed('signed-java-over-limit-input-and-fresh-query', {
+        'status': bad['status'], 'after': fresh, 'commandCount': 0})
     observed = []
-    for key, selector, expected in (('java-values-high-bit', 4294967280, 9223372036854775808),
+    for key, selector, expected in (('java-values-unsigned-input-maximum', 4294967295, 4294967295),
+                                    ('java-values-high-bit', 4294967280, 9223372036854775808),
                                     ('java-values-unsigned-maximum', 4294967281, 18446744073709551615)):
         condition = precondition(current)
         body = command_input(selector)
@@ -131,10 +206,17 @@ def execute(client, configuration, path, signed, item, publication, documents, r
         replay = campaign.result(campaign.socket('command', original_key=key, body=body, condition=condition))
         http.replay(result, replay)
         query, current = campaign.query(expected)
+        if not observed:
+            first = checked_page(campaign, b'aggregate/', 1, 1)
+            cursor = first['next-cursor']['some']
+            inputs.require(type(cursor) is list and 0 < len(cursor) <= 1024
+                           and all(type(byte) is int and 0 <= byte <= 255 for byte in cursor),
+                           'original-scan-cursor')
         # The guest throws unless the UTF-8 key/value and absent option survive
         # a fresh query; each entry also enforces a new static instance.
         observed.append({'command': result, 'durable': durable, 'effect': effect,
                          'recipientAcceptance': recipient, 'query': query, 'replay': replay})
+    scan_boundaries(campaign, publication, cursor)
     node.stop()
     peer.stop()
     client.evidence.passed('signed-java-state-value-roundtrips', {'before': before, 'cases': observed,
@@ -144,6 +226,7 @@ def execute(client, configuration, path, signed, item, publication, documents, r
 
 def parse():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--client-products', type=Path, help='Run six prepared external SDKs with reply loss and restart')
     for name in ('cli', 'node', 'aot-compiler', 'contracts-tool', 'signer', 'capture', 'selection',
                  'current-http-endpoint', 'current-http-installation', 'current-http-tls', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
@@ -208,7 +291,7 @@ def environment(client, args, work, signed, item):
         client.evidence.record('values-native-preview', preview)
         lifecycle.admission_lease_interval(client)
         node = lifecycle.Node(client, args.node, node_root, current_publication_program=True,
-                              current_program='early-http')
+                              current_program='early-http-recovery' if args.client_products else 'early-http')
         return peer, configuration, node
     except BaseException:
         peer.close()
@@ -234,6 +317,10 @@ def run(args):
             deadline = staging.deadline(clock, args.timeout)
             selected = selection(args.selection, args.selection_digest)
             poststage = selected.variant == POSTSTAGE
+            inputs.require(not (poststage and args.client_products), "client-campaign-requires-values-guest")
+            if args.client_products:
+                from tools import phase4_client_campaign
+                record.update(schemaVersion="latent.external-client-recovery.v1", externalRecoveryQualified=False)
             loader = poststage_http_inputs if poststage else acceptance_inputs
             if poststage:
                 record.update(schemaVersion="latent.java.poststage-qualification.v1", postStageRollbackQualified=False)
@@ -286,12 +373,16 @@ def run(args):
                 stage = 'actual-java-poststage' if poststage else 'actual-java-values'
                 node.start(path, current_session='early-http-runtime')
                 invocation = (client, configuration, path, signed, item, publication, documents, receipts)
-                if poststage:
+                if args.client_products:
+                    stage = "external-client-recovery"
+                    record["campaign"] = phase4_client_campaign.execute(args.client_products, *invocation, peer, node)
+                elif poststage:
                     record["campaign"] = early_http_campaign.execute(*invocation, node, poststage_peer=peer)
                 else:
                     record["campaign"] = execute(*invocation, peer, node)
-                inputs.require(node.ordinal == 4 and node.restore_authority_sessions == 0 and len(node.shutdown) == 4,
-                               'exact-values-four-retired-sessions')
+                sessions = 5 if args.client_products else 4
+                inputs.require(node.ordinal == sessions and node.restore_authority_sessions == 0 and len(node.shutdown) == sessions,
+                               'exact-values-retired-sessions')
                 evidence.passed('values-physical-retirement', {'nodeSessions': node.shutdown, 'recipient': peer.shutdown})
                 stage = 'identity-recheck'
                 inputs.require(loader.load(args.capture, selection(args.selection, args.selection_digest)) == item
@@ -311,7 +402,7 @@ def run(args):
                       measuredCases=list(evidence.cases))
         if terminal.finalize_inventory(record, evidence, 'inventory') and record['passed']:
             field = 'postStageRollbackQualified' if 'postStageRollbackQualified' in record else 'valueRoundtripQualified'
-            record[field] = True
+            record['externalRecoveryQualified' if args.client_products else field] = True
         write_json(work / 'campaign-receipt.json', record)
     print(bounded_receipt(record))
     return 0 if record['passed'] else 1
