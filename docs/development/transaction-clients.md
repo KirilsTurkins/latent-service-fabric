@@ -77,11 +77,42 @@ After an older-history restore a previous view can be incompatible with the
 new recovery epoch. Follow the recovery workflow before obtaining a new
 business precondition. [Transaction recovery](../operations/transaction-recovery.md)
 
-The [C](../../sdk/c/README.md#recover-an-order-draft-after-restart) and
-[Java](../../sdk/java-client/README.md#recover-an-order-draft-after-restart)
-Order Draft examples use the same signed Rust application to recover an original
-commit, its two effect receipts and a durable rejection, then query at or above
-the committed view after restart.
+## Recover an Order Draft after restart
+
+Use the [signed Order Draft](../operations/run-stateful-order-draft.md) with
+the Rust backend and the Alice and Bob identities. Save Alice's client key
+before each edit. Retain one successful edit with its two effect IDs and one
+durable business rejection. Record the command and attempt IDs from the
+committed record. Restart the node against its retained state and run any
+of the following clients from a separate process.
+
+| Client | Build and run |
+| --- | --- |
+| Rust | [Cargo example](../../sdk/rust/README.md#recover-an-order-draft-after-restart) |
+| TypeScript | [Node.js example](../../sdk/typescript-client/README.md#recover-an-order-draft-after-restart) |
+| Go | [Go command](../../sdk/go/README.md#recover-an-order-draft-after-restart) |
+| C | [Native example](../../sdk/c/README.md#recover-an-order-draft-after-restart) |
+| Java | [Java example](../../sdk/java-client/README.md#recover-an-order-draft-after-restart) |
+| .NET | [C# example](../../sdk/dotnet/README.md#recover-an-order-draft-after-restart) |
+
+Every example takes the same eight positional arguments in order.
+
+1. `ENDPOINT` is the restarted node's numeric loopback management URL with
+   the `http://` scheme. The application HTTP listener serves a different API.
+2. `INCARNATION` selects the original `examples/order-drafts-alice` namespace.
+3. `PUBLICATION` is the current Alice publication authorized for result reads.
+4. `COMMITTED_KEY` and `REJECTED_KEY` identify the two original `edit` commands.
+5. `COMMAND_ID` and `ATTEMPT_ID` identify the committed attempt.
+6. `ROUTE` is the installed Alice service name without the `examples/` prefix.
+
+Supply Alice's current token followed by Bob's token on private standard
+input, each one to 8192 printable non-space ASCII bytes followed by LF.
+Use an owner-only file outside the checkout or a protected pipe. The examples
+never submit an edit. They check the original command, its exact commit,
+both linked effects, rejection without business writes and Bob's denial.
+The query uses the committed version as a lower bound. A newer coherent
+view is valid even when it differs from the original response. An effect
+record alone does not establish that the recipient processed its payload.
 
 ## Transport and recovery APIs
 

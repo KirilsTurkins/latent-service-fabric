@@ -231,3 +231,22 @@ See [Go qualification evidence](../../docs/testing/go-client-qualification.md)
 for measured checks and remaining integration gaps. The root SDK support matrix
 is centrally coordinated: shipping a Go transport does not ship Go guest
 bindings or qualify every platform.
+
+## Recover an Order Draft after restart
+
+The [Go recovery example](cmd/order-draft-recovery/main.go) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+The example opens two reusable channels and closes both after the bounded recovery context.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+python3 sdk/go/generate.py
+mkdir -p target
+(cd sdk/go && go build -o ../../target/go-order-draft ./cmd/order-draft-recovery)
+target/go-order-draft "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```

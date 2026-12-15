@@ -138,3 +138,20 @@ publication/tenant fields and all lifecycle-generation bits; release management
 remains the CLI/generated Rust RPC boundary described in the SDK overview.
 The pinned Protobuf runtime consumes compiled descriptors without runtime file
 loading or protocol compilation.
+
+## Recover an Order Draft after restart
+
+The [Node.js recovery example](examples/order-draft-recovery.mjs) uses the
+[signed draft and private input format](../../docs/development/transaction-clients.md#recover-an-order-draft-after-restart).
+It reads the original commit, both effect records and a durable rejection,
+checks Bob's access denial and matches the current draft to its query view.
+Run this with Node.js. Keep the two management credentials and the Node transport out of the Angular application.
+
+Run from the repository root with the numeric loopback management URL and
+two LF-terminated credentials on private standard input.
+
+```sh
+(cd sdk/typescript-client && npm ci --ignore-scripts && npm run build)
+node sdk/typescript-client/examples/order-draft-recovery.mjs "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```

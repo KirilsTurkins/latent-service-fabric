@@ -481,6 +481,7 @@ class SdkGraphTests(unittest.TestCase):
         from tools.security_common import tracked_paths
         root = Path(__file__).resolve().parents[2]
         owned = ("sdk/dotnet/Latent.Sdk.Transport/", "sdk/dotnet/Latent.Sdk.Transport.Tests/", "sdk/dotnet/Latent.Sdk.ProviderWorkflow/",
+                 "sdk/dotnet/Latent.Sdk.OrderDraftRecovery/",
                  *(f"sdk/dotnet/Latent.Sdk.Phase4Real{name}/" for name in ("Command", "LostRejection", "LostResponse", "Node", "Rejection", "Scope")))
         config = {"sdk/dotnet/global.json", "sdk/dotnet/nuget.transport.config"}
         legacy = [path for path in tracked_paths(root) if not path.startswith(owned) and path not in config]
