@@ -380,7 +380,7 @@ def run(args):
                     record["campaign"] = early_http_campaign.execute(*invocation, node, poststage_peer=peer)
                 else:
                     record["campaign"] = execute(*invocation, peer, node)
-                sessions = 5 if args.client_products else 4
+                sessions = 6 if args.client_products else 4
                 inputs.require(node.ordinal == sessions and node.restore_authority_sessions == 0 and len(node.shutdown) == sessions,
                                'exact-values-retired-sessions')
                 evidence.passed('values-physical-retirement', {'nodeSessions': node.shutdown, 'recipient': peer.shutdown})

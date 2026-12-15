@@ -709,7 +709,10 @@ a stale edit without changing the business key. The seed and six commits
 leave seven effects pending while dispatch is paused. For each client,
 check the original commit by receipt, cancellation after commit, a pending
 effect and its bounded history. The application must be refused dispatcher
-inspection.
+inspection. After restoring result-read access the runner restarts the
+same installation while delivery is paused. The new owner must authorize
+the retained work under current policy. Restoring a policy does not reopen
+the original process's invalidated dispatch installation.
 
 A separate process uses the test operator role. Each SDK checks the namespace
 and paused dispatcher, submits an incompatible profile that must fail, then

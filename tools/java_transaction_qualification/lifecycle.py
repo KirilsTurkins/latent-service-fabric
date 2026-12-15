@@ -43,7 +43,7 @@ PENDING_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'legacy-runt
 PRECOMMIT_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'legacy-runtime',
                           'diagnostic-metadata', 'diagnostic-runtime', 'diagnostic-after-crash')
 EARLY_HTTP_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'early-http-runtime')
-EARLY_HTTP_RECOVERY_NODE_PROGRAM = (*EARLY_HTTP_NODE_PROGRAM, 'early-http-recovery')
+EARLY_HTTP_RECOVERY_NODE_PROGRAM = (*EARLY_HTTP_NODE_PROGRAM, 'early-http-recovery', 'external-dispatch')
 
 
 class Node:
