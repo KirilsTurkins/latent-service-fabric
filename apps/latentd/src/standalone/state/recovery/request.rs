@@ -38,6 +38,9 @@ pub(super) enum Action {
         file: File,
     },
     InspectNamespace {},
+    InspectMigration {
+        operation_id: String,
+    },
     InspectPayloadOwners {
         digest: String,
         size_bytes: u64,
@@ -402,6 +405,7 @@ impl Action {
                 ..
             } => &["namespace-inspect", "reclaim-retired-payload"],
             Self::InspectNamespace {}
+            | Self::InspectMigration { .. }
             | Self::InspectPayloadOwners { .. }
             | Self::InspectPublicationEffects { .. }
             | Self::InspectInboxSource { .. }
@@ -523,6 +527,7 @@ impl Action {
                 .as_ref()
                 .map_or(Ok(()), RetiredPayloadCursor::validate),
             Self::InspectNamespace {} | Self::InspectResultMaintenance {} => Ok(()),
+            Self::InspectMigration { operation_id } => identity(operation_id),
             Self::ExpireResultBody {
                 command_id,
                 expected_view,

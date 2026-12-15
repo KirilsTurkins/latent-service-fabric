@@ -169,6 +169,7 @@ async fn prepare(
         && !matches!(
             &request.request,
             Action::InspectNamespace {}
+                | Action::InspectMigration { .. }
                 | Action::InspectPayloadOwners { .. }
                 | Action::InspectRetiredPayloads { .. }
                 | Action::ReclaimRetiredPayload { .. }

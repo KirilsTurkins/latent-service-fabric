@@ -11,7 +11,8 @@ from .inputs import decode, require
 
 REPORT_FIELDS = {"schemaVersion", "operationSucceeded", "failure", "result", "retirement", "catalogsRetired"}
 RETIREMENT_FIELDS = {"clean", "physicallyRetired", "liveWorkers", "acceptedJobs", "threadsJoined"}
-ACTIONS = {"snapshot", "inspect-namespace", "inspect-restore", "restore", "stage-migration",
+INSPECTIONS = {"inspect-snapshot", "inspect-migration"}
+ACTIONS = INSPECTIONS | {"snapshot", "inspect-namespace", "inspect-restore", "restore", "stage-migration",
            "complete-migration", "resume-migration", "resume-restored-migration", "review", "resume",
            "inspect-close-effects", "close-effects"}
 FAILURES = {"configuration", "busy", "destination", "input", "review", "target", "protected"}
@@ -155,6 +156,7 @@ class Recovery:
         self.sources = sources
         directory.mkdir(mode=0o700)
         self.directory, self.calls = directory, 0
+        self.inspections = 0
         callers = [entry for entry in configuration.value["credentials"]
                    if entry.get("subject") == cfg.OPERATOR and entry.get("tenant") == cfg.TENANT
                    and entry.get("role") == "operator"]
@@ -169,7 +171,7 @@ class Recovery:
 
     def run(self, configuration: Path, publication: str, request: dict):
         require_stopped_owner(self.client, self.node)
-        require(self.client.node is None and self.calls < 12 and time.monotonic() < self.client.deadline,
+        require(self.client.node is None and time.monotonic() < self.client.deadline,
                 "original-stopped-node-recovery-owner-required")
         require(isinstance(publication, str) and re.fullmatch(r"publication:sha256:[0-9a-f]{64}", publication)
                 and isinstance(request, dict) and request.get("action") in ACTIONS
@@ -191,6 +193,13 @@ class Recovery:
             envelope["decoderSources"] = [row for row in self.sources if row["publication"] != publication]
         raw = encoded(envelope)
         require(len(raw) <= 16384, "original-native-recovery-input-bound")
+        # Current schema recovery rereads both archives and both migration
+        # phases. Those extra calls cannot be spent on mutations or retries.
+        if request["action"] in INSPECTIONS:
+            require(self.sources is not None and self.inspections < 4, "bounded-current-recovery-inspections")
+            self.inspections += 1
+        else:
+            require(self.calls - self.inspections < 12, "original-stopped-node-recovery-owner-required")
         self.calls += 1
         stage = f"native-recovery-{self.calls:02d}"
         path = self.directory / (stage + ".json")

@@ -190,7 +190,8 @@ class CurrentHttpConductor(unittest.TestCase):
         from tools.java_transaction_qualification import offline_campaign
         publication = 'publication:sha256:' + 'a' * 64
         runner = offline_campaign.OfflineCampaign.__new__(offline_campaign.OfflineCampaign)
-        runner.native = SimpleNamespace(calls=12)
+        runner.current_v2 = True
+        runner.native = SimpleNamespace(calls=16)
         runner.client = SimpleNamespace(evidence=SimpleNamespace(passed=Mock()))
         sequence = Mock()
         runner.schema = Mock(return_value=({}, {}, {}))
@@ -218,7 +219,7 @@ class CurrentHttpConductor(unittest.TestCase):
         runner.campaign.wait_effect.assert_called_once_with(publication, call.kwargs['original_key'], result)
         inspected.assert_called_once_with({}, result, publication, call.kwargs['original_key'])
         runner.schema.assert_called_once_with(2**32 + 3)
-        self.assertEqual(observed['nativeActions'], 12)
+        self.assertEqual(observed['nativeActions'], 16)
         runner.schema.reset_mock()
         runner.restore.reset_mock()
         with patch.object(offline_campaign.http, 'aggregate', return_value={'count': '4'}):

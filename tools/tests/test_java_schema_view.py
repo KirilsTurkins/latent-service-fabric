@@ -74,9 +74,19 @@ class SchemaViewControls(unittest.TestCase):
         subject.node = SimpleNamespace()
         subject.recipient, subject.quiesce = Mock(return_value={}), Mock()
         subject.inspect = Mock(side_effect=[{"view": old}, {"view": new}])
-        subject.snapshot = Mock(side_effect=[({"root": "snapshot", "name": "original"},
-            {"snapshotDigest": "snapshot", "manifestDigest": "manifest"}), AfterSchema()])
-        subject.action = Mock(side_effect=[{"completed": False}, {"completed": True}])
+        checkpoint = {"snapshotDigest": "sha256:" + "1" * 64, "manifestDigest": "sha256:" + "2" * 64,
+            "fileBytes": "50", "manifest": {"metadata": {"tenant": cfg.TENANT,
+                "operator_id": cfg.OPERATOR, "operation_id": "java-schema-checkpoint", "runtime_digest": "runtime",
+                "decoder_formats": [], "required_artifacts": []}}}
+        subject.snapshot = Mock(side_effect=[({"root": "snapshot", "name": "original"}, checkpoint), AfterSchema()])
+        def status(phase, view):
+            return {"view": view, "operationId": "java-schema-v1-to-v2", "migration": {
+                "status": phase, "checkpointDigest": checkpoint["snapshotDigest"],
+                "checkpointManifestDigest": checkpoint["manifestDigest"], "packageDigest": "sha256:" + "3" * 64}}
+        subject.responses = [copy.deepcopy(checkpoint), {"completed": False}, status("staged", old),
+                             {"completed": True}, status("completed", new)] if current else [
+                                 {"completed": False}, {"completed": True}]
+        subject.action = Mock(side_effect=subject.responses)
         return subject
 
     def test_actual_closed_schema_views_old_guard_red_and_exact_scope_check_green(self):
@@ -184,7 +194,7 @@ class SchemaViewControls(unittest.TestCase):
                     with self.assertRaises((ValueError, TypeError)):
                         subject.schema(4)
                     legacy.assert_not_called()
-                    self.assertEqual(subject.action.call_count, 2)
+                    self.assertEqual(subject.action.call_count, 5)
                     self.assertEqual(subject.snapshot.call_count, 1)
 
     def test_current_schema_uses_exact_original_and_writer_descriptors_before_further_work(self):
@@ -196,9 +206,29 @@ class SchemaViewControls(unittest.TestCase):
                     subject.schema(4)
             checked.assert_called_once_with(old, new, original, target)
             self.assertEqual(subject.inspect.call_count, 2)
-            self.assertEqual(subject.action.call_count, 2)
-            self.assertEqual(subject.action.call_args_list[0].args[0]["action"], "stage-migration")
-            self.assertEqual(subject.action.call_args_list[1].args[0]["action"], "complete-migration")
+            self.assertEqual(subject.action.call_count, 5)
+            requests = [call.args[0] for call in subject.action.call_args_list]
+            self.assertEqual([r["action"] for r in requests], ["inspect-snapshot", "stage-migration",
+                "inspect-migration", "complete-migration", "inspect-migration"])
+            self.assertEqual(requests[0]["file"], requests[1]["file"])
+            self.assertEqual(requests[2], {"action": "inspect-migration", "operationId": requests[1]["operationId"]})
+            self.assertEqual(requests[4], requests[2])
+
+    def test_reopened_checkpoint_and_migration_refuse_drift_before_next_write(self):
+        with self.descriptors() as (old, new, original, target):
+            for index, field, value in [(0, "manifestDigest", "sha256:" + "4" * 64),
+                                        (2, "operationId", "other"), (2, "view", new), (2, "migration", None),
+                                        (2, "status", "completed"), (2, "checkpointDigest", "other"),
+                                        (4, "status", "staged"), (4, "checkpointManifestDigest", "other"),
+                                        (4, "packageDigest", "sha256:" + "5" * 64), (4, "view", old)]:
+                with self.subTest(step=index, field=field):
+                    subject = self.conductor(old, new, original, target)
+                    row = subject.responses[index]
+                    (row if field in row else row["migration"])[field] = value
+                    with self.assertRaises(ValueError):
+                        subject.schema(4)
+                    self.assertEqual(subject.action.call_count, index + 1)
+                    self.assertEqual(subject.snapshot.call_count, 1)
 
     def test_legacy_schema_path_keeps_strict_original_binding_guard(self):
         with self.descriptors() as (old, new, original, target):
