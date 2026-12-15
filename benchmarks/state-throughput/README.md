@@ -43,6 +43,68 @@ defines a separate comparison against these existing selective operations,
 explicit chunks and kernel-managed mappings. Page-fault/dirty counts cannot
 substitute for logical read/write budgets, conflict checks or commit metrics.
 
+## Dormant namespaces and entities
+
+Run the engine control on Linux in a directory with room for a 64 MiB
+temporary database. It creates 1, 8 and 64 namespaces through the real
+catalog, then stores 64, 256 and 1,024 entities across the 64 namespaces.
+
+```bash
+cargo run --locked --release -p latent-state --example state_dormancy
+```
+
+Each entity passes through the bounded scheduler, holds an owner during a
+state-session write of 128 bytes and enters cleanup. The eight-key lane
+table must be empty after each physical release. The control rereads every
+entity at each step and after opening the original file again. Compare
+logical payload bytes with file size, process RSS and thread count. Missing
+Linux process observations appear as null. The program supplies a trusted
+test scope and measures the in-process catalog, scheduler and session. The
+installed schedule below measures the guest and node.
+
+## Installed stateless and state-enabled comparison
+
+Use an unprivileged Linux x86-64 account on ext4 with the matching native
+candidate and fixture helper from one successful native build. Obtain the
+approved publisher policy, trusted root and verifier independently. Choose
+a free loopback port and a fresh private directory outside the checkout.
+The test installs a separate local runtime there and creates short-lived
+test identities. The directory contains credentials and must stay private.
+
+```bash
+umask 077
+python3 tools/run_native_transaction_workload.py \
+  --release-directory "$Candidate" --publisher-policy "$ApprovedPolicy" \
+  --trusted-root "$TrustedRoot" --verifier "$Verifier" \
+  --fixture-helper "$FixtureHelper" --port 53287 --output "$PrivateResults"
+```
+
+The runner authenticates the archive and helper, installs the package, then
+publishes the bundled echo and counter components under synthetic admission
+trust. It starts a new process for each schedule and observes readiness,
+invocation and shutdown separately. The echo comparison uses the same
+executable, publication, input and CLI call before and after enabling
+the transaction profile. Each interval includes five warm-up operations
+and 30 measured calls. Inspect the first call separately from the warm
+p50, p95 and p99. Times include launching the CLI and the local RPC.
+
+The counter schedule measures 35 commits, 35 original replays and 35 fresh
+queries at the corresponding committed minimum. Exactly 70 cell grants are
+required. It fills the 35-row result quota, tries one additional key, then
+checks its absence, the original commit, the last counter value, dispatcher
+status, audited pause and operation lookup. A restart must preserve the
+acknowledged value. The check covers a namespace limit on a writable
+device. Engine growth limits and protection against unavailable storage
+have separate controls.
+
+Keep the per-process observations alongside `summary.json`. The output
+includes process I/O deltas (including warm-up), cell wait counters, storage
+bytes, component identities and the signed candidate identity. These
+measurements include CLI and runtime overhead. Guest allocator usage and the
+individual storage flush time inside an RPC remain unavailable. A failed
+command must be investigated in its original directory. Use a fresh
+directory for an independent run.
+
 ## Mixed Rust guest control
 
 Build the maintained transaction aggregate for the pinned compiler and run the

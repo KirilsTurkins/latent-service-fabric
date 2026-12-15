@@ -93,7 +93,7 @@ def configure_node(directory, fixture, tenant):
 
 
 def connect(client, binary, directory, config, tenant, ordinal, startup_timeout=30, *,
-            control_refusal_diagnostic=False, http_refusal_diagnostic=False, token=TOKEN):
+            control_refusal_diagnostic=False, http_refusal_diagnostic=False, token=TOKEN, node_id=NODE_ID):
     require(type(startup_timeout) is int and 1 <= startup_timeout <= 120, "node-startup-watchdog")
     environment = dict(client.environment, HOME=str(directory))
     environment.pop("LSF_JAVA_CONTROL_REFUSAL_DIAGNOSTIC", None)
@@ -116,7 +116,7 @@ def connect(client, binary, directory, config, tenant, ordinal, startup_timeout=
         client.config, client.node = profile, node
         deadline = min(client.deadline, time.monotonic() + 10)
         while True:
-            state = client.call("node", "get", NODE_ID)["data"]
+            state = client.call("node", "get", node_id)["data"]
             if state["inventory"]["health"]["ready"]:
                 reported = state["inventory"]["node"]
                 node.reported_identity = {key: reported[key] for key in (

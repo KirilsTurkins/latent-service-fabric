@@ -355,10 +355,10 @@ def schema(item) -> str:
     return value["stateSchema"]
 
 
-def operator_actor():
+def operator_actor(subject=cfg.OPERATOR):
     """Describe the same OriginalCaller identity; this grants no authority."""
     framed = bytearray(b"latent.host-recovery-scope.v1\0\x01")
-    for value in (cfg.TENANT, "administrator", cfg.OPERATOR):
+    for value in (cfg.TENANT, "administrator", subject):
         raw = value.encode("utf-8")
         require(0 < len(raw) <= 256, "bounded-original-operator-identity")
         framed.extend(len(raw).to_bytes(2, "little"))

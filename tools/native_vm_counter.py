@@ -105,7 +105,7 @@ class Counter:
             self.g.require(path.is_dir() and not path.is_symlink() and path.stat().st_mode & 0o777 == 0o700
                            and path.stat().st_uid != 0, "private-state-root-required")
 
-    def call(self, *arguments, user=False, codes=(0,)):
+    def call(self, *arguments, user=False, codes=(0,), full=False):
         code, output = self.g.run([self.current / "bin/latent", "--phase4", "--config",
                                    self.client if user else self.operator, "--output", "json",
                                    "--rpc-timeout-ms", "120000", *arguments], codes=codes, timeout=130)
@@ -114,7 +114,7 @@ class Counter:
         if code in (0, 3):
             category = "success" if code == 0 else "declared-error"
             self.g.require(result["outcomeKnown"] and result["category"] == category, "counter-outcome-required")
-        return result["data"]
+        return result if full else result["data"]
 
     def publish(self):
         release = self.call("release", "publish-package", self.fixture / "package", "--evidence",
@@ -180,8 +180,9 @@ class Counter:
         return ("--namespace", NAMESPACE, "--incarnation", "1",
                 "--authorization-publication", selected["publication"])
 
-    def create(self, selected):
-        quota = {"stateKeys": "64", "stateBytes": "4194304", "resultRows": "64", "resultBytes": "8388608",
+    def create(self, selected, *, result_rows=64):
+        self.g.require(type(result_rows) is int and 2 <= result_rows <= 64, "counter-result-rows")
+        quota = {"stateKeys": "64", "stateBytes": "4194304", "resultRows": str(result_rows), "resultBytes": "8388608",
                  "effectRows": "96", "effectBytes": "4194304", "payloadBytes": "4194304", "recoveryBytes": "1048576"}
         schema = self.g.value(self.example / "transaction-binding.json")["stateSchema"]
         document = self.record("namespace", {"stateSchema": schema, "quota": quota})
@@ -195,16 +196,19 @@ class Counter:
         self.record("reject", [90, True])
         self.record("query", [])
 
-    def execute(self, name, minimum=None):
+    def request(self, name, minimum=None):
         query = name == "query"
         flags = [] if query else ["--client-key", "counter-" + name]
         if minimum:
             flags.extend(["--minimum-view-version", minimum])
-        return self.call("transaction", "query" if query else "invoke", "--namespace", NAMESPACE, "--incarnation", "1",
+        return ("transaction", "query" if query else "invoke", "--namespace", NAMESPACE, "--incarnation", "1",
                          "--service", SERVICE, "--contract", CONTRACT, "--function", "query" if query else "update",
                          "--route", NAME, "--input", self.root / ("counter-" + name + ".json"),
                          "--budget", self.root / ("counter-" + ("read" if query else "write") + "-budget.json"),
-                         *flags, user=True, codes=(3,) if name == "reject" else (0,))
+                         *flags)
+
+    def execute(self, name, minimum=None):
+        return self.call(*self.request(name, minimum), user=True, codes=(3,) if name == "reject" else (0,))
 
     def prepare(self, selected):
         publication = selected["publication"]
