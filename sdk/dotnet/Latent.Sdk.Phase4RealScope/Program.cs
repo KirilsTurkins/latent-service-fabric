@@ -2,6 +2,13 @@ using Latent.Sdk.Transport;
 using Profile = Latent.Sdk.Profile;
 using Tx = Latent.Sdk.Transactions;
 
+var mode = Environment.GetEnvironmentVariable("LSF_401_MODE");
+if (mode is "pending" or "settled" or "management")
+{
+    await Management.Run(mode);
+    return;
+}
+
 // Explicit caller-scope refusal on a provisioned node.
 static string Required(string key) => Environment.GetEnvironmentVariable(key) is { Length: > 0 } value
     ? value : throw new InvalidOperationException("missing live fixture field: " + key);

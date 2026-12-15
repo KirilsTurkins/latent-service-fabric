@@ -11,6 +11,7 @@ from tools.static_api.node import policy
 from tools.java_transaction_qualification import configuration as cfg, lifecycle, pending_controls as dispatch
 from tools.java_transaction_qualification.campaign import Campaign, command_input, precondition
 from tools.java_transaction_qualification.inputs import require
+from tools import phase4_client_management
 from tools.phase4_client_probes import LANGUAGES, invoke, probes
 
 
@@ -159,9 +160,11 @@ def execute(root, client, configuration, path, signed, item, publication, docume
         require(unchanged["key-version"] == current["key-version"] and view["state-view"] != previous_view,
                 "client-stale-edit-changed-aggregate")
         client.evidence.passed(language + "-restart-recovery", results)
+    management = phase4_client_management.exercise(root, client, campaign, shared, participants, all_effects)
+    check_state(client, publication, 19, 0)
     node.stop()
     peer.stop()
     require(probes(root) == identities, "client-probe-changed-during-campaign")
     return {"participants": participants, "probes": identities, "targetPublication": publication,
-            "guest": "java", "guestComponentDigest": item.component_digest, "pendingEffects": len(all_effects),
-            "afterRestart": True, "deliveryQualified": False}
+            "guest": "java", "guestComponentDigest": item.component_digest, "pausedBeforeDispatch": len(all_effects),
+            "afterRestart": True, "deliveryQualified": False, **management}

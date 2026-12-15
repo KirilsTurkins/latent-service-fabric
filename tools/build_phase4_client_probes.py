@@ -17,7 +17,7 @@ from tools.phase4_client_probes import probes
 from tools.rust_capsule_project import fresh
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAMS = ("lost_response", "lost_rejection", "scope")
+PROGRAMS = ("lost_response", "lost_rejection", "scope", "management")
 
 
 def build(workspace, c_build, destination):

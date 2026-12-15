@@ -71,9 +71,11 @@ class ClientProbeTests(unittest.TestCase):
             root = Path(name)
             (root / "java-classpath").write_text("classes", encoding="utf-8")
             self.assertEqual(len(clients.LANGUAGES), 6)
-            self.assertEqual(len(clients.CASES), 8)
+            self.assertEqual(len(clients.CASES), 11)
             for language in clients.LANGUAGES:
                 built = {case: clients.program(root, language, case)[1] for case in clients.CASES}
+                self.assertEqual(built["pending"], built["management"])
+                self.assertEqual(built["pending"], built["settled"])
                 self.assertEqual(built["commit"], built["recover"])
                 self.assertEqual(built["reject"], built["rejection"])
                 self.assertEqual(built["reject"], built["conflict"])
