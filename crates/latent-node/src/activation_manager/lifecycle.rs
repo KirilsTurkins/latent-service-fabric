@@ -35,7 +35,6 @@ pub(super) struct Lifecycle {
     pub(super) transaction_admission: Option<Arc<dyn super::TransactionActivationAdmission>>,
     pub(super) transaction_host: Option<Arc<dyn latent_executor::transaction::TransactionHost>>,
     pub(super) canonical_input_memory: Option<latent_core::HostMemoryReservation>,
-    pub(super) execution_started: bool,
     pub(super) quarantine_reason: Option<String>,
     pub(super) deferred_guest_cleanup: bool,
     pub(super) assigned: bool,
@@ -64,7 +63,6 @@ impl Lifecycle {
             transaction_admission: None,
             transaction_host: None,
             canonical_input_memory: None,
-            execution_started: false,
             quarantine_reason: None,
             deferred_guest_cleanup: false,
             assigned: false,
@@ -170,7 +168,7 @@ impl Lifecycle {
     }
 
     fn reclaim(&mut self) {
-        if !self.execution_started {
+        if !self.transport_stop.backend_started() {
             if let Some(host) = &self.transaction_host {
                 // No guest Store or accepted continuation entered the backend.
                 // Native I/O still needs its independent retirement witness.
@@ -186,7 +184,7 @@ impl Lifecycle {
             ActivationCleanupDisposition::NoCell
         };
         if let Some(scheduled) = self.scheduled.take() {
-            if self.execution_started {
+            if self.transport_stop.backend_started() {
                 // The backend/pool has not completed a reusable disposition.
                 drop(scheduled);
             } else {
@@ -212,7 +210,7 @@ impl Lifecycle {
         let Some(budget) = self.budget.clone() else {
             return outcome;
         };
-        if !self.execution_started {
+        if !self.transport_stop.backend_started() {
             if let Some(host) = &self.transaction_host {
                 host.finish_guest_access();
             }

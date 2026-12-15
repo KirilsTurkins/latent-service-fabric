@@ -405,7 +405,12 @@ checkpoint mismatch, startup and offline enrollment hold the source for
 reconciliation. Keep both the original database and external checkpoint.
 
 The local shutdown report counts deliveries submitted to activation admission
-in `executions`, including duplicates. `recoveredTerminalDeliveries` counts
+in `executions`, including duplicates. `backendStarts` counts those that
+reached backend invocation, recorded when the activation finishes or its
+shutdown cleanup ends. A start alone says nothing about commit. For a single
+retained duplicate on a fresh node, expect one submission, zero starts and
+one recovery. These counters restart with the node.
+`recoveredTerminalDeliveries` counts
 deliveries that recovered a current-authorized retained commit or rejection.
 The last delivery includes `recoveredTerminal` and an independent
 `acknowledgement` status. A recovered disposition can remain unsettled at the

@@ -391,7 +391,7 @@ impl Inner {
             transaction: lifecycle.transaction_host.clone(),
         };
         lifecycle.advance(ActivationPhase::Running, Metadata::new())?;
-        lifecycle.execution_started = true;
+        lifecycle.transport_stop.mark_backend_started();
         let report = execution(
             self.dependencies
                 .backend

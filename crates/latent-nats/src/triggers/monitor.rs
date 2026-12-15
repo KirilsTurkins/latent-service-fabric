@@ -80,6 +80,8 @@ pub struct TriggerSnapshot {
     pub pulls: u64,
     /// Deliveries sent through activation admission, including deduplication.
     pub executions: u64,
+    /// Settled activation handles that reached backend invocation.
+    pub backend_starts: u64,
     pub recovered_terminal_deliveries: u64,
     pub acknowledged: u64,
     pub retries: u64,
@@ -98,6 +100,7 @@ pub(super) struct Counters {
     pub active: AtomicU64,
     pub pulls: AtomicU64,
     pub executions: AtomicU64,
+    pub backend_starts: AtomicU64,
     pub recovered_terminal: AtomicU64,
     pub acknowledged: AtomicU64,
     pub retries: AtomicU64,
@@ -186,6 +189,7 @@ impl TriggerMonitor {
             active_deliveries: n(&c.active),
             pulls: n(&c.pulls),
             executions: n(&c.executions),
+            backend_starts: n(&c.backend_starts),
             recovered_terminal_deliveries: n(&c.recovered_terminal),
             acknowledged: n(&c.acknowledged),
             retries: n(&c.retries),

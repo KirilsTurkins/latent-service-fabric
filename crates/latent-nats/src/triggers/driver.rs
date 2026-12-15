@@ -255,7 +255,14 @@ impl NatsTriggers {
                 }
             };
             tick(&self.monitor.0.executions);
-            execute(reservation, message.payload(), stop, transaction).await
+            execute(
+                reservation,
+                message.payload(),
+                stop,
+                transaction,
+                &self.monitor.0.backend_starts,
+            )
+            .await
         };
         if stopping {
             return Ok(Some(TriggerStep {
