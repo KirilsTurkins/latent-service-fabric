@@ -424,6 +424,7 @@ dependencies = [
  "base64",
  "latent-artifacts",
  "latent-core",
+ "latent-manifest",
  "latent-packaging",
  "latent-policy",
  "latent-signing",

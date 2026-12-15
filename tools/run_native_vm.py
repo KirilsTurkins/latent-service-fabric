@@ -143,6 +143,15 @@ class Guest:
             self.diagnostic.close()
 
 
+def check_public_fixture(fixture, component=None):
+    metadata = document(files.read(fixture / "fixture.json"))
+    require(metadata.get("privateKeysExported") is False and metadata.get("runtimeDefaultTrust") is False
+            and metadata.get("syntheticTestTrust") is True and metadata.get("actualBuildProvenanceClaim") is False,
+            "public-test-trust-not-runtime-authority")
+    if component is not None:
+        require(metadata.get("componentDigest") == "sha256:" + component, "test-fixture-component-mismatch")
+
+
 def fresh_fixture(args, release, policy, root, name):
     require(args.fixture_helper is not None, "fresh-native-fixture-helper-required")
     approved = document(files.read(policy, 8192, owners={0, os.geteuid()}))
@@ -159,10 +168,7 @@ def fresh_fixture(args, release, policy, root, name):
         archive.check_tree(extracted, authenticated.metadata["files"])
     fixture = root / name
     checked([args.fixture_helper, "--test-only", extracted, fixture], timeout=120)
-    metadata = document(files.read(fixture / "fixture.json"))
-    require(metadata.get("privateKeysExported") is False and metadata.get("runtimeDefaultTrust") is False
-            and metadata.get("syntheticTestTrust") is True and metadata.get("actualBuildProvenanceClaim") is False,
-            "public-test-trust-not-runtime-authority")
+    check_public_fixture(fixture, files.digest(extracted / "examples/echo/echo-capsule.wasm"))
     files.remove_tree(extracted, maximum=8192)
     return fixture
 
@@ -180,7 +186,8 @@ def fixture_inputs(guest, fixture, location):
             require(count <= 128 and not path.is_symlink() and path.stat().st_size <= 16_777_216, "test-fixture-file-limit")
             relative = path.relative_to(fixture).as_posix()
             verify.relative(relative)
-            require(relative in {"policy.json", "fixture.json"} or relative.startswith(("package/", "evidence/")),
+            require(relative in {"policy.json", "fixture.json", "counter/fixture.json"}
+                    or relative.startswith(("package/", "evidence/", "counter/package/", "counter/evidence/")),
                     "untracked-test-trust-material")
             destination = location + "/" + relative
             guest.ssh(["sudo", "install", "-d", "-m", "0755", str(Path(destination).parent)])
@@ -195,6 +202,8 @@ def provision(guest, args, policy, root, report):
     with verify.release(release, args.version, trust) as verified:
         report["archiveSha256"] = verified.metadata["archive"]["sha256"]
         report["authentication"] = verified.authentication
+        counter = next((entry["sha256"] for entry in verified.metadata["files"]
+                        if entry["path"] == "examples/counter/component.wasm"), None)
     guest.ssh(["sudo", "install", "-d", "-m", "0755", "/opt/lsf-native-test", "/opt/lsf-native-test/release", "/opt/lsf-verification"])
     guest.ssh(["install", "-d", "-m", "0700", "/home/lsf-test/provision"])
     inputs = [(release / name, "/opt/lsf-native-test/release/" + name, "0644") for name in
@@ -207,8 +216,13 @@ def provision(guest, args, policy, root, report):
             "profile": args.profile, "purpose": args.purpose, "releaseDirectory": "/opt/lsf-native-test/release",
             "publisherPolicy": "/opt/lsf-verification/policy.json", "trustedRoot": "/opt/lsf-verification/trusted_root.jsonl",
             "verifier": "/opt/lsf-verification/gh"}
-    if args.profile == "external-capsule-v1":
+    if args.profile == "external-capsule-v1" or counter is not None:
         fixture = args.fixture_directory or fresh_fixture(args, release, policy, root, "admission")
+        if counter is not None:
+            check_public_fixture(fixture / "counter", counter)
+            plan["counterFixture"] = "/opt/lsf-verification/admission/counter"
+            inputs.append((ROOT / "tools/native_vm_counter.py", "/opt/lsf-native-test/counter.py", "0644"))
+            report["counterComponentSha256"] = counter
         inputs += fixture_inputs(guest, fixture, "/opt/lsf-verification/admission")
         plan.update({"admissionPolicy": "/opt/lsf-verification/admission/policy.json",
                      "packageDirectory": "/opt/lsf-verification/admission/package",

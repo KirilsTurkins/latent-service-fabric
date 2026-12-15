@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import pwd
 import re
+import runpy
 import selectors
 import shutil
 import signal
@@ -373,6 +375,55 @@ def unsupported_host(plan):
     passed("real-host-probe-refuses-unsupported-os-in-private-mount-namespace")
 
 
+def counter_for(plan):
+    # This file is provisioned alongside the trusted controller, outside the installed release.
+    return runpy.run_path(str(ROOT / "counter.py"))["Counter"](plan, sys.modules[__name__])
+
+
+def start_service(plan):
+    time.sleep(6)
+    systemctl("start", "lsf.service")
+    bootstrap(plan, "readiness", identity=service_identity())
+
+
+def exercise_counter(counter, run_stage):
+    counter.enable()
+    selected = run_stage(counter.publish)
+    # Inspection and service boots acquire the same durable admission clock lease.
+    time.sleep(6)
+    hosts = counter.inspect(selected)
+    run_stage(lambda: counter.deploy(selected, hosts))
+    counter.replace_node(counter.active(selected))
+    run_stage(lambda: counter.create(selected))
+    # The next boot installs the data operations against the newly created namespace.
+    return run_stage(lambda: counter.commit(selected))
+
+
+def system_counter(plan, retained):
+    def stage(operation):
+        start_service(plan)
+        try:
+            return operation()
+        finally:
+            clean_stop()
+
+    clean_stop()
+    counter = counter_for(plan)
+    original = exercise_counter(counter, stage)
+    protected = protected_hashes()
+    counter.refuse_downgrade()
+    time.sleep(6)
+    bootstrap(plan, "preflight", "--retained-state", identity=service_identity())
+    start_service(plan)
+    before = systemctl("show", "lsf.service", "--property=MainPID", "--value")
+    bootstrap(plan, "install", "--start")
+    require(protected_hashes() == protected and before == systemctl("show", "lsf.service", "--property=MainPID", "--value"),
+            "same-version-counter-reinstall-mutated-running-node")
+    counter.verify(original, "same-version")
+    invoke(plan, retained, "with-counter")
+    return original
+
+
 def initial(plan):
     require(os.geteuid() == 0 and Path("/proc/1/comm").read_text().strip() == "systemd", "clean-systemd-vm-required")
     for program in ("cargo", "rustc", "wasm-tools", "gcc", "clang", "docker", "podman", "kubectl"):
@@ -425,7 +476,12 @@ def initial(plan):
             "same-version-reinstall-changed-credentials-or-restarted-node")
     invoke(plan, retained, "same-version")
     passed("same-version-configuration-key-credential-and-process-preservation")
+    counter = None
+    if "counterFixture" in plan and plan["profile"] == "external-capsule-v1":
+        counter = system_counter(plan, retained)
+        protected = protected_hashes()
     write(STATE, {"installationId": result["installationId"], "retained": retained, "protected": protected,
+                  "counter": counter,
                   "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
                   "invocationId": systemctl("show", "lsf.service", "--property=InvocationID", "--value"),
                   "archiveSha256": verified["archiveSha256"], "sourceCommit": plan["sourceCommit"]})
@@ -440,6 +496,8 @@ def retained(plan):
     clean_stop(state["invocationId"])
     require(protected_hashes() == state["protected"], "reboot-changed-protected-configuration")
     invoke(plan, state["retained"], "after-real-reboot")
+    if state.get("counter"):
+        counter_for(plan).verify(state["counter"], "reboot")
     passed("actual-changed-boot-id-and-retained-deployment")
     clean_stop()
     backup_and_restore(plan, "retained-backup")
@@ -447,6 +505,8 @@ def retained(plan):
     systemctl("start", "lsf.service")
     bootstrap(plan, "readiness", identity=service_identity())
     invoke(plan, state["retained"], "after-clean-stop")
+    if state.get("counter"):
+        counter_for(plan).verify(state["counter"], "stopped-backup")
     removed = bootstrap(plan, "remove")[1]
     require(removed["configurationAndDataRetained"] is True and protected_hashes() == state["protected"], "removal-lost-protected-data")
     require(not (PREFIX / "current").exists() and not Path("/etc/systemd/system/lsf.service").exists(), "removal-retained-runtime-or-unit")
@@ -454,6 +514,8 @@ def retained(plan):
     bootstrap(plan, "install", "--start", "--enable")
     require(protected_hashes() == state["protected"], "reinstall-lost-config-credentials-or-key")
     invoke(plan, state["retained"], "after-remove-reinstall")
+    if state.get("counter"):
+        counter_for(plan).verify(state["counter"], "remove-and-reinstall")
     passed("remove-retain-reinstall-recovers-exact-publication")
     clean_stop()
     bootstrap(plan, "remove")
@@ -513,16 +575,9 @@ def upgrade(plan):
     bootstrap(plan, "purge", "--confirm-installation", result["installationId"])
 
 
-def rootless(plan):
-    require(os.geteuid() != 0 and not CONFIG.exists(), "actual-rootless-identity-required")
-    inputs = Path.home() / "lsf-evaluation-inputs"
-    inputs.mkdir(mode=0o700)
-    plan = {**plan, "profile": "local-experimental-v1", "localDirectory": str(Path.home() / "lsf-evaluation"),
-            "inputDirectory": str(inputs)}
-    authenticate(plan)
-    bootstrap(plan, "install", "--port", "50052")
+@contextmanager
+def foreground(plan):
     directory = Path(plan["localDirectory"])
-    protected = protected_hashes(directory / "config")
     process = subprocess.Popen(["/usr/bin/python3", "-I", plan["releaseDirectory"] + "/lsf-install.pyz",
                                 "run-local", "--directory", str(directory)], stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
@@ -542,9 +597,7 @@ def rootless(plan):
     reader.start()
     try:
         bootstrap(plan, "readiness")
-        publish(plan)
-        status, rejected = bootstrap(plan, "remove", codes=None)
-        require(status != 0 and rejected.get("diagnostic") == "installation-busy", "rootless-live-mutation-not-serialized")
+        yield
         os.killpg(process.pid, signal.SIGTERM)
         require(process.wait(timeout=90) == 0, "rootless-unclean-exit")
         reader.join(timeout=5)
@@ -559,12 +612,64 @@ def rootless(plan):
         process.wait(timeout=5)
         reader.join(timeout=5)
         process.stdout.close()
+
+
+def rootless_counter(plan):
+    inputs = Path(plan["inputDirectory"]) / "state"
+    inputs.mkdir(mode=0o700)
+    plan = dict(plan, localDirectory=str(Path.home() / "lsf-counter"), inputDirectory=str(inputs))
+    directory = Path(plan["localDirectory"])
+    installed = bootstrap(plan, "install", "--port", "50052")[1]
+    counter = counter_for(plan)
+
+    def stage(operation):
+        time.sleep(6)
+        with foreground(plan):
+            return operation()
+
+    original = exercise_counter(counter, stage)
+    counter.refuse_downgrade()
+    time.sleep(6)
+    bootstrap(plan, "preflight", "--retained-state")
+    protected = protected_hashes(directory / "config")
+    bootstrap(plan, "install", "--port", "50052")
+    stage(lambda: counter.verify(original, "rootless-reinstall"))
+    bootstrap(plan, "remove")
+    bootstrap(plan, "install", "--port", "50052")
+    require(protected_hashes(directory / "config") == protected, "rootless-counter-protected-configuration-changed")
+    stage(lambda: counter.verify(original, "rootless-remove-and-reinstall"))
+    bootstrap(plan, "remove")
+    bootstrap(plan, "purge", "--confirm-installation", installed["installationId"])
+    require(not (directory / "data").exists() and not (directory / "config").exists(),
+            "purge-did-not-retire-rootless-state")
+    for path in inputs.glob("counter-*.json"):
+        path.unlink()
+    inputs.rmdir()
+    passed("rootless-installed-counter-state-purge")
+
+
+def rootless(plan):
+    require(os.geteuid() != 0 and not CONFIG.exists(), "actual-rootless-identity-required")
+    inputs = Path.home() / "lsf-evaluation-inputs"
+    inputs.mkdir(mode=0o700)
+    plan = {**plan, "profile": "local-experimental-v1", "localDirectory": str(Path.home() / "lsf-evaluation"),
+            "inputDirectory": str(inputs)}
+    authenticate(plan)
+    bootstrap(plan, "install", "--port", "50052")
+    directory = Path(plan["localDirectory"])
+    protected = protected_hashes(directory / "config")
+    with foreground(plan):
+        publish(plan)
+        status, rejected = bootstrap(plan, "remove", codes=None)
+        require(status != 0 and rejected.get("diagnostic") == "installation-busy", "rootless-live-mutation-not-serialized")
     require(protected_hashes(directory / "config") == protected and not CONFIG.exists()
             and not Path("/etc/systemd/system/lsf.service").exists(), "rootless-modified-system-or-credentials")
     bootstrap(plan, "remove")
     installation = bootstrap(plan, "status")[1]["installationId"]
     bootstrap(plan, "purge", "--confirm-installation", installation)
     (inputs / ("deployment-" + plan["version"] + ".json")).unlink()
+    if "counterFixture" in plan:
+        rootless_counter(plan)
     inputs.rmdir()
     passed("actual-unprivileged-foreground-no-systemd-serialization-and-clean-shutdown")
 

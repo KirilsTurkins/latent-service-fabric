@@ -22,6 +22,8 @@ on:
       - tools/tests/test_native_runtime*.py
       - tools/run_native_vm.py
       - tools/native_vm_guest.py
+      - tools/native_counter.py
+      - tools/native_vm_counter.py
       - tools/native-vm-profile.json
       - tools/native-fixture/**
       - tools/prepare_native_workspace.py

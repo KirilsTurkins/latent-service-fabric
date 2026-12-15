@@ -15,7 +15,8 @@ use latent_policy::supply_chain::{
 use latent_signing::{
     generate_signing_key, BuildMaterial, BuildObservation, BuildParameters, BuildRecipe,
     BuildSource, BuilderPolicy, LocalBuilderSigner, LocalSigner, PackageSigningSubject,
-    ProvenanceLimits, PublisherPolicy, SignatureLimits, SignatureValidity, PROVENANCE_BUILD_TYPE,
+    ProvenanceLimits, PublisherPolicy, RustCapsuleBuildParameters, SignatureLimits,
+    SignatureValidity, PROVENANCE_BUILD_TYPE, RUST_CAPSULE_BUILD_TYPE,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -142,6 +143,44 @@ fn package(bundled: &Path) -> Result<latent_packaging::PackageBundle> {
         "application/vnd.latent.wit-lock.v1+json",
         encode_wit_lock(&lock, PackageLimits::default()).map_err(|_| "fixture-wit-lock")?,
     ));
+    with_inventory(input, &lock, PackagingLimits::default())
+}
+
+fn counter_package(directory: &Path) -> Result<latent_packaging::PackageBundle> {
+    let limits = PackagingLimits {
+        manifest_profile: latent_manifest::ManifestValidationProfile::phase4(
+            latent_core::BudgetProfile::Phase4,
+            latent_core::PHASE4_HOST_ABI_V1,
+            &latent_manifest::phase4_host_abi_digest(),
+        )
+        .map_err(|_| "fixture-counter-profile")?,
+        ..PackagingLimits::default()
+    };
+    let source = latent_packaging::decode_package_source(
+        &read(&directory.join("package-source.json"))?,
+        limits,
+    )
+    .map_err(|error| error.message)?;
+    let input = latent_packaging::read_package_input(directory, &source, limits)
+        .map_err(|error| error.message)?;
+    let layer = input
+        .layers
+        .iter()
+        .find(|it| it.role == LayerRole::WitLock)
+        .ok_or("missing WIT lock")?;
+    let lock = latent_artifacts::package::decode_wit_lock(&layer.bytes, PackageLimits::default())
+        .map_err(|error| error.message)?;
+    if lock.world != "examples:native-counter/service@1.0.0" {
+        return Err("unexpected native counter world".into());
+    }
+    with_inventory(input, &lock, limits)
+}
+
+fn with_inventory(
+    input: PackageInput,
+    lock: &WitLock,
+    limits: PackagingLimits,
+) -> Result<latent_packaging::PackageBundle> {
     let entries = input
         .layers
         .iter()
@@ -161,8 +200,10 @@ fn package(bundled: &Path) -> Result<latent_packaging::PackageBundle> {
             SbomInventoryEntry {
                 kind: if wit.is_some() {
                     SbomEntryKind::WitPackage
-                } else {
+                } else if item.role == LayerRole::Component {
                     SbomEntryKind::Component
+                } else {
+                    SbomEntryKind::Asset
                 },
                 name,
                 version,
@@ -191,10 +232,7 @@ fn package(bundled: &Path) -> Result<latent_packaging::PackageBundle> {
         source_snapshot_digest: None,
         entries,
     };
-    Ok(
-        build_package_with_sbom(input, inventory, PackagingLimits::default())
-            .map_err(|_| "fixture-package-build")?,
-    )
+    Ok(build_package_with_sbom(input, inventory, limits).map_err(|_| "fixture-package-build")?)
 }
 
 fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32]) -> Result<Value> {
@@ -205,6 +243,8 @@ fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32]) -> Result<Value> {
         "validFrom":now-60,"validUntil":now+7200,"maxSignatureLifetimeSeconds":7200,"maxProofAgeSeconds":3600,
         "keys":[{"builderId":BUILDER,"publicKey":STANDARD.encode(builder),"validFrom":now-60,"validUntil":now+7200}],
         "requirements":[{"builderId":BUILDER,"buildType":PROVENANCE_BUILD_TYPE,
+                         "sourceRepository":TEST_REPOSITORY,"requireReproducible":false},
+                         {"builderId":BUILDER,"buildType":RUST_CAPSULE_BUILD_TYPE,
                          "sourceRepository":TEST_REPOSITORY,"requireReproducible":false}]});
     let publisher_digest =
         PublisherPolicy::from_json(&serde_json::to_vec(&publisher)?, SignatureLimits::default())?
@@ -225,53 +265,98 @@ fn policy(now: u64, publisher: &[u8; 32], builder: &[u8; 32]) -> Result<Value> {
     )
 }
 
-fn synthetic_observation(subject: &PackageSigningSubject, now: u64) -> BuildObservation {
+enum Example {
+    Echo,
+    Counter,
+}
+
+fn synthetic_observation(
+    subject: &PackageSigningSubject,
+    now: u64,
+    example: Example,
+) -> BuildObservation {
     let marker = b"synthetic native VM test observation, not actual build provenance";
     let digest = artifact_blob_digest(marker).to_string();
+    let mut names = vec![
+        "build-recipe",
+        "cargo",
+        "dependency-lock",
+        "rustc",
+        "source-snapshot",
+        "toolchain-config",
+        "wasm-tools",
+    ];
+    let (build_type, parameters) = match example {
+        Example::Echo => (
+            PROVENANCE_BUILD_TYPE,
+            BuildRecipe::Rust(BuildParameters {
+                cargo_package: "latent-toolchain-smoke".into(),
+                cargo_example: "echo-capsule".into(),
+                target: "wasm32-unknown-unknown".into(),
+                profile: "release".into(),
+                locked: true,
+                incremental: false,
+            }),
+        ),
+        Example::Counter => {
+            names.extend([
+                "contracts-tool",
+                "package-inputs",
+                "packager",
+                "wit-bindgen",
+            ]);
+            names.sort_unstable();
+            (
+                RUST_CAPSULE_BUILD_TYPE,
+                BuildRecipe::RustCapsule(RustCapsuleBuildParameters {
+                    cargo_package: "native-counter".into(),
+                    manifest_path: "Cargo.toml".into(),
+                    crate_type: "cdylib".into(),
+                    target: "wasm32-unknown-unknown".into(),
+                    profile: "release".into(),
+                    locked: true,
+                    incremental: false,
+                }),
+            )
+        }
+    };
+    let (revision, capture, completeness) = match example {
+        Example::Echo => ("0".repeat(40), "git-archive-allowlist", "lockfile-only"),
+        Example::Counter => (
+            digest[7..].to_string(),
+            "explicit-input-files",
+            "declared-inputs-incomplete",
+        ),
+    };
     BuildObservation {
         format_version: 1,
-        build_type: PROVENANCE_BUILD_TYPE.into(),
+        build_type: build_type.into(),
         source: BuildSource {
             repository: TEST_REPOSITORY.into(),
-            revision: "0".repeat(40),
+            revision,
             snapshot_digest: digest.clone(),
             repository_trust: "operator-asserted".into(),
-            capture: "git-archive-allowlist".into(),
+            capture: capture.into(),
         },
         component_digest: subject
             .component_digest()
             .expect("capsule component")
             .to_string(),
         component_size: subject.component_size().expect("capsule size"),
-        materials: [
-            "build-recipe",
-            "cargo",
-            "dependency-lock",
-            "rustc",
-            "source-snapshot",
-            "toolchain-config",
-            "wasm-tools",
-        ]
-        .into_iter()
-        .map(|name| BuildMaterial {
-            name: name.into(),
-            digest: digest.clone(),
-            size: marker.len() as u64,
-        })
-        .collect(),
-        parameters: BuildRecipe::Rust(BuildParameters {
-            cargo_package: "latent-toolchain-smoke".into(),
-            cargo_example: "echo-capsule".into(),
-            target: "wasm32-unknown-unknown".into(),
-            profile: "release".into(),
-            locked: true,
-            incremental: false,
-        }),
+        materials: names
+            .into_iter()
+            .map(|name| BuildMaterial {
+                name: name.into(),
+                digest: digest.clone(),
+                size: marker.len() as u64,
+            })
+            .collect(),
+        parameters,
         started_at: now - 3,
         finished_at: now - 2,
         reproducibility: "not-checked".into(),
         hermetic: false,
-        dependency_completeness: "lockfile-only".into(),
+        dependency_completeness: completeness.into(),
     }
 }
 
@@ -291,6 +376,44 @@ fn export(bundled: &Path, output: &Path) -> Result<()> {
     let builder =
         LocalBuilderSigner::from_pkcs8(builder_key.into_pkcs8(), BUILDER.into(), builder_public)?;
     let policy = policy(now, &publisher_public, &builder_public)?;
+    write_json(&output.join("policy.json"), &policy)?;
+    let approved = SupplyChainPolicy::from_json(&serde_json::to_vec(&policy)?)
+        .map_err(|_| "fixture-policy")?;
+    export_package(
+        bundle,
+        output,
+        now,
+        &publisher,
+        &builder,
+        &approved,
+        Example::Echo,
+    )?;
+    let counter = bundled.join("examples/counter");
+    if counter.try_exists()? {
+        let target = output.join("counter");
+        fs::create_dir(&target)?;
+        export_package(
+            counter_package(&counter)?,
+            &target,
+            now,
+            &publisher,
+            &builder,
+            &approved,
+            Example::Counter,
+        )?;
+    }
+    Ok(())
+}
+
+fn export_package(
+    bundle: latent_packaging::PackageBundle,
+    output: &Path,
+    now: u64,
+    publisher: &LocalSigner,
+    builder: &LocalBuilderSigner,
+    approved: &SupplyChainPolicy,
+    example: Example,
+) -> Result<()> {
     let subject = PackageSigningSubject::from_package(
         bundle.manifest_bytes(),
         bundle.config_bytes(),
@@ -303,7 +426,7 @@ fn export(bundled: &Path, output: &Path) -> Result<()> {
     let signature = publisher.sign_package(&subject, validity, SignatureLimits::default())?;
     let provenance = builder.sign_build(
         &subject,
-        &synthetic_observation(&subject, now),
+        &synthetic_observation(&subject, now, example),
         validity,
         ProvenanceLimits::default(),
     )?;
@@ -320,10 +443,8 @@ fn export(bundled: &Path, output: &Path) -> Result<()> {
         }],
         sboms: vec![],
     };
-    let approved = SupplyChainPolicy::from_json(&serde_json::to_vec(&policy)?)
-        .map_err(|_| "fixture-policy")?;
     verify_package_once(
-        &approved,
+        approved,
         PackageVerificationRequest {
             tenant: &TenantId("examples".into()),
             package: &bundle,
@@ -341,7 +462,6 @@ fn export(bundled: &Path, output: &Path) -> Result<()> {
         16 * 1024 * 1024,
     )
     .map_err(|_| "fixture-evidence-export")?;
-    write_json(&output.join("policy.json"), &policy)?;
     write_json(
         &output.join("fixture.json"),
         &json!({"formatVersion":1,"syntheticTestTrust":true,
