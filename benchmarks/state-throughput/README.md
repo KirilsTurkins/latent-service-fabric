@@ -64,6 +64,47 @@ The p50 and p99 values cover each complete local RPC call. This trusted-local
 profile has its own compiler and native runtime costs. Signed publication and
 live provider costs are measured in their respective campaigns.
 
+## Six signed Order Draft backends
+
+Use an isolated Linux installation of the [reference application](../../examples/stateful-reference/README.md)
+with six admitted backend pairs, operator and user access, the two loopback
+listeners, HTTPS recipient and JetStream provider. Stop the node and keep its
+state and provider identities. Start the downstream peers and leave the
+application idle. Select the node profile with runtime memory accounting
+(`providers.maximumSessionsPerTenant` set to 128 in the reference fixture).
+This workload changes the active HTTP triggers and commits six real edits.
+Use a dedicated installation without other traffic.
+
+Supply a `six-backend-matrix` browser conductor input and its single-profile
+operator configuration as owner-only files. The browser input's `node`
+field names the Node.js executable. Pass the native node binary separately.
+Choose a fresh output directory outside the checkout.
+
+```sh
+umask 077
+python3 tools/run_stateful_reference_workload.py \
+  --inputs "$PRIVATE_CONDUCTOR" --node "$LATENTD" \
+  --config "$INSTALLED_NODE_CONFIG" --output "$PRIVATE_RESULTS"
+```
+
+The runner starts and stops the node. It times readiness, route selection and
+preparation, HTTP exchanges and clean shutdown separately. Each HTTP timing
+includes a new connection through the complete response. The first query uses
+a prepared publication. It cannot measure cold compilation. The runner saves
+the original client keys and preconditions before submission so an interrupted
+run can be reconciled by lookup.
+
+Each language has twelve fresh reads, one commit with two effects, commit
+recovery, refusal of a second subject, a stale edit, a declared rejection and
+its recovery. The initial, post-commit and final samples check idle workers,
+runtime roots, memory and stack accounting as well as the process tree and
+listeners. The execution counters must advance by eleven and then three.
+The two recoveries, access denial and stale precondition cannot start another
+guest. Keep the per-language samples and `summary.json` private. Compare
+them on the same host and filesystem. This schedule measures 108 HTTP
+exchanges and 84 guest executions. Use the [paired delivery check](../../examples/stateful-reference/README.md#check-the-paired-deliveries)
+on a separate browser run for actual recipient and stream observations.
+
 ## Required metrics
 
 - `transactions_per_second`

@@ -1,0 +1,172 @@
+"""Bounded HTTP timings and retirement checks on an owned order-draft node."""
+from __future__ import annotations
+
+import base64
+import json
+import re
+import time
+from uuid import uuid4
+
+from tools.java_transaction_qualification import http as web
+from tools.java_transaction_qualification.inputs import decode, require
+from tools.phase2_operator_scenario import NODE_ID
+from tools.phase3_resource_profile import ACTIVE_COUNTERS, integer, quiescent
+from tools.stateful_reference_deployment import HOST
+
+
+class DraftHttp(web.Http):
+    host = HOST.split(":")[0]
+
+
+def version(value, kind):
+    require(type(value) is list and len(value) == 67
+            and all(type(b) is int and 0 <= b < 256 for b in value), "draft-version-shape")
+    encoded = base64.b64encode(bytes(value)).decode("ascii")
+    web.view_token(encoded, kind=kind)
+    return encoded
+
+
+def projection(query):
+    require(query["disposition"] == "query", "draft-expected-fresh-query")
+    frame = decode(web.canonical_base64(query["result"]["body-base64"], 4096), 4096)
+    require(type(frame) is list and len(frame) == 1 and set(frame[0]) == {"ok"}, "draft-query-result")
+    value = frame[0]["ok"]
+    require(set(value) == {"draft-id", "revision", "units", "namespace-view", "key-version"}
+            and value["draft-id"] == "alice" and type(value["revision"]) is str
+            and type(value["units"]) is int and 0 <= value["units"] <= 10000
+            and version(value["namespace-view"], b"NV") == query["state-view"], "draft-query-view")
+    key = value["key-version"]
+    require(key == {"none": None} or isinstance(key, dict) and set(key) == {"some"}, "draft-key-version")
+    match = "absent" if "none" in key else version(key["some"], b"SV")
+    return integer(value["revision"]), value["units"], match
+
+
+class Workload:
+    """One edit, one stale precondition and one business rejection per backend."""
+
+    def __init__(self, users, deadline):
+        require(type(users) is list and len(users) == 2 and {u["subject"] for u in users} == {"alice", "bob"}
+                and all(re.fullmatch(r"[A-Za-z0-9._~-]{16,512}", u["token"]) for u in users)
+                and users[0]["token"] != users[1]["token"], "draft-private-users")
+        self.tokens = {u["subject"]: u["token"] for u in users}
+        self.http = DraftHttp(HOST, deadline, maximum_requests=108)
+
+    def call(self, operation, status, *, key=None, edit=None, subject="alice"):
+        headers = [("Authorization", "Bearer " + self.tokens[subject])]
+        if key is not None:
+            headers.append(("Idempotency-Key", key))
+        data = None
+        if edit is not None:
+            (revision, _, match), units, reject = edit
+            headers.append(("If-Match", '"' + match + '"'))
+            data = json.dumps([{"draft-id": "alice", "expected-revision": str(revision), "units": units,
+                                "reject": reject}], separators=(",", ":")).encode()
+        began = time.monotonic_ns()
+        response = self.http.request("GET" if data is None else "POST", "/drafts/alice/" + operation,
+                                     body=data, headers=headers)
+        elapsed = time.monotonic_ns() - began
+        require(response["status"] == status,
+                f"draft-{operation.split('?')[0]}-expected-{status}-received-{response['status']}")
+        if status == 403:
+            require(b"body-base64" not in response["body"], "draft-foreign-result-disclosure")
+            return None, elapsed
+        return web.response(status, response["body"], response["headers"]), elapsed
+
+    def query(self):
+        value, elapsed = self.call("query?input=WyJhbGljZSJd", 200)
+        return projection(value), elapsed
+
+    def run(self, record, observe):
+        keys = {kind: "measure-" + uuid4().hex for kind in ("edit", "stale", "reject")}
+        # Retain exact keys and prior preconditions even if the response is lost.
+        prior, cold = self.query()
+        before = []
+        for _ in range(4):
+            value, elapsed = self.query()
+            require(value == prior, "draft-baseline-changed")
+            before.append(elapsed)
+        units = 37 if prior[1] != 37 else 38
+        record("originals", {"clientKeys": keys, "expectedRevision": str(prior[0]), "ifMatch": prior[2], "units": units})
+        commit, edit = self.call("edit", 200, key=keys["edit"], edit=(prior, units, False))
+        require(commit["disposition"] == "committed" and len(set(commit["effect-ids"])) == 2,
+                "draft-committed-pair")
+        after = []
+        current = None
+        for _ in range(5):
+            value, elapsed = self.query()
+            require(value[:2] == (prior[0] + 1, units) and value[2] != prior[2]
+                    and (current is None or value == current), "draft-query-after-commit")
+            after.append(elapsed)
+            current = value
+        replay, recovered = self.call("result", 200, key=keys["edit"])
+        web.replay(commit, replay)
+        success = observe()
+        _, denied = self.call("result", 403, key=keys["edit"], subject="bob")
+        stale, conflict = self.call("edit", 409, key=keys["stale"], edit=(prior, units, False))
+        require(stale["disposition"] == "aborted" and stale["abort-fence"] and not stale["effect-ids"],
+                "draft-stale-edit-not-aborted")
+        unchanged, after_conflict = self.query()
+        require(unchanged == current, "draft-stale-edit-wrote-state")
+        record("rejection", {"clientKey": keys["reject"], "expectedRevision": str(current[0]),
+                             "ifMatch": current[2], "units": units, "reject": True})
+        rejected, rejection = self.call("edit", 422, key=keys["reject"], edit=(current, units, True))
+        require(rejected["disposition"] == "rejected" and not rejected["effect-ids"], "draft-rejection-effects")
+        retained, recovered_rejection = self.call("result", 422, key=keys["reject"])
+        web.replay(rejected, retained)
+        final, last = self.query()
+        require(final == current, "draft-failure-wrote-state")
+        return {"timingsNanos": {"firstPreparedQuery": cold, "before": before, "commit": edit, "after": after,
+                                 "replay": recovered, "denied": denied, "stale": conflict, "reject": rejection,
+                                 "afterStale": after_conflict, "replayRejection": recovered_rejection, "finalQuery": last},
+                "commands": [c["command-id"] for c in (commit, stale, rejected)], "effectIds": commit["effect-ids"],
+                "afterCommit": success, "afterFailures": observe()}
+
+
+def ledger_deltas(before, after_commit, after_failures):
+    """Count execution owners, independently of the HTTP result dispositions."""
+    first, committed, last = (integer(row["retiredLedgers"]) for row in (before, after_commit, after_failures))
+    # Ten queries and one edit, then two queries and a declared rejection.
+    # Recovery, subject checks and a stale precondition cannot execute the guest.
+    require((committed - first, last - committed) == (11, 3), "draft-guest-execution-count")
+    return last - first
+
+
+def retired(client, probe, deployment):
+    """Observe authenticated owners separately from process-wide memory and threads."""
+    deadline = min(client.deadline, time.monotonic() + 8)
+    for attempt in range(12):
+        inventory = client.call("node", "get", NODE_ID)["data"]["inventory"]
+        providers = client.call("capability", "list", "--deployment", deployment, "--include-node-usage")["data"]
+        require(providers["nextPageToken"] is None and providers["nodeUsage"]["scope"] == "node",
+                "draft-node-provider-inventory")
+        topology = inventory["topology"]
+        require(topology["available"] and topology["complete"] and topology["entries"], "draft-topology-unavailable")
+        require(all(integer(row["configuredCount"]) == integer(row["activeCount"]) == 0
+                    for row in topology["entries"] if row["ownership"] == "service-resident"),
+                "draft-resident-service-owner")
+        counters = providers["nodeUsage"]["counters"]
+        require({"runtime_roots", "broker_memory_registered", "broker_memory_released",
+                 "broker_stack_maps", "broker_stack_unmaps", "broker_stack_mapped_bytes",
+                 "broker_stack_unmapped_bytes"} <= counters.keys(), "draft-requires-runtime-accounting")
+        idle = (quiescent({"inventory": inventory, "capabilities": providers})
+                and all(integer(value) == 0 for value in inventory["quotas"]["usage"].values())
+                and all(integer(row["activeCount"]) == 0 for row in topology["entries"]
+                        if row["ownership"] == "activation-scoped")
+                and integer(counters["runtime_roots"]) == 0
+                and integer(counters["broker_memory_registered"]) == integer(counters["broker_memory_released"])
+                and integer(counters["broker_stack_maps"]) == integer(counters["broker_stack_unmaps"])
+                and integer(counters["broker_stack_mapped_bytes"]) == integer(counters["broker_stack_unmapped_bytes"]))
+        if idle:
+            os_sample = probe.sample()
+            if os_sample["treeComplete"]:
+                metrics = os_sample["metrics"]
+                require(metrics["processes"] == 1 and metrics["listeners"] == 2 and metrics["udpSockets"] == 0,
+                        "draft-physical-owners")
+                return {"settlingSamples": attempt + 1, "os": metrics, "cache": inventory["cacheSummary"],
+                        "cellCapacity": inventory["cellCapacity"], "queued": inventory["queueDepth"],
+                        "activeProviders": {k: counters[k] for k in ACTIVE_COUNTERS},
+                        "retiredLedgers": counters["broker_memory_released"], "runtimeRoots": counters["runtime_roots"],
+                        "stackUnmaps": counters["broker_stack_unmaps"]}
+        require(time.monotonic() < deadline, "draft-retirement-deadline")
+        time.sleep(0.05)
+    raise ValueError("draft-retirement-observations-exhausted")

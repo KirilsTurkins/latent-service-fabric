@@ -151,8 +151,12 @@ def fresh_query(value: dict) -> dict:
 
 class Http:
     """One original deadline, finite requests, no transport-triggered mutation retry."""
+    # The transport always dials 127.0.0.1. A fixture with a different
+    # virtual host pins that name on its own transport subclass.
+    host = "localhost"
+
     def __init__(self, authority: str, deadline: float, *, maximum_requests=96):
-        require(re.fullmatch(r"localhost:[1-9][0-9]{0,4}", authority)
+        require(re.fullmatch(re.escape(self.host) + r":[1-9][0-9]{0,4}", authority)
                 and int(authority.rsplit(":", 1)[1]) <= 65535, "loopback-qualified-authority")
         require(0 < deadline - time.monotonic() <= 1200 and type(maximum_requests) is int
                 and 1 <= maximum_requests <= 128, "original-http-campaign-bound")
