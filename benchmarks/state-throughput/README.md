@@ -121,6 +121,29 @@ them on the same host and filesystem. This schedule measures 108 HTTP
 exchanges and 84 guest executions. Use the [paired delivery check](../../examples/stateful-reference/README.md#check-the-paired-deliveries)
 on a separate browser run for actual recipient and stream observations.
 
+## Test guest limits and cancellation
+
+Run the same command with `--failure-limits` against a fresh disposable
+installation. Use the same namespace quotas as the saturation run below.
+Grant Alice `cancel-command` on her original edit identities through the state
+policy. The operator requires namespace inspection and dispatcher controls.
+Leave both peers available to observe that no work is sent during this test.
+
+Each installed backend receives three authenticated read-only queries with
+smaller budgets. One unit of CPU fuel must reach the signed guest and exhaust
+that unit. A 64 KiB memory allowance and a one-millisecond queue deadline
+must each return their own typed pre-execution refusal. After every failure
+the workload checks physical retirement, then reads the same draft from
+a fresh invocation. These reads cannot add a command or an intent.
+
+The workload then commits an edit, requests cancellation of its original
+attempt and requires the already-committed disposition. It recovers the
+same result and reads the new state. The private `summary.json` includes the
+six component and compiler identities, limits, outcomes, host accounting
+and pending effect pairs. Delivery stays paused. This schedule covers
+postcommit cancellation. Use the commit barrier and staged-cancellation
+tests for earlier boundaries.
+
 ## Saturate the effect byte budget
 
 Use the same inputs with `--hold-backlog` on a **fresh disposable installation**.

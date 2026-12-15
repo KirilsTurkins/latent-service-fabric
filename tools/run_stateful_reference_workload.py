@@ -76,8 +76,8 @@ def held_backlog(client, binary, config, token, plans, users, executable):
     })
 
 
-def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False, hold_backlog=False):
-    require(not (overlap and hold_backlog), "one-draft-workload")
+def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False, hold_backlog=False, failure_limits=False):
+    require(sum((overlap, hold_backlog, failure_limits)) <= 1, "one-draft-workload")
     require(sys.platform == "linux" and not output.resolve().is_relative_to(ROOT), "draft-linux-workspace")
     inputs = private(source)
     scope, plans = validate_inputs(inputs)
@@ -102,7 +102,11 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
         startup = time.monotonic_ns() - began
         try:
             probe = Probe(node, executable)
-            for plan in plans:
+            if failure_limits:
+                from tools.stateful_reference_limits import exercise
+                records = exercise(client, probe, plans, inputs["browser"]["users"], Path(inputs["aliceConfiguration"]),
+                                   private(client.config)["profiles"][0]["endpoint"])
+            for plan in plans if not failure_limits else ():
                 language, entry = plan["language"], plan["entities"]["alice"]
                 backend = Backend.read(language, "alice", Path(entry["directory"]), entry["publication"])
                 start = time.monotonic_ns()
@@ -129,6 +133,15 @@ def run(source: Path, binary: Path, config: Path, output: Path, *, overlap=False
             stop(client, node)
             shutdown = stopped_record(node)
             elapsed = time.monotonic_ns() - began
+    if failure_limits:
+        require(shutdown["record"]["clean"] and shutdown["reaped"], "limits-physical-shutdown")
+        write_json(destination / "summary.json", {
+            "schemaVersion": "latent.stateful-reference.limits.v1", "executable": executable,
+            "node": node.reported_identity, "readinessNanos": startup, "shutdownNanos": elapsed,
+            "clean": True, "processReaped": True, "dispatcherLeftPaused": True,
+            "guests": records, "providerDeliveryMeasured": False,
+        })
+        return
     requests = workload.http.requests + (workload.reader.requests if overlap else 0)
     require(requests == (126 if overlap else 108) and len(records) == 6
             and len({key for row in records for key in row["commands"]}) == 18
@@ -150,9 +163,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hold-backlog", action="store_true",
                       help="Fill a disposable node with 54 pending effects and leave its dispatcher paused")
+    mode.add_argument("--failure-limits", action="store_true",
+                      help="Exercise fuel, memory, deadlines and postcommit cancellation with delivery held")
     mode.add_argument("--overlap", action="store_true", help="Race a query with each edit and explicitly retry the stale attempt")
     args = parser.parse_args()
-    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog)
+    run(args.inputs, args.node, args.config, args.output, overlap=args.overlap, hold_backlog=args.hold_backlog,
+        failure_limits=args.failure_limits)
 
 
 if __name__ == "__main__":
