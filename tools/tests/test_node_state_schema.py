@@ -161,8 +161,12 @@ class NodeStateSchema(unittest.TestCase):
         del http["dispatchAuthority"]
         for providers in ({"deferredEvent": event}, {"deferredHttp": http, "deferredEvent": event}):
             VALIDATOR.validate(dict(configuration(), operations=[dict(operation(), **providers)]))
+        denied = {"formatVersion": 1, "mode": "signed-service-integration-deny-guest-http"}
+        VALIDATOR.validate(dict(configuration(), operations=[
+            dict(operation(), deferredHttp=dict(http, dispatchAuthority=denied), deferredEvent=event)]))
         without_authority = {key: value for key, value in event.items() if key != "dispatchAuthority"}
-        for invalid in (None, without_authority, {**event, "credential": "embedded-secret"},
+        for invalid in (None, without_authority, dict(event, dispatchAuthority=denied),
+                        {**event, "credential": "embedded-secret"},
                         {**event, "providerIncarnation": "f" * 63},
                         {**event, "stagingPolicies": ["same", "same"]},
                         {**event, "dispatchAuthority": {"formatVersion": 1, "mode": "original-caller"}},

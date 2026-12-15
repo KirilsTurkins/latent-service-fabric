@@ -83,7 +83,9 @@ def operations(item, publication, incarnation):
                 'providerIncarnation': incarnation, 'credentialReference': 'java-current-http',
                 'stagingBinding': 'java-staging-installed', 'stagingPolicies': [cfg.STAGING_POLICY],
                 'dispatchBinding': 'java-dispatch-installed', 'dispatchPolicies': [cfg.DISPATCH_POLICY],
-                'dispatchAuthority': {'formatVersion': 1, 'mode': 'signed-service-integration'}}
+                'dispatchAuthority': {'formatVersion': 1, 'mode': (
+                    'signed-service-integration-deny-guest-http' if item.name == POSTSTAGE
+                    else 'signed-service-integration')}}
         rows.append(row)
     return rows
 

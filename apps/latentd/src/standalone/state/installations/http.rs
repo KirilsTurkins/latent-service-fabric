@@ -273,6 +273,34 @@ pub(super) fn install(
     Ok(Some((intent_name, binding)))
 }
 
+// The ordinary service mode rejects an HTTP import entirely. The explicit
+// denial mode requires its ABI for typed permission-denied responses, while
+// both the signed capsule and deployment must have zero outbound budget.
+fn service_imports_match(
+    imports: &[latent_manifest::ContractImport],
+    deny_guest_http: bool,
+    capsule_requests: u32,
+    deployment_requests: u32,
+) -> bool {
+    if !imports
+        .iter()
+        .any(|entry| entry.contract.0 == INTENT_CONTRACT && !entry.optional)
+    {
+        return false;
+    }
+    let mut http = imports
+        .iter()
+        .filter(|entry| entry.contract.0 == HTTP_CAPABILITY);
+    if deny_guest_http {
+        capsule_requests == 0
+            && deployment_requests == 0
+            && http.next().is_some_and(|entry| !entry.optional)
+            && http.next().is_none()
+    } else {
+        http.next().is_none()
+    }
+}
+
 fn dispatch_policy(
     policy: Arc<PolicyStore>,
     asset: &SelectedTransactionAsset,
@@ -292,19 +320,14 @@ fn dispatch_policy(
         // This explicit native effect owner has no immediate HTTP guest grant.
         // Signed INTENT/source requirements and current dispatch policy still
         // constrain the exact rule, provider and every HTTP acceptance fence.
+        let manifest = asset.metadata().manifest();
         if !grants.is_empty()
-            || !asset
-                .metadata()
-                .manifest()
-                .imports
-                .iter()
-                .any(|import| import.contract.0 == INTENT_CONTRACT && !import.optional)
-            || asset
-                .metadata()
-                .manifest()
-                .imports
-                .iter()
-                .any(|import| import.contract.0 == HTTP_CAPABILITY)
+            || !service_imports_match(
+                &manifest.imports,
+                config.requires_denied_http_import(),
+                manifest.execution.resource_budget_ceiling.outbound_requests,
+                deployment.resources.outbound_requests,
+            )
         {
             return Err(denied());
         }
@@ -365,4 +388,64 @@ fn denied() -> PlatformError {
         latent_core::PlatformErrorCode::PermissionDenied,
         "signed-http-effect-installation-refused",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use latent_core::ContractId;
+    use latent_manifest::ContractImport;
+
+    #[test]
+    fn denied_guest_http_needs_an_exact_import_and_no_outbound_budget() {
+        let intent = ContractImport {
+            contract: ContractId(INTENT_CONTRACT.into()),
+            optional: false,
+        };
+        let http = ContractImport {
+            contract: ContractId(HTTP_CAPABILITY.into()),
+            optional: false,
+        };
+        let imports = [intent.clone(), http.clone()];
+        assert!(service_imports_match(&imports, true, 0, 0));
+        assert!(service_imports_match(
+            std::slice::from_ref(&intent),
+            false,
+            0,
+            0
+        ));
+        assert!(!service_imports_match(&imports, false, 0, 0));
+        assert!(!service_imports_match(&imports, true, 1, 0));
+        assert!(!service_imports_match(&imports, true, 0, 1));
+        assert!(!service_imports_match(
+            std::slice::from_ref(&intent),
+            true,
+            0,
+            0
+        ));
+        assert!(!service_imports_match(
+            std::slice::from_ref(&http),
+            true,
+            0,
+            0
+        ));
+        assert!(!service_imports_match(
+            &[intent.clone(), http.clone(), http.clone()],
+            true,
+            0,
+            0
+        ));
+        assert!(!service_imports_match(
+            &[
+                intent,
+                ContractImport {
+                    optional: true,
+                    ..http
+                }
+            ],
+            true,
+            0,
+            0
+        ));
+    }
 }
