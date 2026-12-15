@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Execute one exact strict child-call capture through fresh signed current owners.
+"""Check the exact child import refusal for installed Java transaction captures.
 
-Four node sessions, one actual command and immutable replay; no compiler,
-deferred-effect grant, restore authority or packaged distribution qualification.
+Older selected inputs retain their original signed execution path. A package
+refusal never qualifies runtime denial, rollback or packaged distribution.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from tools import run_java_transaction_http_qualification as terminal
 from tools.build_observation import build_environment, file_identity
 from tools.build_process_signals import owned_cancellation
 from tools.java_transaction_qualification import configuration as cfg, child_campaign as campaign
-from tools.java_transaction_qualification import acceptance_inputs, inputs, lifecycle, packaging, policies, staging
+from tools.java_transaction_qualification import acceptance_inputs, inputs, installed_inputs, lifecycle, packaging, policies, staging
 from tools.java_transaction_qualification.current_inputs import CurrentSelection
 from tools.java_transaction_qualification.evidence import Evidence, RecordingClient, native
 from tools.phase2_operator_process import bounded_receipt, read_json, write_json
@@ -105,7 +105,6 @@ def package(args, item, output, timeout):
 
 
 def signing_mode(item):
-    from tools.java_transaction_qualification import installed_inputs
     if item.compiler_source == installed_inputs.SOURCE:
         return installed_inputs.signing_mode("child", (item,))
     packet = read_json(Path(__file__).resolve().parents[1] /
@@ -134,7 +133,64 @@ def publish(client, signed, item):
     return publication
 
 
+def verify_refusal(raw, manifest):
+    document = inputs.decode(manifest, 65536)
+    positions = [index for index, row in enumerate(document["imports"])
+                 if row["contract"] == "latent:service/invoke@0.1.0" and row["optional"] is False]
+    refusal = inputs.decode(raw, 2048)
+    inputs.require(len(positions) == 1 and refusal == {
+        "schemaVersion": "latent.java.child-import-refusal.v1",
+        "manifestDigest": inputs.digest(manifest),
+        "code": "unsupported-transaction-host-import",
+        "contract": "latent:service/invoke@0.1.0",
+        "path": f"$.imports[{positions[0]}]",
+    }, "exact-child-import-refusal")
+    return refusal
+
+
+def check_installed(args, selected):
+    """The strict child import fails package validation, before signing or execution."""
+    work = fresh(args.output)
+    work.chmod(0o700)
+    record = dict(schemaVersion="latent.java.child-admission.v1", passed=False,
+                  admissionRejectionQualified=False, signedGuestExecutionQualified=False,
+                  strictChildDenialQualified=False, postStageRollbackQualified=False,
+                  packagedDistributionQualified=False, cliProcesses=0,
+                  conductorSourceCommit=args.conductor_source_commit, nativeSourceCommit=args.native_source_commit,
+                  compilerSourceCommit=selected.source_commit, selectionDigest=args.selection_digest)
+    stage = "identity"
+    try:
+        item = acceptance_inputs.load(args.capture, selected)
+        tools = ("contracts_tool", "signer")
+        record.update(input=item.observation(), collectorDigests=collector_identity(),
+                      nativeTools={k: file_identity(getattr(args, k), k, 1073741824) for k in tools})
+        stage = "package"
+        commands = Commands(work, work, build_environment(work), deadline_seconds=args.timeout,
+                            command_seconds=min(600, args.timeout))
+        root = work / item.name
+        packaging.prepare(item, root, args.contracts_tool, args.signer, commands)
+        stage = "validation"
+        raw = commands.run("child-import-check", args.signer, signing_mode(item),
+                           work / "signed", item.compiler_source, root, max_output_bytes=2048)
+        record.update(refusal=verify_refusal(raw, read_file(root / "capsule.json", 65536)), commands=commands.records)
+        stage = "identity-recheck"
+        inputs.require(not (work / "signed").exists() and not (work / "signed").is_symlink()
+                       and acceptance_inputs.load(args.capture, selection(args.selection, args.selection_digest)) == item
+                       and record["collectorDigests"] == collector_identity()
+                       and record["nativeTools"] == {k: file_identity(getattr(args, k), k, 1073741824) for k in tools},
+                       "immutable-unsigned-child-check")
+        record.update(passed=True, admissionRejectionQualified=True)
+    except BaseException as error:
+        terminal.failure(record, stage, error)
+    write_json(work / "campaign-receipt.json", record)
+    print(bounded_receipt(record))
+    return 0 if record["passed"] else 1
+
+
 def run(args):
+    selected = selection(args.selection, args.selection_digest)
+    if selected.source_commit == installed_inputs.SOURCE:
+        return check_installed(args, selected)
     work = fresh(args.output)
     work.chmod(0o700)
     evidence = Evidence(work / 'evidence')
@@ -152,7 +208,6 @@ def run(args):
         with owned_cancellation() as cancellation:
             clock = staging.clock(args.timeout)
             deadline = staging.deadline(clock, args.timeout)
-            selected = selection(args.selection, args.selection_digest)
             item = acceptance_inputs.load(args.capture, selected)
             tools = {name: file_identity(getattr(args, name), name, 1073741824)
                      for name in ('cli', 'node', 'aot_compiler', 'contracts_tool', 'signer')}

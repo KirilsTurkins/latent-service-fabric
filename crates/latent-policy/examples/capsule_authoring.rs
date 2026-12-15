@@ -17,6 +17,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().is_some_and(|mode| {
         mode.as_encoded_bytes()
             .starts_with(b"fixture-sign-installed-java-")
+            || mode == "fixture-check-installed-java-child"
     }) {
         return authoring::sign_installed_java(&args);
     }

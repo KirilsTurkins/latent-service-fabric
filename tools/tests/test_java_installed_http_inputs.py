@@ -37,7 +37,8 @@ class InstalledJavaInputs(unittest.TestCase):
                                      component_digest=self.pins[name]["component"]["sha256"]) for name in names]
             with self.subTest(group=group), patch.object(installed, "materials", return_value=self.pins), \
                  patch.object(installed, "read_file", side_effect=read), patch.object(installed, "digest", side_effect=lambda d: d):
-                self.assertEqual(installed.signing_mode(group, items), "fixture-sign-installed-java-" + group)
+                mode = "fixture-check-installed-java-child" if group == "child" else "fixture-sign-installed-java-" + group
+                self.assertEqual(installed.signing_mode(group, items), mode)
                 for bad in (items[:-1], items + [items[0]]):
                     with self.assertRaisesRegex(ValueError, "exact-signing"):
                         installed.signing_mode(group, bad)

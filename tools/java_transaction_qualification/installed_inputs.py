@@ -49,4 +49,6 @@ def signing_mode(group, items):
                     and digest(read_file(item.directory / "report.json", 262144))
                     == pins[item.name]["report"]["sha256"] for item in items),
             "installed-java-exact-signing-set")
+    if group == "child":
+        return "fixture-check-installed-java-child"
     return "fixture-sign-installed-java-" + group

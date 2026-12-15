@@ -19,18 +19,18 @@ pub(crate) fn sign_installed_java(args: &[OsString]) -> Result<()> {
         Some("fixture-sign-installed-java-schema") => &NAMES,
         Some("fixture-sign-installed-java-values") => &["put-once-values"],
         Some("fixture-sign-installed-java-poststage") => &["put-once-poststage-http-denial"],
-        Some("fixture-sign-installed-java-child" | "fixture-sign-installed-java-early") => {
+        Some("fixture-check-installed-java-child" | "fixture-sign-installed-java-early") => {
             if source != SOURCE || paths.len() != 1 {
                 return Err(
                     "expected one installed strict command input and its compiler source".into(),
                 );
             }
-            return super::super::early_http::sign_installed_denial(
+            return super::super::early_http::qualify_installed_denial(
                 Path::new(output),
                 Path::new(&paths[0]),
                 SOURCE,
                 PINS,
-                mode == "fixture-sign-installed-java-child",
+                mode == "fixture-check-installed-java-child",
             );
         }
         _ => return Err("unrecognized installed Java fixture".into()),
