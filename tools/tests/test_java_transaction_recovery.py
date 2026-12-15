@@ -37,12 +37,12 @@ class NativeRecoveryOracle(unittest.TestCase):
                     evidence=SimpleNamespace(write=lambda *_: None,
                         record=lambda *_: events.append('record')))
                 native = recovery.Recovery.__new__(recovery.Recovery)
-                native.client, native.node = client, object()
+                native.client, native.node = client, SimpleNamespace(executable=Path('latentd'))
                 native.calls, native.inspections = 0, 0
-                native.directory, native.helper = Path(temporary), Path('helper')
+                native.directory, native.helper = Path(temporary), Path('latentd' if current else 'helper')
                 native.credential, native.sources = Path('credential'), None
                 with patch.object(recovery, 'require_stopped_owner'), \
-                     patch.object(recovery, 'native', return_value=json.dumps(value).encode()), \
+                     patch.object(recovery, 'native', return_value=json.dumps(value).encode()) as run, \
                      patch.object(recovery.lifecycle, 'admission_lease_interval',
                          side_effect=lambda actual: (self.assertIs(actual, client), events.append('lease'))):
                     if current and not retired:
@@ -53,6 +53,8 @@ class NativeRecoveryOracle(unittest.TestCase):
                         actual = native.run(Path('configuration'), 'publication:sha256:' + 'a' * 64,
                                             {'action': 'inspect-namespace'})
                         self.assertEqual(actual, value)
+                expected = ('transaction-recovery', '--config') if current else ('--config',)
+                self.assertEqual(run.call_args.args[3:3 + len(expected)], expected)
                 self.assertEqual(events, ['record', 'lease'] if current and retired else ['record'])
                 self.assertEqual((native.calls, native.inspections), (1, 0))
 

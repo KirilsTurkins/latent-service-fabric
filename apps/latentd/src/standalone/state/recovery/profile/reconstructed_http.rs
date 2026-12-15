@@ -17,6 +17,7 @@ pub(super) enum SelectedHttpCustody {
     Reconstructed,
     Refreshed,
     November,
+    Installed,
 }
 
 impl SelectedHttpCustody {
@@ -28,6 +29,12 @@ impl SelectedHttpCustody {
             return Err(super::super::denied());
         }
         let marker = digest(input.marker);
+        // An installed component cannot fall through to a historical marker.
+        if marker == super::installed_http::MARKER
+            || super::installed_http::profile(input.component).is_some()
+        {
+            return super::installed_http::select(profile, input);
+        }
         if marker == super::november_http::MARKER {
             return super::november_http::select(profile, input);
         }

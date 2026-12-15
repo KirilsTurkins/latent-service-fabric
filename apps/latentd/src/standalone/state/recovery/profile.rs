@@ -1,6 +1,7 @@
 //! One installed codec owner for the maintained, compiler-captured Java inputs.
 //! Native codec conformance is separate from actual Java execution evidence.
 mod http_custody;
+mod installed_http;
 mod native_memory;
 mod november_http;
 mod reconstructed_http;
@@ -102,7 +103,7 @@ impl Profile {
             "sha256:e5fb75766a283d8ac818c073288706cea89303746b9d347746a2f44429c5f424" => {
                 Ok(Self::CurrentValues)
             }
-            _ => Err(super::denied()),
+            _ => installed_http::profile(component).ok_or_else(super::denied),
         }
     }
     pub fn require_companion(self, schema: &str) -> Result<(), PlatformError> {
@@ -179,6 +180,9 @@ impl Profile {
             }
             Some(SelectedHttpCustody::November) => {
                 self.conformance_with_marker(november_http::MARKER)?
+            }
+            Some(SelectedHttpCustody::Installed) => {
+                self.conformance_with_marker(installed_http::MARKER)?
             }
             _ => self.conformance()?,
         };
