@@ -31,6 +31,7 @@ REPOSITORY = "KirilsTurkins/latent-service-fabric"
 LAST = "initialization"
 CHECKS = []
 DETAILS = {}
+SERVICE_STARTS = []
 
 
 class Failure(Exception):
@@ -382,9 +383,27 @@ def counter_for(plan):
     return runpy.run_path(str(ROOT / "counter.py"))["Counter"](plan, sys.modules[__name__])
 
 
+def cold_start(launch, *arguments):
+    # lsf.service allows three starts in 60s. Pace intentional cold boots
+    # without resetting systemd's crash protection or replaying a failure.
+    if len(SERVICE_STARTS) >= 3:
+        delay = SERVICE_STARTS[-3] + 61 - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+    result = launch(*arguments)
+    SERVICE_STARTS.append(time.monotonic())
+    return result
+
+
 def start_service(plan):
     time.sleep(6)
-    systemctl("start", "lsf.service")
+    try:
+        cold_start(systemctl, "start", "lsf.service")
+    except Failure as error:
+        result = systemctl("show", "lsf.service", "--property=Result", "--value")
+        if result in {"start-limit-hit", "exit-code", "timeout", "signal", "resources", "core-dump", "oom-kill"}:
+            raise Failure("counter-service-start-failed:" + result) from error
+        raise
     bootstrap(plan, "readiness", identity=service_identity())
 
 
@@ -446,11 +465,11 @@ def initial(plan):
         missing = {key: item for key, item in plan.items() if key != "admissionPolicy"}
         require(bootstrap(missing, "install", codes=None)[0] != 0, "external-profile-without-trust-accepted")
         key_digest = digest(CONFIG / "private/native-aot.key")
-        result = bootstrap(plan, "install", "--resume", "--start", "--enable")[1]
+        result = cold_start(bootstrap, plan, "install", "--resume", "--start", "--enable")[1]
         require(digest(CONFIG / "private/native-aot.key") == key_digest, "resume-regenerated-host-key")
         passed("interrupted-unactivated-external-install-resumes-with-same-key")
     else:
-        result = bootstrap(plan, "install", "--start", "--enable")[1]
+        result = cold_start(bootstrap, plan, "install", "--start", "--enable")[1]
     require(result["activationReady"] is True and systemctl("is-enabled", "lsf.service") == "enabled", "service-not-ready-or-enabled")
     process_id = int(systemctl("show", "lsf.service", "--property=MainPID", "--value"))
     status = Path(f"/proc/{process_id}/status").read_text()
@@ -495,6 +514,7 @@ def retained(plan):
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     require(boot != state["bootId"], "actual-guest-reboot-required")
     bootstrap(plan, "readiness", identity=service_identity())
+    SERVICE_STARTS.append(time.monotonic())  # Automatic start after the real reboot.
     clean_stop(state["invocationId"])
     require(protected_hashes() == state["protected"], "reboot-changed-protected-configuration")
     invoke(plan, state["retained"], "after-real-reboot")
@@ -503,9 +523,7 @@ def retained(plan):
     passed("actual-changed-boot-id-and-retained-deployment")
     clean_stop()
     backup_and_restore(plan, "retained-backup")
-    time.sleep(6)
-    systemctl("start", "lsf.service")
-    bootstrap(plan, "readiness", identity=service_identity())
+    start_service(plan)
     invoke(plan, state["retained"], "after-clean-stop")
     if state.get("counter"):
         counter_for(plan).verify(state["counter"], "stopped-backup")
@@ -513,7 +531,7 @@ def retained(plan):
     require(removed["configurationAndDataRetained"] is True and protected_hashes() == state["protected"], "removal-lost-protected-data")
     require(not (PREFIX / "current").exists() and not Path("/etc/systemd/system/lsf.service").exists(), "removal-retained-runtime-or-unit")
     time.sleep(6)
-    bootstrap(plan, "install", "--start", "--enable")
+    cold_start(bootstrap, plan, "install", "--start", "--enable")
     require(protected_hashes() == state["protected"], "reinstall-lost-config-credentials-or-key")
     invoke(plan, state["retained"], "after-remove-reinstall")
     if state.get("counter"):
@@ -530,11 +548,17 @@ def retained(plan):
     require(all(not path.exists() for path in (CONFIG, Path("/var/lib/lsf"), Path("/var/cache/lsf")))
             and (ROOT / "outside/sentinel").read_bytes() == b"not-owned-by-installation", "purge-boundary")
     passed("separate-purge-validates-id-and-paths-and-resumes-without-outside-deletion")
+    if "predecessor" in plan:
+        # The upgrade scenario runs in another process on this same boot.
+        write(ROOT / "recent-starts.json", {"bootId": boot, "starts": SERVICE_STARTS[-3:]})
 
 
 def upgrade(plan):
     require("predecessor" in plan, "approved-native-predecessor-required")
     authenticate(plan["predecessor"])
+    recent = value(ROOT / "recent-starts.json")
+    require(recent["bootId"] == Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "upgrade-boot-changed")
+    SERVICE_STARTS.extend(recent["starts"])
     DETAILS["upgrade"] = upgrade_pair(plan, "stateless")
     if plan["profile"] == "external-capsule-v1" and "counterFixture" in plan:
         DETAILS["retainedUpgrade"] = upgrade_pair(plan, "stateful")
@@ -552,7 +576,7 @@ def upgrade_pair(plan, scenario):
             # Use the original admitted package, even when the new example differs.
             next_plan["counterFixture"] = previous["counterFixture"]
             next_plan["counterRelease"] = previous["version"]
-    installed = bootstrap(previous, "install", "--start", "--enable")[1]
+    installed = cold_start(bootstrap, previous, "install", "--start", "--enable")[1]
     retained = publish(previous)
     counter = system_counter(previous, retained) if scenario == "stateful" else None
     original = protected_hashes()
@@ -566,7 +590,7 @@ def upgrade_pair(plan, scenario):
     flags = ["--upgrade", "--start"]
     if plan["profile"] == "external-capsule-v1":
         flags += ["--approve-compiler-sha256", target["engine"]["compilerSha256"]]
-    result = bootstrap(next_plan, "install", *flags)[1]
+    result = cold_start(bootstrap, next_plan, "install", *flags)[1]
     require(result["version"] == plan["version"] and result["activationReady"] is True, "compatible-upgrade-not-activated")
     require(result["installationId"] == installed["installationId"], "upgrade-replaced-installation")
     after = value(CONFIG / "node.json")
