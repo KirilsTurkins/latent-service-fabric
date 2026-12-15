@@ -22,7 +22,7 @@ def snapshot():
     return ({field: '0' for field in controls.COUNTERS}
         | {field: False for field in controls.FLAGS}
         | dict(generation={'ownerEpoch': '1', 'revision': '2'}, failure='DISPATCHER_FAILURE_NONE',
-               paused=True, clockContinuityProven=True, liveWorkers='2', countsObservedAtUnixMillis='3'))
+               paused=True, clockContinuityProven=True, oldestUnresolvedAgeMillis=None, liveWorkers='2', countsObservedAtUnixMillis='3'))
 
 
 def plan_result():

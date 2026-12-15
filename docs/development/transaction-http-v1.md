@@ -69,6 +69,13 @@ method. Optional `If-State-View` retains the entire canonical-base64 67-byte `NV
 format-2 token for a minimum observed view. The host's returned query view token
 describes that exact native snapshot and does not assert commitment.
 
+A query using a minimum from the same namespace and schema before a restore
+can return HTTP 409 with `Conflict` because the recovery epoch changed. The
+same status can describe a future generation. Inspect the recovery state
+before attributing a cause. After reconciliation, fetch a new view and let
+the caller decide how to proceed. Preserve command keys for lookup. A
+failed minimum check cannot authorize repeating an edit.
+
 Result requests use GET with the original `Idempotency-Key` and no business
 parameters, body, write precondition or minimum-view token. The runtime performs
 an explicit finite authorized lookup; it does not run the original mutating guest

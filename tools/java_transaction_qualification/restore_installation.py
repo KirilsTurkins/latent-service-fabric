@@ -68,22 +68,57 @@ def selection(original: dict, data_root: Path, checkpoint_root: Path, *, identit
     return selected
 
 
-def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Path) -> dict:
+def payload_roots(source: Path, destination: Path, settings, restored):
+    """Native restore owns the durable blob tree, including its new store identity."""
+    blob = ((settings or {}).get('providers') or {}).get('blob') or {}
+    receipt = restored or {}
+    if blob.get('durableRetention') is not True:
+        require('destinationPayloadRoot' not in receipt, 'unexpected-restored-payload-root')
+        return None, None
+    provider = (blob.get('identity') or {}).get('id')
+    require(type(provider) is str and re.fullmatch(r'[A-Za-z0-9._-]{1,128}', provider) is not None
+            and receipt.get('action') == 'restore' and receipt.get('pausedForReconciliation') is True
+            and receipt.get('resourcePhysicallyRetired') is True, 'native-restore-payload-identity')
+    original = source / ('provider-blobs-' + provider)
+    before = directory(original)
+    require(os.name != 'posix' or before.st_mode & 0o077 == 0,
+            'private-source-payload-root')
+    # An empty snapshot can have no payload tree. It must not inherit newer
+    # bytes or provider binding metadata from the source installation.
+    if 'destinationPayloadRoot' not in receipt:
+        return original, None
+    root = destination / original.name
+    require(receipt['destinationPayloadRoot'] == str(root), 'restored-payload-root-mismatch')
+    info = directory(root)
+    require(os.name != 'posix' or info.st_mode & 0o077 == 0, 'private-restored-payload-root')
+    return original, root
+
+
+def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Path, *,
+             settings=None, restored=None) -> dict:
     require_stopped_owner(client, node)
     before_root = directory(source)
     catalog_root = directory(destination)
-    business_root = destination / 'state'
-    before_state = directory(business_root)
-    require(os.name != 'posix' or (before_root.st_mode | catalog_root.st_mode | before_state.st_mode) & 0o077 == 0,
-            'private-restore-catalog-roots')
+    original_blobs, staged_blobs = payload_roots(source, destination, settings, restored)
+    owned = [destination / 'state']
+    if staged_blobs is not None:
+        owned.append(staged_blobs)
+    staged = {path: identity(directory(path)) for path in owned}
+    require(os.name != 'posix' or (before_root.st_mode | catalog_root.st_mode
+            | directory(owned[0]).st_mode) & 0o077 == 0, 'private-restore-catalog-roots')
+    require(not destination.is_relative_to(source) and not source.is_relative_to(destination),
+            'fresh-restore-catalog-root')
     with os.scandir(destination) as children:
-        only = next(children, None)
-        require(not destination.is_relative_to(source) and not source.is_relative_to(destination)
-                and only is not None and only.name == 'state' and next(children, None) is None,
-                'fresh-restore-catalog-root')
+        remaining = {path.name for path in owned}
+        for entry in children:
+            require(entry.name in remaining, 'fresh-restore-catalog-root')
+            remaining.remove(entry.name)
+        require(not remaining, 'fresh-restore-catalog-root')
     checkpoint = checkpoint_root.resolve(strict=True)
     directory(checkpoint)
     excluded = [source / 'state']
+    if original_blobs is not None:
+        excluded.append(original_blobs)
     if checkpoint.is_relative_to(source):
         excluded.append(checkpoint)
     entries, directories, pending, logical = {}, [], [source], 0
@@ -122,7 +157,7 @@ def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Pat
         require(len(group) == entries[group[0]].st_nlink,
                 'restore-catalog-links-must-remain-inside-copied-custody')
     require(identity(directory(destination)) == identity(catalog_root)
-            and identity(directory(business_root)) == identity(before_state), 'restore-catalog-destination-changed')
+            and all(identity(directory(path)) == stamp for path, stamp in staged.items()), 'restore-catalog-destination-changed')
     for relative in sorted(directories, key=lambda path: (len(path.parts), path.as_posix())):
         (destination / relative).mkdir(mode=0o700)
     copied, distinct_bytes = {}, 0
@@ -157,7 +192,8 @@ def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Pat
                     for relative, info in scanned_directories.items())
             and all(identity((source / relative).lstat()) == identity(info)
                     for relative, info in entries.items()), 'restore-catalog-custody-changed')
-    require(identity(directory(business_root)) == identity(before_state), 'restored-state-custody-changed')
+    require(all(identity(directory(path)) == stamp for path, stamp in staged.items()),
+            'restored-state-custody-changed')
     return {'schemaVersion': 'latent.java.restore-catalog-custody.v1',
             'files': len(entries), 'directories': len(directories),
             'logicalBytes': logical, 'distinctBytes': distinct_bytes,

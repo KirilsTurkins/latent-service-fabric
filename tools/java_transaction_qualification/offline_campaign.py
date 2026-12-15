@@ -297,7 +297,8 @@ class OfflineCampaign:
             # Native recovery advances the source admission floor. Capture the
             # stopped catalogs after staging so the destination covers that floor.
             copied = restore_installation.catalogs(self.client, self.node,
-                source_data, data_destination, Path(original_settings["state"]["checkpointRoot"]))
+                source_data, data_destination, Path(original_settings["state"]["checkpointRoot"]),
+                settings=original_settings, restored=restored)
             self.client.evidence.record("stopped-catalog-custody-copy", copied)
         settings = (restore_installation.selection(original_settings, data_destination, checkpoint_destination,
                                                    identity=(restored['destinationIdentity']

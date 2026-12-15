@@ -56,6 +56,63 @@ class RestoreInstallationCustody(unittest.TestCase):
             self.assertEqual((source / 'state/database').read_bytes(), b'original business state')
             self.assertFalse(observed['currentAuthorityInferred'])
 
+    def test_native_payload_restore_is_preserved_and_newer_source_blobs_are_excluded(self):
+        for staged in (True, False):
+            with self.subTest(staged=staged), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                source, checkpoint = root / 'source', root / 'checkpoint'
+                source.mkdir(mode=0o700)
+                checkpoint.mkdir(mode=0o700)
+                (source / 'catalog').write_bytes(b'publication')
+                original = source / 'provider-blobs-local'
+                original.mkdir(mode=0o700)
+                (original / 'newer').write_bytes(b'not in the snapshot')
+                destination = self.staged(root)
+                restored = {'action': 'restore', 'resourcePhysicallyRetired': True, 'pausedForReconciliation': True}
+                settings = {'providers': {'blob': {'identity': {'id': 'local'}, 'durableRetention': True}}}
+                target = destination / original.name
+                if staged:
+                    target.mkdir(mode=0o700)
+                    (target / 'DURABLE.json').write_bytes(b'restored store identity')
+                    restored['destinationPayloadRoot'] = str(target)
+                with patch.object(restore, 'require_stopped_owner'):
+                    observed = restore.catalogs(self.client(), object(), source, destination, checkpoint,
+                                                settings=settings, restored=restored)
+                self.assertEqual(observed['files'], 1)
+                self.assertEqual((destination / 'catalog').read_bytes(), b'publication')
+                self.assertFalse((target / 'newer').exists())
+                self.assertEqual(target.exists(), staged)
+                if staged:
+                    self.assertEqual((target / 'DURABLE.json').read_bytes(), b'restored store identity')
+
+    def test_unrelated_or_unretired_payload_tree_is_refused_before_any_copy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source, checkpoint = root / 'source', root / 'checkpoint'
+            source.mkdir(mode=0o700)
+            checkpoint.mkdir(mode=0o700)
+            (source / 'catalog').write_bytes(b'publication')
+            (source / 'provider-blobs-local').mkdir(mode=0o700)
+            destination = self.staged(root)
+            payload = destination / 'provider-blobs-local'
+            payload.mkdir(mode=0o700)
+            settings = {'providers': {'blob': {'identity': {'id': 'local'}, 'durableRetention': True}}}
+            receipt = {'action': 'restore', 'destinationPayloadRoot': str(payload),
+                       'resourcePhysicallyRetired': True, 'pausedForReconciliation': True}
+            for override in ({'destinationPayloadRoot': str(source / payload.name)},
+                             {'destinationPayloadRoot': str(payload) + '/.'},
+                             {'pausedForReconciliation': False}, {'resourcePhysicallyRetired': False}):
+                with self.subTest(override=override), patch.object(restore, 'require_stopped_owner'), self.assertRaises(ValueError):
+                    restore.catalogs(self.client(), object(), source, destination, checkpoint,
+                                     settings=settings, restored=receipt | override)
+            with patch.object(restore, 'require_stopped_owner'), self.assertRaisesRegex(ValueError, 'unexpected-restored'):
+                restore.catalogs(self.client(), object(), source, destination, checkpoint, restored=receipt)
+            (destination / 'extra').mkdir()
+            with patch.object(restore, 'require_stopped_owner'), self.assertRaisesRegex(ValueError, 'fresh-restore'):
+                restore.catalogs(self.client(), object(), source, destination, checkpoint,
+                                 settings=settings, restored=receipt)
+            self.assertFalse((destination / 'catalog').exists())
+
     def test_external_link_is_refused_before_copying_catalogs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

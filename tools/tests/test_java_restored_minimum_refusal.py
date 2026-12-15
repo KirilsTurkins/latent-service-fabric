@@ -14,6 +14,10 @@ from tools.tests import test_java_schema_minimum_refusal as responses
 from tools.tests import test_java_schema_view as views
 
 
+def conflict():
+    return {'status': 409, 'body': b'Conflict\n', 'bodyLost': False, 'headers': []}
+
+
 class RestoredMinimumRefusalControls(unittest.TestCase):
     @contextmanager
     def fixture(self):
@@ -29,14 +33,14 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
             flow.service, flow.request_count = cfg.SERVICE, 0
             flow.client = SimpleNamespace(evidence=Mock())
             flow.transport = Mock()
-            flow.transport.request.side_effect = [responses.fresh(ready), responses.unavailable(), responses.fresh(ready)]
+            flow.transport.request.side_effect = [responses.fresh(ready), conflict(), responses.fresh(ready)]
             yield flow, before, inspected, resumed, ready, writer
 
     def observe(self, flow, before, inspected, resumed, ready, writer):
         recovered, _ = flow.query(4)
         return restored_view.minimum_refused(flow, 4, before, inspected, resumed, recovered, writer)
 
-    def test_original_409_guard_is_red_and_restore_specific_refusal_uses_real_query_parser(self):
+    def test_restore_requires_409_after_epoch_change_with_healthy_reads_on_both_sides(self):
         with self.fixture() as args:
             flow, before, inspected, _, ready, _ = args
             with self.assertRaisesRegex(ValueError, 'actual-redacted-http-platform-refusal'):
@@ -49,6 +53,8 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
             passed = flow.client.evidence.passed.call_args
             self.assertEqual(passed.args[0], 'restore-refuses-stale-query-minimum')
             self.assertEqual(passed.args[1]['underlyingPlatformError'], 'unobserved-redacted-http')
+            self.assertEqual(passed.args[1]['status'], 409)
+            self.assertEqual(passed.args[1]['platformBodyBytes'], len(b'Conflict\n'))
             self.assertEqual(passed.args[1]['freshQueryBefore'], recovered)
             self.assertEqual(passed.args[1]['freshQueryAfter'], recovered)
 
@@ -81,7 +87,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                     if 'incarnation' in scope:
                         tokens[position] = views.number(tokens[position], 35, 2)
                     before['state-view'] = responses.token(tokens[0])
-                    flow.transport.request.side_effect = [responses.fresh(tokens[3]), responses.unavailable()]
+                    flow.transport.request.side_effect = [responses.fresh(tokens[3]), conflict()]
                     with self.assertRaisesRegex(ValueError, 'restored-query-scope-binding'):
                         self.observe(flow, before, tokens[1], tokens[2], tokens[3], writer)
                     self.assertEqual(flow.transport.request.call_count, 1)
@@ -96,7 +102,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                 for value in tokens:
                     value[3:35] = views.binding(schema)
                 before['state-view'] = responses.token(tokens[0])
-                flow.transport.request.side_effect = [responses.fresh(tokens[3]), responses.unavailable()]
+                flow.transport.request.side_effect = [responses.fresh(tokens[3]), conflict()]
                 with self.assertRaisesRegex(ValueError, 'restored-query-scope-binding'):
                     self.observe(flow, before, tokens[1], tokens[2], tokens[3], writer)
                 self.assertEqual(flow.transport.request.call_count, 1)
@@ -122,7 +128,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                 epoch = int.from_bytes(bytes(tokens[position][51:59]), 'little')
                 tokens[position] = views.number(tokens[position], 51, epoch + 1)
                 before['state-view'] = responses.token(tokens[0])
-                flow.transport.request.side_effect = [responses.fresh(tokens[3]), responses.unavailable()]
+                flow.transport.request.side_effect = [responses.fresh(tokens[3]), conflict()]
                 with self.assertRaisesRegex(ValueError, 'restored-query-recovery-history'):
                     self.observe(flow, before, tokens[1], tokens[2], tokens[3], writer)
                 self.assertEqual(flow.transport.request.call_count, 1)
@@ -134,7 +140,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                 tokens = [list(http.view_token(before['state-view'])), inspected[:], resumed[:], ready[:]]
                 tokens[position] = views.number(tokens[position], 59, epoch)
                 before['state-view'] = responses.token(tokens[0])
-                flow.transport.request.side_effect = [responses.fresh(tokens[3]), responses.unavailable()]
+                flow.transport.request.side_effect = [responses.fresh(tokens[3]), conflict()]
                 with self.assertRaisesRegex(ValueError, 'restored-query-recovery-history'):
                     self.observe(flow, before, tokens[1], tokens[2], tokens[3], writer)
                 self.assertEqual(flow.transport.request.call_count, 1)
@@ -160,7 +166,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
         with self.fixture() as args:
             flow, _, inspected, _, ready, _ = args
             altered = views.number(ready, 43, int.from_bytes(bytes(inspected[43:51]), 'little'))
-            flow.transport.request.side_effect = [responses.fresh(altered), responses.unavailable()]
+            flow.transport.request.side_effect = [responses.fresh(altered), conflict()]
             with self.assertRaisesRegex(ValueError, 'actual-ready-restored-query-view'):
                 self.observe(*args)
             self.assertEqual(flow.transport.request.call_count, 1)
@@ -185,11 +191,11 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'restored-query-scope-binding'):
                 self.observe(*args)
 
-    def test_200_403_409_other_gateway_codes_and_noninteger_status_do_not_qualify(self):
-        for status in (200, 403, 409, 500, 502, 504, True, 503.0):
+    def test_200_403_503_other_gateway_codes_and_noninteger_status_do_not_qualify(self):
+        for status in (200, 403, 500, 502, 503, 504, True, 409.0):
             with self.subTest(status=status), self.fixture() as args:
                 flow, _, _, _, ready, _ = args
-                refusal = responses.unavailable()
+                refusal = conflict()
                 refusal['status'] = status
                 flow.transport.request.side_effect = [responses.fresh(ready), refusal]
                 with self.assertRaisesRegex(ValueError, 'actual-incompatible-restore-minimum-refusal'):
@@ -198,13 +204,13 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                 flow.client.evidence.passed.assert_not_called()
 
     def test_wrong_missing_or_application_body_and_every_malformed_loss_flag_are_fatal(self):
-        changes = [('body', b''), ('body', b'Unavailable'), ('body', b'Forbidden\n'),
+        changes = [('body', b''), ('body', b'Conflict'), ('body', b'Unavailable\n'), ('body', b'Forbidden\n'),
                    ('body', b'{"error":"unavailable"}'), ('body', None)]
         changes += [('bodyLost', flag) for flag in (True, None, 0, 1, 'false', [])]
         for field, value in changes:
             with self.subTest(field=field, value=value), self.fixture() as args:
                 flow, _, _, _, ready, _ = args
-                refusal = responses.unavailable()
+                refusal = conflict()
                 refusal[field] = value
                 flow.transport.request.side_effect = [responses.fresh(ready), refusal]
                 with self.assertRaisesRegex(ValueError, 'actual-incompatible-restore-minimum-refusal'):
@@ -217,7 +223,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
             for unhealthy in (False, True):
                 with self.subTest(ordinal=ordinal, unhealthy=unhealthy), self.fixture() as args:
                     flow, _, _, _, ready, _ = args
-                    values = [responses.fresh(ready), responses.unavailable(), responses.fresh(ready)]
+                    values = [responses.fresh(ready), conflict(), responses.fresh(ready)]
                     values[ordinal] = responses.unavailable() if unhealthy else responses.fresh(ready, 5)
                     flow.transport.request.side_effect = values
                     with patch('tools.java_transaction_qualification.refusal_observation.observe'), \
@@ -234,7 +240,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                 altered[offset] ^= 1
                 if offset == 35:
                     altered = views.number(ready, 35, 2)
-                flow.transport.request.side_effect = [responses.fresh(ready), responses.unavailable(), responses.fresh(altered)]
+                flow.transport.request.side_effect = [responses.fresh(ready), conflict(), responses.fresh(altered)]
                 with self.assertRaisesRegex(ValueError, 'restore-minimum-refusal-preserves-ready-view'):
                     self.observe(*args)
                 self.assertEqual(flow.transport.request.call_count, 3)
@@ -244,7 +250,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
         for ordinal in (0, 1, 2):
             with self.subTest(ordinal=ordinal), self.fixture() as args:
                 flow, _, _, _, ready, _ = args
-                values = [responses.fresh(ready), responses.unavailable(), responses.fresh(ready)]
+                values = [responses.fresh(ready), conflict(), responses.fresh(ready)]
                 values[ordinal] = RuntimeError('original-transport-failure')
                 flow.transport.request.side_effect = values
                 with self.assertRaisesRegex(RuntimeError, 'original-transport-failure'):
@@ -287,7 +293,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
             flow.transport = http.Http('localhost:52027', http.time.monotonic() + 30, maximum_requests=3)
             original_deadline = flow.transport.deadline
             connections, returned = [], []
-            for value in (responses.fresh(ready), responses.unavailable(), responses.fresh(ready)):
+            for value in (responses.fresh(ready), conflict(), responses.fresh(ready)):
                 response = Mock(status=value['status'])
                 response.getheaders.return_value = value['headers']
                 response.read.return_value = value['body']
@@ -335,7 +341,7 @@ class RestoredMinimumRefusalControls(unittest.TestCase):
                 old = list(http.view_token(before['state-view']))
                 changed = responses.result('committed', '5')
                 flow.wait_effect = Mock()
-                refusal = responses.unavailable() if current else {'status': 409, 'body': b'Conflict\n', 'headers': []}
+                refusal = conflict() if current else {'status': 409, 'body': b'Conflict\n', 'headers': []}
                 sequence = [responses.fresh(old), {'status': 200, 'body': encoded(changed), 'headers': responses.HEADERS},
                             responses.fresh(old, 5), responses.fresh(ready), refusal]
                 if current:

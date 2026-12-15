@@ -10,6 +10,7 @@ from .inputs import require
 
 COUNTERS = {'queued', 'activeJobs', 'retainedAttemptBytes', 'liveWorkers', 'acceptedEffects',
             'physicalOwners', 'quarantinedPhysicalOwners', 'commandOwners', 'claims', 'pendingEffects',
+            'dispatchingEffects', 'unresolvedPayloadBytes',
             'uncertainEffects', 'blockedEffects', 'deadLetterEffects', 'countsObservedAtUnixMillis'}
 FLAGS = {'paused', 'pendingControl', 'restoreReviewRequired', 'admissionClosed', 'quarantined',
          'clockContinuityProven'}
@@ -71,13 +72,17 @@ def inspect_dispatcher(client, *, until=None):
             and set(data) == {'dispatcher', 'auditAcknowledgement'}
             and data['auditAcknowledgement'] is not None, 'actual-audited-dispatcher-inspection')
     value = data['dispatcher']
-    require(isinstance(value, dict) and set(value) == COUNTERS | FLAGS | {'generation', 'failure'}
+    require(isinstance(value, dict) and set(value) == COUNTERS | FLAGS | {'generation', 'failure', 'oldestUnresolvedAgeMillis'}
             and all(type(value[field]) is bool for field in FLAGS)
             and value['failure'] == 'DISPATCHER_FAILURE_NONE', 'closed-healthy-dispatcher-observation')
     generation(value['generation'])
     durable_audit(data['auditAcknowledgement'])
     for field in COUNTERS:
         decimal(value[field])
+    # The oldest age is absent when there is no unresolved effect or the
+    # elapsed time cannot be established. Absence is distinct from zero.
+    if value['oldestUnresolvedAgeMillis'] is not None:
+        decimal(value['oldestUnresolvedAgeMillis'])
     return value
 
 
