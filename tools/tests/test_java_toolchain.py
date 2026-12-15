@@ -95,8 +95,9 @@ class BuildWiringTests(unittest.TestCase):
 
     def test_locked_download_recovers_mirror_lag_and_shared_central_throttle(self):
         artifact = {"size": 3, "sha256": hashlib.sha256(b"jar").hexdigest()}
-        urls = ["https://" + host + "/maven2/group/jar" for host in (
-            "maven-central.storage-download.googleapis.com", "repo.maven.apache.org", "repo1.maven.org")]
+        urls = ["https://maven-central.storage-download.googleapis.com/maven2/group/jar",
+                "https://repo.maven.apache.org/maven2/group/jar",
+                "https://repository.jboss.org/nexus/repository/central/group/jar"]
         replies = [urllib.error.HTTPError(urls[0], 404, "absent", {}, None),
                    urllib.error.HTTPError(urls[1], 429, "busy", {}, None), io.BytesIO(b"jar")]
         with mock.patch.object(build.urllib.request, "urlopen", side_effect=replies) as request, \

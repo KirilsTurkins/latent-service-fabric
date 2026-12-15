@@ -165,7 +165,7 @@ class NativeRecoveryOracle(unittest.TestCase):
     def test_original_cli_generation_refuses_numeric_zero_unicode_and_overflow(self):
         from tools.java_transaction_qualification import offline_campaign
         self.assertEqual(offline_campaign.generation(str(2**64 - 1)), str(2**64 - 1))
-        for value in (True, 1, "0", "01", "Ù¡", str(2**64), "1" * 100):
+        for value in (True, 1, "0", "01", "١", str(2**64), "1" * 100):
             with self.assertRaises(ValueError):
                 offline_campaign.generation(value)
 

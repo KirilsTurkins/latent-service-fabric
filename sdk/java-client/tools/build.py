@@ -35,12 +35,13 @@ def download_locked(url, artifact):
     central = "https://repo.maven.apache.org/maven2/"
     mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
     # A new coordinate may be absent from the mirror even when Central
-    # already serves it. Keep the three-GET cap across all endpoints.
+    # already serves it. Both Central hostnames may share a rate limit.
+    # Keep the three-GET cap and identical content checks on the JBoss mirror.
     locations = [url] * 3
     if url.startswith(central):
         coordinate = url[len(central):]
         locations[0] = mirror + coordinate
-        locations[2] = "https://repo1.maven.org/maven2/" + coordinate
+        locations[2] = "https://repository.jboss.org/nexus/repository/central/" + coordinate
     for attempt, location in enumerate(locations):
         try:
             with urllib.request.urlopen(location, timeout=30) as response:
