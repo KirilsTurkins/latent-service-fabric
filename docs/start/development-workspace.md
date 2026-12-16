@@ -1,14 +1,11 @@
 # Set up your development workspace
 
-[Get the developer tools](developer-setup.md), then save the setup file for
-your OS to **Downloads**. It installs the compiler and node outside your
-project. Keep the terminal open for the tutorial. The greeting defaults are
+For the greeting, [get the tools](developer-setup.md), save your OS script
+to **Downloads** and keep the setup terminal open. Defaults are
 `Projects/My greeting`, workspace `test-my-greeting` and port `18080`.
 
 For a [stateful capsule](../learn/create-a-stateful-capsule.mdx), use
-the [script in the verified candidate](developer-setup.md#verify-the-workspace-script).
-The commands below use the greeting project. Both setup scripts are shown
-in full so you can review them before running them.
+the [verified candidate script](developer-setup.md#verify-the-workspace-script).
 
 ## If you use Windows
 
@@ -269,12 +266,10 @@ see the [edit guide](../learn/deliver-and-recover-a-capsule.md).
 
 ## Set up another project
 
-If you only need an external caller on Linux x86-64, you can
-[install a transaction client](../learn/install-a-transaction-client.mdx)
-using the same frontend and a separate client bundle.
+To call an existing application on Linux x86-64, [install a client](../learn/install-a-transaction-client.mdx).
 
-Reuse the same downloads. Choose a different workspace and project; use a different
-port if both nodes will run together. For a word counter, **on Windows**:
+For another project, reuse the downloads with a new workspace and path.
+Choose a free port if both nodes run together. On Windows, try a word counter.
 
 ```powershell
 . "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-my-words -Project "$HOME/Projects/My words" -Port 18081
@@ -286,9 +281,8 @@ Or **on Linux**, the arguments are language, workspace, project and port:
 source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-my-words "$HOME/Projects/My words" 18081
 ```
 
-If you chose a custom download directory, supply `-Inputs PATH` on Windows or set
-`LSF_INPUTS` before sourcing the Linux script. Custom private state uses `-State`
-or `LSF_STATE`; keep it outside the project and let the frontend create it.
+For custom downloads use `-Inputs PATH` (Windows) or `LSF_INPUTS` (Linux).
+Set `-State` or `LSF_STATE` outside the project. Let the frontend create it.
 
 For an occupied port, choose another port for a new workspace. If setup fails,
 inspect the reported error before running more commands. A partial WSL import

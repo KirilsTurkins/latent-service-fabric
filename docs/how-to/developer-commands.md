@@ -1,24 +1,17 @@
 # Developer commands
 
-Use `latent-dev` for the application loop: create a project, build it, run tests,
-deploy it, and inspect or stop its development node. Use the separate
-[Operator CLI](../reference/operator-cli.md) when administering a persistent node,
-managing its policies, or performing staged production rollouts.
+Use `latent-dev` to build, test and deploy on a development node. For persistent
+nodes and production rollouts, use the [Operator CLI](../reference/operator-cli.md).
 
-Start with [workspace setup](../start/development-workspace.md) if you have not
-installed the tools. It defines a `dev` function in PowerShell or Bash that runs
-your selected frontend with its private state directory. All examples below use
-that function and the `$Workspace` and `$Project` variables from setup.
-
-For help, run `dev --help` or `dev build --help`. Without the shortcut, the syntax
-is `latent-dev --state-root PATH dev COMMAND`; on Windows the binary is
-`latent-dev.exe`. Global options such as `--editor-diagnostics` go before `dev`.
+[Workspace setup](../start/development-workspace.md) defines `$Workspace`, `$Project`
+and the `dev` shortcut in PowerShell or Bash. Run `dev --help` or `dev build --help`.
+The full command is `latent-dev --state-root PATH dev COMMAND` (`latent-dev.exe`
+on Windows). Put global options such as `--editor-diagnostics` before `dev`.
 
 ## The everyday loop
 
-After [creating a capsule](../component-development/creating-a-capsule.md), keep
-the node's foreground `up` command running in a second terminal. In your working
-terminal, the following commands work on Windows and Linux:
+After [creating a capsule](../component-development/creating-a-capsule.md),
+keep `up` running in another terminal. In the first terminal, run
 
 ```bash
 dev build --workspace "$Workspace" --project "$Project"
@@ -27,15 +20,10 @@ dev test --workspace "$Workspace" --environment node
 dev logs --workspace "$Workspace"
 ```
 
-`build` compiles the reviewed source; `deploy` selects the accepted build to answer
-requests. A failed build leaves the previous deployment unchanged. `test` checks
-the required cases in `tests/scenarios.json`; an expected application error can
-be a passing case. A failed test does not automatically undo a deployment.
-
-The signed development fixture used by some languages approves a single build
-for 30 minutes. A changed build or expired fixture needs a fresh disposable
-workspace and a newly prepared fixture. See [editing and recovery](../learn/deliver-and-recover-a-capsule.md)
-for this path and the supported automatic watch loop.
+A failed build leaves the last deployment intact. `test` checks
+`tests/scenarios.json`. Expected application errors can pass.
+A signed fixture approves one build for 30 minutes. For changes, expiry or
+watch mode, see [editing and recovery](../learn/deliver-and-recover-a-capsule.md).
 
 ## Create and prepare
 
@@ -111,24 +99,16 @@ To check the greeting in your working tree against the deployed build, run
 dev test --workspace "$Workspace" --environment node --project "$Project" --select greeting-0
 ```
 
-The six language wrappers supply `--project` for you. The helper compares
-the project recipe and current source snapshot, including test inputs and
-expectations, with the accepted build before preparing fixtures or invoking
-the node. On `test-project-mismatch-rebuild-and-deploy`, review the edits,
-build that project, check the result, then explicitly deploy it to this
-workspace before retrying. Testing never deploys the project.
+All wrappers pass `--project`. The recipe and source, including test
+expectations, must match the accepted build before any fixture or call.
+On `test-project-mismatch-rebuild-and-deploy`, review the edits, rebuild
+and explicitly deploy. Omit `--project` to test the workspace deployment.
+Check the publication, release digest and route generation in the report.
 
-To test the workspace's accepted deployment independently of local edits, omit
-`--project`. Check the publication, release digest and route generation in the
-report to see which revision served the test.
-
-Use `up --watch --project PATH --test-select greeting-0` to build and deploy edits,
-then run a focused test in a supported `test-` workspace. Choose the exact case
-ID from a scenario file listed in `latent.project.json`. If an ID disappears,
-watch lists the available IDs and keeps the previous deployment. A failing
-assertion after deployment reports the failure and leaves that deployment in
-place. The [edit guide](../learn/deliver-and-recover-a-capsule.md)
-shows the full foreground command for each OS. Keep that terminal open.
+In a `test-` workspace, [watch](../learn/deliver-and-recover-a-capsule.md)
+with `up --watch --project PATH --test-select greeting-0`. Use exact case
+IDs. Missing IDs list available cases and leave the deployment intact.
+A failed assertion after deployment leaves the new revision active.
 
 Portable tests additionally need `--project`, `--artifacts`, `--portable-bundle`
 and `--controlled-development`. They run already compiled components and cover
@@ -294,20 +274,15 @@ shape. Replace both placeholders in each object with the approved values.
 `dev setup-transaction` accepts one new `test-` workspace. The
 [workspace scripts](../start/development-workspace.md) pass the saved
 `--selection-sha256`, `--inputs`, `--language`, `--port` and `--consent-install`.
-For direct Linux, WSL2 and SSH, the downloader supplies the script for the
-selected frontend. [Check its digest](../start/developer-setup.md#verify-the-workspace-script)
-before running it. Setup checks the script again against the selection.
-The Windows frontend also needs the independently installed `--windows-verifier`
-and `--windows-verifier-sha256`. Use `--consent-provision` only for a new
-WSL2 image. For remote use supply the approved `--ssh-backend` instead.
+[Verify the script](../start/developer-setup.md#verify-the-workspace-script)
+before use. Windows also needs `--windows-verifier` and
+`--windows-verifier-sha256`. Use `--consent-provision` for a new WSL2 image
+or `--ssh-backend` for an approved remote host.
 
-Before workspace creation the frontend checks the selection, helper, Linux
-verifier, trusted root, native development profile, compiler, both templates
-and approved policies. Installation goes through the normal `install` and
-`install-tools` transfers. A successful response supplies the bundle, template
-identities, tool directory and runtime manifest digest. No project is trusted
-and no node is started. On interruption inspect `dev status` and `dev recover`
-before acting. A partially installed workspace is never adopted by setup.
+Setup checks the script, packages, policies, verifier and roots before
+installation. It returns tool, template and runtime identities. Trust the
+project and start the node separately. After interruption inspect `dev status`
+and `dev recover`. Setup cannot adopt partial installations.
 
 ## Configure an SSH backend
 

@@ -185,23 +185,17 @@ bash "$HOME/Downloads/get-lsf-tools.sh" rust
 
 ## Check the result
 
-Expect successful verification followed by the frontend's prerequisite report.
-No node is running yet. Continue with [workspace setup](development-workspace.md).
-Keep the downloaded packages so another workspace can use them offline.
-
-If a download fails, keep its directory for diagnosis and choose a new input
-directory for another attempt. Windows accepts `-Inputs PATH` after the language;
-Linux accepts the directory as its second argument. If PowerShell blocks a
-downloaded script, review it first, then use `Unblock-File` on that one file and
-run it again; there is no need to change your machine's execution policy.
+After verification the frontend reports prerequisites. Continue with
+[workspace setup](development-workspace.md) to start your first node.
+If setup fails, keep the directory for diagnosis. Retry a download in a
+new directory using `-Inputs PATH` on Windows or the second argument on
+Linux. Follow your organization's PowerShell policy for downloaded scripts.
 
 ## Keep or remove the inputs
 
-The input directory contains tools, templates and public verification material,
-not project secrets or running-node state. Keep it to install another workspace
-without downloading again. Delete only that directory when you no longer need
-the offline packages. Node shutdown, workspace purge and WSL removal have
-separate commands in the developer command guide; deleting downloads does none of them.
+Keep the packages and public verification files for offline reuse. When
+finished, remove only the download directory. Use the [workspace commands](../how-to/developer-commands.md#stop-and-remove-workspaces)
+to stop nodes, purge workspaces or remove WSL.
 
 ## Download transaction candidates
 
@@ -221,18 +215,9 @@ Obtain the following from the maintainer over a trusted channel.
   two policy objects as packaged qualification. The client-only option needs
   just `developer`. Never derive approval from downloaded artifacts.
 
-Each policy contains `schemaVersion` equal to `latent.native-publisher-policy.v1`,
-`repository` equal to `KirilsTurkins/latent-service-fabric`, `sourceRef` equal
-to `refs/heads/development`, the approved `sourceCommit`, `version` and
-`purpose` equal to `candidate`. Use `.github/workflows/developer-tools.yml`
-for the `developer` object's `workflow` and `.github/workflows/native-runtime.yml`
-for `runtime`. See the [candidate policy example](../how-to/developer-commands.md#candidate-selection).
-
-### Authenticate the downloader
-
-In a new private directory outside the project, run these two commands in
-Bash or PowerShell. Check that each exits successfully. Stop on any failure.
-Do not run the downloaded program before verification.
+Check the approved [policy file](../how-to/developer-commands.md#candidate-selection)
+against the reviewed commit and version. In an empty directory outside your
+project, run both commands in Bash or PowerShell. Stop if either fails.
 
 ```shell
 gh run download "$ToolsRun" --repo KirilsTurkins/latent-service-fabric --name "developer-setup-candidate-$Source" --dir starter
@@ -288,17 +273,12 @@ input directory. If an artifact expired, obtain a new approved selection.
 
 ### Verify the workspace script
 
-For Linux, Windows with WSL2 or an SSH connection, the attested downloader
-includes the [workspace setup script](development-workspace.md) from the
-same source commit. It writes one script alongside the packages and leaves
-it for you to review and run. The client-only download needs no workspace.
-A [devcontainer](../component-development/devcontainer.md#use-a-transaction-candidate)
-has its own setup command.
-
-Keep the downloader's printed `workspaceScriptSha256` in
-`WorkspaceScriptSha256` separately from the input directory. In each
-terminal that will run setup, set the original inputs path and verify
-the file before using it. Stop on any mismatch.
+For Linux, WSL2 and SSH, the downloader stages the reviewed
+[setup script](development-workspace.md) alongside the packages.
+Save its printed `workspaceScriptSha256` separately as `WorkspaceScriptSha256`.
+In each terminal set the input directory and verify the script before use.
+Client-only installs skip this step. [Devcontainers](../component-development/devcontainer.md#use-a-transaction-candidate)
+use their own command.
 
 ```bash
 WorkspaceScript="${LSF_INPUTS:?Set the verified input directory}/setup-lsf-workspace.sh"

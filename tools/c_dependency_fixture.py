@@ -63,18 +63,21 @@ const unsigned char *qualified_prefix(void) {
     (project / LOCK).write_bytes(canonical(lock) + b'\n')
     source = project / 'src/main.c'
     before = source.read_bytes()
-    if before.count(b'#include "lsf/text.h"') != 1 or before.count(b'memcpy(bytes, "Hello, ", 7);') != 1:
+    copy = b'memcpy(bytes, prefix.ptr, prefix.len);'
+    if before.count(b'#include "lsf/text.h"') != 1 or before.count(copy) != 1:
         raise ValueError('C dependency qualification source hook changed')
     after = before.replace(b'#include "lsf/text.h"', b'#include "lsf/text.h"\n#include "qualified.h"\n#define JSMN_HEADER\n#include "jsmn.h"')
-    after = after.replace(b'memcpy(bytes, "Hello, ", 7);',
+    after = after.replace(copy,
                           b'const char direct_json[] = "{\\\"answer\\\":42}";\n'
                           b'    jsmn_parser direct_parser;\n    jsmntok_t direct_tokens[3];\n'
                           b'    jsmn_init(&direct_parser);\n'
                           b'    lsf_require(jsmn_parse(&direct_parser, direct_json, sizeof(direct_json) - 1, direct_tokens, 3) == 3);\n'
                           b'    lsf_require(direct_tokens[2].type == JSMN_PRIMITIVE);\n'
                           b'    lsf_require(direct_tokens[2].end - direct_tokens[2].start == 2);\n'
-                          b'    const unsigned char *prefix = qualified_prefix();\n    lsf_require(prefix != NULL);\n    memcpy(bytes, prefix, 7);')
-    if after == before or b'memcpy(bytes, "Hello, ", 7);' in after:
+                          b'    const unsigned char *captured = qualified_prefix();\n'
+                          b'    lsf_require(captured != NULL && prefix.len == sizeof("Hello, ") - 1);\n'
+                          b'    memcpy(bytes, captured, prefix.len);')
+    if after == before or copy in after:
         raise ValueError('C dependency qualification source hook changed')
     source.write_bytes(after)
     # Native sources are only needed at capture time; delete their content to
