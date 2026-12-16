@@ -458,6 +458,10 @@ Reconcile attempted work separately.
 
 Resuming the namespace leaves the dispatcher paused. Verify the retained
 command, rejection and pending effect identities under current permissions.
+Effect status and history can cross this schema change only while the
+installed namespace is active and the completed migration still matches its
+incarnation and history epochs. A changed schema label alone cannot authorize
+the read. Cancellation still requires the command's original schema.
 Resume delivery separately only after reviewing the original authorization.
 A replacement publication cannot take over an older effect.
 

@@ -321,8 +321,22 @@ fn lookup(
         if record.is_some_and(|record| record.key() != &read.key) {
             return Err(AtomicError::Corrupt);
         }
-        if record.is_some_and(|record| !record_matches(&read, record, request)) {
-            return Err(AtomicError::PermissionDenied);
+        if let Some(record) = record {
+            if !record_matches(&read, record, request) {
+                return Err(AtomicError::PermissionDenied);
+            }
+            if matches!(
+                request,
+                contract::Request::GetEffect(_) | contract::Request::ListEffectHistory(_)
+            ) && record.source().state_schema != read.binding.state_schema
+                && !latent_state::recovery::migration::matches_effect_source(
+                    &view,
+                    namespace.record(),
+                    &record.source().state_schema,
+                )?
+            {
+                return Err(AtomicError::PermissionDenied);
+            }
         }
         read.with_namespace(&namespace, &lifecycle, read.deadline, &mut || {})
             .map_err(|_| AtomicError::PermissionDenied)
@@ -424,6 +438,10 @@ fn record_matches(
         && (matches!(
             request,
             contract::Request::LookupCommand(_) | contract::Request::LookupCommit(_)
+                // Effect reads additionally require the protected migration
+                // link above. Cancellation never crosses a schema change.
+                | contract::Request::GetEffect(_)
+                | contract::Request::ListEffectHistory(_)
         ) || record.source().state_schema == read.binding.state_schema)
 }
 
