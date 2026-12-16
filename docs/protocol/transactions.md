@@ -202,7 +202,19 @@ still requires them. Unknown formats reject without deleting bytes. Result-read
 permission is checked currently after format recognition. Linked retention exposes
 payload/identity expiry and remaining recovery; purge cannot remove a dependency
 still needed by a result, deduplication tombstone, intent or checkpoint.
-Independent record formats do not add a workflow, timer or continuation engine.
+On an authorized command lookup, `remainingRecoveryMillis` describes the
+window for the returned data at the host's protected clock sample. A returned
+body uses the original result deadline. A metadata-only command lookup,
+commit lookup, effect inspection or cancellation response uses the command
+identity deadline. Effect delivery and payload eligibility have their own
+limits. The server checks the deadline and permissions again before sending
+the response. It never writes this changing interval into the durable result.
+
+Other views, including namespace inventories and the initial invocation,
+can omit the interval. An absent value means no interval was supplied.
+Never treat it as an infinite window, as evidence of expiration or as
+permission to execute a command. Independent record formats do not add a
+workflow, timer or continuation engine.
 
 The native store keeps independently decoded command (`LCM3`/`LCM4`/`LCM5`), result
 (`LCR3`, pending `LCP1`, expired `LCE1`), namespace accounting (`LCU1`/`LCU2`),

@@ -153,6 +153,16 @@ those selectors with `--entity` or `--shared-recovery-scope`. An explicit
 `--attempt-id` selects a real retained historical attempt; it does not create one.
 Lookup reads the protected recovery lane without invoking the guest.
 
+Check `data.command.retention` in the JSON reply. While the result body is
+available, `remainingRecoveryMillis` counts down to its original deadline.
+After body expiry the same lookup can return only the receipt and metadata.
+Its interval then refers to the later identity deadline. Check
+`payloadAvailable` and both absolute deadlines before comparing samples.
+The CLI represents the interval as a decimal string. A missing or null
+interval gives no timing estimate. Allow for transit time and changes to
+permissions. A pending effect can still pin its own payload after the
+command response expires.
+
 | Observation | Next step |
 | --- | --- |
 | Committed | Recover its original result or receipt. Obtain a new authorized query before choosing a new edit. |

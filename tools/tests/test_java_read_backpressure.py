@@ -49,6 +49,16 @@ class ReadBackpressureControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             fault.staging_witness(terminal('cancel')[1], crashed)
 
+    def test_pending_recovery_interval_is_a_positive_exact_decimal_within_identity_expiry(self):
+        record = pending_claim()
+        selector = record['source']['publicationId'], record['source']['componentDigest'], record['key']['clientKey']
+        for invalid in (None, '', '0', '01', '-1', 42, False, '300001', '18446744073709551616'):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, 'descriptive-pending-retention'):
+                record['retention']['remainingRecoveryMillis'] = invalid
+                read_observer.pending_claim(record, *selector)
+        record['retention']['remainingRecoveryMillis'] = '1'
+        self.assertIs(read_observer.pending_claim(record, *selector), record)
+
     def test_busy_dispatcher_reads_keep_original_cutoff_and_require_actual_audited_snapshot(self):
         clock = Clock()
         call = Mock(side_effect=[busy('dispatcher inspect'), inspected()])

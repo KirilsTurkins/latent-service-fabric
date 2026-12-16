@@ -395,7 +395,7 @@ fn lookup(
         window,
         read,
     });
-    let response = match request {
+    let mut response = match request {
         contract::Request::GetEffect(value) => effect::response(&view, &record, value, time)?,
         contract::Request::ListEffectHistory(value) => {
             effect::history(&view, &record, value, time)?
@@ -422,6 +422,7 @@ fn lookup(
             response
         }
     };
+    owner.window.describe(&mut response, time)?;
     Ok((response, owner))
 }
 

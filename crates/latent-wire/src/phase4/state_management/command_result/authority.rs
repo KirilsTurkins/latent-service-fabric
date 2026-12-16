@@ -1,8 +1,8 @@
 use super::{
-    denied, expired, namespace_error, unsupported, Arc, Inner, Instant, PlatformError,
-    StateManagementBinding, StateManagementReservation,
+    contract, denied, expired, invalid, namespace_error, unsupported, Arc, Inner, Instant,
+    PlatformError, StateManagementBinding, StateManagementReservation,
 };
-use latent_commit::atomic::{CommandRecord, DurableResult};
+use latent_commit::atomic::{CommandRecord, CommandTime, DurableResult};
 use latent_core::{transaction_contract::CommandKey, ActivationClock};
 use latent_effects::runtime::CommandAdmissionSource;
 use latent_policy::capability::OwnedPolicyDecision;
@@ -70,6 +70,50 @@ impl ResultWindow {
             },
         }
     }
+    fn remaining(&self, unix_millis: u64, continuity_proven: bool) -> Result<u64, PlatformError> {
+        if !continuity_proven || unix_millis < self.floor {
+            return Err(expired());
+        }
+        self.expires
+            .checked_sub(unix_millis)
+            .filter(|remaining| *remaining > 0)
+            .ok_or_else(expired)
+    }
+
+    /// Describe the window governing this read at its protected snapshot.
+    /// The release fence samples time again. No clock value enters the
+    /// durable result, command identity or provider acknowledgement.
+    pub(super) fn describe(
+        &self,
+        response: &mut contract::Response,
+        time: CommandTime,
+    ) -> Result<(), PlatformError> {
+        use contract::Response;
+        let retention = match response {
+            Response::LookupCommand(value) => value
+                .command
+                .as_mut()
+                .and_then(|row| row.retention.as_mut()),
+            Response::LookupCommit(value) => value
+                .command
+                .as_mut()
+                .and_then(|row| row.retention.as_mut()),
+            Response::CancelCommand(value) => value
+                .command
+                .as_mut()
+                .and_then(|row| row.retention.as_mut()),
+            Response::GetEffect(value) => {
+                value.effect.as_mut().and_then(|row| row.retention.as_mut())
+            }
+            Response::ListEffectHistory(_) => return Ok(()),
+            _ => return Err(invalid()),
+        }
+        .ok_or_else(invalid)?;
+        retention.remaining_recovery_millis =
+            Some(self.remaining(time.unix_millis, time.continuity_proven)?);
+        Ok(())
+    }
+
     pub(super) fn cutoff(
         &self,
         source: &CommandAdmissionSource,
@@ -78,14 +122,9 @@ impl ResultWindow {
     ) -> Result<Instant, PlatformError> {
         let observed = clock.monotonic_now();
         let time = source.command_time().map_err(|_| unsupported())?;
-        if !time.continuity_proven
-            || time.unix_millis < self.floor
-            || time.unix_millis >= self.expires
-        {
-            return Err(expired());
-        }
+        let remaining = self.remaining(time.unix_millis, time.continuity_proven)?;
         observed
-            .checked_add(Duration::from_millis(self.expires - time.unix_millis))
+            .checked_add(Duration::from_millis(remaining))
             .map(|cutoff| cutoff.min(original))
             .ok_or_else(expired)
     }

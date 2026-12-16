@@ -20,7 +20,7 @@ def pending_claim(key='original-key'):
         'applicationStateCommitted': False, 'retainedResult': None, 'commit': None,
         'provenAbort': None, 'cleanupFailure': None, 'retention': {
             'recordFormat': 'lsf-command-v4', 'recordVersion': 4, 'payloadExpiresAtUnixMillis': '200000',
-            'identityExpiresAtUnixMillis': '300000', 'remainingRecoveryMillis': None,
+            'identityExpiresAtUnixMillis': '300000', 'remainingRecoveryMillis': '199999',
             'requiredRecordIds': ['1' * 64, '5' * 64, '4' * 64], 'payloadAvailable': False},
         'key': {'namespace': {'tenant': cfg.TENANT, 'namespace': cfg.NAMESPACE, 'incarnation': '1'},
             'recoveryScope': 'recovery:sha256:e922e1a2158f9cedafea276b6375fcbf20b96938db3284e48063c26819a19438',
