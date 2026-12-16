@@ -51,9 +51,11 @@ Only their public names have a `dev-<role>-` prefix.
 
 Review the version, original source, run IDs and license hashes. Put the
 exact selection in `packaging/dev/release-selection.json` through a reviewed
-PR. Keep the assets outside Git for step 4. Preparation neither tags nor
-publishes anything. If a candidate has expired, rebuild and qualify a
-fresh selection before promotion.
+PR. Keep the assets outside Git for comparison in step 4. Save the approved
+`selectionSha256`, including its `sha256:` prefix, separately from the checkout.
+Preparation creates no tag or release. The original signed inputs and host
+receipts must still be available at dispatch. If any have expired, rebuild
+and qualify a fresh selection before promotion.
 
 ## 2. Authenticate the actual predecessor
 
@@ -106,7 +108,8 @@ Dispatch `.github/workflows/native-runtime-release.yml` **at the tag**, supplyin
 | `commit` | The exact tagged release commit |
 | `ci_run` | Successful CI for that exact commit |
 | `predecessor_run` | Successful release run verified in step 2 |
-| `publish` | `true`, under the maintainer's publication authorization |
+| `toolkit_sha256` | Full `selectionSha256` from the independent review in step 1 |
+| `publish` | `true` only with authorization for the runtime and all selected developer files |
 
 The workflow builds and attests the actual archive, authenticates the committed
 developer selection, and boots real Ubuntu VMs for `local-experimental-v1` and
@@ -120,12 +123,15 @@ disable protection or manufacture successful receipts. If publication reports
 an uncertain result, inspect the remote release and the gate's retained journal
 before any retry; published assets must not be silently overwritten.
 
-With publication authorization, upload the original files from
-`$Review/assets` under the exact names in the authenticated selection.
-Keep the native publisher's `developer-selection.json` and detached proof.
-Describe additions, installation paths, the upgrade pair and remaining
-limitations alongside the generated ELv2 and notice links. Independently
-verify public names, sizes, hashes and publishers. Test the
+A read-only job repeats step 1 from the approved original runs. A changed
+selection, missing proof or expired input stops the release. The publisher
+validates each file, then includes the complete toolkit with the runtime,
+`LICENSE` and `NOTICE` when it creates the prerelease. No manual upload follows.
+
+Compare the published names, sizes and hashes with `$Review/assets` and the
+publication journal. Verify the signed `developer-selection.json` and the
+original publishers. Check the source links, upgrade pair and limitations
+in the release notes. Test the
 [release download and offline check](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
 before directing developers to the release.
 

@@ -155,30 +155,51 @@ def assemble(work: Path, verifier: Path, approved: dict, matrix: dict, observed:
 
 
 def prepare(args) -> dict:
-    output = paths.absolute(args.output.absolute())
+    """Start from either an independent review or its exact approved result."""
+    if args.reviewed_sha256 is not None:
+        from tools.native_release_gate import approved_toolkit
+
+        require(args.version and all(value is None for value in (args.source_commit, args.policies,
+                args.developer_run, args.qualification_run)), "reviewed-selection-requires-only-version-and-digest")
+        selected = approved_toolkit(ROOT, args.version, args.reviewed_sha256)
+        return stage(args.output, selected["policies"], selected["developerRun"], selected["qualificationRun"],
+                     expected=args.reviewed_sha256)
+    require(not args.version and args.policies and args.source_commit and args.developer_run
+            and args.qualification_run, "candidate-policies-source-and-both-runs-required")
+    approved = inputs.policies(args.policies.absolute(), args.source_commit, runtime=True)
+    return stage(args.output, approved, args.developer_run, args.qualification_run)
+
+
+def stage(destination: Path, approved: dict, developer_run: int, qualification_run: int,
+          *, expected: str | None = None) -> dict:
+    output = paths.absolute(destination.absolute())
     require(not os.path.lexists(output), "new-review-directory-required")
     require(not output.resolve().is_relative_to(ROOT), "review-directory-outside-checkout-required")
-    approved = inputs.policies(args.policies.absolute(), args.source_commit, runtime=True)
     gh = shutil.which("gh")
     require(gh, "install-github-cli-first")
     verifier = Path(gh).resolve(strict=True)
-    matrix = transaction_build_matrix.collect(args.developer_run, args.source_commit)
-    observed = transaction_installed_matrix.installed(args.qualification_run, matrix)
+    matrix = transaction_build_matrix.collect(developer_run, approved["developer"]["sourceCommit"])
+    observed = transaction_installed_matrix.installed(qualification_run, matrix)
     with paths.directory(output.parent), tempfile.TemporaryDirectory(
             prefix=".toolkit-", dir=output.parent) as temp:
         work = Path(temp)
         paths.private_root(work)
         result = assemble(work, verifier, approved, matrix, observed)
+        if expected is not None:
+            require(result["selectionSha256"] == expected, "restaged-toolkit-differs-from-reviewed-selection")
         paths.publish_directory(work / "review", output, "new-review-directory-required")
         return result
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-commit", required=True, help="exact qualified developer and test-node source")
-    parser.add_argument("--policies", required=True, type=Path, help="independently reviewed candidate policies")
-    parser.add_argument("--developer-run", required=True, type=int)
-    parser.add_argument("--qualification-run", required=True, type=int, help="successful packaged workflow for all hosts")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--source-commit", help="exact qualified developer and test-node source")
+    mode.add_argument("--reviewed-sha256", help="restage the tagged selection with this approved sha256: digest")
+    parser.add_argument("--version", help="release version for the approved selection")
+    parser.add_argument("--policies", type=Path, help="independently reviewed candidate policies")
+    parser.add_argument("--developer-run", type=int)
+    parser.add_argument("--qualification-run", type=int, help="successful packaged workflow for all hosts")
     parser.add_argument("--output", required=True, type=Path, help="new directory outside the checkout")
     args = parser.parse_args()
     try:

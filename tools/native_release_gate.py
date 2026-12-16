@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -189,6 +190,37 @@ def reviewed_toolkit(selection, version, license_text, notice):
         raise InstallError("review-qualified-toolkit-selection-and-release-terms") from error
 
 
+def approved_toolkit(root: Path, version: str, checksum: str) -> dict:
+    """Bind the maintainer's explicit dispatch to the complete tagged selection."""
+    raw = files.read(root / "packaging/dev/release-selection.json", 262144)
+    require(checksum == "sha256:" + hashlib.sha256(raw).hexdigest(),
+            "approved-toolkit-selection-digest-required")
+    selection = document(raw, 262144)
+    reviewed_toolkit(selection, version, files.read(root / "LICENSE", 65536), files.read(root / "NOTICE", 65536))
+    return selection
+
+
+def toolkit_summary(selection: dict, checksum: str) -> dict:
+    records = [row for group in selection["bundles"].values() for row in group["files"]]
+    return {"selectionSha256": checksum, "sourceCommit": selection["sourceCommit"],
+            "developerRun": selection["developerRun"], "nativeRun": selection["nativeRun"],
+            "qualificationRun": selection["qualificationRun"], "assets": len(records),
+            "bytes": sum(row["size"] for row in records), "license": selection["license"]}
+
+
+def toolkit_files(directory: Path, selection: dict) -> dict[Path, dict]:
+    """The authenticated selection supplies every expected name and per-file bound."""
+    expected = {row["asset"]: {"size": row["size"], "sha256": row["sha256"]}
+                for group in selection["bundles"].values() for row in group["files"]}
+    with files.directory(directory) as descriptor:
+        require(set(os.listdir(descriptor)) == set(expected), "complete-reviewed-toolkit-required")
+    for name, row in expected.items():
+        with files.regular(directory / name, row["size"]) as descriptor:
+            require(files.digest_fd(descriptor, row["size"]) == (row["sha256"], row["size"]),
+                    "staged-toolkit-asset-mismatch")
+    return {directory / name: row for name, row in expected.items()}
+
+
 def gate(arguments):
     verify.version(arguments.version)
     require(verify.SOURCE.fullmatch(arguments.commit) and re.fullmatch(r"[1-9][0-9]{0,14}", arguments.ci_run), "exact-release-gate-inputs-required")
@@ -210,8 +242,7 @@ def gate(arguments):
         predecessor = select_predecessor(github("actions/runs/" + arguments.predecessor_run), compatibility)
     if arguments.publish:
         require(predecessor is not None, "publication-requires-reviewed-compatible-native-pair")
-        reviewed_toolkit(document(files.read(ROOT / "packaging/dev/release-selection.json", 262144), 262144),
-                         arguments.version, files.read(ROOT / "LICENSE", 65536), files.read(ROOT / "NOTICE", 65536))
+        selected = approved_toolkit(ROOT, arguments.version, arguments.toolkit_sha256)
         environment = github("environments/" + ENVIRONMENT)
         require(any(rule.get("type") == "required_reviewers" and rule.get("reviewers")
                     for rule in environment.get("protection_rules", [])), "configure-required-reviewer-release-environment-before-publication")
@@ -221,6 +252,8 @@ def gate(arguments):
               "publisherPolicy": {"schemaVersion": "latent.native-publisher-policy.v1", "repository": verify.REPOSITORY,
                                   "workflow": verify.RELEASE_WORKFLOW, "sourceRef": "refs/tags/" + arguments.version,
                                   "sourceCommit": arguments.commit, "version": arguments.version, "purpose": "release"}}
+    if arguments.publish:
+        result["toolkit"] = toolkit_summary(selected, arguments.toolkit_sha256)
     if arguments.receipts is not None:
         require(arguments.release_directory is not None, "release-directory-required-with-vm-receipts")
         manifest = verify.manifest(document(files.read(arguments.release_directory / "release.json")), arguments.version)
@@ -253,15 +286,29 @@ def authenticate_developer_selection(arguments, publisher, policy):
         arguments.release_directory / "SHA256SUMS.sigstore.json", publisher.roots, policy)
     status, _observed = execute(command, timeout=60, maximum=2_097_152)
     require(status == 0, "developer-selection-attestation-identity-mismatch")
+    return selected
 
 
-def release_notes(metadata, reviewed_ci_url):
+def release_notes(metadata, reviewed_ci_url, toolkit=None):
     """Describe only the verified archive at the reviewed source commit."""
     entries = {item["path"]: item["sha256"] for item in metadata["files"]}
     for name in ("LICENSE", "NOTICE"):
         require(entries.get(name) == files.digest(ROOT / name, 65536), "release-license-or-notice-mismatch")
     commit = metadata["sourceCommit"]
     source = f"https://github.com/{verify.REPOSITORY}/blob/{commit}"
+    toolkit_notes = ""
+    if toolkit is not None:
+        toolkit_notes = (
+            "## Verified developer toolkit\n\n"
+            f"Developer source `{toolkit['sourceCommit']}`. The [selection]({source}/packaging/dev/release-selection.json) "
+            f"has digest `{toolkit['selectionSha256']}` and covers {toolkit['assets']} original files. "
+            "They include both compiler profiles for C, .NET, Go, Java, Rust and TypeScript, separate client SDKs, "
+            "Linux and Windows frontends, the WSL image and a disposable test node. "
+            "Only the ordinary native archive is for server installation.\n\n"
+            f"Follow the [independent verification instructions]({source}/docs/how-to/verify-candidate.md"
+            "#download-a-release-with-a-signed-toolkit) before running the starter. "
+            "The original candidate signatures and their test scope still apply.\n"
+        )
     return (
         "# Experimental native Linux runtime\n\n"
         f"Exact source: `{commit}`. Version: `{metadata['version']}`.\n\n"
@@ -275,8 +322,22 @@ def release_notes(metadata, reviewed_ci_url):
         f"CI: {reviewed_ci_url}. Both packaged-artifact VM profiles, real reboot, "
         "retained deployments, rootless evaluation and the declared native upgrade pair are bound "
         "in native-release-acceptance.json and the independently verifiable VM receipts. "
-        "Capsule admission authority is separate from runtime publisher authentication.\n"
+        "Capsule admission authority is separate from runtime publisher authentication.\n\n"
+        f"{toolkit_notes}"
     ).encode()
+
+
+def published_assets(remote: dict, version: str, expected: dict) -> None:
+    assets = remote.get("assets")
+    require(remote.get("tag_name") == version and remote.get("draft") is False
+            and remote.get("prerelease") is True and isinstance(assets, list)
+            and len(assets) == len(expected) and {row["name"] for row in assets} == set(expected),
+            "published-release-inspection-required")
+    for asset in assets:
+        record = expected[asset["name"]]
+        require(asset.get("state") == "uploaded" and type(asset.get("size")) is int
+                and asset["size"] == record["size"] and asset.get("digest") == "sha256:" + record["sha256"],
+                "published-asset-digest-inspection-required")
 
 
 def publish_assets(arguments):
@@ -297,8 +358,9 @@ def publish_assets(arguments):
                                                publisher.roots, decision["publisherPolicy"])
         status, _observed = execute(command, timeout=60, maximum=2_097_152)
         require(status == 0, "acceptance-attestation-identity-mismatch")
-        authenticate_developer_selection(arguments, publisher, decision["publisherPolicy"])
-        content = release_notes(release.metadata, decision["reviewedCiUrl"])
+        selected = authenticate_developer_selection(arguments, publisher, decision["publisherPolicy"])
+        content = release_notes(release.metadata, decision["reviewedCiUrl"], decision["toolkit"])
+    staged = toolkit_files(ROOT / "target/native-toolkit", selected)
     notes = ROOT / "target/native-release-notes.md"
     require(not notes.exists(), "new-owned-release-notes-required")
     files.create(notes, content)
@@ -308,7 +370,11 @@ def publish_assets(arguments):
               (archive, "release.json", "lsf-install.pyz", "SHA256SUMS", "SHA256SUMS.sigstore.json", "developer-selection.json")]
     assets += [acceptance, bundle] + [arguments.receipts / (profile + ".json")
                                      for profile in ("local-experimental-v1", "external-capsule-v1")]
+    assets += [ROOT / "LICENSE", ROOT / "NOTICE"]
     expected = {asset.name: {"size": asset.stat().st_size, "sha256": files.digest(asset)} for asset in assets}
+    assets.extend(staged)
+    expected.update({path.name: row for path, row in staged.items()})
+    require(len(expected) == len(assets), "duplicate-toolkit-or-native-asset")
     require_remote_tag(arguments.version, arguments.commit)
     decision["publicationAttempted"] = True
     decision["publicationOutcome"] = "uncertain-inspect-remote-release-before-any-retry"
@@ -316,15 +382,10 @@ def publish_assets(arguments):
     status, output = execute(["gh", "release", "create", arguments.version, "--repo", verify.REPOSITORY,
                               "--verify-tag", "--prerelease", "--title", arguments.version + " native experimental",
                               "--notes-file", str(notes), *map(str, assets)],
-                             environment=github_environment(), timeout=180, maximum=65536, stdout_only=True)
+                             environment=github_environment(), timeout=1800, maximum=65536, stdout_only=True)
     require(status == 0, "publication-outcome-uncertain-inspect-remote-release-do-not-retry")
     remote = github("releases/tags/" + arguments.version)
-    require(remote.get("tag_name") == arguments.version and remote.get("draft") is False
-            and remote.get("prerelease") is True and len(remote.get("assets", [])) == len(expected), "published-release-inspection-required")
-    for asset in remote["assets"]:
-        require(asset["name"] in expected and asset.get("state") == "uploaded"
-                and asset["size"] == expected[asset["name"]]["size"]
-                and asset.get("digest") == "sha256:" + expected[asset["name"]]["sha256"], "published-asset-digest-inspection-required")
+    published_assets(remote, arguments.version, expected)
     require_remote_tag(arguments.version, arguments.commit)
     decision.update({"publicationOutcome": "created-and-asset-digests-verified", "releaseUrl": remote["html_url"], "assets": expected})
     files.replace(arguments.output, encode(decision))
@@ -336,6 +397,7 @@ def main():
     for name in ("version", "commit", "ci-run"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--predecessor-run", default="")
+    parser.add_argument("--toolkit-sha256", default="")
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--publish-assets", action="store_true")
     parser.add_argument("--acceptance-bundle", type=Path)

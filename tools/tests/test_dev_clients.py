@@ -88,10 +88,6 @@ class ClientSelection(unittest.TestCase):
     def test_client_download_checks_each_sdk_without_guest_tools_or_persistent_state(self):
         from unittest.mock import patch
         inputs, pin = self.download()
-        if sys.platform != "linux":
-            with self.assertRaisesRegex(DevError, "client-download-needs-linux-frontend"):
-                cli.dispatch(self.download_args(inputs, pin))
-            return
 
         def snapshot():
             return {p.relative_to(inputs): p.read_bytes() for p in inputs.rglob("*") if p.is_file()}
@@ -99,22 +95,40 @@ class ClientSelection(unittest.TestCase):
         before = snapshot()
         with patch.object(bundle, "verify_inventory") as verify_signature:
             for language in client.LANGUAGES:
-                receipt = cli.dispatch(self.download_args(inputs, pin, language))
-                self.assertEqual(receipt["language"], language)
-                self.assertEqual(receipt["indexSha256"], self.pin)
-                self.assertEqual(receipt["bundle"], "sha256:" + self.bundle)
+                args = self.download_args(inputs, pin, language)
                 target = self.root / language
-                self.assertEqual(receipt, decode((target / "client-selection.json").read_bytes()))
-                self.assertEqual([p.name for p in (target / "clients").iterdir()], [language])
-            self.assertEqual(verify_signature.call_count, len(client.LANGUAGES))
+                if sys.platform == "linux":
+                    receipt = cli.dispatch(args)
+                    self.assertEqual(receipt["language"], language)
+                    self.assertEqual(receipt["indexSha256"], self.pin)
+                    self.assertEqual(receipt["bundle"], "sha256:" + self.bundle)
+                    self.assertEqual(receipt, decode((target / "client-selection.json").read_bytes()))
+                    self.assertEqual([p.name for p in (target / "clients").iterdir()], [language])
+                else:
+                    with self.assertRaisesRegex(DevError, "client-download-needs-linux-frontend"):
+                        cli.dispatch(args)
+                    self.assertFalse(target.exists())
+            self.assertEqual(verify_signature.call_count, len(client.LANGUAGES) if sys.platform == "linux" else 0)
         self.assertEqual(snapshot(), before)
         self.assertFalse((self.root / "absent").exists())
 
-    @unittest.skipUnless(sys.platform == "linux", "the direct download contains the Linux verifier")
     def test_verify_download_before_opening_workspace_and_check_installed_profile(self):
-        from unittest.mock import Mock, patch
+        from unittest.mock import patch
         inputs, pin = self.download()
         args = self.download_args(inputs, pin, workspace=True)
+        if sys.platform == "linux":
+            self.check_workspace_download(args, inputs, pin)
+        else:
+            with patch.object(cli, "_backend") as backend, patch.object(bundle, "verify_inventory") as signatures:
+                with self.assertRaisesRegex(DevError, "client-download-needs-linux-frontend"):
+                    cli.dispatch(args)
+                backend.assert_not_called()
+                signatures.assert_not_called()
+                self.assertFalse(args.destination.exists())
+                self.assertFalse((self.root / "absent").exists())
+
+    def check_workspace_download(self, args, inputs, pin):
+        from unittest.mock import Mock, patch
         connection = Mock()
         profile = client.contract(self.contract)
         runtime = client.runtime_profile(self.release, args.runtime_sha256, profile)

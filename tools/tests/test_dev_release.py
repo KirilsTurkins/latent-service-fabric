@@ -115,7 +115,7 @@ class ToolkitRelease(unittest.TestCase):
                 cls.matrix["languages"][product.language] = {"toolBundle": inventory}
         cls.output = cls.root / "review"
         cls.args = SimpleNamespace(output=cls.output, policies=cls.approved, developer_run=10, source_commit=SOURCE,
-                                   qualification_run=12)
+                                   qualification_run=12, reviewed_sha256=None, version=None)
         with patch.object(shutil, "which", return_value=str(cls.verifier)), \
                 patch.object(stage.transaction_build_matrix, "collect", return_value=cls.matrix) as builds, \
                 patch.object(stage.transaction_installed_matrix, "installed", return_value=cls.observed) as installs, \
@@ -212,6 +212,45 @@ class ToolkitRelease(unittest.TestCase):
                 self.assertEqual(self.payloads[record["asset"]], original.read_bytes())
         with self.assertRaisesRegex(DevError, "new-review-directory"):
             stage.prepare(self.args)
+
+    def test_read_only_job_reconstructs_every_reviewed_asset_or_stages_nothing(self):
+        from tools import native_release_gate as gate
+
+        args = SimpleNamespace(source_commit=None, version=VERSION, reviewed_sha256=self.receipt["selectionSha256"],
+                               output=self.work / "checked", developer_run=None, qualification_run=None, policies=None)
+        reviewed = {**TERMS, "release-selection.json": encode(self.index)}
+        with patch.object(gate.files, "read", side_effect=lambda path, limit: reviewed[path.name]), \
+                patch.object(shutil, "which", return_value=str(self.verifier)), \
+                patch.object(stage.transaction_build_matrix, "collect", return_value=self.matrix) as builds, \
+                patch.object(stage.transaction_installed_matrix, "installed", return_value=self.observed) as installs, \
+                patch.object(dev_candidate, "successful_run", side_effect=lambda v, w, n, p: n), \
+                patch.object(dev_candidate, "download", side_effect=self.download), \
+                patch.object(bundle, "verify_inventory") as signatures:
+            for pin in ("", "a" * 64, digest(b"other selection")):
+                with self.assertRaisesRegex(InstallError, "approved-toolkit-selection-digest-required"):
+                    stage.prepare(SimpleNamespace(**{**vars(args), "reviewed_sha256": pin}))
+            for name in ("developer_run", "qualification_run", "policies", "source_commit"):
+                with self.assertRaisesRegex(DevError, "requires-only-version-and-digest"):
+                    stage.prepare(SimpleNamespace(**{**vars(args), name: getattr(self.args, name)}))
+            builds.assert_not_called()
+            self.assertFalse(args.output.exists())
+            self.assertEqual(stage.prepare(args), self.receipt)
+            builds.assert_called_once_with(10, SOURCE)
+            installs.assert_called_once_with(12, self.matrix)
+            self.assertEqual(signatures.call_count, 18)
+            copies = {p.name: p.read_bytes() for p in (args.output / "assets").iterdir()}
+            self.assertEqual(copies, {k: raw for k, raw in self.payloads.items() if k.startswith("dev-")})
+            self.assertEqual((args.output / release.SELECTION).read_bytes(), reviewed["release-selection.json"])
+
+            # The operator selected a consistent file list, but an original proof has since changed.
+            changed = copy.deepcopy(self.index)
+            changed["bundles"]["setup"]["files"][0]["sha256"] = "0" * 64
+            reviewed["release-selection.json"] = encode(changed)
+            args.reviewed_sha256 = digest(reviewed["release-selection.json"])
+            args.output = self.work / "changed"
+            with self.assertRaisesRegex(DevError, "restaged-toolkit-differs"):
+                stage.prepare(args)
+            self.assertFalse(args.output.exists())
 
     def test_publisher_matches_current_version_and_distribution_notices_before_publication(self):
         reviewed_toolkit(self.index, VERSION, TERMS["LICENSE"], TERMS["NOTICE"])
