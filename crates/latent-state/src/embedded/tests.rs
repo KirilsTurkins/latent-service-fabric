@@ -27,6 +27,7 @@ fn check_backing_file_pressure(maximum: u64, failing_growth: Option<ErrorKind>) 
     let value = vec![7; 256 * 1024];
     let history = key(Family::State, "fill/history");
     let mut previous = None;
+    let mut last_commit = store.logical_capacity().unwrap();
     let mut refused = None;
     for sequence in 0_u32..64 {
         let data = key(Family::State, &format!("fill/{sequence:03}"));
@@ -55,7 +56,10 @@ fn check_backing_file_pressure(maximum: u64, failing_growth: Option<ErrorKind>) 
             accepted = true;
             Ok::<_, std::convert::Infallible>(())
         }) {
-            Ok(()) => previous = Some(next),
+            Ok(()) => {
+                previous = Some(next);
+                last_commit = store.logical_capacity().unwrap();
+            }
             Err(FencedStoreError::Store(StoreError::Capacity)) => {
                 assert!(!accepted);
                 refused = Some((sequence, data));
@@ -68,9 +72,11 @@ fn check_backing_file_pressure(maximum: u64, failing_growth: Option<ErrorKind>) 
     assert!(sequence > 0);
     assert!(std::fs::metadata(&path).unwrap().len() <= maximum);
     assert!(matches!(store.snapshot(), Err(StoreError::Unavailable)));
+    assert_eq!(store.logical_capacity(), Err(StoreError::Unavailable));
     drop(store);
     let (store, _) =
         EmbeddedStore::open_bounded_file(file(&path), StoreLimits::default(), maximum).unwrap();
+    assert_eq!(store.logical_capacity().unwrap(), last_commit);
     let view = store.snapshot().unwrap();
     assert_eq!(view.get(&history).unwrap(), previous);
     assert_eq!(view.get(&data).unwrap(), None);
@@ -112,6 +118,12 @@ fn promised_disposition_capacity_cannot_be_consumed_by_unrelated_writers() {
             }],
         })
         .unwrap();
+    let before = store.logical_capacity().unwrap();
+    assert_eq!(
+        before.charged_bytes,
+        reserved_key.key.len() + 1 + reserved.len() + 3000
+    );
+    assert_eq!(before.value_bytes, reserved.len());
     let unrelated = AtomicBatch {
         expectations: vec![],
         mutations: vec![RowMutation {
@@ -120,6 +132,7 @@ fn promised_disposition_capacity_cannot_be_consumed_by_unrelated_writers() {
         }],
     };
     assert_eq!(store.apply(unrelated), Err(StoreError::Capacity));
+    assert_eq!(store.logical_capacity().unwrap(), before);
     assert_eq!(
         store
             .snapshot()
@@ -146,6 +159,10 @@ fn promised_disposition_capacity_cannot_be_consumed_by_unrelated_writers() {
         })
         .unwrap();
     assert_eq!(store.snapshot().unwrap().get(&reserved_key), Ok(None));
+    let after = store.logical_capacity().unwrap();
+    assert_eq!(after.rows, 1);
+    assert_eq!(after.value_bytes, 2000);
+    assert_eq!(after.charged_bytes, 2000 + 1 + b"terminal-rejection".len());
     assert_eq!(
         store
             .snapshot()

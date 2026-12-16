@@ -125,6 +125,16 @@ impl SelectionPin {
         expected: Option<&latent_manifest::DeploymentManifest>,
         action: &mut dyn FnMut() -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
+        self.with_sources(publication, expected, None, action)
+    }
+
+    fn with_sources(
+        &self,
+        publication: &ReleaseUseEligibility,
+        expected: Option<&latent_manifest::DeploymentManifest>,
+        source: Option<&ReleaseUseEligibility>,
+        action: &mut dyn FnMut() -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
         let owner = self.current.upgrade().ok_or_else(denied)?;
         let current = owner.try_read().map_err(|_| unavailable())?;
         // HTTP trigger publication changes the shared control transaction only.
@@ -150,6 +160,9 @@ impl SelectionPin {
             let checker = checker.ok_or_else(denied)?;
             self.publication.check_with(checker)?;
             publication.check_with(checker)?;
+            if let Some(prior) = source {
+                prior.check_with(checker)?;
+            }
             let mut result = None;
             self.lifecycle
                 .with_current(&self.namespace, self.write, || {
@@ -159,6 +172,26 @@ impl SelectionPin {
                 .map_err(|_| denied())?;
             result.ok_or_else(denied)?
         })
+    }
+}
+
+impl InstalledTransactionSelection {
+    /// Seal a separately authorized historical sender alongside a live writer.
+    /// Both releases must pass the same admission fence. Only the writer
+    /// matches the route and can authorize a transaction installation.
+    pub fn with_dispatch_source(
+        &self,
+        writer: &ReleaseUseEligibility,
+        source: &ReleaseUseEligibility,
+        action: &mut dyn FnMut() -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        if writer.tenant() != source.tenant()
+            || writer.publication() == source.publication()
+            || !self.pin.write
+        {
+            return Err(denied());
+        }
+        self.pin.with_sources(writer, None, Some(source), action)
     }
 }
 

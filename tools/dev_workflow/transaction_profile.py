@@ -1,4 +1,4 @@
-"""An explicitly reviewed aggregate event profile carries references, never provider credentials."""
+"""Reviewed transaction profiles carry references, never provider credentials."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,8 @@ import re
 from . import paths
 from .common import TRANSACTION_HOST_ABI, decode, identifier, members, require
 
+DRAFT_PROFILE = "latent.dev.order-draft-profile.v1"
+DRAFT_SOURCE = "order-draft-source.json"
 STATE = "latent:state/key-value@0.2.0"
 INTENT = "latent:intents/staging@0.1.0"
 CAPABILITIES = {
@@ -27,10 +29,21 @@ OPERATIONS = {
 
 def policies(descriptor):
     require(descriptor["hostAbi"] == TRANSACTION_HOST_ABI, "transaction-profile-requires-transaction-abi")
-    selected = members(descriptor["transactionProfile"], {"schemaVersion", "idempotencyProfile", "policies"})
-    require(selected["schemaVersion"] == "latent.dev.transaction-profile.v1"
-            and isinstance(selected["idempotencyProfile"], str)
-            and re.fullmatch(r"js-window-v1:[0-9a-f]{64}", selected["idempotencyProfile"]),
+    selected = descriptor["transactionProfile"]
+    require(isinstance(selected, dict), "transaction-profile-object-required")
+    if selected.get("schemaVersion") == DRAFT_PROFILE:
+        from .order_draft import names
+        members(selected, {"schemaVersion", "draftId", "eventProfile", "httpProfile", "policies"})
+        names(descriptor["language"], selected["draftId"])
+        require(isinstance(selected["httpProfile"], str)
+                and re.fullmatch(r"qualified-http-v1:[0-9a-f]{64}", selected["httpProfile"]),
+                "reviewed-order-draft-http-profile-required")
+        event = selected["eventProfile"]
+    else:
+        members(selected, {"schemaVersion", "idempotencyProfile", "policies"})
+        require(selected["schemaVersion"] == "latent.dev.transaction-profile.v1", "unknown-transaction-profile")
+        event = selected["idempotencyProfile"]
+    require(isinstance(event, str) and re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event),
             "reviewed-transaction-event-profile-required")
     language = descriptor["language"]
     names = {"state", "staging"}
@@ -45,13 +58,46 @@ def policies(descriptor):
     return values
 
 
-def inputs(descriptor, project_raw, companion):
+def draft_inputs(descriptor, owner, companion, origin: bytes, *, initializing: bool):
+    from tools.transaction_guest_project import (
+        EVENT_REQUIREMENTS, HTTP_REQUIREMENTS, REFERENCE_WORLD, reference_binding,
+        reference_http_requirements, reference_event_requirements,
+    )
+    profile = descriptor["transactionProfile"]
+    marker = decode(origin, 8192)
+    fields = {"formatVersion", "application", "language", "world", "draftId", "source", "sourceDigest",
+              "witDigest", "stateSchema", "namespace"}
+    members(marker, fields if initializing else fields | {"httpProfile", "eventProfile"})
+    from .order_draft import names
+    binding = reference_binding(owner, companion)
+    name, service, namespace = names(descriptor["language"], profile["draftId"])
+    require((owner["name"], owner["service"], binding["namespace"]) == (name, service, namespace),
+            "order-draft-selection-mismatch")
+    require(marker["formatVersion"] == 1 and marker["application"] == "order-draft-v1"
+            and marker["world"] == REFERENCE_WORLD and marker["language"] == descriptor["language"]
+            and isinstance(marker["draftId"], str)
+            and marker["namespace"] == binding["namespace"] == "order-drafts-" + marker["draftId"]
+            and marker["stateSchema"] == binding["stateSchema"], "order-draft-template-binding-changed")
+    selected = {**marker, "httpProfile": profile["httpProfile"], "eventProfile": profile["eventProfile"]}
+    return {name: json.dumps(value, indent=2).encode() + b"\n" for name, value in (
+        (DRAFT_SOURCE, selected),
+        (EVENT_REQUIREMENTS, reference_event_requirements(owner, companion, selected["eventProfile"])),
+        (HTTP_REQUIREMENTS, reference_http_requirements(owner, companion, selected["httpProfile"])),
+    )}
+
+
+def inputs(descriptor, project_raw, companion, *, draft=None, initializing=False):
     """Use the same application inputs as the six language creators."""
-    from tools.transaction_guest_project import current_event_requirements, EVENT_REQUIREMENTS
+    from tools.transaction_guest_project import current_event_requirements, EVENT_REQUIREMENTS, REFERENCE_WORLD
     policies(descriptor)
     owner = decode(project_raw)
     require(owner.get("service") == descriptor["service"] and owner.get("name") == descriptor["name"]
             and owner.get("tenant") == descriptor["tenant"], "transaction-profile-application-mismatch")
+    if descriptor["transactionProfile"]["schemaVersion"] == DRAFT_PROFILE:
+        require(draft is not None and owner.get("world") == REFERENCE_WORLD,
+                "order-draft-template-required")
+        return draft_inputs(descriptor, owner, companion, draft, initializing=initializing)
+    require(draft is None and owner.get("world") != REFERENCE_WORLD, "aggregate-template-required")
     language = descriptor["language"]
     profile = descriptor["transactionProfile"]["idempotencyProfile"]
     event = current_event_requirements(owner, companion, profile)
@@ -62,22 +108,28 @@ def inputs(descriptor, project_raw, companion):
 
 def deployment_grants(descriptor, source: Path):
     """Check the selected requirement against the actual signed package inputs before publishing."""
-    from tools.transaction_guest_project import EVENT_REQUIREMENTS
+    from tools.transaction_guest_project import EVENT_REQUIREMENTS, HTTP_REQUIREMENTS
     selected = policies(descriptor)
     artifacts = descriptor["artifacts"]
     app = source / descriptor["build"]["workingDirectory"]
     companion = paths.read(source, artifacts["transactionBinding"])
     require(paths.read(app, "transaction-binding.json") == companion, "transaction-profile-companion-changed")
-    expected = inputs(descriptor, paths.read(app, "capsule-project.json"), companion)
+    draft = descriptor["transactionProfile"]["schemaVersion"] == DRAFT_PROFILE
+    expected = inputs(descriptor, paths.read(app, "capsule-project.json"), companion,
+                      draft=paths.read(app, DRAFT_SOURCE, 8192) if draft else None)
     for name, value in expected.items():
         require(paths.read(app, name, 8192) == value, "transaction-profile-edited-reselect-required")
     recipe = decode(paths.read(source, artifacts["packageSource"]))
-    layers = [row for row in recipe.get("layers", []) if row.get("path") == EVENT_REQUIREMENTS]
-    require(len(layers) == 1 and layers[0].get("role") == "asset" and layers[0].get("mediaType") == "application/json"
-            and layers[0].get("source") == EVENT_REQUIREMENTS, "transaction-package-event-asset-required")
+    assets = {EVENT_REQUIREMENTS, HTTP_REQUIREMENTS} if draft else {EVENT_REQUIREMENTS}
+    layers = [row for row in recipe.get("layers", []) if row.get("path") in {EVENT_REQUIREMENTS, HTTP_REQUIREMENTS}]
+    require(len(layers) == len(assets) and {row["path"] for row in layers} == assets,
+            "transaction-package-effect-assets-required")
     package = source / Path(artifacts["packageSource"]).parent
-    require(paths.read(package, EVENT_REQUIREMENTS, 8192) == expected[EVENT_REQUIREMENTS],
-            "transaction-profile-package-mismatch")
+    for layer in layers:
+        name = layer["path"]
+        require(layer.get("role") == "asset" and layer.get("mediaType") == "application/json"
+                and layer.get("source") == name, "transaction-package-effect-asset-required")
+        require(paths.read(package, name, 8192) == expected[name], "transaction-profile-package-mismatch")
     capsule = decode(paths.read(source, artifacts["capsule"]))
     imports = capsule.get("imports")
     require(isinstance(imports, list) and len(imports) == len(selected)

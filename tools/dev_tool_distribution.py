@@ -222,6 +222,31 @@ def compiler_inventory(payload: Path, commit: str, language: str, *, host_abi: s
     return value
 
 
+def command_scenarios(directory: Path, name: str, query: dict) -> list:
+    """Only explicit selections can write. Both examples expect an untouched namespace."""
+    draft = name == "order-draft"
+    method = "edit" if draft else "update"
+    keys = [b"drafts/demo/draft", b"drafts/demo/summary"] if draft else [b"aggregate/count"]
+    command = {**query, "function": method, "required": False,
+               "requires": ["transactional-state", "transactional-command"]}
+    scope = command.pop("transactionQuery")
+    cases = []
+    for suffix, reject, category, effects in (
+        (method, False, "success", 2 if draft else 1), ("reject", True, "declared-error", 0),
+    ):
+        input_path = f"tests/{suffix}-input.json"
+        value = ({"draft-id": "demo", "expected-revision": "0", "units": 9, "reject": reject}
+                 if draft else {"delta": 1, "reject": reject})
+        (directory / input_path).write_bytes(encode([value]))
+        cases.append({**command, "id": name + "-" + suffix, "input": input_path,
+                      "expect": {"category": category},
+                      "transactionCommand": {**scope,
+                        "expectedVersions": [{"key": base64.b64encode(key).decode("ascii"),
+                                              "absent": True} for key in keys],
+                        "expectedEffectCount": effects}})
+    return cases
+
+
 def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST_ABI) -> dict:
     guest_host_abi(host_abi)
     inventory = tool_inventory.validate(decode(paths.read(payload, "guest-tools.json", tool_inventory.MAX_DOCUMENT), tool_inventory.MAX_DOCUMENT),
@@ -239,12 +264,17 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
             for name, path, version in tools]
     selected = {"path": "guest-tools.json", "sha256": file_digest(payload / "guest-tools.json")[0]}
     result = {}
-    examples = ({"transactional-aggregate": ("query", [([], None, 0)])}
+    examples = ({"transactional-aggregate": ("query", [([], None, 0)]),
+                 "order-draft": ("query", [(["demo"], None, 0)])}
                 if host_abi == TRANSACTION_HOST_ABI else TUTORIAL_CASES)
     for name, (function, cases) in examples.items():
         directory = payload / "templates" / language / name
         directory.mkdir(mode=0o700, parents=True)
-        app = creator.create(directory / "app", name)
+        if name == "order-draft":
+            from tools.stateful_reference_project import create
+            app = create(directory / "app", language)
+        else:
+            app = creator.create(directory / "app", name)
         owner = json.loads((app / "capsule-project.json").read_bytes())
         (directory / "tests").mkdir(mode=0o700)
         entries = []
@@ -281,21 +311,7 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                 if language == "go":
                     entries[-1]["requires"].append("random")
         if host_abi == TRANSACTION_HOST_ABI:
-            count_key = base64.b64encode(b"aggregate/count").decode("ascii")
-            command = {**entries[0], "function": "update", "required": False,
-                       "requires": ["transactional-state", "transactional-command"]}
-            scope = command.pop("transactionQuery")
-            for suffix, reject, category, effects in (
-                ("update", False, "success", 1),
-                ("reject", True, "declared-error", 0),
-            ):
-                input_path = f"tests/{suffix}-input.json"
-                (directory / input_path).write_bytes(encode([{"delta": 1, "reject": reject}]))
-                entries.append({**command, "id": name + "-" + suffix, "input": input_path,
-                                "expect": {"category": category},
-                                "transactionCommand": {**scope,
-                                    "expectedVersions": [{"key": count_key, "absent": True}],
-                                    "expectedEffectCount": effects}})
+            entries.extend(command_scenarios(directory, name, entries[0]))
         if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
             grants = entries[0]["execution"]["grants"]
             # The maintained runtimes cannot initialize when their required

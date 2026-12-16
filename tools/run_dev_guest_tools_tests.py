@@ -19,6 +19,20 @@ from tools.dev_workflow import build, build_cache, paths, project, snapshot, sta
 from tools.dev_workflow.common import DevError, GUEST_HOST_ABIS, HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, encode, guest_host_abi, require
 
 
+def draft_profile(language):
+    """Compile and sign inert selectors. This does not provision either provider."""
+    from tools.dev_workflow.transaction_profile import DRAFT_PROFILE
+    policies = {"state": "draft-state", "staging": "draft-stage"}
+    if language in {"java", "dotnet", "go"}:
+        policies["clockMonotonic"] = "clock-nanos"
+    if language in {"java", "go"}:
+        policies["clockWall"] = "clock-wall"
+    if language == "go":
+        policies["random"] = "runtime-random"
+    return {"schemaVersion": DRAFT_PROFILE, "draftId": "alice", "policies": policies,
+            "eventProfile": "js-window-v1:" + "3" * 64, "httpProfile": "qualified-http-v1:" + "4" * 64}
+
+
 def exercise(payload: Path, packager: Path, output: Path, language: str, *, source_node: Path | None = None,
              host_abi: str = HOST_ABI) -> dict:
     require(language in project.LANGUAGES, "unsupported-application-build-test-language")
@@ -30,7 +44,7 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
     tool_inventory.validate(decode(raw_inventory, tool_inventory.MAX_DOCUMENT), language, project.LANGUAGES[language],
                             "linux-x86_64", host_abi=host_abi)
     index = decode(paths.read(payload, "templates.json"))
-    expected_templates = {"transactional-aggregate"} if phase4 else {"greeting", "word-count", "shipping"}
+    expected_templates = {"transactional-aggregate", "order-draft"} if phase4 else {"greeting", "word-count", "shipping"}
     require(set(index["templates"]) == expected_templates, "maintained-templates-for-selected-abi-required")
     output.mkdir(mode=0o700, parents=True)
     temporary = Path(tempfile.mkdtemp(prefix="lsf-" + language + "-dev-tests-"))
@@ -61,8 +75,9 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             (root / "snapshots").mkdir(mode=0o700)
             template = payload / entry["path"]
             manifest = decode(paths.read(template, "template.json"))
-            project.scaffold(template, author, manifest, entry["identity"])
-            descriptor = manifest["project"]
+            selection = draft_profile(language) if name == "order-draft" else None
+            project.scaffold(template, author, manifest, entry["identity"], transaction_profile=selection)
+            descriptor = project.load(author)[0]
             require(descriptor["language"] == language and descriptor["hostAbi"] == host_abi,
                     "maintained-template-language-and-abi-required")
             trusted = project.trust_identity(descriptor)
@@ -77,6 +92,11 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             compiled = compile_current()
             require(compile_current() == compiled, "unchanged-build-must-reuse-verified-attempt")
             source = root / "builds" / compiled["attempt"] / "source"
+            if selection is not None:
+                from tools.dev_workflow.transaction_profile import deployment_grants
+                grants = deployment_grants(descriptor, source)
+                require({row["policy"] for row in grants} == set(selection["policies"].values()),
+                        "order-draft-test-policies-required")
             complete = decode(paths.read(source, "output/BUILD-COMPLETE.json"))
             compiler = decode(paths.read(source, "output/compiler-BUILD-COMPLETE.json"))
             require(compiler["packageAssembled"] is False

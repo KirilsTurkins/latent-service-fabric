@@ -35,6 +35,17 @@ def historical_checkout(value):
     """Authenticate the current action before the exact historical pin inverse."""
     value = historical_security_actions(value)
     value = historical_zig_setup(value)
+    original = ('sudo apt-get update\n'
+                '          sudo apt-get install --yes bubblewrap')
+    reviewed = ('sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources '
+                '-o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\n'
+                '          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources '
+                '-o Dir::Etc::sourceparts=- install --yes bubblewrap')
+    if type(value) is bytes:
+        reviewed, original = reviewed.encode('ascii'), original.encode('ascii')
+    if value.count(reviewed) != 8 or original in value:
+        raise AssertionError('historical-workflow-exact-ubuntu-bubblewrap-required')
+    value = value.replace(reviewed, original)
     prefix = 'KirilsTurkins/lsf-checkout@'
     current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
     previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'

@@ -34,6 +34,8 @@ mod bounded_file;
 pub use bounded_file::{StoreFileCapacity, StoreFileStatus};
 mod charge;
 use charge::Charge;
+pub(crate) use charge::LogicalObserver;
+pub use charge::StoreLogicalCapacity;
 mod compaction;
 mod format;
 pub use compaction::{CompactionLimits, CompactionReport, CompactionStop};
@@ -165,11 +167,10 @@ pub struct AtomicBatch {
 
 pub struct EmbeddedStore {
     db: RwLock<Database>,
-    charge: Mutex<Charge>,
+    charge: Arc<charge::WriterCharge>,
     file_status: Option<StoreFileStatus>,
     limits: StoreLimits,
     views: Arc<AtomicUsize>,
-    quarantined: AtomicBool,
     reclamation: AtomicBool,
 }
 /// Opaque process-local engine identity. It grants no read or mutation access.
@@ -198,8 +199,11 @@ impl EmbeddedStore {
     pub(crate) fn limits(&self) -> StoreLimits {
         self.limits
     }
-    pub(crate) fn requires_reopen(&self) -> bool {
-        self.quarantined.load(Ordering::Acquire)
+    /// A failed backing operation or uncertain commit has quarantined this
+    /// handle. Owners must still propagate that failure to the physical store.
+    #[must_use]
+    pub fn requires_reopen(&self) -> bool {
+        self.charge.quarantined.load(Ordering::Acquire)
     }
 
     fn staging_write_error(&self, error: StorageError) -> StoreError {
@@ -212,7 +216,7 @@ impl EmbeddedStore {
             {
                 // A failed backend write/resize poisons redb's open handle even
                 // though this request never reached its acceptance fence.
-                self.quarantined.store(true, Ordering::Release);
+                self.charge.quarantined.store(true, Ordering::Release);
                 StoreError::Capacity
             }
             _ => StoreError::Unavailable,
@@ -293,11 +297,13 @@ impl EmbeddedStore {
         }
         Ok(Self {
             db: RwLock::new(db),
-            charge: Mutex::new(charge),
+            charge: Arc::new(charge::WriterCharge {
+                committed: Mutex::new(charge),
+                quarantined: AtomicBool::new(false),
+            }),
             file_status,
             limits,
             views: Arc::new(AtomicUsize::new(0)),
-            quarantined: AtomicBool::new(false),
             reclamation: AtomicBool::new(false),
         })
     }
@@ -356,7 +362,7 @@ impl EmbeddedStore {
         })
     }
     pub fn snapshot(&self) -> Result<ReadView, StoreError> {
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(StoreError::Unavailable);
         }
         if self.reclamation.load(Ordering::SeqCst) {
@@ -408,7 +414,16 @@ impl EmbeddedStore {
         batch: AtomicBatch,
         accept: impl FnOnce() -> Result<(), E>,
     ) -> Result<(), FencedStoreError<E>> {
-        self.apply_inner(batch, accept, |_| {})
+        self.apply_inner(batch, None, accept, |_| {})
+    }
+
+    pub(crate) fn apply_global_control_fenced<E>(
+        &self,
+        batch: AtomicBatch,
+        action: crate::tenant::GlobalControlAction,
+        accept: impl FnOnce() -> Result<(), E>,
+    ) -> Result<(), FencedStoreError<E>> {
+        self.apply_inner(batch, Some(action), accept, |_| {})
     }
 
     /// Destructive maintenance uses the original native view owner. No read
@@ -441,7 +456,12 @@ impl EmbeddedStore {
         batch: AtomicBatch,
         checkpoint: impl FnMut(bool),
     ) -> Result<(), StoreError> {
-        match self.apply_inner(batch, || Ok::<(), std::convert::Infallible>(()), checkpoint) {
+        match self.apply_inner(
+            batch,
+            None,
+            || Ok::<(), std::convert::Infallible>(()),
+            checkpoint,
+        ) {
             Ok(()) => Ok(()),
             Err(FencedStoreError::Store(error)) => Err(error),
             Err(FencedStoreError::Fence(never)) => match never {},
@@ -451,10 +471,11 @@ impl EmbeddedStore {
     fn apply_inner<E>(
         &self,
         mut batch: AtomicBatch,
+        control: Option<crate::tenant::GlobalControlAction>,
         accept: impl FnOnce() -> Result<(), E>,
         mut checkpoint: impl FnMut(bool),
     ) -> Result<(), FencedStoreError<E>> {
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
         self.validate_batch(&mut batch)?;
@@ -464,7 +485,11 @@ impl EmbeddedStore {
             .map_err(|_| StoreError::Unavailable)?;
         // A successor may acquire the engine writer as commit returns. It must
         // wait for that commit's charge to be published before checking quota.
-        let mut charge = self.charge.lock().map_err(|_| StoreError::Unavailable)?;
+        let mut charge = self
+            .charge
+            .committed
+            .lock()
+            .map_err(|_| StoreError::Unavailable)?;
         if self.requires_reopen() {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
@@ -484,6 +509,7 @@ impl EmbeddedStore {
                 }
             }
             next_charge = charge.after_changes(self.limits, &table, &batch.mutations)?;
+            next_charge.check_growth(*charge, self.limits, control)?;
             // redb stores the values uncompressed. Even with perfect page
             // reuse, these bytes must fit before any mutation can reach the
             // backend. The hard physical cap still covers indexes and COW.
@@ -506,7 +532,7 @@ impl EmbeddedStore {
         accept().map_err(FencedStoreError::Fence)?;
         checkpoint(false);
         if tx.commit().is_err() {
-            self.quarantined.store(true, Ordering::Release);
+            self.charge.quarantined.store(true, Ordering::Release);
             return Err(FencedStoreError::Store(StoreError::CommitUncertain));
         }
         *charge = next_charge;
@@ -589,7 +615,7 @@ impl EmbeddedStore {
         if self.file_status.is_some() {
             return Err(StoreError::Invalid);
         }
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(StoreError::Unavailable);
         }
         if self.live_views() != 0 {

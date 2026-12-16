@@ -35,7 +35,7 @@ pub(super) fn operator(subject: &str) -> AuthenticatedInvocationContext {
         claims: Metadata::from([("latent.node.operator".into(), "true".into())]),
     })
 }
-fn value(bytes: &[u8]) -> Value {
+pub(super) fn value(bytes: &[u8]) -> Value {
     Value {
         bytes: bytes.to_vec(),
         media_type: "application/octet-stream".into(),
@@ -248,7 +248,7 @@ async fn setup_recovery(
     let fixture = Fixture::with_effect_authority(&authority).await;
     setup_fixture(fixture, authority, original, true, maximum).await
 }
-async fn setup_fixture(
+pub(super) async fn setup_fixture(
     mut fixture: Fixture,
     authority: EffectAuthorityOwner,
     original: Option<latent_effects::dispatch::Disposition>,
@@ -425,7 +425,7 @@ fn rule(binding: &StateManagementBinding) -> EffectRule {
     }
 }
 
-fn admission(binding: &StateManagementBinding) -> AdmissionInput {
+pub(super) fn admission(binding: &StateManagementBinding) -> AdmissionInput {
     let caller = latent_capabilities::namespace::CallerScope::derive(
         operator("alice").principal(),
         &latent_capabilities::namespace::RecoverySelection::OriginalCaller,

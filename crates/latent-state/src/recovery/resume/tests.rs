@@ -76,6 +76,15 @@ fn count_and_java_activate_once_with_original_cells_progress_and_tenant_census()
         assert_eq!(after.history, receipt.history().unwrap());
         assert_eq!(after.namespace.status, NamespaceStatus::Active);
         assert_eq!(after.history.status, HistoryStatus::Ready);
+        let source = &fixture.request.scope.state_schema;
+        let view = fixture.store.snapshot().unwrap();
+        let matches = |record, schema| {
+            crate::recovery::migration::matches_effect_source(&view, record, schema).unwrap()
+        };
+        assert!(matches(&after.namespace, source));
+        assert!(!matches(&before.namespace, source));
+        assert!(!matches(&after.namespace, &after.namespace.state_schema));
+        drop(view);
         assert_eq!(after.history.epochs, before.history.epochs);
         assert_eq!(
             after.namespace.version.incarnation,

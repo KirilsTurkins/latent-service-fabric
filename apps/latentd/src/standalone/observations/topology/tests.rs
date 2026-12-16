@@ -410,12 +410,37 @@ fn phase4_storage_rows_keep_ordinary_and_recovery_pressure_separate() {
         recovery_retained_bytes: 2048,
         ..StoreIoSnapshot::default()
     };
-    let rows = optional::state_storage_rows(&limits, Some(observed), 100_000, Some(40_960))
-        .map(|row| (row.name, row.configured, row.active));
+    let engine = latent_state::embedded::StoreLimits {
+        maximum_rows: 20,
+        maximum_logical_bytes: 25_000,
+        ..Default::default()
+    };
+    let logical = latent_state::embedded::StoreLogicalCapacity {
+        row_limit: engine.maximum_rows,
+        rows: 11,
+        ordinary_row_limit: 18,
+        byte_limit: engine.maximum_logical_bytes,
+        charged_bytes: 12_000,
+        ordinary_byte_limit: 16_726,
+        value_bytes: 2000,
+    };
+    let rows = optional::state_storage_rows(
+        &limits,
+        Some(observed),
+        100_000,
+        Some(40_960),
+        &engine,
+        Some(logical),
+    )
+    .map(|row| (row.name, row.configured, row.active));
     assert_eq!(
         rows,
         [
             ("state-store-backing-file", 100_000, Some(40_960)),
+            ("state-store-logical-rows", 20, Some(11)),
+            ("state-store-logical-bytes", 25_000, Some(12_000)),
+            ("state-store-ordinary-row-budget", 20, Some(13)),
+            ("state-store-ordinary-byte-budget", 25_000, Some(20_274)),
             ("state-store-workers", 3, Some(3)),
             ("state-store-ordinary-queue", 4, Some(3)),
             ("state-store-recovery-queue", 2, Some(2)),
@@ -425,9 +450,26 @@ fn phase4_storage_rows_keep_ordinary_and_recovery_pressure_separate() {
             ("state-store-recovery-retained-bytes", 4096, Some(2048)),
         ]
     );
-    assert!(optional::state_storage_rows(&limits, None, 100_000, None)
-        .iter()
-        .all(|row| row.active.is_none()));
+    let occupied = latent_state::embedded::StoreLogicalCapacity {
+        rows: 19,
+        charged_bytes: 18_000,
+        ..logical
+    };
+    let paused =
+        optional::state_storage_rows(&limits, None, 100_000, None, &engine, Some(occupied));
+    assert_eq!(
+        (paused[1].active, paused[2].active),
+        (Some(19), Some(18_000))
+    );
+    assert_eq!(
+        (paused[3].active, paused[4].active),
+        (Some(20), Some(25_000))
+    );
+    assert!(
+        optional::state_storage_rows(&limits, None, 100_000, None, &engine, None)
+            .iter()
+            .all(|row| row.active.is_none())
+    );
     assert_eq!(
         capacity::PHASE4_MAXIMUM_ENTRIES,
         capacity::MAXIMUM_ENTRIES + rows.len()

@@ -143,6 +143,7 @@ pub(super) fn operation(
             dispatch_binding: "metadata-only".into(),
             dispatch_policies: vec!["native".into()],
             dispatch_authority: None,
+            retained_dispatch: None,
         }),
         deferred_event: None,
     }

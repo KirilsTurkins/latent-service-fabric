@@ -91,6 +91,90 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             with self.assertRaises(common.DevError):
                 build_artifacts.verify_receipt(source, {"artifacts": artifacts}, {"artifacts": recorded})
 
+    def _reviewed_order_draft(self, language, payload, result):
+        from tools.dev_workflow import snapshot, transaction_profile as profile
+        from tools.run_dev_guest_tools_tests import draft_profile
+        from tools.transaction_guest_project import EVENT_REQUIREMENTS, HTTP_REQUIREMENTS
+        entry = result["order-draft"]
+        template = payload / entry["path"]
+        manifest = common.decode((template / "template.json").read_bytes())
+        selector = draft_profile(language)
+        dest = payload / "authored-draft"
+        project.scaffold(template, dest, manifest, entry["identity"], transaction_profile=selector)
+        descriptor = project.load(dest)[0]
+        record = common.decode((dest / "snapshot.json").read_bytes())
+        snapshot.verify_contents(record, {item["path"]: (dest / item["path"]).read_bytes() for item in record["files"]})
+        self.assertNotEqual(record["identity"], manifest["snapshot"]["identity"])
+        self.assertEqual(descriptor["template"]["sha256"], manifest["snapshot"]["identity"])
+        self.assertNotEqual(project.trust_identity(descriptor), project.trust_identity(manifest["project"]))
+        cases = common.decode((dest / "tests/scenarios.json").read_bytes())["scenarios"]
+        query, command, reject = cases
+        self.assertEqual(query["transactionQuery"]["namespace"], "order-drafts-alice")
+        self.assertEqual(descriptor["service"], "examples/order-draft-" + language + "-alice")
+        self.assertEqual(query["transactionQuery"]["route"], descriptor["name"])
+        from tools.stateful_reference_project import create
+        authored = create(payload / "standalone", language, draft_id="alice",
+                          http_profile=selector["httpProfile"], event_profile=selector["eventProfile"])
+        expected_files = {p.relative_to(authored): common.digest(p.read_bytes()) for p in authored.rglob("*") if p.is_file()}
+        installed = dest / "app"
+        self.assertEqual({p.relative_to(installed): common.digest(p.read_bytes()) for p in installed.rglob("*") if p.is_file()},
+                         expected_files)
+        self.assertEqual(common.decode((dest / query["input"]).read_bytes()), ["alice"])
+        self.assertTrue(query["required"])
+        for case, effects in ((command, 2), (reject, 0)):
+            self.assertFalse(case["required"])
+            self.assertEqual(case["function"], "edit")
+            scope = case["transactionCommand"]
+            self.assertEqual(scope["expectedEffectCount"], effects)
+            self.assertEqual(scope["expectedVersions"], [
+                {"key": base64.b64encode(b"drafts/alice/" + name).decode(), "absent": True}
+                for name in (b"draft", b"summary")])
+            self.assertEqual(common.decode((dest / case["input"]).read_bytes()), [
+                {"draft-id": "alice", "expected-revision": "0", "units": 9, "reject": case is reject}])
+        app = dest / "app"
+        output = dest / "output"
+        output.mkdir()
+        (output / "transaction-binding.json").write_bytes((app / "transaction-binding.json").read_bytes())
+        imports = [{"contract": profile.CAPABILITIES[name], "optional": False} for name in selector["policies"]]
+        (output / "capsule.json").write_bytes(common.encode({"imports": imports}))
+        layers = []
+        for name, binding, field in ((EVENT_REQUIREMENTS, "draft-change", "eventProfile"),
+                                     (HTTP_REQUIREMENTS, "draft-http", "httpProfile")):
+            raw = (app / name).read_bytes()
+            value = common.decode(raw)
+            self.assertEqual(value["binding"], binding)
+            self.assertEqual(value["idempotencyProfile"], selector[field])
+            self.assertEqual(value["namespace"], "order-drafts-alice")
+            self.assertEqual(value["companionDigest"], common.digest((app / "transaction-binding.json").read_bytes()))
+            (output / name).write_bytes(raw)
+            layers.append({"role": "asset", "path": name, "source": name, "mediaType": "application/json"})
+        recipe = output / "package-source.json"
+        recipe.write_bytes(common.encode({"layers": layers}))
+        grants = profile.deployment_grants(descriptor, dest)
+        self.assertEqual({row["policy"] for row in grants}, set(selector["policies"].values()))
+        self.assertFalse({"publish", "send", "dispatch"} & {op for row in grants for op in row["operations"]})
+        for broken in (layers[:1], layers[1:], layers + layers[:1],
+                       [layers[0], dict(layers[1], source=EVENT_REQUIREMENTS)]):
+            recipe.write_bytes(common.encode({"layers": broken}))
+            with self.assertRaises(common.DevError):
+                profile.deployment_grants(descriptor, dest)
+        recipe.write_bytes(common.encode({"layers": layers}))
+        (output / HTTP_REQUIREMENTS).write_bytes((app / EVENT_REQUIREMENTS).read_bytes())
+        with self.assertRaisesRegex(common.DevError, "transaction-profile-package-mismatch"):
+            profile.deployment_grants(descriptor, dest)
+        for bad in (dict(selector, draftId="../alice"), dict(selector, draftId="b" * 33),
+                    dict(selector, httpProfile=selector["eventProfile"]), dict(selector, eventProfile="*"),
+                    dict(selector, secret="forbidden"), dict(selector, policies=dict(selector["policies"], send="unsafe"))):
+            with self.assertRaises(common.DevError):
+                project.scaffold(template, payload / "refused", manifest, entry["identity"], transaction_profile=bad)
+            self.assertFalse((payload / "refused").exists())
+        # Replacing a profile never masks an altered source marker.
+        marker = template / "app" / profile.DRAFT_SOURCE
+        marker.write_bytes(marker.read_bytes() + b" ")
+        with self.assertRaisesRegex(common.DevError, "snapshot-bytes-mismatch"):
+            project.scaffold(template, payload / "refused", manifest, entry["identity"], transaction_profile=selector)
+        self.assertFalse((payload / "refused").exists())
+
     def _reviewed_application(self, language, captured, payload, identity):
         from tools.dev_workflow import transaction_profile as profile
         policies = {"state": "aggregate-state", "staging": "aggregate-stage"}
@@ -174,7 +258,8 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                     templates(payload, "a" * 40, language)
                 self.assertFalse((payload / "templates").exists())
                 result = templates(payload, "a" * 40, language, host_abi=common.TRANSACTION_HOST_ABI)
-                self.assertEqual(set(result), {"transactional-aggregate"})
+                self.assertEqual(set(result), {"transactional-aggregate", "order-draft"})
+                self._reviewed_order_draft(language, payload, result)
                 captured = payload / result["transactional-aggregate"]["path"]
                 selected = json.loads((captured / "template.json").read_bytes())["project"]
                 self.assertEqual(selected["hostAbi"], common.TRANSACTION_HOST_ABI)
@@ -242,7 +327,7 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             inventories = set()
             for candidate, source, abi, expected in (
                 (standard, root / "candidate", common.HOST_ABI, {"greeting", "shipping", "word-count"}),
-                (transaction, root / "transaction/candidate", common.TRANSACTION_HOST_ABI, {"transactional-aggregate"}),
+                (transaction, root / "transaction/candidate", common.TRANSACTION_HOST_ABI, {"transactional-aggregate", "order-draft"}),
             ):
                 target = source / "expanded"
                 bundle.extract(source, candidate, target)

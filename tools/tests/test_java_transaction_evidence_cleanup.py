@@ -411,6 +411,8 @@ class EvidenceFinalization(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             args = arguments(root / "campaign")
+            if module is pending:
+                args.pending_migration = False
             original = ValueError("original-identity-refusal")
             target = early if early_mode else terminal
             operation = "selection" if early_mode else "tool_identity"

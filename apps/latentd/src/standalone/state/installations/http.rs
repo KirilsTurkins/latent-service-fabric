@@ -104,6 +104,7 @@ pub(in crate::standalone::state) fn recovery_profile(
 )]
 pub(super) fn install(
     asset: &SelectedTransactionAsset,
+    writer: Option<&SelectedTransactionAsset>,
     operation: &OperationSettings,
     deployment: &DeploymentManifest,
     adapters: &[Arc<HttpEffectAdapter>],
@@ -255,7 +256,7 @@ pub(super) fn install(
         let fresh = registry.register(dispatch)?;
         let mut rule = Some(rule);
         policy.with_control_generation(&generation, deadline, &mut |_| {
-            selected.with_current(asset.publication(), &mut || {
+            let mut publish = || {
                 original
                     .with_live(|| {
                         if fresh {
@@ -267,10 +268,66 @@ pub(super) fn install(
                         }
                     })
                     .map_err(|_| denied())?
-            })
+            };
+            if let Some(current) = writer {
+                selected.with_dispatch_source(
+                    current.publication(),
+                    asset.publication(),
+                    &mut publish,
+                )
+            } else {
+                selected.with_current(asset.publication(), &mut publish)
+            }
         })?;
     }
-    Ok(Some((intent_name, binding)))
+    // A prior publication has no guest installation or staging binding.
+    Ok(writer.is_none().then_some((intent_name, binding)))
+}
+
+/// Keep a specific already-authorized HTTP service source after the
+/// in-place v1 -> v2 rewrite. No route, immediate grant or caller moves.
+pub(super) fn check_migrated_source(
+    view: &latent_state::embedded::ReadView,
+    namespace: &latent_state::namespace::NamespaceRecord,
+    sender: &SelectedTransactionAsset,
+    writer: &SelectedTransactionAsset,
+) -> Result<(), PlatformError> {
+    let source = sender.declaration();
+    let target = writer.declaration();
+    if source.capsule != target.capsule
+        || source.deployment != target.deployment
+        || source.binding != target.binding
+        || source.namespace != target.namespace
+        || source.namespace != namespace.id.0
+        || target.state_schema != namespace.state_schema
+        || source.host_abi_digest != target.host_abi_digest
+        || source.profile != target.profile
+        || sender.deferred_event_requirements().is_some()
+        || writer.deferred_event_requirements().is_some()
+        || !latent_state::recovery::migration::matches_effect_source(
+            view,
+            namespace,
+            &source.state_schema,
+        )
+        .map_err(|_| denied())?
+    {
+        return Err(denied());
+    }
+    let requirements = |asset: &SelectedTransactionAsset| -> Result<Requirements, PlatformError> {
+        let (_, document) = asset.deferred_http_requirements().ok_or_else(denied)?;
+        if document.len() > 8192 {
+            return Err(denied());
+        }
+        serde_json::from_slice(document).map_err(|_| denied())
+    };
+    let original = requirements(sender)?;
+    let active = requirements(writer)?;
+    if original.binding != active.binding
+        || original.idempotency_profile != active.idempotency_profile
+    {
+        return Err(denied());
+    }
+    Ok(())
 }
 
 // The ordinary service mode rejects an HTTP import entirely. The explicit

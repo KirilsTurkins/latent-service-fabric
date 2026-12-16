@@ -123,9 +123,11 @@ pub(super) async fn mutate(
         .await
         .map_err(super::super::io_error)?
         .map_err(super::super::protected_error)?;
+    // A rejected control also owns an admitted critical audit slot. Retire
+    // the original conclusion before returning even when there is no receipt.
+    let ack = audit::ack(result.retained.finish.ok_or_else(invalid)?).await;
     let native = result.outcome.map_err(native_error)?;
     let receipt = super::projection::receipt(&native.receipt)?;
-    let ack = audit::ack(result.retained.finish.ok_or_else(invalid)?).await;
     response::owned(
         result.retained.access,
         c::ControlDispatcherResponse {
@@ -188,12 +190,14 @@ pub(super) async fn receipt(
         .await
         .map_err(super::super::io_error)?
         .map_err(super::super::protected_error)?;
+    // NotFound and authorization failures must not leave the next recovery
+    // request racing this lookup's critical journal record.
+    let ack = audit::ack(result.retained.finish.ok_or_else(invalid)?).await;
     let native = result
         .receipt
         .map_err(native_error)?
         .ok_or_else(super::super::missing)?;
     let receipt = super::projection::receipt(&native)?;
-    let ack = audit::ack(result.retained.finish.ok_or_else(invalid)?).await;
     response::owned(
         result.retained.access,
         c::GetDispatcherOperationResponse {

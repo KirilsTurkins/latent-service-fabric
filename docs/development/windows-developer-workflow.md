@@ -205,7 +205,11 @@ fresh-query operation against the captured signed companion and the installed
 publication, route, entity, and namespace incarnation. The node still applies
 its current read authority. Keep the captured namespace incarnation in the
 scenario and explicitly update it after provisioning a different namespace.
-The distributed template selects incarnation `"1"` for its first namespace.
+The distributed templates select incarnation `"1"` for the first namespace.
+For a two-recipient example, [create a named order draft](../component-development/transactional-authoring.md#create-a-named-order-draft)
+with public HTTP and event profiles. The default query is read-only. The
+[edit and rejection cases](installed-transaction-rpc.md#exercise-a-packaged-order-draft)
+require explicit selection and command permission.
 Configure the node's Phase 4 storage and runtime first. In a disposable test
 workspace, `prepare-test --admission signed-fixture` can then sign the captured
 transaction package while preserving the existing store and provider

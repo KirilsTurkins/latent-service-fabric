@@ -134,12 +134,16 @@ def validate(record: dict) -> None:
             == record["identity"], "snapshot-identity")
 
 
-def materialize(destination: Path, record: dict, content: dict[str, bytes], *, commit: bool = True) -> None:
+def verify_contents(record: dict, content: dict[str, bytes]) -> None:
     validate(record)
     require(set(content) == {item["path"] for item in record["files"]}, "snapshot-inventory-mismatch")
     for entry in record["files"]:
         raw = content[entry["path"]]
         require(len(raw) == entry["size"] and digest(raw) == entry["sha256"], "snapshot-bytes-mismatch")
+
+
+def materialize(destination: Path, record: dict, content: dict[str, bytes], *, commit: bool = True) -> None:
+    verify_contents(record, content)
     paths.new_directory(destination)
     if not commit:
         paths.write_new(destination / 'snapshot-intent.json', encode(record))

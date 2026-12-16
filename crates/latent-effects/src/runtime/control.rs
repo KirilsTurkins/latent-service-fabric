@@ -363,8 +363,8 @@ pub(super) fn execute_guarded(
             paused: state.paused,
         });
     };
-    store
-        .apply_fenced(batch, || {
+    batch
+        .apply_fenced(store, || {
             prepared.accept_guarded(
                 &receipt,
                 authorize,

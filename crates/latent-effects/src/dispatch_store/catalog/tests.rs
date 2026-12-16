@@ -537,7 +537,8 @@ fn accepted_attempt_reserves_disposition_bytes_and_actual_history_row_under_full
 
     let directory = tempfile::tempdir().unwrap();
     let limits = StoreLimits {
-        maximum_rows: 6,
+        // Six ordinary rows plus the dispatcher's state and pause receipt.
+        maximum_rows: 8,
         maximum_logical_bytes: 96 * 1024,
         ..StoreLimits::default()
     };
@@ -565,7 +566,10 @@ fn accepted_attempt_reserves_disposition_bytes_and_actual_history_row_under_full
         family: Family::State,
         key: b"noisy-writer".to_vec(),
     };
-    let filler = limits.maximum_logical_bytes - logical_bytes - filler_key.key.len() - 1;
+    let capacity = store.logical_capacity().unwrap();
+    assert_eq!(capacity.ordinary_row_limit, 6);
+    assert_eq!(capacity.charged_bytes, logical_bytes);
+    let filler = capacity.ordinary_byte_limit - logical_bytes - filler_key.key.len() - 1;
     drop(view);
     store
         .apply(AtomicBatch {

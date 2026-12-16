@@ -46,6 +46,26 @@ separate constraint. Ordinary retained bytes include the resident engine
 allocation. Accepted jobs keep their charge until their physical owners
 retire, even after a client disconnects.
 
+The logical counters describe the most recent committed table on this node.
+Each row exposes `activeCount` and `configuredCount`. When the writer is busy
+or its outcome is uncertain the observation can be unavailable. Treat a
+missing count as unknown.
+
+| Entry after `state-store-` | How to read it |
+| --- | --- |
+| `logical-rows` | All committed records against the hard row limit |
+| `logical-bytes` | Encoded keys, values and outstanding logical reservations against the hard byte limit |
+| `ordinary-row-budget` | Subtract active from configured for rows still available to ordinary growth |
+| `ordinary-byte-budget` | Subtract active from configured for bytes still available to ordinary growth |
+
+While the dispatcher owns the store, ordinary growth leaves two rows and
+8,274 logical bytes for a pause and its original operation receipt. This
+margin is inside the hard limits. For example, 42 committed rows in a
+44-row store can already use the full ordinary row budget. An existing
+pause may occupy part of that margin. A resume must still leave space for
+a future pause. Inspect the original operation before deciding whether
+any work is safe to resume. These observations grant no space or permission.
+
 The engine refuses an ordinary value that exceeds the store's configured
 physical limit before staging its write. A recovery slot reserves work
 capacity. A recovery write still depends on the store's actual I/O and space.
@@ -395,8 +415,8 @@ Code rollback cannot reverse an external action.
 ## Recover a fixed aggregate migration
 
 Use the protected native command on a stopped node. Quiesce the single
-namespace and drain unresolved external work while its original publication
-remains authorized. Select the compatible reader as the current publication
+namespace and normally drain unresolved external work while its original
+publication remains authorized. Select the compatible reader as the current publication
 with schema-migration permission. Include the signed V2 writer and all
 required original decoders in `decoderSources`. Take a verified `snapshot`
 and keep its path, snapshot digest and manifest digest.
@@ -417,6 +437,55 @@ and keep its path, snapshot digest and manifest digest.
    Supply the inspected current view as `expectedView` and the original
    stage view as `migrationExpectedView`. Confirm the receipt before starting
    normal ingress and load a fresh application view.
+
+### Carry unattempted effects across the writer change
+
+On the original installation you can keep unattempted intents through the
+rewrite. Before stopping the runtime, pause the dispatcher with its current
+generation, recover the original control receipt and wait for physical
+owners to retire. Record its `receiptId`. Inspect the original publication
+while it is still authorized. The selected compatible publication's pending
+count covers only that publication. Check the full retained format inventory
+as well.
+
+Supply that exact digest as `pendingPause` on stage, completion and migration
+resume. Use `targetWriter` on stage and completion. Keep the same checkpoint,
+original packages, destination profiles and dispatch policies. The node
+checks every outstanding record for the original namespace, no claim or
+attempt, no send, and no retry or delivery history. Missing decoders, a
+superseded pause, an uncertain clock or a restored history refuse this path.
+Reconcile attempted work separately.
+
+Resuming the namespace leaves the dispatcher paused. Verify the retained
+command, rejection and pending effect identities under current permissions.
+Effect status and history can cross this schema change only while the
+installed namespace is active and the completed migration still matches its
+incarnation and history epochs. A changed schema label alone cannot authorize
+the read. Cancellation still requires the command's original schema.
+A replacement publication cannot take over an older effect. With only the
+new writer installed, the previous sender is absent. Resuming in that state
+can leave the old effect `policy-blocked` with zero dispatch attempts while
+new work proceeds. Do not retry the business command.
+
+To drain an authorized HTTP service source after the fixed migration, keep
+the dispatcher paused. On the V2 command's `deferredHttp` set
+`dispatchAuthority` to `{"formatVersion":1,"mode":"signed-service-integration"}`.
+Add one `retainedDispatch` object. Copy these four values from the original
+V1 operation and its signed requirement.
+
+| Field | Original input |
+| --- | --- |
+| `publication` | `publication` of the sending operation |
+| `componentDigest` | Signed component digest |
+| `companionDigest` | Signed transaction binding digest |
+| `requirementsDigest` | V1 `deferredHttp.requirementsDigest` |
+
+Keep both signed publications admitted. Check that the current service policy
+still explicitly permits the original publication on the same endpoint.
+Start the installed writer, inspect both pending identities, then resume
+dispatch explicitly. Verify each effect and its provider receipt separately.
+Remove the extra selection on the next stopped configuration change after
+that source drains. See [the installation limits](../development/deferred-http-installation.md#retain-a-previous-http-sender).
 
 [Installed recovery action schemas](../testing/installed-transaction-recovery.md)
 

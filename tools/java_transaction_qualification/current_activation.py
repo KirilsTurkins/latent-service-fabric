@@ -24,6 +24,10 @@ class CurrentActivation:
     def path(self, name):
         item, publication = self.items[name], self.publications[name]
         operations = cfg.active_operations(self.operations, publication, item.component_digest)
+        if self.node.current_program == 'pending-migration' and name == 'put-once-writer-v2':
+            prior = 'put-once-legacy-v1'
+            legacy = cfg.active_operations(self.operations, self.publications[prior], self.items[prior].component_digest)
+            cfg.select_retained_dispatch(operations, legacy)
         path = self.configuration.path.parent / ('active-' + name + '-node.json')
         expected = dict(self.configuration.value)
         expected['state'] = dict(expected['state'], operations=operations)

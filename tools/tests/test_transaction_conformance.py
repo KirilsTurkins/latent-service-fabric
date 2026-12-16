@@ -74,6 +74,26 @@ class Campaign(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check.components("external", dict(result, input=dict(value, **{key: sha(8)})), sha(4), selected)
 
+    def test_delivery_matches_the_original_authorized_attempt_and_remote_record(self):
+        effect = {"commandId": "c", "commandAttemptId": "a", "effectId": "2" * 64, "dispatchAttempt": 0,
+                  "disposition": "EFFECT_DISPOSITION_PENDING", "providerReceipt": None}
+        held = {"command": {"key": {"clientKey": "held-v1"}, "outcome": "COMMAND_OUTCOME_COMMITTED",
+                            "commandId": "c", "attemptId": "a", "commit": {"effectIds": [effect["effectId"]]}},
+                "effect": effect}
+        sent = dict(effect, disposition="EFFECT_DISPOSITION_PROVIDER_ACKNOWLEDGED",
+                    dispatchAttempt=1, providerReceipt="receipt")
+        remote = {"idempotencyKey": "lsf-effect-" + effect["effectId"]}
+        delivery = {"remote": remote, "effect": sent}
+        self.assertEqual(check.migrated_delivery(held, delivery, "held-v1"), effect["effectId"])
+        for row, field, value in ((sent, "commandAttemptId", "other"), (sent, "dispatchAttempt", 2),
+                                  (remote, "idempotencyKey", "lsf-effect-" + "0" * 64),
+                                  (effect, "dispatchAttempt", 1), (held["command"]["commit"], "effectIds", [])):
+            with self.subTest(field=field):
+                original, row[field] = row[field], value
+                with self.assertRaisesRegex(ValueError, "migrated-effect"):
+                    check.migrated_delivery(held, delivery, "held-v1")
+                row[field] = original
+
     def test_child_cannot_claim_execution_or_rollback(self):
         result = {"signedGuestExecutionQualified": False, "strictChildDenialQualified": False,
                   "postStageRollbackQualified": False, "cliProcesses": 0,

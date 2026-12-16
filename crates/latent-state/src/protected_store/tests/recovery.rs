@@ -180,12 +180,17 @@ fn impossible_value_bytes_refuse_before_growth_and_preserve_the_recovery_writer(
         .unwrap()
         .unwrap();
     let before = owner.file_capacity().unwrap();
+    let logical = owner.clone().logical_capacity().unwrap();
+    assert_eq!(logical.value_bytes, 3 * b"previous".len());
+    assert_eq!(logical.row_limit, config.engine.maximum_rows);
+    assert_eq!(logical.byte_limit, config.engine.maximum_logical_bytes);
     let result = wait(owner.apply(batch(&vec![3; 1024 * 1024])).unwrap()).unwrap();
     assert_eq!(
         result,
         Err(ProtectedStoreError::Store(StoreError::Capacity))
     );
     assert_eq!(owner.file_capacity().unwrap(), before);
+    assert_eq!(owner.logical_capacity().unwrap(), logical);
     assert!(!owner.snapshot().unwrap().quarantined);
     let view = wait(owner.open_view().unwrap()).unwrap().unwrap();
     let (view, values) = read(&owner, view);
@@ -200,9 +205,13 @@ fn impossible_value_bytes_refuse_before_growth_and_preserve_the_recovery_writer(
     )
     .unwrap()
     .unwrap();
+    let reconciled = owner.logical_capacity().unwrap();
+    assert_eq!(reconciled.value_bytes, 3 * b"reconciled".len());
     assert!(finish(&owner).clean);
+    assert!(owner.logical_capacity().is_err());
 
     let reopened = start(config);
+    assert_eq!(reopened.logical_capacity().unwrap(), reconciled);
     let view = wait(reopened.open_view().unwrap()).unwrap().unwrap();
     let (view, values) = read(&reopened, view);
     assert_eq!(values, vec![Some(b"reconciled".to_vec()); 3]);
@@ -235,6 +244,7 @@ fn physical_file_ceiling_still_covers_index_and_page_growth() {
     );
     assert!(owner.snapshot().unwrap().quarantined);
     assert!(owner.file_capacity().is_err());
+    assert!(owner.logical_capacity().is_err());
     assert!(
         fs::metadata(root.path().join(&config.file_name))
             .unwrap()

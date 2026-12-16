@@ -73,6 +73,13 @@ pub(super) fn submit_kind<R: Send + 'static>(
                 let mut retained = retained;
                 let (outcome, namespace) = match operation(&worker, store) {
                     Ok((value, namespace)) => (Ok(value), Some(namespace)),
+                    // The caller must receive its audit ticket even when a
+                    // fresh plan cannot reserve a disposition at high water.
+                    Err(Error::Store(latent_state::embedded::StoreError::Capacity))
+                        if !store.requires_reopen() =>
+                    {
+                        (Err(Error::Capacity), None)
+                    }
                     Err(error) => (Err(error), None),
                 };
                 complete(&outcome, &mut retained)?;

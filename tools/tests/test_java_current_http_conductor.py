@@ -477,7 +477,7 @@ class CurrentHttpConductor(unittest.TestCase):
             configuration = cfg.Configuration(root / 'bootstrap.json',
                 {'state': {'formatVersion': 2, 'operations': []}}, 'localhost:1', {})
             events = []
-            node = SimpleNamespace(process=None, current_publication_program=True)
+            node = SimpleNamespace(process=None, current_publication_program=True, current_program='terminal')
             node.start = lambda path, **kwargs: events.append(('start', path, kwargs))
             node.stop = lambda: events.append(('stop',))
             client = SimpleNamespace(phase4=True, evidence=SimpleNamespace(passed=lambda *_: None))

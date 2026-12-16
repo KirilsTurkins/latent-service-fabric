@@ -222,6 +222,56 @@ pub fn census_contribution(
     })
 }
 
+/// Match the historical source of a read-only effect receipt to the single
+/// fixed rewrite of this namespace incarnation. Descriptive schema changes,
+/// staging alone and activation in a different recovery epoch are insufficient.
+/// The caller still checks current access, the command and the effect link.
+pub fn matches_effect_source(
+    view: &ReadView,
+    current: &NamespaceRecord,
+    source_schema: &str,
+) -> Result<bool, StoreError> {
+    use crate::namespace::{
+        history::{HistoryStatus, NamespaceHistory},
+        NamespaceStatus,
+    };
+    let (source, target) = recipe::schema_ids()?;
+    if current.status != NamespaceStatus::Active
+        || current.state_schema != target.as_str()
+        || source_schema != source.as_str()
+    {
+        return Ok(false);
+    }
+    let (history, _) = NamespaceHistory::capture(view, current)?;
+    if history.status != HistoryStatus::Ready {
+        return Ok(false);
+    }
+    let mut prefix = PROGRESS_PREFIX.to_vec();
+    prefix.extend_from_slice(
+        &namespace_record_key(&current.tenant, &current.id).map_err(|_| StoreError::Invalid)?,
+    );
+    prefix.extend_from_slice(&current.version.incarnation.to_le_bytes());
+    // At most one v1 -> v2 rewrite is meaningful for this incarnation.
+    let page = view.scan_after(Family::Maintenance, &prefix, None, 1, 2 * PROGRESS_BYTES)?;
+    let [(key, bytes)] = page.rows.as_slice() else {
+        return Ok(false);
+    };
+    if page.resume.is_some() {
+        return Ok(false);
+    }
+    AggregateMigrationProgress::validate_row(key, bytes)?;
+    let progress = AggregateMigrationProgress::decode(bytes)?;
+    if !progress.completed() {
+        return Ok(false);
+    }
+    let rewritten = progress.result_namespace()?;
+    Ok(rewritten.tenant == current.tenant
+        && rewritten.id == current.id
+        && rewritten.version.incarnation == current.version.incarnation
+        && rewritten.version.generation < current.version.generation
+        && progress.result_history()?.epochs == history.epochs)
+}
+
 /// A normal namespace transition cannot bypass retained incomplete migration.
 /// A receipt replay is still historical data and is checked before this guard.
 pub(crate) fn require_no_incomplete(

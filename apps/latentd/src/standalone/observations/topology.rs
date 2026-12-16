@@ -4,7 +4,11 @@ use std::sync::{Arc, Weak};
 use latent_core::{Metadata, PlatformError};
 use latent_node::{NodeTopologyEntry, NodeTopologySource, NodeTopologyWriter, ResourceOwnership};
 use latent_scheduler::{CellClass, LocalScheduler};
-use latent_state::{protected_store::ProtectedStoreOwner, store_io::StoreIoLimits};
+use latent_state::{
+    embedded::StoreLimits,
+    protected_store::{ProtectedStoreConfig, ProtectedStoreOwner},
+    store_io::StoreIoLimits,
+};
 use latent_wasmtime::{RuntimeResourceSnapshot, WasmtimeBackend};
 use latent_wire::invocation::ActivationCleanupHandle;
 
@@ -14,6 +18,13 @@ use crate::standalone::transport::{TransportHandle, TransportSnapshot};
 mod audit;
 mod catalog;
 mod optional;
+
+struct StateStorage {
+    owner: Weak<ProtectedStoreOwner>,
+    io: StoreIoLimits,
+    file_limit: u64,
+    engine: StoreLimits,
+}
 
 pub(in crate::standalone) struct TopologySource {
     limits: Limits,
@@ -28,7 +39,7 @@ pub(in crate::standalone) struct TopologySource {
     policies: Option<latent_policy::capability::PolicyControlHandle>,
     catalog: Option<Arc<latent_artifacts::DirectoryArtifactRepository>>,
     audit: Option<latent_audit::AuditHandle>,
-    state_storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits, u64)>,
+    state_storage: Option<StateStorage>,
 }
 
 impl TopologySource {
@@ -113,9 +124,14 @@ impl TopologySource {
     }
     pub(in crate::standalone) fn with_state_storage(
         mut self,
-        storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits, u64)>,
+        storage: Option<(Weak<ProtectedStoreOwner>, &ProtectedStoreConfig)>,
     ) -> Self {
-        self.state_storage = storage;
+        self.state_storage = storage.map(|(owner, config)| StateStorage {
+            owner,
+            io: config.io.clone(),
+            file_limit: config.maximum_file_bytes,
+            engine: config.engine,
+        });
         self
     }
 
@@ -123,10 +139,13 @@ impl TopologySource {
         &self,
         writer: &mut NodeTopologyWriter<'_>,
     ) -> Result<bool, PlatformError> {
-        let Some((owner, limits, maximum_file_bytes)) = &self.state_storage else {
+        let Some(storage) = &self.state_storage else {
             return Ok(true);
         };
-        let store = owner.upgrade();
+        let store = storage.owner.upgrade();
+        let logical = store
+            .as_ref()
+            .and_then(|store| store.logical_capacity().ok());
         let observed = store.as_ref().and_then(|store| store.snapshot().ok());
         let file_bytes = store
             .as_ref()
@@ -134,7 +153,14 @@ impl TopologySource {
             .map(|capacity| capacity.observed_bytes);
         write_rows(
             writer,
-            optional::state_storage_rows(limits, observed, *maximum_file_bytes, file_bytes),
+            optional::state_storage_rows(
+                &storage.io,
+                observed,
+                storage.file_limit,
+                file_bytes,
+                &storage.engine,
+                logical,
+            ),
         )
     }
 

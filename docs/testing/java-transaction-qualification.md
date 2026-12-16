@@ -66,6 +66,8 @@ python3 tools/run_java_transaction_http_qualification.py \
   "${native[@]}" "${recipient[@]}" "${full[@]}" --output "$Runs/terminal"
 python3 tools/run_java_pending_recovery_qualification.py \
   "${native[@]}" "${recipient[@]}" "${full[@]}" --output "$Runs/pending"
+python3 tools/run_java_pending_recovery_qualification.py --pending-migration \
+  "${native[@]}" "${recipient[@]}" "${full[@]}" --output "$Runs/pending-migration"
 python3 tools/run_java_precommit_crash_qualification.py \
   "${native[@]}" "${recipient[@]}" "${full[@]}" --output "$Runs/precommit"
 ```
@@ -76,6 +78,17 @@ exercises rollback and uses the installed recovery helper for migration and
 restore. A compatible reader keeps the old schema until the reviewed writer
 has completed migration. Deploy the new writer before resuming the namespace.
 See [migration and restore](installed-transaction-recovery.md).
+
+The separate `--pending-migration` program pauses delivery with a V1 edit
+still to send. It checks refusal with no pause selected and with another
+receipt ID, reopens the checkpoint and both migration steps, and reads the
+original pending work and terminal rejection under the signed V2 writer.
+The writer selects the [original HTTP sender](../development/deferred-http-installation.md#retain-a-previous-http-sender)
+under current service policy. The program submits a V2 edit on the fresh
+view and checks both original effect identities before explicit dispatcher
+resume. Expect one first-attempt acknowledgement for each publication and
+four distinct recipient mutations in total, including the two before
+quiescence. Keep a fresh output directory and use the same test recipient.
 
 For a separate policy review, the terminal runner accepts
 `--prepare-authority-only`. Resume with the exact `--resume-candidate` and

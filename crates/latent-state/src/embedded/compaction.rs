@@ -91,7 +91,7 @@ impl EmbeddedStore {
         accept: impl FnOnce() -> Result<(), E>,
     ) -> Result<CompactionReport, FencedStoreError<E>> {
         limits.validate()?;
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(StoreError::Unavailable.into());
         }
         let status = self
@@ -138,7 +138,7 @@ impl EmbeddedStore {
             if error != StoreError::Conflict
                 || report.stop != Some(CompactionStop::PreflightRefusal)
             {
-                self.quarantined.store(true, Ordering::Release);
+                self.charge.quarantined.store(true, Ordering::Release);
             }
             return Err(error.into());
         }
@@ -150,7 +150,7 @@ impl EmbeddedStore {
         // A panic or interrupted engine return must also hold the engine. The
         // original worker catches panics; its live permit is never stolen.
         let mut completion = CompactionCompletion {
-            quarantine: &self.quarantined,
+            quarantine: &self.charge.quarantined,
             completed: false,
         };
         let result = database.compact(redb::CompactionMode::Balanced);

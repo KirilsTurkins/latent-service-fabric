@@ -73,8 +73,9 @@ The six maintained compiler jobs also run `tools/compile_transaction_guests.py` 
 
 The Developer tools workflow captures the compiler once for each language.
 A development candidate run produces separate archives and attestations for
-the stateless tutorials and `transactional-aggregate`. Select
-`developer-<language>-transaction-tools-candidate-<commit>` for the latter.
+the stateless tutorials and the transaction templates. Select
+`developer-<language>-transaction-tools-candidate-<commit>` for
+`transactional-aggregate` and `order-draft`.
 Use `rust`, `c`, `go`, `typescript`, `java` or `dotnet` for the language.
 
 Follow the [workspace setup](../start/development-workspace.md) with a fresh
@@ -156,6 +157,57 @@ application's event requirements as a package asset. It checks the signed
 companion, exact import set and package bytes before publishing. Continue
 with the [operator handoff and original-key recovery](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate).
 
+### Create a named order draft
+
+Use the [transaction compiler bundle](#select-the-transaction-compiler-bundle)
+for your language. Find `order-draft` in its verified template index.
+Each draft uses one state namespace and stages both a JetStream event and
+an HTTPS notification with each successful edit.
+
+Save the following selection outside the project as `alice-draft.json`.
+Replace both example fingerprints with the exact profiles of the approved
+[JetStream topic](#bind-the-aggregate-to-a-reviewed-event-destination) and
+[HTTPS recipient](../development/deferred-http-installation.md). Choose
+distinct installed policy names. For .NET, Java and Go include the same
+additional runtime policy fields as for the aggregate.
+
+```json
+{
+  "schemaVersion": "latent.dev.order-draft-profile.v1",
+  "draftId": "alice",
+  "eventProfile": "js-window-v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "httpProfile": "qualified-http-v1:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+  "policies": {
+    "state": "alice-draft-state",
+    "staging": "alice-draft-staging"
+  }
+}
+```
+
+```powershell
+$Identity = $Index.templates.'order-draft'.identity
+dev init "$Project" --bundle $Bundle --template "$Language/order-draft" `
+    --template-sha256 $Identity --transaction-profile ./alice-draft.json
+dev trust --workspace $Workspace --project "$Project"
+dev build --workspace $Workspace --project "$Project"
+```
+
+Use lowercase ASCII letters and digits with single hyphens between groups.
+The draft ID can contain up to 32 characters and the full project name
+`order-draft-<language>-<draftId>` must fit in 48. The sample ID `demo`
+uses the shorter name `order-draft-<language>`. The controller verifies the
+original template before deriving the service, binding, namespace and
+scenario inputs. For Alice the namespace is `order-drafts-alice` and the
+first edit checks that both `drafts/alice/draft` and `drafts/alice/summary`
+are absent.
+
+For Bob, use a fresh destination and workspace, set `draftId` to `bob` and
+select Bob's policies. Keep recipient credentials with the dispatcher.
+Follow the [order draft installation](../operations/run-stateful-order-draft.md#create-and-admit-the-guest)
+for admission, the two dispatch bindings and the Angular frontend. Use
+[the explicit edit cases](../development/installed-transaction-rpc.md#exercise-a-packaged-order-draft)
+on separate disposable namespaces when testing the package before a browser run.
+
 ### Build a local candidate
 
 Select `--host-abi lsf-host-abi-phase4-v1` on
@@ -175,9 +227,9 @@ python tools/run_dev_guest_tools_tests.py --language c --host-abi lsf-host-abi-p
   --output ../phase4-c-tool-build
 ```
 
-The probe builds `transactional-aggregate`, assembles it through the separate
+The probe builds both transaction templates, assembles each through the
 operator CLI and verifies that rebuilding unchanged input returns the same
-receipt. It signs that component with disposable test trust, checks the
+receipt. It signs each component with disposable test trust, checks the
 portable refusal and removes the private signing workspace. The build
 receipt leaves node execution unqualified until the installed cases run.
 

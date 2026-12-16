@@ -72,6 +72,21 @@ checks pass. A missing namespace permits management only; creation and restart
 must precede execution. Policy, publication, credential, namespace or retention
 refusal never grants a replacement attempt or renews its deadline.
 
-The HTTP adapter's real TLS/protected-store tests and the standalone signed
-capture tests are distinct from Java guest and packaged workflow qualification.
-Issues #409 and #718 retain those wider acceptance requirements.
+### Retain a previous HTTP sender
+
+The HTTP-only service profile accepts one optional
+`deferredHttp.retainedDispatch` after the protected aggregate schema rewrite.
+Use [the stopped writer procedure](../operations/transaction-recovery.md#carry-unattempted-effects-across-the-writer-change).
+The selection consumes another prepaid installation slot. The original source
+needs its own signed component, binding, publication and HTTP requirement.
+Both releases pass the same admission check. The active deployment still
+selects only the writer.
+
+The source must match the service, namespace incarnation, migration history,
+operation, host profile, intent binding and destination identity. Both
+publications use the current provider configuration and policy. Dispatch
+retains the original publication scope, finite ceiling, payload, expiry and
+effect identity. This path supplies no staging binding, route or guest HTTP
+permission to the old component. It excludes paired event operations, the
+guest denial profile and restored history. A dispatch selection cannot
+reconcile a previously attempted request or renew an expired grant.

@@ -177,7 +177,7 @@ class OfflineCampaign:
             self.client.evidence.passed(label + "-original-" + outcome,
                 {"currentPublication": self.publication, "original": current, "currentInspection": record})
 
-    def schema(self, count):
+    def schema(self, count, *, pending_pause=None):
         before, _ = self.campaign.query(count)
         recipient = self.recipient("schema-before")
         self.quiesce(self.campaign.publications["put-once-compatible-v2"], "java-schema-quiesce")
@@ -198,6 +198,11 @@ class OfflineCampaign:
             "expectedView": recovery.original_view(observed["view"]),
             "checkpointDigest": checkpoint["snapshotDigest"],
             "checkpointManifestDigest": checkpoint["manifestDigest"]}
+        if pending_pause is not None:
+            require(self.current_v2 and activation is not None and self.node.current_program == 'pending-migration',
+                    'explicit-original-pending-migration-program')
+            from .pending_migration import review_pause
+            migration["pendingPause"] = review_pause(self, migration, pending_pause)
         self.migration_operation = migration['operationId']
         staged = self.action(dict(migration, action="stage-migration"),
                              action="stage-migration" if self.current_v2 else "migration")
@@ -219,8 +224,8 @@ class OfflineCampaign:
         if activation is not None:
             self.publication = target["targetWriter"]
             self.configuration = activation.select_metadata(self.writer, 'writer-metadata')
-        # Capture the quiesced V2 state before any later command. All effects in
-        # this profile were already positively acknowledged by the base campaign.
+        # Reopen the quiesced V2 state before any later command. The pending
+        # migration program also preserves the original paused dispatch owner.
         snapshot_file, snapshot = self.snapshot("restore-checkpoint-v2.snapshot", "java-restore-checkpoint")
         if self.current_v2:
             self.inspect_checkpoint(snapshot_file, snapshot, "java-restore-checkpoint")
@@ -231,6 +236,8 @@ class OfflineCampaign:
                                   file=file, migrationExpectedView=migration["expectedView"],
                                   checkpointDigest=migration["checkpointDigest"],
                                   checkpointManifestDigest=migration["checkpointManifestDigest"])
+        if pending_pause is not None:
+            resume_request["pendingPause"] = migration["pendingPause"]
         resumed = self.action(resume_request)
         if activation is not None:
             activation.start(self.campaign, self.writer, 'writer-runtime')

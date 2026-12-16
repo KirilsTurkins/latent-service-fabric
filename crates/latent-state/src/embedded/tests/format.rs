@@ -50,10 +50,12 @@ fn v1_upgrade_preserves_original_rows_and_existing_read_views() {
     let charge = EmbeddedStore::verify_initial_database(&db, limits).unwrap();
     let store = EmbeddedStore {
         db: RwLock::new(db),
-        charge: Mutex::new(charge),
+        charge: Arc::new(charge::WriterCharge {
+            committed: Mutex::new(charge),
+            quarantined: AtomicBool::new(false),
+        }),
         limits,
         views: Arc::new(AtomicUsize::new(0)),
-        quarantined: AtomicBool::new(false),
         reclamation: AtomicBool::new(false),
         file_status: None,
     };

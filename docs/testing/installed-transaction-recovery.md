@@ -53,9 +53,9 @@ Current action fields are:
 | `close-effects` | `operationId`, exact inspected `plan`, `acknowledgement` |
 | `review` | exact `expectedView`, `snapshotDigest` and `windowAcknowledgement` |
 | `resume` | `operationId`, exact `expectedView` byte array |
-| `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `targetWriter` |
+| `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `targetWriter` and `pendingPause` |
 | `inspect-migration` | original `operationId` |
-| `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
+| `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `pendingPause` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
 
 If export completed but its result was lost, use `inspect-snapshot` with the
@@ -77,6 +77,20 @@ available for drain or explicit reconciliation. Run the check while the
 publication still has inspection authority. The bounded `retainedFormats` array names
 each retained decoder dependency and reports its row, byte and unresolved
 counts as decimal strings. One record can require more than one decoder.
+
+For a closed single-namespace installation, `inspect-namespace` returns the
+node's `storeCapacity` alongside `retainedCapacity`. Compare `rows` with
+`ordinaryRowLimit` and `chargedBytes` with `ordinaryLogicalLimitBytes`.
+The charge includes encoded keys, values and unconsumed reservations.
+`valueBytes` counts the stored values alone. `rowLimit` and
+`logicalLimitBytes` are absolute ceilings. After a successful pause the
+ordinary limits can be exceeded until space is reclaimed. Recover the
+original receipt before considering another control request.
+
+Check `observedFileBytes`, `fileLimitBytes`, `growthHeadroomBytes` and
+`compactionActive` separately. File growth depends on the underlying pages,
+live readers and copy-on-write work. These observations confer no capacity
+reservation or guarantee of free space on the device.
 
 For a stopped installation with several namespaces, select one current
 publication and use `inspect-retained-capacity` with `namespace-inspect`
@@ -209,6 +223,13 @@ The native owner verifies the signed writer schema, codec, recipe and package.
 The operator still needs migration authority on the installed publication.
 When the installed publication already supplies the reviewed writer, omit
 `targetWriter`.
+
+By default the migration requires all external work to drain. To preserve
+unattempted work on the original node, supply `pendingPause` with the exact
+`sha256:` receipt ID of the current durable dispatcher pause. The digest is
+part of the migration fingerprint. Supply it unchanged on all three steps.
+It requires an explicit `targetWriter` at stage and completion. The restored
+activation path rejects this field. See [the paused writer procedure](../operations/transaction-recovery.md#carry-unattempted-effects-across-the-writer-change).
 
 Use `inspect-migration` after an interrupted or lost migration response. This
 read checks current `namespace-inspect` permission and uses the original
@@ -733,7 +754,7 @@ generated inputs and receipts private.
 Run the comparison on Linux with the original runtimes on `PATH`. Use the
 directories produced by the [signed Java campaigns](java-transaction-qualification.md)
 and the [Order Draft workloads](../../benchmarks/state-throughput/README.md).
-Keep the same compiler captures for the three crash and recovery schedules.
+Keep the same compiler captures for the four crash, migration and recovery schedules.
 Use the same Java values component for the query boundaries and client run.
 Use explicit directories for the browser run and the independent provider
 comparison from that run.
@@ -744,7 +765,8 @@ python3 tools/transaction_conformance.py \
   --inputs "$BrowserInputs" --browser "$BrowserRun" --delivery "$PairedDelivery" \
   --retry "$ConcurrentRetry" --limits "$GuestLimits" --backlog "$HeldBacklog" \
   --rollout "$RetainedRollout" --terminal "$TerminalRun" --pending "$PendingRun" \
-  --precommit "$PrecommitRun" --early "$EarlyHttpRun" --poststage "$PostStageRun" \
+  --migration "$PendingMigrationRun" --precommit "$PrecommitRun" \
+  --early "$EarlyHttpRun" --poststage "$PostStageRun" \
   --values "$ValuesRun" --child "$ChildAdmission" \
   --external "$Runs/external-recovery" --client-products "$Runs/clients" \
   > "$Runs/executed-combinations.json"
@@ -754,7 +776,11 @@ Check the exit status before using the output. The comparison reopens the
 twelve application builds and the SDK products, binds the original case
 files to their inventories, and compares component, source and host ABI
 digests. It checks all six original client effects against the seven
-recipient records, including the control. It makes no requests and issues
+recipient records, including the control. For `--migration`, use the separate
+`--pending-migration` run. The comparison follows the paused V1 command
+and effect through the compatible reader and the V2 writer. It binds the
+two publications' effects to the first acknowledgements and both remote
+records after explicit resume. It makes no requests and issues
 no commands to the installation.
 
 Read `application.rows` for six guest backends. Read `externalClients` for

@@ -34,6 +34,10 @@ PROFILES = {
     "pending": ("java-transaction.pending-recovery", "signedPendingRestoreCloseQualified", """
         signed-pending-original-remote-acceptance actual-signed-pending-backup-restore-close
         actual-pending-physical-retirement"""),
+    "migration": ("java-transaction.pending-migration", "signedPendingMigrationQualified", """
+        signed-v1-pending-compatible-reader signed-migration-refuses-unselected-pause
+        actual-java-schema-migration signed-v2-retained-v1-pending signed-mixed-writer-delivery
+        actual-pending-physical-retirement"""),
     "precommit": ("java-transaction.precommit-crash", "signedPrecommitCrashQualified", """
         actual-precommit-crash-recovery actual-precommit-physical-retirement"""),
     "early": ("java.early-http-qualification", "immediateHttpDenialQualified", """
@@ -132,7 +136,51 @@ def run(name, directory, abi, selected):
                "checkedCases": PROFILES[name][2].split()}
     if name not in ("child", "early"):
         summary["endpoint"] = fingerprint(result["currentHttpEndpoint"])
+    if name == "migration":
+        summary["migratedEffectPair"] = migration(result, cases)
     return summary, result, cases
+
+
+def migrated_delivery(held, delivered, key):
+    command, effect = held["command"], held["effect"]
+    confirmed, remote = delivered["effect"], delivered["remote"]
+    identity = effect["effectId"]
+    require(command["key"]["clientKey"] == key and command["outcome"] == "COMMAND_OUTCOME_COMMITTED"
+            and command["commit"]["effectIds"] == [identity] and re.fullmatch(r"[a-f0-9]{64}", identity)
+            and command["commandId"] == effect["commandId"] == confirmed["commandId"]
+            and command["attemptId"] == effect["commandAttemptId"] == confirmed["commandAttemptId"]
+            and effect["disposition"] == "EFFECT_DISPOSITION_PENDING" and effect["dispatchAttempt"] == 0
+            and effect["providerReceipt"] is None and confirmed["effectId"] == identity
+            and confirmed["disposition"] == "EFFECT_DISPOSITION_PROVIDER_ACKNOWLEDGED"
+            and confirmed["dispatchAttempt"] == 1 and confirmed["providerReceipt"] is not None
+            and remote["idempotencyKey"] == "lsf-effect-" + identity, "conformance-migrated-effect")
+    return identity
+
+
+def migration(result, cases):
+    campaign = result["campaign"]
+    legacy = cases["signed-v1-pending-compatible-reader"]
+    rewritten = cases["signed-v2-retained-v1-pending"]
+    pair = cases["signed-mixed-writer-delivery"]
+    prior = legacy["original"]
+    require(campaign["pendingAcrossMigration"] == 1 and campaign["acknowledgedAfterMigration"] == 2
+            and campaign["originalPublications"] == 2 and campaign["recipientMutations"] == 4
+            and cases["actual-pending-physical-retirement"]["ordinaryNodeSessions"] == 8
+            and cases["actual-pending-physical-retirement"]["restoreAuthoritySessions"] == 0
+            and all(row[k] == prior[k] for row in (legacy["compatible"], rewritten["prior"],
+                    rewritten["writer"], pair["legacy"]) for k in ("command", "effect"))
+            and all(prior["command"]["source"][k] != pair["writer"]["command"]["source"][k]
+                    for k in ("publicationId", "stateSchema")), "conformance-migration-history")
+    records = pair["recipients"]
+    effects = {migrated_delivery(pair[role], records[key], key)
+               for role, key in (("legacy", "held-v1"), ("writer", "held-v2"))}
+    require(len(effects) == len(records) == 2 and {r["remote"]["sequence"] for r in records.values()} == {3, 4}
+            and all(observed["mutations"] == observed["posts"] == observed["retainedRecords"] == count
+                    and observed["duplicatePosts"] == 0
+                    for observed, count in ((pair["requestsBefore"], 2), (pair["requestsAfter"], 4)))
+            and all(pair["stopped"][k + "Effects"] == "0" for k in ("pending", "uncertain", "blocked")),
+            "conformance-migration-delivery")
+    return fingerprint(sorted(effects))
 
 
 def participant(language, participant, cases, identities):

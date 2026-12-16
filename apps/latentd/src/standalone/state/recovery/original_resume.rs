@@ -55,9 +55,24 @@ fn require_original_pending(
         || observed.namespace.id != request.scope.namespace
         || observed.namespace.version.incarnation != request.scope.incarnation
         || observed.namespace.state_schema != request.scope.state_schema
-        || inventory.entries().iter().any(|(format, count)| {
-            count.unresolved != 0 && format.kind != RetainedKind::EffectEnvelope
-        })
+    {
+        return Err(StoreError::Unavailable);
+    }
+    require_unattempted(view, observed.namespace, inventory, deadline)
+}
+
+/// Decode all outstanding records at the same bounded view as the inventory.
+/// Migration supplies its own history, checkpoint and dispatcher fences.
+pub(super) fn require_unattempted(
+    view: &ReadView,
+    namespace: &latent_state::namespace::NamespaceRecord,
+    inventory: &RetainedInventory,
+    deadline: Instant,
+) -> Result<(), StoreError> {
+    if inventory
+        .entries()
+        .iter()
+        .any(|(format, count)| count.unresolved != 0 && format.kind != RetainedKind::EffectEnvelope)
     {
         return Err(StoreError::Unavailable);
     }
@@ -69,9 +84,9 @@ fn require_original_pending(
         let effect = EffectRecord::decode(bytes).map_err(|_| StoreError::Corrupt)?;
         let authority = effect.authority().map_err(|_| StoreError::Corrupt)?;
         let scope = authority.scope();
-        if scope.tenant != observed.namespace.tenant.0
-            || scope.namespace != observed.namespace.id.0
-            || scope.incarnation != observed.namespace.version.incarnation
+        if scope.tenant != namespace.tenant.0
+            || scope.namespace != namespace.id.0
+            || scope.incarnation != namespace.version.incarnation
         {
             return Err(StoreError::UnsupportedFormat);
         }

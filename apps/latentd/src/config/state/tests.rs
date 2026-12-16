@@ -73,6 +73,60 @@ fn native_effect_installation_pins_reject_implicit_grants_null_and_ambiguous_pol
 }
 
 #[test]
+fn retained_dispatch_needs_its_own_signed_source_and_a_service_only_grant() {
+    let mut wire = input();
+    wire["operations"][0]["deferredHttp"] = serde_json::json!({
+        "requirementsDigest":format!("sha256:{}", "d".repeat(64)),
+        "providerId":"http", "providerIncarnation":"e".repeat(64),"credentialReference":"effect-secret",
+        "stagingBinding":"intent-stage","stagingPolicies":["stage"],"dispatchBinding":"intent-dispatch",
+        "dispatchPolicies":["dispatch"], "dispatchAuthority":{"formatVersion":1,"mode":"signed-service-integration"},
+        "retainedDispatch":{
+            "publication":format!("publication:sha256:{}", "8".repeat(64)),
+            "componentDigest":format!("sha256:{}", "1".repeat(64)),
+            "companionDigest":format!("sha256:{}", "2".repeat(64)),
+            "requirementsDigest":format!("sha256:{}", "3".repeat(64))
+        }
+    });
+    let config = derive(&serde_json::from_value(wire.clone()).unwrap(), &data()).unwrap();
+    let current = &config.operations[0];
+    let previous = current.retained_http().unwrap().unwrap();
+    assert!(previous.retained_http().unwrap().is_none());
+    assert_eq!(current.incarnation, previous.incarnation);
+    assert_ne!(current.publication, previous.publication);
+    assert_eq!(previous.component.0, format!("sha256:{}", "1".repeat(64)));
+    let validate = |input| {
+        serde_json::from_value::<StateConfig>(input)
+            .is_ok_and(|settings| derive(&settings, &data()).is_ok())
+    };
+    for name in [
+        "publication",
+        "componentDigest",
+        "companionDigest",
+        "requirementsDigest",
+    ] {
+        let mut changed = wire.clone();
+        let original = &wire["operations"][0];
+        let value = original
+            .get(name)
+            .unwrap_or(&original["deferredHttp"][name]);
+        changed["operations"][0]["deferredHttp"]["retainedDispatch"][name] = value.clone();
+        assert!(!validate(changed));
+    }
+    let mut swapped = wire.clone();
+    swapped["operations"][0]["deferredHttp"]["retainedDispatch"]["dispatchPolicies"] =
+        serde_json::json!(["other"]);
+    assert!(!validate(swapped));
+    let mut missing = wire.clone();
+    missing["operations"][0]["deferredHttp"]["retainedDispatch"] = serde_json::Value::Null;
+    assert!(!validate(missing));
+    wire["operations"][0]["deferredHttp"]
+        .as_object_mut()
+        .unwrap()
+        .remove("dispatchAuthority");
+    assert!(!validate(wire));
+}
+
+#[test]
 fn signed_service_dispatch_selection_is_explicit_closed_and_never_a_guest_http_grant() {
     let effect = serde_json::json!({"requirementsDigest":format!("sha256:{}", "d".repeat(64)),
         "providerId":"http","providerIncarnation":"e".repeat(64),"credentialReference":"effect-secret",

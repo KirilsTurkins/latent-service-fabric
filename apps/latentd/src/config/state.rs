@@ -266,7 +266,20 @@ pub(crate) fn derive(value: &StateConfig, data: &Path) -> Result<StateSettings, 
         .native
         .derive(Duration::from_millis(value.startup_timeout_millis))?;
     let startup_work_bytes = owners::startup_footprint(&store, native)?;
-    owners::installation_footprint(&store, native, startup_work_bytes, value.operations.len())?;
+    let slots = value.operations.len()
+        + value
+            .operations
+            .iter()
+            .filter(|op| {
+                op.deferred_http
+                    .as_ref()
+                    .is_some_and(|http| http.retained_dispatch.is_some())
+            })
+            .count();
+    if slots > EFFECT_AUTHORITY_MAXIMUM_RULES {
+        return Err(super::invalid("state.retainedDispatch"));
+    }
+    owners::installation_footprint(&store, native, startup_work_bytes, slots)?;
     let dispatcher = value.dispatcher.derive()?;
     let tenant_quotas = tenant::derive(&value.tenant_quotas, &value.operations)?;
     let operations = derive_operations(&value.operations)?;
@@ -309,6 +322,15 @@ fn derive_operations(
         checked_digest(&input.companion_digest)?;
         if let Some(effect) = &input.deferred_http {
             effect.validate()?;
+            if effect.retained_dispatch.as_ref().is_some_and(|prior| {
+                input.deferred_event.is_some()
+                    || prior.publication == input.publication
+                    || prior.component_digest == input.component_digest
+                    || prior.companion_digest == input.companion_digest
+                    || prior.requirements_digest == effect.requirements_digest
+            }) {
+                return Err(super::invalid("state.retainedDispatch"));
+            }
         }
         if let Some(effect) = &input.deferred_event {
             effect.validate()?;

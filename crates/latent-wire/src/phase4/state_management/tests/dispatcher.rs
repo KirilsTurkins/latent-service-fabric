@@ -165,7 +165,7 @@ async fn install(fixture: &mut Fixture) -> (DispatcherOwner, NativeCapacityOwner
     Arc::get_mut(&mut fixture.backend.0).unwrap().dispatcher = Some(owner.management_port());
     (owner, capacity)
 }
-fn control(
+pub(super) fn control(
     owner: &DispatcherOwner,
     operation: &str,
     action: c::DispatcherAction,

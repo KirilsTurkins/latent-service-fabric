@@ -57,10 +57,36 @@ Each entity passes through the bounded scheduler, holds an owner during a
 state-session write of 128 bytes and enters cleanup. The eight-key lane
 table must be empty after each physical release. The control rereads every
 entity at each step and after opening the original file again. Compare
-logical payload bytes with file size, process RSS and thread count. Missing
+logical payload, stored value and charged bytes with row count, file size,
+process RSS and thread count. Missing
 Linux process observations appear as null. The program supplies a trusted
 test scope and measures the in-process catalog, scheduler and session. The
 installed schedule below measures the guest and node.
+
+## Management under storage and queue pressure
+
+Run the following control on the native Linux ext4 profile.
+
+```bash
+cargo test --locked -p latent-wire --lib phase4::state_management::tests::effects::pressure:: -- --nocapture
+```
+
+The control derives the ordinary limits from a real namespace, committed
+intent, admitted termination plan and a second live command. Three fresh
+installations fill those exact row and byte limits while holding the ordinary
+native slot, two readers and a queued read. Each schedule requires its own
+ordinary rejection for queue length, accepted jobs or retained bytes.
+The sole physical writer remains available. A separate blocked-writer test
+checks expiry and retention of the original permit through physical retirement.
+
+Each output row measures a single authenticated dispatcher inspection, pause,
+administrative termination and receipt lookup in nanoseconds. Compare the
+ordinary charge with the charge after pause and after consuming the plan.
+The schedule rejects an extra command and an unfunded plan, checks a foreign
+receipt lookup and refuses a resume without sufficient margin. The original
+live command still completes and all physical owners drain. These are native
+RPC adapter measurements including the journal and engine. Network transport,
+CLI process startup and provider acknowledgement are outside these intervals.
 
 ## Installed stateless and state-enabled comparison
 

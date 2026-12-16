@@ -71,8 +71,11 @@ REMAINING = ["reviewed-schema-and-restore-original-results", "trap-and-fuel-afte
              "authenticated-clean-host-packaged-distribution"]
 
 
-def parse():
+def parse(*, pending=False):
     parser = argparse.ArgumentParser(description=__doc__)
+    if pending:
+        parser.add_argument("--pending-migration", action="store_true",
+                            help="Run the separate paused effect and writer migration program")
     for name in ("cli", "node", "aot-compiler", "contracts-tool", "signer", "portable", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--native-source-commit", required=True, help="Exact source supplied by the binary build owner")

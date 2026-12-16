@@ -20,7 +20,11 @@ pub use census::{
     GlobalMetadataAllowance, TenantCensus, TenantCensusContribution, TenantCensusReport,
 };
 pub use description::census_contribution;
-pub use global::{prepare_global_metadata_update, INSTALLED_GLOBAL_ALLOWANCE};
+pub use global::{
+    prepare_global_metadata_update, GlobalControlAction, PreparedGlobalControl,
+    INSTALLED_GLOBAL_ALLOWANCE,
+};
+pub(crate) use global::{DISPATCH_OWNER, PAUSE_BYTES, PAUSE_ROWS};
 pub use install::{
     configuration_digest, prepare_install, require_installation, PreparedTenantInstallation,
 };

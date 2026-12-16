@@ -58,7 +58,7 @@ def parser() -> argparse.ArgumentParser:
     init.add_argument("--bundle", required=True)
     init.add_argument("--template", required=True)
     init.add_argument("--transaction-profile", type=Path,
-                      help="Bind an aggregate to a reviewed event profile and named policy references")
+                      help="Bind an aggregate or order draft to reviewed delivery profiles and named policies")
     init.add_argument("--template-sha256", required=True)
     verify = dev.add_parser("acquire", help="verify a preprovisioned offline developer bundle into the private cache")
     for option in ("bundle-directory", "publisher-policy", "trusted-root", "verifier"):
