@@ -13,6 +13,11 @@ const expectations = fixtures ? JSON.parse(fs.readFileSync(path.join(websiteRoot
 const output = generatedDirectory('.generated/version-review');
 const browser = await chromium.launch({headless: true, timeout: 15000});
 const results = [];
+async function checkLicense(page, commit) {
+  const license = page.locator('[data-doc-version] a[data-runtime-license]');
+  assert.equal(await license.getAttribute('href'),
+    `https://github.com/KirilsTurkins/latent-service-fabric/blob/${commit}/LICENSE`);
+}
 async function selectVersion(page, label) {
   const dropdown = page.locator('.navbar__item.dropdown').filter({has: page.locator('[aria-haspopup="true"]')});
   const toggle = dropdown.getByRole('button');
@@ -57,6 +62,7 @@ try {
           assert.equal(await block.getAttribute('data-document-version'), expected.version);
           assert.equal(await support.getAttribute('data-doc-version'), expected.version);
           assert.match(await support.innerText(), /synthetic-fixture/);
+          await checkLicense(page, expected.source);
           assert.equal(await support.getByRole('link', {name: 'Exact documentation source'}).getAttribute('href'),
             `https://github.com/KirilsTurkins/latent-service-fabric/tree/${expected.source}`);
           // The theme renders each line as a block span, so textContent omits
@@ -99,23 +105,27 @@ try {
         await page.goto(server.origin + built.manifest.baseUrl + 'docs/architecture/overview/', {waitUntil: 'domcontentloaded'});
         await waitForHydration(page);
         assert.equal(await page.locator('[data-doc-version]').getAttribute('data-doc-version'), 'development');
+        await checkLicense(page, built.manifest.revision);
         assert.ok(built.manifest.versions.length > 0);
         for (const released of built.manifest.versions) {
           await selectVersion(page, `${released.version} (alpha)`);
           assert.ok(new URL(page.url()).pathname.includes(`/docs/${released.version}/architecture/overview/`));
           const support = page.getByRole('complementary', {name: 'Documentation support'});
           assert.equal(await support.getAttribute('data-doc-version'), released.version);
+          await checkLicense(page, released.runtimeSource);
           assert.match(await support.innerText(), /Historical source snapshot/);
           assert.ok((await support.getByRole('link', {name: 'Exact documentation source'}).getAttribute('href')).includes(released.documentationSource));
           assert.equal(await page.locator('[data-document-version="development"]').count(), 0);
           await page.reload({waitUntil: 'domcontentloaded'});
           await waitForHydration(page);
+          await checkLicense(page, released.runtimeSource);
           results.push({variant, fixtureOnly: false, sourceRevision: built.manifest.revision, releasedSnapshot: released.snapshotIdentity,
             releasedSource: released.documentationSource, switchedVersions: true, honestHistoricalAvailability: true,
             notices: true, directReload: true, browserErrors: errors.length});
         }
         await selectVersion(page, 'Development');
         assert.equal(await page.locator('[data-doc-version]').getAttribute('data-doc-version'), 'development');
+        await checkLicense(page, built.manifest.revision);
       }
       assert.deepEqual(errors, []);
     } finally { await context.close(); await server.close(); }

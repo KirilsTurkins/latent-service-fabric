@@ -16,9 +16,7 @@ export function createSnapshot(root, options, approvedAssets) {
   reader.tree(runtimeSource);
   const tree = reader.tree(documentationSource);
   const paths = [...tree.keys()].sort();
-  const documents = paths.filter(name => /^docs\/(?!wiki\/).+\.mdx?$/.test(name)).map(source => ({source,
-    bytes: reader.readAt(documentationSource, source).bytes}));
-  requireValue(documents.length > 0 && documents.length <= SNAPSHOT_LIMITS.files, 'Snapshot document count limit');
+  const documents = reader.documents(paths);
   const requests = documents.flatMap(({source, bytes}) => requestsFromTree(parseDocument(bytes.toString('utf8'), source)));
   const bundle = reader.tree(exampleSource).has(registryPath)
     ? extractExamples(root, requests, {documentVersion: version, documentationRevision: documentationSource, sourceRevision: exampleSource}, {reader}).bundle

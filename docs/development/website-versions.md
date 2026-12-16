@@ -5,12 +5,13 @@ to read `docs/` and is labelled separately from released snapshots. The version 
 selects the historical page where that page exists. A missing historical page
 has no development content substituted at its URL.
 
-The initial release channel is `0.1.0-alpha.3`, from commit
-`44891f4158a663de5c08b177431686ec70c0bdf3`. Its 80 documentation pages and five
-approved illustrations come from that commit. It has no registered multilingual
-example bundle: the existing inline material remains historical prose. This
-snapshot does not advertise the later native installer, Angular workflow or
-six external clients as released alpha.3 features.
+The documentation banner links to `LICENSE` at the selected **runtime**
+commit. That link stays with the runtime when a guide gets a correction.
+The footer links to Development's license and notices at the website build
+commit. The published alpha.3, alpha.4 and alpha.5 runtimes use Apache 2.0.
+Current [Development terms](../../LICENSE) use Elastic License 2.0 for
+original LSF work. [Third-party notices](../../NOTICE) retain the separate
+terms for upstream code.
 
 ## Identity and ownership
 
@@ -39,22 +40,39 @@ source. Example verification retains its original source-extraction, local-test
 or real-node scope. Rendering, timestamps and labels do not create runtime
 evidence, a stable-release promise or hardware-independent performance claims.
 
-## Create a reviewed snapshot
+## Preview and create a reviewed snapshot
 
-Use the pinned website toolchain and already available local commits. Verify the
-runtime tag against its published release separately; the command does not fetch
-refs, create tags, execute SDKs or publish a runtime. For the bootstrap snapshot,
-run from the repository root:
+Use the [pinned website toolchain](website.md#toolchain-and-installation) with
+the complete source history available locally. Registered examples can refer
+to earlier verification commits. A shallow checkout can lack those objects.
+Verify the release tag and source independently. The snapshot command reads
+local Git objects and runs neither the referenced code nor an SDK.
+
+To rehearse the current commit without reserving a release name, run the
+following from the repository root. `0.0.0-preview` is a local example.
+It creates no tag, staged snapshot or public version.
 
 ```sh
-npm --prefix website run snapshot -- \
-  --version 0.1.0-alpha.3 \
-  --runtimeVersion 0.1.0-alpha.3 \
-  --runtimeSource 44891f4158a663de5c08b177431686ec70c0bdf3 \
-  --documentationSource 44891f4158a663de5c08b177431686ec70c0bdf3 \
-  --exampleSource 44891f4158a663de5c08b177431686ec70c0bdf3 \
-  --profile phase-2
+SOURCE=$(git rev-parse --verify HEAD)
+node website/scripts/snapshot.mjs --preview \
+  --version 0.0.0-preview \
+  --runtimeVersion 0.0.0-preview \
+  --runtimeSource "$SOURCE" \
+  --documentationSource "$SOURCE" \
+  --exampleSource "$SOURCE" \
+  --profile standalone-and-developer-toolkit
 ```
+
+`--preview` constructs the documents, examples, assets and navigation in
+memory and reports their file count, byte count and identity. It checks an
+existing version against its stored bytes. `retirementRequired: true` means
+the inventory has no free slot. Follow the [retirement procedure](#corrections-and-retirement)
+before adding another version. The preview leaves the inventory untouched.
+
+For a real candidate, supply the reviewed version, support profile and exact
+runtime, documentation and example commits. Review that preview, then repeat
+the command with the same arguments and omit `--preview` to stage the files.
+Changing a version or source changes the snapshot identity.
 
 All source arguments must be complete commit identities. Only public documentation,
 explicit registered examples and individually approved assets are copied. Referenced

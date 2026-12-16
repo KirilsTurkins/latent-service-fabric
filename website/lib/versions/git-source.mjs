@@ -5,9 +5,41 @@ import {requireValue} from '../repository.mjs';
 export const SNAPSHOT_LIMITS = Object.freeze({files: 2000, bytes: 32 * 1024 * 1024, versions: 3});
 const environment = {...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0'};
 
-export function gitBytes(root, args, maximum = 8 * 1024 * 1024) {
+export function gitBytes(root, args, maximum = 8 * 1024 * 1024, input) {
   return execFileSync('git', ['-c', 'gc.auto=0', ...args], {cwd: root, timeout: 15000, maxBuffer: maximum,
-    env: environment, stdio: ['ignore', 'pipe', 'pipe']});
+    env: environment, input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe']});
+}
+
+// Feed Git only the object IDs from the verified tree. Check every declared
+// size and the remaining corpus budget before reading any document bodies.
+function readBlobs(root, objects, maximum, remaining) {
+  const input = objects.join('\n') + '\n';
+  const lines = gitBytes(root, ['cat-file', '--batch-check'], objects.length * 80, input)
+    .toString('utf8').trimEnd().split('\n');
+  requireValue(lines.length === objects.length, 'Incomplete snapshot object inventory');
+  let length = 0;
+  let payload = 0;
+  const records = lines.map((line, index) => {
+    const match = /^([a-f0-9]{40}) blob ([0-9]+)$/.exec(line);
+    requireValue(match && match[1] === objects[index], 'Unexpected snapshot object');
+    const size = Number(match[2]);
+    requireValue(Number.isSafeInteger(size) && size <= maximum, 'Snapshot source size limit');
+    payload += size;
+    requireValue(payload <= remaining, 'Snapshot source corpus limit');
+    const header = Buffer.from(line + '\n');
+    length += header.length + size + 1;
+    return {header, size};
+  });
+  const result = gitBytes(root, ['cat-file', '--batch'], length + 1, input);
+  requireValue(result.length === length, 'Incomplete snapshot content');
+  let offset = 0;
+  return records.map(({header, size}) => {
+    const start = offset + header.length;
+    const end = start + size;
+    requireValue(result.subarray(offset, start).equals(header) && result[end] === 10, 'Changed snapshot object framing');
+    offset = end + 1;
+    return result.subarray(start, end);
+  });
 }
 
 export function committedTree(root, identity) {
@@ -37,23 +69,38 @@ export function sourceReader(root, documentationRevision, sourceRevision = docum
   }
   const inputs = new Map();
   let bytes = 0;
-  function readAt(ref, name, maximum = 2 * 1024 * 1024, optional = false) {
+  function sourceObject(ref, name, optional) {
     canonicalPath(name);
     requireValue(/^(docs|adr|sdk|examples|tools|apps|crates|tests|website\/scripts)\//.test(name)
       || /^(benchmarks|packaging)\/.+\.md$/.test(name)
-      || /^(README|ARCHITECTURE|CONTRIBUTING|VALIDATION|CHANGELOG|SECURITY)\.md$/.test(name), `Unapproved snapshot content root: ${name}`);
+      || name === 'research/native-sfi/README.md'
+      || /^(README|ARCHITECTURE|CONTRIBUTING|CODE_OF_CONDUCT|VALIDATION|CHANGELOG|SECURITY)\.md$/.test(name), `Unapproved snapshot content root: ${name}`);
     const entry = tree(ref).get(name);
     if (optional && !entry) return null;
     requireValue(entry?.type === 'blob' && ['100644', '100755'].includes(entry.mode), 'Missing, linked or nonregular snapshot source');
-    const length = Number(gitBytes(root, ['cat-file', '-s', entry.object], 1024).toString().trim());
-    requireValue(Number.isSafeInteger(length) && length <= maximum, 'Snapshot source size limit');
-    const value = gitBytes(root, ['cat-file', 'blob', entry.object], maximum + 1);
+    return entry.object;
+  }
+  function readAt(ref, name, maximum = 2 * 1024 * 1024, optional = false) {
+    const object = sourceObject(ref, name, optional);
+    if (!object) return null;
+    const [value] = readBlobs(root, [object], maximum, SNAPSHOT_LIMITS.bytes - bytes);
     bytes += value.length;
-    requireValue(value.length === length && bytes <= SNAPSHOT_LIMITS.bytes, 'Snapshot source corpus limit');
-    return {bytes: value, text: new TextDecoder('utf-8', {fatal: true}).decode(value), sha256: digest(value), blob: entry.object};
+    return {bytes: value, text: new TextDecoder('utf-8', {fatal: true}).decode(value), sha256: digest(value), blob: object};
+  }
+  function documents(paths) {
+    const names = paths.filter(name => /^docs\/(?!wiki\/).+\.mdx?$/.test(name));
+    requireValue(names.length > 0 && names.length <= SNAPSHOT_LIMITS.files, 'Snapshot document count limit');
+    const objects = names.map(name => sourceObject(documentationRevision, name, false));
+    const bodies = readBlobs(root, objects, 2 * 1024 * 1024, SNAPSHOT_LIMITS.bytes - bytes);
+    const decoder = new TextDecoder('utf-8', {fatal: true});
+    return bodies.map((body, index) => {
+      decoder.decode(body);
+      bytes += body.length;
+      return {source: names[index], bytes: body};
+    });
   }
   return {
-    inputs, tree, readAt,
+    inputs, tree, readAt, documents,
     read(name, maximum = LIMITS.fileBytes, optional = false) {
       const ref = name.startsWith('docs/') ? documentationRevision : sourceRevision;
       if (inputs.has(name)) {

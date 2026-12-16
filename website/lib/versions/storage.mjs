@@ -33,18 +33,38 @@ export function publishedVersions(root) {
   versions.forEach(versionId);
   return versions;
 }
-export function storeSnapshot(root, snapshot) {
+function snapshotOutput(root, snapshot) {
   const {manifest, documents, assets, bundle} = snapshot;
   const version = versionId(manifest.version);
   const versions = publishedVersions(root);
-  requireValue(versions.includes(version) || versions.length < SNAPSHOT_LIMITS.versions, 'Maintained-version limit; review retirement before adding a version');
   const files = documents.map(({source, bytes}) => [`versioned_docs/version-${version}/${source.slice(5)}`, bytes]);
   files.push(...assets.map(({path: source, bytes}) => [`versioned_assets/version-${version}/${source}`, bytes]));
   files.push([`versioned_examples/version-${version}.json`, json(bundle)],
     [`versioned_sidebars/version-${version}-sidebars.json`, json(manifest.sidebars)],
     [`versioned_manifests/version-${version}.json`, json(manifest)]);
-  requireValue(files.length <= SNAPSHOT_LIMITS.files + 103
-    && files.reduce((sum, [, bytes]) => sum + bytes.length, 0) <= SNAPSHOT_LIMITS.bytes, 'Snapshot output budget');
+  const bytes = files.reduce((sum, [, value]) => sum + value.length, 0);
+  requireValue(files.length <= SNAPSHOT_LIMITS.files + 103 && bytes <= SNAPSHOT_LIMITS.bytes, 'Snapshot output budget');
+  const existing = versions.includes(version);
+  const retirementRequired = !existing && versions.length >= SNAPSHOT_LIMITS.versions;
+  return {version, versions, files, bytes, existing, retirementRequired};
+}
+
+export function previewSnapshot(root, snapshot) {
+  const {files, bytes, existing, retirementRequired} = snapshotOutput(root, snapshot);
+  // A published identity may only be reproduced, never reused for corrections.
+  if (existing) {
+    for (const [relative, expected] of files) {
+      requireValue(readSource(root, `website/${relative}`, SNAPSHOT_LIMITS.bytes).equals(expected),
+        'Snapshot exists with different bytes; choose a new documentation snapshot version');
+    }
+  }
+  return {files: files.length, bytes, existing, retirementRequired};
+}
+
+export function storeSnapshot(root, snapshot) {
+  const {manifest} = snapshot;
+  const {version, versions, files, retirementRequired} = snapshotOutput(root, snapshot);
+  requireValue(!retirementRequired, 'Maintained-version limit; review retirement before adding a version');
   // Stage all deterministic bytes before installing them. Interrupted installs
   // can only resume with identical bytes; the publication inventory is last.
   for (const [relative, bytes] of files) immutableWrite(root, `website/.generated/version-staging/${version}/${relative}`, bytes);
