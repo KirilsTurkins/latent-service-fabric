@@ -453,6 +453,74 @@ class LargeInventory(unittest.TestCase):
             self.assertEqual(bundle.cached(root), value)
 
 
+class RustCompilerDiagnostics(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="rust diagnostic ")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.output = self.root / "output"
+        self.logs = self.output / "logs"
+        self.logs.mkdir(parents=True)
+        self.app = self.root / "app"
+        self.app.mkdir()
+
+    def message(self, row, *, explanation=0, level="error", name="src/lib.rs", label=None, text="mismatched types"):
+        span = dict(file_name=name, is_primary=True, line_start=row, column_start=12,
+                    label=label, text=[{"text": "source excerpt"}])
+        code = dict(code="E0308", explanation="details" + "x" * explanation)
+        return common.encode({"reason": "compiler-message", "message": dict(
+            level=level, code=code, message=text, spans=[dict(span, is_primary=False, label="secondary"), span],
+            rendered="rendered source", children=[{"message": "verbose child"}])})
+
+    def project(self, data):
+        import io
+        from types import SimpleNamespace
+        from tools import dev_guest_recipe
+        from tools.dev_workflow import diagnostics
+        (self.logs / "01-compile.stdout.txt").write_bytes(data)
+        sink = io.BytesIO()
+        with patch.object(sys, "stderr", SimpleNamespace(buffer=sink)):
+            dev_guest_recipe.diagnostics(self.output, "rust")
+        raw = sink.getvalue()
+        self.assertLessEqual(len(raw), 128 * 1024)
+        self.assertTrue(all(len(line) <= 16384 for line in raw.splitlines(keepends=True)))
+        for fragment in (b"source excerpt", b"rendered source", b"secondary", b"details", b"verbose child"):
+            self.assertNotIn(fragment, raw)
+        return diagnostics.collect(b"", raw, self.root, self.app, {"app/src/lib.rs"})
+
+    def test_primary_types_survive_large_explanations_and_warning_flood(self):
+        from tools.dev_workflow import diagnostics
+        warnings = b"".join(self.message(i, level="warning", explanation=3000) for i in range(1, 81))
+        label = "expected \x1b[31m`u32`\x1b[0m,\nfound `bool`"
+        first = self.message(84, label=label)
+        large = self.message(88, label=label, explanation=17000, name=str(self.app / "src/lib.rs"))
+        self.assertGreater(len(large), 16384)
+        rows = self.project(warnings + first + first + large)
+        self.assertEqual(len(rows), diagnostics.MAX_DIAGNOSTICS)
+        for record, number in zip(rows[:2], (84, 88), strict=True):
+            self.assertEqual(record, dict(path="app/src/lib.rs", line=number, column=12, severity="error",
+                             code="E0308", message="mismatched types (expected `u32`, found `bool`)"))
+        self.assertEqual({row["severity"] for row in rows[2:]}, {"warning"})
+        self.assertEqual(diagnostics.collect(first, b"", self.root, self.app, {"app/src/lib.rs"}), rows[:1])
+
+    def test_malformed_oversize_and_foreign_paths_cannot_hide_a_later_location(self):
+        data = (b'not-json\n{}\n{"reason":"compiler-message","message":[]}\n\xff\n' +
+                self.message(1, explanation=270000) + self.message(2, name="../src/lib.rs") +
+                self.message(3, name="src/absent.rs") + self.message(4, name=str(self.root / "private.rs")) +
+                self.message(5, name="src/\x00.rs") + self.message(True) + self.message(10000001) +
+                self.message(7, level=["error"]) + self.message(8, text=None))
+        rows = self.project(data + self.message(9, label="expected i32, found bool"))
+        self.assertEqual([row["line"] for row in rows], [9])
+        self.assertIn("expected i32, found bool", rows[0]["message"])
+
+    def test_long_multibyte_labels_obey_total_encoded_budget(self):
+        rows = self.project(b"".join(self.message(i, text="\U0001f331" * 1000, label="\u2713" * 1000)
+                                     for i in range(1, 40)))
+        self.assertGreater(len(rows), 0)
+        self.assertLess(len(rows), 32)
+        self.assertTrue(all(len(item["message"]) <= 1024 for item in rows))
+
+
 class ManagedCompilerInputs(unittest.TestCase):
     def test_original_bundle_failure_forwards_only_captured_locations_through_the_installed_recipe(self):
         import io
@@ -994,6 +1062,7 @@ print('selected-recipe-imports-owned')
                 self.assertEqual((staged / 'tools/rust_standard_logging_inputs.py').is_file(), language == 'rust')
                 from tools.rust_capsule_project import host_projection_inputs
                 if language == 'rust':
+                    self.assertTrue((staged / 'tools/dev_workflow/diagnostics.py').is_file())
                     self.assertTrue(all((staged / name).is_file() for name in host_projection_inputs()))
                 else:
                     self.assertFalse((staged / 'tools/result_owner_bytes.py').exists())

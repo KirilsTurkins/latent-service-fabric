@@ -27,11 +27,28 @@ def diagnostics(output: Path, language: str) -> None:
         from tools.dev_managed_tools import diagnostics as managed_diagnostics
         managed_diagnostics(output, language)
         return
-    retained = 0
+    for record in cargo_diagnostics(output):
+        sys.stderr.buffer.write(record)
+
+
+def cargo_diagnostics(output: Path):
+    """Project bounded Cargo output first so warnings and explanations cannot hide errors."""
+    from tools.dev_workflow.diagnostics import MAX_DIAGNOSTICS, cargo_locations
+    from tools.dev_workflow import paths
+    from tools.dev_workflow.common import DevError
+    import io
+
+    errors, warnings = {}, {}
+    # Cargo runs with a 4 MiB output limit per command. Keep the existing,
+    # smaller per-record and total limits on the compiler adapter's stderr.
     for path in sorted((output / "logs").glob("*-compile.stdout.txt")):
-        with path.open("rb") as source:
+        try:
+            data = paths.read(path.parent, path.name, 4 * 1024 * 1024)
+        except (DevError, OSError):
+            continue
+        with io.BytesIO(data) as source:
             for raw in source:
-                if len(raw) > 16384:
+                if len(raw) > 256 * 1024:
                     continue
                 try:
                     value = json.loads(raw)
@@ -39,10 +56,31 @@ def diagnostics(output: Path, language: str) -> None:
                     continue
                 if not isinstance(value, dict) or value.get("reason") != "compiler-message":
                     continue
-                retained += len(raw)
-                if retained > 128 * 1024:
-                    return
-                sys.stderr.buffer.write(raw)
+                for name, line, column, level, code, message in cargo_locations(value.get("message")):
+                    selected = errors if level == "error" else warnings
+                    if len(selected) >= MAX_DIAGNOSTICS:
+                        continue
+                    candidate = Path(name)
+                    if candidate.is_absolute():
+                        try:
+                            candidate = candidate.relative_to(output.parent / "app")
+                        except ValueError:
+                            continue
+                    try:
+                        relative = paths.relative(candidate.as_posix())
+                    except DevError:
+                        continue
+                    span = dict(file_name=relative, is_primary=True, line_start=line, column_start=column)
+                    record = encode(dict(reason="compiler-message", message=dict(
+                        level=level, code={"code": code}, spans=[span], message=message)))
+                    if len(record) <= 16384:
+                        selected[record] = None
+    remaining = 128 * 1024
+    for i, record in enumerate((*errors, *warnings)):
+        if i >= MAX_DIAGNOSTICS or len(record) > remaining:
+            return
+        remaining -= len(record)
+        yield record
 
 
 def c_diagnostics(output: Path) -> None:

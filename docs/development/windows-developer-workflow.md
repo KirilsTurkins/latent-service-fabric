@@ -559,9 +559,12 @@ The test task asks for an already provisioned isolated `test-` workspace. Other
 editors can run the identical commands in a terminal; VS Code is optional.
 
 With `--editor-diagnostics`, bounded compiler records also appear on stderr for
-the maintained problem matcher. Rust JSON diagnostics and conventional
-colon/parenthesis locations retain line/column numbers, remove terminal control
-sequences, and map only declared source files back to the host. Paths outside the
+the maintained problem matcher. Rust errors include the primary span label,
+so a type mismatch can show the expected and actual types. The recipe drops
+source excerpts and long explanations and puts errors before warnings. Up
+to 32 locations and 128 KiB of compact Cargo records can reach the editor.
+The source mapper retains line and column numbers, strips terminal control
+sequences and maps only declared source files back to the host. Paths outside the
 captured project are not made into editor links. Spaces, Unicode names, drive
 letters and CRLF messages are covered by the controller tests. A real failing
 subprocess test confirms that diagnostics do not replace the last accepted build.
