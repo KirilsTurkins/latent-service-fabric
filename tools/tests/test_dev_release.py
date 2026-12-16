@@ -213,13 +213,51 @@ class ToolkitRelease(unittest.TestCase):
         with self.assertRaisesRegex(DevError, "new-review-directory"):
             stage.prepare(self.args)
 
+    def test_move_review_and_compare_all_originals_offline_without_credentials(self):
+        folder = self.work / "moved review"
+        shutil.copytree(self.output, folder)
+        pin = self.receipt["selectionSha256"]
+        args = SimpleNamespace(source_commit=None, version=VERSION, reviewed_sha256=pin,
+                               inspect=folder, output=None, developer_run=None, qualification_run=None, policies=None)
+        with patch.object(shutil, "which", side_effect=AssertionError("unexpected verifier")), \
+                patch.object(stage.transaction_build_matrix, "collect", side_effect=AssertionError("unexpected download")):
+            result = stage.prepare(args)
+            self.assertEqual((result["version"], result["sourceCommit"], result["selectionSha256"]), (VERSION, SOURCE, pin))
+            self.assertEqual((result["assets"], result["bundles"]), (71, 18))
+            self.assertEqual(result["bytes"], sum(f.stat().st_size for f in (folder / "assets").iterdir()))
+            self.assertEqual(result["license"], self.index["license"])
+            self.assertEqual(result["verification"], "selection-and-file-digests")
+            self.assertFalse(result["published"])
+            with self.assertRaisesRegex(DevError, "different-review-selection"):
+                stage.inspect_review(folder, VERSION, digest(b"different"))
+            with self.assertRaisesRegex(InstallError, "toolkit-version"):
+                stage.inspect_review(folder, "0.1.0-test.99", pin)
+            with self.assertRaisesRegex(DevError, "inspection-is-read-only"):
+                stage.prepare(SimpleNamespace(**{**vars(args), "output": self.work / "refused"}))
+            self.assertFalse((self.work / "refused").exists())
+            extra = folder / "unreviewed"
+            extra.write_bytes(b"data")
+            with self.assertRaisesRegex(DevError, "complete-review-directory"):
+                stage.prepare(args)
+            extra.unlink()
+            asset = next((folder / "assets").iterdir())
+            before = asset.read_bytes()
+            asset.write_bytes(bytes([before[0] ^ 1]) + before[1:])
+            with self.assertRaisesRegex(InstallError, "staged-toolkit-asset-mismatch"):
+                stage.prepare(args)
+
+    def test_identical_license_heading_does_not_authorize_changed_terms(self):
+        for changed in (TERMS["LICENSE"] + b"additional terms", TERMS["LICENSE"][:50]):
+            with self.assertRaisesRegex(DevError, "project-license-and-notice-required"):
+                release.terms(changed, TERMS["NOTICE"])
+
     def test_read_only_job_reconstructs_every_reviewed_asset_or_stages_nothing(self):
         from tools import native_release_gate as gate
 
         args = SimpleNamespace(source_commit=None, version=VERSION, reviewed_sha256=self.receipt["selectionSha256"],
                                output=self.work / "checked", developer_run=None, qualification_run=None, policies=None)
         reviewed = {**TERMS, "release-selection.json": encode(self.index)}
-        with patch.object(gate.files, "read", side_effect=lambda path, limit: reviewed[path.name]), \
+        with patch.object(gate, "review_read", side_effect=lambda path, limit: reviewed[path.name]), \
                 patch.object(shutil, "which", return_value=str(self.verifier)), \
                 patch.object(stage.transaction_build_matrix, "collect", return_value=self.matrix) as builds, \
                 patch.object(stage.transaction_installed_matrix, "installed", return_value=self.observed) as installs, \

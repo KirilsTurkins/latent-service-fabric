@@ -154,6 +154,27 @@ def assemble(work: Path, verifier: Path, approved: dict, matrix: dict, observed:
             "assets": sum(len(item["files"]) for item in bundles.values()), "published": False}
 
 
+def inspect_review(directory: Path, version: str, expected: str) -> dict:
+    """Compare a transported review directory against an independently supplied selection digest."""
+    from tools import native_release_gate as gate
+
+    folder = paths.absolute(directory.absolute())
+    with paths.directory(folder):
+        require(gate.review_names(folder) == {release.SELECTION, "assets"}, "complete-review-directory-required")
+        raw = gate.review_read(folder / release.SELECTION, release.MAX_SELECTION)
+        require(digest(raw) == expected, "different-review-selection")
+        selection = decode(raw, release.MAX_SELECTION)
+        gate.reviewed_toolkit(selection, version, gate.review_read(ROOT / "LICENSE", 65536),
+                              gate.review_read(ROOT / "NOTICE", 65536))
+        # The selection defines a closed filename set, role constraints and
+        # individual size bounds. No bundle code or signatures are executed.
+        with paths.directory(folder / "assets"):
+            gate.toolkit_files(folder / "assets", selection)
+    return {"schemaVersion": "latent.developer-offline-review.v1", "version": version,
+            "bundles": len(selection["bundles"]), **gate.toolkit_summary(selection, expected),
+            "verification": "selection-and-file-digests", "published": False}
+
+
 def prepare(args) -> dict:
     """Start from either an independent review or its exact approved result."""
     if args.reviewed_sha256 is not None:
@@ -161,9 +182,13 @@ def prepare(args) -> dict:
 
         require(args.version and all(value is None for value in (args.source_commit, args.policies,
                 args.developer_run, args.qualification_run)), "reviewed-selection-requires-only-version-and-digest")
+        if getattr(args, "inspect", None) is not None:
+            require(args.output is None, "inspection-is-read-only")
+            return inspect_review(args.inspect, args.version, args.reviewed_sha256)
         selected = approved_toolkit(ROOT, args.version, args.reviewed_sha256)
         return stage(args.output, selected["policies"], selected["developerRun"], selected["qualificationRun"],
                      expected=args.reviewed_sha256)
+    require(getattr(args, "inspect", None) is None, "inspection-requires-reviewed-sha256-and-version")
     require(not args.version and args.policies and args.source_commit and args.developer_run
             and args.qualification_run, "candidate-policies-source-and-both-runs-required")
     approved = inputs.policies(args.policies.absolute(), args.source_commit, runtime=True)
@@ -195,12 +220,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--source-commit", help="exact qualified developer and test-node source")
-    mode.add_argument("--reviewed-sha256", help="restage the tagged selection with this approved sha256: digest")
+    mode.add_argument("--reviewed-sha256", help="restage or inspect a reviewed selection using its sha256: digest")
     parser.add_argument("--version", help="release version for the approved selection")
     parser.add_argument("--policies", type=Path, help="independently reviewed candidate policies")
     parser.add_argument("--developer-run", type=int)
     parser.add_argument("--qualification-run", type=int, help="successful packaged workflow for all hosts")
-    parser.add_argument("--output", required=True, type=Path, help="new directory outside the checkout")
+    destination = parser.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--output", type=Path, help="new directory outside the checkout")
+    destination.add_argument("--inspect", type=Path, help="inspect a complete review directory offline without publishing")
     args = parser.parse_args()
     try:
         result = prepare(args)

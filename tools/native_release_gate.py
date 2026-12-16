@@ -190,13 +190,50 @@ def reviewed_toolkit(selection, version, license_text, notice):
         raise InstallError("review-qualified-toolkit-selection-and-release-terms") from error
 
 
+def review_read(path: Path, maximum: int) -> bytes:
+    """Read public staged material. The native publisher keeps its Linux descriptor checks."""
+    if os.name == "nt":
+        from tools.dev_workflow import paths
+        from tools.dev_workflow.common import DevError
+
+        try:
+            return paths.read(path.parent, path.name, maximum)
+        except DevError as exc:
+            raise InstallError("unreadable-toolkit-review-input") from exc
+    return files.read(path, maximum)
+
+
+def review_names(directory: Path) -> set[str]:
+    if os.name == "nt":
+        from tools.dev_workflow import paths
+
+        with paths.directory(directory):
+            return set(os.listdir(directory))
+    with files.directory(directory) as descriptor:
+        return set(os.listdir(descriptor))
+
+
+def staged_digest(directory: Path, name: str, maximum: int) -> tuple[str, int]:
+    if os.name == "nt":
+        from tools.dev_workflow import paths
+        from tools.dev_workflow.common import DevError
+
+        try:
+            checksum, size = paths.digest_file(directory, name, maximum)
+            return checksum.removeprefix("sha256:"), size
+        except DevError as exc:
+            raise InstallError("staged-toolkit-asset-mismatch") from exc
+    with files.regular(directory / name, maximum) as descriptor:
+        return files.digest_fd(descriptor, maximum)
+
+
 def approved_toolkit(root: Path, version: str, checksum: str) -> dict:
     """Bind the maintainer's explicit dispatch to the complete tagged selection."""
-    raw = files.read(root / "packaging/dev/release-selection.json", 262144)
+    raw = review_read(root / "packaging/dev/release-selection.json", 262144)
     require(checksum == "sha256:" + hashlib.sha256(raw).hexdigest(),
             "approved-toolkit-selection-digest-required")
     selection = document(raw, 262144)
-    reviewed_toolkit(selection, version, files.read(root / "LICENSE", 65536), files.read(root / "NOTICE", 65536))
+    reviewed_toolkit(selection, version, review_read(root / "LICENSE", 65536), review_read(root / "NOTICE", 65536))
     return selection
 
 
@@ -212,12 +249,10 @@ def toolkit_files(directory: Path, selection: dict) -> dict[Path, dict]:
     """The authenticated selection supplies every expected name and per-file bound."""
     expected = {row["asset"]: {"size": row["size"], "sha256": row["sha256"]}
                 for group in selection["bundles"].values() for row in group["files"]}
-    with files.directory(directory) as descriptor:
-        require(set(os.listdir(descriptor)) == set(expected), "complete-reviewed-toolkit-required")
+    require(review_names(directory) == set(expected), "complete-reviewed-toolkit-required")
     for name, row in expected.items():
-        with files.regular(directory / name, row["size"]) as descriptor:
-            require(files.digest_fd(descriptor, row["size"]) == (row["sha256"], row["size"]),
-                    "staged-toolkit-asset-mismatch")
+        require(staged_digest(directory, name, row["size"]) == (row["sha256"], row["size"]),
+                "staged-toolkit-asset-mismatch")
     return {directory / name: row for name, row in expected.items()}
 
 
@@ -291,9 +326,13 @@ def authenticate_developer_selection(arguments, publisher, policy):
 
 def release_notes(metadata, reviewed_ci_url, toolkit=None):
     """Describe only the verified archive at the reviewed source commit."""
+    from tools.dev_workflow import candidate_release
+
     entries = {item["path"]: item["sha256"] for item in metadata["files"]}
     for name in ("LICENSE", "NOTICE"):
-        require(entries.get(name) == files.digest(ROOT / name, 65536), "release-license-or-notice-mismatch")
+        content = review_read(ROOT / name, 65536)
+        require(entries.get(name) == hashlib.sha256(content).hexdigest(), "release-license-or-notice-mismatch")
+    require(entries["LICENSE"] == candidate_release.ELASTIC_2_0, "release-license-or-notice-mismatch")
     commit = metadata["sourceCommit"]
     source = f"https://github.com/{verify.REPOSITORY}/blob/{commit}"
     toolkit_notes = ""

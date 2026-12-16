@@ -28,6 +28,19 @@ from tools.native_runtime_build import assemble, dependency_inventory, elf_ident
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def renderer_contract(response: dict) -> bytes:
+    """Canonical output of the packaged CLI, independent of the build workspace."""
+    profile = response.get("data")
+    require(response.get("category") == "success" and isinstance(profile, dict)
+            and set(profile) == {"profile", "profileDigest", "maximumRendererBytes"}
+            and profile["profile"] == "angular-ssr-component-v1"
+            and isinstance(profile["profileDigest"], str)
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", profile["profileDigest"])
+            and profile["maximumRendererBytes"] == str(32 * 1024 * 1024),
+            "native-angular-renderer-contract-required")
+    return encode(profile)
+
+
 def build(arguments) -> dict:
     require(sys.platform == "linux" and platform.machine() == "x86_64", "native-linux-x86_64-build-required")
     require('VERSION_ID="24.04"' in files.read(Path("/usr/lib/os-release"), 8192).decode(),
@@ -122,6 +135,12 @@ def build(arguments) -> dict:
     assets.update(counter_assets(materialized / "counter/package"))
     for name in ("LICENSE", "NOTICE"):
         assets[name] = ROOT / name
+    assets["bin/latent"].chmod(0o700)
+    profile = run([str(assets["bin/latent"]), "--output", "json", "package", "renderer-profile"],
+                  maximum=65536, stdout_only=True)
+    renderer = materialized / "angular-renderer.json"
+    files.create(renderer, renderer_contract(document(profile, 65536)))
+    assets[verify.ANGULAR_CONTRACT] = renderer
     # Let independently distributed applications compare the entire wire
     # descriptor, including the preparation profile, before first use.
     client_contract = "sdk/profile/transaction-client-contract.json"
@@ -162,7 +181,7 @@ def build(arguments) -> dict:
                   "subject": [{"name": name, "digest": {"sha256": files.digest(path)}}
                               for name, path in sorted(assets.items())
                               if name.startswith(("bin/", "examples/echo/", "examples/counter/", "schemas/"))
-                              or name in {verify.TRANSACTION_ABI_PATH, client_contract}],
+                              or name in {verify.TRANSACTION_ABI_PATH, verify.ANGULAR_CONTRACT, client_contract}],
                   "predicate": {"buildDefinition": {"buildType": "https://github.com/KirilsTurkins/latent-service-fabric/native-build/v1",
                   "externalParameters": {"version": package_version, "sourceCommit": commit, "target": verify.TARGET},
                   "internalParameters": {"rustc": compiler, "wasmTools": wasm_tools,

@@ -15,8 +15,8 @@ from .configuration import EXTERNAL, LOCAL
 from .layout import Layout, node_identity
 
 
-def location(parser: argparse.ArgumentParser) -> None:
-    selection = parser.add_mutually_exclusive_group(required=True)
+def location(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
+    selection = parser.add_mutually_exclusive_group(required=required)
     selection.add_argument("--system", action="store_true")
     selection.add_argument("--directory", type=Path)
 
@@ -33,7 +33,9 @@ def release_arguments(parser: argparse.ArgumentParser) -> None:
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
-    release_arguments(commands.add_parser("verify", help="authenticate a provisioned offline release"))
+    verification = commands.add_parser("verify", help="authenticate a release and optionally compare an installation")
+    release_arguments(verification)
+    location(verification, required=False)
     install = commands.add_parser("install", help="stage and validate; start/enable only when explicitly requested")
     location(install)
     release_arguments(install)
@@ -45,6 +47,7 @@ def parser() -> argparse.ArgumentParser:
     install.add_argument("--enable", action="store_true")
     install.add_argument("--upgrade", action="store_true")
     install.add_argument("--approve-compiler-sha256")
+    install.add_argument("--expect-transition-sha256", help="require the comparison from verify on this installation")
     install.add_argument("--resume", action="store_true")
     for name in ("preflight", "readiness", "status", "remove"):
         command = commands.add_parser(name)
@@ -71,9 +74,13 @@ def dispatch(arguments: argparse.Namespace) -> dict:
                                       arguments.verifier, arguments.allow_candidate)
     if arguments.command == "verify":
         with verify.release(arguments.release_directory, arguments.version, trust) as release:
-            return {"schemaVersion": "latent.native-verification.v1", "publisherIdentitySha256": release.publisher,
-                    "version": release.metadata["version"], "sourceCommit": release.metadata["sourceCommit"],
-                    "archiveSha256": release.metadata["archive"]["sha256"], "authentication": release.authentication}
+            result = {"schemaVersion": "latent.native-verification.v1", "publisherIdentitySha256": release.publisher,
+                      "version": release.metadata["version"], "sourceCommit": release.metadata["sourceCommit"],
+                      "archiveSha256": release.metadata["archive"]["sha256"], "authentication": release.authentication}
+            if arguments.system or arguments.directory is not None:
+                layout = Layout.server() if arguments.system else Layout.local(arguments.directory)
+                result["transition"] = lifecycle.review(layout, release)
+            return result
     layout = Layout.server() if getattr(arguments, "system", False) else Layout.local(arguments.directory)
     if arguments.command == "install":
         with verify.release(arguments.release_directory, arguments.version, trust) as release:
@@ -81,7 +88,8 @@ def dispatch(arguments: argparse.Namespace) -> dict:
                                      port=arguments.port, start=arguments.start, enable=arguments.enable,
                                      upgrade=arguments.upgrade, resume=arguments.resume,
                                      acknowledge=arguments.acknowledge_experimental,
-                                     approved_compiler=arguments.approve_compiler_sha256)
+                                     approved_compiler=arguments.approve_compiler_sha256,
+                                     expected_transition=arguments.expect_transition_sha256)
     if arguments.command == "preflight":
         return checks.preflight(layout, arguments.candidate_version, retained_state=arguments.retained_state)
     if arguments.command == "readiness":

@@ -40,8 +40,9 @@ may be unavailable and is explicitly skipped; Linux CI must run that test.
 
 After an isolated, script-disabled `npm ci` of the reviewed renderer manifest and
 lock, `node tools/security_fixtures/renderer-smoke.mjs <toolchain-directory>`
-checks the pinned wrapper imports and API shape with the existing AOT-disabled
-profile. Bound this operator command to 60 seconds. Its receipt explicitly says
+checks the Angular, ComponentizeJS and weval versions in the lock and installed
+manifests against the repository's pins. It loads the two compiler wrappers
+and checks their API shape with the existing AOT-disabled profile. Bound this operator command to 60 seconds. Its receipt explicitly says
 `imports-only`: it neither invokes the native weval compiler nor qualifies
 renderer execution/isolation. An additional local Windows componentization probe
 failed in the existing Wizer default-cache configuration, so it is not recorded

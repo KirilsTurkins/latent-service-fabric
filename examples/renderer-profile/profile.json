@@ -23,9 +23,9 @@
   "epochTicks": 5000,
   "zeroDelayCallbacks": 256,
   "explicitMicrotaskCallbacks": 4096,
-  "nodeIntegration": "pending-233",
+  "nodeIntegration": "public-composition-adapter",
   "T0": "qualification-fixture",
-  "T1": "pending-enforced-admission-and-isolated-compilation-integration",
+  "T1": "signed-composed-package-only",
   "T2": "unsupported",
   "T3": "unsupported"
 }

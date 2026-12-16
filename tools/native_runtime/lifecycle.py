@@ -11,11 +11,12 @@ import secrets
 import stat
 import time
 
-from . import archive, cgroups, files
+from . import archive, cgroups, configuration, files, transition
 from .checks import current
 from .common import InstallError, document, encode, execute, require
 from .configuration import LOCAL, approve_compiler, load, provision, validate_layout
 from .layout import Layout, node_identity
+from .transition import identity as release_identity
 from .verify import VerifiedRelease, development_publisher, manifest, publisher_id, publisher_policy, transaction_engine, version
 
 UNIT = Path("/etc/systemd/system/lsf.service")
@@ -91,11 +92,6 @@ def validate_roots(layout: Layout, state: dict, identity: tuple[int, int]) -> No
                 "installation-root-substitution")
 
 
-def release_identity(metadata: dict) -> dict:
-    return {"version": metadata["version"], "sourceCommit": metadata["sourceCommit"],
-            "archiveSha256": metadata["archive"]["sha256"]}
-
-
 def require_settled_installation(layout: Layout) -> None:
     require(not os.path.lexists(layout.transaction), "finish-interrupted-installation-before-running")
 
@@ -148,6 +144,50 @@ def compatible(state: dict, selected: VerifiedRelease, upgrade: bool, profile: s
         require(transaction_engine(new["engine"]) == retained,
                 "retained-transaction-format-change-requires-qualified-upgrade")
     require(len(state["releases"]) < 4 or new["version"] in state["releases"], "retained-release-limit")
+
+
+def installed_comparison(layout: Layout, state: dict, release: VerifiedRelease) -> dict:
+    require(state["status"] in {"installed", "removed"}, "installed-or-retained-predecessor-required")
+    owner = node_identity(layout)
+    validate_roots(layout, state, owner)
+    if state["status"] == "installed":
+        require(current(layout) == layout.prefix / "releases" / state["currentVersion"],
+                "current-release-link-substitution")
+    else:
+        require(not os.path.lexists(layout.current), "removed-installation-has-current-link")
+    return transition.compare(layout, owner, state, release, UNIT)
+
+
+def review(layout: Layout, release: VerifiedRelease) -> dict:
+    """Authenticate first, then compare without creating even the installation lock."""
+    require(layout.system == (os.geteuid() == 0), "server-requires-root-local-requires-unprivileged-user")
+    with files.lock(layout.prefix / "install.lock", create=False):
+        prefix_inventory(layout)
+        require_settled_installation(layout)
+        require(not os.path.lexists(layout.prefix / "purge.json"), "finish-interrupted-purge-before-installation")
+        state = read_state(layout)
+        require(state is not None, "installation-state-required")
+        compatible(state, release, True, state["profile"])
+        return installed_comparison(layout, state, release)
+
+
+def resume_approval(layout: Layout, state: dict | None, pending: dict, release: VerifiedRelease,
+                    approved: str | None) -> None:
+    if pending.get("approvedCompiler") == approved:
+        return
+    # An earlier installer could journal an upgrade before discovering
+    # the missing approval. Only complete that single absent decision.
+    require("releaseManifestSha256" not in pending and pending.get("approvedCompiler") is None
+            and approved == release.metadata["engine"]["compilerSha256"]
+            and state is not None and pending.get("initial") is False
+            and state["currentVersion"] != release.metadata["version"]
+            and state["installationId"] == pending.get("installationId"),
+            "resume-requires-exact-original-release-and-profile")
+    comparison = installed_comparison(layout, state, release)
+    require(comparison["compilerApprovalSha256"] == approved, "resume-requires-exact-original-release-and-profile")
+    pending["approvedCompiler"] = approved
+    pending["releaseManifestSha256"] = release.manifest_sha256
+    files.replace(layout.transaction, encode(pending), 0o600)
 
 
 def prefix_inventory(layout: Layout) -> None:
@@ -214,7 +254,8 @@ def retained_upgrade_preflight(layout: Layout, state: dict, identity: tuple[int,
 
 def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: Path | None = None,
             port: int = 50051, start: bool = False, enable: bool = False, upgrade: bool = False,
-            resume: bool = False, acknowledge: bool = False, approved_compiler: str | None = None) -> dict:
+            resume: bool = False, acknowledge: bool = False, approved_compiler: str | None = None,
+            expected_transition: str | None = None) -> dict:
     if "developmentTest" in release.metadata:
         development_publisher(release.metadata, release.authentication["policy"])
         require(not layout.system and profile == LOCAL and layout.prefix.parent.name.startswith("test-"),
@@ -224,6 +265,9 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
     require(layout.system == (os.geteuid() == 0), "server-requires-root-local-requires-unprivileged-user")
     require(approved_compiler is None or (upgrade and approved_compiler == release.metadata["engine"]["compilerSha256"]),
             "compiler-approval-must-match-exact-upgrade-release")
+    if expected_transition is not None:
+        require(re.fullmatch("sha256:[0-9a-f]{64}", expected_transition)
+                and os.path.lexists(layout.state), "expected-transition-requires-existing-installation-and-digest")
     controller = (os.geteuid(), os.getegid())
     files.mkdir(layout.prefix, 0o755 if layout.system else 0o700, controller, owners={0, controller[0]})
     with ExitStack() as stack:
@@ -240,21 +284,30 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
         if state:
             require(state["status"] != "removing-stopped", "finish-interrupted-removal-before-installation")
             compatible(state, release, upgrade, profile)
-        pending = None
-        if layout.transaction.exists():
+        require(state is not None or expected_transition is None, "expected-transition-requires-existing-installation")
+        if os.path.lexists(layout.transaction):
             pending = document(files.read(layout.transaction, MAX_STATE, owners={0, controller[0]}), MAX_STATE)
             require(resume, "interrupted-installation-repeat-exact-command-with-resume")
             require(pending.get("schemaVersion") == "latent.native-transaction.v1"
                     and pending.get("target") == release.metadata and pending.get("publisher") == release.publisher
-                    and pending.get("profile") == profile and pending.get("approvedCompiler") == approved_compiler,
+                    and pending.get("profile") == profile
+                    and pending.get("releaseManifestSha256", release.manifest_sha256) == release.manifest_sha256
+                    and pending.get("expectedTransition") == expected_transition,
                     "resume-requires-exact-original-release-and-profile")
+            resume_approval(layout, state, pending, release, approved_compiler)
         else:
             require(not resume, "no-interrupted-installation")
             if state is None:
                 require(all(not os.path.lexists(path) for path in layout.roots().values()),
                         "refuse-adopting-untracked-configuration-or-storage")
                 require(not layout.system or not os.path.lexists(UNIT), "untracked-systemd-unit")
+            else:
+                comparison = installed_comparison(layout, state, release)
+                require(expected_transition is None or expected_transition == comparison["sha256"],
+                        "reviewed-installation-transition-changed")
+                configuration.check_compiler(comparison["compilerApprovalSha256"], approved_compiler)
             pending = {"schemaVersion": "latent.native-transaction.v1", "target": release.metadata,
+                       "releaseManifestSha256": release.manifest_sha256, "expectedTransition": expected_transition,
                        "publisher": release.publisher, "profile": profile,
                        "approvedCompiler": approved_compiler,
                        "installationId": state["installationId"] if state else secrets.token_hex(16),
@@ -288,6 +341,9 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
         permitted = {"releases/" + selected}
         if state:
             permitted.add("releases/" + state["currentVersion"])
+            if node.get("rendererProfile") is not None:
+                previous = state["releases"][state["currentVersion"]]["metadata"]
+                transition.check_renderer(node, transition.describe(previous), transition.describe(release.metadata))
         preflight = child_check(layout, identity, "preflight", candidate=selected)
         restore_running = False
         if layout.system and state and state["status"] == "installed" and state["currentVersion"] != selected:
@@ -309,16 +365,19 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
         if "refusedUpgradePredecessor" in pending:
             del pending["refusedUpgradePredecessor"]
             files.replace(layout.transaction, encode(pending), 0o600)
-        approve_compiler(layout, identity, node, release.metadata, approved_compiler)
-        select_current(layout, selected, permitted)
         unit = files.read(destination / "systemd" / "lsf.service", 16384)
         unit_sha256 = hashlib.sha256(unit).hexdigest()
+        allowed_units = {state["unitSha256"]} if state and state["status"] == "installed" else set()
+        if resume:
+            allowed_units.add(unit_sha256)
         if layout.system:
-            if os.path.lexists(UNIT):
-                expected_unit = state["unitSha256"] if state else unit_sha256
-                require((state is not None or resume) and files.digest(UNIT) in {expected_unit, unit_sha256},
-                        "operator-modified-systemd-unit-not-overwritten")
-                if files.digest(UNIT) != unit_sha256:
+            transition.inspect_unit(UNIT, allowed_units)
+        approve_compiler(layout, identity, node, release.metadata, approved_compiler)
+        select_current(layout, selected, permitted)
+        if layout.system:
+            actual_unit = transition.inspect_unit(UNIT, allowed_units)
+            if actual_unit is not None:
+                if actual_unit != unit_sha256:
                     files.replace(UNIT, unit, 0o644)
             else:
                 files.create(UNIT, unit, 0o644)

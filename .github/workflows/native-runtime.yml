@@ -19,6 +19,7 @@ on:
     branches: ["**"]
     paths:
       - .github/workflows/native-runtime.yml
+      - tools/ci_docker_mirror.py
       - packaging/linux/**
       - tools/native_runtime/**
       - tools/native_runtime_build.py
@@ -174,6 +175,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        if: matrix.profile == 'local-experimental-v1'
+        run: python3 -I -B tools/ci_docker_mirror.py
       - name: Prepare private exact-source host workspace without changing runner ACLs
         run: python3 tools/prepare_native_workspace.py
       - name: Select exact real candidate artifact, independent of test-harness revision

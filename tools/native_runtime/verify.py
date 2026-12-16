@@ -41,6 +41,7 @@ COUNTER_FILES = {"examples/counter/" + name for name in (
     "transaction-profile.json", "wit/world.wit", "wit/deps/intents/package.wit", "wit/deps/state/package.wit",
     "wit-lock.json", "Cargo.lock", "sbom.spdx.json",
 )}
+ANGULAR_CONTRACT = "config/angular-renderer.json"
 REQUIRED = {"bin/latent", "bin/latentd", "bin/latent-aot-compiler", "lsf-install.pyz",
             "systemd/lsf.service", "config/local-experimental-v1.json",
             "config/external-capsule-v1.json", "LICENSE", "NOTICE", "INSTALL.md",

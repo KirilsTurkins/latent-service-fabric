@@ -19,6 +19,7 @@ on:
     paths:
       - .cargo/managed-guest.toml
       - .github/workflows/developer-tools.yml
+      - tools/ci_docker_mirror.py
       - tools/dev_workflow/**
       - tools/latent_dev.py
       - tools/build_dev_frontend.py
@@ -342,6 +343,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python-setup
         continue-on-error: true
@@ -441,11 +444,11 @@ jobs:
       - name: Stage the pinned relocatable Python prefix
         run: |
           image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'
-          container=$(docker create "$image")
-          trap 'docker rm "$container"' EXIT
           prefix="$RUNNER_TEMP/guest-tools-cpython"
           mkdir "$prefix"
-          docker cp "$container:/usr/local/." "$prefix"
+          # Export only the pinned prefix through the same builder as the WSL image.
+          printf 'FROM %s AS python\nFROM scratch\nCOPY --from=python /usr/local/ /\n' "$image" |
+            docker build --platform linux/amd64 --output "type=local,dest=$prefix" -
           printf 'LSF_DEV_PYTHON_PREFIX=%s\n' "$prefix" >> "$GITHUB_ENV"
       - name: Restore untrusted source-pinned Java prepared inputs
         id: java-compiler-cache
@@ -1103,6 +1106,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17

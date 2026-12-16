@@ -12,12 +12,13 @@ import sys
 import tempfile
 import uuid
 
+from provider_test_images import image as provider_image
 from run_oci_registry_tests import command, certificates
 from nats_test_support import PASSWORD
 from nats_deferred_support import DeferredClient as Client
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = "nats@sha256:065e8355c20a5575b3c77224be1855e8103fd148b68fba05130b9b8ddfa40ccc"
+IMAGE = provider_image("NATS")
 LABEL = "io.latent.nats-conformance"
 
 

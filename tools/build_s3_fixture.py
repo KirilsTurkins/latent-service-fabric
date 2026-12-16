@@ -23,6 +23,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.owned_test_process import ProcessFailure
+from tools.provider_test_images import image as provider_image
 from tools.test_run import TestRun, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +34,7 @@ SOURCE_BYTES = 24_232_282
 SOURCE_SHA256 = "45521908307306e925c98d629e1c17d78c8b72b6ee242b1bfb1409f7d8ee5841"
 GO_MOD_SHA256 = "673f06144e90bc045f0a20050d2874c52e551be5bfbd70dff6e76b66da0db702"
 GO_SUM_SHA256 = "86e062349c7abdce0465561bb409d410a95b00b0969ba05d5fb5f2e3550a5cd4"
-BUILDER = "docker.io/library/golang@sha256:55395706e9703db746cc507abfc4eb2aea75918f8a8024e4848e2cb81004f5ad"
+BUILDER = provider_image("GO")
 GO_VERSION = "go1.27.2"
 SCHEMA = "latent.s3-fixture-build.v1"
 OWNER_LABEL = "io.latent.s3-fixture.owner"

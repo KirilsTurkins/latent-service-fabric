@@ -13,6 +13,10 @@
         }
       },
       {
+        "name": "Configure the public cache for pinned Docker Hub images",
+        "run": "python3 -I -B \"$RUNNER_TEMP/packaged-support/ci_docker_mirror.py\""
+      },
+      {
         "env": {
           "GH_TOKEN": "${{ github.token }}",
           "TRANSACTION_LANGUAGE": "${{ matrix.guest }}"
@@ -89,7 +93,7 @@
   },
   "jobId": "linux",
   "kind": "job",
-  "reviewReason": "Run each authenticated transaction compiler through the installed Linux frontend and reserve the full SSH and devcontainer schedules for the C control.",
+  "reviewReason": "Use the Docker Hub cache only on idle GitHub-hosted Linux runners. Keep recipe names, content digests and qualification commands unchanged.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-packaged-qualification.yml"
 }

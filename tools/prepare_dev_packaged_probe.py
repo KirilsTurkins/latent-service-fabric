@@ -28,7 +28,7 @@ CONDUCTORS = ('dev_packaged_probe', 'dev_packaged_process', 'dev_packaged_bootst
     'dev_packaged_isolation', 'dev_packaged_watch_guest', 'dev_packaged_watch_observer',
     'dev_watch_case_inputs', 'dev_watch_inflight', 'dev_watch_revocation', 'dev_packaged_authority',
     'dev_packaged_recovery_guest', 'dev_packaged_recovery_windows', 'dev_packaged_newcomer',
-    'dev_packaged_transaction')
+    'dev_packaged_transaction', 'ci_docker_mirror')
 
 
 def checked(condition, code):

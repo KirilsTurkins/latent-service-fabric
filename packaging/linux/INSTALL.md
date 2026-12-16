@@ -352,6 +352,58 @@ RSS. Dormant deployments allocate no additional processes, services or listeners
 
 ## Reinstall, upgrade and recovery
 
+### Compare an installed release before scheduling downtime
+
+From the authenticated **target** download, run the usual offline verification
+with the installation location. Use the same verifier, publisher policy and
+trust root you checked during bootstrap. For an existing managed node run as
+root with `--system`. For a rootless node run as its owner and replace
+`--system` with `--directory "$HOME/lsf-evaluation"`.
+
+```bash
+python3 -I ./lsf-install.pyz verify --system --version "$VERSION" \
+  --release-directory "$PWD" --publisher-policy "$PUBLISHER_POLICY" \
+  --trusted-root "$TRUSTED_ROOT"
+```
+
+Review the `transition` object. Compare `installed` and `target` for the
+source commits, archives, LICENSE and NOTICE digests, compiler, host ABI,
+storage engine and systemd unit. Read the actual target terms supplied with
+the release. A digest identifies a file and cannot grant permission.
+`upgradeRequired` identifies a version change. A non-null
+`compilerApprovalSha256` identifies the separate, exact compiler decision.
+Verify that value against the signed manifest before approving it.
+
+If the node enables `rendererProfile`, compare both
+`angularContractSha256` values before planning a version change. This is
+the file hash of `config/angular-renderer.json`. Its `profileDigest`
+identifies the adapter used by published web applications. An absent or
+different contract on an active Angular installation refuses the upgrade.
+Keep the original runtime and its catalogs intact. Rebuild and admit the
+web package against the target profile on a separate installation and
+check its routes before planning a migration. Disabling the renderer does
+not convert a retained package. Installations without this optional profile
+can use the ordinary compatibility checks.
+
+This comparison uses the existing installer lock. It reads the protected
+settings without starting or stopping a service, extracting the candidate,
+opening the business store or writing a journal. With a retained installation
+the status is `removed`. A successful comparison still reports
+`storageChecked: false`. Schedule the backup and stopped-store checks below.
+
+To bind a maintenance window to this review, save the full
+`transition.sha256`, including `sha256:`, as `REVIEWED_TRANSITION`.
+Add `--expect-transition-sha256 "$REVIEWED_TRANSITION"` to your install
+command along with the applicable profile and upgrade flags. The installer
+compares the release, installation, recorded roots and state settings under
+its lock before journaling. A mismatch leaves the existing selection intact.
+Review the changes before choosing another digest. An interrupted install
+requires the same argument on `--resume`. This pin covers the selection
+and settings at the start of installation. It cannot replace current
+authorization, an explicit compiler approval, or the actual storage checks.
+
+### Replace or recover an installation
+
 Repeat the exact signed install command for idempotent same-version repair/check;
 configuration, credentials, keys and catalogs remain unchanged. Durable audit
 is explicitly enabled for managed publication/deployment receipts. Conflicting
@@ -417,6 +469,15 @@ after bounded shutdown; credentials, host key, all other settings and admission
 policy remain intact. A temporary protected prospective config probes the new
 compiler before activation. Changing the publisher workflow requires a separate
 reviewed policy; candidate identities cannot silently upgrade into releases.
+
+The installer checks the compiler decision and any operator-modified service
+unit before journaling a new transition. If an earlier installer interrupted
+an upgrade solely because it recorded no compiler approval, first confirm
+the original release is still selected. With this installer, repeat the
+same upgrade and supply both `--resume` and the independently approved
+`--approve-compiler-sha256` value. Only the exact compiler in the original
+target is eligible. A different target or previously recorded approval
+is refused. Never delete the journal to work around a refusal.
 
 Before a supported upgrade, stop the service, verify `MainPID=0` and an empty
 owned compiler cgroup, and make a private, consistent backup of `/etc/lsf`,

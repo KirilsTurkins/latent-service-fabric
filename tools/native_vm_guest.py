@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import runpy
 import selectors
@@ -141,6 +140,42 @@ def bootstrap(plan, command, *extra, codes=(0,), identity=None, release=None):
     return status, json.loads(output)
 
 
+def transition_pin(plan, *, predecessor=None, removed=False, stateful=False):
+    """Review with the target installer before allowing any package replacement."""
+    location = ["--directory", plan["localDirectory"]] if plan.get("localDirectory") else ["--system"]
+    review = bootstrap(plan, "verify", *location)[1]["transition"]
+    previous = predecessor or plan
+    target = Path(plan["releaseDirectory"]) / "release.json"
+    manifest = value(target)
+    files = {f["path"]: f["sha256"] for f in manifest["files"]}
+    require(review["schemaVersion"] == "latent.native-transition.v1"
+            and review["profile"] == plan["profile"] and review["system"] is (not plan.get("localDirectory"))
+            and review["installed"]["version"] == previous["version"]
+            and review["installed"]["sourceCommit"] == previous["sourceCommit"]
+            and review["target"]["sourceCommit"] == plan["sourceCommit"]
+            and review["target"]["archiveSha256"] == manifest["archive"]["sha256"]
+            and review["target"]["licenseSha256"] == files["LICENSE"]
+            and review["target"]["noticeSha256"] == files["NOTICE"]
+            and review["target"]["angularContractSha256"] == files["config/angular-renderer.json"]
+            and review["releaseManifestSha256"] == "sha256:" + digest(target)
+            and review["status"] == ("removed" if removed else "installed")
+            and review["upgradeRequired"] is (predecessor is not None)
+            and review["stateEnabled"] is stateful and review["selected"] is False
+            and review["retainedCheckRequired"] is (stateful and (removed or predecessor is not None))
+            and review["storageChecked"] is False and re.fullmatch("sha256:[0-9a-f]{64}", review["sha256"]),
+            "native-installation-comparison-mismatch")
+    flags = ["--expect-transition-sha256", review["sha256"]]
+    if predecessor and review["compilerApprovalSha256"] is not None:
+        require(review["compilerApprovalSha256"] == manifest["engine"]["compilerSha256"],
+                "different-compiler-review")
+        status, denied = bootstrap(plan, "install", "--upgrade", *flags, codes=None)
+        require(status != 0 and denied.get("diagnostic") == "compiler-change-requires-explicit-approve-compiler-sha256"
+                and not (PREFIX / "transaction.json").exists(), "unapproved-compiler-created-upgrade-journal")
+        passed("compiler-refused-before-journal")
+    passed("reviewed-" + ("upgrade" if predecessor else "reinstall") + ("-retained" if removed else "-installed"))
+    return flags
+
+
 def authenticate(plan, negatives=False):
     release = Path(plan["releaseDirectory"])
     policy = value(Path(plan["publisherPolicy"]))
@@ -191,6 +226,7 @@ def authenticate(plan, negatives=False):
 
 
 def service_identity():
+    import pwd
     account = pwd.getpwnam("lsf")
     require(0 < account.pw_uid < 1000, "node-service-uid")
     return account.pw_uid, account.pw_gid
@@ -494,7 +530,14 @@ def initial(plan):
     passed("root-protected-native-binaries-loopback-management-and-reaped-compiler-children")
     protected = protected_hashes()
     negative_configuration(plan)
-    bootstrap(plan, "install", "--start")
+    review = transition_pin(plan)
+    wrong = review[1][:-1] + ("0" if review[1][-1] != "0" else "1")
+    code, refused = bootstrap(plan, "install", "--expect-transition-sha256", wrong, codes=None)
+    require(code != 0 and refused.get("diagnostic") == "reviewed-installation-transition-changed"
+            and not (PREFIX / "transaction.json").exists() and protected_hashes() == protected,
+            "changed-installation-comparison-accepted")
+    passed("modified-transition-refused-before-journal")
+    bootstrap(plan, "install", "--start", *review)
     require(protected_hashes() == protected and int(systemctl("show", "lsf.service", "--property=MainPID", "--value")) == process_id,
             "same-version-reinstall-changed-credentials-or-restarted-node")
     invoke(plan, retained, "same-version")
@@ -534,7 +577,8 @@ def retained(plan):
     require(removed["configurationAndDataRetained"] is True and protected_hashes() == state["protected"], "removal-lost-protected-data")
     require(not (PREFIX / "current").exists() and not Path("/etc/systemd/system/lsf.service").exists(), "removal-retained-runtime-or-unit")
     time.sleep(6)
-    cold_start(bootstrap, plan, "install", "--start", "--enable")
+    flags = transition_pin(plan, removed=True, stateful=bool(state.get("counter")))
+    cold_start(bootstrap, plan, "install", "--start", "--enable", *flags)
     require(protected_hashes() == state["protected"], "reinstall-lost-config-credentials-or-key")
     invoke(plan, state["retained"], "after-remove-reinstall")
     if state.get("counter"):
@@ -590,7 +634,7 @@ def upgrade_pair(plan, scenario):
     backup_and_restore(previous, "pre-upgrade-backup-" + scenario)
     start_service(previous)
     target = value(Path(plan["releaseDirectory"]) / "release.json")
-    flags = ["--upgrade", "--start"]
+    flags = ["--upgrade", "--start", *transition_pin(next_plan, predecessor=previous, stateful=scenario == "stateful")]
     if plan["profile"] == "external-capsule-v1":
         flags += ["--approve-compiler-sha256", target["engine"]["compilerSha256"]]
     result = cold_start(bootstrap, next_plan, "install", *flags)[1]
@@ -692,7 +736,8 @@ def rootless_counter(target, *, upgrade=False):
         previous = plan
         plan = dict(target, **locations)
         time.sleep(6)
-        result = bootstrap(plan, "install", "--port", "50052", "--upgrade")[1]
+        flags = transition_pin(plan, predecessor=previous, stateful=True)
+        result = bootstrap(plan, "install", "--port", "50052", "--upgrade", *flags)[1]
         require(result["installationId"] == installed["installationId"] and result["version"] == plan["version"]
                 and protected_hashes(directory / "config") == protected, "rootless-upgrade-changed-operator-state")
         counter = counter_for(plan)
@@ -706,10 +751,10 @@ def rootless_counter(target, *, upgrade=False):
             "fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
             "toVersion": plan["version"], "toCommit": plan["sourceCommit"],
             "stateBeforeUpgrade": True, "counter": original, "unsupportedDowngradeRejected": True}
-    bootstrap(plan, "install", "--port", "50052")
+    bootstrap(plan, "install", "--port", "50052", *transition_pin(plan, stateful=True))
     stage(lambda: counter.verify(original, "rootless-reinstall"))
     bootstrap(plan, "remove")
-    bootstrap(plan, "install", "--port", "50052")
+    bootstrap(plan, "install", "--port", "50052", *transition_pin(plan, removed=True, stateful=True))
     require(protected_hashes(directory / "config") == protected, "rootless-counter-protected-configuration-changed")
     stage(lambda: counter.verify(original, "rootless-remove-and-reinstall"))
     bootstrap(plan, "remove")
@@ -734,6 +779,7 @@ def rootless(plan):
     protected = protected_hashes(directory / "config")
     with foreground(plan):
         publish(plan)
+        transition_pin(plan)
         status, rejected = bootstrap(plan, "remove", codes=None)
         require(status != 0 and rejected.get("diagnostic") == "installation-busy", "rootless-live-mutation-not-serialized")
     require(protected_hashes(directory / "config") == protected and not CONFIG.exists()

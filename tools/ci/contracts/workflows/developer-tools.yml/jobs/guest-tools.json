@@ -20,6 +20,10 @@
         }
       },
       {
+        "name": "Configure the public cache for pinned Docker Hub images",
+        "run": "python3 -I -B tools/ci_docker_mirror.py"
+      },
+      {
         "continue-on-error": true,
         "id": "python-setup",
         "uses": "actions/setup-python",
@@ -84,7 +88,7 @@
       },
       {
         "name": "Stage the pinned relocatable Python prefix",
-        "run": "image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'\ncontainer=$(docker create \"$image\")\ntrap 'docker rm \"$container\"' EXIT\nprefix=\"$RUNNER_TEMP/guest-tools-cpython\"\nmkdir \"$prefix\"\ndocker cp \"$container:/usr/local/.\" \"$prefix\"\nprintf 'LSF_DEV_PYTHON_PREFIX=%s\\n' \"$prefix\" >> \"$GITHUB_ENV\"\n"
+        "run": "image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'\nprefix=\"$RUNNER_TEMP/guest-tools-cpython\"\nmkdir \"$prefix\"\n# Export only the pinned prefix through the same builder as the WSL image.\nprintf 'FROM %s AS python\\nFROM scratch\\nCOPY --from=python /usr/local/ /\\n' \"$image\" |\n  docker build --platform linux/amd64 --output \"type=local,dest=$prefix\" -\nprintf 'LSF_DEV_PYTHON_PREFIX=%s\\n' \"$prefix\" >> \"$GITHUB_ENV\"\n"
       },
       {
         "id": "java-compiler-cache",
@@ -527,7 +531,7 @@
   },
   "jobId": "guest-tools",
   "kind": "job",
-  "reviewReason": "Build, sign and seal separate transaction guest candidates with the six existing compiler recipes.",
+  "reviewReason": "Export the pinned Python prefix from a scratch stage via the WSL image builder. Do not execute or leave a temporary container.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }
