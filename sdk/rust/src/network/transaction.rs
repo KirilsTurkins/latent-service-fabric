@@ -280,6 +280,21 @@ where
         .await
 }
 
+fn bounded_status(status: Status) -> Status {
+    if !status.details().is_empty()
+        && codec::preflight(
+            &wire_schemas::LATENT_CONTROL_V1_PLATFORMERROR,
+            status.details(),
+            8192,
+        )
+        .is_err()
+    {
+        Status::data_loss("invalid bounded platform details")
+    } else {
+        status
+    }
+}
+
 impl RpcClient {
     async fn transaction_call<Input, Wire, Output>(
         &self,
@@ -308,20 +323,7 @@ impl RpcClient {
                 |channel, request| async {
                     let reply = unary::<Input, Wire>(channel, request, &context, schema, path)
                         .await
-                        .map_err(|status| {
-                            if !status.details().is_empty()
-                                && codec::preflight(
-                                    &wire_schemas::LATENT_CONTROL_V1_PLATFORMERROR,
-                                    status.details(),
-                                    8192,
-                                )
-                                .is_err()
-                            {
-                                Status::data_loss("invalid bounded platform details")
-                            } else {
-                                status
-                            }
-                        })?;
+                        .map_err(bounded_status)?;
                     let (metadata, value, extensions) = reply.into_parts();
                     let (value, validation, observation, bad_audit) =
                         value.check(&context.association);
