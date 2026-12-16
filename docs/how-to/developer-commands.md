@@ -291,8 +291,12 @@ or `--ssh-backend` for an approved remote host.
 
 Setup checks the script, packages, policies, verifier and roots before
 installation. It returns tool, template and runtime identities. Trust the
-project and start the node separately. After interruption inspect `dev status`
-and `dev recover`. Setup cannot adopt partial installations.
+project and start the node separately. After an interruption check
+`dev status --workspace NAME`. For `setup-pending`, [resume the original
+setup](../development/windows-developer-workflow.md#resume-candidate-setup)
+with `--resume`. Keep the same inputs and omit `--consent-provision`.
+A confirmed `setup-conflict` requires a fresh workspace name. Use
+`dev recover` for an unresolved application command.
 
 ## Configure an SSH backend
 

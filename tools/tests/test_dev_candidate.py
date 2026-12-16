@@ -552,6 +552,12 @@ class CandidateSetup(unittest.TestCase):
             with self.assertRaisesRegex(DevError, "lost-node"):
                 install()
             self.assertTrue(self.invoke("status", "--workspace", args.workspace)["workflow"]["backendConfirmed"])
+            # Knowing which backend accepted the reservation does not make
+            # an interrupted installation ready to initialize application state.
+            before = list(calls)
+            with self.assertRaisesRegex(DevError, "candidate-setup-pending"):
+                self.invoke("prepare-state-roots", "--workspace", args.workspace)
+            self.assertEqual(calls, before)
             compiler.assert_not_called()
             self.assertEqual(install()["transactionTools"], "/tools")
             self.assertTrue(compiler.call_args.args[2]["resume"])
