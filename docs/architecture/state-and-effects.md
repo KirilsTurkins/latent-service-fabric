@@ -15,9 +15,11 @@ Management receipts and the audit journal alone do not provide an application
 transaction. See the [activation lifecycle](../activation-lifecycle.md) and
 [transaction recovery](../operations/transaction-recovery.md).
 
-The [Phase 4 roadmap](../roadmap.md#phase-4-state-and-effects)
-contains the complete epic #379 / gate #407 map. Guest SDKs and external clients
-are separate six-language obligations; one matrix cannot substitute for the other.
+The [roadmap](../roadmap.md#phase-4-state-and-effects) links the current
+delivery review. Choose the [guest language](../learn/create-a-stateful-capsule.mdx)
+and [external client](../learn/call-a-stateful-capsule.mdx) independently.
+The [conformance comparison](../testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+identifies the executed components, native hosts and client products.
 
 ## Execution modes and scope
 

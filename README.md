@@ -78,7 +78,7 @@ On Development, an explicitly configured transaction can commit state and a
 deferred HTTP or JetStream intent together. After a lost reply, a caller can
 look up the original command and inspect the effect separately. The published
 alpha.5 toolkit predates these transaction paths.
-[Transaction recovery](docs/operations/transaction-recovery.md) · [Roadmap](docs/roadmap.md)
+[Create a stateful capsule](docs/learn/create-a-stateful-capsule.mdx) · [Install a client](docs/learn/install-a-transaction-client.mdx) · [Transaction recovery](docs/operations/transaction-recovery.md) · [Roadmap](docs/roadmap.md)
 
 Clustering remains planned. Management RPCs are
 local; application HTTP ingress has its own

@@ -12,12 +12,27 @@ def signature(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def historical_gradle_transport(job, count):
+    """Match only the bounded Gradle retry change before historical comparisons."""
+    prefix = 'curl --fail --location --retry 3 '
+    extra = '--retry-all-errors --retry-max-time 240 '
+    suffix = '--max-time 180 \\\n  https://services.gradle.org/distributions/gradle-'
+    current = prefix + extra + suffix
+    downloads = [step for step in job['steps'] if 'services.gradle.org/distributions/' in step.get('run', '')]
+    if len(downloads) != count or any(step['run'].count(current) != 1 for step in downloads):
+        raise AssertionError('java-gradle-download-retry-selection')
+    for step in downloads:
+        step['run'] = step['run'].replace(current, prefix + suffix, 1)
+
+
 def historical_package_sources(workflow):
     """Check all four current prerequisites before comparing the older Java jobs."""
     archive = ('sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources '
                '-o Dir::Etc::sourceparts=-')
     selected = {'compiler-component', 'dependency-ingestion', 'scratch-refusals', 'resource-conformance'}
     result = copy.deepcopy(workflow)
+    for name in selected | {'http-public-spi', 'public-fiber-assembly'}:
+        historical_gradle_transport(result['jobs'][name], 3 if name == 'public-fiber-assembly' else 1)
     for name in selected:
         job = result['jobs'][name]
         steps = [step for step in job['steps'] if 'apt-get' in step.get('run', '')]
@@ -168,6 +183,16 @@ def historical_checkout(value):
 
 
 class JavaScratchWiring(unittest.TestCase):
+
+    def test_gradle_retry_projection_rejects_changed_deadlines_and_other_urls(self):
+        current = workflow_model((ROOT/'.github/workflows/java-guest-feasibility.yml').read_text())
+        for old, changed in (('--retry-all-errors ', ''), ('--retry-max-time 240', '--retry-max-time 480'),
+                             ('--max-time 180', '--max-time 60'), ('services.gradle.org', 'unselected.example')):
+            selected = copy.deepcopy(current['jobs']['compiler-component'])
+            step = next(s for s in selected['steps'] if 'services.gradle.org' in s.get('run', ''))
+            step['run'] = step['run'].replace(old, changed)
+            with self.subTest(field=old), self.assertRaisesRegex(AssertionError, 'gradle-download-retry'):
+                historical_gradle_transport(selected, 1)
 
     def test_historical_package_view_requires_exact_archives_and_packages_for_each_job(self):
         current = workflow_model((ROOT/'.github/workflows/java-guest-feasibility.yml').read_text())

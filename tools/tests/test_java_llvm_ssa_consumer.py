@@ -78,6 +78,8 @@ class LlvmSsaConsumer(unittest.TestCase):
     def test_original_public_job_defaults_and_complete_command_recipe_remain_exact(self):
         model = workflow_model(historical_checkout((patch.ROOT / '.github/workflows/java-guest-feasibility.yml').read_text()))
         job = copy.deepcopy(model['jobs']['public-fiber-assembly'])
+        from tools.tests.test_java_scratch_wiring import historical_gradle_transport
+        historical_gradle_transport(job, 3)
         from tools.tests.qualification_selection import unwrap_tooling_gate
         unwrap_tooling_gate(self, job)
         # Invert ONLY the explicit R8 additions before the original R7/default

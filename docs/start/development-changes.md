@@ -29,6 +29,8 @@ automatically or upgrade an existing toolkit installation.
 | Connect a library to an HTTP or TCP peer | [Choose network access](../how-to/choose-network-access.md) for all six languages, including guest TLS, nonblocking sockets, named IPv4 addresses and the MailKit guest name |
 | Use Fetch from a TypeScript dependency | [Choose the buffered or phase Fetch contract](../component-development/typescript-fetch-profiles.md) and [inspect same-run qualification inputs](../testing/typescript-fetch-buffered.md) |
 | Check an HTTP or typed-service composition before dispatch | [Inspect a composition](../how-to/inspect-a-composition.md), then inspect actual target preparation and authorized activation diagnostics |
+| Download a Development candidate for a test workspace or Linux client | [Verify the selected packages](developer-setup.md#download-transaction-candidates) and [set up a stateful capsule](../learn/create-a-stateful-capsule.mdx) |
+| Submit an Order Draft edit and check its outcome in a second process | [Install a client](../learn/install-a-transaction-client.mdx) and [call a stateful capsule](../learn/call-a-stateful-capsule.mdx) |
 | Stage state changes and deferred work together | [Transactional aggregate guest](../component-development/transactional-authoring.md) and [state/effect architecture](../architecture/state-and-effects.md) |
 | Create a namespace and edit or recover the first browser command | [Run a stateful order draft](../operations/run-stateful-order-draft.md) |
 | Recover a command or inspect its deferred effect after response loss | [Transaction recovery](../operations/transaction-recovery.md) |

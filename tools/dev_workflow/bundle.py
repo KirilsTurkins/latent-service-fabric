@@ -96,6 +96,14 @@ def authenticate(root: Path, selected_policy: Path, roots: Path, verifier: Path,
     expected = {"developer-bundle.json": digest(files["developer-bundle.json"])[7:], archive["name"]: archive["sha256"][7:]}
     require(files["SHA256SUMS"] == "".join(f"{checksum}  {name}\n" for name, checksum in sorted(expected.items())).encode(),
             "developer-checksum-inventory")
+    verify_inventory(files["SHA256SUMS"], files["attestation.json"], policy_value, roots, verifier, verifier_sha256)
+    return manifest_value
+
+
+def verify_inventory(checksums: bytes, attestation: bytes, policy_value: dict, roots: Path, verifier: Path,
+                     verifier_sha256: str) -> None:
+    """Use the same isolated, pinned verifier for native and developer inventories."""
+    files = {"SHA256SUMS": checksums, "attestation.json": attestation}
     # Independently provisioned verifier remains held against replacement on Windows.
     with paths.opened(verifier.parent, verifier.name), tempfile.TemporaryDirectory(prefix="lsf-dev-verify-") as temporary:
         require(digest(paths.read(verifier.parent, verifier.name, 134217728)) == sha(verifier_sha256),
@@ -115,7 +123,6 @@ def authenticate(root: Path, selected_policy: Path, roots: Path, verifier: Path,
             verification_root / "attestation.json", verification_root / "trusted_root.jsonl", policy_value),
             verification_root, env=environment, timeout=60, maximum=2097152)
         require(verified.returncode == 0, "developer-publisher-attestation-rejected")
-    return manifest_value
 
 
 def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
@@ -123,6 +130,23 @@ def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
     for entry in selected["files"]:
         require(paths.digest_file(destination, entry["path"], MAX_BUNDLE, check=check) == (entry["sha256"], entry["size"]),
                 "verified-bundle-cache-changed")
+
+
+def cache(root: Path, source: Path, selected: dict) -> Path:
+    """Populate or recheck the same finite cache used by dev acquire."""
+    from . import state
+    cache = root / "bundles"
+    if not cache.exists():
+        paths.new_directory(cache)
+    name = selected["archive"]["sha256"][7:]
+    with state.lock(root, "bundle.lock"):
+        destination = cache / name
+        if destination.exists():
+            verify_cache(destination, selected)
+        else:
+            require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
+            publish_cache(source, selected, destination)
+    return destination
 
 
 def publish_cache(root: Path, selected: dict, destination: Path) -> None:

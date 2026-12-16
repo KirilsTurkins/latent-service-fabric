@@ -1,16 +1,9 @@
 # Set up your development workspace
 
-Create the place where your capsule will be compiled and run. Your application
-files stay in your project folder; the node, compiler and credentials use separate
-private storage. First [get the developer tools](developer-setup.md).
-
-Save the setup file for your OS to **Downloads**. It prepares the existing `dev`
-commands, installs your selected tools and reads the template settings for you.
-You only choose your language, project and workspace; you do not assemble JSON
-files or copy hashes. Keep this terminal open for the capsule tutorial.
-
-The default project is `Projects/My greeting` in your home folder, the workspace
-is `test-my-greeting`, and the node uses port `18080`.
+[Get the developer tools](developer-setup.md), then save the setup file for
+your OS to **Downloads**. It installs the compiler and node outside your
+project. Keep the terminal open for the tutorial. The greeting defaults are
+`Projects/My greeting`, workspace `test-my-greeting` and port `18080`.
 
 ## If you use Windows
 
@@ -29,19 +22,12 @@ param(
     [string]$State = (Join-Path $env:LOCALAPPDATA 'LatentDev-tutorial'),
     [switch]$Provision,
     [switch]$Transaction,
+    [ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$SelectionSha256,
+    [ValidateNotNullOrEmpty()][string]$SshBackend,
     [switch]$SessionOnly
 )
 $ErrorActionPreference = 'Stop'
 $Frontend = Join-Path $Inputs 'frontend/bin/latent-dev.exe'
-$WindowsVerifier = (Get-Command gh.exe).Source
-$WindowsVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath $WindowsVerifier -Algorithm SHA256).Hash.ToLowerInvariant()
-$LinuxVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath (Join-Path $Inputs 'gh-linux') -Algorithm SHA256).Hash.ToLowerInvariant()
-$DeveloperPolicy = Join-Path $Inputs 'developer-policy.json'
-$RuntimePolicy = Join-Path $Inputs 'native-policy.json'
-$TrustedRoot = Join-Path $Inputs 'trusted_root.jsonl'
-$Policy = Get-Content -LiteralPath $DeveloperPolicy -Encoding UTF8 | ConvertFrom-Json
-$Version = $Policy.version
-
 function dev {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$DevArguments)
     & $Frontend --state-root $State dev @DevArguments
@@ -49,8 +35,39 @@ function dev {
 }
 
 if ($SessionOnly) { return }
+if ($SshBackend -and (!$Transaction -or $Provision)) { throw 'SSH requires transaction setup without WSL provisioning.' }
+if ($SelectionSha256 -and !$Transaction) { throw 'Select the transaction profile for this candidate.' }
+$WindowsVerifier = (Get-Command gh.exe -CommandType Application).Source
+$WindowsVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath $WindowsVerifier -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($Transaction) {
+    if (!$SelectionSha256) { throw 'Use the selectionSha256 printed by the verified downloader.' }
+    $Setup = @('setup-transaction', '--workspace', $Workspace, '--inputs', $Inputs,
+        '--language', $Language, '--port', $Port, '--selection-sha256', $SelectionSha256,
+        '--windows-verifier', $WindowsVerifier, '--windows-verifier-sha256', $WindowsVerifierSha256,
+        '--consent-install')
+    if ($SshBackend) { $Setup += @('--ssh-backend', $SshBackend) }
+    if ($Provision) { $Setup += '--consent-provision' }
+    $Installed = (dev @Setup | ConvertFrom-Json).result
+    $Bundle = $Installed.bundle
+    $TransactionTools = $Installed.transactionTools
+    $TransactionTemplate = $Installed.transactionTemplate
+    $OrderDraftTemplate = $Installed.orderDraftTemplate
+    $RuntimeDigest = $Installed.releaseManifestSha256
+    $Admission = 'signed-fixture'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null
+    Write-Host "Transaction workspace ready on $($Installed.backend)."
+    return
+}
+
+$LinuxVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath (Join-Path $Inputs 'gh-linux') -Algorithm SHA256).Hash.ToLowerInvariant()
+$DeveloperPolicy = Join-Path $Inputs 'developer-policy.json'
+$RuntimePolicy = Join-Path $Inputs 'native-policy.json'
+$TrustedRoot = Join-Path $Inputs 'trusted_root.jsonl'
+$Policy = Get-Content -LiteralPath $DeveloperPolicy -Encoding UTF8 | ConvertFrom-Json
+$Version = $Policy.version
+
 dev doctor
-$Admission = if (!$Transaction -and $Language -in @('rust','c')) { 'trusted-local' } else { 'signed-fixture' }
+$Admission = if ($Language -in @('rust','c')) { 'trusted-local' } else { 'signed-fixture' }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null
 
 $WslBundle = (dev acquire --bundle-directory (Join-Path $Inputs 'wsl') `
@@ -83,10 +100,6 @@ $Runtime.port = $Port
 $Tools = $Common.Clone()
 $Tools.schemaVersion = 'latent.dev.tool-inputs.v1'
 $Tools.bundleDirectory = Join-Path $Inputs $Language
-if ($Transaction) {
-    $Tools.bundleDirectory += '-transaction'
-    $Tools.hostAbi = 'lsf-host-abi-phase4-v1'
-}
 $Tools.publisherPolicy = $DeveloperPolicy
 $Tools.language = $Language
 [IO.File]::WriteAllText($RuntimeInputs, ($Runtime | ConvertTo-Json), $Utf8)
@@ -100,14 +113,6 @@ $Templates = (dev acquire --bundle-directory $Tools.bundleDirectory `
     --version $Version --target linux-x86_64 --allow-candidate | ConvertFrom-Json).result
 $Bundle = $Templates.bundle
 $Index = Get-Content -LiteralPath (Join-Path $State "bundles/$Bundle/templates.json") -Raw | ConvertFrom-Json
-if ($Transaction) {
-    if ($InstalledTools.bundle -ne $Bundle -or $InstalledTools.hostAbi -ne $Tools.hostAbi) { throw 'Wrong tools' }
-    $TransactionTools = $InstalledTools.directory
-    $TransactionTemplate = $Index.templates.'transactional-aggregate'.identity
-    $OrderDraftTemplate = $Index.templates.'order-draft'.identity
-    if (!$TransactionTemplate -or !$OrderDraftTemplate) { throw 'Transaction templates missing' }
-    return
-}
 $GreetingTemplate = $Index.templates.greeting.identity
 $WordCountTemplate = $Index.templates.'word-count'.identity
 $ShippingTemplate = $Index.templates.shipping.identity
@@ -136,22 +141,42 @@ supplies this interpreter; the downloaded frontend contains the helper.
 set -euo pipefail
 umask 077
 export Inputs="${LSF_INPUTS:-$HOME/LSF-inputs-alpha5}"
+Frontend="$Inputs/frontend/bin/latent-dev"
+State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
+dev() { "$Frontend" --state-root "$State" dev "$@"; }
+if [[ ${1:-} == --session-only ]]; then return; fi
 export Language="${1:-rust}"
 export Workspace="${2:-test-my-greeting}"
 Project="${3:-$HOME/Projects/My greeting}"
 export Port="${4:-18080}"
 export ToolProfile="${5:-standard}"
-case "$ToolProfile" in standard|transaction) ;; *) echo 'Unknown tool profile.' >&2; return 2;; esac
-BundlePath="$Inputs/$Language"
-if [[ $ToolProfile == transaction ]]; then BundlePath+=-transaction; fi
-export BundlePath
 case "$Language" in rust|c|typescript|go|java|dotnet) ;; *) echo 'Choose a supported language.' >&2; return 2;; esac
 [[ "$Workspace" =~ ^test-[a-z0-9][a-z0-9-]*$ ]] || { echo 'Use a test- workspace name.' >&2; return 2; }
 [[ "$Port" =~ ^[0-9]+$ ]] && ((Port >= 1024 && Port <= 65535)) || { echo 'Choose a port from 1024 to 65535.' >&2; return 2; }
-Frontend="$Inputs/frontend/bin/latent-dev"
-State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
+if [[ $ToolProfile == transaction ]]; then
+    [[ $# -ge 6 && $# -le 7 && $6 =~ ^sha256:[0-9a-f]{64}$ ]] || { echo 'Supply the selectionSha256 and optional SSH file.' >&2; return 2; }
+    Setup=(setup-transaction --workspace "$Workspace" --inputs "$Inputs" --language "$Language"
+           --port "$Port" --selection-sha256 "$6" --consent-install)
+    if [[ $# == 7 ]]; then
+        [[ $7 == /* ]] || { echo 'Use an absolute SSH backend path.' >&2; return 2; }
+        Setup+=(--ssh-backend "$7")
+    fi
+    Installed=$(dev "${Setup[@]}") || { echo "$Installed" >&2; return 1; }
+    setup_field() { python3 -Ic 'import json,sys; print(json.load(sys.stdin)["result"][sys.argv[1]])' "$1" <<<"$Installed"; }
+    Bundle=$(setup_field bundle)
+    TransactionTools=$(setup_field transactionTools)
+    TransactionTemplate=$(setup_field transactionTemplate)
+    OrderDraftTemplate=$(setup_field orderDraftTemplate)
+    RuntimeDigest=$(setup_field releaseManifestSha256)
+    Admission=signed-fixture
+    mkdir -p "$(dirname "$Project")"
+    echo "Transaction workspace ready on $(setup_field backend)."
+    return
+fi
+[[ $ToolProfile == standard && $# -le 5 ]] || { echo 'Unexpected profile or backend.' >&2; return 2; }
+export BundlePath="$Inputs/$Language"
 Admission=signed-fixture
-if [[ $ToolProfile == standard && ( $Language == rust || $Language == c ) ]]; then Admission=trusted-local; fi
+if [[ $Language == rust || $Language == c ]]; then Admission=trusted-local; fi
 mkdir -p "$(dirname "$Project")"
 python3 - <<'PY'
 import hashlib, json, os, pathlib, shutil
@@ -162,8 +187,14 @@ assert language in ('rust', 'c', 'typescript', 'go', 'java', 'dotnet')
 manifest = json.loads((root/'linux/developer-bundle.json').read_text())
 helper = next(file for file in manifest['files'] if file['path'] == 'helper.pyz')
 verifier = root/'gh-linux'
-shutil.copyfile(shutil.which('gh'), verifier)
-verifier.chmod(0o700)
+host = pathlib.Path(shutil.which('gh'))
+if verifier.is_symlink(): raise ValueError('Linux verifier must be a regular file')
+if verifier.exists():
+    if not verifier.is_file() or verifier.read_bytes() != host.read_bytes():
+        raise ValueError('Choose a fresh inputs directory for the changed verifier')
+else:
+    with host.open('rb') as binary, verifier.open('xb') as copy: shutil.copyfileobj(binary, copy)
+    verifier.chmod(0o700)
 identity = 'sha256:'+hashlib.sha256(verifier.read_bytes()).hexdigest()
 def save(name, value):
     (root/name).write_text(json.dumps(value)+'\n')
@@ -176,10 +207,8 @@ save(workspace+'-runtime.json', dict(common, schemaVersion='latent.dev.install-i
      profile='local-experimental-v1', port=int(os.environ['Port'])))
 tools = dict(common, schemaVersion='latent.dev.tool-inputs.v1', bundleDirectory=os.environ['BundlePath'],
              publisherPolicy=str(root/'developer-policy.json'), language=language)
-if os.environ['ToolProfile']=='transaction': tools['hostAbi']='lsf-host-abi-phase4-v1'
 save(workspace+'-tools.json', tools)
 PY
-dev() { "$Frontend" --state-root "$State" dev "$@"; }
 dev doctor
 dev connect --workspace "$Workspace" --backend-config "$Inputs/direct-backend.json"
 dev install --workspace "$Workspace" --runtime-inputs "$Inputs/$Workspace-runtime.json" > "$Inputs/$Workspace-install.json"
@@ -194,14 +223,6 @@ dev acquire --bundle-directory "$BundlePath" \
 workspace_result() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"][sys.argv[2]])' "$Inputs/$Workspace-$1.json" "$2"; }
 Bundle=$(workspace_result templates bundle)
 template_identity() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["templates"][sys.argv[2]]["identity"])' "$State/bundles/$Bundle/templates.json" "$1"; }
-if [[ $ToolProfile == transaction ]]; then
-    [[ $(workspace_result compiler bundle) == "$Bundle" && $(workspace_result compiler hostAbi) == lsf-host-abi-phase4-v1 ]] || return 1
-    RuntimeDigest=$(workspace_result install releaseManifestSha256)
-    TransactionTools=$(workspace_result compiler directory)
-    TransactionTemplate=$(template_identity transactional-aggregate)
-    OrderDraftTemplate=$(template_identity order-draft)
-    return
-fi
 GreetingTemplate=$(template_identity greeting)
 WordCountTemplate=$(template_identity word-count)
 ShippingTemplate=$(template_identity shipping)
@@ -220,8 +241,7 @@ account; use separate accounts when that matters.
 
 ## Continue with your application
 
-For a Development transaction candidate, use the [stateful capsule setup](../learn/create-a-stateful-capsule.mdx).
-Keep the standard profile for the published greeting tutorial.
+For transactions follow the [stateful setup](../learn/create-a-stateful-capsule.mdx).
 
 Expect successful installation results followed by **Workspace ready**. The node
 has not started yet. Open [Creating a capsule](../component-development/creating-a-capsule.md)
@@ -237,8 +257,8 @@ Confirm the process is stopped and reaped before restarting.
 For `admission-restart-clock-floor`, [wait for the admission lease](../operations/transaction-recovery.md#restart-with-retained-state).
 For `stateClock` permission failures, check signing policy validity.
 
-Rust and C use `trusted-local` for disposable development. Other languages
-use `signed-fixture` with the compiler's runtime permissions. This approves
+Standard Rust and C use `trusted-local`. Other languages and all transaction
+workspaces use `signed-fixture` with the compiler's runtime permissions. This approves
 one build for 30 minutes. For changed builds, expiry and automatic watch,
 see the [edit guide](../learn/deliver-and-recover-a-capsule.md).
 
@@ -272,51 +292,13 @@ operation. See [Developer commands](../how-to/developer-commands.md).
 
 ## Use a remote Linux host instead
 
+Use an [explicit SSH selection](../how-to/developer-commands.md#configure-an-ssh-backend).
+For a transaction candidate follow the [remote setup](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository).
+On the published toolkit select `dev connect --workspace NAME --backend-config FILE`
+and use the [manual installation](../development/windows-developer-workflow.md#implemented-controller-contracts).
 
-The administrator supplies a dedicated unprivileged account, its private SSH
-identity file, and an independently verified known-hosts file. The remote helper
-must be installed at `/opt/latent-dev/helper.pyz`, with Python 3.13.17 at
-`/usr/local/bin/python3.13`. Keep the private identity outside the application
-source. An unknown or changed host key fails before the helper runs.
-
-On Windows, this reviewed backend selection uses the Windows OpenSSH client:
-
-```json
-{
-  "kind": "ssh",
-  "helperSha256": "sha256:REPLACE_WITH_SELECTED_HELPER_DIGEST",
-  "host": "dev.example.test",
-  "port": 22,
-  "user": "lsfdev",
-  "identityFile": "C:\\LSF Private\\id_ed25519",
-  "knownHosts": "C:\\LSF Private\\known_hosts",
-  "ssh": "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
-}
-```
-
-Replace the example host, account and paths with the supplied ones. Save it
-outside the project and connect explicitly:
-
-```powershell
-& $Frontend --state-root $State dev connect --workspace test-remote-greeting `
-    --backend-config 'C:\LSF Private\ssh-backend.json'
-```
-
-Then use the same install, install-tools, init, trust and application commands
-with that workspace name. The input documents refer to files on the **client**;
-the controller transfers only the selected bytes before verifying/installing on
-the remote host. Node management binds the remote loopback interface. Client
-loopback is a different network namespace; no public management bind or tunnel
-is assumed.
-
-On a Linux client, select `/usr/bin/ssh` and absolute Linux identity/known-hosts
-paths in the same JSON schema. SSH uses strict host-key checking, the one
-selected identity, no agent forwarding, no proxy command and finite connection
-deadlines. A lost SSH connection leaves remote cleanup unconfirmed: restore the
-connection, inspect status and recover the original pending operation. Do not
-repeat an uncertain invocation.
-
-`dev down` retains the remote workspace. `dev purge --confirm-workspace NAME`
-removes only that owned workspace after confirmed cleanup; it does not remove
-the remote account, SSH server, host, or another workspace. The
-[optional devcontainer](../component-development/devcontainer.md) is another client for this same adapter.
+The compiler and node run remotely. The management listener stays on the
+remote loopback interface. After a lost connection restore access and inspect
+status before recovering the original operation. `dev down` retains data.
+An explicit purge removes only that workspace. The remote account, SSH service
+and [devcontainer](../component-development/devcontainer.md) remain separate.

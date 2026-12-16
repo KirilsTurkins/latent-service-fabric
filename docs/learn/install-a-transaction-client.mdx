@@ -10,27 +10,33 @@ candidate and a previously installed, transaction-enabled native runtime.
 
 ## Get the client bundle
 
-Start in Bash with the [Linux workspace inputs](../start/development-workspace.md#if-you-use-linux).
-Keep the verified `latent-dev` frontend, private state directory, publisher
-policies, trust root and pinned verifier. For a client-only machine, you can
-skip the workspace connection and compiler installation. You can select a
-runtime from an existing workspace or use the operator's authenticated
-native manifest. To run the application, you also need access to the
-node's management loopback endpoint.
-
-From the successful Developer tools run selected by the developer policy,
-download `developer-external-clients-candidate-<commit>` into
-`$Inputs/clients`. Use the artifact directory containing
-`developer-bundle.json` and `attestation.json`. For the separate-manifest path, set `RuntimeDigest` to the
-trusted SHA-256 of the **verified** native `release.json` including the
-`sha256:` prefix. The Linux workspace setup saves this value from
-`result.releaseManifestSha256` in the successful `dev install` response.
-On a separate machine, obtain it from the operator over a trusted channel. A checksum supplied with an unverified
-download cannot establish publisher identity.
+Start in Bash with the [Development downloader](../start/developer-setup.md#download-transaction-candidates).
+Choose `--backend client` on a client-only Linux machine, or add
+`--include-clients` to an existing Linux guest download. Keep the approved
+`selectionSha256` separately in `SelectionSha256`. Use the selected
+`LSF_INPUTS` directory. Only a workspace selection needs the same private
+state root as the installed node.
 
 ```bash
 set -euo pipefail
 umask 077
+Inputs="${LSF_INPUTS:?Use the verified client inputs directory}"
+Frontend="$Inputs/frontend/bin/latent-dev"
+State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
+[[ $SelectionSha256 =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
+printf '%s  %s\n' "${SelectionSha256#sha256:}" "$Inputs/candidate.json" | sha256sum --check --strict
+field() { python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$Inputs/candidate.json" "$1"; }
+Version=$(field version)
+VerifierIdentity=$(field linuxVerifierSha256)
+```
+
+For a separate machine, obtain the operator's authenticated `release.json`
+under `$Inputs/native` and set `RuntimeDigest` to its trusted SHA-256,
+including `sha256:`. Do not calculate this from an unauthenticated download.
+The workspace setup already supplies this value for the installed node.
+To call the node you need access to its management loopback endpoint.
+
+```bash
 dev() { "$Frontend" --state-root "$State" dev "$@"; }
 dev acquire --bundle-directory "$Inputs/clients" \
     --publisher-policy "$Inputs/developer-policy.json" \

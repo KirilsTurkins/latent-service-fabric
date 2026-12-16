@@ -21,6 +21,8 @@ def parser() -> argparse.ArgumentParser:
     stream = commands.add_parser("stream-operator", help="explicit protected stream administration; no implicit grants")
     stream.add_argument("arguments", nargs=argparse.REMAINDER)
     dev = commands.add_parser("dev").add_subparsers(dest="command", required=True)
+    from . import candidate_setup
+    candidate_setup.register(dev)
     doctor = dev.add_parser("doctor", help="read-only prerequisite observation; executes no project recipe")
     doctor.add_argument("--workspace", help="inspect the selected node identity, filesystem and actual profile")
     doctor.add_argument("--transaction", action="store_true",
@@ -51,6 +53,8 @@ def parser() -> argparse.ArgumentParser:
     configure = dev.add_parser("connect", help="select a separately provisioned owned backend")
     configure.add_argument("--workspace", required=True)
     configure.add_argument("--backend-config", type=Path, required=True)
+    configure.add_argument("--require-backend", choices=("linux", "ssh"),
+                           help="fail before workspace creation if the selected backend differs")
     trust = dev.add_parser("trust", help="explicitly trust the selected project's current build recipe")
     trust.add_argument("--workspace", required=True)
     trust.add_argument("--project", type=Path, required=True)
@@ -293,6 +297,10 @@ def dispatch(args) -> dict:
         if os.name == "nt":
             return wsl.doctor()
         return {"host": sys.platform, "architecture": platform.machine(), "nodeReadiness": "not-checked"}
+    if args.command == "setup-transaction":
+        from . import candidate_setup
+        plan = candidate_setup.preflight(args)
+        return candidate_setup.install(_root(args.state_root), args, plan)
     transaction = None
     if args.command == "status" and (args.client_key is not None or args.effect_id is not None):
         from .node_transaction_status import validate
@@ -301,6 +309,9 @@ def dispatch(args) -> dict:
         if args.effect_id is not None:
             transaction["effectId"] = args.effect_id
         validate(transaction)
+    if args.command == "connect":
+        config = backend.validate(decode(paths.read(args.backend_config.absolute().parent, args.backend_config.name)))
+        require(args.require_backend is None or config["kind"] == args.require_backend, "unexpected-selected-backend")
     root = _root(args.state_root, create=transaction is None and args.command != "executable-approval-request")
     if args.command == "devcontainer":
         from .devcontainer import generate
@@ -328,17 +339,7 @@ def dispatch(args) -> dict:
         selected = bundle.authenticate(args.bundle_directory.absolute(), args.publisher_policy.absolute(),
             args.trusted_root.absolute(), args.verifier.absolute(), args.verifier_sha256,
             target=args.target, version=args.version, allow_candidate=args.allow_candidate)
-        cache = root / "bundles"
-        if not cache.exists():
-            paths.new_directory(cache)
-        name = selected["archive"]["sha256"][7:]
-        with state.lock(root, "bundle.lock"):
-            destination = cache / name
-            if destination.exists():
-                bundle.verify_cache(destination, selected)
-            else:
-                require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
-                bundle.publish_cache(args.bundle_directory.absolute(), selected, destination)
+        name = bundle.cache(root, args.bundle_directory.absolute(), selected).name
         result = {"bundle": name, "target": selected["target"], "sourceCommit": selected["sourceCommit"], "purpose": "candidate"}
         from . import external_client
         if any(row["path"] == external_client.INDEX for row in selected["files"]):
@@ -401,7 +402,6 @@ def dispatch(args) -> dict:
                 state.atomic(workspace, "backend.json", config)
         return {"workspace": args.workspace, "backend": "wsl2", "user": config["user"]}
     if args.command == "connect":
-        config = backend.validate(decode(paths.read(args.backend_config.absolute().parent, args.backend_config.name)))
         workspace = state.workspace(root, args.workspace, create=True)
         with state.lock(workspace):
             require(not (workspace / "backend.json").exists(), "backend-already-selected-no-implicit-migration")

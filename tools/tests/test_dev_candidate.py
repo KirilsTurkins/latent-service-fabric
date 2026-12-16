@@ -1,0 +1,268 @@
+"""Controller, signed download and workspace boundaries exercised without provisioning a host."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from tools import build_dev_candidate, dev_candidate
+from tools.dev_workflow import backend, bundle, candidate_inputs, candidate_setup, cli, paths
+from tools.dev_workflow.common import DevError, HOST_ABI, TRANSACTION_HOST_ABI, digest, encode
+from tools.native_runtime import verify
+from tools.native_runtime.common import InstallError
+
+SOURCE = "c" * 40
+VERSION = "0.1.0-alpha.5"
+PIN = "sha256:" + "a" * 64
+DEVELOPER = dict(schemaVersion="latent.native-publisher-policy.v1", repository=bundle.REPOSITORY,
+                 workflow=bundle.WORKFLOW, version=VERSION, purpose="candidate",
+                 sourceRef="refs/heads/development", sourceCommit=SOURCE)
+RUNTIME = dict(DEVELOPER, workflow=verify.CANDIDATE_WORKFLOW)
+
+
+class CandidateSetup(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).absolute()
+        self.policies = self.root / "approved.json"
+        self.policies.write_bytes(encode({"developer": DEVELOPER, "runtime": RUNTIME}))
+        self.inputs = self.root / "inputs"
+        paths.new_directory(self.inputs)
+        self.config = self.root / "ssh config.json"
+        self.ssh = dict(kind="ssh", helperSha256=PIN, host="example.test", port=22, user="dev",
+                        identityFile=str(self.root / "selected key"), knownHosts=str(self.root / "known hosts"),
+                        ssh=str(self.root / "ssh"))
+        self.config.write_bytes(encode(self.ssh))
+        self.state = self.root / "private state"
+        self.record = dict(schemaVersion="latent.dev.candidate.v1", sourceCommit=SOURCE, version=VERSION,
+                           developerRun="10", runtimeRun="11", helperSha256=PIN, backend="ssh", language="c",
+                           trustedRootSha256=digest(b"roots"), linuxVerifierSha256=digest(b"gh"),
+                           bundles={"c-transaction": PIN}, releaseManifestSha256=PIN)
+        for name, data in [("trusted_root.jsonl", b"roots"), ("gh-linux", b"gh"),
+                           ("developer-policy.json", encode(DEVELOPER)), ("native-policy.json", encode(RUNTIME))]:
+            (self.inputs / name).write_bytes(data)
+
+    def invoke(self, *args):
+        return cli.dispatch(cli.parser().parse_args(["--state-root", str(self.state), "dev", *map(str, args)]))
+
+    def setup_args(self):
+        raw = encode(self.record)
+        (self.inputs / "candidate.json").write_bytes(raw)
+        command = ["setup-transaction", "--language", "c", "--workspace", "test-counter", "--port", "18083",
+                   "--inputs", self.inputs, "--selection-sha256", digest(raw), "--ssh-backend", self.config]
+        if os.name == "nt":
+            command.extend(["--windows-verifier", self.root / "gh.exe", "--windows-verifier-sha256", PIN])
+        return command
+
+    def test_isolated_starter_has_no_checkout_dependency_and_binds_its_build(self):
+        starter = self.root / "get-lsf-candidate.pyz"
+        build_dev_candidate.build(starter, SOURCE)
+        with zipfile.ZipFile(starter) as archive:
+            self.assertIn("tools/dev_workflow/candidate_inputs.py", archive.namelist())
+            self.assertNotIn("tools/dev_workflow/helper.py", archive.namelist())
+            self.assertIn(SOURCE.encode(), archive.read("__main__.py"))
+        with self.assertRaises(FileExistsError):
+            build_dev_candidate.build(starter, SOURCE)
+        result = subprocess.run([sys.executable, "-I", "-B", str(starter), "--help"],
+                                cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"--developer-run", result.stdout)
+
+    def test_platform_selection_downloads_one_compiler_and_never_implicitly_imports_wsl(self):
+        def selected(platform, kind, language, clients=False):
+            return [item.directory for item in candidate_inputs.selection(platform, kind, language, clients)]
+        self.assertEqual(selected("linux", "client", None), ["linux", "clients"])
+        for language in candidate_inputs.LANGUAGES:
+            tool = language + "-transaction"
+            self.assertEqual(selected("win32", "wsl2", language), ["windows", "wsl", tool])
+            self.assertEqual(selected("win32", "ssh", language), ["windows", tool])
+            self.assertEqual(selected("linux", "linux", language, True), ["linux", tool, "clients"])
+            self.assertEqual(selected("win32", "devcontainer", language), ["windows", "linux", tool])
+        for options in [("win32", "linux", "c"), ("win32", "client", None), ("linux", "wsl2", "c"),
+                        ("darwin", "ssh", "c"), ("linux", "client", "go"), ("linux", "ssh", None)]:
+            with self.subTest(options=options), self.assertRaises(DevError):
+                selected(*options)
+
+    def test_policy_pair_cannot_be_learned_from_a_run_or_swapped_between_roles(self):
+        self.assertEqual(candidate_inputs.policies(self.policies, SOURCE, runtime=True)["runtime"], RUNTIME)
+        for changed in [dict(sourceCommit="d" * 40), dict(sourceRef="refs/heads/another"), dict(purpose="release"),
+                        dict(workflow=bundle.WORKFLOW), dict(version="2.0.0")]:
+            self.policies.write_bytes(encode({"developer": DEVELOPER, "runtime": dict(RUNTIME, **changed)}))
+            with self.subTest(changed=changed), self.assertRaises((DevError, InstallError)):
+                candidate_inputs.policies(self.policies, SOURCE, runtime=True)
+        self.policies.write_bytes(encode({"developer": DEVELOPER}))
+        self.assertEqual(candidate_inputs.policies(self.policies, SOURCE, runtime=False)["developer"], DEVELOPER)
+        with self.assertRaises(DevError):
+            candidate_inputs.policies(self.policies, SOURCE, runtime=True)
+        with self.assertRaisesRegex(DevError, "starter-and-developer"):
+            candidate_inputs.policies(self.policies, "d" * 40, runtime=False)
+
+    def test_wrong_workflow_repository_head_and_unfinished_runs_stop_before_artifacts(self):
+        run = dict(id=19, status="completed", conclusion="success", path=bundle.WORKFLOW,
+                   head_repository={"full_name": bundle.REPOSITORY}, event="workflow_dispatch",
+                   head_branch="development", head_sha=SOURCE)
+        for changed in [dict(id=20), dict(status="in_progress"), dict(conclusion="failure"), dict(event="pull_request"),
+                        dict(head_branch="other"), dict(head_sha="d" * 40), dict(path=RUNTIME["workflow"]),
+                        dict(head_repository={"full_name": "other/repository"})]:
+            with self.subTest(changed=changed), patch.object(dev_candidate, "gh",
+                    return_value=encode(dict(run, **changed))) as call:
+                with self.assertRaisesRegex(DevError, "successful-approved-run"):
+                    dev_candidate.successful_run(Path("gh"), self.root, "19", DEVELOPER)
+                self.assertEqual(call.call_count, 1)
+        with patch.object(dev_candidate, "gh", side_effect=[encode(run), encode({"total_count": 101, "artifacts": []})]):
+            with self.assertRaisesRegex(DevError, "inventory-limit"):
+                dev_candidate.successful_run(Path("gh"), self.root, "19", DEVELOPER)
+
+    def test_duplicate_expired_wrong_and_oversized_downloads_leave_no_files(self):
+        row = dict(name="exact", expired=False, size_in_bytes=100)
+        for rows in [[], [row, row], [dict(row, expired=True)], [dict(row, name="other")],
+                     [dict(row, size_in_bytes=dev_candidate.MAX_DOWNLOAD + 1)]]:
+            with self.subTest(rows=rows), patch.object(dev_candidate, "gh") as call:
+                with self.assertRaisesRegex(DevError, "unexpired-candidate"):
+                    dev_candidate.download(Path("gh"), self.state, {"number": "19", "artifacts": rows}, "exact")
+                call.assert_not_called()
+                self.assertFalse(self.state.exists())
+
+    def test_authenticated_package_must_supply_the_selected_role_and_both_source_templates(self):
+        products = candidate_inputs.selection("linux", "linux", "go", True)
+        files = [{"path": path} for path in ("templates.json", "guest-tools.json",
+                 "templates/go/transactional-aggregate/template.json", "templates/go/order-draft/template.json")]
+        selected = dict(hostAbi=TRANSACTION_HOST_ABI, files=files)
+        candidate_inputs.verify_role(products[1], selected)
+        for product, bad in [(products[0], selected), (products[2], selected),
+                             (products[1], dict(selected, hostAbi=HOST_ABI)),
+                             (products[1], dict(selected, files=files[:-1]))]:
+            with self.subTest(product=product), self.assertRaises(DevError):
+                candidate_inputs.verify_role(product, bad)
+
+    def test_native_signed_inventory_is_closed_and_cannot_repeat_an_entry(self):
+        raw = "".join("0" * 64 + "  " + name + "\n" for name in
+                      ("lsf-install.pyz", "release.json", f"lsf-{VERSION}-{verify.TARGET}.tar.gz")).encode()
+        self.assertEqual(len(verify.signed_checksums(raw, VERSION)), 3)
+        for bad in (raw + raw, raw.replace(b"release.json", b"other.json"), raw.rstrip(), b"", b"\xff"):
+            with self.assertRaises(InstallError):
+                verify.signed_checksums(bad, VERSION)
+
+    def test_digest_consent_ssh_config_and_provisioning_checked_before_controller_writes(self):
+        args = self.setup_args()
+        with patch.object(backend.process, "run") as process:
+            with self.assertRaisesRegex(DevError, "explicit-disposable"):
+                self.invoke(*args)
+            args.append("--consent-install")
+            with self.assertRaisesRegex(DevError, "provision-only"):
+                self.invoke(*args, "--consent-provision")
+            with self.assertRaisesRegex(DevError, "explicit-selected-ssh"):
+                self.invoke(*[value for value in args if value not in ("--ssh-backend", self.config)])
+            (self.inputs / "candidate.json").write_bytes(b"{}")
+            with self.assertRaisesRegex(DevError, "selection-changed"):
+                self.invoke(*args)
+            self.setup_args()
+            for wrong in [dict(self.ssh, helperSha256="sha256:" + "f" * 64),
+                          dict(kind="linux", python=str(self.root / "python"), helper=str(self.root / "helper"),
+                               helperSha256=PIN)]:
+                self.config.write_bytes(encode(wrong))
+                with self.assertRaisesRegex(DevError, "selected-ssh-helper"):
+                    self.invoke(*args)
+            with self.assertRaisesRegex(DevError, "unexpected-selected-backend"):
+                self.invoke("connect", "--workspace", "test-counter", "--backend-config", self.config,
+                            "--require-backend", "ssh")
+            self.assertFalse(self.state.exists())
+            process.assert_not_called()
+
+    def test_tampered_authority_inputs_cannot_reach_unverified_binary(self):
+        args = self.setup_args() + ["--consent-install"]
+        for name, replacement, reason in [
+                ("trusted_root.jsonl", b"unreviewed", "trust-root-changed"),
+                ("gh-linux", b"unreviewed", "linux-verifier-changed"),
+                ("native-policy.json", encode(dict(RUNTIME, sourceCommit="d" * 40)), "policy-changed"),
+                ("developer-policy.json", encode(dict(DEVELOPER, sourceCommit="d" * 40)), "policy-changed")]:
+            path = self.inputs / name
+            original = path.read_bytes()
+            path.write_bytes(replacement)
+            with self.subTest(name=name), patch.object(backend.process, "run") as process:
+                with self.assertRaisesRegex(DevError, reason):
+                    self.invoke(*args)
+                self.assertFalse(self.state.exists())
+                process.assert_not_called()
+            path.write_bytes(original)
+
+    def test_ssh_uses_one_literal_identity_and_no_agent_or_ambient_default(self):
+        command = backend.command(self.ssh)
+        self.assertIn("IdentityAgent=none", command)
+        self.assertIn("PreferredAuthentications=publickey", command)
+        self.assertNotIn("-i", command)
+        self.assertIn('IdentityFile="' + Path(self.ssh["identityFile"]).as_posix() + '"', command)
+        self.assertIn('UserKnownHostsFile="' + Path(self.ssh["knownHosts"]).as_posix() + '"', command)
+        for token in ("bad\nline", "key%h", "id${HOME}", 'bad"arg'):
+            with self.subTest(token=token), self.assertRaises(DevError):
+                backend.command(dict(self.ssh, identityFile=str(self.root / token)))
+        with patch.object(backend.process, "run") as run:
+            selected = backend.Backend(self.ssh, "test-remote", self.root)
+            with self.assertRaisesRegex(DevError, "ssh-identity-or-host-file-unavailable") as error:
+                selected.call("hello", {})
+            self.assertFalse(error.exception.uncertain)
+            run.assert_not_called()
+
+    def test_cache_template_digest_binds_each_name_and_language(self):
+        entries = []
+        index = {"templates": {}}
+        for name in ("order-draft", "transactional-aggregate"):
+            path = "templates/c/" + name
+            identity = digest(name.encode())
+            entries.append({"path": path + "/template.json", "sha256": identity})
+            index["templates"][name] = {"identity": identity, "path": path}
+        entries.append({"path": "templates.json", "sha256": digest(encode(index))})
+        file = self.root / "templates.json"
+        file.write_bytes(encode(index))
+        self.assertEqual(candidate_setup.templates(self.root, "c", {"files": entries})["order-draft"],
+                         digest(b"order-draft"))
+        index["templates"]["order-draft"] = index["templates"]["transactional-aggregate"]
+        file.write_bytes(encode(index))
+        with self.assertRaisesRegex(DevError, "template-index-changed"):
+            candidate_setup.templates(self.root, "c", {"files": entries})
+        entries[-1]["sha256"] = digest(encode(index))
+        with self.assertRaisesRegex(DevError, "template-identity"):
+            candidate_setup.templates(self.root, "c", {"files": entries})
+
+    def test_missing_ssh_identity_cannot_consume_a_workspace_slot(self):
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        plan = candidate_setup.Plan(self.inputs, self.record, self.ssh, {}, None)
+        with patch.object(bundle, "cache") as cache, self.assertRaisesRegex(DevError, "ssh-identity"):
+            candidate_setup.install(self.root, args, plan)
+        self.assertFalse((self.root / args.workspace).exists())
+        cache.assert_not_called()
+
+    def test_existing_workspace_is_not_reconnected_or_overwritten(self):
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        plan = candidate_setup.Plan(self.inputs, self.record, self.ssh, {}, None)
+        observer = self.root / args.workspace
+        observer.mkdir()
+        (observer / "backend.json").write_bytes(b"keep")
+        with patch.object(bundle, "cache") as cache, self.assertRaisesRegex(DevError, "new-workspace-required"):
+            candidate_setup.install(self.root, args, plan)
+        self.assertEqual((observer / "backend.json").read_bytes(), b"keep")
+        cache.assert_not_called()
+
+    def test_offline_starter_checksum_failure_leaves_no_output(self):
+        arguments = argparse.Namespace(
+            backend="ssh", language="c", include_clients=False, developer_run="19", runtime_run="20",
+            policies=self.policies, output=self.state)
+        fake = self.root / "host-verifier"
+        fake.write_bytes(b"test")
+        with patch.object(shutil, "which", return_value=str(fake)), \
+                patch.object(dev_candidate, "gh", return_value=b"gh version 2.96.0"), \
+                patch.object(dev_candidate, "successful_run", return_value={}), \
+                patch.object(dev_candidate, "download"), \
+                patch.object(candidate_inputs.Authority, "runtime", side_effect=DevError("bad-runtime-signature")):
+            with self.assertRaisesRegex(DevError, "bad-runtime-signature"):
+                dev_candidate.prepare(arguments, SOURCE, ("unused", "unused"), b"roots")
+        self.assertFalse(self.state.exists())
+        self.assertFalse(list(self.root.glob(".lsf-candidate-*")))
