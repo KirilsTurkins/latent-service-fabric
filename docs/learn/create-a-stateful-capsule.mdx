@@ -4,46 +4,36 @@ import TabItem from '@theme/TabItem';
 
 # Create a stateful capsule
 
-Build a counter that updates a value and stages a JetStream event in one
-transaction. You will reject one command, commit another, read the new
-value, and inspect delivery independently. Use a disposable Development
-workspace and a private test stream. The operator of the disposable
-node approves the profile and grants. You can perform both roles on
-your own test installation. The application cannot grant itself access.
+Update a counter and stage a JetStream event in one transaction. Reject
+one command, commit another and inspect delivery. Use a disposable
+Development workspace and a private stream. You can act as operator to
+approve the grants. The application cannot grant itself access.
 
 ## 1. Choose a guest language
 
-Switch languages to see the maintained implementations. Each uses the
-same WIT contract, key and event. The host owns the transaction. It can
-reject a stale precondition before running any guest code.
+All six guests share the WIT contract, key and event. The host can reject
+a stale precondition before running guest code.
 
 <CodeExample example="guest/transactional-aggregate" region="capsule" />
 
-Write down the language for the setup commands. Use `rust`, `c`, `typescript`,
-`go`, `java` or `dotnet` for C#. An external program that calls this guest
-can use [any of the client SDKs](./install-a-transaction-client.mdx).
+Use `rust`, `c`, `typescript`, `go`, `java` or `dotnet` for C# in the commands.
+Call the guest with [any client SDK](./install-a-transaction-client.mdx).
 
 ## 2. Prepare a workspace outside the repository
 
-[Download a transaction candidate](../start/developer-setup.md#download-development-candidates).
-Keep the downloader's `selectionSha256` in `SelectionSha256`. Use a matching
-Development frontend, compiler, helper and disposable node. The published
-greeting toolkit has a different profile.
+[Download a transaction candidate](../start/developer-setup.md#download-development-candidates)
+with `--aggregate-peer`. Save `selectionSha256` as `SelectionSha256`.
+Use the matching Development frontend, compiler, helper and disposable node.
 
-Add `--aggregate-peer` to the guest download command. It stages the
-[pinned NATS archive](../development/installed-transaction-rpc.md#private-aggregate-stream)
-for one disposable event stream. The operator will use it on the Linux
-build host, including when you use a Windows frontend. If you have an
-operator-managed stream instead, follow the
-[separate operator handoff](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
-for the profile and admission steps. Keep that installation separate from
-the private stream in this exercise.
+The [pinned NATS archive](../development/installed-transaction-rpc.md#private-aggregate-stream)
+runs on the Linux build host, including with a Windows frontend. For an
+operator-managed stream use the [separate handoff](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+and keep that installation separate.
 
 [Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
-included with the candidate. Keep `WorkspaceScript` set to that verified
-file. Choose the backend selected at download time. The script runs
-`dev setup-transaction` in a new `test-` workspace. Use an unused port. Replace
-`rust` with your selected language.
+and set `WorkspaceScript` to its path. It runs `dev setup-transaction`
+in a new `test-` workspace. Use the backend selected at download time and
+a free port. Replace `rust` with your language.
 
 <Tabs groupId="transaction-setup-host" defaultValue="linux">
 <TabItem value="linux" label="Linux">

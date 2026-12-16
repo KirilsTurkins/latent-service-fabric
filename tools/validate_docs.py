@@ -27,6 +27,7 @@ DEFINITION = re.compile(r"^ {0,3}\[([^]\n]+)\]:\s*(.*)$")
 APPLICATION_GUIDES = frozenset({"docs/start/application-development.md",
     "docs/start/development-workspace.md", "docs/component-development/creating-a-capsule.md",
     "docs/learn/deliver-and-recover-a-capsule.md", "docs/learn/use-capabilities.md", "docs/how-to/developer-commands.md",
+    "docs/how-to/verify-candidate.md",
     "docs/component-development/portable-tests.md", "docs/start/developer-setup.md",
     "docs/learn/create-a-stateful-capsule.mdx", "docs/learn/install-a-transaction-client.mdx",
     "docs/learn/call-a-stateful-capsule.mdx"})

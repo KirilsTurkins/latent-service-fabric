@@ -275,6 +275,8 @@ Save the printed `selectionSha256` as `SelectionSha256` separately. Keep the
 `helperSha256` for remote setup. Do not recalculate these pins from a changed
 input directory. If an artifact expired, obtain a new approved selection.
 
+[Recheck transferred inputs offline](../how-to/verify-candidate.md) before use.
+
 ### Verify the workspace script
 
 For Linux, WSL2 and SSH, the downloader stages the reviewed

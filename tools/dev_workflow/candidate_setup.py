@@ -72,11 +72,8 @@ def preflight(args) -> Plan:
     require(1024 <= args.port <= 65535, "development-port-range")
     require(not (args.resume and args.consent_provision), "resume-existing-distribution-without-provision")
     directory = paths.absolute(args.inputs.absolute())
-    raw = paths.read(directory, "candidate.json", 16384)
-    require(digest(raw) == sha(args.selection_sha256), "candidate-selection-changed")
-    receipt = decode(raw)
-    require(isinstance(receipt, dict) and receipt.get("schemaVersion") == "latent.dev.candidate.v1"
-            and receipt.get("backend") != "client" and receipt.get("language") == args.language
+    receipt = candidate_inputs.read_receipt(directory, args.selection_sha256)
+    require(receipt.get("backend") != "client" and receipt.get("language") == args.language
             and receipt.get("profile", "transaction") == args.guest_profile,
             f"matching-{args.guest_profile}-guest-selection-required")
     profile = candidate_inputs.PROFILES[args.guest_profile]
@@ -88,15 +85,7 @@ def preflight(args) -> Plan:
     require(isinstance(receipt["bundles"], dict) and tools in receipt["bundles"]
             and set(receipt["bundles"]) <= {tools, "linux", "windows", "wsl", "clients"},
             "selected-compiler-bundle-required")
-    if "workspaceScriptSha256" in receipt:
-        script = candidate_inputs.workspace_script(sys.platform, receipt["backend"])
-        require(script is not None and receipt["workspaceScriptSha256"] == candidate_inputs.WORKSPACE_SCRIPTS[script]
-                and paths.digest_file(directory, script, 65536)[0] == receipt["workspaceScriptSha256"],
-                "workspace-script-changed")
-    if "aggregatePeerSha256" in receipt:
-        require(receipt["aggregatePeerSha256"] == candidate_inputs.PEER_SHA256
-                and paths.digest_file(directory, candidate_inputs.PEER_NAME, candidate_inputs.PEER_BYTES)
-                == (candidate_inputs.PEER_SHA256, candidate_inputs.PEER_BYTES), "aggregate-peer-changed")
+    candidate_inputs.verify_extras(directory, receipt, sys.platform)
     config = backend_config(args, directory, receipt)
     roots = directory / "trusted_root.jsonl"
     require(paths.digest_file(directory, roots.name, 262144)[0] == sha(receipt["trustedRootSha256"]),

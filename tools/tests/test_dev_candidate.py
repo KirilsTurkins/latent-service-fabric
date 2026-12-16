@@ -79,6 +79,20 @@ class CandidateSetup(unittest.TestCase):
                                 cwd=self.root, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"--developer-run", result.stdout)
+        offline = subprocess.run([sys.executable, "-I", "-B", str(starter), "verify", "--help"],
+                                 cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(offline.returncode, 0, offline.stderr)
+        self.assertIn(b"--selection-sha256", offline.stdout)
+        self.assertNotIn(b"--developer-run", offline.stdout)
+        self.setup_args()
+        verifier = self.root / "independent verifier"
+        verifier.write_bytes(b"must not run")
+        rejected = subprocess.run([sys.executable, "-I", "-B", str(starter), "verify", "--inputs", self.inputs,
+                                  "--selection-sha256", PIN, "--policies", self.policies, "--verifier", verifier],
+                                  cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn(b"candidate-selection-changed", rejected.stderr)
+        self.assertFalse(self.state.exists())
         self.assertIn(b"--profile {standard,transaction}", result.stdout)
 
     def test_setup_scripts_must_match_the_reviewed_site_downloads(self):
@@ -600,3 +614,146 @@ class CandidateSetup(unittest.TestCase):
                 dev_candidate.prepare(arguments, SOURCE, ("unused", "unused"), b"roots")
         self.assertFalse(self.state.exists())
         self.assertFalse(list(self.root.glob(".lsf-candidate-*")))
+
+
+class OfflineCandidateReview(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        self.policies = root / "approved.json"
+        self.policies.write_bytes(encode({"developer": DEVELOPER, "runtime": RUNTIME}))
+        self.verifier = root / "independent gh"
+        self.verifier.write_bytes(b"independent")
+        self.directory = root / "moved inputs"
+        paths.new_directory(self.directory)
+        self.frontend = self.directory / "frontend"
+        self.record = dict(schemaVersion="latent.dev.candidate.v1", sourceCommit=SOURCE, version=VERSION,
+                           developerRun="10", runtimeRun="11", helperSha256=digest(b"helper"), backend="ssh",
+                           language="c", trustedRootSha256=digest(b"roots"), linuxVerifierSha256=digest(b"gh"),
+                           bundles={}, releaseManifestSha256=PIN)
+        for name, raw in (("trusted_root.jsonl", b"roots"), ("gh-linux", b"gh"),
+                          ("developer-policy.json", encode(DEVELOPER)), ("native-policy.json", encode(RUNTIME))):
+            paths.write_new(self.directory / name, raw)
+        if os.name != "nt":
+            (self.directory / "gh-linux").chmod(0o700)
+        name = candidate_inputs.workspace_script(sys.platform, "ssh")
+        doc = build_dev_candidate.ROOT / "docs/start/development-workspace.md"
+        script = build_dev_candidate.workspace_scripts(doc.read_text(encoding="utf-8"))[name]
+        self.record.update(dev_candidate.stage_workspace(self.directory, "ssh", script))
+        for product in candidate_inputs.selection(sys.platform, "ssh", "c", False):
+            self.add_product(product)
+        self.pin = digest(encode(self.record))
+        paths.write_new(self.directory / "candidate.json", encode(self.record))
+
+    def add_product(self, product):
+        root = self.directory / product.directory
+        paths.new_directory(root)
+        files = {"licenses/LSF.txt": b"terms", "sbom.spdx.json": b"inventory"}
+        if product.language:
+            files.update({"guest-tools.json": b"tools", "templates.json": b"templates"})
+            files.update({f"templates/c/{name}/template.json": name.encode() for name in product.profile.templates})
+        else:
+            exe = "bin/latent-dev.exe" if os.name == "nt" else "bin/latent-dev"
+            files.update({exe: b"frontend", "helper.pyz": b"helper", "bin/_internal/runtime": b"library"})
+        archive = product.directory + ".zip"
+        with zipfile.ZipFile(root / archive, "x") as output:
+            for name, raw in files.items():
+                output.writestr(name, raw)
+        entry, size = paths.digest_file(root, archive)
+        manifest = dict(schemaVersion="latent.dev.bundle.v1", version=VERSION, sourceCommit=SOURCE,
+                        target=product.target, hostAbi=TRANSACTION_HOST_ABI if product.language else HOST_ABI,
+                        archive=dict(name=archive, sha256=entry, size=size), protocol="latent.dev.protocol.v1",
+                        licenses=["licenses/LSF.txt"], sbom="sbom.spdx.json",
+                        files=[dict(path=name, sha256=digest(raw), size=len(raw), executable=name.startswith("bin/"))
+                               for name, raw in files.items()])
+        paths.write_new(root / "developer-bundle.json", encode(manifest))
+        entries = {"developer-bundle.json": digest(encode(manifest)), archive: entry}
+        checksums = "".join(f"{sha[7:]}  {name}\n" for name, sha in sorted(entries.items()))
+        paths.write_new(root / "SHA256SUMS", checksums.encode())
+        paths.write_new(root / "attestation.json", b"offline signature fixture")
+        self.record["bundles"][product.directory] = entry
+        if not product.language:
+            bundle.extract(root, manifest, self.frontend)
+
+    def verify(self, *, selection=None, verifier=None, policies=None, runtime=PIN):
+        from tools.dev_workflow import candidate_review
+        def signature(checksums, proof, policy, trust, independent, identity):
+            self.assertEqual(independent, self.verifier)
+            self.assertEqual(identity, digest(b"independent"))
+            self.assertFalse(trust.is_relative_to(self.directory))
+            self.assertEqual(trust.read_bytes(), b"roots")
+            self.assertEqual(policy, DEVELOPER)
+            self.assertEqual(proof, b"offline signature fixture")
+        with patch.object(dev_candidate, "gh", side_effect=AssertionError("unexpected online access")), \
+                patch.object(bundle, "verify_inventory", side_effect=signature) as signed, \
+                patch.object(candidate_inputs.Authority, "runtime", return_value=runtime) as node:
+            result = candidate_review.review(self.directory, selection or self.pin, policies or self.policies,
+                                             verifier or self.verifier, SOURCE, b"roots")
+            self.assertEqual(signed.call_count, 2)
+            node.assert_called_once_with(self.directory / "native", RUNTIME)
+            self.assertEqual(result, {**self.record, "selectionSha256": self.pin, "verifiedOffline": True})
+
+    def test_move_rechecks_signed_inventories_without_executing_a_transferred_file(self):
+        def snapshot():
+            return {p.relative_to(self.directory): p.read_bytes() for p in self.directory.rglob("*") if p.is_file()}
+        original = snapshot()
+        self.verify()
+        self.assertEqual(snapshot(), original)
+        for name, expected in (("candidate.json", "candidate-selection-changed"),
+                ("developer-policy.json", "different-candidate-policy"), ("gh-linux", "linux-verifier-changed"),
+                ("trusted_root.jsonl", "trust-root-changed"), ("frontend/helper.pyz", "cache-changed"),
+                ("c-transaction/c-transaction.zip", "archive-digest"),
+                (candidate_inputs.workspace_script(sys.platform, "ssh"), "workspace-script-changed")):
+            with self.subTest(name=name):
+                path = self.directory / name
+                path.write_bytes(b"{}")
+                try:
+                    with self.assertRaisesRegex(DevError, expected):
+                        self.verify()
+                finally:
+                    path.write_bytes(original[Path(name)])
+        with self.assertRaisesRegex(DevError, "selected-runtime-changed"):
+            self.verify(runtime=digest(b"another release"))
+        with self.assertRaisesRegex(DevError, "independent-policy-and-verifier-required"):
+            self.verify(verifier=self.directory / "gh-linux")
+        with self.assertRaisesRegex(DevError, "independent-policy-and-verifier-required"):
+            self.verify(policies=self.directory / "developer-policy.json")
+
+    def test_extra_frontend_files_folders_and_links_are_not_executable_inputs(self):
+        inside = self.frontend / "bin/_internal"
+        for folder in (False, True):
+            with tempfile.TemporaryDirectory(dir=inside) as temporary:
+                if not folder:
+                    (Path(temporary) / "another").write_bytes(b"extra")
+                with self.assertRaisesRegex(DevError, "unexpected-frontend-entry"):
+                    self.verify()
+        linked = self.directory / "second-link"
+        linked.hardlink_to(inside / "runtime")
+        with self.assertRaisesRegex(DevError, "single-link-regular-file-required"):
+            self.verify()
+        linked.unlink()
+        if os.name != "nt":
+            (inside / "runtime").chmod(0o600)
+            with self.assertRaisesRegex(DevError, "frontend-permissions-changed"):
+                self.verify()
+
+    def test_transferred_guide_cannot_substitute_a_compiler_client_or_image(self):
+        from tools.dev_workflow import candidate_review
+        for platform, target, guest, clients, profile in [
+                ("win32", "wsl2", "typescript", False, None), ("win32", "devcontainer", "go", True, None),
+                ("linux", "client", None, False, None), ("linux", "linux", "dotnet", False, "standard")]:
+            with self.subTest(target=target):
+                roles = candidate_inputs.selection(platform, target, guest, clients, profile=profile)
+                value = dict(self.record, backend=target, language=guest, bundles={p.directory: PIN for p in roles})
+                if profile:
+                    value["profile"] = profile
+                if not candidate_inputs.workspace_script(platform, target):
+                    value.pop("workspaceScriptSha256")
+                if not guest:
+                    value.pop("runtimeRun")
+                    value.pop("releaseManifestSha256")
+                self.assertEqual(candidate_review.products(value, platform), roles)
+                del value["bundles"][roles[0].directory]
+                with self.assertRaisesRegex(DevError, "different-candidate-bundle-set"):
+                    candidate_review.products(value, platform)

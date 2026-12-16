@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools.dev_workflow import bundle, paths
-from tools.dev_workflow.common import HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, members, require
+from tools.dev_workflow.common import HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, members, require, sha
 from tools.native_runtime import verify
 
 LANGUAGES = ("rust", "c", "typescript", "go", "java", "dotnet")
@@ -82,6 +82,27 @@ def selection(platform: str, backend: str, language: str | None, clients: bool,
     return products
 
 
+def read_receipt(directory: Path, selection_sha256: str) -> dict:
+    raw = paths.read(directory, "candidate.json", 16384)
+    require(digest(raw) == sha(selection_sha256), "candidate-selection-changed")
+    value = decode(raw)
+    require(isinstance(value, dict) and value.get("schemaVersion") == "latent.dev.candidate.v1",
+            "candidate-receipt-required")
+    return value
+
+
+def verify_extras(directory: Path, receipt: dict, platform: str) -> None:
+    if "workspaceScriptSha256" in receipt:
+        script = workspace_script(platform, receipt["backend"])
+        require(script is not None and receipt["workspaceScriptSha256"] == WORKSPACE_SCRIPTS[script]
+                and paths.digest_file(directory, script, 65536)[0] == receipt["workspaceScriptSha256"],
+                "workspace-script-changed")
+    if "aggregatePeerSha256" in receipt:
+        require(receipt["aggregatePeerSha256"] == PEER_SHA256
+                and paths.digest_file(directory, PEER_NAME, PEER_BYTES) == (PEER_SHA256, PEER_BYTES),
+                "aggregate-peer-changed")
+
+
 def policies(path: Path, commit: str, *, runtime: bool) -> dict:
     approved = decode(paths.read(path.parent, path.name, 16384))
     members(approved, {"developer", "runtime"} if runtime else {"developer"}, set() if runtime else {"runtime"})
@@ -122,9 +143,11 @@ class Authority:
     verifier_digest: str
     roots: Path
     version: str
+    developer_policy: Path | None = None
 
     def authenticate(self, directory: Path, product: Product) -> dict:
-        selected = bundle.authenticate(directory, directory.parent / "developer-policy.json", self.roots,
+        policy = self.developer_policy or directory.parent / "developer-policy.json"
+        selected = bundle.authenticate(directory, policy, self.roots,
                                        self.verifier, self.verifier_digest, target=product.target,
                                        version=self.version, allow_candidate=True)
         verify_role(product, selected)

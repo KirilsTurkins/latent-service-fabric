@@ -162,6 +162,7 @@ def run(root: Path, args) -> dict:
     workspace = state.workspace(root, args.workspace, create=True)
     with state.lock(workspace), ExitStack() as held:
         require(not state.setup_pending(workspace), state.CANDIDATE_PENDING)
+        bundle.executable_tree(cache, selected)
         for entry in selected["files"]:
             held.enter_context(paths.opened(cache, entry["path"]))
             require(digest(paths.read(cache, entry["path"], bundle.MAX_BUNDLE)) == entry["sha256"],

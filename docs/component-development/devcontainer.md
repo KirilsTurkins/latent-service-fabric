@@ -141,7 +141,8 @@ This is the optional container frontend for the
 Download the [Development candidate](../start/developer-setup.md#download-development-candidates)
 on Windows with `--backend devcontainer`, `--aggregate-peer` and the selected
 guest language. Keep `$SelectionSha256` from the verified downloader.
-Use a new project parent.
+If you restored the Windows inputs, [verify the copy](../how-to/verify-candidate.md)
+before launching the frontend. Use a new project parent.
 Before following **Prepare reviewed inputs** above, select the Linux
 frontend as follows. Keep this PowerShell terminal open.
 
