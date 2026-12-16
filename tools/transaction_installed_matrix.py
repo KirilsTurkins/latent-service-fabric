@@ -6,7 +6,7 @@ import re
 from tools import sdk_network_qualification as actions
 from tools.dev_workflow.common import TRANSACTION_HOST_ABI
 from tools.sdk_network_cases import digest, require
-from tools.sdk_packaged_installation import JOBS, SELECTION, candidate_runs
+from tools.sdk_packaged_installation import JOBS, SELECTION, candidate_runs, recovery
 from tools.transaction_build_matrix import LANGUAGES, read_artifact, run_inputs
 
 ADDITIONAL = {'dotnet': '.NET', 'go': 'Go', 'java': 'Java', 'rust': 'Rust', 'typescript': 'TypeScript'}
@@ -23,6 +23,45 @@ def windows_cost(commands):
             'timingUnavailable': len(samples) - len(measured), 'noProcessObservation': len(commands) - len(samples),
             'user100ns': sum(row['user100ns'] for row in measured), 'system100ns': sum(row['system100ns'] for row in measured),
             'memorySamples': len(peaks), 'largestPeakWorkingSetBytes': max(peaks, default=None)}
+
+
+def checked_decisions(value):
+    """Check original identities without comparing the current remaining lifetime."""
+    if value['installedOperator'] is False:
+        return False
+    original = value['rejected']['transactionCommand']
+    lost = value['discarded']
+    observed = value['originalOutcomes']
+    rejected, committed = observed['rejected'], observed['committed']
+    effect = value['observedEffect']
+    identity = ('commandId', 'attemptId', 'receiptId')
+    require(value['installedOperator'] is True and rejected['clientKey'] == original['clientKey'] != lost['operation']
+            and rejected['disposition'] == 'COMMAND_OUTCOME_REJECTED' and rejected['applicationStateCommitted'] is False
+            and rejected['effectIds'] == [] and rejected['receiptId'] is original['receiptId'] is None
+            and all(rejected[key] == original[key] and rejected[key] for key in ('commandId', 'attemptId'))
+            and observed['wrongEffect'] == 'transaction-status-effect-not-in-original-commit'
+            and committed['clientKey'] == lost['operation'] and committed['disposition'] == 'COMMAND_OUTCOME_COMMITTED'
+            and committed['applicationStateCommitted'] is True
+            and all(committed[key] == lost['commit'][key] and committed[key] for key in identity)
+            and all(committed[key] == lost[key] for key in ('commandId', 'attemptId'))
+            and committed['effectIds'] == lost['commit']['effectIds'] == [effect['effectId']]
+            and effect['disposition'] == 'EFFECT_DISPOSITION_PROVIDER_ACKNOWLEDGED' and effect['dispatchAttempt'] == 1,
+            'different original decisions or provider acknowledgement')
+    return True
+
+
+def portable_refusal(value, frontend):
+    boundary = value['portableBoundary']
+    exported = boundary['export']
+    refusal = boundary['refusal']
+    require(value['target'] == 'wsl' and boundary['bundle'] == frontend['bundle']
+            and exported['source'] == 'exact-owned-build-read-only-export'
+            and set(exported['files']) == {'component', 'capsule', 'contracts'}
+            and all(digest(row['sha256']) == value['build']['artifacts'][key]
+                    for key, row in exported['files'].items())
+            and refusal['uncertain'] is False and refusal['code'] == 'portable-transaction-profile-not-qualified',
+            'portable refusal must cover the selected Windows frontend and the original WSL build')
+    return refusal['code']
 
 
 def application(value, matrix, language, target):
@@ -61,15 +100,18 @@ def application(value, matrix, language, target):
             and value['watchExercised'] is (language == 'c'), 'incomplete owned workspace retirement')
     original, preserved = digest(value['originalSource']), digest(value['preservedSource'])
     if language == 'c':
-        require(digest(value['editedComponent']) != component and preserved != original
-                and value['afterEdit'] == {**retained, 'afterEdit': True}, 'lost last deployed revision')
+        final = value['finalDown']
+        require(digest(value['editedComponent']) != component and preserved != original and value['correctedBuild']
+                and value['afterEditRestart'] == value['afterEdit'] == {**retained, 'afterEdit': True}
+                and final['node'] == stopped['node'] and final['state'] == 'stopped' and final['reaped'] is True
+                and final['cleanShutdown'] is True and final['dataRetained'] is True, 'lost last deployed revision')
     else:
         require(original == preserved, 'unexpected authored source replacement')
     return {'language': language, 'backend': target, 'component': component,
             'application': digest(build['source']), 'packager': digest(build['packager']),
             'runtime': digest(install['archiveSha256']), 'manifest': digest(install['releaseManifestSha256']),
             'compiler': compiler['toolBundle'], 'recovered': True, 'eventPayload': digest(event['payloadSha256']),
-            'editAndFailure': language == 'c', 'purged': True}
+            'originalKeyLookups': checked_decisions(value), 'editAndFailure': language == 'c', 'purged': True}
 
 
 def read_report(reports, path, kind, source):
@@ -94,8 +136,15 @@ def schedule(reports, matrix, key, conductor):
     result = {'candidates': runs, 'selection': reports.read_digests[SELECTION]}
     if key == 'windows':
         report = read_report(reports, 'packaged-observation/observation.json', 'windows-probe', source)
-        result['wsl'] = application(report['transactionApplication'], matrix, 'c', 'wsl')
+        recovered = read_report(reports, 'packaged-recovery/observation.json', 'recovery-probe', source)
+        require(recovered['frontend']['bundle'] == report['frontend']['bundle']
+                and 'transactionApplication' not in report, 'different or duplicate Windows schedule')
+        control = recovered['transactionApplication']
+        result['wsl'] = application(control, matrix, 'c', 'wsl')
+        result['portableRefusal'] = portable_refusal(control, recovered['frontend'])
+        result['recovery'] = recovery(recovered, source)
         result['frontend'] = windows_cost(report['commands'])
+        result['recoveryFrontend'] = windows_cost(recovered['commands'])
         return result
     language = 'c' if key == 'linux' else key
     host = read_report(reports, 'packaged-linux/host-observation.json', 'linux-container', source)

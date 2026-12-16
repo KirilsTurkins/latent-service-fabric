@@ -829,8 +829,16 @@ revision. It checks each installed component against its actual publication
 and recovered result. A project with its own event profile can legitimately
 produce different package bytes than the build job.
 
-The Windows section sums measured CPU for direct child processes in 100 ns
-ticks. It lists missing samples and the largest observed peak working set.
+For the C control, require a corrected build after the compiler failure and
+an unchanged deployment, command and stream after the next restart. With
+the installed operator, check both original command decisions and their
+relationship to the acknowledged effect. The Windows comparison reads the
+aggregate from the recovery run. It matches the portable refusal to the
+Windows frontend and all three exported files from that WSL build.
+
+The Windows section reports the ordinary run and the recovery run separately.
+For each it sums measured CPU for direct child processes in 100 ns ticks and
+lists missing samples and the largest observed peak working set.
 That figure excludes WSL2 compilers and node processes. The six client
 selections identify installed SDK files. Use the separate external transport
 campaign below to check their behavior against a live node.

@@ -159,6 +159,51 @@ class PackagedProbe(unittest.TestCase):
                     windows.configure_test(api, item, 'signed-fixture')
         self.assertEqual(api.call.call_count, 6)
 
+    def test_watch_requires_a_corrected_build_and_the_original_deployment_after_restart(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_transaction as transaction
+        workspace = 'test-tx-c-direct'
+        code = self.root / 'app/src/main.c'
+        code.parent.mkdir(parents=True)
+        changed = {'event': 'built', 'publicationAttempted': False,
+                   'build': {'artifacts': {'component': 'b'}, 'attempt': 'two'}}
+        initial = {**changed, 'build': {'artifacts': {'component': 'a'}, 'attempt': 'one'}}
+        failed = {'event': 'edit-failed', 'phase': 'build', 'uncertain': False,
+                  'code': 'guest-build-failed-last-deployment-retained'}
+        retained = {'retainedCount': '1', 'deploymentGeneration': '3', 'afterEdit': False}
+        original = {**retained, 'afterEdit': True}
+        def run(restored, after):
+            code.write_bytes(b'frame->count += frame->delta;')
+            item = {'workspace': workspace, 'project': str(self.root), 'build': initial['build'],
+                    'retained': retained, 'active': {'node': 'first'}, 'installedOperator': True,
+                    'originalOutcomes': {'rejected': 'first', 'committed': 'second'}}
+            events = []
+            remaining = iter([initial, changed, failed, restored])
+            def until(check, timeout, *, after=0):
+                self.assertEqual(after, len(events))
+                value = next(remaining)
+                self.assertTrue(check(value))
+                events.append(value)
+                return value
+            api = Mock(running={workspace: SimpleNamespace(events=lambda: events, until=until)})
+            api.start.return_value = item['active']
+            api.down.return_value = {'cleanShutdown': True, 'dataRetained': True}
+            with patch.object(transaction, 'guest', side_effect=[original, after]), \
+                    patch.object(transaction, 'lookup_outcomes', return_value=item['originalOutcomes']) as lookup:
+                transaction.watch(api, {}, item)
+                lookup.assert_called_once_with(api, item)
+            self.assertEqual(api.down.call_count, 2)
+            self.assertEqual(item['afterEditRestart'], original)
+            self.assertEqual(code.read_bytes(), b'frame->count += frame->delta + 1;')
+            self.assertEqual(item['correctedBuild'], 'two')
+        run(changed, original)
+        for restored in (initial, failed, {**changed, 'publicationAttempted': True}):
+            with self.assertRaisesRegex(ProbeFailure, 'corrected-build'):
+                run(restored, original)
+        with self.assertRaisesRegex(ProbeFailure, 'restart-must-preserve-original-deployment'):
+            run(changed, {**original, 'deploymentGeneration': '4'})
+
     def test_public_export_runs_one_observer_per_file_and_checks_both_build_receipts(self):
         self.check_public_export('test-packaged-rust')
 
@@ -232,7 +277,7 @@ class PackagedProbe(unittest.TestCase):
         from unittest.mock import Mock
         from tools import dev_packaged_transaction as transaction
 
-        rejected = dict(clientKey='first', commandId='rejected', attemptId='one', receiptId='original',
+        rejected = dict(clientKey='first', commandId='rejected', attemptId='one', receiptId=None,
                         disposition='COMMAND_OUTCOME_REJECTED', applicationStateCommitted=False, effectIds=[])
         effect = dict(effectId='4' * 64, dispatchAttempt=1)
         committed = dict(clientKey='second', commandId='accepted', attemptId='two', receiptId='final',

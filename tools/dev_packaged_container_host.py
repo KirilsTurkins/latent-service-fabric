@@ -172,7 +172,7 @@ def run(config, linux_output, output):
         report['container'] = {'id': client, 'user': observed['Config']['User'], 'image': observed['Image'],
             'privileged': host['Privileged'], 'capDrop': host['CapDrop'], 'securityOpt': host['SecurityOpt'],
             'network': host['NetworkMode'], 'mounts': [{key: row[key] for key in ('Type', 'Destination', 'RW')} for row in mounts]}
-        # This process conducts five separate installed workspaces. Its outer
+        # This process conducts six separate installed workspaces. Its outer
         # budget is independent of each application's unchanged command limit.
         driver = Command([node, cli, 'exec', '--container-id', client, '--workspace-folder', project,
             '--config', selected_config, '--user-data-folder', cli_state, '/usr/local/bin/python3.13', '-I', '-B',

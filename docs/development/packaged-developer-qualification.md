@@ -300,7 +300,7 @@ host and guest combination.
 | Host and selection | Required observation |
 | --- | --- |
 | Direct Linux with each of C, .NET, Go, Java, Rust and TypeScript | Each compiler builds and signs its own aggregate. The installed node admits it, rejects one update, commits another and recovers its lost reply after restart. The stream retains exactly one event with the committed effect ID. Look up both original command keys after restart and refuse a committed effect ID on the rejected key. |
-| Direct Linux, Linux SSH, terminal devcontainer and Windows with WSL2 (`windows-recovery`), C control | Edit while watching the project, deliberately fail the next compilation and verify the last deployment still returns the committed value. Purge only the disposable workspace, keeping the edited source. |
+| Direct Linux, Linux SSH, terminal devcontainer and Windows with WSL2 (`windows-recovery`), C control | Edit while watching the project, deliberately fail the next compilation, then fix it. Restart with the edit cached and verify the last deployment still returns the committed value. Purge only the disposable workspace, keeping the edited source. |
 | Direct Linux, six external SDKs | Check each independent client selection against the verified native manifest and client index. Use the [client walkthrough](../learn/install-a-transaction-client.mdx) to run callers. |
 | Native Windows portable runner | Export the exact public C build from the stopped WSL workspace. Reject it with `portable-transaction-profile-not-qualified` before creating a backend or a test report. |
 

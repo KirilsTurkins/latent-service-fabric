@@ -277,7 +277,7 @@ def lookup_outcomes(api, item):
 
     terminal = lookup(rejected['clientKey'])['transactionCommand']
     require(terminal['disposition'] == 'COMMAND_OUTCOME_REJECTED' and terminal['effectIds'] == []
-            and terminal['applicationStateCommitted'] is False
+            and terminal['applicationStateCommitted'] is False and terminal['receiptId'] is None
             and all(terminal[key] == rejected[key] for key in ('attemptId', 'commandId', 'receiptId', 'clientKey')),
             'recover-original-rejected-command')
     refused = lookup(rejected['clientKey'], '--effect-id', effect,
@@ -336,6 +336,7 @@ def watch(api, config, item, *, tool_root=None):
     marker = b'frame->count += frame->delta;'
     require(before.count(marker) == 1, 'specific-maintained-c-aggregate-source')
     updated = before.replace(marker, b'frame->count += frame->delta + 1;')
+    broken = updated + b'\n#error deliberate compiler failure in disposable aggregate\n'
     api.start(workspace, project=project, build_only=True,
               **({'tool_root': tool_root} if tool_root is not None else {}))
     process = api.running[workspace]
@@ -350,20 +351,47 @@ def watch(api, config, item, *, tool_root=None):
         require(component != initial['build']['artifacts']['component'] and changed['publicationAttempted'] is False,
                 'edited-component-must-remain-unpublished')
         after = len(process.events())
-        code.write_bytes(updated + b'\n#error deliberate compiler failure in disposable aggregate\n')
+        code.write_bytes(broken)
         failure = process.until(lambda event: event.get('event') == 'edit-failed', 1200, after=after)
         require(failure['phase'] == 'build' and failure['uncertain'] is False
                 and failure['code'] == 'guest-build-failed-last-deployment-retained', 'real-compiler-failure-required')
         require(not any(event.get('event') == 'deployed' for event in process.events()), 'no-automatic-switch-on-edit')
         item['afterEdit'] = guest(api, config, item, 'after-edit')
         require(item['afterEdit'] == {**item['retained'], 'afterEdit': True}, 'unchanged-deployed-aggregate-after-edit')
+        # An application can fix a compiler error without approving a new
+        # publication. Require that the watcher actually resumes on the edit.
+        after = len(process.events())
+        code.write_bytes(updated)
+        restored = process.until(lambda event: event.get('event') in ('built', 'edit-failed'), 1200, after=after)
+        require(restored['event'] == 'built' and restored['publicationAttempted'] is False
+                and restored['build']['artifacts']['component'] == component
+                and not any(event.get('event') == 'deployed' for event in process.events()),
+                'corrected-build-must-not-replace-the-running-deployment')
         item['editedComponent'] = component
+        item['correctedBuild'] = restored['build']['attempt']
     finally:
         try:
             api.down(workspace)
         finally:
-            code.write_bytes(updated)
+            # Remove only the injected compilation failure, even on a timeout.
+            if code.read_bytes() == broken:
+                code.write_bytes(updated)
     item['preservedSource'] = digest(code)
+    require(code.read_bytes() == updated, 'watch-must-preserve-the-corrected-source')
+
+    # Restart with the edited build cached and the original deployment still
+    # selected. A fresh query and the original command must agree after boot.
+    reboot = api.start(workspace)
+    require(reboot['node'] == item['active']['node'], 'edited-project-must-restart-the-original-node')
+    current = guest(api, config, item, 'after-edit')
+    require(current == item['afterEdit'], 'restart-must-preserve-original-deployment-and-effect')
+    if item['installedOperator']:
+        # Resolve against the original records again. Remaining lifetimes can change.
+        lookup_outcomes(api, item)
+    item['afterEditRestart'] = current
+    item['finalDown'] = api.down(workspace)
+    require(item['finalDown']['cleanShutdown'] and item['finalDown']['dataRetained'],
+            'edited-workspace-must-stop-before-purge')
 
 
 def portable_refusal(api, item, bundle):
