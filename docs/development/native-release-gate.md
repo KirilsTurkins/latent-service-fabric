@@ -84,6 +84,31 @@ and [stopped replacement exercise](../operations/local-storage-recovery.md).
 The production context builder continues to require release trust.
 A candidate run publishes no image.
 
+## Review a running or retained installation
+
+Use the authenticated target installer with the approved candidate policy.
+For a rootless evaluation, run as its owner from the download directory.
+
+```bash
+python3 -I ./lsf-install.pyz verify --directory "$LSF_DIRECTORY" \
+  --version "$VERSION" --release-directory "$PWD" --allow-candidate \
+  --publisher-policy "$PUBLISHER_POLICY" --trusted-root "$TRUSTED_ROOT" \
+  --verifier "$VERIFIER"
+```
+
+For systemd run as root with `--system` in place of the directory option.
+For a tagged release omit `--allow-candidate` and use the exact release
+policy. The standard verification command without a location still works
+on a machine with no installation.
+
+The `transition` result identifies both releases, their license and notice
+digests, any required compiler approval and the stopped-store check that
+remains. Keep the reviewed `transition.sha256` and pass it to
+`install --expect-transition-sha256` along with the normal install arguments.
+The comparison never opens storage, changes the selected release or grants
+approval. Follow the [upgrade and recovery instructions](../../packaging/linux/INSTALL.md#reinstall-upgrade-and-recovery)
+for backup, explicit approval, refused upgrades and exact resume.
+
 ## Test an upgrade between development snapshots
 
 Use a successful **Native runtime candidate** push run on `development` as the

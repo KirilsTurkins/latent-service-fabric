@@ -1,12 +1,14 @@
 # Bounded Angular renderer qualification
 
-This executable Phase 3 #224 fixture supports
+This executable fixture supports
 [ADR-0037](../../adr/0037-qualify-a-closed-angular-component-renderer-profile.md).
 It builds real Angular SSR and browser bundles using the exact
 [manifest and lock](package.json), wraps the server in a
 Component Model artifact, and exercises it in Wasmtime. It is an
-operator-controlled qualification tool; node integration and package delivery
-are #233/#234. See the [profile and evidence](../../docs/runtime/angular-renderer-profile.md).
+operator-controlled test tool. The [public adapter](../../docs/runtime/angular-renderer-runtime.md)
+provides the installed interface. Use the [signed application workflow](../../docs/testing/angular-t1-workflow.md)
+to exercise enforced admission and isolated compilation. The fixture's private
+interface cannot serve traffic directly.
 
 The renderer toolchain directly pins `@bytecodealliance/preview2-shim` in that manifest;
 its transitive JCO tool dependencies retain their own resolved versions.

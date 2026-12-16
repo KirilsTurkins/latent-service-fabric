@@ -57,6 +57,34 @@ Preparation creates no tag or release. The original signed inputs and host
 receipts must still be available at dispatch. If any have expired, rebuild
 and qualify a fresh selection before promotion.
 
+### Check a transferred review directory offline
+
+Copy the complete directory, including `developer-selection.json` and
+`assets`. On Linux or Windows, use the reviewed checkout and obtain the
+expected version and full selection digest through a separate trusted
+channel. Set `Review` to the received directory, `Version` to that version
+and `Selection` to that digest. In Bash run
+
+```bash
+python3.13 -B -m tools.prepare_dev_release --inspect "$Review" \
+  --version "$Version" --reviewed-sha256 "$Selection"
+```
+
+In PowerShell run
+
+```powershell
+py -3.13 -B -m tools.prepare_dev_release --inspect "$Review" --version "$Version" --reviewed-sha256 "$Selection"
+if ($LASTEXITCODE -ne 0) { throw 'Toolkit review failed.' }
+```
+
+Compare the returned source, run IDs and file counts with your review.
+The command checks the exact ELv2 text and the checkout's NOTICE against
+the selection, then hashes each of the 71 named files. Missing, extra,
+renamed or changed material fails the check. It requires no GitHub credentials
+and leaves the directory untouched. This verifies the transferred bytes.
+The initial verification of the signed inputs and the protected publisher's
+independent staging are still required.
+
 ## 2. Authenticate the actual predecessor
 
 Select an immutable native release tag, exact commit and successful native

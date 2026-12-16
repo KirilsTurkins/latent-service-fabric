@@ -29,9 +29,24 @@ records the signed application path and its tested inputs.
 | Public application contract | `latent:web/application@0.1.0`, buffered V1, async `handle`; unchanged |
 | Qualification-only interface | `lsf:renderer-qualification/renderer`, synchronous `render` plus adversarial `probe`; no imports |
 
-The Angular packages move together at the same patch version. Updating them
-also changes the installed renderer profile digest. Historical qualification
-reports retain the versions exercised by their recorded builds.
+The Angular packages move together at the same patch version. The installed
+renderer digest uses the Angular and ComponentizeJS versions from the
+[reviewed profile](../../examples/renderer-profile/profile.json). An update
+to either changes that digest. The buffered Wasm profile has an independent
+identity. Changing the private fixture's test results or descriptions cannot
+change either one.
+
+Use `latent --output json package renderer-profile` with the target tools.
+The signed native archive carries the same data in
+`config/angular-renderer.json`. The two digests serve different purposes.
+
+- `profileDigest` in that file belongs in the web package.
+- `transition.target.angularContractSha256` from the
+  [installer comparison](../development/native-release-gate.md#review-a-running-or-retained-installation)
+  covers the entire file. When the node enables Angular, a version upgrade
+  requires matching contract files for both releases. If either file is
+  missing or they differ, keep the old installation intact and validate
+  rebuilt, newly admitted packages on the target before migration.
 
 The [22.2.6 repair observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/pr2248-ci-repair-2026-11-29.json)
 reproduces the mixed-patch npm failure and verifies clean installation, AOT

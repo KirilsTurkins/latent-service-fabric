@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.native_runtime import archive, checks, cli, configuration, files, lifecycle, verify
+from tools.native_runtime import archive, checks, cli, configuration, files, lifecycle, transition, verify
 from tools.native_runtime.common import InstallError, document, encode, execute
 from tools.native_runtime.layout import Layout
 from tools.native_runtime_build import assemble, bootstrap, dependency_inventory, shared_license
@@ -27,9 +27,12 @@ LINUX = sys.platform == "linux"
 UNPRIVILEGED = LINUX and os.geteuid() != 0
 
 
-def fixture(version: str = "0.1.0-test.1") -> tuple[dict, bytes]:
+def fixture(version: str = "0.1.0-test.1", *, transactional=False) -> tuple[dict, bytes]:
     payloads = {name: b"synthetic-not-an-executable\n" for name in verify.REQUIRED}
     payloads["systemd/lsf.service"] = (ROOT / "packaging/linux/lsf.service").read_bytes()
+    if transactional:
+        for name in verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH}:
+            payloads[name] = (ROOT / name).read_bytes()
     inventory = [{"path": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                   "mode": 0o755 if name.startswith("bin/") else 0o644} for name, data in sorted(payloads.items())]
     raw = io.BytesIO()
@@ -51,6 +54,13 @@ def fixture(version: str = "0.1.0-test.1") -> tuple[dict, bytes]:
                             "sha256": hashlib.sha256(compressed).hexdigest()},
                 "bootstrap": {"name": "lsf-install.pyz", "size": len(payloads["lsf-install.pyz"]),
                               "sha256": hashlib.sha256(payloads["lsf-install.pyz"]).hexdigest()}, "files": inventory}
+    if transactional:
+        raw = payloads[verify.TRANSACTION_ABI_PATH]
+        abi = document(raw)
+        metadata["engine"]["transactionState"] = {
+            "hostAbiProfile": abi["id"], "hostAbiDigest": abi["digest"],
+            "abiFileSha256": hashlib.sha256(raw).hexdigest(),
+            "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
     return metadata, compressed
 
 
@@ -61,8 +71,9 @@ def policy_fixture(metadata: dict) -> dict:
 
 
 @contextmanager
-def selected(root: Path, version: str = "0.1.0-test.1", previous: dict | None = None):
-    metadata, payload = fixture(version)
+def selected(root: Path, version: str = "0.1.0-test.1", previous: dict | None = None, *, transactional=False):
+    includes_state = transactional or (previous is not None and "transactionState" in previous["engine"])
+    metadata, payload = fixture(version, transactional=includes_state)
     if previous:
         metadata["compatibility"]["upgradeFrom"] = [{"version": previous["version"], "sourceCommit": previous["sourceCommit"],
                                                     "archiveSha256": previous["archive"]["sha256"]}]
@@ -109,6 +120,31 @@ class StatefulServiceStopTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_signed_renderer_contract_is_required_only_for_an_active_cross_version_upgrade(self):
+        from tools.build_native_runtime import renderer_contract
+        contract = {"profile": "angular-ssr-component-v1", "profileDigest": "sha256:" + "d" * 64,
+                    "maximumRendererBytes": str(32 * 1024 * 1024)}
+        raw = renderer_contract({"category": "success", "data": contract})
+        self.assertEqual(raw, encode(contract))
+        for bad in ({"profile": "wasm-web-buffered-v1"}, {"profileDigest": "d" * 64},
+                    {"maximumRendererBytes": 1}, {"extra": "operator-data"}):
+            with self.assertRaisesRegex(InstallError, "angular-renderer-contract-required"):
+                renderer_contract({"category": "success", "data": {**contract, **bad}})
+        prior, _ = fixture()
+        newer, _ = fixture("0.1.0-test.2")
+        node = {"rendererProfile": contract["profile"]}
+        transition.check_renderer(node, transition.describe(prior), transition.describe(prior))
+        transition.check_renderer({}, transition.describe(prior), transition.describe(newer))
+        newer["files"].append({"path": verify.ANGULAR_CONTRACT, "mode": 0o644,
+                               "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()})
+        with self.assertRaisesRegex(InstallError, "active-renderer-contract"):
+            transition.check_renderer(node, transition.describe(prior), transition.describe(newer))
+        prior["files"].append(dict(newer["files"][-1]))
+        transition.check_renderer(node, transition.describe(prior), transition.describe(newer))
+        newer["files"][-1]["sha256"] = "a" * 64
+        with self.assertRaisesRegex(InstallError, "active-renderer-contract"):
+            transition.check_renderer(node, transition.describe(prior), transition.describe(newer))
+
     def test_counter_requires_complete_guest_inventory_and_authenticated_transaction_abi(self):
         metadata, _ = fixture()
         names = verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH} | verify.COUNTER_FILES
@@ -732,6 +768,132 @@ class LifecycleTests(unittest.TestCase):
     def install(self, release, **options):
         return lifecycle.install(self.layout, release, profile=configuration.LOCAL, acknowledge=True, **options)
 
+    def test_verify_compares_existing_installation_and_pins_the_protected_transition(self):
+        with selected(self.root, transactional=True) as first:
+            install = self.install(first)
+            node = document(self.layout.node.read_bytes())
+            node["state"] = {"createIfMissing": False, "checkpointRoot": str(self.layout.data / "checkpoints")}
+            self.layout.node.write_bytes(encode(node))
+            original = self.layout.state.read_bytes()
+            self.probe.reset_mock()
+            with selected(self.root, "0.1.0-test.2", first.metadata) as second:
+                command = ["verify", "--release-directory", str(self.root), "--version", second.metadata["version"],
+                           "--publisher-policy", "policy", "--trusted-root", "roots"]
+                with patch.object(cli.verify, "release") as authenticate:
+                    authenticate.return_value.__enter__.return_value = second
+                    self.assertNotIn("transition", cli.dispatch(cli.parser().parse_args(command)))
+                    result = cli.dispatch(cli.parser().parse_args([*command, "--directory", str(self.layout.prefix)]))
+                    self.assertEqual(authenticate.call_count, 2)
+                review = result["transition"]
+                self.assertEqual(review, lifecycle.review(self.layout, second))
+                self.assertEqual(review["installed"]["archiveSha256"], first.metadata["archive"]["sha256"])
+                self.assertEqual(review["target"]["transactionState"], second.metadata["engine"]["transactionState"])
+                self.assertEqual(review["releaseManifestSha256"], second.manifest_sha256)
+                self.assertTrue(review["upgradeRequired"] and review["stateEnabled"] and review["retainedCheckRequired"])
+                self.assertFalse(review["storageChecked"] or review["selected"])
+                self.assertIsNone(review["compilerApprovalSha256"])
+                for key in ("licenseSha256", "noticeSha256"):
+                    self.assertRegex(review["target"][key], "^[a-f0-9]{64}$")
+                for private in (install["installationId"], str(self.root), node["credentials"][0]["token"]):
+                    self.assertNotIn(private, json.dumps(result))
+                node["state"]["checkpointRoot"] += "-changed"
+                self.layout.node.write_bytes(encode(node))
+                with self.assertRaisesRegex(InstallError, "reviewed-installation-transition-changed"):
+                    self.install(second, upgrade=True, expected_transition=review["sha256"])
+                self.assertEqual(original, self.layout.state.read_bytes())
+                self.assertFalse((self.layout.prefix / "releases" / second.metadata["version"]).exists())
+                self.assertFalse(self.layout.transaction.exists())
+                self.probe.assert_not_called()
+                current = lifecycle.review(self.layout, second)
+                self.assertNotEqual(review["sha256"], current["sha256"])
+                self.install(second, upgrade=True, expected_transition=current["sha256"])
+                self.assertTrue(any(c.kwargs.get("retained_state") for c in self.probe.call_args_list))
+
+    def test_interrupted_transition_requires_same_review_and_old_installer_approval_can_be_supplied(self):
+        with selected(self.root) as first:
+            self.install(first)
+            node = document(self.layout.node.read_bytes())
+            # Isolate the protected compiler decision without a real service.
+            node["isolatedAot"] = {"compilerDigest": "sha256:" + "1" * 64}
+            self.layout.node.write_bytes(encode(node))
+            with selected(self.root, "0.1.0-test.2", first.metadata) as second:
+                review = lifecycle.review(self.layout, second)
+                expected = review["compilerApprovalSha256"]
+                self.assertEqual(expected, second.metadata["engine"]["compilerSha256"])
+                with self.assertRaisesRegex(InstallError, "compiler-change-requires-explicit"):
+                    self.install(second, upgrade=True)
+                self.assertFalse(self.layout.transaction.exists())
+                options = {"upgrade": True, "approved_compiler": expected, "expected_transition": review["sha256"]}
+                self.probe.side_effect = InstallError("synthetic-staging-interruption")
+                with self.assertRaisesRegex(InstallError, "staging-interruption"):
+                    self.install(second, **options)
+                pending = self.layout.transaction.read_bytes()
+                with self.assertRaisesRegex(InstallError, "finish-interrupted-installation"):
+                    lifecycle.review(self.layout, second)
+                for changed in ({"approved_compiler": None}, {"expected_transition": None},
+                                {"expected_transition": "sha256:" + "a" * 64}):
+                    with self.assertRaisesRegex(InstallError, "resume-requires-exact"):
+                        self.install(second, resume=True, **{**options, **changed})
+                    self.assertEqual(self.layout.transaction.read_bytes(), pending)
+                # Reproduce an earlier journal recorded without the required compiler decision.
+                previous = document(pending)
+                del previous["expectedTransition"], previous["releaseManifestSha256"]
+                previous["approvedCompiler"] = None
+                self.layout.transaction.write_bytes(encode(previous))
+                with self.assertRaisesRegex(InstallError, "compiler-approval-must-match-exact"):
+                    self.install(second, resume=True, upgrade=True, approved_compiler="0" * 64)
+                self.assertEqual(self.layout.transaction.read_bytes(), encode(previous))
+                self.probe.side_effect = None
+                self.install(second, upgrade=True, resume=True, approved_compiler=expected)
+                self.assertEqual(document(self.layout.node.read_bytes())["isolatedAot"]["compilerDigest"],
+                                 "sha256:" + expected)
+                self.assertFalse(self.layout.transaction.exists())
+
+    def test_review_refuses_untracked_paths_and_unsupported_or_replaced_installations(self):
+        with selected(self.root) as first:
+            with self.assertRaises(OSError):
+                lifecycle.review(self.layout, first)
+            self.assertFalse(self.layout.prefix.exists())
+            self.install(first)
+            original = lifecycle.review(self.layout, first)
+            self.assertFalse(original["upgradeRequired"])
+            with selected(self.root, "0.1.0-test.2") as unavailable:
+                with self.assertRaisesRegex(InstallError, "unsupported-upgrade"):
+                    lifecycle.review(self.layout, unavailable)
+            node = document(self.layout.node.read_bytes())
+            self.layout.node.write_bytes(encode({**node, "state": {"createIfMissing": False}}))
+            with self.assertRaisesRegex(InstallError, "does-not-admit-transaction-state"):
+                lifecycle.review(self.layout, first)
+            self.layout.node.write_bytes(encode(node))
+            lifecycle.remove(self.layout)
+            retained = lifecycle.review(self.layout, first)
+            self.assertEqual(retained["status"], "removed")
+            self.assertNotEqual(retained["sha256"], original["sha256"])
+            with self.assertRaisesRegex(InstallError, "reviewed-installation-transition-changed"):
+                self.install(first, expected_transition=original["sha256"])
+            self.assertFalse(self.layout.transaction.exists())
+            self.install(first, expected_transition=retained["sha256"])
+            lock = self.layout.prefix / "install.lock"
+            lock.unlink()
+            with self.assertRaises(FileNotFoundError):
+                lifecycle.review(self.layout, first)
+            self.assertFalse(lock.exists())
+
+    def test_installer_protects_the_operator_unit_before_selecting_a_new_release(self):
+        unit = self.root / "lsf.service"
+        self.assertIsNone(transition.inspect_unit(unit, set()))
+        unit.write_bytes(b"installed")
+        approved = hashlib.sha256(unit.read_bytes()).hexdigest()
+        self.assertEqual(transition.inspect_unit(unit, {approved}), approved)
+        unit.write_bytes(b"operator changed")
+        with self.assertRaisesRegex(InstallError, "operator-modified-systemd-unit"):
+            transition.inspect_unit(unit, {approved})
+        self.assertEqual(unit.read_bytes(), b"operator changed")
+        alias = self.root / "alias"
+        alias.symlink_to(unit)
+        with self.assertRaises((InstallError, OSError)):
+            transition.inspect_unit(alias, {hashlib.sha256(unit.read_bytes()).hexdigest()})
+
     def test_repeat_install_retains_credentials_config_and_deployment_data(self):
         with selected(self.root) as release:
             first = self.install(release)
@@ -799,7 +961,7 @@ class LifecycleTests(unittest.TestCase):
         self.probe.assert_not_called()
 
     def test_stateful_reinstall_rechecks_retained_data_before_recreating_the_current_link(self):
-        with selected(self.root) as release:
+        with selected(self.root, transactional=True) as release:
             first = self.install(release)
             node = document(self.layout.node.read_bytes())
             node["state"] = {"createIfMissing": False}
@@ -826,7 +988,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(self.install(release, resume=True)["installationId"], first["installationId"])
 
     def test_retained_state_check_runs_before_upgraded_release_is_selected(self):
-        with selected(self.root) as first:
+        with selected(self.root, transactional=True) as first:
             self.install(first)
             original = self.layout.state.read_bytes()
             node = document(self.layout.node.read_bytes())

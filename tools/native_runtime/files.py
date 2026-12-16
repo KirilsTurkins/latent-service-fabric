@@ -178,10 +178,11 @@ def identity(path: Path, owners: set[int] | None = None) -> dict:
 
 
 @contextmanager
-def lock(path: Path, timeout: float = 10):
+def lock(path: Path, timeout: float = 10, *, create: bool = True):
     import fcntl
     with directory(path.parent, {0, os.geteuid()}) as parent:
-        descriptor = os.open(path.name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+        flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
+        descriptor = os.open(path.name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
                              0o600, dir_fd=parent)
     try:
         metadata = os.fstat(descriptor)

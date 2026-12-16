@@ -18,6 +18,8 @@ SCHEMA = "latent.developer-release-selection.v1"
 PURPOSE = "controlled-development-toolkit"
 MAX_SELECTION = 262144
 MAX_STARTER = 2 * 1024 * 1024
+# elastic/elasticsearch@87231ea6fefa1f43bbbc754dcad54c92c58f1a05, licenses/ELASTIC-LICENSE-2.0.txt
+ELASTIC_2_0 = "48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2"
 
 
 def products() -> dict[str, inputs.Product]:
@@ -56,9 +58,9 @@ def verifier_reference(pin: tuple[str, str]) -> dict:
 
 
 def terms(license_text: bytes, notice: bytes) -> dict:
-    require(license_text.startswith(b"Elastic License 2.0\n") and b"Elastic License 2.0" in notice,
+    require(digest(license_text) == "sha256:" + ELASTIC_2_0 and b"Elastic License 2.0" in notice,
             "project-license-and-notice-required")
-    return {"spdx": "Elastic-2.0", "sha256": digest(license_text)[7:], "noticeSha256": digest(notice)[7:]}
+    return {"spdx": "Elastic-2.0", "sha256": ELASTIC_2_0, "noticeSha256": digest(notice)[7:]}
 
 
 def check_selection(value: dict, approved: dict, project: dict, linux_pin: tuple[str, str]) -> None:
