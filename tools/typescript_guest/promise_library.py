@@ -4,6 +4,7 @@ This produces a source-bound library candidate, never a qualified JS runtime.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from email.utils import parsedate_to_datetime
 import hashlib
 import http.client
@@ -13,6 +14,7 @@ from pathlib import Path, PurePosixPath
 import shutil
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -62,6 +64,60 @@ def retry_delay(error, attempt):
     return 60 * minimum if error.code == 429 else minimum
 
 
+def export_firefox(directory: Path, expires: float) -> Path:
+    """Recreate codeload's exact carrier from a shallow, checkout-free Git fetch."""
+    revision = FIREFOX_COMMIT
+    # Firefox's .git_archival.txt expands export-subst with the tag name.
+    # Include the parent so Git does not mark the exported tip as grafted.
+    tag = 'refs/tags/FIREFOX_147_0_4_RELEASE_STARLING'
+    environment = build_environment(directory)
+    environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0',
+                       GIT_ALLOW_PROTOCOL='https', HOME=str(directory))
+    archive = directory / 'firefox.tar.gz'
+
+    def git(stage, args, limit):
+        remaining = expires - time.monotonic()
+        if remaining <= 0:
+            raise ValueError('promise-library-acquisition-deadline')
+        result = run_bounded_result(['prlimit', f'--fsize={limit}:{limit}', '--', 'git', *args],
+            directory, environment, timeout_seconds=remaining, max_output_bytes=65536)
+        if result.returncode:
+            raise ValueError('promise-library-firefox-git-' + stage)
+        return result.stdout.strip()
+
+    pack_limit = 2 * SOURCES['firefox']['bytes']
+    git('init', ['init', '--quiet', '--bare', '--template=', '.'], pack_limit)
+    git('fetch', ['-c', 'fetch.fsckObjects=true', '-c', 'http.followRedirects=false',
+        'fetch', '--depth=2', '--no-tags', '--no-recurse-submodules', '--no-auto-maintenance',
+        'https://github.com/bytecodealliance/firefox.git', tag + ':' + tag], pack_limit)
+    if git('identity', ['rev-parse', '--verify', tag + '^{commit}'], pack_limit) != revision.encode():
+        raise ValueError('promise-library-firefox-git-revision')
+    git('archive', ['-c', 'tar.tgz.command=gzip -n -6', 'archive', '--format=tgz',
+        '--prefix=firefox-' + revision + '/', '--output=' + str(archive), revision], SOURCES['firefox']['bytes'])
+    return archive
+
+
+@contextmanager
+def source_stream(source: dict, directory: Path, expires: float):
+    try:
+        response = urllib.request.urlopen(source['url'], timeout=min(60, expires - time.monotonic()))
+    except urllib.error.HTTPError as error:
+        if error.code != 429 or source != SOURCES['firefox']:
+            raise
+        # Stop requesting the throttled archive endpoint. Git supplies only a
+        # candidate: the same compressed length and SHA-256 must still match.
+        error.close()
+        print('Firefox archive throttled, reconstructing the pinned export via Git', file=sys.stderr, flush=True)
+        with tempfile.TemporaryDirectory(dir=directory, prefix='firefox-git-') as name:
+            with export_firefox(Path(name).resolve(), expires).open('rb') as archive:
+                yield archive
+        return
+    with response:
+        if not response.geturl().startswith('https://'):
+            raise ValueError('promise-library-source-requires-https')
+        yield response
+
+
 def acquire(target: Path, source: dict, deadline: float) -> dict:
     """Authenticate one complete response within the shared acquisition deadline."""
     expires = min(deadline, time.monotonic() + 600)
@@ -77,9 +133,7 @@ def acquire(target: Path, source: dict, deadline: float) -> dict:
             output.seek(0)
             output.truncate()
             try:
-                with urllib.request.urlopen(source['url'], timeout=min(60, remaining)) as response:
-                    if not response.geturl().startswith('https://'):
-                        raise ValueError('promise-library-source-requires-https')
+                with source_stream(source, target.parent, expires) as response:
                     while chunk := response.read(1024 * 1024):
                         count += len(chunk)
                         if count > source['bytes'] or time.monotonic() >= expires:

@@ -94,6 +94,50 @@ class PromiseLibraryInputs(unittest.TestCase):
                 sleep.assert_not_called()
                 network.assert_called_once()
 
+    def test_throttled_firefox_rebuild_requires_original_tag_commit_and_compressed_digest(self):
+        from subprocess import CompletedProcess
+        from urllib.error import HTTPError
+
+        original = b'upstream tarball'
+        source = dict(owner.SOURCES['firefox'], bytes=len(original), sha256=hashlib.sha256(original).hexdigest())
+        failure = HTTPError(source['url'], 429, 'busy', {}, None)
+        for actual, revision, refusal in (
+                (original, owner.FIREFOX_COMMIT, None),
+                (original + b'x', owner.FIREFOX_COMMIT, 'acquisition-bound'),
+                (b'X' + original[1:], owner.FIREFOX_COMMIT, 'upstream-pin-differs'),
+                (original, 'd' * 40, 'firefox-git-revision')):
+            with self.subTest(refusal=refusal), tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / 'source.archive'
+                commands = []
+
+                def run(command, cwd, environment, timeout_seconds, max_output_bytes):
+                    self.assertTrue(0 < timeout_seconds <= 40)
+                    self.assertEqual(environment['GIT_ALLOW_PROTOCOL'], 'https')
+                    self.assertEqual(command[0], 'prlimit')
+                    commands.append(command)
+                    if 'fetch' in command:
+                        self.assertIn('--depth=2', command)
+                        self.assertIn('--no-recurse-submodules', command)
+                        self.assertIn('https://github.com/bytecodealliance/firefox.git', command)
+                    if 'archive' in command:
+                        self.assertEqual(command[-1], owner.FIREFOX_COMMIT)
+                        self.assertIn('tar.tgz.command=gzip -n -6', command)
+                        (cwd / 'firefox.tar.gz').write_bytes(actual)
+                    return CompletedProcess(command, 0, stdout=(revision + '\n').encode())
+
+                with patch.dict(owner.SOURCES, firefox=source), patch.object(owner, 'run_bounded_result', run), \
+                        patch.object(owner.urllib.request, 'urlopen', side_effect=failure) as network:
+                    if refusal:
+                        with self.assertRaisesRegex(ValueError, refusal):
+                            owner.acquire(target, source, time.monotonic() + 40)
+                    else:
+                        result = owner.acquire(target, source, time.monotonic() + 40)
+                        self.assertEqual(result['sha256'], source['sha256'])
+                        self.assertEqual(target.read_bytes(), original)
+                    network.assert_called_once()
+                self.assertEqual(len(commands), 3 if revision != owner.FIREFOX_COMMIT else 4)
+                self.assertEqual(list(target.parent.iterdir()), [target])
+
     def test_acquisition_expired_deadline_precedes_network_or_output(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(owner.urllib.request, 'urlopen') as network:
             target = Path(directory)/'source.archive'
