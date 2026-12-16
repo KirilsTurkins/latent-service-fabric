@@ -1,7 +1,7 @@
 """Disposable aggregate operator boundaries and original-operation recovery."""
 from __future__ import annotations
 
-import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -239,13 +239,22 @@ class AggregateTests(unittest.TestCase):
             operator.installed(self.root.parent / "real")
         installation.assert_not_called()
 
-    @unittest.skipUnless(os.name == "posix", "Linux peer installation")
+    def test_frontend_cannot_install_a_linux_peer_locally(self):
+        with patch.object(peer.sys, "platform", "win32"), self.assertRaisesRegex(DevError, "linux-helper-required"):
+            peer.install(self.root, "unknown", CHECKSUM)
+        self.assertFalse((self.root / peer.DIRECTORY).exists())
+
     def test_original_directory_members_only_at_purge(self):
         directory = self.root / peer.DIRECTORY
         paths.new_directory(directory)
         state.atomic(self.root, peer.OWNER, {"purpose": "disposable-aggregate", "phase": "configuring",
                                             "workspace": WORKSPACE, **peer._identity(directory)})
         paths.write_new(directory / "credential", b"fixture")
+        if sys.platform != "linux":
+            with self.assertRaisesRegex(DevError, "linux-helper-required"):
+                peer.purge(self.root, None)
+            self.assertEqual((directory / "credential").read_bytes(), b"fixture")
+            return
         plan = peer.purge_plan(self.root)
         foreign = directory / "foreign-file"
         foreign.write_bytes(b"do not delete")

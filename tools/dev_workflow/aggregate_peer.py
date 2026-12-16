@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 
 from tools import dev_packaged_transaction_peer as peer
 from . import aggregate_prepare as prepare, assets, paths, state
@@ -31,6 +32,7 @@ def _fixed(directory: Path):
 
 
 def install(root, selection, identity):
+    require(sys.platform == "linux", "aggregate-peer-linux-helper-required")
     # The transfer is content addressed. A caller never supplies a remote path or binary.
     source = assets.directory(root, identity)
     require(identity == prepare.archive_manifest()["identity"]
@@ -132,6 +134,7 @@ def purge_plan(root):
     directory = root / DIRECTORY
     if not os.path.lexists(directory) and not os.path.lexists(root / OWNER):
         return None
+    require(sys.platform == "linux", "aggregate-peer-linux-helper-required")
     owner = _owner(root)
     require(owner.get("phase") in {"configuring", "configured"}, "unknown-aggregate-peer-state")
     if owner["phase"] == "configured":
