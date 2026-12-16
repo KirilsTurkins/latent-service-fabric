@@ -228,19 +228,19 @@ has not started yet. Open [Creating a capsule](../component-development/creating
 to create the project, build it, start the node and send your first request.
 The remaining development commands are shared across Windows and Linux.
 
-If `dev up` exits early, run `dev status --workspace` with the same workspace
-name. A stopped node can return `cleanShutdown: false` and a `failure` code.
-For a startup refusal, look under `startupFailure.terminalFailure` for the
-owner and reason, then check `startupFailure.observations` for the affected
-stages. This detail is optional. The helper omits incomplete, ambiguous or
-unrecognized diagnostics. Confirm that the process is stopped and reaped
-before a restart. A diagnostic alone cannot confirm cleanup.
+If `dev up` exits early, run `dev status --workspace` with the same name.
+Check `cleanShutdown`, `failure` and any `startupFailure` report. Its
+`terminalFailure` identifies the owner and reason. Its `observations`
+identify the affected stages. Incomplete or ambiguous reports are omitted.
+Confirm the process is stopped and reaped before restarting.
 
-Rust and C use the explicit `trusted-local` profile for your disposable development
-code. The other languages use `signed-fixture` with their compiler's required
-runtime permissions. This fixture approves one build for 30 minutes; a changed
-build or expired fixture needs a fresh disposable workspace. The [edit guide](../learn/deliver-and-recover-a-capsule.md)
-explains this and the supported automatic watch loop.
+For `admission-restart-clock-floor`, [wait for the admission lease](../operations/transaction-recovery.md#restart-with-retained-state).
+For `stateClock` permission failures, check signing policy validity.
+
+Rust and C use `trusted-local` for disposable development. Other languages
+use `signed-fixture` with the compiler's runtime permissions. This approves
+one build for 30 minutes. For changed builds, expiry and automatic watch,
+see the [edit guide](../learn/deliver-and-recover-a-capsule.md).
 
 ## Set up another project
 

@@ -23,10 +23,18 @@ state in place. Start the same workspace with its original runtime selection
 and configuration. Keep the protected state, checkpoint, and audit history
 together when using a persistent Linux installation. [Workspace lifecycle](../development/windows-developer-workflow.md#implemented-controller-contracts)
 
+A rapid restart after a clean stop can report the
+`admission-restart-clock-floor` reason at `supplyChainCatalog`. The previous admission authority reserved a short
+[clock lease](../reference/standalone-node.md) on disk. Confirm the old
+process has exited, allow the full configured `supplyChain.clockLeaseSeconds`
+(default five seconds) to pass on a trusted host clock, then start the
+same installation again. If the refusal persists, check time continuity
+and the retained admission ledger before proceeding. No edit needs to
+be submitted again to restart the node.
+
 If `dev status` reports `stateClock` with `permission-denied`, check the
 [signing policy and its validity window](../reference/publisher-trust.md).
-For a rapid restart, also allow the persisted
-[clock lease](../reference/standalone-node.md) to expire. Never change the
+Never change the
 machine clock or remove an existing
 [checkpoint](../development/transaction-checkpoint.md) to force startup.
 

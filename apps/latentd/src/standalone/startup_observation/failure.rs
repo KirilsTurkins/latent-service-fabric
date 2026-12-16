@@ -86,6 +86,17 @@ pub(crate) fn protected_startup_reason(error: &latent_core::PlatformError) -> Op
     use latent_core::PlatformErrorCode::{StateConflict, Unavailable};
     match (error.code, error.message.as_str(), error.details.as_slice()) {
         (Unavailable, "admission-restart-clock-floor", []) => Some("admission-restart-clock-floor"),
+        // Current admission owners carry one typed currentness detail.
+        // Keep accepting the original detail-free refusal above.
+        (Unavailable, "admission-restart-clock-floor", [detail])
+            if error.retryable
+                && detail.kind == "admission.currentness"
+                && detail.fields.len() == 1
+                && detail.fields.get("reason").map(String::as_str)
+                    == Some("admission-restart-clock-floor") =>
+        {
+            Some("admission-restart-clock-floor")
+        }
         (StateConflict, "configured-bindings-differ-from-durable-definitions", []) => {
             Some("configured-bindings-differ-from-durable-definitions")
         }
@@ -212,6 +223,37 @@ mod tests {
         assert_eq!(protected_startup_reason(&error), None);
         error.message = "admission-restart-clock-floor".into();
         error.code = PlatformErrorCode::PermissionDenied;
+        assert_eq!(protected_startup_reason(&error), None);
+    }
+
+    #[test]
+    fn current_restart_floor_requires_a_matching_closed_detail() {
+        let mut error = PlatformError {
+            code: PlatformErrorCode::Unavailable,
+            message: "admission-restart-clock-floor".into(),
+            retryable: true,
+            details: vec![latent_core::ErrorDetail {
+                kind: "admission.currentness".into(),
+                fields: latent_core::Metadata::from([(
+                    "reason".into(),
+                    "admission-restart-clock-floor".into(),
+                )]),
+            }],
+        };
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("admission-restart-clock-floor")
+        );
+        error.details[0]
+            .fields
+            .insert("private".into(), "private-value".into());
+        assert_eq!(protected_startup_reason(&error), None);
+        error.details[0].fields.remove("private");
+        error.details[0]
+            .fields
+            .insert("reason".into(), "admission-clock-regression".into());
+        assert_eq!(protected_startup_reason(&error), None);
+        error.message = "admission-clock-regression".into();
         assert_eq!(protected_startup_reason(&error), None);
     }
 
