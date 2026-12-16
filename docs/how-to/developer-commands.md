@@ -1,12 +1,12 @@
 # Developer commands
 
-Use `latent-dev` to build, test and deploy on a development node. For persistent
-nodes and production rollouts, use the [Operator CLI](../reference/operator-cli.md).
+Use `latent-dev` on a development node. For production, see the
+[Operator CLI](../reference/operator-cli.md).
 
 [Workspace setup](../start/development-workspace.md) defines `$Workspace`, `$Project`
-and the `dev` shortcut in PowerShell or Bash. Run `dev --help` or `dev build --help`.
+and `dev` in Bash or PowerShell. Try `dev --help` or `dev build --help`.
 The full command is `latent-dev --state-root PATH dev COMMAND` (`latent-dev.exe`
-on Windows). Put global options such as `--editor-diagnostics` before `dev`.
+on Windows). Put `--editor-diagnostics` before `dev`.
 
 ## The everyday loop
 
@@ -245,10 +245,9 @@ such as `ready`, `deployed`, `post-deploy-tests` and `edit-failed` as work progr
 | `5` | An operation's outcome is uncertain; recover the original operation |
 | `130` | Interrupted; inspect status before assuming cleanup |
 
-Fix compiler errors in your source. For a signature or tool mismatch, obtain the
-matching verified packages. For an occupied port, choose an unused port for a
-new workspace. A denied capability needs the intended scoped policy, not a less
-restrictive profile.
+For a signature or tool mismatch, obtain the matching verified packages.
+Choose a free port for a new workspace. For a denied capability, review
+the scoped grant with the operator.
 
 ## Candidate selection
 
@@ -279,20 +278,19 @@ shape. Replace both placeholders in each object with the approved values.
 }
 ```
 
-`dev setup-standard` and `dev setup-transaction` each require a new `test-`
-workspace. Select the matching `--profile standard` or `--profile transaction`
-when downloading. A mismatch stops before any workspace is created. The
-[workspace scripts](../start/development-workspace.md) pass the saved
-`--selection-sha256`, `--inputs`, `--language`, `--port` and `--consent-install`.
-[Verify the script](../start/developer-setup.md#verify-the-workspace-script)
-before use. Windows also needs `--windows-verifier` and
+Download `--profile standard` for `dev setup-standard` or `--profile transaction`
+for `dev setup-transaction`. Use a fresh `test-` name. [Recheck copied
+inputs](verify-candidate.md) and [verify the setup script](../start/developer-setup.md#verify-the-workspace-script).
+It passes `--inputs`, `--selection-sha256`, `--language`, `--port` and
+`--consent-install`. Windows also needs `--windows-verifier` and
 `--windows-verifier-sha256`. Use `--consent-provision` for a new WSL2 image
 or `--ssh-backend` for an approved remote host.
 
-Setup checks the script, packages, policies, verifier and roots before
-installation. It returns tool, template and runtime identities. Trust the
-project and start the node separately. After interruption inspect `dev status`
-and `dev recover`. Setup cannot adopt partial installations.
+Setup verifies the selection and returns tool, template and runtime IDs.
+Trust the project and start the node separately. Check `dev status --workspace NAME`
+after interruption. For `setup-pending`, [resume](../development/windows-developer-workflow.md#resume-candidate-setup)
+with `--resume` and omit `--consent-provision`. For `setup-conflict`, choose
+a fresh name. Use `dev recover` for unresolved application commands.
 
 ## Configure an SSH backend
 

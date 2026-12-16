@@ -132,6 +132,45 @@ def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
                 "verified-bundle-cache-changed")
 
 
+def executable_tree(root: Path, selected: dict) -> None:
+    """An executable can load adjacent modules. Reject additions as well as missing inputs."""
+    files = {item["path"]: item["executable"] for item in selected["files"]}
+    files["verified-bundle.json"] = False
+    directories = {""}
+    for path in files:
+        parent = path.rpartition("/")[0]
+        while parent and parent not in directories:
+            directories.add(parent)
+            parent = parent.rpartition("/")[0]
+    # Walk only known directories. Do not follow a link, junction or extra
+    # subtree, even if it is empty. The signed inventory bounds the work.
+    pending = [""]
+    while pending:
+        parent = pending.pop()
+        directory = root / parent
+        with paths.directory(directory) as anchor:
+            with os.scandir(paths.filesystem_path(directory) if os.name == "nt" else anchor) as entries:
+                for entry in entries:
+                    name = f"{parent}/{entry.name}" if parent else entry.name
+                    require(name in files or name in directories, "unexpected-frontend-entry")
+                    # Win32 directory enumeration omits the hard-link count.
+                    metadata = (os.stat(entry.path, follow_symlinks=False) if os.name == "nt"
+                                else entry.stat(follow_symlinks=False))
+                    if name in directories:
+                        require(stat.S_ISDIR(metadata.st_mode) and not getattr(metadata, "st_file_attributes", 0) & 0x400,
+                                "unsafe-frontend-directory")
+                        directories.remove(name)
+                        pending.append(name)
+                    else:
+                        paths.regular(metadata)
+                        executable = files.pop(name)
+                        if os.name != "nt":
+                            require(bool(metadata.st_mode & stat.S_IXUSR) == executable
+                                    and not metadata.st_mode & (stat.S_ISUID | stat.S_ISGID | 0o022),
+                                    "frontend-permissions-changed")
+    require(not files and directories == {""}, "incomplete-frontend-tree")
+
+
 def cache(root: Path, source: Path, selected: dict) -> Path:
     """Populate or recheck the same finite cache used by dev acquire."""
     from . import state

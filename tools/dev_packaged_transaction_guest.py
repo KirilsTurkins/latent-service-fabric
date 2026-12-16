@@ -73,6 +73,28 @@ def lose_reply(root, layout, directory):
             'commit': committed['commit'], 'applications': 1, 'accepted': stream}
 
 
+def verify_original(original, current):
+    """Match the durable record. A lookup also projects the result and a live recovery budget."""
+    def identity(command, *, lookup):
+        record = dict(command)
+        record.pop('retainedResult', None)
+        retention = dict(record['retention'])
+        if 'remainingRecoveryMillis' in retention:
+            remaining = retention['remainingRecoveryMillis']
+            if lookup or remaining is not None:
+                require(isinstance(remaining, str) and 1 <= len(remaining) <= 20
+                        and remaining.isascii() and remaining.isdecimal() and str(int(remaining)) == remaining
+                        and int(remaining) <= 2**64 - 1, 'invalid-original-recovery-budget')
+            # Keep field presence, both absolute deadlines and every retained
+            # identity. The invoke response has no observation-time countdown.
+            retention['remainingRecoveryMillis'] = None
+        return {**record, 'retention': retention}
+
+    require(identity(current, lookup=True) == identity(original, lookup=False)
+            and isinstance(current.get('retainedResult'), dict) and current['retainedResult'].get('kind') == 'success',
+            'identical-original-command-and-retained-result-required')
+
+
 def verify(root, layout, directory, *, after_edit=False):
     """Look up the original operation and read the actual guest count, including after a broken edit."""
     control, journal = helper.client(root)
@@ -81,10 +103,7 @@ def verify(root, layout, directory, *, after_edit=False):
     app, _ = transaction_profile.application_client(root, control, original=operator.USER)
     current = successful(app.call('transaction', 'lookup', *operator.authority(root),
         '--operation', 'update', '--client-key', original['key']['clientKey']))['command']
-    def identity(value):
-        return {key: item for key, item in value.items() if key != 'retainedResult'}
-    require(identity(current) == identity(original) and current['retainedResult']['kind'] == 'success',
-            'identical-original-command-and-retained-result-required')
+    verify_original(original, current)
     deployment = state.load(root, 'last-deployment.json')
     remote = successful(control.call('deployment', 'get', deployment['deployment'], '--operation-snapshot'))
     require(remote['deployment']['generation'] == deployment['generation']

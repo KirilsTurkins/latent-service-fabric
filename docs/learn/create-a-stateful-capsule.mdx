@@ -4,46 +4,36 @@ import TabItem from '@theme/TabItem';
 
 # Create a stateful capsule
 
-Build a counter that updates a value and stages a JetStream event in one
-transaction. You will reject one command, commit another, read the new
-value, and inspect delivery independently. Use a disposable Development
-workspace and a private test stream. The operator of the disposable
-node approves the profile and grants. You can perform both roles on
-your own test installation. The application cannot grant itself access.
+Update a counter and stage a JetStream event in one transaction. Reject
+one command, commit another and inspect delivery. Use a disposable
+Development workspace and a private stream. You can act as operator to
+approve the grants. The application cannot grant itself access.
 
 ## 1. Choose a guest language
 
-Switch languages to see the maintained implementations. Each uses the
-same WIT contract, key and event. The host owns the transaction. It can
-reject a stale precondition before running any guest code.
+All six guests share the WIT contract, key and event. The host can reject
+a stale precondition before running guest code.
 
 <CodeExample example="guest/transactional-aggregate" region="capsule" />
 
-Write down the language for the setup commands. Use `rust`, `c`, `typescript`,
-`go`, `java` or `dotnet` for C#. An external program that calls this guest
-can use [any of the client SDKs](./install-a-transaction-client.mdx).
+Use `rust`, `c`, `typescript`, `go`, `java` or `dotnet` for C# in the commands.
+Call the guest with [any client SDK](./install-a-transaction-client.mdx).
 
 ## 2. Prepare a workspace outside the repository
 
-[Download a transaction candidate](../start/developer-setup.md#download-development-candidates).
-Keep the downloader's `selectionSha256` in `SelectionSha256`. Use a matching
-Development frontend, compiler, helper and disposable node. The published
-greeting toolkit has a different profile.
+[Download a transaction candidate](../start/developer-setup.md#download-development-candidates)
+with `--aggregate-peer`. Save `selectionSha256` as `SelectionSha256`.
+Use the matching Development frontend, compiler, helper and disposable node.
 
-Add `--aggregate-peer` to the guest download command. It stages the
-[pinned NATS archive](../development/installed-transaction-rpc.md#private-aggregate-stream)
-for one disposable event stream. The operator will use it on the Linux
-build host, including when you use a Windows frontend. If you have an
-operator-managed stream instead, follow the
-[separate operator handoff](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
-for the profile and admission steps. Keep that installation separate from
-the private stream in this exercise.
+The [pinned NATS archive](../development/installed-transaction-rpc.md#private-aggregate-stream)
+runs on the Linux build host, including with a Windows frontend. For an
+operator-managed stream use the [separate handoff](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+and keep that installation separate.
 
 [Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
-included with the candidate. Keep `WorkspaceScript` set to that verified
-file. Choose the backend selected at download time. The script runs
-`dev setup-transaction` in a new `test-` workspace. Use an unused port. Replace
-`rust` with your selected language.
+and set `WorkspaceScript` to its path. It runs `dev setup-transaction`
+in a new `test-` workspace. Use the backend selected at download time and
+a free port. Replace `rust` with your language.
 
 <Tabs groupId="transaction-setup-host" defaultValue="linux">
 <TabItem value="linux" label="Linux">
@@ -99,8 +89,9 @@ SSH peer.
 </Tabs>
 
 Check the selected backend before proceeding. A different helper, changed
-candidate or existing workspace stops setup. Inspect status after an
-interruption. The portable test host does not support these scenarios.
+candidate or existing workspace stops a fresh setup. If setup is interrupted,
+[check status and resume the original installation](../development/windows-developer-workflow.md#resume-candidate-setup).
+The portable test host does not support these scenarios.
 
 ### Prepare a private event stream
 
@@ -336,15 +327,23 @@ Keep the overflow check and addition unchanged.
 | C#/.NET | `app/src/Main.cs` | `request.reject` | `request.reject \|\| request.delta == 0` |
 | TypeScript | `app/src/main.ts` | `request.reject` | `request.reject \|\| request.delta === 0` |
 
-Save and look for a new component digest with
-`publicationAttempted` set to false. Introduce a syntax error, observe
-the failed build, then restore the file. The last deployed revision
-stays active. Review and sign the new revision before switching it in.
-After an ordinary restart the original command and committed state are
-still recoverable.
+Save and note the new component digest. Check that `publicationAttempted`
+is false. Delete just the final `0` from the new comparison and save
+again. Wait for `edit-failed` at the build step, then put the `0` back
+and save. The next `built` event should have the same digest as the first
+successful edit.
+
+The original deployment stays active through all three saves. Stop the
+watcher with `dev down --workspace test-stateful`. Restart with
+`dev up --workspace test-stateful` and check the original client key
+and effect ID from step 5. The stream should still have one event.
+Review and sign the new revision before switching it in.
 
 Run `dev down --workspace test-stateful` again. Keep the workspace if a
 command or provider outcome is unresolved. After confirming delivery and
 completing the exercise, remove only this disposable installation with
 `dev purge --workspace test-stateful --confirm-workspace test-stateful`.
-The application directory remains yours.
+The application directory remains yours. If the connection drops, run
+`dev status --workspace test-stateful`. For `workflow.purgePending`,
+[resume the same confirmed cleanup](../development/windows-developer-workflow.md)
+after verifying the workspace name and stopped state.

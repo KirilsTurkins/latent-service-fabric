@@ -48,7 +48,9 @@ py -3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" `
 if ($LASTEXITCODE -ne 0) { throw 'Candidate preparation failed.' }
 ```
 
-Save the printed digests separately. [Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
+Save the printed digests separately. If the inputs have moved, [recheck
+the copy](../how-to/verify-candidate.md).
+[Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
 in this terminal. Setup installs the test node and compiler. On Windows,
 add `-Provision` only for an approved new WSL image. To check an existing image first, run
 `. $WorkspaceScript -SessionOnly -Inputs $Inputs`, then `dev wsl-status`.

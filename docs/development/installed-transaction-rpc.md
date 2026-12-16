@@ -315,11 +315,15 @@ recovers the original command and checks the value and broker acknowledgement
 before purging the workspace. A read-only lookup of each original key must
 return the original rejection or commit. Pairing the rejected key with the
 committed effect must fail with `transaction-status-effect-not-in-original-commit`.
-The original source must survive cleanup.
+Each compiler then builds the [zero-increment edit](../learn/create-a-stateful-capsule.mdx#6-edit-restart-and-clean-up).
+The next save omits the zero. Check for a build failure with a known
+outcome. Restoring it must reproduce the edited component without a new
+publication. Restart with the edit cached and verify the original deployed
+result and single event again. Purge must keep the corrected source.
 
-The C control also exercises edit, failed compilation and the last confirmed
-deployment through direct Linux, SSH, the terminal devcontainer and Windows
-with WSL2. Its direct Linux job separately checks all six external SDK selections.
+The C control repeats the same checks over SSH, in the terminal devcontainer
+and on Windows with WSL2. Its direct Linux job separately checks all six
+external SDK selections.
 Keep the six guest results distinct from client execution and from the portable
 runner. After stopping the WSL node, export its three public build files
 and use the native frontend on the same project. Expect
@@ -400,6 +404,12 @@ verifies membership, then asks the node for that one effect. Check
 `result.effect.disposition` and `dispatchAttempt` independently. These two
 observations can occur at different times. A provider acknowledgement
 does not establish that the final recipient acted on the message.
+
+Compare the command, attempt and receipt IDs when checking the same
+decision again. `remainingRecoveryMillis` is measured on lookup. It can
+be absent on the initial response and decrease between reads. Looking
+up the original decision does not extend its payload or identity expiry.
+Keep the original key even if the remaining time reaches zero.
 
 Status uses the saved namespace incarnation, publication, entity, caller
 and attempt. The node rechecks the caller's current permissions. Neither

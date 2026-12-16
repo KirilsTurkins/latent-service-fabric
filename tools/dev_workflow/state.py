@@ -9,7 +9,7 @@ import secrets
 import time
 
 from . import paths
-from .common import MAX_DOCUMENT, MAX_WORKSPACES, decode, encode, identifier, require
+from .common import MAX_DOCUMENT, MAX_WORKSPACES, decode, encode, identifier, members, require, sha
 
 
 def atomic(root: Path, name: str, value: dict) -> None:
@@ -101,6 +101,30 @@ def helper_purged(root: Path) -> bool:
     return paths.read(root, path.name, len(expected)) == expected
 
 
+CANDIDATE_PENDING = "candidate-setup-pending-inspect-status-and-resume"
+CANDIDATE_SETUP = "candidate-setup.json"
+CANDIDATE_CONFLICT = "new-backend-workspace-required-inspect-existing-status"
+
+
+def setup_stage(workspace: Path) -> str | None:
+    if not os.path.lexists(workspace / CANDIDATE_SETUP) or os.path.lexists(workspace / "purged.json"):
+        return None
+    record = members(load(workspace, CANDIDATE_SETUP), {"claim", "stage"})
+    sha(record["claim"])
+    require(record["stage"] in ("pending", "complete", "conflict"), "candidate-setup-record-invalid")
+    return record["stage"]
+
+
+def setup_pending(workspace: Path) -> bool:
+    return setup_stage(workspace) == "pending"
+
+
+def unallocated(workspace: Path) -> bool:
+    """Only a definite rejection with no backend or other contents releases a slot."""
+    return setup_stage(workspace) == "conflict" and all(
+        item.name in {"owner.json", "controller.lock", CANDIDATE_SETUP} for item in workspace.iterdir())
+
+
 def _occupies_slot(root: Path) -> bool:
     # Frontend receipts and Linux helper lifecycles live in separate registries.
     # An unreadable or partial record is never proof of completed retirement.
@@ -111,9 +135,43 @@ def _occupies_slot(root: Path) -> bool:
             receipt = load(root, "purged.json")
             return not (isinstance(receipt, dict) and receipt.get("workspace") == root.name
                         and receipt.get("state") == "purged")
-        return not helper_purged(root)
+        return not helper_purged(root) and not unallocated(root)
     except (OSError, ValueError):
         return True
+
+
+def _create_workspace(root: Path, name: str, **selection) -> None:
+    require(sum(1 for item in root.iterdir() if _occupies_slot(item)) < MAX_WORKSPACES,
+            "workspace-count-limit")
+    path = root / name
+    paths.new_directory(path)
+    atomic(path, "owner.json", {"schemaVersion": "latent.dev.owner.v1", "id": name,
+                               "nonce": secrets.token_hex(16), **selection})
+
+
+def new_workspace(root: Path, name: str) -> Path:
+    """Allocate a fresh frontend name even if another command won during verification."""
+    identifier(name)
+    paths.private_root(root)
+    with lock(root, "registry.lock"):
+        require(not os.path.lexists(root / name), "new-workspace-required-inspect-existing-status")
+        _create_workspace(root, name)
+    return root / name
+
+
+def reserve(root: Path, name: str, claim: str, *, resume: bool, confirmed: bool) -> Path:
+    """Check and allocate under the same registry lock as ordinary workspace creation."""
+    identifier(name)
+    paths.private_root(root)
+    with lock(root, "registry.lock", timeout=1):
+        if os.path.lexists(root / name):
+            require(resume, CANDIDATE_CONFLICT)
+            existing = workspace(root, name)
+            require(load(existing, "owner.json").get("candidateClaim") == claim, CANDIDATE_CONFLICT)
+            return existing
+        require(not confirmed, "confirmed-candidate-workspace-missing")
+        _create_workspace(root, name, candidateClaim=claim)
+        return root / name
 
 
 def workspace(root: Path, name: str, *, create: bool = False) -> Path:
@@ -121,13 +179,10 @@ def workspace(root: Path, name: str, *, create: bool = False) -> Path:
     paths.private_root(root)
     path = root / name
     if create and not path.exists():
-        with lock(root, "registry.lock"):
-            require(sum(1 for item in root.iterdir() if _occupies_slot(item)) < MAX_WORKSPACES,
-                    "workspace-count-limit")
-            paths.new_directory(path)
-            atomic(path, "owner.json", {"schemaVersion": "latent.dev.owner.v1", "id": name,
-                                        "nonce": secrets.token_hex(16)})
+        new_workspace(root, name)
     paths.private_root(path)
+    if create:
+        require(setup_stage(path) != "conflict", CANDIDATE_CONFLICT)
     owner = load(path, "owner.json")
     require(owner.get("schemaVersion") == "latent.dev.owner.v1" and owner.get("id") == name, "workspace-owner-mismatch")
     return path

@@ -391,7 +391,7 @@ def prepare_state_roots(layout: Layout) -> dict:
                 "createdCheckpointRoot": created_checkpoint, "preflight": preflight}
 
 
-def remove(layout: Layout, *, purge: str | None = None) -> dict:
+def remove(layout: Layout, *, purge: str | None = None, expected_installation: str | None = None) -> dict:
     identity = node_identity(layout)
     with ExitStack() as stack:
         stack.enter_context(files.lock(layout.prefix / "install.lock"))
@@ -401,6 +401,8 @@ def remove(layout: Layout, *, purge: str | None = None) -> dict:
         prefix_inventory(layout)
         state = read_state(layout)
         require(state is not None, "installation-state-required")
+        require(expected_installation is None or expected_installation == state["installationId"],
+                "removal-installation-changed")
         if purge is not None:
             require(purge == state["installationId"] and state["status"] in {"removed", "purged"}, "purge-requires-removal-and-exact-installation-id")
             journal = layout.prefix / "purge.json"

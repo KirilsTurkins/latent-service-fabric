@@ -227,8 +227,15 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
 def dispatch(request: dict) -> dict:
     operation, arguments = request["operation"], request["arguments"]
     if operation == "hello":
-        members(arguments, set())
+        members(arguments, set(), {"requireNewWorkspace"})
+        if "requireNewWorkspace" in arguments:
+            from .candidate_workspace import check_available
+            require(arguments["requireNewWorkspace"] is True, "new-workspace-check-required")
+            check_available(request["workspace"])
         return protocol.hello()
+    if operation == "install" and "reserveWorkspace" in arguments:
+        from .candidate_workspace import reserve
+        return reserve(request["workspace"], arguments)
     prepare_state_roots = operation == "install" and "prepareStateRoots" in arguments
     if prepare_state_roots:
         members(arguments, {"prepareStateRoots"})

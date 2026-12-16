@@ -8,7 +8,7 @@ import sys
 
 from tools.native_runtime import verify
 from tools.native_runtime.common import InstallError
-from . import assets, backend, bundle, candidate_inputs, paths, protocol, state, tool_install, wsl
+from . import assets, backend, bundle, candidate_inputs, candidate_workspace, paths, protocol, state, tool_install, wsl
 from .common import DevError, decode, digest, identifier, members, require, sha
 
 
@@ -30,6 +30,7 @@ def _arguments(setup) -> None:
     setup.add_argument("--windows-verifier-sha256")
     setup.add_argument("--consent-provision", action="store_true", help="import the selected WSL2 root image")
     setup.add_argument("--consent-install", action="store_true", help="install the candidate node and guest tools")
+    setup.add_argument("--resume", action="store_true", help="finish this exact interrupted candidate setup")
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,10 @@ def preflight(args) -> Plan:
     require(args.consent_install and identifier(args.workspace).startswith("test-"),
             f"explicit-disposable-{args.guest_profile}-install-required")
     require(1024 <= args.port <= 65535, "development-port-range")
+    require(not (args.resume and args.consent_provision), "resume-existing-distribution-without-provision")
     directory = paths.absolute(args.inputs.absolute())
-    raw = paths.read(directory, "candidate.json", 16384)
-    require(digest(raw) == sha(args.selection_sha256), "candidate-selection-changed")
-    receipt = decode(raw)
-    require(isinstance(receipt, dict) and receipt.get("schemaVersion") == "latent.dev.candidate.v1"
-            and receipt.get("backend") != "client" and receipt.get("language") == args.language
+    receipt = candidate_inputs.read_receipt(directory, args.selection_sha256)
+    require(receipt.get("backend") != "client" and receipt.get("language") == args.language
             and receipt.get("profile", "transaction") == args.guest_profile,
             f"matching-{args.guest_profile}-guest-selection-required")
     profile = candidate_inputs.PROFILES[args.guest_profile]
@@ -86,15 +85,7 @@ def preflight(args) -> Plan:
     require(isinstance(receipt["bundles"], dict) and tools in receipt["bundles"]
             and set(receipt["bundles"]) <= {tools, "linux", "windows", "wsl", "clients"},
             "selected-compiler-bundle-required")
-    if "workspaceScriptSha256" in receipt:
-        script = candidate_inputs.workspace_script(sys.platform, receipt["backend"])
-        require(script is not None and receipt["workspaceScriptSha256"] == candidate_inputs.WORKSPACE_SCRIPTS[script]
-                and paths.digest_file(directory, script, 65536)[0] == receipt["workspaceScriptSha256"],
-                "workspace-script-changed")
-    if "aggregatePeerSha256" in receipt:
-        require(receipt["aggregatePeerSha256"] == candidate_inputs.PEER_SHA256
-                and paths.digest_file(directory, candidate_inputs.PEER_NAME, candidate_inputs.PEER_BYTES)
-                == (candidate_inputs.PEER_SHA256, candidate_inputs.PEER_BYTES), "aggregate-peer-changed")
+    candidate_inputs.verify_extras(directory, receipt, sys.platform)
     config = backend_config(args, directory, receipt)
     roots = directory / "trusted_root.jsonl"
     require(paths.digest_file(directory, roots.name, 262144)[0] == sha(receipt["trustedRootSha256"]),
@@ -148,12 +139,18 @@ def templates(cached: Path, language: str, selected: dict,
 
 def install(root: Path, args, plan: Plan) -> dict:
     directory, receipt = plan.directory, plan.receipt
-    require(not os.path.lexists(root / args.workspace), "new-workspace-required-inspect-existing-status")
+    if args.resume:
+        require(os.path.lexists(root / args.workspace)
+                and state.setup_pending(state.workspace(root, args.workspace)),
+                "resume-requires-original-candidate-setup")
+    else:
+        require(not os.path.lexists(root / args.workspace), "new-workspace-required-inspect-existing-status")
+    check = {"requireNewWorkspace": True}
     # A missing SSH key, refused peer or wrong helper must not consume one
     # of the finite workspace slots. The hello operation is read-only.
     config = plan.config
-    if config is not None:
-        protocol.negotiate(backend.Backend(config, args.workspace, root).call("hello", {}))
+    if config is not None and not args.resume:
+        protocol.negotiate(backend.Backend(config, args.workspace, root).call("hello", check))
     tools = directory / plan.profile.directory(args.language)
     cached = bundle.cache(root, tools, plan.compiler)
     identities = templates(cached, args.language, plan.compiler, plan.profile)
@@ -164,28 +161,36 @@ def install(root: Path, args, plan: Plan) -> dict:
         require(digest(raw) == verified["rootfs-inventory.json"]
                 and decode(raw)["helperSha256"] == receipt["helperSha256"], "selected-wsl-helper-required")
         wsl.provision(root, image / "rootfs.tar", verified["rootfs.tar"], receipt["helperSha256"], consent=True)
-    workspace = state.workspace(root, args.workspace, create=True)
+    workspace = state.workspace(root, args.workspace) if args.resume else state.new_workspace(root, args.workspace)
     with state.lock(workspace):
-        require(not (workspace / "backend.json").exists(), "backend-already-selected-no-implicit-migration")
+        require(args.resume or not os.path.lexists(workspace / "backend.json"), "backend-already-selected-no-implicit-migration")
         if config is None:
-            config = wsl.workspace(root, args.workspace, receipt["helperSha256"])
+            if args.resume:
+                require(args.workspace in wsl._record(root)["workspaces"], "resume-existing-wsl-workspace-only")
+            def record_user(selected: dict) -> None:
+                require(not args.resume, "resume-existing-wsl-workspace-only")
+                candidate_workspace.begin(workspace, candidate_workspace.intent(workspace, selected, args))
+
+            config = wsl.workspace(root, args.workspace, receipt["helperSha256"], on_create=record_user)
         connection = backend.Backend(config, args.workspace, workspace)
-        if plan.config is None:
-            protocol.negotiate(connection.call("hello", {}))
-        state.atomic(workspace, "backend.json", config)
+        if plan.config is None and not args.resume:
+            protocol.negotiate(connection.call("hello", check))
+        reservation = candidate_workspace.bind(workspace, connection, config, args)
         common = dict(version=receipt["version"], trustedRoot=str(directory / "trusted_root.jsonl"),
                       verifier=str(directory / "gh-linux"), verifierSha256=receipt["linuxVerifierSha256"],
                       allowCandidate=True, consent=True)
         runtime = assets.install_inputs(connection, dict(common, schemaVersion="latent.dev.install-inputs.v1",
             releaseDirectory=str(directory / "native"), publisherPolicy=str(directory / "native-policy.json"),
-            profile="local-experimental-v1", port=args.port))
+            profile="local-experimental-v1", port=args.port, resume=reservation["resumeNative"]))
         installed = connection.call("install", runtime, timeout=180)
         require(installed["releaseManifestSha256"] == receipt["releaseManifestSha256"], "installed-runtime-changed")
         compiler = tool_install.inputs(workspace, connection, dict(common, schemaVersion="latent.dev.tool-inputs.v1",
             bundleDirectory=str(tools), publisherPolicy=str(directory / "developer-policy.json"),
-            language=args.language, hostAbi=plan.profile.host_abi))
+            language=args.language, hostAbi=plan.profile.host_abi, resume=args.resume))
         require(compiler["bundle"] == cached.name and compiler["hostAbi"] == plan.profile.host_abi,
                 "installed-compiler-bundle-changed")
+        setup = state.load(workspace, state.CANDIDATE_SETUP)
+        state.atomic(workspace, state.CANDIDATE_SETUP, {**setup, "stage": "complete"})
         result = {"workspace": args.workspace, "backend": config["kind"], "bundle": cached.name,
                   "sourceCommit": receipt["sourceCommit"], "releaseManifestSha256": installed["releaseManifestSha256"]}
         if plan.profile == candidate_inputs.STANDARD:

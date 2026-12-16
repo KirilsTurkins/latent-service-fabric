@@ -500,7 +500,7 @@ class WorkspaceStatePreparation(unittest.TestCase):
                                                 "--workspace", "test-stateful"])
             with patch.object(cli, "_backend", return_value=(root, connection)) as selected:
                 result = cli.dispatch(arguments)
-            selected.assert_called_once_with(root, "test-stateful")
+            selected.assert_called_once_with(root, "test-stateful", allow_pending=False)
             connection.call.assert_called_once_with("install", {"prepareStateRoots": True}, timeout=180)
             self.assertTrue(result["createdStoreRoot"])
 

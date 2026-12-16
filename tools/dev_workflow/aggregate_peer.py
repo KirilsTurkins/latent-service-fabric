@@ -116,7 +116,9 @@ def _inventory(directory):
                             "foreign-aggregate-peer-file")
                 else:
                     require(_stream_entry(parts, is_dir), "foreign-aggregate-peer-storage")
-                result[name] = (info.st_ino, info.st_size, info.st_mtime_ns)
+                # Removing children changes their parent directory's timestamps.
+                result[name] = [info.st_ino] if is_dir else [
+                    info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
                 if is_dir:
                     visit(path / entry.name)
                 else:
@@ -130,23 +132,44 @@ def _inventory(directory):
     return result
 
 
-def purge_plan(root):
+def purge_plan(root, previous=None):
+    """Check a complete owner first. A retry may see a subset of its original entries."""
     directory = root / DIRECTORY
-    if not os.path.lexists(directory) and not os.path.lexists(root / OWNER):
+    exists = os.path.lexists(directory)
+    if not exists and not os.path.lexists(root / OWNER):
         return None
     require(sys.platform == "linux", "aggregate-peer-linux-helper-required")
+    if not exists:
+        # The directory removal was durable before the owner was unlinked.
+        owner = digest(encode(state.load(root, OWNER)))
+        require(previous is not None and previous["owner"] == owner, "aggregate-peer-owner-required")
+        return {"owner": owner, "entries": None}
     owner = _owner(root)
     require(owner.get("phase") in {"configuring", "configured"}, "unknown-aggregate-peer-state")
+    result = {"owner": digest(encode(owner)), "entries": _inventory(directory)}
+    if previous is not None:
+        # The owner digest also binds the selected directory device and inode.
+        require(previous["owner"] == result["owner"] and isinstance(previous["entries"], dict)
+                and all(previous["entries"].get(key) == value for key, value in result["entries"].items()),
+                "aggregate-peer-changed-before-purge")
     if owner["phase"] == "configured":
-        require(_fixed(directory) == owner["files"], "aggregate-peer-changed-before-purge")
-    return digest(encode(owner)), _inventory(directory)
+        for name, maximum in FIXED.items():
+            if previous is None or name in result["entries"]:
+                require(paths.digest_file(directory, name, maximum)[0] == owner["files"][name],
+                        "aggregate-peer-changed-before-purge")
+    return result
 
 
 def purge(root, plan):
     from tools.native_runtime.files import remove_tree
-    require(purge_plan(root) == plan, "aggregate-peer-changed-before-purge")
-    if plan is not None:
+    require(purge_plan(root, plan) == plan, "aggregate-peer-changed-before-purge")
+    if plan is None:
+        return []
+    if plan["entries"] is not None:
         remove_tree(root / DIRECTORY, maximum=LIMIT)
-        (root / OWNER).unlink()
-        return [DIRECTORY]
-    return []
+    require(purge_plan(root, plan) == {"owner": plan["owner"], "entries": None},
+            "aggregate-peer-changed-before-purge")
+    with paths.directory(root) as descriptor:
+        os.unlink(OWNER, dir_fd=descriptor)
+        os.fsync(descriptor)
+    return [DIRECTORY]

@@ -145,6 +145,42 @@ The packaged platform handoff supplies the later installed-artifact runs. The
 historical source observations below remain separately labeled; an adapter unit
 test is not a WSL provisioning receipt.
 
+## Resume candidate setup
+
+Use a fresh name on the build host as well as in the frontend state
+directory. This matters when two terminals or computers use the same
+Linux account over SSH. A name conflict leaves the existing workspace
+untouched. Inspect it using its original state directory. Choose a new
+name for an independent project.
+
+If a candidate setup loses its connection, keep the same input directory,
+state directory, port, backend and approved selection digest. In the
+[setup session](../start/development-workspace.md) check
+`dev status --workspace NAME`. A `setup-pending` response describes the
+frontend's progress. `workflow.backendConfirmed` says whether it received
+the reservation reply. The remote operation may still be running.
+
+For `setup-conflict`, another controller owns the backend name. Choose
+a fresh name. The losing frontend has released its slot and cannot purge
+the other controller's application.
+
+For `setup-pending`, repeat the original workspace script with these changes.
+
+- On Windows, omit `-Provision` and add `-Resume`. If importing WSL itself
+  was interrupted, first follow [WSL recovery](../how-to/developer-commands.md).
+- In Bash, put `--resume` before the language, for example
+  `source "$WorkspaceScript" --resume rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256"`.
+  Keep the SSH backend path at the end if you used one.
+- When using the CLI directly, add `--resume` to the original
+  `dev setup-transaction` or `dev setup-standard` command. Keep
+  `--consent-install` and omit `--consent-provision`.
+
+Setup verifies the signed inputs again. Only the original controller can
+continue its reservation. An in-progress install must release its lock
+before another attempt can finish. Setup will refuse a different selection,
+a completed setup or a workspace already in use for an application.
+For a lost business response, use `dev recover` in the original workspace.
+
 ## Project, transfer and test boundaries
 
 `latent.dev.project.v1` is closed and versioned. It identifies the language
@@ -179,7 +215,13 @@ workspace cannot start or build. Check the original workspace name, confirm
 the node is stopped, then finish the requested removal with
 `dev purge --workspace NAME --confirm-workspace NAME`. The helper checks
 the remaining cache directories and ownership receipts before continuing.
-A changed owner or replaced directory requires investigation. Never delete
+
+For a transactional test workspace the helper records the installation ID,
+a fingerprint of the verified caller file and the private fixture inventory
+before removing the node configuration. This lets it finish removing the
+same files if the connection drops during cleanup. The record contains no
+caller token. If ownership cannot be verified, preserve the workspace and
+inspect the original installation. Never recreate the credentials, delete
 the receipts or move another project into a partially purged workspace.
 
 Other bounds are one active command/build per workspace,

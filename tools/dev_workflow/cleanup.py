@@ -70,36 +70,32 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
         require(pending is None or (pending["kind"] not in {"transaction-command", "aggregate-create"}
                 and not caller.exists() and not (root / "aggregate-peer-owner.json").exists()),
                 "recover-original-transaction-before-purge")
-    if caller.exists() or caller.is_symlink():
-        from .helper import client
-        from .transaction_profile import application_client
-        selected, _ = application_client(root, client(root)[0])
-        require(selected.config == caller, "transaction-application-client-owner")
-        caller_digest = selected.expected_config_digest
-    else:
-        caller_digest = None
-    from . import aggregate_peer, fixture_cleanup
-    # Validate every private fixture before deleting any owned runtime or build
-    # state. Reject an existing foreign file or link before the first removal.
-    fixtures = fixture_cleanup.plan(root)
-    peer_plan = aggregate_peer.purge_plan(root)
-    prior_failure = legacy_failure(root)
-    from . import cache_cleanup, local_service_fixture
-    caches = cache_cleanup.CachePurge(root)
-    local_service_fixture.purge(root)
-    caches.remove("builds")
+    from . import aggregate_peer, cache_cleanup, fixture_cleanup, local_service_fixture, transaction_cleanup
+    # Complete preflight before deleting the first build. Keep only the exact
+    # installation, caller fingerprint and owned fixture inventory across retries.
     layout = Layout.local(root / "runtime")
     installed = lifecycle.read_state(layout)
     if installed is None:
         require(not layout.prefix.exists(), "interrupted-native-install-requires-explicit-resume")
+    prior_failure = legacy_failure(root)
+    fixtures = fixture_cleanup.plan(root)
+    caches = cache_cleanup.CachePurge(root)
+    selected = transaction_cleanup.plan(root, installed, fixtures, caches.plan.get("retirement"))
+    local_service_fixture.purge(root)
+    caches.remove("builds", retirement=selected)
+    # Removing a large build can take minutes. Verify the selection again
+    # before the native removal takes away the caller's source of authority.
+    require(transaction_cleanup.plan(root, lifecycle.read_state(layout), fixture_cleanup.plan(root), selected) == selected,
+            "workspace-retirement-input-changed")
+    caches.checkpoint(selected)
+    if installed is None:
         receipt = {"state": "not-installed"}
     else:
+        identity = selected["installationId"]
         if installed["status"] not in {"removed", "purged"}:
-            lifecycle.remove(layout)
-        receipt = lifecycle.remove(layout, purge=installed["installationId"])
-    if caller_digest is not None:
-        require(paths.digest_file(root, caller.name, 8192)[0] == caller_digest, "transaction-application-client-changed")
-        caller.unlink()
+            lifecycle.remove(layout, expected_installation=identity)
+        receipt = lifecycle.remove(layout, purge=identity)
+    transaction_cleanup.remove_caller(root, selected)
     caches.remove("snapshots")
     caches.remove("tools")
     assets = root / "assets"
@@ -113,8 +109,8 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
         require(root.name.startswith("test-") and (root / "test-signing-intent.json").exists(), "test-signing-owner-required")
         paths.read(root, "test-signing-intent.json")
         files.remove_tree(root / "test-signing", maximum=8192)
-    removed_fixtures = fixture_cleanup.purge(root, fixtures)
-    removed_fixtures.extend(aggregate_peer.purge(root, peer_plan))
+    removed_fixtures = fixture_cleanup.purge(root, selected["fixtures"])
+    removed_fixtures.extend(aggregate_peer.purge(root, selected["peer"]))
     if prior_failure is not None:
         require(legacy_failure(root) == prior_failure, "node-failure-record-changed")
         (root / "node-start-failure.json").unlink()

@@ -67,6 +67,36 @@ class PackagedProbe(unittest.TestCase):
                 with self.assertRaisesRegex(DevError, 'closed-disposable'):
                     guest.workspace_language(name)
 
+    def test_retained_command_preserves_expiry_and_ignores_only_live_countdown(self):
+        from unittest.mock import patch
+        from tools import dev_packaged_transaction as transaction
+        from tools.dev_workflow.common import DevError
+        archive = self.root / 'transaction.zip'
+        transaction.pack(Path(transaction.__file__).parent, archive)
+        with patch.object(sys, 'path', [str(archive), *sys.path]):
+            import dev_packaged_transaction_guest as guest
+            original = {'commandId': 'c', 'attemptId': 'a', 'commit': {'effectIds': ['effect']},
+                        'retention': {'remainingRecoveryMillis': None, 'identityExpiresAtUnixMillis': '900',
+                                      'payloadExpiresAtUnixMillis': '500', 'requiredRecordIds': ['r']},
+                        'retainedResult': None}
+            read = {**original, 'retainedResult': {'kind': 'success'}}
+            for remaining in ('500', '249', '0'):
+                current = {**read, 'retention': {**read['retention'], 'remainingRecoveryMillis': remaining}}
+                guest.verify_original(original, current)
+                self.assertEqual(current['retention']['remainingRecoveryMillis'], remaining)
+                self.assertIsNone(original['retention']['remainingRecoveryMillis'])
+            for remaining in (None, '01', '-1', 42, str(2**64)):
+                with self.subTest(remaining=remaining), self.assertRaisesRegex(DevError, 'recovery-budget'):
+                    guest.verify_original(original, {**read, 'retention': {'remainingRecoveryMillis': remaining}})
+            for field, value in (('identityExpiresAtUnixMillis', '901'), ('payloadExpiresAtUnixMillis', '499'),
+                                 ('requiredRecordIds', ['other'])):
+                with self.subTest(field=field), self.assertRaisesRegex(DevError, 'identical-original'):
+                    guest.verify_original(original, {**current, 'retention': {**current['retention'], field: value}})
+            for field, value in (('commandId', 'changed'), ('attemptId', 'changed'), ('commit', {'effectIds': []}),
+                                 ('retainedResult', {'kind': 'failure'})):
+                with self.subTest(field=field), self.assertRaisesRegex(DevError, 'identical-original'):
+                    guest.verify_original(original, {**current, field: value})
+
     def test_isolated_transaction_compilers_never_select_the_regular_profile(self):
         from types import SimpleNamespace
         from tools import dev_packaged_windows as windows, dev_packaged_transaction as transaction
@@ -159,6 +189,26 @@ class PackagedProbe(unittest.TestCase):
                     windows.configure_test(api, item, 'signed-fixture')
         self.assertEqual(api.call.call_count, 6)
 
+    def test_watch_edits_match_all_six_template_sources_and_the_published_instructions(self):
+        from tools import dev_packaged_transaction as transaction
+        from tools.prepare_dev_packaged_probe import ROOT
+        guide = (ROOT / 'docs/learn/create-a-stateful-capsule.mdx').read_text(encoding='utf-8')
+        self.assertEqual(set(transaction.EDITS), {'c', 'dotnet', 'go', 'java', 'rust', 'typescript'})
+        for language, (condition, extra) in transaction.EDITS.items():
+            with self.subTest(language=language):
+                path = transaction.SOURCES[language]
+                source = (ROOT / 'examples/rust-capsules/transactional-aggregate/component.rs' if language == 'rust'
+                          else ROOT / f'sdk/{language}-guest/templates/transactional-aggregate{Path(path).suffix}')
+                original = source.read_bytes()
+                updated, broken = transaction.edit(language, original)
+                self.assertIn(f'`{path}` | `{condition}` | `{condition} \\|\\| {extra}`', guide)
+                self.assertEqual(updated.replace(f'{condition} || {extra}'.encode(), condition.encode()), original)
+                self.assertEqual(updated.count(f'{condition} || {extra}'.encode()), 1)
+                self.assertNotEqual(broken, updated)
+                for invalid in (b'', updated, original + original):
+                    with self.assertRaisesRegex(ProbeFailure, 'specific-maintained-aggregate-source'):
+                        transaction.edit(language, invalid)
+
     def test_watch_requires_a_corrected_build_and_the_original_deployment_after_restart(self):
         from types import SimpleNamespace
         from unittest.mock import Mock, patch
@@ -175,7 +225,7 @@ class PackagedProbe(unittest.TestCase):
         original = {**retained, 'afterEdit': True}
         def run(restored, after):
             code.write_bytes(b'if (frame->reject)')
-            item = {'workspace': workspace, 'project': str(self.root), 'build': initial['build'],
+            item = {'workspace': workspace, 'language': 'c', 'project': str(self.root), 'build': initial['build'],
                     'retained': retained, 'active': {'node': 'first'}, 'installedOperator': True,
                     'originalOutcomes': {'rejected': 'first', 'committed': 'second'}}
             events = []

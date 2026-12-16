@@ -172,8 +172,12 @@ def _root(path: Path | None, *, create: bool = True) -> Path:
     return selected
 
 
-def _backend(root: Path, name: str):
+def _backend(root: Path, name: str, *, allow_pending=False):
     workspace = state.workspace(root, name)
+    stage = state.setup_stage(workspace)
+    require(stage != "conflict", state.CANDIDATE_CONFLICT)
+    if stage == "pending":
+        require(allow_pending and (workspace / "backend.json").exists(), state.CANDIDATE_PENDING)
     config = state.load(workspace, "backend.json")
     return workspace, backend.Backend(config, name, workspace)
 
@@ -413,6 +417,7 @@ def dispatch(args) -> dict:
     if args.command == "wsl-workspace":
         workspace = state.workspace(root, args.workspace, create=True)
         with state.lock(workspace):
+            require(not state.setup_pending(workspace), state.CANDIDATE_PENDING)
             config = wsl.workspace(root, args.workspace, args.helper_sha256)
             if (workspace / "backend.json").exists():
                 require(state.load(workspace, "backend.json") == config, "backend-already-selected-no-implicit-migration")
@@ -422,6 +427,7 @@ def dispatch(args) -> dict:
     if args.command == "connect":
         workspace = state.workspace(root, args.workspace, create=True)
         with state.lock(workspace):
+            require(not state.setup_pending(workspace), state.CANDIDATE_PENDING)
             require(not (workspace / "backend.json").exists(), "backend-already-selected-no-implicit-migration")
             connection = backend.Backend(config, args.workspace, workspace)
             protocol.negotiate(connection.call("hello", {}))
@@ -438,7 +444,15 @@ def dispatch(args) -> dict:
                 result = {"workspace": args.workspace, "state": "purged", "sourceTreeRetained": True}
                 state.atomic(workspace, "purged.json", result)
             return result
-    workspace, connection = _backend(root, args.workspace)
+    if args.command == "status" and transaction is None and not (args.runtime or args.wait_idle):
+        workspace = state.workspace(root, args.workspace)
+        stage = state.setup_stage(workspace)
+        if stage == "conflict":
+            return {"state": "setup-conflict", "workflow": {"backendConfirmed": False}}
+        if stage == "pending":
+            return {"state": "setup-pending", "workflow": {"setupPending": True,
+                    "backendConfirmed": (workspace / "backend.json").exists(), "remoteState": "unknown"}}
+    workspace, connection = _backend(root, args.workspace, allow_pending=args.command == "purge")
     if transaction is not None:
         require(not (workspace / "purged.json").exists(), "transaction-status-workspace-purged")
         return connection.call("status", {"transaction": transaction})

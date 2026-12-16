@@ -175,8 +175,9 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     return {**receipt, "selectionSha256": digest(encode(receipt))}
 
 
-def main(commit: str, linux_pin: tuple[str, str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def download_options() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__,
+        epilog="To recheck downloaded inputs offline, see verify --help.")
     parser.add_argument("--policies", required=True, type=Path, help="independently approved policy JSON")
     parser.add_argument("--developer-run", required=True)
     parser.add_argument("--runtime-run")
@@ -188,13 +189,33 @@ def main(commit: str, linux_pin: tuple[str, str]) -> int:
     parser.add_argument("--aggregate-peer", action="store_true",
                         help="also stage the pinned NATS archive for a disposable aggregate workspace")
     parser.add_argument("--output", type=Path, required=True, help="new directory outside your application")
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def verify_options() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog=Path(sys.argv[0]).name + " verify",
+        description="Verify saved inputs offline with an independent GitHub CLI. No installation or login.")
+    parser.add_argument("--inputs", required=True, type=Path, help="directory created by the original download")
+    parser.add_argument("--selection-sha256", required=True, help="digest saved separately at download")
+    parser.add_argument("--policies", required=True, type=Path, help="original approved policy JSON")
+    parser.add_argument("--verifier", required=True, type=Path, help="installed GitHub CLI outside the inputs")
+    return parser.parse_args(sys.argv[2:])
+
+
+def main(commit: str, linux_pin: tuple[str, str]) -> int:
+    offline = sys.argv[1:2] == ["verify"]
+    args = verify_options() if offline else download_options()
     try:
         with zipfile.ZipFile(sys.argv[0]) as source:
             roots = source.read("trusted_root.jsonl")
-            name = workspace_script(sys.platform, args.backend)
-            setup = source.read(name) if name else None
-        receipt = prepare(args, commit, linux_pin, roots, setup)
+            if not offline:
+                name = workspace_script(sys.platform, args.backend)
+                setup = source.read(name) if name else None
+        if offline:
+            from tools.dev_workflow.candidate_review import review
+            receipt = review(args.inputs, args.selection_sha256, args.policies, args.verifier, commit, roots)
+        else:
+            receipt = prepare(args, commit, linux_pin, roots, setup)
     except (DevError, InstallError) as error:
         print(f"Setup stopped: {error}", file=sys.stderr)
         return 1
