@@ -23,6 +23,14 @@ checkpoint root containing the business root. Siblings may share ancestors.
 Named-inode, ancestry, permission, owner and length checks surround file work.
 No public result exposes a file, protected root or cloned native resource.
 
+On normal stateful startup the host checks the original clock against the
+current supply-chain policy before opening the local payload provider or
+the protected store. An already expired policy therefore fails at
+`stateClock` before it can consume a fresh installation's only initialization
+witness. A successful check grants no authority. The dispatcher takes a new
+sample and checks the actual checkpoint, including any previous clock floor
+and authority epoch. Offline recovery retains its separate controls.
+
 Only `start_bound_validated_view_with_clock` can produce fresh initialization
 evidence. Its one existing initializer validates the logical registry, proves
 the engine empty, commits the installed store identity and verifies the original

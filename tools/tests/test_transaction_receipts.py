@@ -41,6 +41,35 @@ def committed():
 
 
 class TransactionReceiptTests(unittest.TestCase):
+    def test_shared_old_results_keep_identity_after_body_expiry_and_hold_pending_payloads(self):
+        rows = json.loads((ROOT / "sdk/profile/transaction-vectors.json").read_bytes())["retainedResults"]
+        self.assertEqual(len(rows), 4)
+        for before, after in (rows[:2], rows[2:]):
+            original, current = (decode_envelope(json.dumps(row["response"]).encode()) for row in (before, after))
+            committed = original["outcome"] == "committed"
+            self.assertEqual(base64.b64decode(original["result"]["bytes"]),
+                             bytes([0, 1, 2, 255]) if committed else bytes([255, 1]))
+            self.assertEqual(original["retention"]["remainingRecoveryMillis"], "10000")
+            self.assertEqual(current["retention"]["remainingRecoveryMillis"], "9999")
+            self.assertEqual(current["sourceIdentity"]["resultFormat"], "result-old-v1")
+            expected = copy.deepcopy(original)
+            del expected["result"]
+            expected["retention"].update(payloadAvailable=False, remainingRecoveryMillis="9999")
+            if committed:
+                effect, = current["effects"]
+                self.assertEqual(effect["disposition"], "pending")
+                self.assertTrue(effect["retention"]["payloadAvailable"])
+                self.assertIn(effect["effectId"], effect["retention"]["requiredRecordIds"])
+                expected["effects"][0]["retention"]["remainingRecoveryMillis"] = "9999"
+            else:
+                self.assertEqual(current["outcome"], "rejected")
+                self.assertNotIn("effects", current)
+            self.assertEqual(current, expected)
+            with self.assertRaises(ValueError):
+                envelope(dict(current, result=original["result"]))
+            with self.assertRaises(ValueError):
+                envelope(dict(original, resultFormat="result-new-v2"))
+
     def test_committed_cleanup_and_uncertain_effect_keep_original_commit(self):
         value = committed()
         value["cleanupFailure"] = "cleanup-unavailable"

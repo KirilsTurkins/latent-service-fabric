@@ -23,6 +23,13 @@ state in place. Start the same workspace with its original runtime selection
 and configuration. Keep the protected state, checkpoint, and audit history
 together when using a persistent Linux installation. [Workspace lifecycle](../development/windows-developer-workflow.md#implemented-controller-contracts)
 
+If `dev status` reports `stateClock` with `permission-denied`, check the
+[signing policy and its validity window](../reference/publisher-trust.md).
+For a rapid restart, also allow the persisted
+[clock lease](../reference/standalone-node.md) to expire. Never change the
+machine clock or remove an existing
+[checkpoint](../development/transaction-checkpoint.md) to force startup.
+
 After a rootless upgrade refuses retained-state preflight, use the verified
 candidate bootstrap to run the still-selected original release as the original
 ordinary user. Set `LSF_ROOT` to the existing rootless installation directory.

@@ -312,6 +312,11 @@ compiler projections; neither changes WIT authority or lowers typecheck strictne
 
 [Shared vectors](../../sdk/profile/transaction-vectors.json) retain one scenario
 vocabulary across guest models, external client models, HTTP and actual execution.
+The `retainedResults` pairs show an old success and rejection before and
+after response expiry. Each keeps the captured format and original identity.
+Only the committed case has a pending effect. Its payload is still available
+when the command body has expired.
+
 Every result must name its actual boundary and source/compiler/engine/profile
 identity. The vocabulary and digest vectors claim no execution qualification.
 Reproduce definitions with `python tools/generate_transaction_contracts.py --check`.
