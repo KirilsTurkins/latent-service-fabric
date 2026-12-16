@@ -150,7 +150,10 @@ keep any validated command/attempt/transaction IDs and commit receipt. A local
 timeout, cancelled future or disconnected HTTP stream leaves accepted work
 uncertain until durable evidence establishes its outcome.
 
-With your configured authenticated CLI, inspect the namespace and original key:
+For a command submitted by an installed developer scenario, you can
+[inspect the saved attempt](../development/installed-transaction-rpc.md#inspect-a-settled-command)
+from the same workspace after recovery. For any authorized application,
+inspect the namespace and original key with the configured node CLI.
 
 ```bash
 latent --phase4 state inspect \

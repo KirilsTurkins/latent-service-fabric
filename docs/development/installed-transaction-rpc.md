@@ -295,6 +295,41 @@ journal. Run `latent-dev dev recover --workspace test-stateful` to look up that
 original client key. Recovery issues a read against the retained command and
 keeps the operation pending when its disposition is still unknown.
 
+### Inspect a settled command
+
+Use the original `transactionCommand.clientKey` from the scenario result,
+or the operation ID used by `dev recover`. If the terminal output was lost,
+`latent-dev dev status --workspace test-stateful` lists the saved keys under
+`result.workflow.recentTransactionKeys`. They follow settlement order and
+share the workspace's 32-entry history with other operations. They identify
+requests, not grants. Match the key to your request before using the result.
+
+With the retained node running, read the selected attempt as its original
+application subject. Use an effect ID from that commit for the second
+command. A rejected edit has no receipt or linked effects.
+
+```bash
+latent-dev dev status --workspace test-stateful --client-key "$ClientKey"
+latent-dev dev status --workspace test-stateful --client-key "$ClientKey" \
+  --effect-id "$EffectId"
+```
+
+Check `result.transactionCommand.disposition`, `attemptId`, `receiptId`,
+`payloadAvailable` and `effectIds`. The second call reads the same command,
+verifies membership, then asks the node for that one effect. Check
+`result.effect.disposition` and `dispatchAttempt` independently. These two
+observations can occur at different times. A provider acknowledgement
+does not establish that the final recipient acted on the message.
+
+Status uses the saved namespace incarnation, publication, entity, caller
+and attempt. The node rechecks the caller's current permissions. Neither
+lookup submits a mutation, clears a pending operation or returns payloads,
+provider receipt contents or credentials. If the operation is still pending,
+use `dev recover` first. If you have an older helper or the local selector
+has aged out, use the [authenticated node CLI](../operations/transaction-recovery.md)
+with the original identity. Local history rotation says nothing about the
+node's retention window.
+
 ### Exercise a packaged order draft
 
 Create a [named draft](../component-development/transactional-authoring.md#create-a-named-order-draft)

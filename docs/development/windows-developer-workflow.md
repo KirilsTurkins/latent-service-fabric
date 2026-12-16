@@ -529,7 +529,9 @@ compiles edits without publishing, switching a route or running deployment
 tests. These actions leave an uncertain command in the original workspace.
 Run `dev recover` as its original application subject. Purge refuses a
 pending transaction and removes the private application client only after
-the runtime has retired.
+the runtime has retired. After settlement, [read the original command and
+one linked effect](./installed-transaction-rpc.md#inspect-a-settled-command)
+using `dev status --client-key` in the same workspace.
 
 ## Editor tasks and compiler locations
 

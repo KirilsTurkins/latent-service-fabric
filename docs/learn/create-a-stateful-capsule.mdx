@@ -176,6 +176,15 @@ If the response disappears, stop the sequence. Use
 caller after reconnecting or restarting. Keep the original operation,
 command, attempt and receipt IDs. Recovery reads the original disposition.
 A missing local reply never authorizes a new submission.
+With a matching Development frontend and helper, use the original
+`clientKey` and then the ID in `transactionCommand.effectIds`.
+
+```shell
+dev status --workspace test-stateful --client-key "$ClientKey"
+dev status --workspace test-stateful --client-key "$ClientKey" --effect-id "$EffectId"
+```
+
+[Read the status fields](../development/installed-transaction-rpc.md#inspect-a-settled-command).
 [Inspect the commit and effect separately](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)
 and confirm the message at the intended stream. A committed effect can
 still be pending or uncertain.

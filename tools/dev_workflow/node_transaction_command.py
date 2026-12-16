@@ -11,6 +11,7 @@ COMMITTED = "COMMAND_OUTCOME_COMMITTED"
 REJECTED = "COMMAND_OUTCOME_REJECTED"
 ABORTED = "COMMAND_OUTCOME_ABORTED"
 TERMINAL_DISPOSITIONS = {COMMITTED, REJECTED, ABORTED}
+HISTORY_FIELDS = ("namespace", "incarnation", "entity", "operation", "publication", "caller")
 
 
 def validate(case: dict) -> None:
@@ -76,7 +77,7 @@ def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: 
     invocation = data["invocation"]
     projected = project_invocation(invocation, invocation)
     projected["transactionCommand"] = summarize(command)
-    return journal.finish(operation, {**reply, "data": projected})
+    return settle(journal, operation, {**reply, "data": projected}, command)
 
 
 def select_command(operation: dict, command: dict) -> dict:
@@ -142,12 +143,27 @@ def matches_durable_outcome(expect: dict, receipt: object) -> bool:
     return no_business_commit and receipt.get("disposition") == REJECTED
 
 
-def recover(cli, journal, operation: dict) -> dict:
+def settle(journal, operation, result, command):
+    # Only the test application's selector survives settlement. No token,
+    # input, result body or provider receipt belongs in local history.
+    intent = operation["intent"]
+    if "caller" not in intent:
+        return journal.finish(operation, result)
+    selector = {"intent": {key: intent[key] for key in HISTORY_FIELDS},
+                "commandId": command["commandId"], "attemptId": command["attemptId"]}
+    return journal.finish(operation, result, transaction=selector)
+
+
+def lookup_selector(operation):
     intent = operation["intent"]
     entity = [] if intent["entity"] is None else ["--entity", intent["entity"]]
-    result = cli.call("--phase4", "transaction", "lookup", "--namespace", intent["namespace"],
-                      "--incarnation", intent["incarnation"], "--operation", intent["operation"],
-                      "--authorization-publication", intent["publication"], "--client-key", operation["id"], *entity)
+    return ["--namespace", intent["namespace"], "--incarnation", intent["incarnation"],
+            "--operation", intent["operation"], "--authorization-publication", intent["publication"],
+            "--client-key", operation["id"], *entity]
+
+
+def recover(cli, journal, operation: dict) -> dict:
+    result = cli.call("--phase4", "transaction", "lookup", *lookup_selector(operation))
     try:
         command = select_command(operation, result["data"].get("command"))
         require(result.get("outcomeKnown") is True and confirmed_disposition(command),
@@ -156,4 +172,4 @@ def recover(cli, journal, operation: dict) -> dict:
         raise DevError(error.code, uncertain=True) from None
     if command["outcome"] == ABORTED:
         result = {**result, "category": "platform-failure"}
-    return journal.finish(operation, result)
+    return settle(journal, operation, result, command)

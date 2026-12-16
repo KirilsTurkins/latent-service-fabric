@@ -45,7 +45,7 @@ class Journal:
         state.atomic(self.root, "operations.json", value)
         return operation
 
-    def finish(self, operation: dict, result: dict) -> dict:
+    def finish(self, operation: dict, result: dict, *, transaction=None) -> dict:
         value = self.read()
         require(value["pending"] == operation, "operation-journal-conflict")
         if result.get("outcomeKnown") is not True:
@@ -85,6 +85,9 @@ class Journal:
         record = {"id": operation["id"], "kind": operation["kind"], "requestDigest": operation["requestDigest"],
                   "category": result["category"], "resultSha256": digest(encode(result)),
                   "source": operation["intent"].get("source")}
+        if transaction is not None:
+            require(operation["kind"] == "transaction-command", "unexpected-transaction-selector")
+            record["transaction"] = transaction
         require(len(encode(record)) <= 4096, "operation-receipt-byte-limit")
         value["history"] = (value["history"] + [record])[-MAX_HISTORY:]
         value["pending"] = None

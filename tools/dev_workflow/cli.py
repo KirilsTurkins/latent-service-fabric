@@ -94,6 +94,8 @@ def parser() -> argparse.ArgumentParser:
         command = dev.add_parser(name)
         command.add_argument("--workspace", required=True)
         if name == "status":
+            command.add_argument("--client-key", help="read one settled transaction attempt as its current application caller")
+            command.add_argument("--effect-id", help="with --client-key, inspect one effect from the original commit")
             command.add_argument("--runtime", action="store_true",
                                  help="read live tenant resource use for the last confirmed deployment")
             command.add_argument("--wait-idle", action="store_true",
@@ -291,7 +293,15 @@ def dispatch(args) -> dict:
         if os.name == "nt":
             return wsl.doctor()
         return {"host": sys.platform, "architecture": platform.machine(), "nodeReadiness": "not-checked"}
-    root = _root(args.state_root, create=False) if args.command == 'executable-approval-request' else _root(args.state_root)
+    transaction = None
+    if args.command == "status" and (args.client_key is not None or args.effect_id is not None):
+        from .node_transaction_status import validate
+        require(not args.runtime and not args.wait_idle, "transaction-status-separate-from-runtime")
+        transaction = {"clientKey": args.client_key}
+        if args.effect_id is not None:
+            transaction["effectId"] = args.effect_id
+        validate(transaction)
+    root = _root(args.state_root, create=transaction is None and args.command != "executable-approval-request")
     if args.command == "devcontainer":
         from .devcontainer import generate
         require(len(args.bundle) == 64 and all(c in "0123456789abcdef" for c in args.bundle), "bundle-id-required")
@@ -411,6 +421,9 @@ def dispatch(args) -> dict:
                 state.atomic(workspace, "purged.json", result)
             return result
     workspace, connection = _backend(root, args.workspace)
+    if transaction is not None:
+        require(not (workspace / "purged.json").exists(), "transaction-status-workspace-purged")
+        return connection.call("status", {"transaction": transaction})
     if args.command == "status" and (args.runtime or args.wait_idle):
         require(args.runtime, "wait-idle-requires-runtime")
         require(not (workspace / "purged.json").exists(), "runtime-status-workspace-purged")

@@ -109,6 +109,10 @@ def observe(root: Path) -> dict:
         "lastConfirmedDeployment": optional("last-deployment.json"),
         "pendingOperation": {name: pending[name] for name in ("id", "kind", "node", "tenant", "requestDigest", "intent")} if pending else None,
         "buildProcess": build_control.status(root)}
+    keys = [row["id"] for row in (operations or {}).get("history", [])
+            if row["kind"] == "transaction-command" and "transaction" in row]
+    if keys:
+        result["recentTransactionKeys"] = keys
     from .local_service_fixture import CHILD
     if (root / "local-service-build.json").exists() or (root / CHILD / "project.json").exists():
         child = root / CHILD

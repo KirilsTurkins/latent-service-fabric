@@ -234,7 +234,8 @@ def dispatch(request: dict) -> dict:
         members(arguments, {"prepareStateRoots"})
         require(arguments["prepareStateRoots"] is True, "explicit-state-root-preparation-required")
     create = operation in {"install", "asset-begin", "capture-begin", "purge"} and not prepare_state_roots
-    existing_root = prepare_state_roots or operation in {"preflight", "executable-approval-request", "doctor"}
+    transaction_status = operation == "status" and "transaction" in arguments
+    existing_root = prepare_state_roots or transaction_status or operation in {"preflight", "executable-approval-request", "doctor"}
     controller = root_directory(create=False) if existing_root else root_directory()
     root = state.workspace(controller, request["workspace"], create=create)
     if operation == "preflight":
@@ -252,6 +253,13 @@ def dispatch(request: dict) -> dict:
         if not result["accepted"] and (root / CHILD / "project.json").exists():
             return build_control.cancel(root / CHILD, arguments["buildId"], arguments["reason"])
         return result
+    if transaction_status:
+        from .node_transaction_status import inspect
+        members(arguments, {"transaction"})
+        with state.lock(root):
+            require(not state.helper_purged(root), "workspace-purged-create-new-workspace")
+            cli, journal = client(root, deadline=time.monotonic() + 15)
+            return inspect(root, cli, journal, arguments["transaction"])
     if operation in {"status", "logs", "down", "up"}:
         from . import service
         if operation == "up":
