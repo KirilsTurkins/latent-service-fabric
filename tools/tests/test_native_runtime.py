@@ -1014,6 +1014,59 @@ class LifecycleTests(unittest.TestCase):
             replacement = self.install(release)
             self.assertNotEqual(replacement["installationId"], installed["installationId"])
 
+    def test_workspace_can_finish_removal_after_losing_the_native_configuration(self):
+        from tools.dev_workflow import cleanup, paths, state
+        from tools.dev_workflow.common import DevError
+        workspace = state.workspace(self.root, "test-restart", create=True)
+        self.layout = Layout.local(workspace / "runtime")
+        with selected(self.root) as release:
+            installed = self.install(release)
+        with self.assertRaisesRegex(InstallError, "removal-installation-changed"):
+            lifecycle.remove(self.layout, expected_installation="different")
+        node = json.loads(self.layout.node.read_bytes())
+        node["budgetProfile"] = {"mode": "phase4"}
+        node["credentials"].append({"subject": "alice", "role": "invoke", "tenant": "examples",
+                                    "token": "test-invocation-credential"})
+        files.replace(self.layout.node, encode(node), 0o600)
+        profile = configuration.client_document(node)
+        profile["profiles"][0]["token"] = node["credentials"][-1]["token"]
+        caller = workspace / "transaction-caller.json"
+        state.atomic(workspace, caller.name, profile)
+        remove_tree = files.remove_tree
+
+        def remove_then_disconnect(path, **options):
+            remove_tree(path, **options)
+            if path == self.layout.config:
+                raise InterruptedError("lost helper during native purge")
+
+        def purge():
+            return cleanup.purge(workspace, workspace.name, workspace.name)
+
+        with patch.object(files, "remove_tree", side_effect=remove_then_disconnect), self.assertRaises(InterruptedError):
+            purge()
+        self.assertFalse(self.layout.node.exists())
+        self.assertTrue(caller.exists())
+        self.assertTrue(self.layout.data.exists())
+        pending = state.load(workspace, state.CACHE_PURGE)
+        self.assertEqual(pending["retirement"]["installationId"], installed["installationId"])
+        self.assertNotIn(profile["profiles"][0]["token"], json.dumps(pending))
+
+        # Even a byte-identical file at the original name has a different owner.
+        original = self.root / "original"
+        caller.rename(original)
+        paths.write_new(caller, original.read_bytes())
+        with self.assertRaisesRegex(DevError, "transaction-application-client-changed"):
+            purge()
+        self.assertTrue(self.layout.data.exists())
+        self.assertTrue(caller.exists())
+        caller.unlink()
+        original.rename(caller)
+        self.assertEqual(purge()["state"], "purged")
+        self.assertFalse(caller.exists())
+        self.assertFalse(state.purge_pending(workspace))
+        self.assertTrue(state.helper_purged(workspace))
+        self.assertEqual(lifecycle.read_state(self.layout)["status"], "purged")
+
     def test_interrupted_purge_finalization_keeps_a_resumable_tombstone(self):
         with selected(self.root) as release:
             installed = self.install(release)

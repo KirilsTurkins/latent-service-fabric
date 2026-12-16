@@ -217,6 +217,68 @@ class GuestTools(unittest.TestCase):
         (self.guest / "captures").rmdir()
         self.assertEqual(self._purge()["state"], "purged")
 
+    def _peer(self):
+        from tools.dev_workflow import aggregate_peer as peer
+        self.guest = state.workspace(self.root, "test-aggregate", create=True)
+        directory = self.guest / peer.DIRECTORY
+        paths.new_directory(directory)
+        paths.new_directory(directory / "tls")
+        for name in peer.FIXED:
+            paths.write_new(directory / name, b"private fixture")
+        state.atomic(self.guest, peer.OWNER, {"purpose": "disposable-aggregate", "phase": "configured",
+            "workspace": self.guest.name, **peer._identity(directory), "files": peer._fixed(directory)})
+        return directory
+
+    def test_interrupted_peer_removal_accepts_only_original_remaining_entries(self):
+        directory = self._peer()
+        self._interrupt("nats-server")
+        self.assertFalse((directory / "nats-server").exists())
+        self.assertNotIn(b"private fixture", (self.guest / state.CACHE_PURGE).read_bytes())
+        # A known name alone must not authorize a new file.
+        paths.write_new(directory / "nats-server", b"private fixture")
+        with self.assertRaisesRegex(common.DevError, "aggregate-peer-changed-before-purge"):
+            self._purge()
+        self.assertTrue((directory / "nats-server").is_file())
+        (directory / "nats-server").unlink()
+        result = self._purge()
+        self.assertEqual(result["fixtureDirectoriesRemoved"], [directory.name])
+        self.assertFalse(directory.exists())
+        self.assertTrue(state.helper_purged(self.guest))
+
+    def test_peer_owner_survives_until_its_directory_is_gone_and_can_resume(self):
+        from tools.dev_workflow import aggregate_peer as peer
+        directory = self._peer()
+        owner = state.load(self.guest, peer.OWNER)
+        unlink = os.unlink
+
+        def stop_before_owner(name, **options):
+            if name == peer.OWNER:
+                raise InterruptedError("lost confirmation")
+            unlink(name, **options)
+
+        with patch.object(os, "unlink", side_effect=stop_before_owner), self.assertRaises(InterruptedError):
+            self._purge()
+        self.assertFalse(directory.exists())
+        self.assertTrue(state.purge_pending(self.guest))
+        state.atomic(self.guest, peer.OWNER, {**owner, "workspace": "test-other"})
+        with self.assertRaisesRegex(common.DevError, "aggregate-peer-owner"):
+            self._purge()
+        state.atomic(self.guest, peer.OWNER, owner)
+        self.assertEqual(self._purge()["fixtureDirectoriesRemoved"], [directory.name])
+        self.assertFalse((self.guest / peer.OWNER).exists())
+        self.assertTrue(state.helper_purged(self.guest))
+
+    def test_new_fixture_is_not_adopted_after_native_cleanup_has_started(self):
+        directory = self._peer()
+        self._interrupt("nats-server")
+        unexpected = self.guest / "http-fixture-private"
+        paths.new_directory(unexpected)
+        paths.write_new(unexpected / "authorization", b"foreign")
+        with self.assertRaisesRegex(common.DevError, "purge-unrecorded-fixture"):
+            self._purge()
+        self.assertTrue(directory.is_dir())
+        self.assertEqual((unexpected / "authorization").read_bytes(), b"foreign")
+
     def test_interruption_after_lifecycle_write_keeps_workspace_slot_occupied(self):
         self._attempt()
         unlink = os.unlink

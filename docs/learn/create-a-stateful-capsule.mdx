@@ -347,4 +347,7 @@ Run `dev down --workspace test-stateful` again. Keep the workspace if a
 command or provider outcome is unresolved. After confirming delivery and
 completing the exercise, remove only this disposable installation with
 `dev purge --workspace test-stateful --confirm-workspace test-stateful`.
-The application directory remains yours.
+The application directory remains yours. If the connection drops, run
+`dev status --workspace test-stateful`. For `workflow.purgePending`,
+[resume the same confirmed cleanup](../development/windows-developer-workflow.md)
+after verifying the workspace name and stopped state.

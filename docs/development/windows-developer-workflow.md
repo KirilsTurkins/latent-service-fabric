@@ -179,7 +179,13 @@ workspace cannot start or build. Check the original workspace name, confirm
 the node is stopped, then finish the requested removal with
 `dev purge --workspace NAME --confirm-workspace NAME`. The helper checks
 the remaining cache directories and ownership receipts before continuing.
-A changed owner or replaced directory requires investigation. Never delete
+
+For a transactional test workspace the helper records the installation ID,
+a fingerprint of the verified caller file and the private fixture inventory
+before removing the node configuration. This lets it finish removing the
+same files if the connection drops during cleanup. The record contains no
+caller token. If ownership cannot be verified, preserve the workspace and
+inspect the original installation. Never recreate the credentials, delete
 the receipts or move another project into a partially purged workspace.
 
 Other bounds are one active command/build per workspace,

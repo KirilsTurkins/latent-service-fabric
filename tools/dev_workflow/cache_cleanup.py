@@ -89,7 +89,9 @@ class CachePurge:
         self.recorded = state.purge_pending(root)
         plan = {"workspace": root.name, "directory": _identity(root), "caches": {}}
         if self.recorded:
-            saved = members(state.load(root, state.CACHE_PURGE), set(plan))
+            saved = members(state.load(root, state.CACHE_PURGE), set(plan), {"retirement"})
+            if "retirement" in saved:
+                members(saved["retirement"], {"installationId", "caller", "peer", "fixtures"})
             require(saved["workspace"] == root.name and saved["directory"] == plan["directory"]
                     and isinstance(saved["caches"], dict) and saved["caches"].keys() <= RECEIPTS.keys(),
                     "purge-plan-owner")
@@ -107,7 +109,18 @@ class CachePurge:
                 if not self.recorded:
                     plan["caches"][group] = inventory
 
-    def remove(self, group: str) -> None:
+    def checkpoint(self, retirement: dict | None = None) -> None:
+        """Bind the verified transaction inputs before removing their native configuration."""
+        if self.recorded:
+            require(state.load(self.root, state.CACHE_PURGE) == self.plan, "purge-plan-changed")
+        if retirement is not None and "retirement" not in self.plan:
+            self.plan = {**self.plan, "retirement": retirement}
+        elif self.recorded:
+            return
+        state.atomic(self.root, state.CACHE_PURGE, self.plan)
+        self.recorded = True
+
+    def remove(self, group: str, *, retirement: dict | None = None) -> None:
         from tools.native_runtime.files import remove_tree
         path = self.root / group
         require(os.path.lexists(path) == (group in self.remaining), "purge-cache-changed")
@@ -116,11 +129,7 @@ class CachePurge:
 
         def confirm() -> None:
             require(_inventory(path, self.remaining[group])[0] == self.remaining[group], "purge-cache-changed")
-            if self.recorded:
-                require(state.load(self.root, state.CACHE_PURGE) == self.plan, "purge-plan-changed")
-            else:
-                state.atomic(self.root, state.CACHE_PURGE, self.plan)
-                self.recorded = True
+            self.checkpoint(retirement)
 
         remove_tree(path, maximum=self.limits[group], owner_files=RECEIPTS[group], before_remove=confirm)
 
