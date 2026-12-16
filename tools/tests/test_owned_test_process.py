@@ -290,6 +290,9 @@ class NativeOwnershipTests(unittest.TestCase):
     def test_success_reaps_process(self):
         result = self.execute("print('hello')")
         self.assertEqual(result.output, b"hello\n")
+        self.assertGreater(result.child_usage["maxChildRssKiB"], 0)
+        self.assertGreater(result.child_usage["userMicros"] + result.child_usage["systemMicros"], 0)
+        self.assertTrue(all(type(n) is int and n >= 0 for n in result.child_usage.values()))
         self.assertEqual(result.returncode, 0)
         self.assertTrue(result.cleaned)
         self.assert_retired(result.pid)

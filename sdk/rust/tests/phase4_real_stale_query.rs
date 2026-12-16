@@ -68,7 +68,7 @@ async fn stale_edit_does_not_refresh_expected_version() {
     let tenant = required("LSF_401_TENANT");
     let original_version = unhex(&required("LSF_401_EXPECTED_VERSION_HEX"));
     let key = "rust-sdk-stale-edit";
-    let request = InvokeCommandRequest {
+    let mut request = InvokeCommandRequest {
         profile: Some(transaction::current_profile()),
         invocation: Some(InvokeRequest {
             activation_id: Some(key.into()),
@@ -97,7 +97,7 @@ async fn stale_edit_does_not_refresh_expected_version() {
     };
     let client = client();
     let response = client
-        .invoke_command(request, CallOptions::default())
+        .invoke_command(request.clone(), CallOptions::default())
         .await
         .expect("stale edit response");
     assert_eq!(
@@ -110,6 +110,36 @@ async fn stale_edit_does_not_refresh_expected_version() {
     assert_eq!(command.outcome, CommandOutcome::ABORTED);
     assert!(command.metadata_durable && !command.application_state_committed);
     assert!(command.commit.is_none() && command.proven_abort.is_some());
-    retire(&client).await;
     println!("STALE_EDIT_ABORTED");
+    if let Ok(request_id) = env::var("LSF_401_RETRY_ID") {
+        let abort = command.proven_abort.unwrap();
+        request.invocation.as_mut().unwrap().activation_id = Some(request_id.clone());
+        request.retry_attempt = Some(transaction::RetryAttempt {
+            request_id,
+            expected_abort: Some(abort.clone()),
+        });
+        let response = client
+            .invoke_command(request, CallOptions::default())
+            .await
+            .expect("fenced retry");
+        assert_eq!(
+            response.metadata.identity.expected_versions[0]
+                .version
+                .as_ref(),
+            Some(&original_version)
+        );
+        let next = response.value.command.expect("retry disposition");
+        assert_eq!(next.command_id, command.command_id);
+        assert_eq!(next.fingerprint_sha256, command.fingerprint_sha256);
+        assert_ne!(next.attempt_id, command.attempt_id);
+        assert_eq!(next.outcome, CommandOutcome::ABORTED);
+        assert!(
+            next.metadata_durable && !next.application_state_committed && next.commit.is_none()
+        );
+        let fence = next.proven_abort.expect("new durable fence");
+        assert_eq!(fence.attempt_id, next.attempt_id);
+        assert_ne!(fence.owner_fence, abort.owner_fence);
+        println!("FENCED_RETRY_ABORTED");
+    }
+    retire(&client).await;
 }

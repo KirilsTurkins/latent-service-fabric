@@ -159,6 +159,8 @@ pub(super) fn check_service_source(
         || deployment.id.0 != operation.deployment
         || deployment.metadata.tenant.as_ref() != Some(&operation.tenant)
         || deployment.service.0 != declaration.capsule
+        || (operation.result_delegation.is_some()
+            && export.mode != latent_manifest::TransactionOperationMode::StrictCommand)
         || export.input_format != "lsf-wit-values-v1"
         || export.result_format != "lsf-wit-values-v1"
         || !asset
@@ -226,6 +228,15 @@ pub(super) fn management_binding(
         incarnation: operation.incarnation,
         state_schema: declaration.state_schema.clone(),
         result_policy: operation.result_policy.clone(),
+        result_delegation: operation.result_delegation.as_ref().map(|rule| {
+            latent_wire::phase4::ResultDelegation {
+                selector: rule.selector.clone(),
+                owner: rule.owner.clone(),
+                delegate: rule.delegate.clone(),
+                operation: operation.function.clone(),
+                entity: operation.entity.clone(),
+            }
+        }),
         maximum_quota,
         state,
     }

@@ -18,5 +18,24 @@ test("stale edit retains the original expected version", { skip: process.env.LSF
     assert.equal(result.metadataDurable,true); assert.equal(result.applicationStateCommitted,false);
     assert.equal(result.commit,undefined); assert.ok(result.provenAbort);
     console.log("TYPESCRIPT_STALE_EDIT_ABORTED");
+    const requestId = process.env.LSF_401_RETRY_ID;
+    if (requestId) {
+      const retried = await client.invokeCommand({
+        ...request, invocation: { ...request.invocation, activationId: requestId },
+        retryAttempt: { requestId, expectedAbort: result.provenAbort },
+      });
+      assert.deepEqual(Buffer.from(retried.metadata.transactionIdentity.expectedVersions[0].version), version);
+      const next = retried.value.command;
+      assert.equal(next.commandId, result.commandId);
+      assert.deepEqual(next.fingerprintSha256, result.fingerprintSha256);
+      assert.notEqual(next.attemptId, result.attemptId);
+      assert.equal(next.outcome, CommandOutcome.Aborted);
+      assert.equal(next.metadataDurable, true);
+      assert.equal(next.applicationStateCommitted, false);
+      assert.equal(next.commit, undefined);
+      assert.equal(next.provenAbort.attemptId, next.attemptId);
+      assert.notDeepEqual(next.provenAbort.ownerFence, result.provenAbort.ownerFence);
+      console.log("TYPESCRIPT_FENCED_RETRY_ABORTED");
+    }
   } finally { await client.shutdown(); const usage=client.usage(); assert.equal(usage.activeCalls,0); assert.equal(usage.sockets,0); assert.equal(usage.sessions,0); assert.equal(usage.closed,true); }
 });

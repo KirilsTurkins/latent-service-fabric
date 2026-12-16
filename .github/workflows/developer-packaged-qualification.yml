@@ -196,6 +196,7 @@ jobs:
               ('linux', 'developer', 'developer-linux-candidate-' + sha),
               ('rust', 'developer', 'developer-rust-tools-candidate-' + sha),
               ('cTransaction', 'developer', 'developer-c-transaction-tools-candidate-' + sha),
+              ('clients', 'developer', 'developer-external-clients-candidate-' + sha),
               ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)):
               destination = target / name
               subprocess.run(['gh', 'run', 'download', str(selected['candidateRuns'][kind]['id']),

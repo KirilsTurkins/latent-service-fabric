@@ -27,7 +27,8 @@ DEFINITION = re.compile(r"^ {0,3}\[([^]\n]+)\]:\s*(.*)$")
 APPLICATION_GUIDES = frozenset({"docs/start/application-development.md",
     "docs/start/development-workspace.md", "docs/component-development/creating-a-capsule.md",
     "docs/learn/deliver-and-recover-a-capsule.md", "docs/learn/use-capabilities.md", "docs/how-to/developer-commands.md",
-    "docs/component-development/portable-tests.md", "docs/start/developer-setup.md"})
+    "docs/component-development/portable-tests.md", "docs/start/developer-setup.md",
+    "docs/learn/create-a-stateful-capsule.mdx", "docs/learn/install-a-transaction-client.mdx"})
 
 
 def application_guide_contracts(documents: dict[str, str]) -> dict:
@@ -47,7 +48,7 @@ def application_guide_contracts(documents: dict[str, str]) -> dict:
     for source, document in documents.items():
         if source not in APPLICATION_GUIDES:
             continue
-        for block in re.findall(r"^```(?:powershell|bash)\n(.*?)^```", document, re.M | re.S):
+        for block in re.findall(r"^```(?:powershell|bash|shell)\n(.*?)^```", document, re.M | re.S):
             block = re.sub(r"[`\\]\n\s*", " ", block)
             for line in block.splitlines():
                 match = re.search(r"\b(?:Invoke-LsfDev|dev)\s+([a-z][a-z-]*)(.*)", line)

@@ -1,0 +1,178 @@
+import CodeExample from '@site/src/components/CodeExample';
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Create a stateful capsule
+
+Build a counter that updates a value and stages a JetStream event in one
+transaction. You will reject one command, commit another, read the new
+value, and inspect delivery independently. Use a disposable Development
+workspace and a test stream. A local operator needs to authorize the
+installation and supply the stream profile. The application cannot grant
+itself access.
+
+## 1. Choose a guest language
+
+Switch languages to see the maintained implementations. Each uses the
+same WIT contract, key and event. The host owns the transaction. It can
+reject a stale precondition before running any guest code.
+
+<CodeExample example="guest/transactional-aggregate" region="capsule" />
+
+Write down the language for the setup commands. Use `rust`, `c`, `typescript`,
+`go`, `java` or `dotnet` for C#. An external program that calls this guest
+can use [any of the client SDKs](./install-a-transaction-client.mdx).
+
+## 2. Prepare a workspace outside the repository
+
+Use an approved Development candidate that includes the transaction
+compiler bundles. The published greeting tutorial uses a different compiler
+profile. Start with the [workspace layout](../start/development-workspace.md)
+for Windows or Linux and the matching verified Development frontend, helper,
+native development-test node and publisher policies. For Windows include
+the WSL2 root image from the same Developer tools run.
+
+Download `developer-<language>-transaction-tools-candidate-<commit>` from
+that run. Extract it into the inputs directory under
+`<language>-transaction`, for example `rust-transaction`. Use the directory
+containing `developer-bundle.json`. Collect the operator's
+[aggregate-profile.json](../component-development/transactional-authoring.md#bind-the-aggregate-to-a-reviewed-event-destination)
+in the inputs directory. It selects a specific stream incarnation and
+approved policy names. For .NET include the monotonic clock policy. For
+Java include both clocks. For Go include both clocks and randomness.
+
+Download the Development versions of the setup scripts from
+[Set up your development workspace](../start/development-workspace.md).
+Choose a new `test-` workspace and an unused port. Replace `rust` in the
+selected command to use another language.
+
+<Tabs groupId="transaction-setup-host" defaultValue="linux">
+<TabItem value="linux" label="Linux">
+
+```bash
+source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-stateful "$HOME/Projects/My counter" 18083 transaction
+```
+
+</TabItem>
+<TabItem value="windows" label="Windows and WSL2">
+
+On the first setup, include `-Provision` to create the tool-owned WSL2
+distribution. Omit it on later setups. The compiler and node run on Linux.
+
+```powershell
+. "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-stateful -Project "$HOME/Projects/My counter" -Port 18083 -Transaction
+```
+
+</TabItem>
+</Tabs>
+
+For [SSH](../start/development-workspace.md#use-a-remote-linux-host-instead)
+or a [devcontainer](../component-development/devcontainer.md), connect
+the selected remote backend first. Follow the
+[manual transaction tool selection](../component-development/transactional-authoring.md#select-the-transaction-compiler-bundle)
+there, using its verified compiler directory as `TransactionTools`, its
+aggregate template identity as `TransactionTemplate` and your local inputs
+directory as `Inputs`. Keep the same backend throughout the exercise.
+The portable test host does not support these scenarios.
+
+## 3. Create and sign the application
+
+Run these commands in the setup terminal. Inspect the generated
+`app/capsule-project.json`, `app/transaction-binding.json` and
+`tests/scenarios.json` before trusting the project. Compare the selected
+event profile, state schema and grants with the operator's inputs.
+
+```shell
+dev init "$Project" --bundle "$Bundle" --template "$Language/transactional-aggregate" --template-sha256 "$TransactionTemplate" --transaction-profile "$Inputs/aggregate-profile.json"
+```
+
+Once you have reviewed the application, build the component and package.
+The toolkit uses its captured compiler and binding lock.
+
+```shell
+dev trust --workspace "$Workspace" --project "$Project"
+dev build --workspace "$Workspace" --project "$Project"
+dev prepare-test --workspace "$Workspace" --admission signed-fixture --consent-test-fixtures --tool-root "$TransactionTools"
+dev prepare-state-roots --workspace "$Workspace"
+```
+
+Keep the component and package digests. The disposable signer is scoped
+to this workspace. The operator must install the reviewed state and
+JetStream configuration with operations initially disabled. Keep the
+caller's protected `transaction-caller.json` separate from the operator
+credentials and the application files.
+
+## 4. Admit the signed publication
+
+Follow [Publish and bind a disposable aggregate](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+with the operator. You have already prepared the signer and roots. Keep a
+second terminal for `dev up --workspace test-stateful`. On Windows, load
+the setup file with `-SessionOnly` there. On Linux, use the same frontend
+and state root, for example with the default locations below.
+
+```bash
+"$HOME/LSF-inputs-alpha5/frontend/bin/latent-dev" --state-root "$HOME/.latent-dev-tutorial" dev up --workspace test-stateful
+```
+
+In the first terminal run `dev deploy --workspace test-stateful --publish-only`.
+Compare the signed component digest with the build and retain the publication ID.
+Stop with `dev down --workspace test-stateful` for the operator's review.
+Start again, apply the reviewed bindings and use
+`dev deploy --workspace test-stateful` for the same publication.
+Stop once more while the operator activates the reviewed selectors. Restart
+and have the operator create the empty namespace at incarnation one.
+Staging grants permit the guest to request an event. Only the dispatcher
+has permission to send it.
+
+## 5. Exercise the first transaction
+
+Run the following on the fresh namespace, in order. The first query reads
+an absent key. The deliberate rejection records a terminal outcome while
+discarding both the proposed write and the event. The successful update
+checks the same absence precondition, increments the value to one and
+commits one effect ID.
+
+```shell
+dev test --workspace test-stateful --environment node --select transactional-aggregate-0
+dev test --workspace test-stateful --environment node --select transactional-aggregate-reject --allow-transaction-commands
+dev test --workspace test-stateful --environment node --select transactional-aggregate-update --allow-transaction-commands
+dev test --workspace test-stateful --environment node --select transactional-aggregate-0
+```
+
+If the response disappears, stop the sequence. Use
+`dev recover --workspace test-stateful` with the original project and
+caller after reconnecting or restarting. Keep the original operation,
+command, attempt and receipt IDs. Recovery reads the original disposition.
+A missing local reply never authorizes a new submission.
+[Inspect the commit and effect separately](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)
+and confirm the message at the intended stream. A committed effect can
+still be pending or uncertain.
+
+Keep the query's key version for the next edit. Trying the original
+absence precondition against the current key gives a conflict. Read the
+new value, ask the caller to choose a new edit, then submit it with its own
+key and expected version. The [Order Draft exercise](./recover-a-draft.mdx)
+walks through this situation in two browser tabs.
+
+## 6. Edit, restart and clean up
+
+Stop the foreground node with `dev down --workspace test-stateful`. Start
+the watcher in a terminal that has the project variables.
+
+```shell
+dev up --workspace test-stateful --watch --build-only --project "$Project"
+```
+
+After the first successful build, edit the increment in the guest source
+under `app` and save. Look for a new component digest with
+`publicationAttempted` set to false. Introduce a syntax error, observe
+the failed build, then restore the file. The last deployed revision
+stays active. Review and sign the new revision before switching it in.
+After an ordinary restart the original command and committed state are
+still recoverable.
+
+Run `dev down --workspace test-stateful` again. Keep the workspace if a
+command or provider outcome is unresolved. After confirming delivery and
+completing the exercise, remove only this disposable installation with
+`dev purge --workspace test-stateful --confirm-workspace test-stateful`.
+The application directory remains yours.

@@ -63,9 +63,17 @@ def manifest(value: dict, *, target: str, version: str, commit: str) -> dict:
     require(total <= MAX_BUNDLE * 2, "developer-expanded-byte-limit")
     require(isinstance(value["licenses"], list) and value["licenses"] and set(value["licenses"]) <= names
             and value["sbom"] in names, "developer-sbom-and-licenses-required")
-    require(value["hostAbi"] != TRANSACTION_HOST_ABI
-            or target == "linux-x86_64" and {"guest-tools.json", "templates.json"} <= names,
-            "transaction-profile-requires-explicit-linux-guest-tools")
+    if "external-clients.json" in names:
+        require(value["hostAbi"] == TRANSACTION_HOST_ABI and target == "linux-x86_64"
+                and "sdk/profile/transaction-client-contract.json" in names
+                and all(not row["executable"] for row in value["files"])
+                and all(name.startswith(("clients/", "licenses/")) or name in {
+                    "external-clients.json", "sdk/profile/transaction-client-contract.json", "sbom.spdx.json"}
+                        for name in names), "explicit-linux-external-clients-required")
+    else:
+        require(value["hostAbi"] != TRANSACTION_HOST_ABI
+                or target == "linux-x86_64" and {"guest-tools.json", "templates.json"} <= names,
+                "transaction-profile-requires-explicit-linux-guest-tools")
     require(not any("/".join(name.split("/")[:n]) in names for name in names for n in range(1, len(name.split("/")))),
             "developer-file-directory-collision")
     return value

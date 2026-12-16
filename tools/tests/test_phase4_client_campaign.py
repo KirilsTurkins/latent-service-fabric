@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import base64
 import copy
+import io
+import threading
 from pathlib import Path
 import tempfile
 import time
@@ -11,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from tools import phase4_client_management as operator
+from tools import run_phase4_client_reply_loss as relay
 from tools import phase4_client_campaign as campaign, phase4_client_probes as clients
 
 
@@ -29,6 +32,43 @@ def original(rejected=False):
         "retainedResult": ({"kind": "business-rejection", "value": {"payload": encoded(b"reason"), "code": "limit"}}
                            if rejected else {"kind": "success", "value": {"effectIds": ["one"]}}),
     }
+
+
+class RequestBarrier(unittest.TestCase):
+    PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+
+    @staticmethod
+    def frame(kind, payload, stream=1, flags=0):
+        return len(payload).to_bytes(3, "big") + bytes((kind, flags)) + stream.to_bytes(4, "big") + payload
+
+    def send(self, payload):
+        client = SimpleNamespace(makefile=lambda _: io.BytesIO(self.PREFACE + payload))
+        sent = bytearray()
+        node = SimpleNamespace(sendall=sent.extend, shutdown=lambda _: None)
+        held, problems = threading.Event(), []
+        relay.hold_request(client, node, problems, held, "rust-sdk-before-commit")
+        return sent, held.is_set(), problems
+
+    def test_fragmented_request_keeps_control_frames_and_no_application_bytes(self):
+        message = b"rust-sdk-before-commit"
+        data = b"\0" + len(message).to_bytes(4, "big") + message
+        headers = self.frame(4, b"", 0) + self.frame(1, b"head", flags=4)
+        control = self.frame(6, bytes(8), 0)
+        reset = self.frame(3, bytes(4))
+        sent, held, problems = self.send(headers + self.frame(0, data[:7]) + control
+                                         + self.frame(0, data[7:], flags=1) + reset)
+        self.assertFalse(problems)
+        self.assertTrue(held)
+        self.assertEqual(sent, self.PREFACE + headers + control + reset)
+
+    def test_invalid_or_unrelated_body_cannot_prove_precommit(self):
+        headers = self.frame(1, b"head", flags=4)
+        for payload in (self.frame(0, b"\0\0\0\0\1x"), self.frame(0, b"partial", flags=1),
+                        self.frame(0, b"bogus", 3), self.frame(0, bytes(relay.MAX_FRAME + 1))):
+            sent, held, problems = self.send(headers + payload)
+            self.assertTrue(problems)
+            self.assertFalse(held)
+            self.assertEqual(sent, self.PREFACE + headers)
 
 
 class OriginalTests(unittest.TestCase):
@@ -111,6 +151,42 @@ class ClientProbeTests(unittest.TestCase):
             result = SimpleNamespace(returncode=0, cleaned=cleaned, output=b"LOST_COMMIT_RECOVERED\n" * count)
             with patch.object(clients, "run_owned", return_value=result), self.assertRaises(ValueError):
                 clients.invoke(Path.cwd(), client, "go", "recover", {})
+
+
+class RetriedClients(unittest.TestCase):
+    def test_exact_abort_history_and_original_attempt(self):
+        def abort(n):
+            fence = {"attemptId": str(n), "commandId": "command", "transactionId": str(n) * 64,
+                     "ownerFence": encoded(bytes([n]) * 32)}
+            return dict(original(True), attemptId=str(n), outcome="COMMAND_OUTCOME_ABORTED", provenAbort=fence,
+                        retainedResult={"kind": "technical-failure"})
+        first, next_attempt = abort(1), abort(2)
+        def compare(value):
+            return campaign.retry_history(first, value, "original", "pub")
+        self.assertEqual(compare(next_attempt)["attempts"], ["1", "2"])
+        for changed in (first, dict(next_attempt, metadataDurable=False), dict(next_attempt, provenAbort=None),
+                        dict(next_attempt, commandId="other"), dict(next_attempt, fingerprintSha256=encoded(b"x")),
+                        dict(next_attempt, fingerprintSha256=encoded(b"y" * 32)),
+                        dict(next_attempt, provenAbort=dict(next_attempt["provenAbort"],
+                                                          ownerFence=first["provenAbort"]["ownerFence"]))):
+            with self.assertRaises(ValueError):
+                compare(changed)
+
+    def test_only_a_clean_complete_schedule_contributes_client_usage(self):
+        from tools import phase4_client_metrics as metrics
+        process = SimpleNamespace(cleaned=True, returncode=0, elapsed_ms=42, startup_ms=10, teardown_ms=5,
+                                  reaped=0, child_usage={k: 1 for k in metrics.USAGE}, output=b"not published")
+        rows = [metrics.sample(case, process) for case in metrics.SCHEDULE]
+        totals = metrics.summarize(rows)
+        self.assertEqual((totals["processes"], totals["userMicros"], totals["peakChildRssKiB"]), (17, 17, 1))
+        self.assertEqual(totals["wallMicros"], 17 * 42000)
+        for invalid in (rows[:-1], list(reversed(rows)), [dict(rows[0], majorFaults=True), *rows[1:]],
+                        [dict(rows[0], maxChildRssKiB=0), *rows[1:]], [dict(rows[0], output="injected"), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                metrics.summarize(invalid)
+        process.cleaned = False
+        with self.assertRaises(ValueError):
+            metrics.sample("commit", process)
 
 
 class ManagementTests(unittest.TestCase):

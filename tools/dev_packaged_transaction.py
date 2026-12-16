@@ -100,6 +100,53 @@ def initialize(api, config, item):
     return guest(api, config, item, 'configure')
 
 
+def external_clients(api, config, installation, acquire):
+    """Match the authenticated SDK cache with this actual native install."""
+    source = config['sourceCommit']
+    manifest = Path(config['artifacts']['native']) / 'release.json'
+    require(installation['schemaVersion'] == 'latent.native-install-result.v1'
+            and installation['version'] == config['version'] and installation['sourceCommit'] == source
+            and digest(manifest) == installation['releaseManifestSha256'], 'transaction-client-native-installation')
+    cached = acquire(api, config, config['artifacts']['clients'], 'linux-x86_64')
+    require(cached['sourceCommit'] == source and cached['target'] == 'linux-x86_64'
+            and cached['purpose'] == 'candidate', 'external-clients-wrong-candidate')
+    bundle = cached['bundle']
+    index = cached['clientIndexSha256']
+    inventory = read_json(api.state / 'bundles' / bundle / 'external-clients.json')
+    languages = ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
+    require(set(inventory['clients']) == set(languages), 'client-bundle-missing-language')
+
+    def select(language, destination, pin, runtime, *, rejection=None):
+        return api.call('client', destination, '--language', language, '--bundle', bundle,
+                        '--index-sha256', pin, '--runtime-manifest', manifest,
+                        '--runtime-sha256', runtime, rejection=rejection)
+
+    expected = installation['releaseManifestSha256']
+    wrong = 'sha256:' + '0' * 64
+    for pin, runtime, error in ((wrong, expected, 'client-index-pin-mismatch'),
+                                (index, wrong, 'selected-runtime-manifest-changed')):
+        destination = api.root / ('refused-' + error)
+        select('c', destination, pin, runtime, rejection={error})
+        require(not destination.exists(), 'invalid-client-selection-left-a-project')
+    digests = {}
+    for language in languages:
+        destination = api.root / ('external-' + language)
+        receipt = select(language, destination, index, expected)
+        require(receipt == read_json(destination / 'client-selection.json')
+                and receipt['language'] == language and receipt['sourceCommit'] == source
+                and receipt['version'] == config['version'] and receipt['bundle'] == 'sha256:' + bundle
+                and receipt['indexSha256'] == index and receipt['profile'] == inventory['profile']
+                and receipt['clientSha256'] == inventory['clients'][language]
+                and receipt['runtime'] == {'sourceCommit': source, 'manifestSha256': expected,
+                                           'archiveSha256': installation['archiveSha256'], 'version': config['version']}
+                and [item.name for item in (destination / 'clients').iterdir()] == [language]
+                and digest(destination / 'sdk/profile/transaction-client-contract.json')
+                    == receipt['profile']['contractSha256'], 'installed-client-selection')
+        digests[language] = receipt['clientSha256']
+    return {'bundle': bundle, 'indexSha256': index, 'sourceCommit': source, 'clients': digests,
+            'releaseManifestSha256': expected, 'profile': inventory['profile'], 'execution': False}
+
+
 def application(api, config, helper_sha, target, backend_config, project_parent):
     if __package__:
         from .dev_packaged_windows import acquire, inputs, configure_test
@@ -120,6 +167,8 @@ def application(api, config, helper_sha, target, backend_config, project_parent)
     candidate = config['artifacts']['cTransaction']
     runtime, tools = inputs(api, config, 'c', 19, transaction=True)
     item['installation'] = api.call('install', '--workspace', workspace, '--runtime-inputs', runtime, timeout=1200)
+    if target == 'direct':
+        item['externalClientSelections'] = external_clients(api, config, item['installation'], acquire)
     item['tools'] = api.call('install-tools', '--workspace', workspace, '--tool-inputs', tools, timeout=1800)
     require(item['tools']['publisherAuthenticated'] is True and item['tools']['hostAbi'] == ABI
             and item['tools']['sourceCommit'] == config['sourceCommit'], 'authenticated-transaction-tools-required')

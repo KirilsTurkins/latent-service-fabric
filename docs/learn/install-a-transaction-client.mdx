@@ -1,0 +1,161 @@
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Install a transaction client
+
+You can recover the outcome of an Order Draft edit from a separate process
+without checking out LSF. Choose a client independently of the language that
+runs inside the node. This walkthrough uses the Linux x86-64 Development
+candidate and a previously installed, transaction-enabled native runtime.
+
+## Get the client bundle
+
+Start in Bash with the [Linux workspace inputs](../start/development-workspace.md#if-you-use-linux).
+Keep the verified `latent-dev` frontend, private state directory, publisher
+policies, trust root and pinned verifier. For a client-only machine, you can
+skip the workspace connection and compiler installation. Use the operator's
+authenticated native manifest and have access to the node's management
+loopback endpoint.
+
+From the successful Developer tools run selected by the developer policy,
+download `developer-external-clients-candidate-<commit>` into
+`$Inputs/clients`. Use the artifact directory containing
+`developer-bundle.json` and `attestation.json`. Set `RuntimeDigest` to the
+trusted SHA-256 of the **verified** native `release.json` including the
+`sha256:` prefix. The Linux workspace setup saves this value from
+`result.releaseManifestSha256` in the successful `dev install` response.
+On a separate machine, obtain it from the operator over a trusted channel. A checksum supplied with an unverified
+download cannot establish publisher identity.
+
+```bash
+set -euo pipefail
+umask 077
+dev() { "$Frontend" --state-root "$State" dev "$@"; }
+dev acquire --bundle-directory "$Inputs/clients" \
+    --publisher-policy "$Inputs/developer-policy.json" \
+    --trusted-root "$Inputs/trusted_root.jsonl" \
+    --verifier "$Inputs/gh-linux" --verifier-sha256 "$VerifierIdentity" \
+    --version "$Version" --target linux-x86_64 --allow-candidate > "$Inputs/clients.json"
+result() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"][sys.argv[2]])' "$Inputs/clients.json" "$1"; }
+Bundle=$(result bundle)
+Index=$(result clientIndexSha256)
+```
+
+## Select a language
+
+Set `Language` to `rust`, `typescript`, `go`, `c`, `java` or `dotnet`.
+Choose a fresh destination outside the developer state directory. Keep
+the parent directory private and writable.
+
+```bash
+Language=rust
+Destination="$HOME/order-draft-client-$Language"
+dev client "$Destination" --language "$Language" \
+    --bundle "$Bundle" --index-sha256 "$Index" \
+    --runtime-manifest "$Inputs/native/release.json" --runtime-sha256 "$RuntimeDigest"
+cd "$Destination/clients/$Language"
+```
+
+The selector checks the host ABI and the exact operation contract against
+the native manifest before writing any SDK. It copies one language, shared
+licenses, the component inventory and the common contract. Keep
+`$Destination/client-selection.json` with the application build to identify
+both source revisions. On a mismatch, refresh the approved pair and choose
+a new destination. Never edit the verified cache.
+
+## Build and run the example
+
+Follow [Recover an Order Draft](./recover-a-draft.mdx#2-keep-the-identity-of-each-edit)
+through the restart. Set the variables below from the original records.
+`ENDPOINT` is the current numeric loopback management URL starting with
+`http://`. Use the original decimal namespace `INCARNATION`, the current
+Alice `PUBLICATION`, both original edit keys and the committed command and
+attempt IDs. `ROUTE` is the service name, typically `order-drafts-alice`.
+
+```bash
+selectors=("$ENDPOINT" "$INCARNATION" "$PUBLICATION" "$COMMITTED_KEY" \
+           "$REJECTED_KEY" "$COMMAND" "$ATTEMPT" "$ROUTE")
+```
+
+Set `PRIVATE_CREDENTIAL_INPUT` to an owner-only file outside the project.
+It must contain Alice's current token on the first line and Bob's on the
+second. Use one to 256 printable non-space ASCII bytes per token with an LF
+after each. Keep credentials off the command line and out of logs. Only
+install the tools for the selected tab. Dependency restore may need network
+access or a populated package cache.
+
+<Tabs groupId="client-tutorial-language" defaultValue="rust">
+<TabItem value="rust" label="Rust">
+
+Use Rust and Cargo 1.97.1. The workspace includes the generated-RPC build
+inputs. If you embed the SDK in another Cargo workspace, copy its root
+`[patch.crates-io]` entry for `bytes` and point it at the supplied
+`crates/vendor/bytes`. The client uses its buffer retirement API.
+
+```bash
+unset CARGO_TARGET_DIR
+cargo build --locked -p latent-sdk --example order_draft_recovery
+./target/debug/examples/order_draft_recovery "${selectors[@]}" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+</TabItem>
+<TabItem value="typescript" label="TypeScript">
+
+Use Node.js 24.22.3 and npm 12.2.3. The compiled SDK is included.
+
+```bash
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+node examples/order-draft-recovery.mjs "${selectors[@]}" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+</TabItem>
+<TabItem value="go" label="Go">
+
+Use Go 1.27.5. Generated RPC sources are included.
+
+```bash
+GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -o order-draft-recovery ./cmd/order-draft-recovery
+./order-draft-recovery "${selectors[@]}" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+</TabItem>
+<TabItem value="c" label="C">
+
+Use a C11 compiler on Linux x86-64. Link the two supplied archives in order.
+
+```bash
+cc -std=c11 -Iinclude examples/order_draft_recovery.c liblatent.a libnghttp2.a -o order-draft-recovery
+./order-draft-recovery "${selectors[@]}" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+Use JDK 25. The dependency helper verifies each locked JAR. Replace
+`--download` with `--from=/absolute/jar-cache` to use a local cache.
+
+```bash
+java FetchDependencies.java --download
+java -cp latent-java-client.jar dev.latent.sdk.examples.OrderDraftRecovery "${selectors[@]}" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+</TabItem>
+<TabItem value="dotnet" label="C# / .NET">
+
+Use the .NET 8.0.428 SDK with runtime 8.0.34.
+
+```bash
+dotnet restore --locked-mode
+dotnet build --no-restore --disable-build-servers
+dotnet bin/Debug/net8.0/OrderDraftRecovery.dll "${selectors[@]}" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+</TabItem>
+</Tabs>
+
+A successful run verifies Alice's original commit, the two linked effects,
+the independent rejection, Bob's denial and a fresh read at or above the
+committed version. It submits no edits. For an intentionally expired result
+body, add `--verify-expired` after the selectors. See
+[what survives retention and restore](./recover-a-draft.mdx) before
+interpreting the result. Remove the private input after the exercise.

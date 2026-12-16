@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Withhold one Phase 4 RPC reply from a client of an owned loopback fixture."""
+"""Hold one command body or its reply on an owned loopback RPC connection."""
 from __future__ import annotations
 
 import argparse
@@ -55,6 +55,61 @@ def forward_request(client, node, problems):
         release_socket(node, socket.SHUT_WR)
 
 
+def hold_request(client, node, problems, held, key):
+    """Let the real node see stream headers, never the unary gRPC request body."""
+    preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+    remaining = MAX_TRAFFIC
+    selected = None
+    data = bytearray()
+    try:
+        with client.makefile("rb") as frames:
+            if frames.read(len(preface)) != preface:
+                raise FixtureError("missing HTTP/2 preface")
+            node.sendall(preface)
+            while header := frames.read(9):
+                if len(header) != 9:
+                    raise FixtureError("incomplete HTTP/2 request frame")
+                length = int.from_bytes(header[:3], "big")
+                remaining -= length + 9
+                if length > MAX_FRAME or remaining < 0:
+                    raise FixtureError("request exceeded the fixture byte limit")
+                body = frames.read(length)
+                if len(body) != length:
+                    raise FixtureError("incomplete HTTP/2 request body")
+                stream = int.from_bytes(header[5:], "big") & 0x7fff_ffff
+                kind, flags = header[3:5]
+                if not stream:
+                    if kind == 0:
+                        raise FixtureError("DATA requires a stream")
+                    node.sendall(header + body)
+                    continue
+                if selected is None and kind == 1:
+                    selected = stream
+                if stream != selected:
+                    raise FixtureError("expected one request after headers")
+                if kind == 0:
+                    # Only the uncompressed unary method from these six fixtures.
+                    if flags & 8 or held.is_set() and length:
+                        raise FixtureError("unexpected additional or padded request")
+                    data.extend(body)
+                    if len(data) >= 5 and len(data) == 5 + int.from_bytes(data[1:5], "big"):
+                        if data[0] or key.encode("ascii") not in data[5:]:
+                            raise FixtureError("unexpected request identity or encoding")
+                        held.set()
+                    if flags & 1 and not held.is_set():
+                        raise FixtureError("incomplete unary command")
+                    continue
+                # Preserve actual RST_STREAM on cancellation and flow control.
+                node.sendall(header + body)
+    except FixtureError as error:
+        problems.append(str(error))
+    except OSError:
+        if not held.is_set():
+            problems.append("client disconnected before the command arrived")
+    finally:
+        release_socket(node, socket.SHUT_WR)
+
+
 def withhold_reply(node, client, held):
     remaining = MAX_TRAFFIC
     selected = None
@@ -81,11 +136,13 @@ def withhold_reply(node, client, held):
                 held.set()
 
 
-def run(endpoint: str, participant: list[str], timeout: int, *, environment=None, directory=None, required_marker=None):
+def run(endpoint: str, participant: list[str], timeout: int, *, environment=None, directory=None,
+        required_marker=None, on_retired=None, hold_key=None):
     port = fixture_port(endpoint)
     if not participant or not 1 <= timeout <= 30:
         raise FixtureError("supply one client process and a timeout from 1 to 30 seconds")
     held = threading.Event()
+    reply = held if hold_key is None else threading.Event()
     sockets: list[socket.socket] = []
     problems: list[str] = []
     deadline = time.monotonic() + timeout
@@ -112,10 +169,13 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
             with socket.create_connection(("127.0.0.1", port), remaining) as node:
                 client.settimeout(remaining)
                 sockets.extend((client, node))
-                request = threading.Thread(target=forward_request, args=(client, node, problems))
+                if hold_key is None:
+                    request = threading.Thread(target=forward_request, args=(client, node, problems))
+                else:
+                    request = threading.Thread(target=hold_request, args=(client, node, problems, held, hold_key))
                 request.start()
                 try:
-                    withhold_reply(node, client, held)
+                    withhold_reply(node, client, reply)
                 finally:
                     release_socket(client)
                     release_socket(node)
@@ -127,7 +187,7 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
             child = dict(os.environ if environment is None else environment,
                          LSF_401_ENDPOINT=f"127.0.0.1:{listener.getsockname()[1]}")
             result = run_owned(participant, cwd=directory or Path.cwd(), env=child, timeout=timeout)
-            reply_observed = held.is_set()
+            boundary_observed = held.is_set()
         finally:
             release_socket(listener)
             for connection in sockets:
@@ -140,10 +200,14 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
     if required_marker is not None and result.output.splitlines().count(required_marker.encode()) != 1:
         raise FixtureError("the participant did not confirm the requested local cancellation")
     observed_markers = [line for line in result.output.splitlines() if line in UNKNOWN_MARKERS]
-    if not reply_observed or len(observed_markers) != 1:
-        raise FixtureError("the client did not report an unknown outcome after a withheld reply")
+    if hold_key is not None and reply.is_set():
+        raise FixtureError("node answered a command whose body was withheld")
+    if not boundary_observed or len(observed_markers) != 1:
+        raise FixtureError("the requested boundary and unknown outcome were not both observed")
     # The caller still looks up the original command on the real node.
     marker, = observed_markers
+    if on_retired is not None:
+        on_retired(result)
     return marker.decode("ascii")
 
 

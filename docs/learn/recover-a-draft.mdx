@@ -10,6 +10,8 @@ separate management connection on the node's loopback interface.
 
 ## 1. Install the draft
 
+Use the [stateful workspace setup](./create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
+with the draft profiles and template instead of the aggregate.
 Follow [Run a stateful order draft](../operations/run-stateful-order-draft.md)
 to create the Alice and Bob projects, sign and admit them, install their
 namespace grants, connect the HTTPS and JetStream recipients and publish
@@ -50,7 +52,8 @@ Bob has a different identity and must have no delegated access to Alice.
 
 ## 3. Recover from an external process
 
-Build your chosen [client example](../development/transaction-clients.md#recover-an-order-draft-after-restart).
+[Install a transaction client](./install-a-transaction-client.mdx) from the
+Development bundle or build the [source example](../development/transaction-clients.md#recover-an-order-draft-after-restart).
 Its lookup checks the original attempt, the exact commit receipt, both linked
 effects and the independent rejection. It also checks that Bob cannot read
 Alice's result. The example sends no edits.

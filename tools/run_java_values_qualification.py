@@ -37,6 +37,7 @@ NAME = 'put-once-values'
 POSTSTAGE = poststage_http_inputs.VARIANT
 COLLECTORS = ('tools/run_java_values_qualification.py', 'tools/build_phase4_client_probes.py', 'tools/phase4_client_campaign.py',
               'tools/phase4_client_probes.py', 'tools/phase4_client_management.py', 'tools/run_phase4_client_reply_loss.py',
+              'tools/owned_process_worker.py', 'tools/owned_test_process.py', 'tools/phase4_client_metrics.py',
               'tools/java_transaction_qualification/acceptance_inputs.py',
               'tools/java_transaction_qualification/early_http_campaign.py',
               'tools/java_transaction_qualification/poststage_http_inputs.py',
@@ -346,6 +347,9 @@ def run(args):
                 node.stop()
                 lifecycle.admission_lease_interval(client)
                 rows = operations(item, publication, peer.incarnation)
+                if args.client_products:
+                    update, = [row for row in rows if row["function"] == "update"]
+                    update["resultDelegation"] = dict(phase4_client_campaign.DELEGATION)
                 path = configuration.selected(configuration.path.parent / 'values-runtime.json', rows)
                 stage = 'inspection'
                 value = inputs.decode(native(client, args.node, 'values-host-inspection',
@@ -361,6 +365,10 @@ def run(args):
                 lifecycle.admission_lease_interval(client)
                 stage = 'authority'
                 node.start(configuration.path, current_session='authority')
+                if args.client_products:
+                    documents["policies"][cfg.STATE_POLICY]["rules"].append(policies.rule(
+                        "support-result-reader", "user", cfg.BOB, [publication], policies.STATE_CONTRACT,
+                        ["read-delegated-result"], {"kind": "state", "scopes": [policies.scope(hosts.alice)]}))
                 receipts = policies.apply(client, documents)
                 lifecycle.deploy(client, signed, item, publication, documents['deploymentGrants'], configuration.authority)
                 node.stop()

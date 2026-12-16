@@ -71,7 +71,8 @@ def selected(root: Path, version: str = "0.1.0-test.1", previous: dict | None = 
     with path.open("rb") as stream:
         policy = policy_fixture(metadata)
         yield verify.VerifiedRelease(metadata, stream.fileno(), verify.publisher_id(policy), b"synthetic", b"synthetic",
-                                     {"method": "synthetic-for-safety-test-only", "policy": policy})
+                                     {"method": "synthetic-for-safety-test-only", "policy": policy},
+                                     "sha256:" + hashlib.sha256(json.dumps(metadata).encode()).hexdigest())
 
 
 class StatefulServiceStopTests(unittest.TestCase):
@@ -672,6 +673,8 @@ class AuthenticationTests(unittest.TestCase):
             self.assertEqual(release.metadata, self.metadata)
             self.assertRegex(release.publisher, "^[0-9a-f]{64}$")
             self.assertEqual(release.authentication["policy"], policy_fixture(self.metadata))
+            self.assertEqual(release.manifest_sha256,
+                             "sha256:" + hashlib.sha256((self.root / "release.json").read_bytes()).hexdigest())
         for name in ("release.json", "lsf-install.pyz", self.metadata["archive"]["name"]):
             path = self.root / name
             original = path.read_bytes()
@@ -735,6 +738,9 @@ class LifecycleTests(unittest.TestCase):
             (self.layout.data / "retained-deployment").write_bytes(b"catalog-placeholder")
             second = self.install(release)
             self.assertEqual(first["installationId"], second["installationId"])
+            self.assertEqual(first["releaseManifestSha256"], release.manifest_sha256)
+            self.assertEqual(second["releaseManifestSha256"], release.manifest_sha256)
+            self.assertEqual(first["archiveSha256"], "sha256:" + release.metadata["archive"]["sha256"])
             self.assertEqual(self.layout.node.read_bytes(), node)
             self.assertEqual(self.layout.client.read_bytes(), client)
             self.assertFalse(second["activationReady"])

@@ -12,7 +12,10 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import stateful_reference_matrix as application
+from tools.phase4_client_campaign import retry_history
+from tools.phase4_client_metrics import summarize
 from tools.java_transaction_qualification.evidence import Evidence
+from tools.java_transaction_qualification.read_observer import kind as read_kind
 from tools.phase4_client_probes import EXPECTED, LANGUAGES, probes
 from tools.java_transaction_qualification.inputs import require
 from tools.stateful_reference_browser_protocol import digest as is_digest
@@ -51,7 +54,7 @@ PROFILES = {
     "external": ("external-client-recovery", "externalRecoveryQualified", """
         external-reply-loss-pause fresh-recovery-credential external-result-read-revocation
         external-first-authorized-dispatch external-after-acceptance external-effect-acceptance
-        values-physical-retirement"""),
+        external-process-usage values-physical-retirement"""),
 }
 SINGLE = {"early": "forbidden-http-before-stage", "poststage": "put-once-poststage-http-denial",
           "values": "put-once-values", "external": "put-once-values", "child": "forbidden-child"}
@@ -183,6 +186,19 @@ def migration(result, cases):
     return fingerprint(sorted(effects))
 
 
+def held_command(language, observation, original_version):
+    index = LANGUAGES.index(language)
+    require(observation["clientKey"] == language + "-sdk-before-commit"
+            and observation["localOutcome"] == "CANCELLED_COMMIT_UNKNOWN"
+            and observation["commands"] == str(1 + 2 * index) and observation["pending"] == str(1 + index)
+            and read_kind(observation["lookup"], "transaction lookup", missing=True) == "missing"
+            and observation["before"] == observation["after"]
+            and bytes(observation["before"]["some"]).hex() == original_version and original_version,
+            "client-held-command-changed-state")
+    return {"clientKey": observation["clientKey"], "localOutcome": observation["localOutcome"],
+            "lookup": observation["lookup"]["category"], "originalVersion": original_version}
+
+
 def participant(language, participant, cases, identities):
     prefix = "" if language == "rust" else language.upper() + "_"
     previous = {"recover": EXPECTED["recover"], "rejection": EXPECTED["rejection"],
@@ -191,6 +207,10 @@ def participant(language, participant, cases, identities):
     pause = cases["external-" + language + "-pause"]
     receipt = pause["receipt"]
     operation = receipt["receiptId"]
+    delegated = {case: "DELEGATED_RESULT_RECOVERED" for case in ("commit", "reject")}
+    require(participant["delegated"] == delegated and participant["delegationRevoked"] == EXPECTED["scope"]
+            and cases[language + "-delegated-results"] == {"results": delegated, "selector": "order-support"},
+            "client-installed-delegation")
     require(participant["revoked"] == EXPECTED["scope"] and cases[language + "-restart-recovery"] == previous
             and pause["application"] == EXPECTED["pending"] and is_digest(operation)
             and receipt["action"] == "DISPATCHER_ACTION_PAUSE"
@@ -247,12 +267,27 @@ def clients(result, cases, products):
             and campaign["participants"].keys() == set(LANGUAGES), "external-client-campaign")
     require(products == campaign["probes"] and products.keys() == set(LANGUAGES), "client-probe-drift")
     identities = {k: set() for k in ("commands", "pauses", "effects")}
-    rows = []
+    usage = cases["external-process-usage"]
+    require(usage["samples"].keys() == usage["totals"].keys() == set(LANGUAGES)
+            and usage["totals"] == campaign["clientUsage"], "client-usage-coverage")
+    retries, rows = set(), []
     for language in LANGUAGES:
-        markers = participant(language, campaign["participants"][language], cases, identities)
+        source = campaign["participants"][language]
+        held = held_command(language, cases[language + "-before-commit"], source["expectedVersion"])
+        markers = participant(language, source, cases, identities)
+        lineage = cases[language + "-fenced-retry"]
+        retry = retry_history(lineage["original"], lineage["latest"], language + "-sdk-stale-edit",
+                              campaign["targetPublication"])
+        require(retry == source["retry"] and re.fullmatch(r"[a-f0-9]{64}", retry["command"]),
+                "client-fenced-retry")
+        retries.add(retry["command"])
+        costs = summarize(usage["samples"][language])
+        require(costs == usage["totals"][language], "client-usage-recomputed")
         rows.append({"client": language, "products": fingerprint(products[language]),
                      "guest": "java", "component": campaign["guestComponentDigest"],
-                     "publication": campaign["targetPublication"], "withheld": markers})
+                     "publication": campaign["targetPublication"], "withheld": markers,
+                     "beforeCommit": held, "retry": retry, "processUsage": costs})
+    require(len(retries) == len(LANGUAGES) and not retries & identities["commands"], "client-retry-coverage")
     settlement(cases, identities, result["currentHttpEndpoint"]["endpointIncarnation"])
     return rows
 

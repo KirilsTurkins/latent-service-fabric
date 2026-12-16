@@ -716,12 +716,33 @@ python3 tools/run_java_values_qualification.py "${native[@]}" "${recipient[@]}" 
 
 The runner compares the build inventory before and after the campaign. It uses
 a real Rust, C, Go, Node.js, Java and .NET client against one signed Java
-aggregate. Each withholds the reply to a business rejection and to a subsequent
+aggregate. First, a bounded loopback relay forwards the real HTTP/2 headers
+and holds the entire unary command body on a unique key until the client
+cancels the in-flight call. The client must report an unknown outcome. The
+operator checks the original lookup, unchanged version, command count and
+pending count before continuing. That key is never submitted again. This
+isolates cancellation before application admission. The separate precommit
+crash campaign covers already admitted requests.
+
+Each client then loses the reply to a business rejection and to a subsequent
 successful edit. A local cancellation or dropped future leaves the result
 unknown. Read the original command with the current credential after restart.
-The previous credential must fail. Removing read permission must deny recovery
-even to the original caller. Restoring it must recover both original outcomes,
-including the rejection from before the later edit.
+The previous credential must fail. Each client uses Bob's credential and
+the installed `order-support` selector to read Alice's original commit
+and rejection. The server requires `read-delegated-result` on Alice's
+scope. Removing both read permissions must deny the original caller and
+the delegate. After restoration, Alice recovers both original outcomes,
+including the rejection from before the later edit. Bob still cannot use
+the same keys without the selector.
+
+A separate stale edit receives a durable abort. For this test only, the
+runner supplies `LSF_401_RETRY_ID` to request exactly one fenced attempt.
+The clients preserve the original version and command key, copy the
+server's proof and use a fresh activation ID. Both attempts must abort.
+The CLI checks attempt 1 by ID and the latest attempt separately. Compare
+the two transaction IDs, owner fences and the unchanged command fingerprint.
+Queries still see the previous business value and version. The six retries
+must add neither a logical command nor an effect.
 
 Inspect `campaign-receipt.json` for `externalRecoveryQualified` and all six
 participants. Each must preserve identity across recovery, refuse a changed
@@ -746,6 +767,7 @@ distinct records. Each client reads its own acknowledgement and walks the
 history one row at a time, following a cursor even after an empty page.
 Expect `pausedBeforeDispatch` and `recipientRecords` to equal seven,
 `pausedOperations` to equal six and `pendingEffects` to equal zero.
+Check the separate [client process costs](../../benchmarks/state-throughput/README.md#external-client-process-costs) in `campaign.clientUsage`.
 Recipient acceptance covers this controlled endpoint only. Keep all
 generated inputs and receipts private.
 

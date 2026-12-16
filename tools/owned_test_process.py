@@ -35,6 +35,7 @@ class Result:
     reaped: int = 0
     cleaned: bool = False
     stderr: bytes = b""
+    child_usage: dict[str, int] | None = None
 
 
 class ProcessFailure(RuntimeError):
@@ -210,7 +211,7 @@ def run_owned(command: list[str], *, cwd: Path, env: dict[str, str] | None = Non
                     final.get("teardownMs", 0) if final else 0,
                     final.get("reaped", 0) if final else 0,
                     bool(final and final.get("cleaned") is True and process and process.returncode == 0),
-                    bytes(errors))
+                    bytes(errors), final.get("childUsage") if final else None)
     if original_exception is not None:
         if isinstance(original_exception, ProcessFailure):
             original_exception.result = result

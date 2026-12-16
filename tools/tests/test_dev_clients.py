@@ -1,0 +1,161 @@
+"""Cross-product and tamper controls for the external SDK developer path."""
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools import build_dev_clients as builder, dev_distribution
+from tools.dev_workflow import bundle, cli, external_client as client
+from tools.dev_workflow.common import DevError, HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, encode
+from tools.native_runtime import verify
+from tools.tests.test_native_runtime import fixture
+
+
+class ClientSelection(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        source = self.root / "source"
+        self.runtime, _ = fixture()
+        self.contract = (builder.ROOT / client.CONTRACT).read_bytes()
+        builder.put(source, client.CONTRACT, self.contract)
+        dev_distribution.project_notices(builder.ROOT, source / "licenses")
+        builder.put(source, "sbom.spdx.json", b"{}")
+        for name in client.LANGUAGES:
+            builder.put(source, f"clients/{name}/sdk.txt", name.encode())
+        entries = builder.inventory(source)
+        index = {"schemaVersion": "latent.dev.external-clients.v1", "sourceCommit": "2" * 40, "version": "0.1.0-test.2",
+                 "profile": client.contract(self.contract), "clients": {lang: digest(encode(client.inventory(entries, lang)))
+                         for lang in client.LANGUAGES}}
+        builder.put(source, client.INDEX, encode(index))
+        self.pin = digest(encode(index))
+        self.release = self.root / "release.json"
+        self.runtime["engine"]["transactionState"] = {
+            "hostAbiProfile": verify.TRANSACTION_ABI, "hostAbiDigest": index["profile"]["hostAbiDigest"],
+            "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.1"}}
+        self.runtime["files"].extend({"path": name, "size": 1, "sha256": "b" * 64, "mode": 0o644}
+            for name in sorted(verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH}))
+        self.runtime["files"].append({"path": client.CONTRACT, "size": len(self.contract),
+                                      "sha256": digest(self.contract)[7:], "mode": 0o644})
+        self.release.write_bytes(encode(self.runtime))
+        candidate = self.root / "candidate"
+        self.manifest = dev_distribution.assemble(source, candidate, commit=index["sourceCommit"],
+            target="linux-x86_64", epoch=1, version=index["version"], executables=set(), host_abi=TRANSACTION_HOST_ABI)
+        self.state = self.root / "state"
+        self.bundle = self.manifest["archive"]["sha256"][7:]
+        self.cache = self.state / "bundles" / self.bundle
+        self.cache.parent.mkdir(mode=0o700, parents=True)
+        self.state.chmod(0o700)
+        bundle.extract(candidate, self.manifest, self.cache)
+
+    def install(self, name="go", pin=None, expected=None):
+        args = cli.parser().parse_args(["--state-root", str(self.state), "dev", "client", str(self.root / name),
+            "--language", name, "--bundle", self.bundle, "--index-sha256", pin or self.pin, "--runtime-manifest",
+            str(self.release), "--runtime-sha256", expected or digest(self.release.read_bytes())])
+        return cli.dispatch(args)
+
+    def test_clean_host_schedule_uses_the_installed_manifest_and_exact_client_run(self):
+        from types import SimpleNamespace
+        from tools.dev_packaged_process import ProbeFailure
+        from tools.dev_packaged_transaction import external_clients
+
+        version = self.manifest["version"]
+        source = self.manifest["sourceCommit"]
+        runtime, _ = fixture(version)
+        runtime.update(sourceCommit=source, engine=self.runtime["engine"], files=self.runtime["files"])
+        self.release.write_bytes(encode(runtime))
+        config = {"sourceCommit": source, "version": version,
+                  "artifacts": {"native": self.root, "clients": self.root / "candidate"}}
+        installed = {"schemaVersion": "latent.native-install-result.v1", "sourceCommit": source, "version": version,
+                     "archiveSha256": "sha256:" + runtime["archive"]["sha256"],
+                     "releaseManifestSha256": digest(self.release.read_bytes())}
+
+        def call(*arguments, rejection=None):
+            args = cli.parser().parse_args(["--state-root", str(self.state), "dev", *map(str, arguments)])
+            if rejection is None:
+                return cli.dispatch(args)
+            with self.assertRaises(DevError) as failure:
+                cli.dispatch(args)
+            self.assertIn(failure.exception.code, rejection)
+
+        def acquire(api, cfg, directory, target):
+            self.assertEqual(directory, config["artifacts"]["clients"])
+            return {"sourceCommit": source, "target": target, "purpose": "candidate",
+                    "bundle": self.bundle, "clientIndexSha256": self.pin}
+
+        api = SimpleNamespace(state=self.state, root=self.root, call=call)
+        with self.assertRaisesRegex(ProbeFailure, "client-native-installation"):
+            external_clients(api, config, dict(installed, releaseManifestSha256=self.pin), acquire)
+        self.assertFalse(any(self.root.glob("external-*")))
+        observed = external_clients(api, config, installed, acquire)
+        self.assertFalse(observed["execution"])
+        self.assertEqual(set(observed["clients"]), set(client.LANGUAGES))
+
+    def test_select_each_language_and_keep_runtime_identity_separate(self):
+        for name in client.LANGUAGES:
+            result = self.install(name)
+            folder = self.root / name
+            self.assertEqual(result, decode((folder / "client-selection.json").read_bytes()))
+            self.assertNotEqual(result["sourceCommit"], result["runtime"]["sourceCommit"])
+            self.assertEqual(list((folder / "clients").iterdir()), [folder / "clients" / name])
+            self.assertEqual((folder / "clients" / name / "sdk.txt").read_text(), name)
+            with self.assertRaisesRegex(DevError, "fresh-client-destination"):
+                self.install(name)
+
+    def test_wrong_abi_old_node_changed_profile_and_wrong_target_refuse_before_output(self):
+        for case in ("abi", "missing", "contract", "wire", "target"):
+            doc = copy.deepcopy(self.runtime)
+            if case == "abi":
+                doc["engine"]["transactionState"]["hostAbiDigest"] = "sha256:" + "a" * 64
+            elif case == "missing":
+                del doc["engine"]["transactionState"]
+            elif case == "contract":
+                doc["files"].pop()
+            elif case == "wire":
+                doc["files"][-1]["sha256"] = "a" * 64
+            else:
+                doc["target"] = "windows-x86_64"
+            self.release.write_bytes(encode(doc))
+            with self.subTest(case=case), self.assertRaises(DevError):
+                self.install()
+            self.assertFalse((self.root / "go").exists())
+
+    def test_wrong_pins_and_substituted_library_cannot_publish(self):
+        with self.assertRaisesRegex(DevError, "client-index-pin-mismatch"):
+            self.install(pin="sha256:" + "f" * 64)
+        with self.assertRaisesRegex(DevError, "runtime-manifest-changed"):
+            self.install(expected="sha256:" + "f" * 64)
+        file = self.cache / "clients/go/sdk.txt"
+        file.write_bytes(b"xx")
+        with self.assertRaisesRegex(DevError, "external-client-cache-changed"):
+            self.install()
+        for row in self.manifest["files"]:
+            if row["path"] == "clients/go/sdk.txt":
+                row["sha256"] = digest(b"xx")
+        (self.cache / "verified-bundle.json").write_bytes(encode(self.manifest))
+        with self.assertRaisesRegex(DevError, "client-inventory-changed"):
+            self.install()
+        self.assertFalse((self.root / "go").exists())
+        self.assertFalse(list(self.root.glob(".client-*")))
+
+    def test_guest_tooling_and_stateless_manifests_cannot_claim_client_bundle(self):
+        for case in ("guest", "abi", "executable"):
+            doc = copy.deepcopy(self.manifest)
+            if case == "guest":
+                doc["files"].append(dict(doc["files"][0], path="guest-tools.json"))
+            elif case == "executable":
+                doc["files"][0]["executable"] = True
+            else:
+                doc["hostAbi"] = HOST_ABI
+            with self.subTest(case=case), self.assertRaises(DevError):
+                bundle.manifest(doc, target=doc["target"], commit=doc["sourceCommit"], version=doc["version"])
+
+    def test_no_silent_stateless_or_partial_operation_fallback(self):
+        for field in [*client.PROFILE, "operations"]:
+            model = decode(self.contract)
+            model[field] = model[field][:-1]
+            with self.subTest(field=field), self.assertRaises(DevError):
+                client.contract(encode(model))

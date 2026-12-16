@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn limits() -> CompactionLimits {
+pub(super) fn limits() -> CompactionLimits {
     CompactionLimits {
         deadline: Instant::now() + Duration::from_secs(5),
         maximum_read_bytes: 64 * 1024 * 1024,

@@ -26,7 +26,8 @@ public final class Phase4RealLostResponse {
         return HexFormat.of().formatHex(bytes);
     }
     public static void main(String[] args) throws Exception {
-        String tenant = required("LSF_401_TENANT"), key = "java-sdk-lost-response";
+        String tenant = required("LSF_401_TENANT"), key = "1".equals(System.getenv("LSF_401_BEFORE_COMMIT"))
+                ? "java-sdk-before-commit" : "java-sdk-lost-response";
         var namespace = new Transactions.NamespaceSelector(tenant, required("LSF_401_NAMESPACE"), required("LSF_401_INCARNATION"));
         var selector = new Transactions.CommandSelector(Optional.of(namespace), "update", Optional.empty(), key, Optional.empty());
         boolean cancellation = "1".equals(System.getenv("LSF_401_CANCEL_AFTER_DISPATCH"));

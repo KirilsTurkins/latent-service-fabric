@@ -130,6 +130,7 @@ pub(super) fn operation(
             .into(),
         incarnation: 1,
         result_policy: "visibility-v1".into(),
+        result_delegation: None,
         policies: vec!["native".into()],
         entity: None,
         deferred_http: Some(crate::config::state::DeferredHttpConfig {

@@ -8,7 +8,7 @@ import { currentProfile, CommandOutcome } from "../../dist/transactions.js";
 function required(name) { const value = process.env[name]; assert.ok(value, `missing fixture field: ${name}`); return value; }
 function bytes(value) { assert.match(value, /^(?:[0-9a-f]{2})+$/); return Buffer.from(value, "hex"); }
 test("lost committed response preserves unknown outcome and explicit recovery", { skip: process.env.LSF_401_LIVE !== "1" }, async () => {
-  const tenant = required("LSF_401_TENANT"), key = "typescript-sdk-lost-response";
+  const tenant = required("LSF_401_TENANT"), key = process.env.LSF_401_BEFORE_COMMIT === "1" ? "typescript-sdk-before-commit" : "typescript-sdk-lost-response";
   const command = { namespace: { tenant, namespace: required("LSF_401_NAMESPACE"), incarnation: required("LSF_401_INCARNATION") }, operation: "update", clientKey: key };
   const client = new RpcClient({ endpoint: `http://${required("LSF_401_ENDPOINT")}`, tenant, credential: Buffer.from(required("LSF_401_TOKEN")) });
   try {

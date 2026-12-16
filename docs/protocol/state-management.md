@@ -28,6 +28,36 @@ scope; they do not require administrator elevation. A supplied shared recovery
 scope still needs current host approval. The domain owner enforces namespace,
 publication, provider, delegation and result policy after transport preflight.
 
+## Delegate a result read
+
+An operator can add a named `resultDelegation` to a strict command in
+`state.operations`. For example, on the `update` entry for Alice's orders,
+install the following field alongside `resultPolicy`.
+
+```json
+{
+  "resultDelegation": {
+    "selector": "order-support",
+    "owner": "alice",
+    "delegate": "bob"
+  }
+}
+```
+
+Choose at most one mapping per publication, namespace and incarnation.
+The installed operation and entity must match exactly, including an
+absent entity. Both subjects are distinct users of the same tenant.
+Grant the delegate only `read-delegated-result` on the state policy
+for the original owner's recovery scope, the current publication and
+the required result policy. Use the original caller scope from
+`inspect-transaction-hosts`. Never derive a scope from the selector text.
+
+The delegate sends the selector as `sharedRecoveryScope` on
+`TransactionService.LookupCommand`. The current policy must still allow
+the read when the response is delivered. This selector grants no access
+to invocation, retries, cancellation, commit or effect inspection.
+HTTP uses its [own result route](../development/transaction-http-v1.md).
+
 ## Explicit namespace operations and recovery
 
 The CLI exposes `state inspect`, `create`, `quiesce`, `retire`, `destroy`,

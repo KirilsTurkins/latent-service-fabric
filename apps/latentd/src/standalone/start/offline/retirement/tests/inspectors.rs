@@ -294,6 +294,7 @@ async fn rejected_signed_host_inspection_retires_its_open_catalogs() {
             companion_digest: format!("sha256:{}", "c".repeat(64)),
             incarnation: 1,
             result_policy: "owner".into(),
+            result_delegation: None,
             policies: vec!["state".into()],
             entity: None,
             deferred_http: None,

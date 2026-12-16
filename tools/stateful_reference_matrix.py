@@ -82,10 +82,56 @@ def ids(values, count):
             and len(set(values)) == count, "matrix-distinct-identities")
 
 
+def costs(sample, executions):
+    """Report one observed application interval. Shared totals are never guest allocations."""
+    times = sample["timingsNanos"]
+    single = ("firstPreparedQuery", "commit", "replay", "denied", "stale", "reject",
+              "afterStale", "replayRejection", "finalQuery")
+    require(set(times) == {*single, "before", "after"}
+            and len(times["before"]) == 4 and len(times["after"]) == 5,
+            "matrix-application-schedule")
+    warm = sorted(integer(n) for n in times["before"] + times["after"])
+    retry = sample["explicitRetry"]
+    elapsed = {key: integer(times[key]) for key in single}
+    elapsed.update(queryDuringWrite=integer(sample["concurrentQuery"]["elapsedNanos"]),
+                   competingRetry=integer(retry["competingNanos"]), explicitRetry=integer(retry["retryNanos"]),
+                   retryLookup=integer(retry["lookupNanos"]))
+    require(min(warm) > 0 and min(elapsed.values()) > 0 and integer(sample["selectionAndPreparationNanos"]) > 0,
+            "matrix-positive-intervals")
+
+    observations = []
+    for name in ("before", "afterCommit", "afterFailures"):
+        row = sample[name]
+        os_row, cache = row["os"], row["cache"]
+        require(cache["available"] is True and integer(cache["preparing"]) == 0,
+                "matrix-idle-cache-unavailable")
+        shared = {}
+        for field in ("entries", "sourceBytes", "metadataBytes", "compiledImageBytes"):
+            limit = "maximum" + field[0].upper() + field[1:]
+            shared[field] = integer(cache[field])
+            require(shared[field] <= integer(cache[limit]), "matrix-idle-cache-limit")
+        grants, wait = 0, 0
+        for cell in row["cellCapacity"]:
+            require(cell["observationAvailable"] is True, "matrix-cell-observation")
+            grants += integer(cell["granted"])
+            wait += integer(cell["totalWaitMicros"])
+        observations.append({"stage": name, "sharedCache": shared, "cellGrants": grants,
+                             "cellWaitMicros": wait, "retired": owners(row),
+                             "node": {k: integer(os_row[k]) for k in (
+                                 "rssBytes", "highWaterRssBytes", "threads", "handles", "tcpConnections")}})
+    first, middle, last = observations
+    for start, end in ((first, middle), (middle, last)):
+        require(end["cellGrants"] - start["cellGrants"] == end["retired"] - start["retired"]
+                and end["cellWaitMicros"] >= start["cellWaitMicros"], "matrix-grant-retirement")
+    require(last["cellGrants"] - first["cellGrants"] == executions, "matrix-application-grants")
+    return {"selectionAndPreparationNs": sample["selectionAndPreparationNanos"],
+            "httpNs": elapsed, "warmSerialQueryNs": {"count": 9, "median": warm[4], "min": warm[0], "max": warm[-1]},
+            "cellWaitMicros": last["cellWaitMicros"] - first["cellWaitMicros"], "observations": observations,
+            "unavailable": ["per-guest allocator bytes", "managed GC time", "per-call flush latency"]}
+
+
 def campaign(source, sample, limit, backlog, index):
     require(all(row["source"] == source for row in (sample, limit, backlog)), "matrix-workload-source")
-    for stage in ("before", "afterCommit", "afterFailures"):
-        owners(sample[stage])
     ran = ledger_deltas(sample["before"], sample["afterCommit"], sample["afterFailures"], overlap=True)
     retry = sample["explicitRetry"]
     require(sample["guestExecutions"] == ran and retry["attempt"] == "2"
@@ -116,7 +162,7 @@ def campaign(source, sample, limit, backlog, index):
     held(backlog["dispatcher"], 8 * index)
     require(owners(backlog["after"]) - owners(backlog["before"]) == 9, "matrix-held-edit-and-read-count")
     return {"retryExecutions": ran, "limitExecutions": 6, "backlogExecutions": 9,
-            "idleThreads": integer(sample["afterFailures"]["os"]["threads"])}
+            "idleThreads": integer(sample["afterFailures"]["os"]["threads"]), "costs": costs(sample, ran)}
 
 
 def handovers(rollout, builds, languages, roots):

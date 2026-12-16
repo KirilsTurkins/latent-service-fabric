@@ -24,6 +24,10 @@ on:
       - tools/build_dev_frontend.py
       - tools/dev_frontend_linux.py
       - tools/build_dev_bundle.py
+      - tools/build_dev_clients.py
+      - tools/run_dev_client_examples.py
+      - tools/tests/test_dev_clients.py
+      - packaging/dev/clients/**
       - tools/build_dev_rootfs.py
       - tools/build_dev_guest_tools.py
       - tools/dev_tool_distribution.py
@@ -201,6 +205,110 @@ jobs:
         run: python -m unittest tools.tests.test_go_dependency_watch
       - name: Exercise explicit captured Java processor boundaries
         run: python -m unittest tools.tests.test_java_annotation_processors
+
+  client-sdks:
+    name: External transaction client libraries and standalone examples
+    if: ${{ !inputs.java_compiler_product }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      GOTOOLCHAIN: local
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.5
+          cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25.0.5+100000002.0.LTS"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.428
+      - name: Install the verified Buf release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/lsf-buf-1.75.0.tar.gz"
+          destination="$RUNNER_TEMP/lsf-buf-1.75.0"
+          mkdir "$destination"
+          timeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/664187730 | head -c 32801982 > "$archive"
+          unset GH_TOKEN
+          test "$(stat --format=%s "$archive")" = 32801981
+          printf '%s  %s\n' 7168a06e29bd5eb8d1530848f242264f7a86b9b8af3b2e811570fbea0c929a30 "$archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$destination" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint
+          bindir="$destination/buf/bin"
+          test "$(stat --format=%s "$bindir/buf")" = 46764192
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-breaking")" = 28741792
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-lint")" = 21487776
+          printf '%s  %s\n' \
+            fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b "$bindir/buf" \
+            369ea71da6054161c53f0d447099e4b87652f6593dc7df44778e71f85423cdce "$bindir/protoc-gen-buf-breaking" \
+            162b91d73cfd99cd39bd2d740f1b99b2afe9309f2cfb568a15e53f7837604250 "$bindir/protoc-gen-buf-lint" | sha256sum --check --strict
+          chmod 755 "$bindir/buf" "$bindir/protoc-gen-buf-breaking" "$bindir/protoc-gen-buf-lint"
+          test "$("$bindir/buf" --version)" = 1.75.0
+          printf '%s\n' "$bindir" >> "$GITHUB_PATH"
+      - name: Build the six external client products with locked inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p latent-sdk --example order_draft_recovery
+          python3 -B sdk/c/tools/validate.py --build-dir target/client-c
+          python3 -B sdk/go/dependencies.py --check
+          python3 -B sdk/go/generate.py
+          python3 -B sdk/go/generate.py --check
+          python3 -B sdk/java-client/tools/build.py build
+          npm ci --prefix sdk/typescript-client --ignore-scripts --no-audit --no-fund
+          npm --prefix sdk/typescript-client run build
+          dotnet restore sdk/dotnet/Latent.Sdk.Transport --locked-mode --configfile sdk/dotnet/nuget.transport.config
+          dotnet build sdk/dotnet/Latent.Sdk.Transport --no-restore --disable-build-servers
+      - name: Assemble the separate client candidate and compile examples outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B tools/build_dev_clients.py --output target/dev-clients --c-build target/client-c --dotnet-build sdk/dotnet/Latent.Sdk.Transport/bin/Debug/net8.0
+          python3 -B tools/run_dev_client_examples.py --candidate target/dev-clients/candidate --output "$RUNNER_TEMP/external-clients"
+      - name: Attest the external client candidate
+        if: github.event_name != 'pull_request'
+        id: attest-clients
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/dev-clients/candidate/SHA256SUMS
+      - name: Attach the offline client attestation
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE_PATH: ${{ steps.attest-clients.outputs.bundle-path }}
+        run: install -m 0644 "$BUNDLE_PATH" target/dev-clients/candidate/attestation.json
+      - name: Retain the authenticated external client candidate
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-external-clients-candidate-${{ github.sha }}
+          path: target/dev-clients/candidate/
+          if-no-files-found: error
+          retention-days: 7
 
   guest-tools:
     if: ${{ !inputs.java_compiler_product && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'feat/559-') || github.event.pull_request.head.repo.full_name != github.repository) }}

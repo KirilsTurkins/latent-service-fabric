@@ -79,6 +79,10 @@ business precondition. [Transaction recovery](../operations/transaction-recovery
 
 ## Recover an Order Draft after restart
 
+[Install a transaction client](../learn/install-a-transaction-client.mdx)
+for a single-language project outside the repository. The table below
+links to the equivalent source examples for contributors.
+
 Use the [signed Order Draft](../operations/run-stateful-order-draft.md) with
 the Rust backend and the Alice and Bob identities. Save Alice's client key
 before each edit. Retain one successful edit with its two effect IDs and one
@@ -182,6 +186,21 @@ cleanup failure. Failure recovery metadata excludes the application payload;
 the caller can explicitly recover the original result using its preserved
 identity. Effects retain their separate dispatch disposition; a provider
 acknowledgement does not prove the command's outcome or ordered dispatch.
+
+For an explicit retry, first obtain a durable aborted command with its
+`provenAbort` fence. Keep the command key, payload, expected versions and
+target fixed. Set the retry request ID once for this decision and supply the
+exact proof as `retryAttempt.expectedAbort`. Give the invocation a fresh
+activation ID. Reusing the first activation ID can return `ALREADY_EXISTS`
+before a new attempt starts. If the reply is lost, look up the command and
+the original attempt. Do not invent another retry ID or refresh a stale
+precondition. A user who edits a newly loaded view is creating a new command.
+
+The [six-client recovery scenario](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+checks that a stale edit still aborts on the selected second attempt.
+Each attempt has its own transaction and ownership proof. The command ID
+and fingerprint remain identical. Copy C response fields inside the
+callback before releasing the call.
 
 Recovery snapshots are bounded before dispatch. Java, .NET and Node retain
 independent copies of selectors, abort fences and stale-edit preconditions.
@@ -294,5 +313,20 @@ key and operation as the original successful request. Set `LSF_401_OPERATION`
 when the operation differs from `update`. Set `LSF_401_ENTITY` when the original
 command is entity-scoped.
 
-The full client matrix, backup/migration and packaged qualification remain
-separate acceptance work.
+### Recover a result as an authorized delegate
+
+A support user can recover one command through `LookupCommand` when the
+operator has [installed a result delegation](../protocol/state-management.md#delegate-a-result-read).
+Use the delegate's own credential. Set `sharedRecoveryScope` on the command
+selector to the installed name, for example `order-support`. Keep the
+original tenant, namespace, incarnation, operation, entity and client key.
+Supply the current authorization publication. The owner and delegate
+subjects come from the node configuration.
+
+An omitted selector uses your own caller scope. An unapproved selector,
+a different entity or a withdrawn grant must fail. Stop there. A failed
+lookup cannot authorize an edit, retry or cancellation. In particular,
+never substitute a different identity or a refreshed precondition.
+The [six-client scenario](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+checks that both the original commit and the original rejection survive
+delegated recovery, then verifies permission removal.

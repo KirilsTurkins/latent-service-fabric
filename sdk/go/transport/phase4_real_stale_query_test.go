@@ -50,4 +50,24 @@ func TestPhase4StaleEditAgainstRealNode(t *testing.T) {
 		t.Fatal("durable abort missing")
 	}
 	fmt.Println("GO_STALE_EDIT_ABORTED")
+	if id := os.Getenv("LSF_401_RETRY_ID"); id != "" {
+		req.Invocation.ActivationId = &id
+		req.RetryAttempt = &tx.RetryAttempt{RequestId: id, ExpectedAbort: c.ProvenAbort}
+		retried, err := client.InvokeCommand(ctx, req, profile.CallOptions{})
+		if err != nil {
+			t.Fatalf("fenced retry: %v", err)
+		}
+		retained = retried.Metadata.Identity.ExpectedVersions
+		if len(retained) != 1 || retained[0].Version == nil || !bytes.Equal(*retained[0].Version, version) {
+			t.Fatal("retry replaced the original precondition")
+		}
+		next := retried.Value.Command
+		if next == nil || next.CommandId != c.CommandId || !bytes.Equal(next.FingerprintSha256, c.FingerprintSha256) ||
+			next.AttemptId == c.AttemptId || !next.MetadataDurable || next.ApplicationStateCommitted ||
+			next.Outcome != tx.CommandOutcomeAborted || next.Commit != nil || next.ProvenAbort == nil ||
+			next.ProvenAbort.AttemptId != next.AttemptId || bytes.Equal(next.ProvenAbort.OwnerFence, c.ProvenAbort.OwnerFence) {
+			t.Fatal("fenced retry identity or disposition")
+		}
+		fmt.Println("GO_FENCED_RETRY_ABORTED")
+	}
 }

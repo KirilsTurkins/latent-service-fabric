@@ -25,6 +25,7 @@ NEW_GUIDES = ('docs/start/index.md', 'docs/start/first-node.md',
               'docs/component-development/creating-a-capsule.md',
               'docs/learn/deliver-and-recover-a-capsule.md', 'docs/how-to/developer-commands.md',
               'docs/learn/author-your-first-capsule.md', 'docs/how-to/operate-and-contribute.md',
+              'docs/learn/create-a-stateful-capsule.mdx', 'docs/learn/install-a-transaction-client.mdx',
               'docs/development/core-guide-validation.md')
 
 
@@ -98,7 +99,7 @@ class CoreGuides(unittest.TestCase):
         checked = 0
         for name in NEW_GUIDES:
             for language, source in fences((ROOT / name).read_text(encoding='utf-8')):
-                if language != 'bash':
+                if language not in {'bash', 'shell'}:
                     continue
                 result = subprocess.run([shutil.which('bash'), '-n'], input=source.encode(),
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)

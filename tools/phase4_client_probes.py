@@ -11,6 +11,7 @@ import time
 
 from tools.java_transaction_qualification.inputs import require
 from tools.owned_test_process import run_owned
+from tools.phase4_client_metrics import sample
 from tools.run_phase4_client_reply_loss import run as withhold
 
 LANGUAGES = ("rust", "c", "go", "typescript", "java", "dotnet")
@@ -125,7 +126,18 @@ def probes(root):
     return identities
 
 
-def invoke(root, client, language, case, variables):
+def invoke(root, client, language, case, variables, *, costs=None, hold_key=None):
+    require(hold_key is None or case == "commit" and hold_key == language + "-sdk-before-commit",
+            "unexpected-held-command")
+
+    def retired(result):
+        if costs is not None:
+            name = "beforeCommit" if hold_key else case
+            if case == "scope" and "SCOPE_SELECTOR" in variables:
+                name = ("delegateRevoked" if "ORIGINAL_ID" not in variables else
+                        "delegateCommit" if "ORIGINAL_RECEIPT" in variables else "delegateRejection")
+            costs[language].append(sample(name, result))
+
     command, _ = program(root, language, case)
     argv = [str(part) for part in command]
     mode = "cancel" if language == "c" and case == "reject" else MODES.get(case, case)
@@ -138,13 +150,23 @@ def invoke(root, client, language, case, variables):
         env["LSF_401_DROP_AFTER_DISPATCH" if dropped else "LSF_401_CANCEL_AFTER_DISPATCH"] = "1"
         marker = "DROPPED_DISPATCH_UNKNOWN" if dropped else (
             "CANCELLED_DISPATCH_UNKNOWN" if case == "reject" else "CANCELLED_COMMIT_UNKNOWN")
+        if hold_key is not None:
+            env["LSF_401_BEFORE_COMMIT"] = "1"
         unknown = withhold(variables["ENDPOINT"], argv, 30, environment=env, directory=client.directory,
-                           required_marker=marker)
+                           required_marker=marker, on_retired=retired, hold_key=hold_key)
         require(unknown == ("LOST_RESPONSE_UNKNOWN" if case == "commit" else "LOST_REJECTION_UNKNOWN"),
                 "client-exact-unknown-outcome")
         return marker
     expected = EXPECTED.get(case) or (("" if language == "rust" else language.upper() + "_") + "STALE_EDIT_ABORTED")
+    if case == "scope" and "ORIGINAL_ID" in variables:
+        require("SCOPE_SELECTOR" in variables, "missing-delegation-selector")
+        expected = "DELEGATED_RESULT_RECOVERED"
     result = run_owned(argv, cwd=client.directory, env=env, timeout=30)
     require(result.returncode == 0 and result.cleaned and result.output.splitlines().count(expected.encode()) == 1,
             "external-client-" + language + "-" + case + "-receipt")
+    if case == "stale":
+        marker = expected.replace("STALE_EDIT_ABORTED", "FENCED_RETRY_ABORTED").encode()
+        require(result.output.splitlines().count(marker) == int("RETRY_ID" in variables),
+                "external-client-" + language + "-explicit-retry")
+    retired(result)
     return expected

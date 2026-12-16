@@ -43,6 +43,36 @@ defines a separate comparison against these existing selective operations,
 explicit chunks and kernel-managed mappings. Page-fault/dirty counts cannot
 substitute for logical read/write budgets, conflict checks or commit metrics.
 
+## Query, commit and result maintenance together
+
+Run the following control on Linux in a release build on the intended
+filesystem. The normal commit test suite runs one correctness round. This
+command adds five warmups and 30 measured rounds with fresh 16 MiB files.
+
+```bash
+LSF_MEASURE_MIXED_RETENTION=1 cargo test --locked --release -p latent-commit --lib \
+  retention_cases::mixed::pinned_query_overlaps_writer_and_result_retirement \
+  -- --nocapture --test-threads=1
+```
+
+Each round commits two 8-byte values, an inbox identity, one pending
+effect and a 512-byte result. A read-only session reads one key while a
+maintenance worker selects that command. A second command changes both
+keys. The stale sweep must lose its compare-and-set. A fresh sweep reclaims
+the eligible result body and leaves the original command, inbox, effect and
+payload intact. The original session reads the old second value while
+a fresh query sees both new values. The test refuses compaction with a live
+reader, then closes it, compacts and verifies the linked bytes after reopen.
+
+Read `percentilesNs` for nearest-rank p50, p95 and p99 and `samples` for
+each underlying observation. The held-query and stale-sweep intervals
+include the deliberate synchronization and overlap the commit. The commit
+includes admission, staging and durable publication. The release interval
+includes destruction of the read view. Logical charge, encoded value bytes,
+compaction scratch requirements and database file sizes use separate fields.
+The clock advances explicitly to eligibility. This test measures the shared
+storage components independently of a guest, network, CLI or provider.
+
 ## Dormant namespaces and entities
 
 Run the engine control on Linux in a directory with room for a 64 MiB
@@ -298,6 +328,57 @@ installation with a window of up to 180000 milliseconds. Never rerun edits
 against that history. Keep the test dispatcher paused while inspecting or
 retiring the installation. Use the separate paired-delivery workload for
 provider acknowledgements.
+
+## Interpret compiler, activation and client measurements
+
+Each transaction template's Linux `buildHost` entry separates the first
+source-to-package attempt, unchanged cache verification and disposable
+signing. Wall time includes process startup and snapshot checks. Controller
+CPU and waited-for child CPU use distinct clocks. Fault counters cover
+those children. For Windows packaged runs each finished local command has
+a `windowsProcess` observation. CPU time is in 100 ns units. The optional
+peak working set and page faults belong to that process only. Neither
+WSL2 nor a remote compiler contributes to these Windows counters. Keep an
+unavailable observation separate from zero.
+
+The [combined application comparison](../../docs/testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+attaches `costs` to each guest's actual component and compiler selection. It
+measures preparation with selection, the first prepared HTTP request and
+the median of nine serial warm queries. The overlapping read, committed
+write, conflicting edit, retries, rejection and lookups retain their own
+durations. These short schedules show observed costs for specific inputs.
+
+Each interval reconciles the number of cell grants against retired memory
+ledgers. The three observations include cumulative cell wait, process RSS,
+threads, handles, connections and the shared prepared image cache. Later
+languages run with earlier images in that cache. Its growth and the node's
+RSS cannot identify a guest's live heap. Per-guest allocator bytes, managed
+GC time and individual store flush latency remain unobserved here.
+
+## External client process costs
+
+Run [the six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+on Linux with the exact prepared SDK products. Keep the node, CLI, recipient
+and test harness measurements separate. Each language starts 17 client
+processes sequentially. In order they exercise cancellation with the command
+body held before admission, lost rejection and commit
+replies, delegated commit and rejection reads, both revoked permissions,
+original commit and rejection recovery, two
+unauthorized principals, conflicting input, a fresh query, a stale edit
+and explicit retry, pending history, administrative control and settled
+history. The stale edit and its retry share one process.
+
+Read `campaign.clientUsage` for totals and the
+`external-process-usage` case for the 102 individual samples. Each Linux
+subreaper measures its own waited-for children with `RUSAGE_CHILDREN`.
+User and system CPU time include language startup. Wall time includes
+the supervisor and retirement. `peakChildRssKiB` is the maximum reported
+child RSS across those processes. It can include the inherited launch
+footprint. Do not sum those peaks or treat page faults as allocated bytes.
+The sample records major and minor faults and voluntary and involuntary
+context switches. Allocator churn, language heap attribution and steady-state
+throughput require separate profiling. This serialized schedule does not
+estimate parallel client capacity or Windows build cost.
 
 ## Required metrics
 
