@@ -12,6 +12,7 @@ const production = 'https://kirilsturkins.github.io/latent-service-fabric/';
 const base = process.env.LSF_DOCS_LIVE_FIXTURE_URL ?? production;
 assert.ok(base === production || /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/latent-service-fabric\/$/.test(base));
 process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(websiteRoot, '.generated/browsers');
+const {transactionGuides} = await import('./transaction-guides.mjs');
 const {chromium} = await import('@playwright/test');
 async function json(relative, maximum) {
   const controller = new AbortController();
@@ -40,6 +41,7 @@ assert.ok(snapshots.length > 0);
 assert.deepEqual(manifest.versions.map(version => version.snapshotIdentity), snapshots.map(snapshot => snapshot.manifest.snapshotIdentity));
 const latest = snapshots[0].manifest.version;
 const releasedExamples = [];
+let transactions;
 const errors = [];
 const browser = await chromium.launch({headless: true, timeout: 15000});
 const context = await browser.newContext({permissions: ['clipboard-read', 'clipboard-write'], viewport: {width: 1280, height: 900}});
@@ -120,6 +122,7 @@ try {
   await visit('guides/');
   await page.getByLabel('SDK language', {exact: true}).selectOption('Go');
   assert.equal(await page.locator('[data-guide="client-go"]').count(), 1);
+  transactions = await transactionGuides(page, base, source);
   const missing = await context.request.get(base + 'lsf-intentionally-missing-publication-smoke/');
   assert.equal(missing.status(), 404);
   assert.deepEqual(errors, []);
@@ -130,7 +133,7 @@ const receipt = {schema: 1, source, url: base, browser: browser.version(), ciRun
   versionSwitch: true, developmentSourceExample: true, copiedCode: true,
   selectedVersionSearch: true, selectedSearchVersion: latest, releasedExamples,
   releasedVersions: snapshots.map(snapshot => snapshot.manifest.version),
-  catalogue: true, missingRoute404: true, browserErrors: 0};
+  transactions, catalogue: true, missingRoute404: true, browserErrors: 0};
 const output = path.join(websiteRoot, '.generated/live-review');
 fs.mkdirSync(output, {recursive: true});
 fs.writeFileSync(path.join(output, 'evidence.json'), JSON.stringify(receipt, null, 2) + '\n');

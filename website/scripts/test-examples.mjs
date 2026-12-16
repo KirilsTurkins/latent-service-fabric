@@ -7,6 +7,8 @@ import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory, prepare} from '../lib/prepare.mjs';
 import {websiteRoot} from '../lib/repository.mjs';
 
+import {transactionGuides} from './transaction-guides.mjs';
+
 const output = generatedDirectory('.generated/code-example-review');
 const {examples} = prepare();
 const specimen = examples.bundle.examples.find(example => example.id === 'client/ui-syntax');
@@ -123,8 +125,10 @@ try {
       assert.equal(await angular.getByRole('tab', {name: 'TypeScript', exact: true}).count(), 1);
       assert.doesNotMatch(await angular.innerText(), /SHA-256|validation details|Source revision|source extraction only/i);
       await angular.screenshot({path: path.join(output, `${variant}-angular.png`)});
+      const transactions = await transactionGuides(page, server.origin + built.manifest.baseUrl,
+        built.manifest.dirty ? null : built.manifest.revision, examples.bundle);
       assert.deepEqual(errors, []);
-      results.push({variant, sourceRevision: built.manifest.revision, documentVersion: examples.bundle.documentVersion, languages: 6,
+      results.push({variant, transactions, sourceRevision: built.manifest.revision, documentVersion: examples.bundle.documentVersion, languages: 6,
         staticVariants: true, synchronizedBlocks: 2, separateTargets: true, exactCopyPayload: true, nativeClipboard: true, deniedApis: true,
         keyboardRelations: true, mobileWidth: 390, hydrationErrors: 0});
     } finally { await context.close(); await server.close(); }
