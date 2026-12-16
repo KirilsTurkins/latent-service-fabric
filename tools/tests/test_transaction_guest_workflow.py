@@ -91,6 +91,79 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             with self.assertRaises(common.DevError):
                 build_artifacts.verify_receipt(source, {"artifacts": artifacts}, {"artifacts": recorded})
 
+    def _review_doctor(self, descriptor, source, dispatch):
+        from tools.dev_workflow import transaction_doctor as doctor
+        artifacts = descriptor["artifacts"]
+        raw = (source / artifacts["transactionBinding"]).read_bytes()
+        binding = json.loads(raw)
+        deployment = {"metadata": {"name": binding["deployment"]}, "spec": {"grants": []}}
+        path = source / artifacts["deployment"]
+        path.write_bytes(common.encode(deployment))
+        component = common.digest(b"example component")
+        receipt = {"hostAbi": descriptor["hostAbi"], "template": descriptor["template"],
+                   "tools": descriptor["build"]["tools"], "buildKey": "captured",
+                   "artifacts": {"component": component, "transactionBinding": common.digest(raw)}}
+        observation = doctor.requirements(descriptor, source, receipt)
+        self.assertEqual(observation["requiredDispatch"], dispatch)
+        self.assertEqual(observation["language"], descriptor["language"])
+        self.assertEqual(observation["stateSchema"], binding["stateSchema"])
+        self.assertEqual(len(observation["requiredImports"]), len(descriptor["transactionProfile"]["policies"]))
+        self.assertNotIn("policy", json.dumps(observation))
+        self.assertNotIn("credential", json.dumps(observation))
+        with self.assertRaisesRegex(common.DevError, "transaction-build-selection-changed"):
+            doctor.requirements(descriptor, source, dict(receipt, tools=[]))
+        deployment["spec"]["grants"] = [{"policy": "unreviewed"}]
+        path.write_bytes(common.encode(deployment))
+        with self.assertRaisesRegex(common.DevError, "cannot-replace-other-grants"):
+            doctor.requirements(descriptor, source, receipt)
+        path.unlink()
+        deployed = {"deployment": binding["deployment"], "publication": "published",
+                    "componentDigest": component, "buildKey": "captured"}
+        contract = json.loads((source / descriptor["scenarios"][0]).read_bytes())["scenarios"][0]["contract"]
+        rows = [dict(tenant=descriptor["tenant"], componentDigest=component, publication="published",
+                     contract=contract, function=item["operation"], deployment=binding["deployment"],
+                     route=binding["deployment"], binding=binding["binding"], companionDigest=common.digest(raw),
+                     incarnation=1) for item in binding["operations"]]
+        doctor.scoped_operations({"operations": rows}, descriptor, source, receipt, deployed)
+        with self.assertRaisesRegex(common.DevError, "deployment-build-drift"):
+            doctor.scoped_operations({"operations": rows}, descriptor, source, receipt, dict(deployed, buildKey="other"))
+        for mismatch in (rows[:-1], rows + rows[:1], [dict(row, incarnation=2) for row in rows]):
+            with self.assertRaisesRegex(common.DevError, "scenario-installation-mismatch"):
+                doctor.scoped_operations({"operations": mismatch}, descriptor, source, receipt, deployed)
+
+    def test_explicit_transaction_doctor_uses_existing_disposable_workspace_only(self):
+        from unittest.mock import Mock
+        from tools.dev_workflow import cli, transaction_doctor as doctor
+        from types import SimpleNamespace
+        parser = cli.parser()
+        with patch.object(cli, "_root") as root, patch.object(cli, "_backend") as backend:
+            for args in ([], ["--workspace", "normal"]):
+                with self.assertRaisesRegex(common.DevError, "disposable-transaction-node-required"):
+                    cli.dispatch(parser.parse_args(["dev", "doctor", "--transaction", *args]))
+            root.assert_not_called()
+            connection = Mock()
+            with tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory) / "test-node"
+                backend.return_value = (workspace, connection)
+                cli.dispatch(parser.parse_args(["dev", "doctor", "--workspace", "test-node", "--transaction"]))
+                root.assert_called_once_with(None, create=False)
+                connection.call.assert_called_once_with("doctor", {"transaction": True}, timeout=90)
+                layout = SimpleNamespace(client=workspace / "client", data=workspace / "data")
+                saved = {"descriptor": {"hostAbi": common.TRANSACTION_HOST_ABI, "tenant": "examples"}}
+                def inspect(node):
+                    return doctor.stage(workspace, layout, workspace, node, saved, workspace, {})
+                self.assertEqual(inspect({}), "configure-node")
+                node = {"dataDirectory": str(layout.data), "state": {"formatVersion": 2, "operations": []},
+                        "budgetProfile": {"mode": "phase4"}}
+                with self.assertRaisesRegex(common.DevError, "configured-phase4-node"):
+                    inspect(dict(node, state={"formatVersion": 1}))
+                with patch.object(doctor.transaction_profile, "application_client") as profile:
+                    self.assertEqual(inspect(node), "prepare-signer")
+                    profile.assert_called_once()
+                    with self.assertRaisesRegex(common.DevError, "existing-workspace-review-required"):
+                        inspect(dict(node, state={"formatVersion": 2, "operations": [{}]}))
+                self.assertFalse(workspace.exists())
+
     def _reviewed_order_draft(self, language, payload, result):
         from tools.dev_workflow import snapshot, transaction_profile as profile
         from tools.run_dev_guest_tools_tests import draft_profile
@@ -150,6 +223,7 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             layers.append({"role": "asset", "path": name, "source": name, "mediaType": "application/json"})
         recipe = output / "package-source.json"
         recipe.write_bytes(common.encode({"layers": layers}))
+        self._review_doctor(descriptor, dest, ["jetstream", "http"])
         grants = profile.deployment_grants(descriptor, dest)
         self.assertEqual({row["policy"] for row in grants}, set(selector["policies"].values()))
         self.assertFalse({"publish", "send", "dispatch"} & {op for row in grants for op in row["operations"]})
@@ -209,6 +283,7 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
         recipe.write_bytes(common.encode({"layers": [{"path": event, "source": event, "role": "asset",
                                                      "mediaType": "application/json"}]}))
         (recipe.parent / event).write_bytes(raw)
+        self._review_doctor(descriptor, author, ["jetstream"])
         grants = profile.deployment_grants(descriptor, author)
         self.assertEqual({row["policy"] for row in grants}, set(policies.values()))
         self.assertNotIn("publish", [op for row in grants for op in row["operations"]])

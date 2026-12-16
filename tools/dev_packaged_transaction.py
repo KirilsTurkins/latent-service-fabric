@@ -213,8 +213,15 @@ def deploy(api, config, item):
     item.update(publication=published, deployment=deployment)
     api.down(name)
     item['activation'] = guest(api, config, item, 'activate')
-    item['active'] = api.start(name)
+    # The first boot without this namespace exposes its management binding only.
+    # A new owner captures the actual namespace incarnation on the following boot.
+    item['management'] = api.start(name)
     item['namespace'] = guest(api, config, item, 'create')
+    item['afterCreate'] = api.down(name)
+    item['active'] = api.start(name)
+    require(item['management']['node'] == item['afterCreate']['node'] == item['active']['node']
+            and item['afterCreate']['cleanShutdown'] is True and item['afterCreate']['dataRetained'] is True,
+            'transaction-namespace-restart-required')
 
 
 def exercise(api, config, item):

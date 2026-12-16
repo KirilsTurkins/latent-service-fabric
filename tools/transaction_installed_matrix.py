@@ -36,6 +36,12 @@ def application(value, matrix, language, target):
             and 'sha256:' + selected['bundle'] == compiler['toolBundle']
             and build['template']['sha256'] == template['template'] and build['toolInventory'] == template['toolInventory'],
             'installed runtime, compiler or template differs from reviewed selection')
+    stopped = value['afterCreate']
+    require(stopped['state'] == 'stopped' and stopped['reaped'] is True and stopped['cleanShutdown'] is True
+            and stopped['dataRetained'] is True and stopped['node']
+            and value['management']['state'] == value['active']['state'] == 'ready'
+            and value['management']['node'] == stopped['node'] == value['active']['node'],
+            'missing retained namespace activation restart')
     publication = value['publication']
     component = digest(build['artifacts']['component'])
     require(component == publication['componentDigest'] and publication['deployed'] is False

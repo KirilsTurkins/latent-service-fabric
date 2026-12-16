@@ -235,6 +235,9 @@ class Distribution(unittest.TestCase):
         value = {"language": "go", "passed": True, "target": "direct", "tools": tools, "installation": install,
                  "build": build, "publication": {"publication": "p", "deployed": False, "componentDigest": sha(4)},
                  "activation": {"publication": "p", "activated": True}, "namespace": {"audited": True},
+                 "management": {"node": "same", "state": "ready"}, "active": {"node": "same", "state": "ready"},
+                 "afterCreate": {"node": "same", "state": "stopped", "reaped": True,
+                                 "cleanShutdown": True, "dataRetained": True},
                  "retained": {**original, "publication": "p", "retainedCount": "1"},
                  "discarded": {**original, "applications": 1, "commit": {"effectIds": ["effect"]}},
                  "originalSource": sha(10), "preservedSource": sha(10), "watchExercised": False,
@@ -245,6 +248,8 @@ class Distribution(unittest.TestCase):
             return matrix.application(row, builds, "go", "direct")
         self.assertEqual(verify(value)["runtime"], sha(9))
         for change in ({"tools": dict(tools, bundle=sha(11)[7:])}, {"build": dict(build, toolInventory=sha(12))},
+                       {"afterCreate": dict(value["afterCreate"], dataRetained=False)},
+                       {"active": dict(value["active"], node="another")},
                        {"discarded": dict(value["discarded"], applications=2)}, {"watchExercised": True},
                        {"retained": dict(value["retained"], attemptId="other")}, {"preservedSource": sha(11)}):
             with self.subTest(field=list(change)), self.assertRaises(ValueError):

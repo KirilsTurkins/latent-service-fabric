@@ -23,6 +23,8 @@ def parser() -> argparse.ArgumentParser:
     dev = commands.add_parser("dev").add_subparsers(dest="command", required=True)
     doctor = dev.add_parser("doctor", help="read-only prerequisite observation; executes no project recipe")
     doctor.add_argument("--workspace", help="inspect the selected node identity, filesystem and actual profile")
+    doctor.add_argument("--transaction", action="store_true",
+                        help="compare a disposable workspace's accepted transaction build, installed ABI and operation scopes")
     dependencies = dev.add_parser("dependencies", help="verify captured inputs offline without executing a project")
     dependencies.add_argument("--project", type=Path, required=True)
     dependencies.add_argument("--expect-lock", help="require the reviewed sha256: digest of the application lock")
@@ -278,6 +280,11 @@ def dispatch(args) -> dict:
         result["passed"] = result["passed"] and structural["passed"]
         require(len(encode(result)) <= 262144, "preflight-result-byte-limit")
         return result
+    if args.command == "doctor" and args.transaction:
+        require(args.workspace and args.workspace.startswith("test-"), "disposable-transaction-node-required")
+        workspace, connection = _backend(_root(args.state_root, create=False), args.workspace)
+        require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
+        return connection.call("doctor", {"transaction": True}, timeout=90)
     if args.command == "doctor" and not args.workspace:
         if os.name == "nt":
             return wsl.doctor()

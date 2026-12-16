@@ -183,6 +183,10 @@ grants no provider access.
    Linux test workspace, outside the project. This is the installation's
    single-profile client document with only the token replaced. Keep it
    owner-readable only and use the same subject for recovery after rotation.
+   Run `latent-dev dev doctor --workspace test-stateful --transaction`
+   against the accepted build. Look for `prepare-signer` before signing a
+   fresh project. The [local stage table](../component-development/transactional-authoring.md#bind-the-aggregate-to-a-reviewed-event-destination)
+   describes what the helper can check offline.
 2. Run `latent-dev dev prepare-test --workspace test-stateful --admission signed-fixture --consent-test-fixtures --tool-root "$Tools"`
    using the directory returned by `install-tools`. Then run
    `latent-dev dev prepare-state-roots --workspace test-stateful`. The signer
@@ -206,7 +210,12 @@ grants no provider access.
    An unchanged signed input reuses the original publication. Stop again,
    activate the reviewed update, query and scan selectors, restart and
    create the namespace with the exact signed schema, incarnation and
-   finite quota. Run the rejection before the first update.
+   finite quota.
+6. After the audited create succeeds, run `latent-dev dev down --workspace test-stateful`
+   and wait for a clean stop with the data retained. Start the same workspace
+   again. Only this startup can bind the handlers to the newly created
+   namespace. Run the read-only query, then the rejection before the first
+   update.
 
 Use `latent-dev dev up --workspace test-stateful --watch --build-only --project "$Project"`
 to keep the last deployment live while compiling changes. A successful edit

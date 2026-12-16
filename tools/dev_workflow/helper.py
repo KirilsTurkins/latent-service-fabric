@@ -147,10 +147,8 @@ def deploy(root: Path, *, test_grants: list | None = None, deadline: float | Non
                 "transaction-deployment-requires-signed-phase4-node")
         require(test_grants is None, "transaction-deployment-requires-reviewed-source-grants")
         if "transactionProfile" in descriptor:
-            from .transaction_profile import deployment_grants
-            reviewed = deployment_grants(descriptor, source)
-            require(decode(paths.read(source, artifacts["deployment"]))["spec"].get("grants") == [],
-                    "transaction-profile-cannot-replace-other-grants")
+            from .transaction_profile import review_deployment
+            reviewed = review_deployment(descriptor, source)
     signing = None
     signer = signing_root or root
     if (signer / "test-signing-receipt.json").exists():
@@ -236,7 +234,7 @@ def dispatch(request: dict) -> dict:
         members(arguments, {"prepareStateRoots"})
         require(arguments["prepareStateRoots"] is True, "explicit-state-root-preparation-required")
     create = operation in {"install", "asset-begin", "capture-begin", "purge"} and not prepare_state_roots
-    existing_root = prepare_state_roots or operation in {"preflight", "executable-approval-request"}
+    existing_root = prepare_state_roots or operation in {"preflight", "executable-approval-request", "doctor"}
     controller = root_directory(create=False) if existing_root else root_directory()
     root = state.workspace(controller, request["workspace"], create=create)
     if operation == "preflight":
@@ -310,6 +308,11 @@ def dispatch(request: dict) -> dict:
             from .tool_install import install as install_tools
             return install_tools(root, arguments)
         if operation == "doctor":
+            if "transaction" in arguments:
+                from .transaction_doctor import inspect
+                members(arguments, {"transaction"})
+                require(arguments["transaction"] is True, "explicit-transaction-review-required")
+                return inspect(root, *installation(root))
             from tools.native_runtime import checks
             members(arguments, set())
             return checks.preflight(installation(root)[0])
