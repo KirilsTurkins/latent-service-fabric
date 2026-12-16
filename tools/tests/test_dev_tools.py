@@ -895,10 +895,12 @@ class CompilerDownloadBounds(unittest.TestCase):
 
     def test_selected_archives_retry_opening_timeouts_only_on_the_same_url(self):
         import io
-        for name in ("zig", "wasm-tools"):
+        from tools import dev_managed_distribution
+        selected = {name: self.builder.SOURCES[name] for name in ("zig", "wasm-tools")}
+        selected.update(dev_managed_distribution.SOURCES)
+        for name, archive in selected.items():
             with self.subTest(name=name):
-                self.source.update(url=self.builder.SOURCES[name]["url"],
-                                   connectionAttempts=self.builder.SOURCES[name]["connectionAttempts"])
+                self.source.update(url=archive["url"], connectionAttempts=archive["connectionAttempts"])
                 failures = [TimeoutError("first response"),
                             self.builder.urllib.error.URLError(TimeoutError("second response"))]
                 with patch.object(self.builder.urllib.request, "urlopen",
