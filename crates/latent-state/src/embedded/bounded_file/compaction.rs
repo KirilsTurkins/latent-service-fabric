@@ -1,9 +1,10 @@
 use super::super::{CompactionLimits, CompactionReport, CompactionStop, StoreError};
-use super::StoreFileStatus;
+use super::{Completion, StoreFileActivity, StoreFileStatus};
 use std::{io, sync::Mutex, time::Instant};
 
 #[derive(Debug)]
 pub(super) struct IoState {
+    pub activity: StoreFileActivity,
     pub file_bytes: u64,
     pub maximum_file_bytes: u64,
     pub active: Option<Running>,
@@ -142,11 +143,17 @@ impl StoreFileStatus {
         Ok(())
     }
 
-    pub(super) fn observed(&self, length: Option<(u64, bool)>, succeeded: bool) -> io::Result<()> {
+    pub(super) fn observed(
+        &self,
+        completed: Completion,
+        length: Option<(u64, bool)>,
+        succeeded: bool,
+    ) -> io::Result<()> {
         let mut state = self
             .io
             .lock()
             .map_err(|_| io::Error::other("store I/O observation unavailable"))?;
+        state.activity.record(completed, succeeded);
         if succeeded {
             if let Some((length, exact)) = length {
                 state.file_bytes = if exact {

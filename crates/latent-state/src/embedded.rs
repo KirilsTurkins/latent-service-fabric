@@ -31,7 +31,7 @@ fn next_view_identity() -> Result<usize, StoreError> {
 }
 
 mod bounded_file;
-pub use bounded_file::{StoreFileCapacity, StoreFileStatus};
+pub use bounded_file::{StoreFileActivity, StoreFileCapacity, StoreFileStatus};
 mod charge;
 use charge::Charge;
 pub(crate) use charge::LogicalObserver;
