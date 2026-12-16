@@ -166,6 +166,30 @@ class Settlement(unittest.TestCase):
             target[key] = saved
 
 
+class NativeCI(unittest.TestCase):
+    def test_require_the_named_binary_a_real_pass_and_a_completed_suite(self):
+        from tools.transaction_ci import cases, passed
+        groups, _ = cases()
+        self.assertEqual({row['criterion'] for row in groups}, {*range(1, 9), *range(15, 21)})
+        checked = {name for row in groups for name in row['tests']}
+        self.assertGreaterEqual(len(checked), 100)
+        selected = {'latent_state::model::conflict'}
+        start = '     Running unittests src/lib.rs (target/debug/deps/latent_state-0102030405060708)'
+        ok = 'test model::conflict ... ok'
+        end = 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'
+
+        def observe(*lines):
+            data = ''.join('2026-01-02T03:04:05.0000000Z ' + line + '\n' for line in lines)
+            return passed(data.encode(), selected)
+
+        self.assertEqual(observe('\x1b[32m' + start + '\x1b[0m', ok, end), {'latent_state::model::conflict': 2})
+        for lines in ((start, ok), (start, ok, end.replace('ok.', 'FAILED.')),
+                      (start.replace('latent_state', 'other'), ok, end),
+                      (start, '  "logTail": "' + ok + '"', end), (start, ok.replace('ok', 'ignored'), end)):
+            with self.subTest(lines=lines):
+                self.assertEqual(observe(*lines), {})
+
+
 class Distribution(unittest.TestCase):
     def test_build_rejects_mixed_components_profiles_and_absent_measurements(self):
         from tools import transaction_build_matrix as matrix

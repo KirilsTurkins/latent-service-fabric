@@ -1,0 +1,289 @@
+[
+  {
+    "criterion": 1,
+    "behavior": "Serializable history and one durable envelope",
+    "issues": [
+      380,
+      385,
+      386
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::actual_engine_success_reopens_with_state_result_inbox_and_exact_effect_linkage",
+      "latent_commit::model::tests::namespace_fence_detects_missing_reads_blind_writes_aba_and_scan_phantoms",
+      "latent_state::session::tests::blind_writers_and_delete_recreate_cannot_reuse_a_version",
+      "latent_state::session::tests::empty_and_truncated_prefix_scans_conflict_on_phantom_insert_delete",
+      "latent_state::session::tests::lost_update_has_one_serializable_winner_without_guest_retry",
+      "latent_state::session::tests::write_skew_and_absent_creation_validate_the_entire_namespace"
+    ]
+  },
+  {
+    "criterion": 2,
+    "behavior": "Cancellation, native process loss and flush failure",
+    "issues": [
+      386,
+      388
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::payloads::process_loss_before_and_after_commit_preserves_blob_custody",
+      "latent_commit::atomic::tests::process::original_process_loss_at_native_acceptance_and_after_flush_keeps_complete_envelopes",
+      "latent_node::cancellation::tests::commit_acceptance_keeps_registration_live_and_preserves_actual_disposition",
+      "latent_node::cancellation::tests::original_commit_acceptance_and_cancellation_have_one_winner",
+      "latent_node::transaction_runtime::factory::abort_recovery::tests::quota::oversized_success_discards_staged_state_and_effect_and_replays_original_abort",
+      "latent_node::transaction_runtime::factory::abort_recovery::tests::quota::oversized_rejection_discards_staged_state_and_effect_and_replays_original_abort",
+      "latent_node::transaction_runtime::tests::native_original_cancellation_before_commit_preserves_pending_without_business_rows",
+      "latent_state::embedded::tests::owned_process_termination_before_and_after_commit_recovers_all_or_none",
+      "latent_state::protected_store::tests::recovery::actual_backend_sync_failure_is_uncertain_gated_and_recovers_one_atomic_bundle"
+    ]
+  },
+  {
+    "criterion": 3,
+    "behavior": "Deduplication, versions and replay",
+    "issues": [
+      384,
+      387
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::compatible_rollout_replays_original_source_and_clock_rollback_is_closed",
+      "latent_commit::atomic::tests::retention_cases::review::release::expired_command_floor_release_composition_is_atomic_and_recreated_namespace_has_no_aba",
+      "latent_node::transaction_runtime::tests::active_entity_duplicate_uses_the_durable_in_progress_path_without_waiting",
+      "latent_node::transaction_runtime::tests::duplicates_queued_before_the_first_claim_replay_when_that_claim_is_published",
+      "latent_node::transaction_runtime::tests::native_admission_persists_pending_before_host_and_success_commits_once",
+      "latent_node::transaction_runtime::tests::response::expired_duplicate_returns_original_metadata_without_reexecuting_or_releasing_payload",
+      "latent_state::entity_lanes::tests::fairness::concurrent_duplicates_have_one_lane_owner"
+    ]
+  },
+  {
+    "criterion": 4,
+    "behavior": "Dispatch boundaries, broker identity and acknowledgements",
+    "issues": [
+      390,
+      391,
+      392,
+      393,
+      395
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::inbox_scope_fence::retry::poison_review_refuses_transient_aborts_and_expired_or_stale_proof",
+      "latent_commit::model::tests::optional_inbox_is_atomic_with_commit_or_rejection_and_acknowledged_afterward",
+      "latent_effects::dispatch::tests::delayed_retry_beyond_provider_horizon_blocks_without_network_send",
+      "latent_effects::dispatch::tests::process_restart_after_send_is_uncertain_and_stale_old_completion_is_fenced",
+      "latent_effects::dispatch::tests::only_one_claim_can_send_and_duplicate_completion_cannot_rewrite_terminal_work",
+      "latent_effects::dispatch::tests::process_restart_before_persisted_send_marker_is_known_nondispatch",
+      "latent_effects::dispatch::tests::qualified_retry_preserves_payload_provider_incarnation_and_dedup_horizon",
+      "latent_effects::dispatch_store::catalog::tests::claim_before_send_restart_is_known_nonexecution_and_missing_payload_fails_recovery",
+      "latent_http::deferred::tests::campaign::qualified_endpoint_equal_key_replay_is_one_mutation_and_changed_body_is_conflict",
+      "latent_http::deferred::tests::campaign::malformed_oversized_redirect_and_http_error_replies_preserve_mutation_uncertainty",
+      "latent_nats::triggers::inbox::tests::durable_business_rejection_selects_terminal_broker_acknowledgement",
+      "latent_nats::triggers::inbox::tests::ordinary_activation_success_never_acknowledges_a_transactional_input",
+      "latent_nats::deferred::qualification::tests::qualified_stream_rejects_recreation_eviction_retention_transform_and_window_changes",
+      "latent_nats::triggers::inbox::tests::trusted_input_identity_separates_tenant_provider_stream_birth_scope_and_namespace"
+    ]
+  },
+  {
+    "criterion": 5,
+    "behavior": "Current authority, handles and cursors",
+    "issues": [
+      384,
+      388,
+      390,
+      400
+    ],
+    "tests": [
+      "latent_commit::model::tests::immediate_effect_is_denied_even_when_a_conflict_will_follow",
+      "latent_effects::authority::tests::final_commit_fence_linearizes_revocation_without_allocating_dispatch_work",
+      "latent_effects::authority::tests::revocation_between_claim_and_adapter_acceptance_prevents_io_without_refunding_physical_owner",
+      "latent_effects::authority::tests::retained_grant_rechecks_original_owner_revocation_profile_ceiling_and_credential_epoch",
+      "latent_node::transaction_runtime::factory::pre_host_conflict::tests::foreign_affine_retirement_proof_cannot_abort_the_original_pending_record",
+      "latent_node::transaction_runtime::staging::tests::staging_observer_binding_refuses_closed_released_and_reused_guest_access",
+      "latent_node::transaction_runtime::tests::policy_revoked_while_entity_is_queued_refuses_claim_and_guest_host",
+      "latent_state::namespace::lifecycle::tests::retained_native_snapshot_loses_read_authority_at_lifecycle_acceptance_before_commit_io",
+      "latent_state::session::tests::cursor_scope_query_overlay_generation_and_once_only_use_are_enforced",
+      "latent_wire::phase4::state_management::tests::entities::rpc_entity_cursor_binds_caller_prefix_and_fresh_exact_namespace_generation",
+      "latent_wire::phase4::state_management::tests::rejection::actual_publication_withdrawal_denies_held_original_and_stale_install_while_new_current_work_reseals",
+      "latentd::config::tests::events::event_input_rejects_inline_secrets_ambient_auth_and_unknown_fields"
+    ]
+  },
+  {
+    "criterion": 6,
+    "behavior": "Physical owners, pressure, fairness and quarantine",
+    "issues": [
+      381,
+      383,
+      394,
+      396,
+      397
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::accounted::real_effect_aggregate_saturation_keeps_pending_owner_and_all_business_families_unchanged",
+      "latent_commit::atomic::tests::payloads::retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy",
+      "latent_effects::authority::tests::revocation_after_acceptance_does_not_refund_live_physical_work",
+      "latent_effects::authority::tests::unretired_provider_context_quarantines_original_global_capacity_after_all_grants_drop",
+      "latent_effects::runtime::tests::scheduling::indexed_hot_tenant_backlog_does_not_starve_cold_tenant_or_allocate_backlog_workers",
+      "latent_local_blobs::local::tests::pinned_released_object_is_not_reclaimed_and_drop_does_no_deletion",
+      "latent_node::transaction_runtime::tests::cold_entity_admission_progresses_while_the_hot_entity_waits",
+      "latent_state::embedded::tests::compaction::compaction_backend_growth_and_byte_budgets_refuse_before_physical_io",
+      "latent_state::entity_lanes::tests::fairness::distinct_keys_progress_with_hot_backlog",
+      "latent_state::entity_lanes::tests::fairness::ready_keys_round_robin_after_retirement",
+      "latent_state::namespace::tests::destruction_cannot_drop_required_results_effects_payloads_or_inbox",
+      "latent_state::store_io::tests::recovery::lost_recovery_waiter_retains_live_work_and_bytes_until_physical_retirement",
+      "latent_state::store_io::tests::shutdown::deadline_quarantine_retains_live_io_and_late_retirement_is_distinct"
+    ]
+  },
+  {
+    "criterion": 7,
+    "behavior": "Interrupted migration, paused restore and actual HTTPS reconciliation",
+    "issues": [
+      398,
+      399
+    ],
+    "tests": [
+      "latent_http::deferred::tests::recovery::actual_tls_mutation_restored_pending_closes_without_redrive_under_current_dispatcher",
+      "latent_state::protected_store::tests::migration::restored_resume::restored_activation_rejects_byte_identical_replacement_of_original_snapshot_without_mutation",
+      "latent_state::recovery::snapshot::tests::linked_snapshot_requires_and_verifies_each_retained_payload_frame",
+      "latent_state::recovery::tests::actual_staging_and_completed_restore_guard_block_admission_and_original_namespace_dispatch",
+      "latent_state::recovery::v1::migration::tests::fixed_aggregate_migration_resumes_durable_stage_after_engine_restart_and_changes_actual_format",
+      "latent_state::recovery::v1::offline::tests::migration::protected_fixed_recipe_final_revocation_preserves_staged_progress_and_old_schema",
+      "latent_state::recovery::v1::restore::tests::actual_older_snapshot_restore_preserves_original_rows_and_business_incarnation_but_invalidates_live_tokens",
+      "latent_state::recovery::v1::restore::tests::interrupted_restore_leaves_durable_staging_and_never_changes_current_store_or_completes_recovery"
+    ]
+  },
+  {
+    "criterion": 8,
+    "behavior": "Profile compatibility and explicit endpoint budgets",
+    "issues": [
+      382,
+      383
+    ],
+    "tests": [
+      "latent_core::budget::profile::tests::phase3_reports_cannot_invent_host_owned_io_or_future_state_usage",
+      "latent_wire::invocation::validation::tests::phase3_requires_endpoint_selection_and_preserves_zero_and_future_phase_denials",
+      "latent_wire::invocation::validation::tests::phase4_state_and_intent_ceilings_require_explicit_endpoint_profile_and_remain_bounded",
+      "latentd::config::tests::budgets::unknown_profiles_fields_and_invalid_tree_limits_fail_closed",
+      "latentd::config::tests::state::omitted_present_null_and_unsupported_phase4_counters_cannot_enable_state"
+    ]
+  },
+  {
+    "criterion": 15,
+    "behavior": "Fresh views, minimum version and read-only state",
+    "issues": [
+      408
+    ],
+    "tests": [
+      "latent_commit::model::tests::fresh_query_after_acknowledged_commit_and_restart_needs_no_command_row",
+      "latent_commit::model::tests::snapshot_reads_and_read_your_writes_are_consistent_and_bounded",
+      "latent_node::transaction_runtime::factory::completion::tests::dropped_query_waiter_keeps_operation_until_the_actual_view_is_destroyed",
+      "latent_node::transaction_runtime::tests::history::real_query_refuses_old_schema_or_recovery_history_without_business_changes",
+      "latent_node::transaction_runtime::tests::history::original_restored_store_refuses_queries_and_pending_before_review",
+      "latent_node::transaction_runtime::tests::history::real_query_returns_original_history_token_and_enforces_future_minimum",
+      "latent_node::transaction_runtime::tests::native_fresh_query_is_read_only_and_creates_no_command_journal",
+      "latent_state::protected_store::tests::snapshot::real_native_query_view_refuses_snapshot_until_its_actual_reserved_retirement",
+      "latent_state::session::tests::cursor_scope_query_overlay_generation_and_once_only_use_are_enforced"
+    ]
+  },
+  {
+    "criterion": 16,
+    "behavior": "Browser delivery, disconnect and response envelope",
+    "issues": [
+      409
+    ],
+    "tests": [
+      "latent_ingress::http::cache::tests::response::no_store_private_cookies_unknown_vary_and_ttl_extensions_never_publish",
+      "http::ownership::completed_application_is_not_a_completed_delivery_and_disconnect_keeps_charge",
+      "latent_wire::phase4::lease::tests::actual_frame_holds_response_owner_after_body_disconnect",
+      "latentd::standalone::http::tests::browser::browser_boundary_rejects_cross_origin_csrf_spoofing_and_tenant_aliases_before_routing",
+      "latentd::standalone::http::tests::network::malformed_and_denied_http_requests_never_accept_an_activation",
+      "latentd::standalone::http::assets::browser::browser_boundary_reclaims_two_incomplete_peers_and_continues_eligible_asset_admission",
+      "latentd::standalone::http::transaction::tests::command_without_durable_disposition_cannot_return_application_success",
+      "latentd::standalone::http::transaction::tests::http_commit_and_recovery_accept_deferred_guest_cleanup_metadata",
+      "latentd::standalone::http::transaction::tests::promised_http_result_rejects_unrepresentable_body_media_and_headers"
+    ]
+  },
+  {
+    "criterion": 17,
+    "behavior": "Revocation, delegation and original caller",
+    "issues": [
+      384,
+      387,
+      400,
+      401,
+      409
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::inbox_scope_fence::replay::existing_source_does_not_replace_current_result_permission_or_clock_continuity",
+      "latent_wire::phase4::state_management::tests::effects::effect_identifiers_and_operator_flag_cannot_replace_exact_caller_data_read_permission",
+      "latent_wire::phase4::state_management::tests::effects::history::retained_history_page_cannot_outlive_revoked_original_read_authority",
+      "latent_wire::phase4::state_management::tests::effects::result_history::actual_old_result_response_keeps_original_current_policy_after_revocation_and_regrant",
+      "latent_wire::phase4::state_management::tests::effects::result_history::delegated_result_needs_the_current_dedicated_policy_for_the_exact_original_scope",
+      "latent_wire::phase4::state_management::tests::floor::floor_operation_retained_response_and_recovery_require_current_permission_without_refresh",
+      "latent_wire::phase4::state_management::tests::rejection::actual_policy_withdraw_then_reapprove_reseals_fresh_work_and_keeps_held_original_native_owner",
+      "latentd::standalone::http::assets::integration::cached_bytes_and_prepared_304_are_not_authority_after_policy_change_or_revocation"
+    ]
+  },
+  {
+    "criterion": 18,
+    "behavior": "Rejection, proven abort and explicit retry",
+    "issues": [
+      386,
+      387,
+      395
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::dropped_physical_guard_and_unknown_clock_never_authorize_a_retry",
+      "latent_commit::atomic::tests::inbox_scope_fence::retry::simultaneous_inbox_retry_ids_advance_one_owner_and_only_one_effect",
+      "latent_commit::atomic::tests::physical_retirement_required_before_durable_abort_and_concurrent_explicit_retry",
+      "latent_commit::model::tests::explicit_retry_requires_retired_owners_and_one_attempt_fence_winner",
+      "latent_commit::model::tests::ordinary_restart_requires_explicit_recovery_and_fences_stale_completion",
+      "latent_commit::model::tests::quarantine_unknown_and_uncertain_io_are_not_abort_proof",
+      "latent_node::transaction_runtime::factory::pre_host_conflict::tests::explicit_retry_replays_one_native_pending_attempt_without_opening_another_host",
+      "latent_node::transaction_runtime::factory::pre_host_conflict::tests::physical_original_attempt_owner_blocks_abort_until_real_retirement",
+      "latent_node::transaction_runtime::tests::native_declared_rejection_discards_state_and_preserves_exact_result",
+      "latent_node::transaction_runtime::tests::rejected_inbox_replays_original_disposition_after_other_state_changes"
+    ]
+  },
+  {
+    "criterion": 19,
+    "behavior": "Retained formats and upgrade refusal",
+    "issues": [
+      390,
+      391,
+      395,
+      398,
+      405
+    ],
+    "tests": [
+      "latent_commit::model::tests::retained_old_intent_decodes_after_independent_state_schema_upgrade",
+      "latent_effects::authority::tests::bounded_retained_record_roundtrip_never_restores_current_authority",
+      "latent_effects::dispatch::tests::retained_old_envelope_and_command_link_survive_state_schema_and_result_expiry",
+      "latent_effects::runtime::tests::scheduling::exact_retained_profile_inventory_blocks_missing_decoder_without_redirecting",
+      "latent_effects::runtime::tests::scheduling::compatible_retained_decoders_dispatch_old_and_new_publications_without_reinterpreting_payloads",
+      "latent_node::transaction_runtime::tests::native_incompatible_selected_source_rejects_before_durable_admission",
+      "latent_wire::phase4::state_management::tests::effects::result_history::actual_old_schema_result_keeps_caller_scope_and_all_selected_key_fields_closed",
+      "latent_wire::phase4::state_management::tests::effects::result_history::actual_original_result_and_commit_keep_old_schema_under_current_binding"
+    ]
+  },
+  {
+    "criterion": 20,
+    "behavior": "Expiry, payload holds, clock continuity and reserved recovery",
+    "issues": [
+      396,
+      397,
+      399,
+      400
+    ],
+    "tests": [
+      "latent_commit::atomic::tests::inbox_scope_fence::replay::scoped_inbox_inspection_distinguishes_expired_identity_from_unknown_history",
+      "latent_commit::atomic::tests::payloads::deleting_state_keeps_the_shared_unresolved_effect_payload",
+      "latent_commit::atomic::tests::retention_cases::clocks::uncertain_boot_regression_forward_jump_and_overflow_hold_all_retained_responses",
+      "latent_commit::atomic::tests::retention_cases::corrupt_missing_payload_dependency_refuses_reclamation_without_advancing_progress",
+      "latent_commit::atomic::tests::retention_cases::compaction::compaction_refuses_stale_clock_history_restore_and_last_fence_revocation_without_reclamation",
+      "latent_commit::atomic::tests::retention_cases::response_expiry_preserves_uncertain_effect_inbox_source_and_original_key_after_reopen",
+      "latent_commit::atomic::tests::retention_cases::review::adversarial::active_effect_claim_and_restore_pause_hold_every_audited_destructive_dependency",
+      "latent_commit::model::tests::finite_recovery_capacity_is_usable_when_business_admission_is_saturated",
+      "latent_effects::dispatch_store::catalog::tests::policy_block_and_expiry_persist_without_send_and_clock_restore_rollback_never_advances",
+      "latent_state::protected_store::tests::reserved::recovery_snapshot_reads_and_retires_on_reserved_worker_under_ordinary_pressure",
+      "latent_wire::phase4::state_management::tests::effects::pressure::authenticated_status_pause_and_original_disposition_at_full_engine_and_io_capacity",
+      "latent_wire::phase4::state_management::tests::floor::floor_release_refuses_live_physical_reader_and_stale_native_view_or_policy",
+      "latentd::standalone::state::kernel::tests::liveness::failures::actual_clock_rollback_remains_fatal_after_time_advances_again"
+    ]
+  }
+]

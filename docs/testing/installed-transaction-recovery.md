@@ -771,6 +771,34 @@ Check the separate [client process costs](../../benchmarks/state-throughput/READ
 Recipient acceptance covers this controlled endpoint only. Keep all
 generated inputs and receipts private.
 
+## Find the focused native cases
+
+Start with a successful `development` push. From a matching checkout, use
+the GitHub CLI account that can read its workflow log.
+
+```bash
+python3 -m tools.transaction_ci --ci-run "$CI_RUN" --checkout "$SOURCE_COMMIT"
+```
+
+The [case selection](../../tools/transaction_ci_cases.json) groups the tests by
+[transaction boundary](https://github.com/KirilsTurkins/latent-service-fabric/issues/403).
+The command resolves the original Rust test job, including jobs carried across
+failed-job reruns. It requires the complete test name in the intended binary
+and a successful suite result. It prints the job, attempt, source, digest and
+line references. Recheck before logs expire.
+
+| Criteria | Use these observations | Limits |
+| --- | --- | --- |
+| 1?8 | Focused native tests for isolation, cancellation, delivery, authority, process loss, migration and compatibility | A simulated sync failure, actual process termination and network uncertainty cover different failures. None demonstrates physical power-loss safety. |
+| 9?11 | `application.rows` for Alice and Bob, `externalClients` for each caller and `campaigns.external` for the target | The external clients share a signed Java target. Their language labels identify the transports. |
+| 12?13 | Per-guest boundary runs, `terminal`, `values`, `early`, `poststage`, `child` and the [Java composition checks](./java-preparation-diagnostics.md) | A denied signature or child import establishes refusal only. Use executed command, query and recovery cases for the positive path. |
+| 14 | The compiler and packaged schedules below | A build, portable refusal and authenticated node execution have separate outcomes. |
+| 15?20 | Native tests plus the browser, retry, migration and client campaigns | Compare original publications, exact attempts and retained payload ownership across restarts. |
+
+The native checks include actual HTTPS reconciliation against a restored
+pending effect. Use the broker and browser runs for real JetStream delivery
+and ingress behavior. A job name alone cannot establish those outcomes.
+
 ## Compare the six installed compilers and hosts
 
 Use the repository's authenticated GitHub CLI in the checkout to read the
