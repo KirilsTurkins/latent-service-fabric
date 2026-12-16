@@ -829,7 +829,7 @@ revision. It checks each installed component against its actual publication
 and recovered result. A project with its own event profile can legitimately
 produce different package bytes than the build job.
 
-For the C control, require a corrected build after the compiler failure and
+For each of the six compilers, require a corrected build after failure and
 an unchanged deployment, command and stream after the next restart. With
 the installed operator, check both original command decisions and their
 relationship to the acknowledged effect. The Windows comparison reads the

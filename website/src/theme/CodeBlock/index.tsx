@@ -1,8 +1,14 @@
 import React from 'react';
 import CodeBlock from '@theme-original/CodeBlock';
 import type {Props} from '@theme/CodeBlock';
+import {commandTarget} from '../../../plugins/examples/commands.mjs';
+import LanguageCommand from './LanguageCommand';
 
 export default function DownloadableCodeBlock(props: Props) {
+  const target = commandTarget(props.metastring);
+  if (target && typeof props.children === 'string') {
+    return <LanguageCommand {...props} target={target} source={props.children} />;
+  }
   const filename = /(?:^|\s)download=([a-z0-9-]+\.(?:ps1|sh|py))(?:\s|$)/.exec(props.metastring ?? '')?.[1];
   if (!filename || typeof props.children !== 'string') return <CodeBlock {...props} />;
   const script = props.children;

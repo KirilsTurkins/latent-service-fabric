@@ -236,6 +236,9 @@ def dispatch(request: dict) -> dict:
     if operation == "install" and "reserveWorkspace" in arguments:
         from .candidate_workspace import reserve
         return reserve(request["workspace"], arguments)
+    if operation == "status" and "candidateSetup" in arguments:
+        from .candidate_workspace import observe
+        return observe(state.workspace(root_directory(create=False), request["workspace"]), arguments)
     prepare_state_roots = operation == "install" and "prepareStateRoots" in arguments
     if prepare_state_roots:
         members(arguments, {"prepareStateRoots"})

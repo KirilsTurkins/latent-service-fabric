@@ -52,11 +52,13 @@ Index=$(result clientIndexSha256)
 
 ## Select a language
 
-Set `Language` to `rust`, `typescript`, `go`, `c`, `java` or `dotnet`.
-Choose a fresh destination outside the developer state directory. Keep
-the parent directory private and writable.
+Choose a client language below. It also selects the matching build and
+recovery commands. C# uses `dotnet` in the CLI. Keep this choice through
+installation. If you switch languages later, run the installation for
+that client in a new destination. Use a private, writable parent outside
+the developer state directory.
 
-```bash
+```bash lsf-command=client
 Language=rust
 Destination="$HOME/order-draft-client-$Language"
 ```

@@ -1,11 +1,10 @@
 # Set up your development workspace
 
-For the greeting, [get the tools](developer-setup.md), save your OS script
-to **Downloads** and keep the setup terminal open. Defaults are
+[Get the tools](developer-setup.md), save the matching greeting script in
+**Downloads** and keep this terminal open. The greeting defaults to
 `Projects/My greeting`, workspace `test-my-greeting` and port `18080`.
-
-For a [stateful capsule](../learn/create-a-stateful-capsule.mdx), use
-the [verified candidate script](developer-setup.md#verify-the-workspace-script).
+For [stateful capsules](../learn/create-a-stateful-capsule.mdx)
+use the [verified candidate script](developer-setup.md#verify-the-workspace-script).
 
 ## If you use Windows
 
@@ -24,6 +23,7 @@ param(
     [string]$State = (Join-Path $env:LOCALAPPDATA 'LatentDev-tutorial'),
     [switch]$Provision,
     [switch]$Resume,
+    [switch]$Reopen,
     [switch]$Transaction,
     [ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$SelectionSha256,
     [ValidateNotNullOrEmpty()][string]$SshBackend,
@@ -37,17 +37,18 @@ function dev {
     if ($LASTEXITCODE -ne 0) { throw 'The command failed. Inspect its output before continuing.' }
 }
 
+if ($Reopen -and ($Resume -or $Provision -or $SessionOnly)) { throw 'Reopen the original workspace without provisioning, resume or session-only.' }
 if ($SessionOnly) { return }
 if ($SshBackend -and (!$SelectionSha256 -or $Provision)) { throw 'SSH needs a selection and no provisioning.' }
 $WindowsVerifier = (Get-Command gh.exe -CommandType Application).Source
 $WindowsVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath $WindowsVerifier -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($Transaction -or $Resume -or $SelectionSha256 -or (Test-Path -LiteralPath (Join-Path $Inputs 'candidate.json'))) {
+if ($Transaction -or $Resume -or $Reopen -or $SelectionSha256 -or (Test-Path -LiteralPath (Join-Path $Inputs 'candidate.json'))) {
     if (!$SelectionSha256) { throw 'Supply the saved selectionSha256.' }
     $Command = if ($Transaction) { 'setup-transaction' } else { 'setup-standard' }
     $Setup = @($Command, '--workspace', $Workspace, '--inputs', $Inputs,
         '--language', $Language, '--port', $Port, '--selection-sha256', $SelectionSha256,
-        '--windows-verifier', $WindowsVerifier, '--windows-verifier-sha256', $WindowsVerifierSha256,
-        '--consent-install')
+        '--windows-verifier', $WindowsVerifier, '--windows-verifier-sha256', $WindowsVerifierSha256)
+    if ($Reopen) { $Setup += '--reopen' } else { $Setup += '--consent-install' }
     if ($SshBackend) { $Setup += @('--ssh-backend', $SshBackend) }
     if ($Provision) { $Setup += '--consent-provision' }
     if ($Resume) { $Setup += '--resume' }
@@ -66,7 +67,7 @@ if ($Transaction -or $Resume -or $SelectionSha256 -or (Test-Path -LiteralPath (J
         $ShippingTemplate = $Installed.shippingTemplate
         if ($Language -in @('rust','c')) { $Admission = 'trusted-local' }
     }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null
+    if (!$Reopen) { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null }
     Write-Host "Workspace ready on $($Installed.backend)."
     return
 }
@@ -156,8 +157,8 @@ Frontend="$Inputs/frontend/bin/latent-dev"
 State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
 dev() { "$Frontend" --state-root "$State" dev "$@"; }
 if [[ ${1:-} == --session-only ]]; then return; fi
-Resume=()
-if [[ ${1:-} == --resume ]]; then Resume=(--resume); shift; fi
+SetupMode=
+case "${1:-}" in --resume|--reopen) SetupMode=$1; shift;; esac
 export Language="${1:-rust}"
 export Workspace="${2:-test-my-greeting}"
 Project="${3:-$HOME/Projects/My greeting}"
@@ -167,10 +168,12 @@ case "$Language" in rust|c|typescript|go|java|dotnet) ;; *) echo 'Choose a suppo
 [[ "$Workspace" =~ ^test-[a-z0-9][a-z0-9-]*$ ]] || { echo 'Use a test- workspace name.' >&2; return 2; }
 [[ "$Port" =~ ^[0-9]+$ ]] && ((Port >= 1024 && Port <= 65535)) || { echo 'Choose a port from 1024 to 65535.' >&2; return 2; }
 [[ $ToolProfile == standard || $ToolProfile == transaction ]] || { echo 'Unknown profile.' >&2; return 2; }
-if [[ $ToolProfile == transaction || ${#Resume[@]} -gt 0 || $# -ge 6 || -e $Inputs/candidate.json ]]; then
+if [[ $ToolProfile == transaction || -n $SetupMode || $# -ge 6 || -e $Inputs/candidate.json ]]; then
     [[ $# -ge 6 && $# -le 7 && $6 =~ ^sha256:[0-9a-f]{64}$ ]] || { echo 'Supply the selectionSha256 and optional SSH file.' >&2; return 2; }
     Setup=("setup-$ToolProfile" --workspace "$Workspace" --inputs "$Inputs" --language "$Language"
-           --port "$Port" --selection-sha256 "$6" --consent-install "${Resume[@]}")
+           --port "$Port" --selection-sha256 "$6")
+    if [[ $SetupMode != --reopen ]]; then Setup+=(--consent-install); fi
+    if [[ -n $SetupMode ]]; then Setup+=("$SetupMode"); fi
     if [[ $# == 7 ]]; then
         [[ $7 == /* ]] || { echo 'Use an absolute SSH backend path.' >&2; return 2; }
         Setup+=(--ssh-backend "$7")
@@ -191,7 +194,7 @@ if [[ $ToolProfile == transaction || ${#Resume[@]} -gt 0 || $# -ge 6 || -e $Inpu
         ShippingTemplate=$(setup_field shippingTemplate)
         if [[ $Language == rust || $Language == c ]]; then Admission=trusted-local; fi
     fi
-    mkdir -p "$(dirname "$Project")"
+    if [[ $SetupMode != --reopen ]]; then mkdir -p "$(dirname "$Project")"; fi
     echo "Workspace ready on $(setup_field backend)."
     return
 fi
@@ -256,59 +259,47 @@ In Bash, choose the downloaded language.
 source "$HOME/Downloads/setup-lsf-workspace.sh" rust
 ```
 
-`source` loads the `dev` shortcut and project settings into this terminal.
-Two workspaces under the same Linux account do not protect data from that
-account; use separate accounts when that matters.
+`source` loads `dev` and your settings. Use separate accounts to isolate projects.
 
 ## Continue with your application
 
-For transactions follow the [stateful setup](../learn/create-a-stateful-capsule.mdx).
-For `setup-pending`, [resume the same candidate](../development/windows-developer-workflow.md#resume-candidate-setup).
-
 After **Workspace ready**, [create a capsule](../component-development/creating-a-capsule.md)
-to build, start the node and send your first request.
+or continue the [counter](../learn/create-a-stateful-capsule.mdx).
+If interrupted, [resume setup or reopen a completed workspace](../development/windows-developer-workflow.md#resume-candidate-setup).
 
 If `dev up` exits, check `dev status --workspace NAME`. Inspect
-`cleanShutdown`, `failure` and any `startupFailure` report for
-`terminalFailure` and stage `observations`. Confirm the process stopped
-and was reaped before restarting.
+`cleanShutdown`, `failure` and `startupFailure` (`terminalFailure` and
+`observations`). Confirm the process stopped and was reaped before restarting.
+For `admission-restart-clock-floor`, [wait for the lease](../operations/transaction-recovery.md#restart-with-retained-state).
+For `stateClock` denials check signing policy validity.
 
-For `admission-restart-clock-floor`, [wait for the admission lease](../operations/transaction-recovery.md#restart-with-retained-state).
-For `stateClock` permission failures, check signing policy validity.
-
-Standard Rust and C use `trusted-local`. Other languages and all transaction
-workspaces use `signed-fixture` with the compiler's runtime permissions. This approves
-one build for 30 minutes. For changed builds, expiry and automatic watch,
-see the [edit guide](../learn/deliver-and-recover-a-capsule.md).
+Standard Rust and C use `trusted-local`. Other guests and all transactions
+use `signed-fixture` for one build and 30 minutes. See the [edit guide](../learn/deliver-and-recover-a-capsule.md).
 
 ## Set up another project
 
 To call an existing application on Linux x86-64, [install a client](../learn/install-a-transaction-client.mdx).
 
-Reuse downloads with a new workspace, path and port on Windows.
+Use a new name, path and port.
 
 ```powershell
 . "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-my-words -Project "$HOME/Projects/My words" -Port 18081
 ```
 
-On Linux, use positional arguments.
-
 ```bash
 source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-my-words "$HOME/Projects/My words" 18081
 ```
 
-For custom downloads use `-Inputs PATH` (Windows) or `LSF_INPUTS` (Linux).
-Set `-State` or `LSF_STATE` outside the project. Let the frontend create it.
-
-After a partial import, inspect `dev wsl-status` and follow
-[recovery](../how-to/developer-commands.md). Never repeat an uncertain operation.
+Set `-Inputs` or `LSF_INPUTS` for custom paths. Keep `-State` or `LSF_STATE`
+outside the project. After a partial WSL import check `dev wsl-status` and
+follow [recovery](../how-to/developer-commands.md).
 
 ## Use a remote Linux host instead
 
-Use an [explicit SSH selection](../how-to/developer-commands.md#configure-an-ssh-backend).
-For a transaction candidate follow the [remote setup](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository).
-On the published toolkit select `dev connect --workspace NAME --backend-config FILE`
-and use the [manual installation](../development/windows-developer-workflow.md#implemented-controller-contracts).
+Choose [SSH](../how-to/developer-commands.md#configure-an-ssh-backend).
+Use [remote setup](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
+for transaction candidates or [manual installation](../development/windows-developer-workflow.md#implemented-controller-contracts)
+with `dev connect --workspace NAME --backend-config FILE` for the published toolkit.
 
 The compiler, node and loopback listener stay remote. Reconnect and inspect
 status before recovery. `dev down` retains data. Purge removes only this

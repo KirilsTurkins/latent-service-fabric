@@ -6,10 +6,10 @@ import {usePluginData} from '@docusaurus/useGlobalData';
 import {useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import {useStorageSlot} from '@docusaurus/theme-common';
-import {resolveExample, type ExampleBundle, type ExampleLanguage, type ExampleVariant} from '../../../plugins/examples/resolve.mjs';
+import {resolveExample, type ExampleBundle, type ExampleVariant} from '../../../plugins/examples/resolve.mjs';
+import {languageLabels as labels} from '../../../plugins/examples/commands.mjs';
 import './styles.css';
 
-const labels: Record<ExampleLanguage, string> = {rust: 'Rust', typescript: 'TypeScript', go: 'Go', c: 'C', java: 'Java', csharp: 'C#/.NET'};
 type Props = {example: string; region: string; documentVersion: string};
 
 function Verification({variant}: {variant: ExampleVariant}): ReactNode {

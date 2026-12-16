@@ -128,6 +128,10 @@ A signed fixture lasts 30 minutes and binds one build. If you edit that build or
 the fixture expires, create a fresh disposable workspace before testing it. Use
 the [edit guide](../learn/deliver-and-recover-a-capsule.md) for the supported watch loop.
 
+If you closed the setup terminal, [reopen the completed candidate](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
+to recover the bundle and template settings. Keep the same language,
+workspace, port and project. Skip the steps you already completed.
+
 ## 4. Start, deploy and test
 
 Open a **second terminal** and start the node. Keep this command running.

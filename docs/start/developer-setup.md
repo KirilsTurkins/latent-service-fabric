@@ -230,9 +230,9 @@ For greeting, word count and shipping, [select `--profile standard`](../componen
 The default guest profile is `transaction`. A broker archive requires this
 profile. For a client-only download omit both profile and language.
 
-For the [stateful tutorial](../learn/create-a-stateful-capsule.mdx), use one command below. Replace `rust` with `c`, `typescript`, `go`, `java` or
-`dotnet` as needed. For a remote Linux workspace substitute `ssh` for `linux`
-or `wsl2`. Use `devcontainer` to also stage a Linux frontend for the
+For the [counter](../learn/create-a-stateful-capsule.mdx), select your
+guest and backend. C# uses `dotnet`. For remote builds choose `ssh`.
+On Windows, `devcontainer` includes the Linux frontend for the
 [terminal container](../component-development/devcontainer.md#use-a-transaction-candidate).
 
 For the private counter exercise, include `--aggregate-peer` as shown
@@ -241,18 +241,18 @@ below. This downloads a pinned Linux broker archive. The
 configure the stream later. Omit the option for an operator-managed
 stream or Order Draft. A client-only selection cannot include it.
 
-For a Linux frontend and build host, optionally include `--include-clients`.
+For a Linux frontend, `--include-clients` is optional.
 
-```bash
+```bash lsf-command=guest
 export LSF_INPUTS="$HOME/LSF-transaction"
 python3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" \
   --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" \
   --backend linux --language rust --aggregate-peer --include-clients --output "$LSF_INPUTS"
 ```
 
-For a Windows frontend with WSL2, run
+For a Windows frontend, run
 
-```powershell
+```powershell lsf-command=guest
 $Inputs = "$HOME/LSF-transaction"
 py -3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" `
     --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" `

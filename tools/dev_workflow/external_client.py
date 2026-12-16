@@ -8,7 +8,7 @@ import tempfile
 from tools.native_runtime import verify
 from tools.native_runtime.common import InstallError
 
-from . import bundle, paths
+from . import bundle, installed_runtime as runtime_check, paths
 from .common import DevError, TRANSACTION_HOST_ABI, decode, digest, encode, members, require, sha
 from .transaction_binding import HOST_ABI_DIGEST
 
@@ -61,36 +61,12 @@ def describe_runtime(value: dict, expected_digest: str, selected: dict) -> dict:
             "version": value["version"], "manifestSha256": expected_digest}
 
 
-def installed_manifest_digest(value: dict, authentication: dict) -> str:
-    """Recover the signed release.json identity only for the publisher's canonical inventory."""
-    from tools.native_runtime.common import encode as release_bytes
-    manifest = digest(release_bytes(value))
-    files = {value[key]["name"]: value[key]["sha256"] for key in ("archive", "bootstrap")}
-    files["release.json"] = manifest[7:]
-    checksums = "".join(f"{files[name]}  {name}\n" for name in sorted(files)).encode("ascii")
-    require(authentication.get("method") == "github-artifact-attestation"
-            and authentication.get("githubHostedRunnerRequired") is True
-            and digest(checksums)[7:] == authentication.get("checksumsSha256"),
-            "installed-client-release-inventory-mismatch")
-    return manifest
-
-
 def installed_runtime(layout, current: Path) -> dict:
     """Linux helper only. Verify the selected install without sending any private node data."""
     from tools.native_runtime import checks, files, lifecycle
-    from tools.native_runtime.layout import service_identity
 
-    identity = service_identity(layout)
-    lifecycle.require_settled_installation(layout)
-    installed = lifecycle.read_state(layout)
-    require(installed is not None and installed["status"] == "installed"
-            and current == layout.prefix / "releases" / installed["currentVersion"],
-            "current-client-runtime-required")
-    release = installed["releases"][installed["currentVersion"]]
-    metadata = release["metadata"]
-    manifest = installed_manifest_digest(metadata, release["authentication"])
-    lifecycle.verify_original_selection(layout, installed, identity)
-    node = checks.load(layout, identity)
+    installation = runtime_check.inspect(layout, current, error="current-client-runtime-required")
+    metadata, node = installation.metadata, installation.node
     require(isinstance(node.get("state"), dict) and node["state"].get("formatVersion") == 2
             and node.get("budgetProfile", {}).get("mode") == "phase4",
             "transaction-client-requires-stateful-workspace")
@@ -98,7 +74,7 @@ def installed_runtime(layout, current: Path) -> dict:
             and any(row["path"] == CONTRACT for row in metadata["files"]),
             "installed-transaction-client-profile-unavailable")
     profile = contract(files.read(current / CONTRACT, 1048576))
-    result = describe_runtime(metadata, manifest, profile)
+    result = describe_runtime(metadata, installation.manifest_sha256, profile)
     lifecycle.require_settled_installation(layout)
     require(checks.current(layout) == current, "client-runtime-changed")
     return {"profile": profile, "runtime": result}

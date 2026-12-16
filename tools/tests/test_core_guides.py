@@ -40,7 +40,7 @@ def fences(text):
     for line in lines:
         if line.startswith('```'):
             if language is None:
-                language = line[3:].strip()
+                language = line[3:].strip().split(' lsf-command=', 1)[0]
                 content = []
             else:
                 if line.strip() != '```':

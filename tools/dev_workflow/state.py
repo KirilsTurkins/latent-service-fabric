@@ -44,15 +44,16 @@ def atomic(root: Path, name: str, value: dict) -> None:
 
 
 @contextmanager
-def lock(root: Path, name: str = "controller.lock", *, timeout: float = 0):
+def lock(root: Path, name: str = "controller.lock", *, timeout: float = 0, create: bool = True):
     paths.private_root(root)
     paths.relative(name)
     require("/" not in name, "lock-must-be-direct-child")
     path = root / name
-    try:
-        paths.write_new(path, b"0")
-    except FileExistsError:
-        pass
+    if create:
+        try:
+            paths.write_new(path, b"0")
+        except FileExistsError:
+            pass
     paths.read(root, name, 1)
     flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags)
