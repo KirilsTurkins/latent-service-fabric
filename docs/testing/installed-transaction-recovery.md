@@ -78,6 +78,20 @@ publication still has inspection authority. The bounded `retainedFormats` array 
 each retained decoder dependency and reports its row, byte and unresolved
 counts as decimal strings. One record can require more than one decoder.
 
+For a closed single-namespace installation, `inspect-namespace` returns the
+node's `storeCapacity` alongside `retainedCapacity`. Compare `rows` with
+`ordinaryRowLimit` and `chargedBytes` with `ordinaryLogicalLimitBytes`.
+The charge includes encoded keys, values and unconsumed reservations.
+`valueBytes` counts the stored values alone. `rowLimit` and
+`logicalLimitBytes` are absolute ceilings. After a successful pause the
+ordinary limits can be exceeded until space is reclaimed. Recover the
+original receipt before considering another control request.
+
+Check `observedFileBytes`, `fileLimitBytes`, `growthHeadroomBytes` and
+`compactionActive` separately. File growth depends on the underlying pages,
+live readers and copy-on-write work. These observations confer no capacity
+reservation or guarantee of free space on the device.
+
 For a stopped installation with several namespaces, select one current
 publication and use `inspect-retained-capacity` with `namespace-inspect`
 permission. The node checks the protected installation, current grant, schema,

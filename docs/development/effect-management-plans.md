@@ -128,12 +128,8 @@ They invoke the concrete backend and generated RPC adapter on the actual engine
 and dispatcher. Critical audit acknowledgement remains independent of the
 historical mutation receipt, including when no provider fact is available.
 
-The controlled lookup adapter in these gateway schedules is distinct from the
-actual TLS/provider qualification. Packaged CLI/node acceptance and the full
-Phase 4 management scope remain separate integration requirements of
-[issue 400](https://github.com/KirilsTurkins/latent-service-fabric/issues/400).
-
-The native catalog tests exercise actual engine snapshots, CAS, reopen, history
-and high-water accounting. These tests qualify the catalog substrate. The public
-authenticated adapter, CLI/node acceptance and full Phase 4 management scope
-remain separate integration requirements of [issue 400](https://github.com/KirilsTurkins/latent-service-fabric/issues/400).
+The [combined pressure schedule](../../benchmarks/state-throughput/README.md#management-under-storage-and-queue-pressure)
+exercises inspection, pause, original disposition and receipt recovery with
+ordinary store admission full. It distinguishes a local administrative stop
+from a provider acknowledgement. Use the [installed recovery guide](../testing/installed-transaction-recovery.md)
+for CLI operation, snapshots and provider reconciliation.

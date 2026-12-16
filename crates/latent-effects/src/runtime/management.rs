@@ -123,7 +123,15 @@ impl DispatcherManagementPort {
             .store
             .with_store(StoreIoKind::RecoveryWrite, bytes, move |store| {
                 let mut retained = retained;
-                let result = control::execute_guarded(store, &prepared, authorize, live);
+                let result = match control::execute_guarded(store, &prepared, authorize, live) {
+                    // Preserve the critical conclusion on an ordinary logical
+                    // refusal. A poisoned file still belongs to the physical
+                    // failure path below, including ENOSPC during staging.
+                    Err(DispatcherControlError::Store(
+                        latent_state::embedded::StoreError::Capacity,
+                    )) if !store.requires_reopen() => Err(DispatcherControlError::Capacity),
+                    result => result,
+                };
                 // The receipt/audit conclusion is completed by the accepted native
                 // worker, including after the RPC waiter has gone away. No fence
                 // lock remains held when this bounded completion callback runs.

@@ -34,6 +34,7 @@ mod bounded_file;
 pub use bounded_file::{StoreFileCapacity, StoreFileStatus};
 mod charge;
 use charge::Charge;
+pub use charge::StoreLogicalCapacity;
 mod compaction;
 mod format;
 pub use compaction::{CompactionLimits, CompactionReport, CompactionStop};
@@ -198,7 +199,10 @@ impl EmbeddedStore {
     pub(crate) fn limits(&self) -> StoreLimits {
         self.limits
     }
-    pub(crate) fn requires_reopen(&self) -> bool {
+    /// A failed backing operation or uncertain commit has quarantined this
+    /// handle. Owners must still propagate that failure to the physical store.
+    #[must_use]
+    pub fn requires_reopen(&self) -> bool {
         self.quarantined.load(Ordering::Acquire)
     }
 
@@ -408,7 +412,16 @@ impl EmbeddedStore {
         batch: AtomicBatch,
         accept: impl FnOnce() -> Result<(), E>,
     ) -> Result<(), FencedStoreError<E>> {
-        self.apply_inner(batch, accept, |_| {})
+        self.apply_inner(batch, None, accept, |_| {})
+    }
+
+    pub(crate) fn apply_global_control_fenced<E>(
+        &self,
+        batch: AtomicBatch,
+        action: crate::tenant::GlobalControlAction,
+        accept: impl FnOnce() -> Result<(), E>,
+    ) -> Result<(), FencedStoreError<E>> {
+        self.apply_inner(batch, Some(action), accept, |_| {})
     }
 
     /// Destructive maintenance uses the original native view owner. No read
@@ -441,7 +454,12 @@ impl EmbeddedStore {
         batch: AtomicBatch,
         checkpoint: impl FnMut(bool),
     ) -> Result<(), StoreError> {
-        match self.apply_inner(batch, || Ok::<(), std::convert::Infallible>(()), checkpoint) {
+        match self.apply_inner(
+            batch,
+            None,
+            || Ok::<(), std::convert::Infallible>(()),
+            checkpoint,
+        ) {
             Ok(()) => Ok(()),
             Err(FencedStoreError::Store(error)) => Err(error),
             Err(FencedStoreError::Fence(never)) => match never {},
@@ -451,6 +469,7 @@ impl EmbeddedStore {
     fn apply_inner<E>(
         &self,
         mut batch: AtomicBatch,
+        control: Option<crate::tenant::GlobalControlAction>,
         accept: impl FnOnce() -> Result<(), E>,
         mut checkpoint: impl FnMut(bool),
     ) -> Result<(), FencedStoreError<E>> {
@@ -484,6 +503,7 @@ impl EmbeddedStore {
                 }
             }
             next_charge = charge.after_changes(self.limits, &table, &batch.mutations)?;
+            next_charge.check_growth(*charge, self.limits, control)?;
             // redb stores the values uncompressed. Even with perfect page
             // reuse, these bytes must fit before any mutation can reach the
             // backend. The hard physical cap still covers indexes and COW.

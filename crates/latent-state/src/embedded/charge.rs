@@ -1,6 +1,45 @@
 use super::{RowMutation, StoreError, StoreLimits};
 use redb::ReadableTable;
 
+/// Node-wide charge used by the writer for its next admission decision.
+/// Includes encoded row keys, values and unconsumed logical reservations.
+/// The physical file has independent COW, page and metadata costs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoreLogicalCapacity {
+    pub rows: usize,
+    pub row_limit: usize,
+    pub ordinary_row_limit: usize,
+    pub charged_bytes: usize,
+    pub byte_limit: usize,
+    pub ordinary_byte_limit: usize,
+    pub value_bytes: usize,
+}
+
+impl super::EmbeddedStore {
+    /// Observe the last committed charge without a scan or waiting for the
+    /// writer. No value is available across an uncertain commit or quarantine.
+    /// This is a node observation, not an attribute of a caller's read view.
+    pub fn logical_capacity(&self) -> Result<StoreLogicalCapacity, StoreError> {
+        let charge = self.charge.try_lock().map_err(|error| match error {
+            std::sync::TryLockError::WouldBlock => StoreError::Capacity,
+            std::sync::TryLockError::Poisoned(_) => StoreError::Unavailable,
+        })?;
+        if self.requires_reopen() {
+            return Err(StoreError::Unavailable);
+        }
+        let (ordinary_row_limit, ordinary_byte_limit) = charge.ordinary_limits(self.limits);
+        Ok(StoreLogicalCapacity {
+            ordinary_row_limit,
+            ordinary_byte_limit,
+            rows: charge.rows,
+            row_limit: self.limits.maximum_rows,
+            charged_bytes: charge.bytes,
+            byte_limit: self.limits.maximum_logical_bytes,
+            value_bytes: charge.value_bytes,
+        })
+    }
+}
+
 /// Exact logical usage of the last committed row table. Rebuilt on open and
 /// updated by the serialized engine writer from the old and new row images.
 #[derive(Clone, Copy, Default)]
@@ -10,6 +49,7 @@ pub(super) struct Charge {
     value_bytes: usize,
     promised: usize,
     covered: usize,
+    dispatcher_owners: usize,
 }
 
 impl Charge {
@@ -81,6 +121,10 @@ impl Charge {
             value_bytes: value.len(),
             promised: reservation.promised,
             covered: reservation.covered,
+            dispatcher_owners: usize::from(
+                key[0] == super::Family::Maintenance as u8
+                    && &key[1..] == crate::tenant::DISPATCH_OWNER,
+            ),
         })
     }
 
@@ -90,6 +134,49 @@ impl Charge {
         self.value_bytes = replace(self.value_bytes, old.value_bytes, new.value_bytes)?;
         self.promised = replace(self.promised, old.promised, new.promised)?;
         self.covered = replace(self.covered, old.covered, new.covered)?;
+        self.dispatcher_owners = replace(
+            self.dispatcher_owners,
+            old.dispatcher_owners,
+            new.dispatcher_owners,
+        )?;
+        Ok(())
+    }
+
+    fn ordinary_limits(self, limits: StoreLimits) -> (usize, usize) {
+        if self.dispatcher_owners == 0 {
+            return (limits.maximum_rows, limits.maximum_logical_bytes);
+        }
+        (
+            limits
+                .maximum_rows
+                .saturating_sub(crate::tenant::PAUSE_ROWS),
+            limits
+                .maximum_logical_bytes
+                .saturating_sub(crate::tenant::PAUSE_BYTES),
+        )
+    }
+
+    /// The absolute checks also apply to pauses and reopened legacy stores.
+    /// After a pause, or when opening older data already over the ordinary
+    /// threshold, permit non-growing replacements and reclamation. A resume
+    /// always has to restore both margins before its acceptance fence.
+    pub(super) fn check_growth(
+        self,
+        old: Self,
+        limits: StoreLimits,
+        control: Option<crate::tenant::GlobalControlAction>,
+    ) -> Result<(), StoreError> {
+        use crate::tenant::GlobalControlAction;
+        if control == Some(GlobalControlAction::Pause) {
+            return Ok(());
+        }
+        let (rows, bytes) = self.ordinary_limits(limits);
+        let resume = control == Some(GlobalControlAction::Resume);
+        if (self.rows > rows && (resume || self.rows > old.rows))
+            || (self.bytes > bytes && (resume || self.bytes > old.bytes))
+        {
+            return Err(StoreError::Capacity);
+        }
         Ok(())
     }
 

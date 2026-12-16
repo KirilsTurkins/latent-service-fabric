@@ -51,7 +51,7 @@ fn pause<T>(gates: &Rendezvous, notice: &mpsc::Sender<PauseTicket>, buffer: T) {
         waiting.await;
     }));
 }
-fn io_limits(pressure: StoreIoError) -> StoreIoLimits {
+pub(super) fn io_limits(pressure: StoreIoError) -> StoreIoLimits {
     let mut limits = latent_state::protected_store::ProtectedStoreConfig::bounded_linux(
         "/unused-test-profile".into(),
     )
@@ -124,7 +124,7 @@ pub(super) async fn response_body_for(fixture: &Fixture, path: &str, encoded: Ve
     assert!(response.headers().get("grpc-status").is_none());
     response.into_body()
 }
-fn capacity_owner() -> NativeCapacityOwner {
+pub(super) fn capacity_owner() -> NativeCapacityOwner {
     NativeCapacityOwner::new(NativeCapacityLimits {
         ordinary: NativeCapacityPartition {
             slots: 1,
@@ -134,6 +134,109 @@ fn capacity_owner() -> NativeCapacityOwner {
         ..NativeCapacityLimits::default()
     })
     .unwrap()
+}
+
+struct Paused<'a> {
+    gates: &'a Rendezvous,
+    tickets: Vec<PauseTicket>,
+}
+impl Drop for Paused<'_> {
+    fn drop(&mut self) {
+        for ticket in self.tickets.drain(..) {
+            let released = self.gates.release(ticket);
+            if !std::thread::panicking() {
+                released.unwrap();
+            }
+        }
+    }
+}
+
+pub(super) async fn saturated(
+    fixture: &Fixture,
+    pressure: StoreIoError,
+    hold_writer: bool,
+    operation: impl std::future::Future<Output = ()>,
+) {
+    let owner = &fixture.admission.native;
+    let ordinary = owner
+        .reserve(
+            NativeAdmissionClass::Ordinary,
+            NativeReservationRequest {
+                work_bytes: ORDINARY_WORK_BYTES,
+                ..NativeReservationRequest::default()
+            },
+            deadline(),
+        )
+        .unwrap();
+    let gates = Rendezvous::new(3);
+    let (notice, receiver) = mpsc::channel();
+    let mut jobs = Vec::new();
+    let mut held = Paused {
+        gates: &gates,
+        tickets: Vec::new(),
+    };
+    let third = if hold_writer {
+        StoreIoKind::Write
+    } else {
+        StoreIoKind::Read
+    };
+    for (index, kind) in [StoreIoKind::Read, StoreIoKind::Read, third]
+        .into_iter()
+        .enumerate()
+    {
+        // With both ordinary readers active a third read stays queued.
+        // Keep the sole physical writer free for durable recovery writes.
+        let running = index < 2 || hold_writer;
+        let worker = gates.clone();
+        let notice = notice.clone();
+        let buffer = ordinary
+            .allocate_bytes(NativeBufferClass::Work, ORDINARY_BUFFER_BYTES)
+            .unwrap();
+        jobs.push(
+            fixture
+                .store
+                .with_store(kind, ORDINARY_BUFFER_BYTES as u64, move |_| {
+                    if running {
+                        pause(&worker, &notice, buffer);
+                    } else {
+                        drop(buffer);
+                    }
+                    Ok(())
+                })
+                .unwrap(),
+        );
+        if running {
+            held.tickets.push(receiver.recv_timeout(WATCHDOG).unwrap());
+        }
+    }
+    drop(ordinary);
+    let queued = (hold_writer && pressure == StoreIoError::QueueFull).then(|| {
+        fixture
+            .store
+            .with_store(StoreIoKind::Read, 1_024, |_| Ok(vec![0_u8; 1_024]))
+            .unwrap()
+    });
+    assert!(matches!(
+        fixture.store.with_store(StoreIoKind::Read, 4 * 1024 * 1024, |_| Ok(())),
+        Err(ProtectedStoreError::Io(actual)) if actual == pressure
+    ));
+    assert!(matches!(
+        owner.reserve(
+            NativeAdmissionClass::Ordinary,
+            NativeReservationRequest::default(),
+            deadline()
+        ),
+        Err(latent_core::native_capacity::NativeCapacityError::SlotsFull)
+    ));
+    with_watchdog(WATCHDOG, operation).await;
+    assert_eq!(owner.snapshot().unwrap().ordinary.slots, 1);
+    drop(held);
+    for job in jobs {
+        with_watchdog(WATCHDOG, job).await.unwrap().unwrap();
+    }
+    if let Some(job) = queued {
+        with_watchdog(WATCHDOG, job).await.unwrap().unwrap();
+    }
 }
 
 #[tokio::test]
@@ -148,87 +251,31 @@ async fn authenticated_recovery_and_retained_rpc_frame_progress_under_real_ordin
             Fixture::with_io_and_native(false, Some(io_limits(pressure)), owner.clone()).await;
         install(&mut fixture, owner.clone());
         drop(fixture.create().await);
-        let ordinary = owner
-            .reserve(
-                NativeAdmissionClass::Ordinary,
-                NativeReservationRequest {
-                    work_bytes: ORDINARY_WORK_BYTES,
-                    ..NativeReservationRequest::default()
-                },
-                deadline(),
-            )
-            .unwrap();
-        let gates = Rendezvous::new(3);
-        let (notice, receiver) = mpsc::channel();
-        let mut jobs = Vec::new();
-        let mut tickets = Vec::new();
-        for kind in [StoreIoKind::Read, StoreIoKind::Read, StoreIoKind::Write] {
-            let worker = gates.clone();
-            let notice = notice.clone();
-            let buffer = ordinary
-                .allocate_bytes(NativeBufferClass::Work, ORDINARY_BUFFER_BYTES)
-                .unwrap();
-            jobs.push(
-                fixture
-                    .store
-                    .with_store(kind, ORDINARY_BUFFER_BYTES as u64, move |_| {
-                        pause(&worker, &notice, buffer);
-                        Ok(())
-                    })
-                    .unwrap(),
-            );
-            tickets.push(receiver.recv_timeout(WATCHDOG).unwrap());
-        }
-        drop(ordinary);
-        let queued = (pressure == StoreIoError::QueueFull).then(|| {
-            fixture
-                .store
-                .with_store(StoreIoKind::Read, 1_024, |_| Ok(vec![0_u8; 1_024]))
+        saturated(&fixture, pressure, true, async {
+            let mut body = response_body(&fixture).await;
+            let frame = with_watchdog(WATCHDOG, poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)))
+                .await
                 .unwrap()
-        });
-        assert!(matches!(
-            fixture.store.with_store(StoreIoKind::Read, 4 * 1024 * 1024, |_| Ok(())),
-            Err(ProtectedStoreError::Io(actual)) if actual == pressure
-        ));
-        assert!(matches!(
-            owner.reserve(
-                NativeAdmissionClass::Ordinary,
-                NativeReservationRequest::default(),
-                deadline()
-            ),
-            Err(latent_core::native_capacity::NativeCapacityError::SlotsFull)
-        ));
-        let mut body = response_body(&fixture).await;
-        let frame = with_watchdog(WATCHDOG, poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)))
-            .await
-            .unwrap()
-            .unwrap();
-        let bytes = frame.into_data().unwrap();
-        let response = c::InspectNamespaceResponse::decode(&bytes[5..]).unwrap();
-        assert_eq!(response.namespace.unwrap().generation, 1);
-        let held = owner.snapshot().unwrap();
-        assert_eq!(held.ordinary.slots, 1);
-        assert_eq!(held.ordinary.bytes, ORDINARY_RESERVATION_BYTES);
-        assert_eq!(held.recovery.slots, 1);
-        assert!(held.recovery.bytes >= (WORK_BYTES + RESPONSE_BYTES) as u64);
-        let native = fixture.store.snapshot().unwrap();
-        assert_eq!((native.active_reads, native.active_writes), (2, 1));
-        drop(body);
-        assert_eq!(owner.snapshot().unwrap().recovery.slots, 1);
-        let retained_frame = bytes.clone();
-        drop(bytes);
-        assert_eq!(owner.snapshot().unwrap().recovery.slots, 1);
-        drop(retained_frame);
-        assert_eq!(owner.snapshot().unwrap().recovery.bytes, 0);
-        for ticket in tickets {
-            gates.release(ticket).unwrap();
-        }
-        for job in jobs {
-            with_watchdog(WATCHDOG, job).await.unwrap().unwrap();
-        }
-        if let Some(job) = queued {
-            with_watchdog(WATCHDOG, job).await.unwrap().unwrap();
-        }
+                .unwrap();
+            let bytes = frame.into_data().unwrap();
+            let response = c::InspectNamespaceResponse::decode(&bytes[5..]).unwrap();
+            assert_eq!(response.namespace.unwrap().generation, 1);
+            let held = owner.snapshot().unwrap();
+            assert_eq!(held.ordinary.slots, 1);
+            assert_eq!(held.ordinary.bytes, ORDINARY_RESERVATION_BYTES);
+            assert_eq!(held.recovery.slots, 1);
+            assert!(held.recovery.bytes >= (WORK_BYTES + RESPONSE_BYTES) as u64);
+            let native = fixture.store.snapshot().unwrap();
+            assert_eq!((native.active_reads, native.active_writes), (2, 1));
+            drop(body);
+            assert_eq!(owner.snapshot().unwrap().recovery.slots, 1);
+            let retained_frame = bytes.clone();
+            drop(bytes);
+            assert_eq!(owner.snapshot().unwrap().recovery.slots, 1);
+            drop(retained_frame);
+            assert_eq!(owner.snapshot().unwrap().recovery.bytes, 0);
+        })
+        .await;
         fixture.finish().await;
         assert!(owner.snapshot().unwrap().physically_retired());
     }

@@ -3,6 +3,7 @@ mod cross_caller;
 mod fixture;
 mod history;
 mod inspection;
+mod pressure;
 mod provider;
 mod result_history;
 use fixture::{mutation, operator, setup};

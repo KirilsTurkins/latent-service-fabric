@@ -225,6 +225,9 @@ struct Point {
     namespaces: usize,
     entities: usize,
     logical_payload_bytes: usize,
+    rows: usize,
+    charged_bytes: usize,
+    value_bytes: usize,
     file_bytes: u64,
     active_lanes: usize,
     retained_lane_bytes: u64,
@@ -265,6 +268,14 @@ fn point(
         snapshot == EntityLaneSnapshot::default(),
         "work has not retired",
     )?;
+    let logical = store.logical_capacity().map_err(failure)?;
+    ensure(
+        logical.rows <= logical.row_limit
+            && logical.charged_bytes <= logical.byte_limit
+            && logical.charged_bytes >= logical.value_bytes
+            && logical.value_bytes >= entities * SIZE,
+        "inconsistent store charge",
+    )?;
     let file = store.file_capacity().map_err(failure)?;
     ensure(
         file.observed_bytes <= FILE_BYTES && !file.compaction_active,
@@ -274,6 +285,9 @@ fn point(
         namespaces,
         entities,
         logical_payload_bytes: entities * SIZE,
+        rows: logical.rows,
+        charged_bytes: logical.charged_bytes,
+        value_bytes: logical.value_bytes,
         file_bytes: file.observed_bytes,
         active_lanes: snapshot.keys,
         retained_lane_bytes: snapshot.retained_bytes(),

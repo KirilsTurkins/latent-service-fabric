@@ -1094,7 +1094,15 @@ fn store_capacity(
     engine: &latent_state::embedded::EmbeddedStore,
 ) -> Result<serde_json::Value, StoreError> {
     let capacity = engine.file_capacity()?;
+    let logical = engine.logical_capacity()?;
     Ok(serde_json::json!({
+        "rows": logical.rows,
+        "rowLimit": logical.row_limit,
+        "ordinaryRowLimit": logical.ordinary_row_limit,
+        "chargedBytes": logical.charged_bytes,
+        "logicalLimitBytes": logical.byte_limit,
+        "ordinaryLogicalLimitBytes": logical.ordinary_byte_limit,
+        "valueBytes": logical.value_bytes,
         "observedFileBytes": capacity.observed_bytes,
         "fileLimitBytes": capacity.limit_bytes,
         "growthHeadroomBytes": capacity.growth_headroom_bytes,

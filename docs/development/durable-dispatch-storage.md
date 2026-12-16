@@ -294,25 +294,32 @@ physical retirement. Unexpected physical-owner loss preserves the original
 bounded global reservation with quarantine; positive retirement releases it
 only after the actual retained buffers and operation pin destruct.
 
-Pinned Rust 1.97.1 Linux validation passed all 110 effects and 128 state library
-cases, without ignored or filtered cases, and strict all-target/all-feature
-Clippy for both crates. Nine new required cases cover original deadline
-narrowing, final claim/send rejection, unbound and foreign owners, ordinary
-slot and byte pressure, queued expiry, and paused native retirement. The slot
-pressure schedule also fills all three ordinary engine workers and their queue
-while an actual recovery read and recovery operation retirement still complete
-on the same protected owner. These tests use the actual embedded engine and
-fixed workers; the provider itself is a controlled physical-cleanup fixture.
+## Durable room for pause
 
-After composing the separately published management kernel, the same strict
-Linux checks passed all 122 effects and 128 state cases. Ordinary attempt
-capacity and the reserved management provider-worker partition coexist in the
-same dispatcher; this union preserves both sets of required schedules.
+Once the dispatcher owner exists, ordinary growth stops two rows and 8,274
+logical bytes below the store limits. The first pause may need both the
+dispatcher control row and an immutable receipt. Each value may occupy 4,096
+bytes. The margin includes the family bytes, keys and operation hash. The fixed
+owner record is replaced in place. The writer derives this margin from the
+original rows on reopen without changing the catalog format.
 
-This port composes the actual dispatcher worker and protected engine. Ordinary
-Standalone/verified-guest installation and authenticated management qualification
-remain recorded by their owning integration tickets; this focused capacity
-change does not close all of #391 or the durable quota/retention work in #397.
+Only the original control batch on its bound store can use this margin.
+Current authority, expected generation, critical audit and the normal durable
+writer fence still apply. The dispatcher publishes the change after commit.
+A resume must leave room for a subsequent pause in both the engine and the
+installed global receipt allowance. If space is short, use the original pause
+request to recover its receipt. A new operation needs new capacity.
+
+A store already over the ordinary mark can be reopened. Each exhausted
+dimension permits non-growing replacements and reclamation. An admitted
+effect plan can exchange its reserved row for a terminal receipt. A new plan
+may fail. All writes still respect the absolute row, byte and file limits.
+Device failure, an occupied writer or an exhausted receipt history can still
+prevent progress. A poisoned handle requires recovery on a fresh opening.
+
+The [combined pressure schedule](../../benchmarks/state-throughput/README.md#management-under-storage-and-queue-pressure)
+uses the installed native owner, protected store, dispatcher, audit journal and
+authenticated management adapters together.
 
 ## Recovery admission compatibility
 

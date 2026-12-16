@@ -190,9 +190,8 @@ fn resume_stays_paused_through_the_final_fence_until_actual_engine_durability() 
     .unwrap() else {
         panic!("new original control must require a native write");
     };
-    fixture
-        .store
-        .apply_fenced(batch, || {
+    batch
+        .apply_fenced(&fixture.store, || {
             prepared.accept_guarded(&receipt, |accept| accept(), |accept| accept())?;
             // Observe after the short acceptance locks retire, still inside
             // the real native writer and strictly before tx.commit/flush.

@@ -616,7 +616,9 @@ fn preallocated_management_disposition_progresses_at_exact_native_logical_high_w
         family: Family::State,
         key: b"ordinary-full".to_vec(),
     };
-    let body = vec![42; limits.maximum_logical_bytes - used - filler.key.len() - 1];
+    let capacity = fixture.store().logical_capacity().unwrap();
+    assert_eq!(capacity.charged_bytes, used);
+    let body = vec![42; capacity.ordinary_byte_limit - used - filler.key.len() - 1];
     fixture
         .store()
         .apply(AtomicBatch {
@@ -627,6 +629,10 @@ fn preallocated_management_disposition_progresses_at_exact_native_logical_high_w
             }],
         })
         .unwrap();
+    assert_eq!(
+        fixture.store().logical_capacity().unwrap().charged_bytes,
+        capacity.ordinary_byte_limit
+    );
     assert_eq!(
         fixture.store().apply(AtomicBatch {
             expectations: vec![],

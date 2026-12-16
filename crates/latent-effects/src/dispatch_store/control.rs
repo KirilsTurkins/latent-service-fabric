@@ -4,6 +4,7 @@
 use latent_state::embedded::{
     AtomicBatch, EmbeddedStore, ExpectedRow, Family, ReadView, RowKey, RowMutation, StoreError,
 };
+use latent_state::tenant::GlobalControlAction;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -103,7 +104,7 @@ impl DispatcherControlReceipt {
 
 pub(crate) enum PlannedControl {
     Write {
-        batch: AtomicBatch,
+        batch: latent_state::tenant::PreparedGlobalControl,
         receipt: DispatcherControlReceipt,
     },
     Replay(DispatcherControlReceipt),
@@ -159,7 +160,7 @@ impl ControlCatalog {
         };
         let encoded = receipt.encode()?;
         let receipt_key = receipt_key(request);
-        let mut batch = AtomicBatch {
+        let batch = AtomicBatch {
             expectations: vec![
                 ExpectedRow {
                     key: owner_key.clone(),
@@ -189,9 +190,14 @@ impl ControlCatalog {
                 },
             ],
         };
-        latent_state::tenant::prepare_global_metadata_update(
+        let action = match request.action() {
+            DispatcherControlAction::Pause => GlobalControlAction::Pause,
+            DispatcherControlAction::Resume => GlobalControlAction::Resume,
+        };
+        let batch = latent_state::tenant::prepare_global_metadata_update(
             &view,
-            &mut batch,
+            batch,
+            action,
             Self::validate_row,
         )?;
         drop(view);

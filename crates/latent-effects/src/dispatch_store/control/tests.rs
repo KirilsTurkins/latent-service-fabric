@@ -74,11 +74,18 @@ fn plan(store: &EmbeddedStore, request: &DispatcherControlRequest) -> PlannedCon
     )
     .unwrap()
 }
+fn apply(store: &EmbeddedStore, batch: tenant::PreparedGlobalControl) -> Result<(), StoreError> {
+    match batch.apply_fenced(store, || Ok::<_, std::convert::Infallible>(())) {
+        Ok(()) => Ok(()),
+        Err(latent_state::embedded::FencedStoreError::Store(error)) => Err(error),
+        Err(latent_state::embedded::FencedStoreError::Fence(never)) => match never {},
+    }
+}
 fn publish(store: &EmbeddedStore, request: &DispatcherControlRequest) -> DispatcherControlReceipt {
     let PlannedControl::Write { batch, receipt } = plan(store, request) else {
         panic!("expected fresh original control")
     };
-    store.apply(batch).unwrap();
+    apply(store, batch).unwrap();
     receipt
 }
 fn census(store: &EmbeddedStore) -> latent_state::tenant::TenantCensusReport {
@@ -121,9 +128,32 @@ fn installed_global_control_limit_keeps_recovery_slots_replays_read_only_and_reo
     // Six closed singleton slots include the original StoreIdentity, alongside
     // the installation/recovery/retention/dispatcher owners. They stay reserved
     // even when this small fixture has only three physically occupied slots.
-    for i in 1..58 {
+    for i in 1..57 {
         publish(&store, &request(&format!("control-{i}"), i + 1));
     }
+    let resume = DispatcherControlRequest::new(
+        "operator-tenant".into(),
+        "operator".into(),
+        "resume-without-pause-slot".into(),
+        DispatcherControlGeneration::new(1, 58).unwrap(),
+        DispatcherControlAction::Resume,
+    )
+    .unwrap();
+    let before = store.logical_capacity().unwrap();
+    assert!(matches!(
+        ControlCatalog::plan(
+            &store,
+            &resume,
+            false,
+            EffectTime {
+                unix_millis: 100,
+                continuity_proven: true
+            }
+        ),
+        Err(DispatcherControlError::Store(StoreError::Capacity))
+    ));
+    assert_eq!(store.logical_capacity().unwrap(), before);
+    publish(&store, &request("control-57", 58));
     assert!(matches!(
         ControlCatalog::plan(
             &store,
@@ -149,9 +179,12 @@ fn installed_global_control_limit_keeps_recovery_slots_replays_read_only_and_reo
         matches!(plan(&store, &first), PlannedControl::Replay(receipt) if receipt == original_receipt)
     );
     assert_eq!(census(&store), report);
+    let full = store.logical_capacity().unwrap();
+    assert_eq!(full.ordinary_row_limit + 2, full.row_limit);
     drop(store);
     let store = open(&dir.path().join("global.redb"));
     ControlCatalog::validate_view(&store.snapshot().unwrap()).unwrap();
+    assert_eq!(store.logical_capacity().unwrap(), full);
     assert_eq!(
         ControlCatalog::lookup(&store.snapshot().unwrap(), &first).unwrap(),
         Some(original_receipt)
@@ -172,13 +205,13 @@ fn control_original_cas_refuses_concurrent_write_and_legacy_plan_after_installat
         panic!()
     };
     install(&store);
-    assert_eq!(store.apply(legacy), Err(StoreError::Conflict));
+    assert_eq!(apply(&store, legacy), Err(StoreError::Conflict));
     let second = request("stale-second", 1);
     let PlannedControl::Write { batch: stale, .. } = plan(&store, &second) else {
         panic!()
     };
     publish(&store, &request("first", 1));
-    assert_eq!(store.apply(stale), Err(StoreError::Conflict));
+    assert_eq!(apply(&store, stale), Err(StoreError::Conflict));
     assert_eq!(
         ControlCatalog::lookup(&store.snapshot().unwrap(), &second).unwrap(),
         None
@@ -229,4 +262,99 @@ fn installed_control_capacity_scan_requires_actual_closed_receipt_codec_and_key(
         ControlCatalog::lookup(&store.snapshot().unwrap(), &request("next", 2)).unwrap(),
         None
     );
+}
+
+#[test]
+fn an_original_global_plan_cannot_spend_another_stores_margin() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = open(&dir.path().join("first.redb"));
+    let other = open(&dir.path().join("other.redb"));
+    seed_owner(&first);
+    seed_owner(&other);
+    let initial = other.logical_capacity().unwrap();
+    assert_eq!(initial, first.logical_capacity().unwrap());
+    let pause = request("first-pause", 1);
+    let PlannedControl::Write { batch, .. } = plan(&first, &pause) else {
+        panic!()
+    };
+    assert_eq!(apply(&other, batch), Err(StoreError::Conflict));
+    assert_eq!(other.logical_capacity().unwrap(), initial);
+    assert_eq!(
+        ControlCatalog::lookup(&other.snapshot().unwrap(), &pause).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn unfunded_resume_cannot_use_pause_room_after_reopen_or_lose_the_prior_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("reserved.redb");
+    let limited = || {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .unwrap();
+        EmbeddedStore::open_file(
+            file,
+            StoreLimits {
+                maximum_rows: 4,
+                ..StoreLimits::default()
+            },
+        )
+        .unwrap()
+    };
+    let store = limited();
+    seed_owner(&store);
+    let key = RowKey {
+        family: Family::State,
+        key: b"ordinary".to_vec(),
+    };
+    let change = |value| AtomicBatch {
+        expectations: vec![],
+        mutations: vec![RowMutation {
+            key: key.clone(),
+            value,
+        }],
+    };
+    store.apply(change(Some(vec![2]))).unwrap();
+    let full = store.logical_capacity().unwrap();
+    assert_eq!(full.ordinary_row_limit, full.rows);
+    let pause = request("pressure", 1);
+    let receipt = publish(&store, &pause);
+    let paused = store.logical_capacity().unwrap();
+    assert_eq!(paused.rows, paused.row_limit);
+    drop(store);
+    let store = limited();
+    assert_eq!(store.logical_capacity().unwrap(), paused);
+    let resume = DispatcherControlRequest::new(
+        "operator-tenant".into(),
+        "operator".into(),
+        "no-margin".into(),
+        receipt.generation(),
+        DispatcherControlAction::Resume,
+    )
+    .unwrap();
+    let PlannedControl::Write { batch, .. } = plan(&store, &resume) else {
+        panic!()
+    };
+    assert!(matches!(
+        batch.apply_fenced::<()>(&store, || panic!("capacity must precede acceptance")),
+        Err(latent_state::embedded::FencedStoreError::Store(
+            StoreError::Capacity
+        ))
+    ));
+    assert_eq!(store.logical_capacity().unwrap(), paused);
+    assert_eq!(
+        ControlCatalog::lookup(&store.snapshot().unwrap(), &pause).unwrap(),
+        Some(receipt)
+    );
+    assert_eq!(
+        ControlCatalog::lookup(&store.snapshot().unwrap(), &resume).unwrap(),
+        None
+    );
+    store.apply(change(None)).unwrap();
+    assert_eq!(store.logical_capacity().unwrap().rows, paused.rows - 1);
 }
