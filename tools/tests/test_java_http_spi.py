@@ -9,7 +9,7 @@ from tools import java_http_spi_fixture as fixture, java_http_spi_node as node
 from tools import qualify_java_http_spi as campaign
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_project import ROOT, read_json, digest
-from tools.tests.test_java_scratch_wiring import original_compiler_parent
+from tools.tests.test_java_scratch_wiring import historical_package_sources, original_compiler_parent
 
 
 def response(mode, selected):
@@ -191,7 +191,8 @@ class JavaSpiManualWorkflow(unittest.TestCase):
                     migrated.add(reference)
         self.assertEqual(migrated, set(action_migrations))
         from tools.tests.test_sdk_scratch_qualification import historical_toolchain, historical_action_repositories
-        selected = yaml.safe_load(historical_toolchain(historical_action_repositories((ROOT/name).read_text())))
+        selected = historical_package_sources(yaml.safe_load(
+            historical_toolchain(historical_action_repositories((ROOT/name).read_text()))))
         from tools.tests.qualification_selection import restore_java_pre_tooling_view
         restore_java_pre_tooling_view(self, selected)
         private = selected[True]['workflow_dispatch']['inputs'].pop('public_fiber_private_scalar_llvm')

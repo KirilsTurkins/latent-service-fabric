@@ -12,8 +12,29 @@ def signature(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def historical_package_sources(workflow):
+    """Check all four current prerequisites before comparing the older Java jobs."""
+    archive = ('sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources '
+               '-o Dir::Etc::sourceparts=-')
+    selected = {'compiler-component', 'dependency-ingestion', 'scratch-refusals', 'resource-conformance'}
+    result = copy.deepcopy(workflow)
+    for name in selected:
+        job = result['jobs'][name]
+        steps = [step for step in job['steps'] if 'apt-get' in step.get('run', '')]
+        packages = 'bubblewrap'
+        if name == 'dependency-ingestion':
+            packages += ' protobuf-compiler pkg-config libssl-dev'
+        pair = f'{archive} -o APT::Update::Error-Mode=any update\n{archive} install --yes {packages}'
+        if (job['runs-on'] != 'ubuntu-24.04' or len(steps) != 1
+                or steps[0]['run'].count('apt-get') != 2 or steps[0]['run'].count(pair + '\n') != 1):
+            raise AssertionError('java-ubuntu-archive-prerequisite-' + name)
+        steps[0]['run'] = steps[0]['run'].replace(pair, 'sudo apt-get update\nsudo apt-get install --yes ' + packages)
+    return result
+
+
 def model():
-    return workflow_model(historical_checkout((ROOT/'.github/workflows/java-guest-feasibility.yml').read_bytes()).decode('utf-8'))
+    source = historical_checkout((ROOT/'.github/workflows/java-guest-feasibility.yml').read_bytes())
+    return historical_package_sources(workflow_model(source.decode('utf-8')))
 
 
 def historical_cache_selection(steps):
@@ -147,6 +168,22 @@ def historical_checkout(value):
 
 
 class JavaScratchWiring(unittest.TestCase):
+
+    def test_historical_package_view_requires_exact_archives_and_packages_for_each_job(self):
+        current = workflow_model((ROOT/'.github/workflows/java-guest-feasibility.yml').read_text())
+        for name, old, changed in (
+                ('compiler-component', 'ubuntu.sources', 'other.sources'),
+                ('resource-conformance', 'Error-Mode=any', 'Error-Mode=persistent'),
+                ('scratch-refusals', 'sourceparts=-', 'sourceparts=/etc/apt/sources.list.d'),
+                ('dependency-ingestion', 'libssl-dev', 'other-package')):
+            selected = copy.deepcopy(current)
+            step, = [item for item in selected['jobs'][name]['steps'] if 'apt-get' in item.get('run', '')]
+            step['run'] = step['run'].replace(old, changed)
+            with self.subTest(job=name), self.assertRaisesRegex(AssertionError, 'archive-prerequisite-' + name):
+                historical_package_sources(selected)
+        restored = historical_package_sources(current)
+        self.assertIn('ubuntu.sources', str(current))
+        self.assertNotIn('ubuntu.sources', str(restored))
 
     def test_failure_evidence_projection_keeps_all_other_paths_and_upload_fields(self):
         parent = model()['jobs']['compiler-component']
