@@ -2,7 +2,26 @@
 use super::{
     assets::RecoveryCodec, catalog::Catalog, codecs::Codecs, profile::Profile, request::Action,
 };
-use latent_state::namespace::compatibility::ReviewedSchema;
+use latent_state::namespace::{compatibility::ReviewedSchema, history::HistoryStatus};
+
+// Staging marks the source history for reconciliation. The protected
+// migration planner matches that history to the recorded progress before
+// completion and matches the rewritten history before the first resume.
+#[derive(Clone, Copy)]
+enum MigrationView {
+    Source,
+    InProgress,
+    Resumed,
+}
+
+impl MigrationView {
+    fn history(self) -> HistoryStatus {
+        match self {
+            Self::Source | Self::Resumed => HistoryStatus::Ready,
+            Self::InProgress => HistoryStatus::ReconciliationRequired,
+        }
+    }
+}
 use latent_state::{
     embedded::{ReadView, RowKey, StoreError},
     protected_store::{AggregateMigrationOwners, MigrationCommitFence, MigrationResumeCommitFence},
@@ -93,12 +112,9 @@ impl Codecs {
         &self,
         view: &ReadView,
         current: &latent_state::recovery::migration::NamespaceMigrationView,
-        replay: bool,
+        step: MigrationView,
     ) -> Result<(), StoreError> {
-        use latent_state::namespace::{
-            history::{HistoryEpochs, HistoryStatus},
-            NamespaceStatus,
-        };
+        use latent_state::namespace::{history::HistoryEpochs, NamespaceStatus};
         let inventory = self.closure(view)?.inventory;
         let Some(pause) = self.action.pending_pause() else {
             return inventory
@@ -109,9 +125,10 @@ impl Codecs {
         // of delivery authority. Keep every original effect paused until a
         // separate, authorized dispatcher decision after writer activation.
         if current.guard.is_some()
-            || current.history.status != HistoryStatus::Ready
+            || current.history.status != step.history()
             || current.history.epochs.recovery != HistoryEpochs::default().recovery
-            || (!replay && current.namespace.status != NamespaceStatus::Quiescing)
+            || (!matches!(step, MigrationView::Resumed)
+                && current.namespace.status != NamespaceStatus::Quiescing)
         {
             return Err(StoreError::Unavailable);
         }
@@ -173,7 +190,12 @@ impl AggregateMigrationOwners for Codecs {
         {
             return Err(StoreError::UnsupportedFormat);
         }
-        self.migration_effects(view, observed.current, false)
+        let step = if observed.original_progress.is_some() {
+            MigrationView::InProgress
+        } else {
+            MigrationView::Source
+        };
+        self.migration_effects(view, observed.current, step)
     }
     fn accept(&self, original: MigrationCommitFence<'_>) -> Result<(), StoreError> {
         self.fence("namespace-schema-migrate", || original.accept())
@@ -195,7 +217,12 @@ impl AggregateMigrationOwners for Codecs {
         {
             return Err(StoreError::UnsupportedFormat);
         }
-        self.migration_effects(view, observed.current, observed.original_receipt.is_some())
+        let step = if observed.original_receipt.is_some() {
+            MigrationView::Resumed
+        } else {
+            MigrationView::InProgress
+        };
+        self.migration_effects(view, observed.current, step)
     }
     fn accept_resume(&self, original: MigrationResumeCommitFence<'_>) -> Result<(), StoreError> {
         self.fence("namespace-resume", || original.accept())
