@@ -81,7 +81,8 @@ def withhold_reply(node, client, held):
                 held.set()
 
 
-def run(endpoint: str, participant: list[str], timeout: int, *, environment=None, directory=None, required_marker=None):
+def run(endpoint: str, participant: list[str], timeout: int, *, environment=None, directory=None,
+        required_marker=None, on_retired=None):
     port = fixture_port(endpoint)
     if not participant or not 1 <= timeout <= 30:
         raise FixtureError("supply one client process and a timeout from 1 to 30 seconds")
@@ -144,6 +145,8 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
         raise FixtureError("the client did not report an unknown outcome after a withheld reply")
     # The caller still looks up the original command on the real node.
     marker, = observed_markers
+    if on_retired is not None:
+        on_retired(result)
     return marker.decode("ascii")
 
 

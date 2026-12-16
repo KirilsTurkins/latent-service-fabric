@@ -113,6 +113,7 @@ async fn stale_edit_does_not_refresh_expected_version() {
     println!("STALE_EDIT_ABORTED");
     if let Ok(request_id) = env::var("LSF_401_RETRY_ID") {
         let abort = command.proven_abort.unwrap();
+        request.invocation.as_mut().unwrap().activation_id = Some(request_id.clone());
         request.retry_attempt = Some(transaction::RetryAttempt {
             request_id,
             expected_abort: Some(abort.clone()),

@@ -33,11 +33,11 @@ def check_pause(client, operation, before):
     return receipt
 
 
-def controls(root, client, shared, participants):
+def controls(root, client, shared, participants, costs=None):
     for language in LANGUAGES:
         participant = participants[language]
         values = participant["observations"]
-        values["pending"] = invoke(root, client, language, "pending", application(shared, participant))
+        values["pending"] = invoke(root, client, language, "pending", application(shared, participant), costs=costs)
         before = dispatch.drained_dispatcher(client)["generation"]
         operation = "external-" + language + "-pause"
         client.evidence.record(operation + "-request", {"operationId": operation, "generation": before})
@@ -45,7 +45,7 @@ def controls(root, client, shared, participants):
         # Neither the application process nor its request inherits this token.
         options = dict(shared, TOKEN=lifecycle.TOKEN, CONTROL_ID=operation,
                        OWNER_EPOCH=before["ownerEpoch"], REVISION=before["revision"])
-        values["management"] = invoke(root, client, language, "management", options)
+        values["management"] = invoke(root, client, language, "management", options, costs=costs)
         receipt = check_pause(client, operation, before)
         values["pauseReceipt"] = receipt["receiptId"]
         client.evidence.passed(operation, {"receipt": receipt, "application": values["pending"]})
@@ -72,9 +72,9 @@ def accepted(campaign, effects):
     return rows
 
 
-def exercise(root, client, campaign, shared, participants, effects):
+def exercise(root, client, campaign, shared, participants, effects, costs):
     require(set(participants) == set(LANGUAGES), "external-incomplete-participants")
-    controls(root, client, shared, participants)
+    controls(root, client, shared, participants, costs)
     held = dispatch.drained_dispatcher(client)
     require(held["pendingEffects"] == "7" and held["claims"] == "0",
             "external-paused-original-effects-only")
@@ -95,7 +95,7 @@ def exercise(root, client, campaign, shared, participants, effects):
                 "deadLetterEffects", "unresolvedPayloadBytes")), "external-unresolved-effects")
     for language, participant in participants.items():
         values = application(shared, participant)
-        participant["observations"]["settled"] = invoke(root, client, language, "settled", values)
+        participant["observations"]["settled"] = invoke(root, client, language, "settled", values, costs=costs)
     require(accepted(campaign, effects) == rows, "external-acceptance-changed-by-history")
     client.evidence.passed("external-effect-acceptance", {"receipts": rows, "dispatcher": stopped})
     return {"recipientRecords": len(rows), "pausedOperations": len(participants), "pendingEffects": 0}

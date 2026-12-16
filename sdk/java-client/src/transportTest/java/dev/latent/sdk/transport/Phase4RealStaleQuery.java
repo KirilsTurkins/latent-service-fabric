@@ -38,7 +38,11 @@ public final class Phase4RealStaleQuery {
             String retryId = System.getenv("LSF_401_RETRY_ID");
             if (retryId != null) {
                 var retry = new Transactions.RetryAttempt(retryId, command.provenAbort());
-                var explicit = new Transactions.InvokeCommandRequest(request.profile(), request.invocation(),
+                var fresh = new Management.InvokeRequest(Optional.of(retryId), invocation.parentActivationId(),
+                        invocation.rootActivationId(), invocation.target(), invocation.payload(), invocation.mediaType(),
+                        invocation.deadlineUnixMillis(), invocation.priority(), invocation.idempotencyKey(),
+                        invocation.budget(), invocation.metadata());
+                var explicit = new Transactions.InvokeCommandRequest(request.profile(), Optional.of(fresh),
                         request.command(), request.inputFormat(), request.expectedVersions(), Optional.of(retry));
                 var retried = client.invokeCommand(explicit, new Management.CallOptions(Optional.of(15000L)))
                         .get(20, TimeUnit.SECONDS);

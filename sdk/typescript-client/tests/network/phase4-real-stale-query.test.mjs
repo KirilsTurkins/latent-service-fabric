@@ -21,7 +21,8 @@ test("stale edit retains the original expected version", { skip: process.env.LSF
     const requestId = process.env.LSF_401_RETRY_ID;
     if (requestId) {
       const retried = await client.invokeCommand({
-        ...request, retryAttempt: { requestId, expectedAbort: result.provenAbort },
+        ...request, invocation: { ...request.invocation, activationId: requestId },
+        retryAttempt: { requestId, expectedAbort: result.provenAbort },
       });
       assert.deepEqual(Buffer.from(retried.metadata.transactionIdentity.expectedVersions[0].version), version);
       const next = retried.value.command;

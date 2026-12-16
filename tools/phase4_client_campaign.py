@@ -11,7 +11,7 @@ from tools.static_api.node import policy
 from tools.java_transaction_qualification import configuration as cfg, lifecycle, pending_controls as dispatch
 from tools.java_transaction_qualification.campaign import Campaign, command_input, precondition
 from tools.java_transaction_qualification.inputs import require
-from tools import phase4_client_management
+from tools import phase4_client_management, phase4_client_metrics
 from tools.phase4_client_probes import LANGUAGES, invoke, probes
 
 
@@ -104,7 +104,7 @@ def restart(client, campaign, node, path, shared, participants):
                                                         "sameSubject": True, "sameTenant": True})
 
 
-def revoke_and_restore(root, client, documents, receipts, shared, participants):
+def revoke_and_restore(root, client, documents, receipts, shared, participants, costs):
     original = documents["policies"][cfg.STATE_POLICY]
     denied = copy.deepcopy(original)
     denied["rules"][0]["operations"].remove("read-result")
@@ -112,7 +112,7 @@ def revoke_and_restore(root, client, documents, receipts, shared, participants):
     for language, participant in participants.items():
         key = participant["commands"]["commit"]["clientKey"]
         participant["revoked"] = invoke(root, client, language, "scope",
-                                        dict(shared, COMMAND_KEY=key, SCOPE_TOKEN=shared["TOKEN"]))
+                                        dict(shared, COMMAND_KEY=key, SCOPE_TOKEN=shared["TOKEN"]), costs=costs)
     restored = policy(client, "policy", cfg.STATE_POLICY, original, revoked["generation"])
     client.evidence.passed("external-result-read-revocation", {"denied": revoked, "restored": restored})
 
@@ -134,6 +134,7 @@ def execute(root, client, configuration, path, signed, item, publication, docume
               "AGGREGATE_SERVICE": cfg.SERVICE, "AGGREGATE_ROUTE": cfg.DEPLOYMENT, "WALL_TIME_MILLIS": "120000",
               "TOKEN": cfg.TOKENS[cfg.ALICE], "ENDPOINT": node.process.startup_record["endpoint"]}
     participants = {}
+    costs = {language: [] for language in LANGUAGES}
     for index, language in enumerate(LANGUAGES):
         fields = {"EXPECTED_VERSION_HEX": bytes(current["key-version"]["some"]).hex()}
         saved = {}
@@ -144,7 +145,7 @@ def execute(root, client, configuration, path, signed, item, publication, docume
             key = language + "-sdk-lost-" + ("rejection" if rejected else "response")
             client.evidence.record(language + "-" + case + "-request",
                                    {"clientKey": key, "expectedVersion": fields["EXPECTED_VERSION_HEX"]})
-            marker = invoke(root, client, language, case, shared | fields)
+            marker = invoke(root, client, language, case, shared | fields, costs=costs)
             command = lifecycle.lookup(client, publication, key)
             original = original_fields(command, publication, key, rejected=rejected)
             require(command["commandId"] not in all_commands, "client-command-identity-reused")
@@ -160,7 +161,7 @@ def execute(root, client, configuration, path, signed, item, publication, docume
             client.evidence.passed(language + "-unknown-" + case, saved[case])
         participants[language] = {"commands": saved, "expectedVersion": fields["EXPECTED_VERSION_HEX"]}
     restart(client, campaign, node, path, shared, participants)
-    revoke_and_restore(root, client, documents, receipts, shared, participants)
+    revoke_and_restore(root, client, documents, receipts, shared, participants, costs)
     check_state(client, publication, 13, 7)
     view, current = campaign.query(7)
     for index, (language, row) in enumerate(participants.items()):
@@ -171,20 +172,20 @@ def execute(root, client, configuration, path, signed, item, publication, docume
             command = lifecycle.lookup(client, publication, key, credential=shared["TOKEN"])
             require(original_fields(command, publication, key, rejected=case == "reject") == saved["original"],
                     "external-original-changed-after-restart")
-            results[mode] = invoke(root, client, language, mode, shared | saved["original"])
+            results[mode] = invoke(root, client, language, mode, shared | saved["original"], costs=costs)
         committed = row["commands"]["commit"]
         for caller, subject in (("sameTenant", cfg.BOB), ("otherTenant", cfg.FOREIGN)):
             results[caller] = invoke(root, client, language, "scope", dict(shared, COMMAND_KEY=committed["clientKey"],
-                                                                        SCOPE_TOKEN=cfg.TOKENS[subject]))
+                                                                        SCOPE_TOKEN=cfg.TOKENS[subject]), costs=costs)
         versions = dict(shared, EXPECTED_VERSION_HEX=row["expectedVersion"])
-        results["conflict"] = invoke(root, client, language, "conflict", versions)
+        results["conflict"] = invoke(root, client, language, "conflict", versions, costs=costs)
         results["query"] = invoke(root, client, language, "query", dict(shared, QUERY_EXPECTED_COUNT="7",
                                   QUERY_EXPECTED_HEX=base64.b64decode(view["state-view"], validate=True).hex(),
-                                  QUERY_MINIMUM_HEX=committed["original"]["QUERY_MINIMUM_HEX"]))
+                                  QUERY_MINIMUM_HEX=committed["original"]["QUERY_MINIMUM_HEX"]), costs=costs)
         # Explicit test request on a durable abort only. The original captured
         # version remains stale, so a refreshed value would cause a real write.
         results["stale"] = invoke(root, client, language, "stale",
-                                  dict(versions, RETRY_ID=language + "-explicit-stale-retry"))
+                                  dict(versions, RETRY_ID=language + "-explicit-stale-retry"), costs=costs)
         row["retry"] = inspect_retry(client, language, publication, shared["TOKEN"])
         check_state(client, publication, 14 + index, 7)
         # The durable abort advances the namespace view without replacing the business key.
@@ -201,11 +202,13 @@ def execute(root, client, configuration, path, signed, item, publication, docume
     node.start(path.with_name("external-rotated.json"), current_session="external-dispatch")
     shared["ENDPOINT"] = node.process.startup_record["endpoint"]
     check_state(client, publication, 19, 7)
-    management = phase4_client_management.exercise(root, client, campaign, shared, participants, all_effects)
+    management = phase4_client_management.exercise(root, client, campaign, shared, participants, all_effects, costs)
     check_state(client, publication, 19, 0)
     node.stop()
     peer.stop()
     require(probes(root) == identities, "client-probe-changed-during-campaign")
-    return {"participants": participants, "probes": identities, "targetPublication": publication,
+    totals = {language: phase4_client_metrics.summarize(rows) for language, rows in costs.items()}
+    client.evidence.passed("external-process-usage", {"samples": costs, "totals": totals})
+    return {"participants": participants, "probes": identities, "targetPublication": publication, "clientUsage": totals,
             "guest": "java", "guestComponentDigest": item.component_digest, "pausedBeforeDispatch": len(all_effects),
             "afterRestart": True, "deliveryQualified": False, **management}

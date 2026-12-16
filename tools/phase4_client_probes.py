@@ -11,6 +11,7 @@ import time
 
 from tools.java_transaction_qualification.inputs import require
 from tools.owned_test_process import run_owned
+from tools.phase4_client_metrics import sample
 from tools.run_phase4_client_reply_loss import run as withhold
 
 LANGUAGES = ("rust", "c", "go", "typescript", "java", "dotnet")
@@ -125,7 +126,11 @@ def probes(root):
     return identities
 
 
-def invoke(root, client, language, case, variables):
+def invoke(root, client, language, case, variables, *, costs=None):
+    def retired(result):
+        if costs is not None:
+            costs[language].append(sample(case, result))
+
     command, _ = program(root, language, case)
     argv = [str(part) for part in command]
     mode = "cancel" if language == "c" and case == "reject" else MODES.get(case, case)
@@ -139,7 +144,7 @@ def invoke(root, client, language, case, variables):
         marker = "DROPPED_DISPATCH_UNKNOWN" if dropped else (
             "CANCELLED_DISPATCH_UNKNOWN" if case == "reject" else "CANCELLED_COMMIT_UNKNOWN")
         unknown = withhold(variables["ENDPOINT"], argv, 30, environment=env, directory=client.directory,
-                           required_marker=marker)
+                           required_marker=marker, on_retired=retired)
         require(unknown == ("LOST_RESPONSE_UNKNOWN" if case == "commit" else "LOST_REJECTION_UNKNOWN"),
                 "client-exact-unknown-outcome")
         return marker
@@ -151,4 +156,5 @@ def invoke(root, client, language, case, variables):
         marker = expected.replace("STALE_EDIT_ABORTED", "FENCED_RETRY_ABORTED").encode()
         require(result.output.splitlines().count(marker) == int("RETRY_ID" in variables),
                 "external-client-" + language + "-explicit-retry")
+    retired(result)
     return expected

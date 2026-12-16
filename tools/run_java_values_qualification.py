@@ -37,6 +37,7 @@ NAME = 'put-once-values'
 POSTSTAGE = poststage_http_inputs.VARIANT
 COLLECTORS = ('tools/run_java_values_qualification.py', 'tools/build_phase4_client_probes.py', 'tools/phase4_client_campaign.py',
               'tools/phase4_client_probes.py', 'tools/phase4_client_management.py', 'tools/run_phase4_client_reply_loss.py',
+              'tools/owned_process_worker.py', 'tools/owned_test_process.py', 'tools/phase4_client_metrics.py',
               'tools/java_transaction_qualification/acceptance_inputs.py',
               'tools/java_transaction_qualification/early_http_campaign.py',
               'tools/java_transaction_qualification/poststage_http_inputs.py',

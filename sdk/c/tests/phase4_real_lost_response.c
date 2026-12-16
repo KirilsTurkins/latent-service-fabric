@@ -158,6 +158,7 @@ int main(void) {
         if (getenv("LSF_401_RETRY_ID")) {
             proof.completion=(observed){0};
             proof.retry=true;
+            req.invocation.activation_id=str(required("LSF_401_RETRY_ID"));
             req.has_retry_attempt=true;
             req.retry_attempt=(latent_transaction_retry_attempt){
                 .request_id=str(required("LSF_401_RETRY_ID")), .has_expected_abort=true,

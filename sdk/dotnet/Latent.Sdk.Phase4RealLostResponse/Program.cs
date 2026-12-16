@@ -82,7 +82,11 @@ try
         Console.WriteLine("DOTNET_STALE_EDIT_ABORTED");
         if (Environment.GetEnvironmentVariable("LSF_401_RETRY_ID") is { } retryId)
         {
-            var retry = request with { RetryAttempt = new(retryId, command.ProvenAbort) };
+            var retry = request with
+            {
+                Invocation = invocation with { ActivationId = retryId },
+                RetryAttempt = new(retryId, command.ProvenAbort)
+            };
             var retried = await client.InvokeCommandAsync(retry, options);
             Check(retried.Metadata.Identity.ExpectedVersions is { Count: 1 } versions &&
                   versions[0].Version is { } previous && previous.Span.SequenceEqual(version), "retry precondition");

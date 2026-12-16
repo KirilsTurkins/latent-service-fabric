@@ -51,6 +51,7 @@ func TestPhase4StaleEditAgainstRealNode(t *testing.T) {
 	}
 	fmt.Println("GO_STALE_EDIT_ABORTED")
 	if id := os.Getenv("LSF_401_RETRY_ID"); id != "" {
+		req.Invocation.ActivationId = &id
 		req.RetryAttempt = &tx.RetryAttempt{RequestId: id, ExpectedAbort: c.ProvenAbort}
 		retried, err := client.InvokeCommand(ctx, req, profile.CallOptions{})
 		if err != nil {
