@@ -42,7 +42,10 @@ def runtime_profile(path: Path, expected_digest: str, selected: dict) -> dict:
     # bytes and validate the native manifest before extracting any SDK.
     raw = paths.read(path.parent, path.name, bundle.MAX_MANIFEST)
     require(digest(raw) == sha(expected_digest), "selected-runtime-manifest-changed")
-    value = decode(raw, bundle.MAX_MANIFEST)
+    return describe_runtime(decode(raw, bundle.MAX_MANIFEST), expected_digest, selected)
+
+
+def describe_runtime(value: dict, expected_digest: str, selected: dict) -> dict:
     try:
         verify.manifest(value, value["version"])
         engine = verify.transaction_engine(value["engine"])
@@ -56,6 +59,63 @@ def runtime_profile(path: Path, expected_digest: str, selected: dict) -> dict:
             "external-client-runtime-contract-mismatch")
     return {"sourceCommit": value["sourceCommit"], "archiveSha256": "sha256:" + value["archive"]["sha256"],
             "version": value["version"], "manifestSha256": expected_digest}
+
+
+def installed_manifest_digest(value: dict, authentication: dict) -> str:
+    """Recover the signed release.json identity only for the publisher's canonical inventory."""
+    from tools.native_runtime.common import encode as release_bytes
+    manifest = digest(release_bytes(value))
+    files = {value[key]["name"]: value[key]["sha256"] for key in ("archive", "bootstrap")}
+    files["release.json"] = manifest[7:]
+    checksums = "".join(f"{files[name]}  {name}\n" for name in sorted(files)).encode("ascii")
+    require(authentication.get("method") == "github-artifact-attestation"
+            and authentication.get("githubHostedRunnerRequired") is True
+            and digest(checksums)[7:] == authentication.get("checksumsSha256"),
+            "installed-client-release-inventory-mismatch")
+    return manifest
+
+
+def installed_runtime(layout, current: Path) -> dict:
+    """Linux helper only. Verify the selected install without sending any private node data."""
+    from tools.native_runtime import checks, files, lifecycle
+    from tools.native_runtime.layout import service_identity
+
+    identity = service_identity(layout)
+    lifecycle.require_settled_installation(layout)
+    installed = lifecycle.read_state(layout)
+    require(installed is not None and installed["status"] == "installed"
+            and current == layout.prefix / "releases" / installed["currentVersion"],
+            "current-client-runtime-required")
+    release = installed["releases"][installed["currentVersion"]]
+    metadata = release["metadata"]
+    manifest = installed_manifest_digest(metadata, release["authentication"])
+    lifecycle.verify_original_selection(layout, installed, identity)
+    node = checks.load(layout, identity)
+    require(isinstance(node.get("state"), dict) and node["state"].get("formatVersion") == 2
+            and node.get("budgetProfile", {}).get("mode") == "phase4",
+            "transaction-client-requires-stateful-workspace")
+    require(verify.abi_profile(current, node, metadata["engine"]) == TRANSACTION_HOST_ABI
+            and any(row["path"] == CONTRACT for row in metadata["files"]),
+            "installed-transaction-client-profile-unavailable")
+    profile = contract(files.read(current / CONTRACT, 1048576))
+    result = describe_runtime(metadata, manifest, profile)
+    lifecycle.require_settled_installation(layout)
+    require(checks.current(layout) == current, "client-runtime-changed")
+    return {"profile": profile, "runtime": result}
+
+
+def observed_runtime(observation, selected, expected_digest: str | None) -> dict:
+    members(observation, {"profile", "runtime"})
+    require(observation["profile"] == selected, "external-client-runtime-contract-mismatch")
+    runtime = members(observation["runtime"], {"version", "sourceCommit", "manifestSha256", "archiveSha256"})
+    require(isinstance(runtime["sourceCommit"], str) and verify.SOURCE.fullmatch(runtime["sourceCommit"])
+            and isinstance(runtime["version"], str) and verify.VERSION.fullmatch(runtime["version"]),
+            "invalid-client-runtime-identity")
+    sha(runtime["archiveSha256"])
+    actual = sha(runtime["manifestSha256"])
+    if expected_digest is not None:
+        require(actual == sha(expected_digest), "selected-runtime-manifest-changed")
+    return runtime
 
 
 def index_entry(selected: dict) -> dict:
@@ -100,9 +160,15 @@ def select(cache, selected, index_sha256, language):
     return entries, profile
 
 
-def install(root: Path, cache: Path, selected: dict, args) -> dict:
+def install(root: Path, cache: Path, selected: dict, args, *, observe=None) -> dict:
     entries, profile = select(cache, selected, args.index_sha256, args.language)
-    runtime = runtime_profile(args.runtime_manifest.absolute(), args.runtime_sha256, profile)
+    if observe is not None:
+        require(args.runtime_manifest is None, "one-client-runtime-selection-required")
+        runtime = observed_runtime(observe(), profile, args.runtime_sha256)
+    else:
+        require(args.runtime_manifest is not None and args.runtime_sha256 is not None,
+                "verified-runtime-manifest-digest-required")
+        runtime = runtime_profile(args.runtime_manifest.absolute(), args.runtime_sha256, profile)
     destination = paths.absolute(args.destination.absolute())
     require(not destination.is_relative_to(root) and not root.is_relative_to(destination),
             "external-client-destination-outside-state")

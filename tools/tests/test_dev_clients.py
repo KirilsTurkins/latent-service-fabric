@@ -105,6 +105,52 @@ class ClientSelection(unittest.TestCase):
             with self.assertRaisesRegex(DevError, "fresh-client-destination"):
                 self.install(name)
 
+    def test_workspace_selection_matches_independent_native_digest_before_materialization(self):
+        from unittest.mock import Mock, patch
+        manifest = digest(self.release.read_bytes())
+        entries = {item["name"]: item["sha256"] for item in (self.runtime["archive"], self.runtime["bootstrap"])}
+        entries["release.json"] = manifest[7:]
+        inventory = "".join(f"{entries[name]}  {name}\n" for name in sorted(entries)).encode("ascii")
+        proof = {"checksumsSha256": digest(inventory)[7:], "method": "github-artifact-attestation",
+                 "githubHostedRunnerRequired": True}
+        self.assertEqual(client.installed_manifest_digest(self.runtime, proof), manifest)
+        for changed in (dict(self.runtime, sourceCommit="0" * 40), dict(self.runtime, version="1.0.0")):
+            with self.assertRaisesRegex(DevError, "inventory-mismatch"):
+                client.installed_manifest_digest(changed, proof)
+        for change in ({"checksumsSha256": "0" * 64}, {"method": "unverified"}, {"githubHostedRunnerRequired": False}):
+            with self.assertRaisesRegex(DevError, "inventory-mismatch"):
+                client.installed_manifest_digest(self.runtime, {**proof, **change})
+        target = self.root / "client"
+        base = ["--state-root", str(self.state), "dev", "client", str(target), "--language", "go",
+                "--bundle", self.bundle, "--index-sha256", self.pin]
+        profile = client.contract(self.contract)
+        runtime = client.runtime_profile(self.release, manifest, profile)
+        connection = Mock()
+        connection.call.return_value = {"profile": profile, "runtime": runtime}
+        with patch.object(cli, "_backend", return_value=(self.state, connection)):
+            with self.assertRaisesRegex(DevError, "digest-required"):
+                cli.dispatch(cli.parser().parse_args([*base, "--runtime-manifest", str(self.release)]))
+            connection.call.assert_not_called()
+            self.release.unlink()
+            args = cli.parser().parse_args([*base, "--workspace", "selected", "--runtime-sha256", self.pin])
+            with self.assertRaisesRegex(DevError, "manifest-changed"):
+                cli.dispatch(args)
+            connection.call.assert_called_once_with("doctor", {"transactionClient": True}, timeout=90)
+            self.assertFalse(target.exists())
+            args.runtime_sha256 = None
+            for changed in ({"runtime": dict(runtime, sourceCommit="bad")},
+                            {"profile": dict(profile, contractSha256=digest(b"foreign"))},
+                            {"runtime": dict(runtime, token="unexpected")},
+                            {"runtime": dict(runtime, manifestSha256="invalid")}):
+                connection.call.return_value = {"profile": profile, "runtime": runtime, **changed}
+                with self.assertRaises(DevError):
+                    cli.dispatch(args)
+                self.assertFalse(target.exists())
+            connection.call.return_value = {"profile": profile, "runtime": runtime}
+            result = cli.dispatch(args)
+            self.assertEqual(result["runtime"], runtime)
+            self.assertEqual(result, decode((target / "client-selection.json").read_bytes()))
+
     def test_wrong_abi_old_node_changed_profile_and_wrong_target_refuse_before_output(self):
         for case in ("abi", "missing", "contract", "wire", "target"):
             doc = copy.deepcopy(self.runtime)

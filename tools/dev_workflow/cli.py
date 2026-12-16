@@ -68,8 +68,10 @@ def parser() -> argparse.ArgumentParser:
     client.add_argument("--language", choices=external_client.LANGUAGES, required=True)
     client.add_argument("--bundle", required=True)
     client.add_argument("--index-sha256", required=True)
-    client.add_argument("--runtime-manifest", type=Path, required=True)
-    client.add_argument("--runtime-sha256", required=True)
+    runtime = client.add_mutually_exclusive_group(required=True)
+    runtime.add_argument("--runtime-manifest", type=Path, help="authenticated release.json, requires --runtime-sha256")
+    runtime.add_argument("--workspace", help="read the current transaction profile from the verified Linux installation")
+    client.add_argument("--runtime-sha256", help="pin the expected native manifest, optional for --workspace")
     verify = dev.add_parser("acquire", help="verify a preprovisioned offline developer bundle into the private cache")
     for option in ("bundle-directory", "publisher-policy", "trusted-root", "verifier"):
         verify.add_argument("--" + option, type=Path, required=True)
@@ -339,7 +341,12 @@ def dispatch(args) -> dict:
         require(selected["archive"]["sha256"] == "sha256:" + args.bundle, "verified-bundle-cache-identity")
         if args.command == "client":
             from . import external_client
-            return external_client.install(root, cache, selected, args)
+            if args.workspace is None:
+                return external_client.install(root, cache, selected, args)
+            workspace, connection = _backend(root, args.workspace)
+            require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
+            return external_client.install(root, cache, selected, args,
+                observe=lambda: connection.call("doctor", {"transactionClient": True}, timeout=90))
         if args.command == "provision":
             require(selected["target"] == "linux-x86_64-wsl-rootfs", "verified-wsl-image-required")
             entry = next((item for item in selected["files"] if item["path"] == "rootfs.tar"), None)

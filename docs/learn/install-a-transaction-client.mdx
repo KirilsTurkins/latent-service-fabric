@@ -13,14 +13,15 @@ candidate and a previously installed, transaction-enabled native runtime.
 Start in Bash with the [Linux workspace inputs](../start/development-workspace.md#if-you-use-linux).
 Keep the verified `latent-dev` frontend, private state directory, publisher
 policies, trust root and pinned verifier. For a client-only machine, you can
-skip the workspace connection and compiler installation. Use the operator's
-authenticated native manifest and have access to the node's management
-loopback endpoint.
+skip the workspace connection and compiler installation. You can select a
+runtime from an existing workspace or use the operator's authenticated
+native manifest. To run the application, you also need access to the
+node's management loopback endpoint.
 
 From the successful Developer tools run selected by the developer policy,
 download `developer-external-clients-candidate-<commit>` into
 `$Inputs/clients`. Use the artifact directory containing
-`developer-bundle.json` and `attestation.json`. Set `RuntimeDigest` to the
+`developer-bundle.json` and `attestation.json`. For the separate-manifest path, set `RuntimeDigest` to the
 trusted SHA-256 of the **verified** native `release.json` including the
 `sha256:` prefix. The Linux workspace setup saves this value from
 `result.releaseManifestSha256` in the successful `dev install` response.
@@ -50,9 +51,36 @@ the parent directory private and writable.
 ```bash
 Language=rust
 Destination="$HOME/order-draft-client-$Language"
+```
+
+Choose one of the following commands. With a configured transaction
+workspace and a matching current frontend and helper, select the installation
+directly. Set `Workspace` to the name you connected earlier.
+
+```bash
+dev client "$Destination" --language "$Language" \
+    --bundle "$Bundle" --index-sha256 "$Index" --workspace "$Workspace"
+```
+
+The helper checks the active release, the installed files and the signed
+checksum inventory recorded during installation. It reads no project and
+starts no node. Only the public runtime and contract identities return to
+the frontend. To require a particular installation, also pass
+`--runtime-sha256 "$RuntimeDigest"`. An interrupted upgrade, disabled
+transaction profile or changed selection stops the command. No client is
+written on a failed check.
+
+For a separate machine, use the operator's verified manifest and digest.
+
+```bash
 dev client "$Destination" --language "$Language" \
     --bundle "$Bundle" --index-sha256 "$Index" \
     --runtime-manifest "$Inputs/native/release.json" --runtime-sha256 "$RuntimeDigest"
+```
+
+After either selection, enter the application SDK directory.
+
+```bash
 cd "$Destination/clients/$Language"
 ```
 

@@ -310,6 +310,11 @@ def dispatch(request: dict) -> dict:
             from .tool_install import install as install_tools
             return install_tools(root, arguments)
         if operation == "doctor":
+            if "transactionClient" in arguments:
+                from .external_client import installed_runtime
+                members(arguments, {"transactionClient"})
+                require(arguments["transactionClient"] is True, "explicit-client-runtime-selection-required")
+                return installed_runtime(*installation(root))
             if "transaction" in arguments:
                 from .transaction_doctor import inspect
                 members(arguments, {"transaction"})
