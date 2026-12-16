@@ -281,13 +281,17 @@ mod tests {
         assert_ne!(authority, identity(&make(wire)));
     }
 
-    #[test]
-    fn identity_pins_event_provider_authority_and_http_dispatch_mode() {
-        let mut wire = crate::config::state::tests::input();
-        let event = serde_json::json!({"requirementsDigest":format!("sha256:{}", "d".repeat(64)),
+    fn dispatch_settings() -> serde_json::Value {
+        serde_json::json!({"requirementsDigest":format!("sha256:{}", "d".repeat(64)),
             "providerId":"events","providerIncarnation":"e".repeat(64),"credentialReference":"event-secret",
             "stagingBinding":"intent-stage","stagingPolicies":["stage"],"dispatchBinding":"intent-dispatch",
-            "dispatchPolicies":["dispatch"],"dispatchAuthority":{"formatVersion":1,"mode":"signed-service-integration"}});
+            "dispatchPolicies":["dispatch"],"dispatchAuthority":{"formatVersion":1,"mode":"signed-service-integration"}})
+    }
+
+    #[test]
+    fn identity_pins_event_provider_authority() {
+        let mut wire = crate::config::state::tests::input();
+        let event = dispatch_settings();
         let base: crate::config::state::StateConfig = serde_json::from_value(wire.clone()).unwrap();
         let original =
             crate::config::state::derive(&base, &std::env::temp_dir().join("state-settings"))
@@ -346,8 +350,12 @@ mod tests {
             .dispatch_authority
             .format_version += 1;
         assert_ne!(identity(&changed_authority), selected_identity);
+    }
+
+    #[test]
+    fn identity_pins_http_dispatch_mode_and_retained_publication() {
         let mut http = crate::config::state::tests::input();
-        let mut http_effect = event;
+        let mut http_effect = dispatch_settings();
         http_effect
             .as_object_mut()
             .unwrap()
