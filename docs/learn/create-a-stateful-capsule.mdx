@@ -336,12 +336,17 @@ Keep the overflow check and addition unchanged.
 | C#/.NET | `app/src/Main.cs` | `request.reject` | `request.reject \|\| request.delta == 0` |
 | TypeScript | `app/src/main.ts` | `request.reject` | `request.reject \|\| request.delta === 0` |
 
-Save and look for a new component digest with
-`publicationAttempted` set to false. Introduce a syntax error, observe
-the failed build, then restore the file. The last deployed revision
-stays active. Review and sign the new revision before switching it in.
-After an ordinary restart the original command and committed state are
-still recoverable.
+Save and note the new component digest. Check that `publicationAttempted`
+is false. Delete just the final `0` from the new comparison and save
+again. Wait for `edit-failed` at the build step, then put the `0` back
+and save. The next `built` event should have the same digest as the first
+successful edit.
+
+The original deployment stays active through all three saves. Stop the
+watcher with `dev down --workspace test-stateful`. Restart with
+`dev up --workspace test-stateful` and check the original client key
+and effect ID from step 5. The stream should still have one event.
+Review and sign the new revision before switching it in.
 
 Run `dev down --workspace test-stateful` again. Keep the workspace if a
 command or provider outcome is unresolved. After confirming delivery and

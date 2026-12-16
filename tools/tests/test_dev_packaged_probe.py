@@ -189,6 +189,26 @@ class PackagedProbe(unittest.TestCase):
                     windows.configure_test(api, item, 'signed-fixture')
         self.assertEqual(api.call.call_count, 6)
 
+    def test_watch_edits_match_all_six_template_sources_and_the_published_instructions(self):
+        from tools import dev_packaged_transaction as transaction
+        from tools.prepare_dev_packaged_probe import ROOT
+        guide = (ROOT / 'docs/learn/create-a-stateful-capsule.mdx').read_text(encoding='utf-8')
+        self.assertEqual(set(transaction.EDITS), {'c', 'dotnet', 'go', 'java', 'rust', 'typescript'})
+        for language, (condition, extra) in transaction.EDITS.items():
+            with self.subTest(language=language):
+                path = transaction.SOURCES[language]
+                source = (ROOT / 'examples/rust-capsules/transactional-aggregate/component.rs' if language == 'rust'
+                          else ROOT / f'sdk/{language}-guest/templates/transactional-aggregate{Path(path).suffix}')
+                original = source.read_bytes()
+                updated, broken = transaction.edit(language, original)
+                self.assertIn(f'`{path}` | `{condition}` | `{condition} \\|\\| {extra}`', guide)
+                self.assertEqual(updated.replace(f'{condition} || {extra}'.encode(), condition.encode()), original)
+                self.assertEqual(updated.count(f'{condition} || {extra}'.encode()), 1)
+                self.assertNotEqual(broken, updated)
+                for invalid in (b'', updated, original + original):
+                    with self.assertRaisesRegex(ProbeFailure, 'specific-maintained-aggregate-source'):
+                        transaction.edit(language, invalid)
+
     def test_watch_requires_a_corrected_build_and_the_original_deployment_after_restart(self):
         from types import SimpleNamespace
         from unittest.mock import Mock, patch
@@ -205,7 +225,7 @@ class PackagedProbe(unittest.TestCase):
         original = {**retained, 'afterEdit': True}
         def run(restored, after):
             code.write_bytes(b'if (frame->reject)')
-            item = {'workspace': workspace, 'project': str(self.root), 'build': initial['build'],
+            item = {'workspace': workspace, 'language': 'c', 'project': str(self.root), 'build': initial['build'],
                     'retained': retained, 'active': {'node': 'first'}, 'installedOperator': True,
                     'originalOutcomes': {'rejected': 'first', 'committed': 'second'}}
             events = []

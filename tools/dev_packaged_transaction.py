@@ -328,15 +328,35 @@ def exercise(api, config, item):
     api.down(name)
 
 
+# Conditions from the maintained transactional-aggregate sources. The
+# qualification edits only a disposable copy made by the installed frontend.
+EDITS = {
+    'rust': ('request.reject', 'request.delta == 0'),
+    'c': ('frame->reject', 'frame->delta == 0'),
+    'java': ('request.reject()', 'request.delta() == 0'),
+    'go': ('request.Reject', 'request.Delta == 0'),
+    'dotnet': ('request.reject', 'request.delta == 0'),
+    'typescript': ('request.reject', 'request.delta === 0'),
+}
+
+
+def edit(language, before):
+    condition, extra = EDITS[language]
+    start, end = ('if ', ' {') if language in ('rust', 'go') else ('if (', ')')
+    marker = (start + condition + end).encode()
+    require(before.count(marker) == 1, 'specific-maintained-aggregate-source')
+    replacement = start + condition + ' || ' + extra
+    # Delete the right operand in the same expression for the broken save.
+    return (before.replace(marker, (replacement + end).encode()),
+            before.replace(marker, (replacement.removesuffix('0') + end).encode()))
+
+
 def watch(api, config, item, *, tool_root=None):
     workspace = item['workspace']
     project = Path(item['project'])
-    code = project / 'app/src/main.c'
-    before = code.read_bytes()
-    marker = b'if (frame->reject)'
-    require(before.count(marker) == 1, 'specific-maintained-c-aggregate-source')
-    updated = before.replace(marker, b'if (frame->reject || frame->delta == 0)')
-    broken = updated + b'\n#error deliberate compiler failure in disposable aggregate\n'
+    language = item['language']
+    code = project / SOURCES[language]
+    updated, broken = edit(language, code.read_bytes())
     api.start(workspace, project=project, build_only=True,
               **({'tool_root': tool_root} if tool_root is not None else {}))
     process = api.running[workspace]
@@ -368,6 +388,8 @@ def watch(api, config, item, *, tool_root=None):
                 and not any(event.get('event') == 'deployed' for event in process.events()),
                 'corrected-build-must-not-replace-the-running-deployment')
         item['editedComponent'] = component
+        item['failedEdit'] = {'path': SOURCES[language], 'code': failure['code'], 'phase': failure['phase'],
+                              'uncertain': failure['uncertain']}
         item['correctedBuild'] = restored['build']['attempt']
     finally:
         try:
@@ -425,16 +447,11 @@ def campaign(api, config, helper_sha, target, *, backend_config=None, project_pa
     exercise(api, config, item)
     if target == 'wsl':
         item['portableBoundary'] = portable_refusal(api, item, portable_bundle)
-    # One watch/edit/failure path per advertised backend. Each additional
-    # recipe executes admission, query, rejection and lost-commit recovery.
-    if language == 'c':
-        watch(api, config, item)
-    else:
-        item['preservedSource'] = item['originalSource']
-    item['watchExercised'] = language == 'c'
+    watch(api, config, item)
+    item['watchExercised'] = True
     if not item['installedOperator']:
         item['retirement'] = guest(api, config, item, 'retire-peer')
-    item['purge'] = api.call('purge', '--workspace', name, '--confirm-workspace', name, timeout=180)
+    item['purge'] = api.call('purge', '--workspace', name, '--confirm-workspace', name, timeout=660)
     if item['installedOperator']:
         require('aggregate-peer-private' in item['purge']['fixtureDirectoriesRemoved'], 'installed-peer-purge-required')
         item['retirement'] = {'peerRetired': True}

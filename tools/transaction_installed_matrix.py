@@ -4,6 +4,7 @@ import json
 import re
 
 from tools import sdk_network_qualification as actions
+from tools.dev_packaged_transaction import SOURCES
 from tools.dev_workflow.common import TRANSACTION_HOST_ABI
 from tools.sdk_network_cases import digest, require
 from tools.sdk_packaged_installation import JOBS, SELECTION, candidate_runs, recovery
@@ -96,22 +97,26 @@ def application(value, matrix, language, target):
             and lost['commit']['effectIds'] == [event['effectId']] and retained['retainedCount'] == '1'
             and all(lost[key] == retained[key] and lost[key] for key in ('commandId', 'attemptId')),
             'lost original result, repeated delivery or missing retained read')
-    require(value['retirement']['peerRetired'] is True and value['purge']['state'] == 'purged'
-            and value['watchExercised'] is (language == 'c'), 'incomplete owned workspace retirement')
+    require(value['retirement']['peerRetired'] is True and value['purge']['state'] == 'purged',
+            'incomplete owned workspace retirement')
+    require(value['watchExercised'] is True, 'missing compiler failure and correction')
     original, preserved = digest(value['originalSource']), digest(value['preservedSource'])
-    if language == 'c':
-        final = value['finalDown']
-        require(digest(value['editedComponent']) != component and preserved != original and value['correctedBuild']
-                and value['afterEditRestart'] == value['afterEdit'] == {**retained, 'afterEdit': True}
-                and final['node'] == stopped['node'] and final['state'] == 'stopped' and final['reaped'] is True
-                and final['cleanShutdown'] is True and final['dataRetained'] is True, 'lost last deployed revision')
-    else:
-        require(original == preserved, 'unexpected authored source replacement')
+    failed = value['failedEdit']
+    require(failed['phase'] == 'build' and failed['uncertain'] is False
+            and failed['path'] == SOURCES[language] and failed['code'] == 'guest-build-failed-last-deployment-retained',
+            'unconfirmed failure in the selected guest source')
+    final = value['finalDown']
+    edited = digest(value['editedComponent'])
+    require(edited != component and preserved != original and value['correctedBuild']
+            and value['afterEditRestart'] == value['afterEdit'] == {**retained, 'afterEdit': True}
+            and final['node'] == stopped['node'] and final['state'] == 'stopped' and final['reaped'] is True
+            and final['cleanShutdown'] is True and final['dataRetained'] is True, 'lost last deployed revision')
     return {'language': language, 'backend': target, 'component': component,
             'application': digest(build['source']), 'packager': digest(build['packager']),
             'runtime': digest(install['archiveSha256']), 'manifest': digest(install['releaseManifestSha256']),
             'compiler': compiler['toolBundle'], 'recovered': True, 'eventPayload': digest(event['payloadSha256']),
-            'originalKeyLookups': checked_decisions(value), 'editAndFailure': language == 'c', 'purged': True}
+            'originalKeyLookups': checked_decisions(value), 'editAndFailure': True, 'editedComponent': edited,
+            'editedSource': preserved, 'purged': True}
 
 
 def read_report(reports, path, kind, source):

@@ -246,18 +246,28 @@ class Distribution(unittest.TestCase):
                                  "cleanShutdown": True, "dataRetained": True},
                  "retained": {**original, "publication": "p", "retainedCount": "1"},
                  "discarded": {**original, "applications": 1, "commit": {"effectIds": ["effect"]}},
-                 "originalSource": sha(10), "preservedSource": sha(10), "watchExercised": False,
+                 "originalSource": sha(10), "preservedSource": sha(11), "watchExercised": True,
+                 "failedEdit": {"path": "app/src/main.go", "phase": "build", "uncertain": False,
+                                "code": "guest-build-failed-last-deployment-retained"},
+                 "editedComponent": sha(12), "correctedBuild": "third",
                  "purge": {"state": "purged"}, "retirement": {"peerRetired": True}}
+        value["finalDown"] = value["afterCreate"]
+        value["afterEditRestart"] = value["afterEdit"] = {**value["retained"], "afterEdit": True}
         value.update({name: {"status": "passed"} for name in ("firstRead", "rejected", "freshRead")})
         value.update({name: {"publication": "p"} for name in ("review", "authority", "deployment")})
         def verify(row):
             return matrix.application(row, builds, "go", "direct")
         self.assertEqual(verify(value)["runtime"], sha(9))
+        self.assertEqual(verify(value)["editedComponent"], sha(12))
         for change in ({"tools": dict(tools, bundle=sha(11)[7:])}, {"build": dict(build, toolInventory=sha(12))},
                        {"afterCreate": dict(value["afterCreate"], dataRetained=False)},
                        {"active": dict(value["active"], node="another")},
-                       {"discarded": dict(value["discarded"], applications=2)}, {"watchExercised": True},
-                       {"retained": dict(value["retained"], attemptId="other")}, {"preservedSource": sha(11)}):
+                       {"discarded": dict(value["discarded"], applications=2)}, {"watchExercised": False},
+                       {"failedEdit": dict(value["failedEdit"], uncertain=True)},
+                       {"failedEdit": dict(value["failedEdit"], path="app/src/lib.rs")},
+                       {"afterEditRestart": dict(value["afterEdit"], retainedCount="2")},
+                       {"editedComponent": sha(4)}, {"correctedBuild": ""},
+                       {"retained": dict(value["retained"], attemptId="other")}, {"preservedSource": sha(10)}):
             with self.subTest(field=list(change)), self.assertRaises(ValueError):
                 verify({**value, **change})
 
