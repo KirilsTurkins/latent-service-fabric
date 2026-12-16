@@ -1,7 +1,7 @@
 """Read public build artifacts and isolation observations from an exact owned user."""
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shlex
 
@@ -16,7 +16,8 @@ OBSERVER = r'''
 import hashlib,json,os,pwd,re,stat,sys
 from pathlib import Path
 name,mode,*options=sys.argv[1:]
-assert re.fullmatch(r'test-packaged-(rust(?:-failure|-clock|-watch|-expiry|-unknown|-newcomer)?|c|java|dotnet|go|typescript)',name)
+assert (re.fullmatch(r'test-packaged-(rust(?:-failure|-clock|-watch|-expiry|-unknown|-newcomer)?|c|java|dotnet|go|typescript)',name)
+        or (name=='test-tx-c-wsl' and mode=='artifact'))
 account=pwd.getpwuid(os.getuid()); assert os.getuid()!=0
 root=Path(account.pw_dir)/'.lsf-dev'/name
 def document(path):
@@ -112,8 +113,11 @@ def guest_argv(api, item, guest):
                 and config['host'] == '127.0.0.1' and config['port'] == 2222
                 and config['ssh'] == '/usr/bin/ssh', 'owned-loopback-ssh-observer-target')
         for field in ('identityFile', 'knownHosts'):
-            require(Path(config[field]).is_absolute() and not any(c in config[field] for c in ('"', '\\', '%', '${'))
-                    and not any(ord(c) < 32 for c in config[field]), 'literal-ssh-observer-path')
+            # The observer always invokes /usr/bin/ssh on Linux, even when
+            # its command construction is checked on a Windows runner.
+            require(isinstance(config[field], str) and PurePosixPath(config[field]).is_absolute()
+                    and '..' not in PurePosixPath(config[field]).parts and not any(c in config[field] for c in ('"', '\\', '%', '${'))
+                    and not any(ord(c) < 32 or ord(c) == 127 for c in config[field]), 'literal-ssh-observer-path')
         return [config['ssh'], '-F', '/dev/null', '-T', '-a', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
                 '-o', 'IdentitiesOnly=yes', '-o', 'ForwardAgent=no', '-o', 'ClearAllForwardings=yes',
                 '-o', 'PermitLocalCommand=no', '-o', 'ProxyCommand=none', '-o', 'ConnectTimeout=10',

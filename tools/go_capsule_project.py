@@ -110,9 +110,21 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
             requirements = current_event_requirements(project, files["transaction-binding.json"], event_profile)
             files[EVENT_REQUIREMENTS] = json.dumps(requirements, indent=2).encode() + b"\n"
     files["sdk-lock.json"] = json.dumps(lock, indent=2).encode() + b"\n"
+    go_version = json.loads(vendor["sdk/go-guest/toolchain.lock.json"])["go"]["version"]
     files["README.md"] = (f"# {name}\n\nEdit `src/main.go` and `wit/world.wit`. Keep `vendor/lsf` unchanged.\n"
-        "Build with `tools/go_capsule.py` from the SDK checkout. Generated export package names follow WIT.\n"
-        "The root `go.mod` and `go.sum` are the reviewed module template used by the builder; keep their exact dependency graph.\n"
+        "Generated export package names follow WIT. Keep the SDK requirements in `go.mod` and `go.sum`.\n\n"
+        "For a Linux frontend project set `GO_TOOLS` to the verified directory from `dev install-tools` "
+        "and `GO_PROJECT` to the directory containing `latent.project.json`. Use the installed recipe.\n\n"
+        "```bash\n"
+        'go_sdk() { "$GO_TOOLS/sdk/bin/python" -I -B "$GO_TOOLS/recipe/tools/go_capsule.py" "$@"; }\n'
+        'go_sdk add "$GO_PROJECT" example.com/words --version v0.0.0 --path "$ModuleDir" --installed-go\n'
+        'go_sdk lock "$GO_PROJECT" --installed-go\n'
+        'go_sdk resolve "$GO_PROJECT" --installed-go --candidate "$Candidate"\n'
+        "```\n\n"
+        "Set `ModuleDir` to the external module and import it in your source before locking. "
+        "Use a fresh candidate path. Review its modules and digest before accepting with `review-lock --expect`. "
+        "Trust the reviewed capture, then build offline with `dev build`. "
+        f"Standalone source projects can use `tools/go_capsule.py` with `--go PATH` to {go_version}.\n"
         "No capability is granted by this project. The Go runtime requires explicit clock and random grants.\n").encode()
     directory = fresh(directory)
     for name, data in sorted(files.items()):

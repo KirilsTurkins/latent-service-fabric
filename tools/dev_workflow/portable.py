@@ -66,7 +66,7 @@ def execute(executable: Path, source: Path, artifacts: Path, descriptor: dict,
                  for name in descriptor["scenarios"]]
     document = scenarios.validate({"schemaVersion": "latent.dev.scenarios.v1",
         "scenarios": [case for item in documents for case in item["scenarios"]]}, "portable")
-    require(set(selection) <= {case["id"] for case in document["scenarios"]}, "unknown-test-selection")
+    scenarios.check_selection(document, selection, descriptor["scenarios"][0])
     content = {name: paths.read(artifacts, descriptor["artifacts"][name])
                for name in ("component", "capsule", "contracts")}
     manifest = decode(content["capsule"])

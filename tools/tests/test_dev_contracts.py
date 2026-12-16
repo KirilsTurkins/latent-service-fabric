@@ -25,7 +25,92 @@ def descriptor():
                           "packageRoot": "output/package"}, "scenarios": ["src/tests.json"]}
 
 
+def example_project(source):
+    source.mkdir()
+    folder = source / "src"
+    folder.mkdir()
+    (source / "latent.project.json").write_bytes(common.encode(descriptor()))
+    (folder / "tests.json").write_bytes(common.encode({"schemaVersion": "latent.dev.scenarios.v1", "scenarios": [{
+        "id": "greeting-0", "service": "examples/sample", "contract": "examples:greeting/api@1.0.0",
+        "function": "greet", "input": "src/in.json", "mediaType": "application/vnd.latent.wit-values.v1+json",
+        "expect": {"category": "success", "payload": "src/expected.json"}, "requires": [],
+        "timeoutMillis": 1000, "required": True, "fixtures": []}]}))
+    (folder / "in.json").write_bytes(b'["Kit"]')
+    (folder / "expected.json").write_bytes(b'["Hi Kit"]')
+    (folder / "source.rs").write_bytes(b'fn greet() {}')
+
+
 class NodeTestIdentity(unittest.TestCase):
+    def test_explicit_project_selects_exact_accepted_source_and_recipe_before_fixtures(self):
+        from tools.dev_workflow import aggregate_operator, build_client, cli, helper, node_scenarios
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root, source, other = base / "controller", base / "greeting", base / "shipping"
+            paths.new_directory(root)
+            workspace = state.workspace(root, "test-sample", create=True)
+            example_project(source)
+            example_project(other)
+            (other / "src/source.rs").write_bytes(b'fn ship() {}')
+            recipe, snapshot = build_client.selection(source)
+            expected = {"recipe": recipe, "source": snapshot}
+            calls = []
+
+            class Connection:
+                def call(self, operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    return helper.test(workspace, arguments)
+
+            def select(*extra):
+                name = "transactional-aggregate-update" if "--with-aggregate-peer" in extra else "greeting-0"
+                return cli.dispatch(cli.parser().parse_args(["--state-root", str(root), "dev", "test",
+                    "--workspace", "test-sample", "--environment", "node", "--select", name, *extra]))
+
+            explicit = ["--project", str(source)]
+            arguments = {"environment": "node", "selection": ["greeting-0"]}
+            mismatch = "test-project-mismatch-rebuild-and-deploy"
+            with patch.object(cli, "_backend", return_value=(workspace, Connection())), \
+                    patch.object(aggregate_operator, "exercise") as fixture, patch.object(node_scenarios, "run") as run:
+                with self.assertRaisesRegex(common.DevError, mismatch) as absent:
+                    select(*explicit)
+                self.assertIn("dev deploy", absent.exception.diagnostics[0]["message"])
+                state.atomic(workspace, "project.json", {"trust": recipe, "snapshot": snapshot})
+                state.atomic(workspace, "last-build.json", {"receipt": {**expected, "recipe": common.digest(b"old")}})
+                with self.assertRaisesRegex(common.DevError, mismatch):
+                    select(*explicit)
+                state.atomic(workspace, "last-build.json", {"receipt": expected})
+                with self.assertRaisesRegex(common.DevError, mismatch):
+                    select("--project", str(other))
+                for name in ("src/source.rs", "src/expected.json", "latent.project.json"):
+                    file = source / name
+                    original = file.read_bytes()
+                    if name == "latent.project.json":
+                        changed = descriptor()
+                        changed["build"]["timeoutSeconds"] += 1
+                        file.write_bytes(common.encode(changed))
+                        self.assertEqual(build_client.selection(source)[1], snapshot)
+                    else:
+                        file.write_bytes(original + b" ")
+                    with self.assertRaisesRegex(common.DevError, mismatch):
+                        select(*explicit, "--with-aggregate-peer", "--allow-transaction-commands")
+                    file.write_bytes(original)
+                with patch.object(helper.build, "accepted", side_effect=common.DevError("build-receipt-modified")):
+                    with self.assertRaisesRegex(common.DevError, "build-receipt-modified"):
+                        select(*explicit, "--with-aggregate-peer", "--allow-transaction-commands")
+                for extra in (["--artifacts", str(source)], ["--portable-bundle", "a" * 64], ["--controlled-development"]):
+                    with self.assertRaisesRegex(common.DevError, "portable-inputs-require-portable-environment"):
+                        select(*extra)
+                fixture.assert_not_called()
+                run.assert_not_called()
+                with self.assertRaises(common.DevError):
+                    helper.test(workspace, {**arguments, "expectedProject": {"recipe": recipe}})
+                select(*explicit)
+                self.assertEqual(calls[-1], ("test", {**arguments, "expectedProject": expected}))
+                run.assert_called_once_with(workspace, arguments)
+                select()
+                self.assertEqual(calls[-1], ("test", arguments))
+                self.assertEqual(run.call_count, 2)
+                self.assertEqual({name for name, _ in calls}, {"test"})
+
     def test_confirmed_target_uses_the_observed_route_generation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

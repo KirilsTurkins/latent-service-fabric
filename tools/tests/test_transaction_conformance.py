@@ -238,6 +238,7 @@ class Distribution(unittest.TestCase):
         original = {"accepted": {"sequence": 1, "effectId": "effect", "payloadSha256": sha(7)},
                     "commandId": "command", "attemptId": "attempt"}
         value = {"language": "go", "passed": True, "target": "direct", "tools": tools, "installation": install,
+                 "installedOperator": False,
                  "build": build, "publication": {"publication": "p", "deployed": False, "componentDigest": sha(4)},
                  "activation": {"publication": "p", "activated": True}, "namespace": {"audited": True},
                  "management": {"node": "same", "state": "ready"}, "active": {"node": "same", "state": "ready"},
@@ -259,6 +260,43 @@ class Distribution(unittest.TestCase):
                        {"retained": dict(value["retained"], attemptId="other")}, {"preservedSource": sha(11)}):
             with self.subTest(field=list(change)), self.assertRaises(ValueError):
                 verify({**value, **change})
+
+    def test_decisions_require_the_original_attempt_and_matching_acknowledgement(self):
+        from tools.transaction_installed_matrix import checked_decisions
+        rejected = {"disposition": "COMMAND_OUTCOME_REJECTED", "applicationStateCommitted": False,
+                    "clientKey": "first", "commandId": "c1", "attemptId": "a1", "receiptId": None, "effectIds": []}
+        committed = {"disposition": "COMMAND_OUTCOME_COMMITTED", "applicationStateCommitted": True,
+                     "clientKey": "second", "commandId": "c2", "attemptId": "a2", "receiptId": "r2", "effectIds": ["e"]}
+        value = {"installedOperator": True, "rejected": {"transactionCommand": rejected},
+                 "discarded": {"operation": "second", "commit": committed, "commandId": "c2", "attemptId": "a2"},
+                 "originalOutcomes": {"rejected": rejected, "committed": committed,
+                                      "wrongEffect": "transaction-status-effect-not-in-original-commit"},
+                 "observedEffect": {"effectId": "e", "dispatchAttempt": 1,
+                                    "disposition": "EFFECT_DISPOSITION_PROVIDER_ACKNOWLEDGED"}}
+        self.assertTrue(checked_decisions(value))
+        for change in ({"rejected": dict(rejected, receiptId="new")}, {"committed": dict(committed, attemptId="other")},
+                       {"wrongEffect": "effect-missing"}, {"committed": dict(committed, effectIds=["other"])}):
+            with self.assertRaises(ValueError):
+                checked_decisions(dict(value, originalOutcomes={**value["originalOutcomes"], **change}))
+        with self.assertRaises(ValueError):
+            checked_decisions(dict(value, observedEffect=dict(value["observedEffect"], dispatchAttempt=2)))
+
+    def test_wsl_portable_boundary_rejects_an_unrelated_component_or_fallback(self):
+        from tools.transaction_installed_matrix import portable_refusal
+        artifacts = {"component": sha(1), "capsule": sha(2), "contracts": sha(3)}
+        files = {key: {"sha256": value} for key, value in artifacts.items()}
+        refused = {"code": "portable-transaction-profile-not-qualified", "uncertain": False}
+        export = {"source": "exact-owned-build-read-only-export", "files": files}
+        boundary = {"export": export, "refusal": refused, "bundle": "win"}
+        def check(**changes):
+            return portable_refusal({"target": "wsl", "build": {"artifacts": artifacts},
+                                     "portableBoundary": {**boundary, **changes}}, {"bundle": "win"})
+        self.assertEqual(check(), refused["code"])
+        for change in ({"export": dict(export, files=dict(files, component={"sha256": sha(4)}))},
+                       {"export": dict(export, files={"component": files["component"]})}, {"bundle": "other"},
+                       {"refusal": dict(refused, uncertain=True)}, {"refusal": dict(refused, code="invalid-project")}):
+            with self.assertRaises(ValueError):
+                check(**change)
 
     def test_windows_cost_never_attributes_a_guest_or_missing_process_to_the_frontend(self):
         from tools.transaction_installed_matrix import windows_cost

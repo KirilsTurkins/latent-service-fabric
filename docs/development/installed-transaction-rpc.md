@@ -301,8 +301,10 @@ to make an edit current.
 After a maintainer approves both candidate policies and the disposable hosts,
 run the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
 for the selected developer tools and development-test node builds. They must
-share the same commit. Choose `all` for both platforms or `linux` for just the
-Linux coverage.
+share the same commit. Choose `all` for both platforms, `linux` for the
+Linux jobs or `windows-recovery` for the Windows transaction checks and
+the two unresolved Rust workspaces. The `windows` selection runs only the
+ordinary six-language WSL and native portable checks.
 
 Each direct Linux job uses an isolated, disconnected container with one
 transaction compiler. It verifies the frontend, runtime and compiler, creates
@@ -310,13 +312,19 @@ a project outside the checkout, signs and admits its component, and exercises
 a fresh query, a durable rejection and a committed JetStream intent. The
 runner discards the reply before recording it locally, restarts the node,
 recovers the original command and checks the value and broker acknowledgement
-before purging the workspace. The original source must survive cleanup.
+before purging the workspace. A read-only lookup of each original key must
+return the original rejection or commit. Pairing the rejected key with the
+committed effect must fail with `transaction-status-effect-not-in-original-commit`.
+The original source must survive cleanup.
 
 The C control also exercises edit, failed compilation and the last confirmed
 deployment through direct Linux, SSH, the terminal devcontainer and Windows
 with WSL2. Its direct Linux job separately checks all six external SDK selections.
 Keep the six guest results distinct from client execution and from the portable
-runner, which rejects this transaction profile.
+runner. After stopping the WSL node, export its three public build files
+and use the native frontend on the same project. Expect
+`portable-transaction-profile-not-qualified` without creating a portable
+backend or test report.
 
 ## Test a deployed command from the developer toolkit
 

@@ -19,16 +19,18 @@ bool exports_examples_greeting_api_greet(probe_string_t *name, probe_string_t *v
         lsf_text_error(error, failure);
         return false;
     }
+    const probe_string_t prefix = LSF_LITERAL("Hello, ");
+    const size_t length = end - first;
+    const size_t total = prefix.len + length + 1;
     lsf_scope_t scope;
-    lsf_scope_init(&scope, 128);
-    size_t length = end - first;
-    uint8_t *bytes = lsf_scope_alloc(&scope, length + 8, 1);
+    lsf_scope_init(&scope, total);
+    uint8_t *bytes = lsf_scope_alloc(&scope, total, 1);
     lsf_require(bytes != NULL);
-    memcpy(bytes, "Hello, ", 7);
-    memcpy(bytes + 7, name->ptr + first, length);
-    bytes[length + 7] = '!';
+    memcpy(bytes, prefix.ptr, prefix.len);
+    memcpy(bytes + prefix.len, name->ptr + first, length);
+    bytes[total - 1] = '!';
     probe_string_free(name);
-    *value = (probe_string_t){bytes, length + 8};
+    *value = (probe_string_t){bytes, total};
     lsf_string_return(&scope, value);
     lsf_scope_close(&scope);
     return true;

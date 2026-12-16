@@ -69,6 +69,8 @@ class CandidateSetup(unittest.TestCase):
             self.assertIn("tools/dev_workflow/candidate_inputs.py", archive.namelist())
             self.assertNotIn("tools/dev_workflow/helper.py", archive.namelist())
             self.assertIn(SOURCE.encode(), archive.read("__main__.py"))
+            for name, pin in candidate_inputs.WORKSPACE_SCRIPTS.items():
+                self.assertEqual(digest(archive.read(name)), pin)
             for name in ("LICENSE", "NOTICE"):
                 self.assertEqual(archive.read(name), (build_dev_candidate.ROOT / name).read_bytes())
         with self.assertRaises(FileExistsError):
@@ -77,6 +79,52 @@ class CandidateSetup(unittest.TestCase):
                                 cwd=self.root, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"--developer-run", result.stdout)
+
+    def test_setup_scripts_must_match_the_reviewed_site_downloads(self):
+        doc = (build_dev_candidate.ROOT / "docs/start/development-workspace.md").read_text(encoding="utf-8")
+        scripts = build_dev_candidate.workspace_scripts(doc)
+        for name, content in scripts.items():
+            source = content.decode("utf-8")
+            self.assertIn(source, doc)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "review-workspace-script"):
+                build_dev_candidate.workspace_scripts(doc.replace(source, "# changed\n" + source))
+        with self.assertRaisesRegex(ValueError, "unique-workspace-script"):
+            build_dev_candidate.workspace_scripts(doc + doc)
+        with self.assertRaisesRegex(ValueError, "unique-workspace-script"):
+            build_dev_candidate.workspace_scripts(doc.replace("setup-lsf-workspace.sh", "other.sh"))
+
+    def test_workspace_script_selection_never_executes_or_replaces_the_script(self):
+        scripts = candidate_inputs.WORKSPACE_SCRIPTS
+        for platform, mode, ext in (("win32", "wsl2", "ps1"), ("linux", "linux", "sh"),
+                                   ("win32", "ssh", "ps1"), ("linux", "ssh", "sh")):
+            name = candidate_inputs.workspace_script(platform, mode)
+            self.assertEqual(name, "setup-lsf-workspace." + ext)
+        for mode in ("client", "devcontainer"):
+            self.assertEqual(dev_candidate.stage_workspace(self.inputs, mode, None), {})
+            with self.assertRaisesRegex(DevError, "unexpected-workspace-script"):
+                dev_candidate.stage_workspace(self.inputs, mode, b"other")
+        name = candidate_inputs.workspace_script(sys.platform, "ssh")
+        with self.assertRaisesRegex(DevError, "workspace-script-changed"):
+            dev_candidate.stage_workspace(self.inputs, "ssh", b"unreviewed")
+        self.assertFalse((self.inputs / name).exists())
+        starter = self.root / "get-lsf-candidate.pyz"
+        build_dev_candidate.build(starter, SOURCE)
+        with zipfile.ZipFile(starter) as archive:
+            script = archive.read(name)
+        with patch.object(subprocess, "Popen") as process:
+            selected = dev_candidate.stage_workspace(self.inputs, "ssh", script)
+            process.assert_not_called()
+        self.assertEqual(selected, {"workspaceScriptSha256": scripts[name]})
+        self.assertEqual((self.inputs / name).read_bytes(), script)
+        with self.assertRaises((OSError, DevError)):
+            dev_candidate.stage_workspace(self.inputs, "ssh", script)
+        self.record.update(selected)
+        args = self.setup_args()
+        (self.inputs / name).write_bytes(script + b"# changed\n")
+        with patch.object(candidate_setup, "install") as install, self.assertRaisesRegex(DevError, "workspace-script-changed"):
+            self.invoke(*args, "--consent-install")
+        install.assert_not_called()
+        self.assertFalse(self.state.exists())
 
     def test_platform_selection_downloads_one_compiler_and_never_implicitly_imports_wsl(self):
         def selected(platform, kind, language, clients=False):
@@ -212,6 +260,21 @@ class CandidateSetup(unittest.TestCase):
                 selected.call("hello", {})
             self.assertFalse(error.exception.uncertain)
             run.assert_not_called()
+
+    def test_windows_ssh_has_private_program_data_and_no_ambient_credentials(self):
+        for key in ("identityFile", "knownHosts"):
+            Path(self.ssh[key]).write_bytes(b"fixture")
+        client = backend.Backend(self.ssh, "test-remote", self.root)
+        ambient = {"ProgramData": "untrusted", "SSH_AUTH_SOCK": "agent", "GH_TOKEN": "secret"}
+        for platform in ("win32", "linux"):
+            with self.subTest(platform=platform), patch.dict(os.environ, ambient), patch.object(
+                    sys, "platform", platform), patch.object(backend.process, "run", side_effect=DevError("probe")) as run:
+                with self.assertRaisesRegex(DevError, "probe"):
+                    client.call("hello", {})
+                env = run.call_args.kwargs["env"]
+                self.assertNotIn("SSH_AUTH_SOCK", env)
+                self.assertNotIn("GH_TOKEN", env)
+                self.assertEqual(env.get("ProgramData"), str(self.root) if platform == "win32" else None)
 
     def test_cache_template_digest_binds_each_name_and_language(self):
         entries = []

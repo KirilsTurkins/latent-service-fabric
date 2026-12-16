@@ -1,11 +1,11 @@
 """Explicit Go declarations and native locking, separate from capture/review."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 
 from tools import go_application_dependencies as native, go_dependency_authoring as authoring
@@ -14,6 +14,42 @@ from tools.build_observation import file_identity
 from tools.build_process import run_bounded
 from tools.build_snapshot import canonical, digest
 from tools import go_proxy_tls
+
+
+@contextmanager
+def resolver(project: Path, go: Path | None, installed: bool):
+    """Expand only the tools accompanying this recipe, never a project-supplied executable."""
+    if not installed:
+        yield go
+        return
+    from tools.dev_workflow.common import decode
+    recipe = Path(__file__).absolute().parents[1]
+    if go is not None or recipe.name != 'recipe':
+        raise DependencyError('go-installed-resolver-use-installed-recipe')
+    _, _, (_, _, descriptor) = authoring.seal(project)
+    if descriptor is None:
+        raise DependencyError('go-installed-resolver-requires-frontend-project')
+    from tools import dev_managed_tools
+    from tools.dev_workflow import tool_inventory
+    payload = regular_path(recipe.parent)
+    if not tool_inventory.check(payload, decode(descriptor), 'linux-x86_64'):
+        raise DependencyError('go-installed-resolver-requires-inventory')
+    with tempfile.TemporaryDirectory(prefix='lsf-go-resolver-') as temporary:
+        root = dev_managed_tools.unpack(payload / 'sdk', Path(temporary) / 'tools', lambda: None)
+        binary = root / 'go/bin/go'
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            raise DependencyError('go-installed-resolver-unavailable')
+        yield binary
+
+
+def resolver_guidance(project: Path) -> dict:
+    _, app, _ = authoring.seal(project)
+    pins = json.loads(read_bytes(app / 'vendor/lsf/sdk/go-guest/toolchain.lock.json'))
+    required = pins['go']['version']
+    if not isinstance(required, str) or not re.fullmatch(r'go[0-9]+\.[0-9]+\.[0-9]+', required):
+        raise DependencyError('go-module-resolver-version-invalid')
+    return {'requiredGo': required, 'hint': 'Use --installed-go with the matching verified recipe and frontend '
+            'project, or --go PATH to a trusted ' + required + ' executable. Reinstall any changed tools.'}
 
 
 def command(go: Path, arguments: list[str], work: Path, environment: dict, *, fetch=False):
@@ -33,7 +69,7 @@ def declaration(go: Path, work: Path, environment: dict) -> dict:
 
 
 def initialize(app: Path, owned: Path, go: Path | None, proxy_config: Path | None, owner: Path):
-    go = regular_path(go or Path(shutil.which('go') or 'missing-go')).resolve(strict=True)
+    go = native.resolver_path(go)
     identity = file_identity(go, 'go-native-authoring')
     environment, policy, policy_bytes = native.fetch_environment(owner, owned, proxy_config, project=app)
     # A declaration edit never resolves or fetches anything, even with a

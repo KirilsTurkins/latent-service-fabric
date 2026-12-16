@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 
 from tools.dev_workflow.candidate_inputs import (
-    Authority, LANGUAGES, PEER_NAME, PEER_SHA256, PEER_BYTES, policies, selection,
+    Authority, LANGUAGES, PEER_NAME, PEER_SHA256, PEER_BYTES, WORKSPACE_SCRIPTS, policies, selection, workspace_script,
 )
 from tools.dev_workflow import bundle, paths, process
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
@@ -90,7 +90,19 @@ def linux_verifier(name: str, checksum: str) -> bytes:
         return archive.extractfile(member).read()
 
 
-def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes) -> dict:
+def stage_workspace(root: Path, backend: str, setup: bytes | None) -> dict:
+    name = workspace_script(sys.platform, backend)
+    if name is None:
+        require(setup is None, "unexpected-workspace-script")
+        return {}
+    require(setup is not None and digest(setup) == WORKSPACE_SCRIPTS[name], "workspace-script-changed")
+    # Keep the script as a private input. Only the operator can choose to
+    # source it and authorize provisioning or installation in a later step.
+    paths.write_new(root / name, setup)
+    return {"workspaceScriptSha256": WORKSPACE_SCRIPTS[name]}
+
+
+def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: bytes | None = None) -> dict:
     require(sys.version_info >= (3, 13) and platform.machine().lower() in {"amd64", "x86_64"},
             "python-3-13-and-x86-64-required")
     products = selection(sys.platform, args.backend, args.language, args.include_clients)
@@ -148,6 +160,7 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes) -> dict
         receipt["linuxVerifierSha256"] = digest(binary)
         if with_peer:
             receipt["aggregatePeerSha256"] = stage_peer(root)
+        receipt.update(stage_workspace(root, args.backend, setup))
         # A failed check never installs a frontend or edits an existing input tree.
         paths.new_directory(target)
         with paths.directory(target):
@@ -172,7 +185,9 @@ def main(commit: str, linux_pin: tuple[str, str]) -> int:
     try:
         with zipfile.ZipFile(sys.argv[0]) as source:
             roots = source.read("trusted_root.jsonl")
-        receipt = prepare(args, commit, linux_pin, roots)
+            name = workspace_script(sys.platform, args.backend)
+            setup = source.read(name) if name else None
+        receipt = prepare(args, commit, linux_pin, roots, setup)
     except (DevError, InstallError) as error:
         print(f"Setup stopped: {error}", file=sys.stderr)
         return 1

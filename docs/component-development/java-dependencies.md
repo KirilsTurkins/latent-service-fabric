@@ -182,8 +182,8 @@ an authenticated development descriptor before it can delegate these actions:
 
 ```powershell
 latent-dev dev trust --workspace test-java --project ./my-java
-python tools/java_capsule.py test ./my-java --workspace test-java --select greeting
-python tools/java_capsule.py watch ./my-java --workspace test-java --select greeting
+python tools/java_capsule.py test ./my-java --workspace test-java --select greeting-0
+python tools/java_capsule.py watch ./my-java --workspace test-java --select greeting-0
 ```
 
 Source delegation uses only the observed frontend in that same checkout. A

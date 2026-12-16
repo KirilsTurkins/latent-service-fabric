@@ -308,6 +308,82 @@ class GoNativeAuthoring(unittest.TestCase):
             self.lock(proxy_config=policy)
         self.assertEqual(self.commands, [])
 
+    def test_selected_recipe_checks_installed_go_before_any_declaration_change(self):
+        import stat
+        import zipfile
+        from tools.dev_tool_distribution import compiler_inventory
+        from tools.dev_workflow.common import digest, encode
+        fixture.GoDependencyAuthoring.nested(self)
+        payload = self.root / 'installed tools'
+        recipe = payload / 'recipe/tools/go_native_authoring.py'
+        recipe.parent.mkdir(parents=True)
+        recipe.write_bytes(b'owner')
+        sdk = payload / 'sdk'
+        sdk.mkdir()
+        binary = b'Go resolver model'
+        archive = sdk / 'managed.zip'
+        with zipfile.ZipFile(archive, 'x') as stored:
+            member = zipfile.ZipInfo('go/bin/go')
+            member.external_attr = (stat.S_IFREG | 0o700) << 16
+            stored.writestr(member, binary)
+        managed = {'schemaVersion': 'latent.dev.managed-tools.v1', 'files': [
+            {'path': 'go/bin/go', 'executable': True, 'size': len(binary), 'sha256': digest(binary)}]}
+        managed['identity'] = digest(encode(managed))
+        (sdk / 'managed-inputs.json').write_bytes(encode(managed))
+        descriptor = self.owner / 'latent.project.json'
+        selected = json.loads(descriptor.read_bytes())
+        compiler_inventory(payload, selected['template']['revision'], 'go')
+        build = selected['build']
+        build['tools'][0].update(path='recipe/tools/go_native_authoring.py', sha256=digest(recipe.read_bytes()))
+        build['inventory'] = {'path': 'guest-tools.json', 'sha256': digest((payload / 'guest-tools.json').read_bytes())}
+        descriptor.write_bytes(encode(selected))
+        prior = self.owner / 'latent.dependencies.lock.json'
+        prior.write_bytes(b'previous accepted capture')
+        command = ['add', str(self.owner), 'other.example.test/widget', '--version', 'v0.1.0', '--installed-go']
+        with patch.object(locking, '__file__', str(recipe)), patch.dict('os.environ', {'PATH': ''}):
+            with patch.object(locking, 'run_bounded', side_effect=self.command), redirect_stdout(io.StringIO()):
+                self.assertEqual(go_capsule.main(command), 0)
+            resolver = Path(self.commands[0][0][0])
+            self.assertEqual(resolver.parts[-3:], ('go', 'bin', 'go'))
+            self.assertFalse(resolver.exists())
+            original = (self.app / 'go.mod').read_bytes()
+            archive.write_bytes(archive.read_bytes() + b'changed')
+            errors = io.StringIO()
+            with patch.object(locking, 'run_bounded') as invoke, redirect_stderr(errors):
+                self.assertEqual(go_capsule.main(['remove', str(self.owner), 'other.example.test/widget',
+                                                 '--installed-go']), 1)
+            invoke.assert_not_called()
+            self.assertEqual(json.loads(errors.getvalue())['reason'], 'guest-tool-companion-modified')
+            self.assertEqual((self.app / 'go.mod').read_bytes(), original)
+            self.assertEqual(prior.read_bytes(), b'previous accepted capture')
+
+    def test_missing_and_wrong_go_explain_the_verified_version_without_fallback(self):
+        original = (self.app / 'go.mod').read_bytes()
+        prior = self.owner / 'latent.dependencies.lock.json'
+        prior.write_bytes(b'accepted')
+        required = json.loads(self.original['vendor/lsf/sdk/go-guest/toolchain.lock.json'])['go']['version']
+        for target, reason in ((self.root / 'absent', 'unavailable'), (self.go, 'version-not-pinned')):
+            errors = io.StringIO()
+            with redirect_stderr(errors), patch.object(locking, 'command',
+                    return_value=subprocess.CompletedProcess([], 0, b'go version go1.0.0 linux/amd64')) as invoke:
+                code = go_capsule.main(['add', str(self.owner), 'outside.example.test/widget',
+                                        '--version', 'v0.1.0', '--go', str(target)])
+            self.assertEqual(code, 1)
+            issue = json.loads(errors.getvalue())
+            self.assertEqual(issue['reason'], 'go-module-resolver-' + reason)
+            self.assertEqual(issue['requiredGo'], required)
+            self.assertIn('--installed-go', issue['hint'])
+            self.assertEqual(invoke.call_count, int(target == self.go))
+            self.assertEqual((self.app / 'go.mod').read_bytes(), original)
+            self.assertEqual(prior.read_bytes(), b'accepted')
+        for operation, extra in [('add', ['example.org/x', '--version', 'v1.0.0']),
+                                 ('update', ['example.org/x', '--version', 'v1.1.0']),
+                                 ('remove', ['example.org/x']), ('lock', []), ('resolve', ['--candidate', 'new'])]:
+            command = [operation, str(self.owner), *extra, '--installed-go']
+            self.assertTrue(go_capsule.parser().parse_args(command).installed_go)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                go_capsule.parser().parse_args(command + ['--go', str(self.go)])
+
     def test_cli_lock_failure_is_redacted_without_retry(self):
         stderr = io.StringIO()
         with patch.object(locking, 'create_lock', side_effect=RuntimeError('SECRET=private')) as invoked, \

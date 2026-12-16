@@ -8,6 +8,11 @@ from . import build_client, state
 from .common import DevError, MAX_DEPLOY_SECONDS, require
 
 
+def validate_selection(workspace: str, selection: list[str]) -> None:
+    require(not selection or workspace.startswith("test-"), "focused-watch-tests-require-test-workspace")
+    require(len(selection) <= 128 and len(set(selection)) == len(selection), "focused-test-selection-limit")
+
+
 def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emit,
         editor_diagnostics: bool = False, check_session=lambda: None, test_selection: list[str] | None = None,
         executable_approval=None, measure_runtime=False, build_only=False) -> dict:
@@ -16,8 +21,7 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
     selection = test_selection or []
     require(type(build_only) is bool and not (build_only and (selection or measure_runtime)),
             "build-only-without-deployment-tests-required")
-    require(not selection or workspace.name.startswith("test-"), "focused-watch-tests-require-test-workspace")
-    require(len(selection) <= 128 and len(set(selection)) == len(selection), "focused-test-selection-limit")
+    validate_selection(workspace.name, selection)
     source = source.absolute()
     if executable_approval is not None:
         from . import project
@@ -32,7 +36,9 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
         emit({"event": name, "workspace": workspace.name, "currentDeployment": current, **fields})
     def observation():
         trusted = state.load(workspace, "trust.json") if (workspace / "trust.json").exists() else None
-        return build_client.selection(source), trusted
+        selected = (build_client.selection(source, test_selection=selection) if selection
+                    else build_client.selection(source))
+        return selected, trusted
     with owned_cancellation() as cancellation:
         while True:
             cancellation.check()
@@ -55,9 +61,10 @@ def run(workspace: Path, connection, source: Path, tool_root: str, *, build, emi
                         else "dependency-native-lock-drift" if isinstance(error, DependencyError)
                         and str(error) == "dependency-native-lock-drift"
                         else "source-unavailable-during-edit")
-                if code != last_error:
-                    event("edit-failed", phase="source", code=code, uncertain=False)
-                    last_error = code
+                diagnostics = error.diagnostics if isinstance(error, DevError) else []
+                if (code, diagnostics) != last_error:
+                    event("edit-failed", phase="source", code=code, uncertain=False, diagnostics=diagnostics)
+                    last_error = code, diagnostics
                 time.sleep(0.25)
                 continue
             last_observed, last_error = observed_source, None

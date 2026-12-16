@@ -130,7 +130,12 @@ class Backend:
                             held.enter_context(paths.opened(path.parent, path.name))
                         except (DevError, OSError):
                             raise DevError("ssh-identity-or-host-file-unavailable") from None
-                completed = process.run(command(self.config), self.cwd, timeout=timeout,
+                env = process.environment()
+                if self.config["kind"] == "ssh" and sys.platform == "win32":
+                    # Windows OpenSSH exits before reading even -F NUL without ProgramData.
+                    # Use the private controller directory, never ambient system configuration.
+                    env["ProgramData"] = str(self.cwd)
+                completed = process.run(command(self.config), self.cwd, timeout=timeout, env=env,
                                         stdin=encode(request), maximum=4 * 1024 * 1024, check=check,
                                         graceful=12 if operation == "build" else 0)
             require(completed.returncode != 126, "helper-identity-mismatch-before-execution")

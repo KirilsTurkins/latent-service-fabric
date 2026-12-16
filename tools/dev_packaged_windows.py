@@ -424,11 +424,6 @@ def run(config, output):
         retained['authoredSourceAfterPurge'] = preserved_source(retained)
         report['watchApplication'] = watch_campaign(api, config, inventory['helperSha256'])
         if __package__:
-            from .dev_packaged_transaction import campaign as transactions
-        else:
-            from dev_packaged_transaction import campaign as transactions
-        report['transactionApplication'] = transactions(api, config, inventory['helperSha256'], 'wsl')
-        if __package__:
             from .dev_packaged_failures import node_campaign, portable_campaign
         else:
             from dev_packaged_failures import node_campaign, portable_campaign

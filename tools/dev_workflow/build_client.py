@@ -10,9 +10,12 @@ from . import diagnostics, project, snapshot, state
 from .common import DevError, require
 
 
-def selection(source: Path) -> tuple[str, str]:
+def selection(source: Path, *, test_selection: list[str] | None = None) -> tuple[str, str]:
     descriptor, _ = project.load(source)
-    record, _ = snapshot.observe(source, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    record, content = snapshot.observe(source, descriptor["inputRoots"], tuple(descriptor["exclude"]))
+    if test_selection:
+        from .scenarios import check_watch
+        check_watch(descriptor, content, test_selection)
     return project.trust_identity(descriptor), record["identity"]
 
 

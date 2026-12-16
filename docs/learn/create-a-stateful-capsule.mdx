@@ -39,8 +39,9 @@ operator-managed stream instead, follow the
 for the profile and admission steps. Keep that installation separate from
 the private stream in this exercise.
 
-Save the Development [workspace setup script](../start/development-workspace.md)
-for your OS. Choose the backend selected at download time. The script runs
+[Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
+included with the candidate. Keep `WorkspaceScript` set to that verified
+file. Choose the backend selected at download time. The script runs
 `dev setup-transaction` in a new `test-` workspace. Use an unused port. Replace
 `rust` with your selected language.
 
@@ -50,7 +51,7 @@ for your OS. Choose the backend selected at download time. The script runs
 Keep `LSF_INPUTS` set to the destination from the download.
 
 ```bash
-source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256"
+source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256"
 ```
 
 </TabItem>
@@ -62,8 +63,8 @@ private state directory when switching images. The compiler and node
 run in Linux.
 
 ```powershell
-. "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-stateful `
-  -Project "$HOME/Projects/My counter" -Inputs "$HOME/LSF-transaction" -Port 18083 `
+. "$WorkspaceScript" -Language rust -Workspace test-stateful `
+  -Project "$HOME/Projects/My counter" -Inputs "$Inputs" -Port 18083 `
   -Transaction -SelectionSha256 $SelectionSha256 -Provision
 ```
 
@@ -77,12 +78,12 @@ The project stays on the client. The node, compiler, protected state and
 management endpoint stay on the remote Linux host.
 
 ```bash
-source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256" "$HOME/LSF Private/ssh-backend.json"
+source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256" "$HOME/LSF Private/ssh-backend.json"
 ```
 
 ```powershell
-. "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-stateful `
-  -Project "$HOME/Projects/My counter" -Inputs "$HOME/LSF-transaction" -Port 18083 `
+. "$WorkspaceScript" -Language rust -Workspace test-stateful `
+  -Project "$HOME/Projects/My counter" -Inputs "$Inputs" -Port 18083 `
   -Transaction -SelectionSha256 $SelectionSha256 -SshBackend "$HOME/LSF Private/ssh-backend.json"
 ```
 
@@ -162,16 +163,17 @@ operator to admit the publication and authorize each operation.
 
 Keep two terminals open. The first is for commands. The second runs the
 node in the foreground. In the second terminal use the same inputs and
-private state directory. For the standard paths run the appropriate
-session command once.
+private state directory. In the new terminal set `LSF_INPUTS` in Bash or
+`$Inputs` in PowerShell and
+[check the same script](../start/developer-setup.md#verify-the-workspace-script)
+using the saved digest. Then run the appropriate session command once.
 
 ```bash
-export LSF_INPUTS="$HOME/LSF-transaction"
-source "$HOME/Downloads/setup-lsf-workspace.sh" --session-only
+source "$WorkspaceScript" --session-only
 ```
 
 ```powershell
-. "$HOME/Downloads/setup-lsf-workspace.ps1" -SessionOnly -Inputs "$HOME/LSF-transaction"
+. "$WorkspaceScript" -SessionOnly -Inputs "$Inputs"
 ```
 
 For a devcontainer use the same container shortcut. SSH uses the recorded

@@ -159,11 +159,154 @@ class PackagedProbe(unittest.TestCase):
                     windows.configure_test(api, item, 'signed-fixture')
         self.assertEqual(api.call.call_count, 6)
 
+    def test_watch_requires_a_corrected_build_and_the_original_deployment_after_restart(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_transaction as transaction
+        workspace = 'test-tx-c-direct'
+        code = self.root / 'app/src/main.c'
+        code.parent.mkdir(parents=True)
+        changed = {'event': 'built', 'publicationAttempted': False,
+                   'build': {'artifacts': {'component': 'b'}, 'attempt': 'two'}}
+        initial = {**changed, 'build': {'artifacts': {'component': 'a'}, 'attempt': 'one'}}
+        failed = {'event': 'edit-failed', 'phase': 'build', 'uncertain': False,
+                  'code': 'guest-build-failed-last-deployment-retained'}
+        retained = {'retainedCount': '1', 'deploymentGeneration': '3', 'afterEdit': False}
+        original = {**retained, 'afterEdit': True}
+        def run(restored, after):
+            code.write_bytes(b'frame->count += frame->delta;')
+            item = {'workspace': workspace, 'project': str(self.root), 'build': initial['build'],
+                    'retained': retained, 'active': {'node': 'first'}, 'installedOperator': True,
+                    'originalOutcomes': {'rejected': 'first', 'committed': 'second'}}
+            events = []
+            remaining = iter([initial, changed, failed, restored])
+            def until(check, timeout, *, after=0):
+                self.assertEqual(after, len(events))
+                value = next(remaining)
+                self.assertTrue(check(value))
+                events.append(value)
+                return value
+            api = Mock(running={workspace: SimpleNamespace(events=lambda: events, until=until)})
+            api.start.return_value = item['active']
+            api.down.return_value = {'cleanShutdown': True, 'dataRetained': True}
+            with patch.object(transaction, 'guest', side_effect=[original, after]), \
+                    patch.object(transaction, 'lookup_outcomes', return_value=item['originalOutcomes']) as lookup:
+                transaction.watch(api, {}, item)
+                lookup.assert_called_once_with(api, item)
+            self.assertEqual(api.down.call_count, 2)
+            self.assertEqual(item['afterEditRestart'], original)
+            self.assertEqual(code.read_bytes(), b'frame->count += frame->delta + 1;')
+            self.assertEqual(item['correctedBuild'], 'two')
+        run(changed, original)
+        for restored in (initial, failed, {**changed, 'publicationAttempted': True}):
+            with self.assertRaisesRegex(ProbeFailure, 'corrected-build'):
+                run(restored, original)
+        with self.assertRaisesRegex(ProbeFailure, 'restart-must-preserve-original-deployment'):
+            run(changed, {**original, 'deploymentGeneration': '4'})
+
     def test_public_export_runs_one_observer_per_file_and_checks_both_build_receipts(self):
+        self.check_public_export('test-packaged-rust')
+
+    def test_windows_aggregate_exports_only_the_selected_public_build(self):
+        self.check_public_export('test-tx-c-wsl')
+
+    def test_wsl_recovery_keeps_the_aggregate_result_when_a_later_workspace_fails(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_recovery_windows as recovery
+
+        config = {'consentProvisionAndInstall': True, 'independentPolicyApproved': True,
+                  'sourceCommit': 'c' * 40, 'artifacts': {'windows': 'windows', 'wsl': 'linux'}}
+        output = self.root / 'recovery'
+        api = Mock(state=self.root, running={}, call=Mock(return_value={}))
+        transaction = {'workspace': 'test-tx-c-wsl', 'originalOutcomes': {'committed': {'commandId': 'one'}}}
+        invoke = Mock(return_value=transaction)
+        provisioned = Mock(side_effect=ProbeFailure('next-workspace-failed'))
+        with patch.multiple(recovery, os=SimpleNamespace(name='nt'), platform=Mock(machine=lambda: 'AMD64',
+                version=lambda: 'test'), make_private=lambda root: root.mkdir(mode=0o700),
+                authenticate=Mock(return_value=({}, {})), extract=Mock(return_value='exe'),
+                Frontend=Mock(return_value=api), acquire=Mock(side_effect=[{'bundle': 'frontend'}, {'bundle': 'image'}]),
+                read_json=Mock(return_value={'helperSha256': 'helper'}), transactions=invoke, prepare=provisioned):
+            with self.assertRaisesRegex(ProbeFailure, 'next-workspace-failed'):
+                recovery.run(config, output)
+        invoke.assert_called_once_with(api, config, 'helper', 'wsl', portable_bundle='frontend')
+        provisioned.assert_called_once_with(api, config, 'rust', 11, 'helper', recovery_case='expiry')
+        report = json.loads((output / 'observation.json').read_bytes())
+        self.assertFalse(report['passed'])
+        self.assertEqual(report['phase'], 'two-installed-workspaces')
+        self.assertEqual(report['transactionApplication'], transaction)
+        self.assertEqual(report['failure'], 'next-workspace-failed')
+        self.assertEqual(report['cleanup'], 'failed-attempt-private-state-retained')
+        self.assertEqual((report['limits']['commands'], report['limits']['reservedCleanupCommands']), (360, 24))
+
+    def test_wsl_portable_control_refuses_the_profile_before_loading_any_guest(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from tools import dev_packaged_transaction as transaction
+        from tools.dev_workflow import common, portable
+        from tools.tests.test_dev_contracts import descriptor
+
+        docs = descriptor()
+        docs['hostAbi'] = common.TRANSACTION_HOST_ABI
+        docs['artifacts']['transactionBinding'] = 'output/transaction-binding.json'
+        with patch.object(portable.process, 'run') as start:
+            with self.assertRaisesRegex(common.DevError, 'portable-transaction-profile-not-qualified'):
+                portable.execute(self.root / 'not-launched', self.root, self.root, docs, [], host_identity={})
+            start.assert_not_called()
+
+        code = {'code': 'portable-transaction-profile-not-qualified', 'uncertain': False}
+        api = SimpleNamespace(state=self.root, running={}, call=Mock(return_value=code))
+        item = {'workspace': 'test-tx-c-wsl', 'project': self.root / 'project', 'language': 'c', 'target': 'wsl'}
+        exported = {'directory': str(self.root / 'public')}
+        with patch.object(transaction, 'export', return_value=exported) as export:
+            value = transaction.portable_refusal(api, item, 'a' * 64)
+            self.assertEqual(value['refusal'], code)
+            export.assert_called_once_with(api, item)
+            api.call.assert_called_once_with('test', '--workspace', 'test-portable-stateful',
+                '--environment', 'portable', '--project', item['project'], '--artifacts', exported['directory'],
+                '--portable-bundle', 'a' * 64, '--controlled-development', timeout=330,
+                rejection={code['code']})
+            (self.root / 'test-portable-stateful').mkdir()
+            (self.root / 'test-portable-stateful' / 'backend.json').write_bytes(b'{}')
+            with self.assertRaisesRegex(ProbeFailure, 'independent-portable'):
+                transaction.portable_refusal(api, item, 'a' * 64)
+            self.assertEqual(api.call.call_count, 1)
+
+    def test_transaction_lookup_rejects_another_outcome_without_reissuing_a_command(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from tools import dev_packaged_transaction as transaction
+
+        rejected = dict(clientKey='first', commandId='rejected', attemptId='one', receiptId=None,
+                        disposition='COMMAND_OUTCOME_REJECTED', applicationStateCommitted=False, effectIds=[])
+        effect = dict(effectId='4' * 64, dispatchAttempt=1)
+        committed = dict(clientKey='second', commandId='accepted', attemptId='two', receiptId='final',
+                         disposition='COMMAND_OUTCOME_COMMITTED', applicationStateCommitted=True, effectIds=[effect['effectId']])
+        item = dict(workspace='test-tx-c-wsl', rejected={'transactionCommand': rejected}, observedEffect=effect,
+                    discarded={'operation': 'second', 'commit': committed})
+        refused = {'code': 'transaction-status-effect-not-in-original-commit'}
+        def lookup(first, second, observed):
+            api = SimpleNamespace(call=Mock(side_effect=[{'transactionCommand': first}, refused,
+                                                       {'transactionCommand': second, 'effect': observed}]))
+            value = transaction.lookup_outcomes(api, item)
+            self.assertEqual([x.args[0] for x in api.call.call_args_list], ['status'] * 3)
+            other = api.call.call_args_list[1]
+            self.assertEqual(other.args[-3:], ('first', '--effect-id', effect['effectId']))
+            self.assertEqual(other.kwargs['rejection'], {refused['code']})
+            return value
+
+        self.assertEqual(lookup(rejected, committed, effect)['wrongEffect'], refused['code'])
+        for args in (({**rejected, 'applicationStateCommitted': True}, committed, effect),
+                     (rejected, {**committed, 'receiptId': 'other'}, effect),
+                     (rejected, committed, {**effect, 'dispatchAttempt': 2})):
+            with self.assertRaises(ProbeFailure):
+                lookup(*args)
+
+    def check_public_export(self, name):
         from types import SimpleNamespace
         from unittest.mock import patch
         from tools import dev_packaged_guest as guest
-        name, attempt = 'test-packaged-rust', 'a' * 32
+        attempt = 'a' * 32
         workspace = self.root / '.lsf-dev' / name
         source = workspace / 'builds' / attempt / 'source'
         source.mkdir(parents=True)
@@ -703,6 +846,15 @@ class PackagedProbe(unittest.TestCase):
                 self.assertIn(user + '@127.0.0.1', command)
                 self.assertIn('StrictHostKeyChecking=yes', command)
                 self.assertIn('IdentitiesOnly=yes', command)
+
+        for field in ('identityFile', 'knownHosts'):
+            for invalid in ('relative', 'C:/keys/id', '/keys/../id', '/keys/%h', '/keys/id\\key', '/keys/id\x7f'):
+                with self.subTest(field=field, path=invalid):
+                    row = {**config, 'user': 'lsfqa', field: invalid}
+                    (workspace / 'backend.json').write_text(json.dumps(row))
+                    with self.assertRaisesRegex(ProbeFailure, 'literal-ssh-observer-path'):
+                        guest_argv(SimpleNamespace(state=self.root),
+                                   {'workspace': workspace.name, 'user': 'lsfqa'}, ['/usr/bin/id'])
 
     def test_modified_watch_probe_cannot_start_a_guest_command(self):
         from types import SimpleNamespace

@@ -1,6 +1,8 @@
 """Closed source and identity boundaries for standalone C authoring."""
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -32,6 +34,52 @@ class CAuthoringTests(unittest.TestCase):
                 self.assertEqual(pins["sdk"]["zig"], "0.16.0")
                 files["src/main.c"] += b"\n/* application change */\n"
                 project.validate(files)
+
+    def test_editing_the_greeting_literal_preserves_utf8_lengths_and_ownership(self):
+        native = shutil.which("cc") or shutil.which("clang") or shutil.which("gcc")
+        compiler = [native] if native else ["zig", "cc"]
+        # Use the scaffold's actual SDK with the two string operations normally
+        # provided by the WIT bindings. The caller releases the result after return.
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            (work / "probe.h").write_text("""#include <stdint.h>
+#include <stdlib.h>
+typedef struct { uint8_t *ptr; size_t len; } probe_string_t;
+static unsigned drops;
+static void probe_string_free(probe_string_t *s) {
+    ++drops;
+    free(s->ptr);
+    *s = (probe_string_t){0};
+}
+""", encoding="ascii")
+            (work / "check.c").write_text("""#include <stdio.h>
+#include "greeting.c"
+int main(void) {
+    probe_string_t name = {malloc(256), 0}, value = {0}, error = {0};
+    if (!name.ptr) return 1;
+    name.len = fread(name.ptr, 1, 256, stdin);
+    bool ok = exports_examples_greeting_api_greet(&name, &value, &error);
+    if (drops != 1 || name.ptr || (ok ? error.ptr : value.ptr)) return 2;
+    probe_string_t *reply = ok ? &value : &error;
+    if (!reply->ptr || fwrite(reply->ptr, 1, reply->len, stdout) != reply->len) return 3;
+    probe_string_free(reply);
+    return drops == 2 ? 0 : 4;
+}
+""", encoding="ascii")
+            program = work / "check"
+            include = self.root / "vendor/lsf/sdk/c-guest/include"
+            for prefix in ("Hello, ", "Welcome, ", "Hi ", "\u4f60\u597d\uff0c", "Very long prefix " * 3):
+                edited = self.files["src/main.c"].replace(b"Hello, ", prefix.encode(), 1)
+                (work / "greeting.c").write_bytes(edited)
+                subprocess.run([*compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", work,
+                                "-I", include, work / "check.c", "-o", program], check=True, timeout=30)
+                for name, expected in (("  Ada  ", prefix + "Ada!"), (" \t\u3000", "Please enter a name."),
+                                       ("\u00e9" * 50, prefix + "\u00e9" * 50 + "!"),
+                                       ("\u00e9" * 50 + "x", "Use a name of at most 100 bytes.")):
+                    with self.subTest(prefix=prefix, name=name):
+                        result = subprocess.run([program], input=name.encode(), capture_output=True,
+                                                check=True, timeout=5)
+                        self.assertEqual(result.stdout, expected.encode())
 
     def test_transaction_template_requests_bounded_codec_and_cold_start_capacity(self):
         with tempfile.TemporaryDirectory() as temporary:

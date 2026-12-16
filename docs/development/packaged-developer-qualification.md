@@ -299,10 +299,10 @@ host and guest combination.
 
 | Host and selection | Required observation |
 | --- | --- |
-| Direct Linux with each of C, .NET, Go, Java, Rust and TypeScript | Each compiler builds and signs its own aggregate. The installed node admits it, rejects one update, commits another and recovers its lost reply after restart. The stream retains exactly one event with the committed effect ID. |
-| Direct Linux, Linux SSH, terminal devcontainer and Windows with WSL2, C control | Edit while watching the project, deliberately fail the next compilation and verify the last deployment still returns the committed value. Purge only the disposable workspace, keeping the edited source. |
+| Direct Linux with each of C, .NET, Go, Java, Rust and TypeScript | Each compiler builds and signs its own aggregate. The installed node admits it, rejects one update, commits another and recovers its lost reply after restart. The stream retains exactly one event with the committed effect ID. Look up both original command keys after restart and refuse a committed effect ID on the rejected key. |
+| Direct Linux, Linux SSH, terminal devcontainer and Windows with WSL2 (`windows-recovery`), C control | Edit while watching the project, deliberately fail the next compilation, then fix it. Restart with the edit cached and verify the last deployment still returns the committed value. Purge only the disposable workspace, keeping the edited source. |
 | Direct Linux, six external SDKs | Check each independent client selection against the verified native manifest and client index. Use the [client walkthrough](../learn/install-a-transaction-client.mdx) to run callers. |
-| Native Windows portable runner | Refuse transactional scenarios. Use the selected Linux backend to run them. |
+| Native Windows portable runner | Export the exact public C build from the stopped WSL workspace. Reject it with `portable-transaction-profile-not-qualified` before creating a backend or a test report. |
 
 At first activation, the namespace may be absent. The node exposes management
 so the operator can create it. Confirm the audited operation, stop the node
@@ -490,9 +490,10 @@ original deployment must remain callable after the SSH workspace is purged.
 Each Linux frontend, including the devcontainer, rejects wrong-target and
 tampered archives and a mismatched publisher identity before admitting a bundle.
 SSH rejects a wrong host key and helper digest, then checks that a concurrent
-start cannot replace or stop the existing node. The Windows/WSL lane owns the
-six-language matrix. This Linux OS-container observation is distinct from the
-Windows WSL2 host and the opt-in editor devcontainer path.
+start cannot replace or stop the existing node. Both Linux backends also
+exercise the C transaction project. Five more disconnected Linux jobs each
+run one of the other transaction compilers directly. The ordinary Windows/WSL
+job runs the six-language greeting matrix.
 
 The Linux job then generates the opt-in devcontainer through the authenticated
 frontend and starts it with the independently pinned Dev Container CLI 0.89.0
@@ -515,20 +516,18 @@ client schedule is bounded to 4,800 seconds and its peer to 6,600 seconds.
 The peer exposes two explicitly selected SSH users. The client runs a second
 installed Rust node while the first remains ready, verifies mutual home-directory
 denial and distinct node identities, and invokes the first node's original
-deployment after the companion stops and is purged. The five-workspace client
-schedule preserves the individual application/build deadlines. The Linux job's
-160-minute ceiling also includes its separate direct/SSH campaign and OS image
-builds; it is an emergency bound, not a performance claim.
-The [two-user OS setup observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/development/devcontainer-isolation-os-observation.json)
-confirms both actual SSH logins and mutual home denial using an unexecuted
-helper placeholder. It records setup only; the installed-node assertions still
-require the independently approved candidate campaign.
-This tests the terminal container path on Linux; it is separate from a rendered
-editor walkthrough and from the earlier Windows Docker Desktop source receipt.
+deployment after the companion stops and is purged. The sixth workspace runs
+the C transaction project over the same SSH transport. The Linux job's
+255-minute ceiling includes the separate direct and SSH campaigns and OS
+image builds. Individual application and build deadlines still apply. The
+terminal container exercise does not cover the graphical editor walkthrough.
 
 The `windows-recovery` selection runs a separate installed-package campaign in
-a fresh owned WSL distribution. Its two Rust workspaces have distinct Linux
-users and node identities. One configures the node's supported three-second
+a fresh owned WSL distribution. First, the C workspace recovers a committed
+transaction, checks the original outcomes and tests the native portable
+refusal. It then runs the watch and failure checks and purges the workspace.
+The two subsequent Rust workspaces have distinct Linux users and node
+identities. One configures the node's supported three-second
 terminal retention before its first start, discards one real successful Invoke
 response, observes its original terminal receipt, and waits for actual expiry.
 The other rejects wrong-token and wrong-tenant requests and observes a separate
@@ -564,9 +563,10 @@ exact workspace purge must preserve the authored project and generated tasks.
 The newcomer workflow runs public commands. Editor tasks and host-native business tests have separate prerequisites. See [editor integration](editor-task-integration.md).
 
 Each command has bounded output and a deadline. The schedule admits at most
-360 completed commands per backend, reserving the last 24 for status, recovery
-and cleanup, 4 MiB of JSON output and 256 KiB stderr per command, 1,800 seconds
-per command, and 7,200 seconds for the schedule. A public receipt is at most
+360 completed commands per frontend, reserving the last 24 for status, recovery
+and cleanup. The ordinary Windows run and the recovery run each use a fresh
+frontend. Each command allows 4 MiB of JSON output, 256 KiB of stderr and up
+to 1,800 seconds. Each schedule has a 7,200-second upper bound. A public receipt is at most
 16 MiB. Optional stdin is bounded to 2 MiB and never copied into command
 arguments or receipts. Public component exports are at most 16 MiB, with
 capsule and contract documents at most 1 MiB each. Only the public observation
@@ -583,8 +583,9 @@ or repeats the installation. Failed startup events and controller exit status
 are retained separately from a subsequent confirmed node-reaping result.
 
 The Linux container has an 8 GiB memory limit, two CPUs and 512 processes.
-Its eight independently installed node workspaces share a 7,200-second internal
-schedule after a 1,200-second OS image build allowance. The host allows another
+In the C job, the ten independently installed node workspaces across direct
+Linux and SSH share a 7,200-second internal schedule after a 1,200-second
+OS image build allowance. The host allows another
 60 seconds for shutdown and waits 20 seconds between polls so setup and
 cleanup also fit within the 384-command budget. Each inspection verifies the
 exact container identity and has a 15-second deadline. Application

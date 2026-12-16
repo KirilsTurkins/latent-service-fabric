@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.dev_workflow import build_client, common, paths, process, project, snapshot, state, watch
-from tools.tests.test_dev_contracts import descriptor
+from tools.tests.test_dev_contracts import descriptor, example_project
 
 
 class ObserverCadence(unittest.TestCase):
@@ -67,6 +67,73 @@ class ObserverCadence(unittest.TestCase):
 
 
 class WatchTransitions(unittest.TestCase):
+    def test_exact_watch_ids_are_checked_before_start_and_at_every_deployment(self):
+        from tools.dev_workflow import cli
+        with tempfile.TemporaryDirectory() as directory:
+            workspace, source = Path(directory) / "test-sample", Path(directory) / "project"
+            paths.new_directory(workspace)
+            example_project(source)
+            tests = source / "src/tests.json"
+            original = tests.read_bytes()
+            renamed = original.replace(b"greeting-0", b"greeting-1")
+            prior = {"publication": "before"}
+            state.atomic(workspace, "watch-deployment.json", prior)
+            events, calls = [], []
+            checks = iter(range(8))
+
+            class Connection:
+                def call(self, operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    if operation == "status":
+                        if next(checks) == 7:
+                            raise AssertionError("watch failed to converge")
+                        failed = events and events[-1]["event"] == "edit-failed"
+                        return {"state": "stopped" if failed else "ready"}
+                    if operation == "deploy":
+                        return {"publication": "current"}
+                    if operation == "test":
+                        tests.write_bytes(renamed)
+                        return {"passed": True}
+                    raise AssertionError(operation)
+
+            args = SimpleNamespace(watch=True, workspace=workspace.name, project=source,
+                                   tool_root="tools", test_select=["greeting"])
+            with self.assertRaisesRegex(common.DevError, "unknown-test-selection") as unknown:
+                cli.foreground_up(args, workspace, Connection())
+            self.assertIn("greeting-0", unknown.exception.diagnostics[0]["message"])
+            self.assertEqual(calls, [])
+            self.assertEqual(state.load(workspace, "watch-deployment.json"), prior)
+            builds = []
+
+            def build(*args, **options):
+                builds.append(options["selected"])
+                return {"built": True}
+
+            with patch.object(watch.time, "sleep"):
+                watch.run(workspace, Connection(), source, "tools", build=build,
+                          emit=events.append, test_selection=["greeting-0"])
+            self.assertEqual(len(builds), 1)
+            self.assertEqual([item["event"] for item in events], ["deployed", "post-deploy-tests", "edit-failed"])
+            self.assertEqual([call for call in calls if call[0] != "status"],
+                             [("deploy", {}), ("test", {"environment": "node", "selection": ["greeting-0"]})])
+            self.assertEqual(events[-1]["code"], "unknown-test-selection")
+            self.assertIn("greeting-1", events[-1]["diagnostics"][0]["message"])
+            self.assertEqual(events[-1]["currentDeployment"], {"publication": "current"})
+
+            def edit_while_building(*args, **options):
+                tests.write_bytes(renamed)
+                return {"built": True}
+
+            calls.clear()
+            tests.write_bytes(original)
+            events.clear()
+            with patch.object(watch.time, "sleep"):
+                watch.run(workspace, Connection(), source, "tools", build=edit_while_building,
+                          emit=events.append, test_selection=["greeting-0"])
+            self.assertEqual(events[-1]["code"], "unknown-test-selection")
+            self.assertEqual({name for name, _ in calls}, {"status"})
+            self.assertEqual(state.load(workspace, "watch-deployment.json"), {"publication": "current"})
+
     def test_failed_foreground_lock_does_not_stop_an_existing_build(self):
         from tools.dev_workflow import cli
         with tempfile.TemporaryDirectory() as temporary:
