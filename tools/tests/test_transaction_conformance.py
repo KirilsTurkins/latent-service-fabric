@@ -28,6 +28,21 @@ class Campaign(unittest.TestCase):
                   "measuredCases": inventory["cases"]}
         return root, result
 
+    def test_cancellation_before_payload_requires_actual_absence_and_same_view(self):
+        missing = {"schemaVersion": "latent.cli.result.v1", "command": "transaction lookup",
+                   "data": {}, "category": "not-found", "requestDispatched": True, "outcomeKnown": True,
+                   "error": {"code": "not-found", "message": "The platform reported a failure.",
+                             "retryable": False, "details": []}}
+        row = {"clientKey": "go-sdk-before-commit", "localOutcome": "CANCELLED_COMMIT_UNKNOWN",
+               "commands": "5", "pending": "3", "lookup": missing,
+               "before": {"some": [0, 255]}, "after": {"some": [0, 255]}}
+        self.assertEqual(check.held_command("go", row, "00ff")["lookup"], "not-found")
+        for changed in (dict(row, lookup=dict(missing, requestDispatched=False)), dict(row, commands="6"),
+                        dict(row, after={"some": [0]}), dict(row, pending="4"),
+                        dict(row, clientKey="go-sdk-lost-response"), dict(row, lookup=dict(missing, category="busy"))):
+            with self.assertRaises(ValueError):
+                check.held_command("go", changed, "00ff")
+
     def test_completed_observations_are_read_only(self):
         root, result = self.completed()
         expected = {key: {"checked": True} for key in result["measuredCases"]}

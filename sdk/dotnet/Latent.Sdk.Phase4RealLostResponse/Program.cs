@@ -20,7 +20,8 @@ static ulong FixtureWallLimitMillis()
     return millis;
 }
 ulong wallTimeLimit = FixtureWallLimitMillis();
-string tenant = Required("LSF_401_TENANT"), key = "dotnet-sdk-lost-response";
+string tenant = Required("LSF_401_TENANT"), key = Environment.GetEnvironmentVariable("LSF_401_BEFORE_COMMIT") == "1"
+    ? "dotnet-sdk-before-commit" : "dotnet-sdk-lost-response";
 string service = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_SERVICE") ?? "examples/transaction-java-aggregate";
 string route = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_ROUTE") ?? "transaction-java-aggregate";
 string queryRoute = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_QUERY_ROUTE") ?? route;

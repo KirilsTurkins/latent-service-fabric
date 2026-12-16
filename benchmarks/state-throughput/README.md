@@ -303,8 +303,9 @@ provider acknowledgements.
 
 Run [the six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
 on Linux with the exact prepared SDK products. Keep the node, CLI, recipient
-and test harness measurements separate. Each language starts 16 client
-processes sequentially. In order they exercise lost rejection and commit
+and test harness measurements separate. Each language starts 17 client
+processes sequentially. In order they exercise cancellation with the command
+body held before admission, lost rejection and commit
 replies, delegated commit and rejection reads, both revoked permissions,
 original commit and rejection recovery, two
 unauthorized principals, conflicting input, a fresh query, a stale edit
@@ -312,7 +313,7 @@ and explicit retry, pending history, administrative control and settled
 history. The stale edit and its retry share one process.
 
 Read `campaign.clientUsage` for totals and the
-`external-process-usage` case for the 96 individual samples. Each Linux
+`external-process-usage` case for the 102 individual samples. Each Linux
 subreaper measures its own waited-for children with `RUSAGE_CHILDREN`.
 User and system CPU time include language startup. Wall time includes
 the supervisor and retirement. `peakChildRssKiB` is the maximum reported

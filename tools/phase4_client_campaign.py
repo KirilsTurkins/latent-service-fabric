@@ -8,7 +8,7 @@ import secrets
 from tools.phase2_operator_process import read_json, write_json
 from tools.static_api.node import policy
 
-from tools.java_transaction_qualification import configuration as cfg, lifecycle, pending_controls as dispatch
+from tools.java_transaction_qualification import configuration as cfg, lifecycle, pending_controls as dispatch, read_observer
 from tools.java_transaction_qualification.campaign import Campaign, command_input, precondition
 from tools.java_transaction_qualification.inputs import require
 from tools import phase4_client_management, phase4_client_metrics
@@ -80,6 +80,27 @@ def check_state(client, publication, commands, effects):
     dispatcher = dispatch.drained_dispatcher(client)
     require(dispatcher["pendingEffects"] == str(effects), "client-paused-effect-count")
     return status
+
+
+def before_commit(root, client, campaign, language, shared, fields, costs, current, index):
+    # This first invocation owns a distinct key, never retried. The relay holds
+    # every DATA byte until the calling client cancels and retires.
+    key = language + "-sdk-before-commit"
+    marker = invoke(root, client, language, "commit", shared | fields, costs=costs, hold_key=key)
+    publication = shared["PUBLICATION"]
+    with lifecycle.as_user(client):
+        observed = client.call("transaction", "lookup", *lifecycle.namespace_arguments(publication),
+                               "--operation", "update", "--client-key", key, codes=(5, 6))
+    require(read_observer.kind(observed, "transaction lookup", missing=True) == "missing",
+            "held-command-was-recorded")
+    state = check_state(client, publication, 1 + 2 * index, 1 + index)
+    _, unchanged = campaign.query(index + 1)
+    require(unchanged["key-version"] == current["key-version"], "held-command-changed-state")
+    client.evidence.passed(language + "-before-commit", {
+        "clientKey": key, "localOutcome": marker, "lookup": observed,
+        "commands": state["commandCount"], "pending": state["pendingEffectCount"],
+        "before": current["key-version"], "after": unchanged["key-version"],
+    })
 
 
 def restart(client, campaign, node, path, shared, participants):
@@ -158,6 +179,7 @@ def execute(root, client, configuration, path, signed, item, publication, docume
     costs = {language: [] for language in LANGUAGES}
     for index, language in enumerate(LANGUAGES):
         fields = {"EXPECTED_VERSION_HEX": bytes(current["key-version"]["some"]).hex()}
+        before_commit(root, client, campaign, language, shared, fields, costs, current, index)
         saved = {}
         # The rejection loses its reply first. A distinct successful update changes
         # the aggregate before the original rejection is recovered.

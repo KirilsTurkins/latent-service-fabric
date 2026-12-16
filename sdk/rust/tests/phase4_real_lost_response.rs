@@ -23,6 +23,13 @@ fn unhex(value: &str) -> Vec<u8> {
         .map(|i| u8::from_str_radix(&value[i..i + 2], 16).expect("hex"))
         .collect()
 }
+fn command_key() -> &'static str {
+    if env::var("LSF_401_BEFORE_COMMIT").as_deref() == Ok("1") {
+        "rust-sdk-before-commit"
+    } else {
+        "rust-sdk-lost-response"
+    }
+}
 fn selector() -> CommandSelector {
     CommandSelector {
         namespace: Some(NamespaceSelector {
@@ -32,7 +39,7 @@ fn selector() -> CommandSelector {
         }),
         operation: "update".into(),
         entity: None,
-        client_key: "rust-sdk-lost-response".into(),
+        client_key: command_key().into(),
         shared_recovery_scope: None,
     }
 }
@@ -65,7 +72,7 @@ async fn retire(client: &RpcClient) {
 #[ignore = "requires a separate node and response-blocking fault fixture"]
 async fn lost_committed_response_reports_unknown() {
     let tenant = required("LSF_401_TENANT");
-    let key = "rust-sdk-lost-response";
+    let key = command_key();
     let request = InvokeCommandRequest {
         profile: Some(transaction::current_profile()),
         invocation: Some(InvokeRequest {

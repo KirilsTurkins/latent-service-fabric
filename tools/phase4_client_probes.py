@@ -126,10 +126,13 @@ def probes(root):
     return identities
 
 
-def invoke(root, client, language, case, variables, *, costs=None):
+def invoke(root, client, language, case, variables, *, costs=None, hold_key=None):
+    require(hold_key is None or case == "commit" and hold_key == language + "-sdk-before-commit",
+            "unexpected-held-command")
+
     def retired(result):
         if costs is not None:
-            name = case
+            name = "beforeCommit" if hold_key else case
             if case == "scope" and "SCOPE_SELECTOR" in variables:
                 name = ("delegateRevoked" if "ORIGINAL_ID" not in variables else
                         "delegateCommit" if "ORIGINAL_RECEIPT" in variables else "delegateRejection")
@@ -147,8 +150,10 @@ def invoke(root, client, language, case, variables, *, costs=None):
         env["LSF_401_DROP_AFTER_DISPATCH" if dropped else "LSF_401_CANCEL_AFTER_DISPATCH"] = "1"
         marker = "DROPPED_DISPATCH_UNKNOWN" if dropped else (
             "CANCELLED_DISPATCH_UNKNOWN" if case == "reject" else "CANCELLED_COMMIT_UNKNOWN")
+        if hold_key is not None:
+            env["LSF_401_BEFORE_COMMIT"] = "1"
         unknown = withhold(variables["ENDPOINT"], argv, 30, environment=env, directory=client.directory,
-                           required_marker=marker, on_retired=retired)
+                           required_marker=marker, on_retired=retired, hold_key=hold_key)
         require(unknown == ("LOST_RESPONSE_UNKNOWN" if case == "commit" else "LOST_REJECTION_UNKNOWN"),
                 "client-exact-unknown-outcome")
         return marker

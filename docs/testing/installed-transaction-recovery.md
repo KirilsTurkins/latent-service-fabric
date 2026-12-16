@@ -716,7 +716,15 @@ python3 tools/run_java_values_qualification.py "${native[@]}" "${recipient[@]}" 
 
 The runner compares the build inventory before and after the campaign. It uses
 a real Rust, C, Go, Node.js, Java and .NET client against one signed Java
-aggregate. Each withholds the reply to a business rejection and to a subsequent
+aggregate. First, a bounded loopback relay forwards the real HTTP/2 headers
+and holds the entire unary command body on a unique key until the client
+cancels the in-flight call. The client must report an unknown outcome. The
+operator checks the original lookup, unchanged version, command count and
+pending count before continuing. That key is never submitted again. This
+isolates cancellation before application admission. The separate precommit
+crash campaign covers already admitted requests.
+
+Each client then loses the reply to a business rejection and to a subsequent
 successful edit. A local cancellation or dropped future leaves the result
 unknown. Read the original command with the current credential after restart.
 The previous credential must fail. Each client uses Bob's credential and
