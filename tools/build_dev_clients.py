@@ -43,7 +43,7 @@ def rust(out):
     # Preserve the reviewed bytes implementation and its retirement semantics.
     cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
     keep = {"bytes", "prost", "tonic", "tonic-prost", "tonic-prost-build", "protoc-bin-vendored",
-            "tokio", "http-body", "hyper-util", "tower"}
+            "tokio", "http-body", "hyper-util", "tower", "serde_json"}
     deps = cargo.split("[workspace.dependencies]\n")[1].split("\n[", 1)[0].splitlines()
     subset = [line for line in deps if line.split(" ", 1)[0] in keep]
     require(len(subset) == len(keep), "client-rust-workspace-dependencies")
@@ -58,6 +58,8 @@ def rust(out):
         collect(out, ROOT, item + "/src", "*.rs")
         name = item + "/Cargo.toml"
         spec = (ROOT / name).read_text(encoding="utf-8").split("[dev-dependencies]", 1)[0]
+        if item == "sdk/rust":
+            spec += "[dev-dependencies]\nserde_json.workspace = true\n"
         put(out, name, spec.encode())
     for item in ("Cargo.toml", "LICENSE", "PHYSICAL-RETIREMENT.md", "UPSTREAM.json", "README.md"):
         include(out, ROOT, "crates/vendor/bytes/" + item)

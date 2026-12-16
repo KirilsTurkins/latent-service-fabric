@@ -115,13 +115,13 @@ def install(root: Path, cache: Path, selected: dict, args) -> dict:
         output = paths.filesystem_path(destination)
         require(not os.path.lexists(output), "fresh-client-destination-required")
         with tempfile.TemporaryDirectory(prefix=".client-", dir=output.parent) as stage:
-            product = Path(stage) / "product"
-            product.mkdir(mode=0o700)
+            product = destination.parent / Path(stage).name / "product"
+            paths.new_directory(product)
             for entry in entries:
                 target = product / entry["path"]
-                target.parent.mkdir(parents=True, exist_ok=True)
+                paths.filesystem_path(target.parent).mkdir(parents=True, exist_ok=True)
                 paths.write_new(target, read_entry(cache, entry))
             paths.write_new(product / "client-selection.json", encode(result))
             require(not os.path.lexists(output), "fresh-client-destination-required")
-            os.rename(product, output)
+            os.rename(paths.filesystem_path(product), output)
     return result
