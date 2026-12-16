@@ -279,6 +279,9 @@ shape. Replace both placeholders in each object with the approved values.
 `dev setup-transaction` accepts one new `test-` workspace. The
 [workspace scripts](../start/development-workspace.md) pass the saved
 `--selection-sha256`, `--inputs`, `--language`, `--port` and `--consent-install`.
+For direct Linux, WSL2 and SSH, the downloader supplies the script for the
+selected frontend. [Check its digest](../start/developer-setup.md#verify-the-workspace-script)
+before running it. Setup checks the script again against the selection.
 The Windows frontend also needs the independently installed `--windows-verifier`
 and `--windows-verifier-sha256`. Use `--consent-provision` only for a new
 WSL2 image. For remote use supply the approved `--ssh-backend` instead.

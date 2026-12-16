@@ -5,6 +5,11 @@ your OS to **Downloads**. It installs the compiler and node outside your
 project. Keep the terminal open for the tutorial. The greeting defaults are
 `Projects/My greeting`, workspace `test-my-greeting` and port `18080`.
 
+For a [stateful capsule](../learn/create-a-stateful-capsule.mdx), use
+the [script in the verified candidate](developer-setup.md#verify-the-workspace-script).
+The commands below use the greeting project. Both setup scripts are shown
+in full so you can review them before running them.
+
 ## If you use Windows
 
 Use PowerShell on Windows x86-64 with working WSL2 and virtualization. Your editor

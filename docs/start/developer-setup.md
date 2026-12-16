@@ -286,5 +286,35 @@ Save the printed `selectionSha256` as `SelectionSha256` separately. Keep the
 `helperSha256` for remote setup. Do not recalculate these pins from a changed
 input directory. If an artifact expired, obtain a new approved selection.
 
+### Verify the workspace script
+
+For Linux, Windows with WSL2 or an SSH connection, the attested downloader
+includes the [workspace setup script](development-workspace.md) from the
+same source commit. It writes one script alongside the packages and leaves
+it for you to review and run. The client-only download needs no workspace.
+A [devcontainer](../component-development/devcontainer.md#use-a-transaction-candidate)
+has its own setup command.
+
+Keep the downloader's printed `workspaceScriptSha256` in
+`WorkspaceScriptSha256` separately from the input directory. In each
+terminal that will run setup, set the original inputs path and verify
+the file before using it. Stop on any mismatch.
+
+```bash
+WorkspaceScript="${LSF_INPUTS:?Set the verified input directory}/setup-lsf-workspace.sh"
+[[ $WorkspaceScriptSha256 =~ ^sha256:[0-9a-f]{64}$ ]] &&
+  printf '%s  %s\n' "${WorkspaceScriptSha256#sha256:}" "$WorkspaceScript" | sha256sum --check --strict ||
+  { echo 'Workspace script verification failed.' >&2; exit 1; }
+```
+
+```powershell
+$WorkspaceScript = Join-Path $Inputs 'setup-lsf-workspace.ps1'
+$ScriptHash = (Get-FileHash -LiteralPath $WorkspaceScript -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+if ($WorkspaceScriptSha256 -cne "sha256:$ScriptHash") { throw 'Workspace script verification failed.' }
+```
+
+If your policy requires a signed PowerShell script, follow your organization's
+approval process. Leave the execution policy in place.
+
 Continue with [create a stateful capsule](../learn/create-a-stateful-capsule.mdx)
 or [install a transaction client](../learn/install-a-transaction-client.mdx).

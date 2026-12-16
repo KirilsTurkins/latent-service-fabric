@@ -71,7 +71,12 @@ def preflight(args) -> Plan:
             and receipt["language"] == args.language, "matching-transaction-guest-selection-required")
     members(receipt, {"schemaVersion", "sourceCommit", "version", "backend", "language", "developerRun", "runtimeRun",
                       "helperSha256", "trustedRootSha256", "linuxVerifierSha256", "bundles", "releaseManifestSha256"},
-            {"aggregatePeerSha256"})
+            {"aggregatePeerSha256", "workspaceScriptSha256"})
+    if "workspaceScriptSha256" in receipt:
+        script = candidate_inputs.workspace_script(sys.platform, receipt["backend"])
+        require(script is not None and receipt["workspaceScriptSha256"] == candidate_inputs.WORKSPACE_SCRIPTS[script]
+                and paths.digest_file(directory, script, 65536)[0] == receipt["workspaceScriptSha256"],
+                "workspace-script-changed")
     if "aggregatePeerSha256" in receipt:
         require(receipt["aggregatePeerSha256"] == candidate_inputs.PEER_SHA256
                 and paths.digest_file(directory, candidate_inputs.PEER_NAME, candidate_inputs.PEER_BYTES)

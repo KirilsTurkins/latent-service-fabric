@@ -16,6 +16,22 @@ DEVELOPMENT = "refs/heads/development"
 PEER_NAME = "nats-server-v2.14.6-linux-amd64.tar.gz"
 PEER_SHA256 = "sha256:61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c"
 PEER_BYTES = 6874606
+# Only these reviewed source blocks may become executable setup inputs.
+# Regenerate neither pin as a side effect of building the site or the starter.
+WORKSPACE_SCRIPTS = {
+    "setup-lsf-workspace.sh": "sha256:078b87e5c6605851594ec6006bd40d5cf18cdc7fb451b453b5bfefeda690b6f7",
+    "setup-lsf-workspace.ps1": "sha256:6798a9b05dc86321cab2ca9700d4b0a40fba656081fac0280b87de7697c97041",
+}
+
+
+def workspace_script(platform: str, backend: str) -> str | None:
+    # The generated container has its own command shortcut. A client-only
+    # installation has no node or workspace at all.
+    if backend in {"client", "devcontainer"}:
+        return None
+    require(platform in {"linux", "win32"} and backend in {"linux", "ssh", "wsl2"},
+            "unsupported-workspace-script")
+    return "setup-lsf-workspace.ps1" if platform == "win32" else "setup-lsf-workspace.sh"
 
 
 @dataclass(frozen=True)
