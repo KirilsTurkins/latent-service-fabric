@@ -25,9 +25,13 @@ CASES = {
     "query": ("Query", "fresh_query_after_commit", "FreshQueryAfterCommitAgainstRealNode"),
     "stale": ("StaleQuery", "stale_edit_does_not_refresh_expected_version", "StaleEditAgainstRealNode"),
 }
+for mode in ("pending", "management", "settled"):
+    CASES[mode] = ("Management", "original_effects_and_guarded_dispatcher", "OriginalEffectsAndGuardedDispatcher")
 MODES = {"commit": "invoke", "reject": "invoke", "recover": "recover", "rejection": "recover"}
 EXPECTED = {"recover": "LOST_COMMIT_RECOVERED", "rejection": "LOST_REJECTION_RECOVERED",
-            "conflict": "CHANGED_INPUT_CONFLICT", "scope": "SCOPE_REFUSED grpc=7", "query": "FRESH_QUERY_AFTER_COMMIT"}
+            "conflict": "CHANGED_INPUT_CONFLICT", "scope": "SCOPE_REFUSED grpc=7", "query": "FRESH_QUERY_AFTER_COMMIT",
+            "pending": "ORIGINAL_EFFECT_PENDING", "management": "GUARDED_PAUSE_RECOVERED",
+            "settled": "EFFECT_HISTORY_ACKNOWLEDGED"}
 
 
 def executable(name):
@@ -39,7 +43,7 @@ def executable(name):
 def program(root, language, case):
     suffix, rust, go = CASES[case]
     short = {"LostResponse": "lost_response", "LostRejection": "lost_rejection",
-             "Query": "query", "StaleQuery": "stale_query", "Scope": "scope"}[suffix]
+             "Query": "query", "StaleQuery": "stale_query", "Scope": "scope", "Management": "management"}[suffix]
     if language == "rust":
         name = "lost_response" if case == "query" else short
         probe = root / ("rust-" + name)
@@ -52,7 +56,9 @@ def program(root, language, case):
         return [probe], probe
     sdk = root / "sdk"
     if language == "dotnet":
-        name = "Latent.Sdk.Phase4Real" + ("LostResponse" if case in ("query", "stale") else suffix)
+        # The existing scope program also owns the external/operator boundary.
+        project = "Scope" if suffix == "Management" else suffix
+        name = "Latent.Sdk.Phase4Real" + ("LostResponse" if case in ("query", "stale") else project)
         probe = sdk / "dotnet" / name / "bin/Debug/net8.0" / (name + ".dll")
         return [executable("dotnet"), probe], probe
     if language == "java":

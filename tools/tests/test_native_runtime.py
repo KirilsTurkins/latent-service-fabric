@@ -790,6 +790,33 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(self.layout.data.exists())
         self.probe.assert_not_called()
 
+    def test_stateful_reinstall_rechecks_retained_data_before_recreating_the_current_link(self):
+        with selected(self.root) as release:
+            first = self.install(release)
+            node = document(self.layout.node.read_bytes())
+            node["state"] = {"createIfMissing": False}
+            self.layout.node.write_bytes(encode(node))
+            self.probe.reset_mock()
+            self.install(release)
+            self.assertFalse(any(call.kwargs.get("retained_state") for call in self.probe.call_args_list))
+            lifecycle.remove(self.layout)
+            original = self.layout.state.read_bytes()
+
+            def stopped(*_, retained_state=False, **__):
+                self.assertFalse(os.path.lexists(self.layout.current))
+                if retained_state:
+                    raise InstallError(lifecycle.RETAINED_PREFLIGHT_REFUSED)
+                return {"syntheticCheck": True}
+
+            self.probe.side_effect = stopped
+            with self.assertRaisesRegex(InstallError, "retained-transaction-state-check-failed"):
+                self.install(release)
+            self.assertEqual(self.layout.state.read_bytes(), original)
+            self.assertFalse(os.path.lexists(self.layout.current))
+            self.assertNotIn("refusedUpgradePredecessor", document(self.layout.transaction.read_bytes()))
+            self.probe.side_effect = None
+            self.assertEqual(self.install(release, resume=True)["installationId"], first["installationId"])
+
     def test_retained_state_check_runs_before_upgraded_release_is_selected(self):
         with selected(self.root) as first:
             self.install(first)

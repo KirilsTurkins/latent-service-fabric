@@ -34,6 +34,62 @@ impl ProtectedStoreConfig {
         validator_bytes: u64,
         validate: impl FnOnce(&crate::embedded::ReadView) -> Result<(), crate::embedded::StoreError>,
     ) -> Result<(), ProtectedStoreError> {
+        self.check_retained_inner(memory, validator_bytes, |_, _, view| validate(view))
+    }
+
+    /// Check the stopped business store and its installed, separate continuity
+    /// checkpoint in one locked observation. No missing marker, lock or floor
+    /// can be reconstructed by candidate preflight.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub fn check_retained_installation(
+        &self,
+        memory: super::ProtectedStoreStartupMemory,
+        validator_bytes: u64,
+        checkpoint: &super::ProtectedCheckpointConfig,
+        identity: &crate::store_identity::StoreIdentity,
+        dispatch: impl FnOnce(
+            &crate::embedded::ReadView,
+        ) -> Result<Option<(u64, u64)>, crate::embedded::StoreError>,
+        inventory: impl FnOnce(
+            &crate::embedded::ReadView,
+        ) -> Result<
+            Option<crate::store_identity::InboxCustodyWatermark>,
+            crate::embedded::StoreError,
+        >,
+    ) -> Result<(), ProtectedStoreError> {
+        use crate::embedded::StoreError;
+        use crate::store_identity::StoreIdentity;
+        checkpoint.validate()?;
+        self.check_retained_inner(memory, validator_bytes, |root, reservation, view| {
+            if StoreIdentity::inspect(view)?.as_ref() != Some(identity) {
+                return Err(StoreError::UnsupportedFormat);
+            }
+            // Reopen has no initialization witness. Keep the original marker
+            // identity through the census, including the final root checks.
+            let (_, marker) =
+                super::mode::ensure_native_fenced(root, identity, false, reservation, || {})?;
+            checkpoint.check_existing(root, identity, dispatch(view)?, || {
+                let custody = inventory(view)?;
+                // A descriptor fence alone cannot detect an in-place marker rewrite.
+                super::mode::ensure_native(root, identity, false, reservation, || {})?;
+                Ok(custody)
+            })?;
+            root.check_mutable_file(&marker)
+                .map_err(|_| StoreError::Unavailable)
+        })
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn check_retained_inner(
+        &self,
+        memory: super::ProtectedStoreStartupMemory,
+        validator_bytes: u64,
+        validate: impl FnOnce(
+            &latent_protected_files::ProtectedRoot,
+            &latent_core::native_capacity::NativeReservation,
+            &crate::embedded::ReadView,
+        ) -> Result<(), crate::embedded::StoreError>,
+    ) -> Result<(), ProtectedStoreError> {
         use crate::embedded::{EmbeddedStore, StoreError};
         use latent_protected_files::ProtectedRoot;
 
@@ -65,7 +121,7 @@ impl ProtectedStoreConfig {
                     .check()
                     .map_err(|_| StoreError::Unavailable)
             },
-            validate,
+            |view| validate(&root, &memory.original, view),
         )
         .map_err(ProtectedStoreError::Store)?;
         root.check_mutable_file(&file_fence).map_err(unsafe_root)?;

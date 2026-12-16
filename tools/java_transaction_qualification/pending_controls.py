@@ -86,7 +86,7 @@ def inspect_dispatcher(client, *, until=None):
     return value
 
 
-def control_dispatcher(client, action, operation):
+def control_dispatcher(client, action, operation, *, operator_subject=cfg.OPERATOR):
     require(action in {'pause', 'resume'} and re.fullmatch(r'[a-z0-9-]{1,64}', operation),
             'explicit-current-dispatcher-action')
     before = inspect_dispatcher(client)
@@ -105,7 +105,7 @@ def control_dispatcher(client, action, operation):
     durable_audit(data['auditAcknowledgement'])
     require(isinstance(receipt, dict) and set(receipt) == RECEIPT_FIELDS
             and receipt['operationId'] == operation and receipt['action'] == 'DISPATCHER_ACTION_' + action.upper()
-            and receipt['authenticatedOperator'] == lifecycle.operator_actor() and receipt['actorTenant'] == cfg.TENANT
+            and receipt['authenticatedOperator'] == lifecycle.operator_actor(operator_subject) and receipt['actorTenant'] == cfg.TENANT
             and receipt['beforeGeneration'] == original
             and receipt['disposition'] == 'STATE_OPERATION_DISPOSITION_COMMITTED'
             and receipt['clockContinuityProven'] is True and receipt['restoreReviewRequired'] is False,

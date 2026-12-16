@@ -200,6 +200,34 @@ all read the same retained records. For repeatable request timings and idle
 resource checks, run the [signed workload](../../benchmarks/state-throughput/README.md#six-signed-order-draft-backends)
 on a dedicated installation.
 
+### Compare the six guest builds
+
+Use a private working directory outside the checkout. Keep the original
+browser conductor input and both build directories for each language. Use
+the same guest publications and language order for each workload. Run
+`--concurrent-retry`, `--failure-limits`, `--hold-backlog` and `--rollout`
+on separate, freshly provisioned installations with one workload binary.
+Point each directory argument below at its completed run. The delivery
+argument is the output file from the paired provider check.
+
+```sh
+python3 tools/stateful_reference_matrix.py \
+  --inputs "$private/browser-input.json" --browser "$private/browser" \
+  --delivery "$private/paired-delivery.json" --retry "$private/retry" \
+  --limits "$private/limits" --backlog "$private/backlog" \
+  --rollout "$private/rollout"
+```
+
+The command reads local files. It checks the source, compiler materials,
+component, ABI and transaction binding against both original publications.
+It compares the browser and delivery effect IDs, the losing retry, the
+failure and recovery counts, idle owners and the two publication changes.
+A mismatch stops the comparison before it prints any rows. Use the
+original run directory to investigate. The six rows omit caller tokens,
+result bodies and local paths. The executable digest identifies the four
+workload runs. Verify the browser host and provider observations separately
+from their original runs.
+
 ### Change a draft backend
 
 Before switching the HTTP triggers, check the candidate's signed state

@@ -91,6 +91,33 @@
       ]
     },
     {
+      "id": "latent-sdk.test.phase4-real-management",
+      "package": "latent-sdk",
+      "manifest": "sdk/rust/Cargo.toml",
+      "target": "phase4_real_management",
+      "kind": "test",
+      "source": "tests/phase4_real_management.rs",
+      "boundary": "runtime",
+      "resourceClass": "runtime-bounded",
+      "timeoutSeconds": 900,
+      "platforms": [
+        "linux-x86_64"
+      ],
+      "prerequisites": [
+        "pinned Rust toolchain",
+        "successful source-matched Cargo artifact inventory",
+        "provisioned signed node and named fixture for explicitly ignored cases"
+      ],
+      "recipe": "workspace-all-features",
+      "mode": "libtest",
+      "ignoredLeaves": [
+        "original_effects_and_guarded_dispatcher"
+      ],
+      "expectedIgnored": [
+        "original_effects_and_guarded_dispatcher"
+      ]
+    },
+    {
       "id": "latent-sdk.test.phase4-real-node",
       "package": "latent-sdk",
       "manifest": "sdk/rust/Cargo.toml",

@@ -36,7 +36,7 @@ from tools.rust_capsule_project import fresh, read_file
 NAME = 'put-once-values'
 POSTSTAGE = poststage_http_inputs.VARIANT
 COLLECTORS = ('tools/run_java_values_qualification.py', 'tools/build_phase4_client_probes.py', 'tools/phase4_client_campaign.py',
-              'tools/phase4_client_probes.py', 'tools/run_phase4_client_reply_loss.py',
+              'tools/phase4_client_probes.py', 'tools/phase4_client_management.py', 'tools/run_phase4_client_reply_loss.py',
               'tools/java_transaction_qualification/acceptance_inputs.py',
               'tools/java_transaction_qualification/early_http_campaign.py',
               'tools/java_transaction_qualification/poststage_http_inputs.py',
@@ -380,7 +380,7 @@ def run(args):
                     record["campaign"] = early_http_campaign.execute(*invocation, node, poststage_peer=peer)
                 else:
                     record["campaign"] = execute(*invocation, peer, node)
-                sessions = 5 if args.client_products else 4
+                sessions = 6 if args.client_products else 4
                 inputs.require(node.ordinal == sessions and node.restore_authority_sessions == 0 and len(node.shutdown) == sessions,
                                'exact-values-retired-sessions')
                 evidence.passed('values-physical-retirement', {'nodeSessions': node.shutdown, 'recipient': peer.shutdown})

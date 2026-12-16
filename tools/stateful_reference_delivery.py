@@ -151,6 +151,11 @@ def event_receipts(client: Client, created: str, previous: int) -> dict[str, str
 def verify(report: dict, posted: dict[str, str], published: dict[str, str]) -> dict:
     expected = acknowledged_effects(report)
     require(expected[HTTP] == posted and expected[EVENT] == published, "delivery-provider-correlation")
+    return paired_summary(posted, published)
+
+
+def paired_summary(posted, published) -> dict:
+    """Bind the effect ID sets separately from the actual receipt verification."""
     return {"schemaVersion": "latent.stateful-reference.paired-delivery.v1", "backends": len(LANGUAGES),
             "commits": 18, "rejections": 6, "httpPosts": len(posted), "jetStreamMessages": len(published),
             "effectSetDigest": "sha256:" + hashlib.sha256(

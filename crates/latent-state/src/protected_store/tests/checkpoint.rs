@@ -5,6 +5,7 @@ use latent_core::native_capacity::{
 };
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 
+mod retained;
 mod retirement;
 
 const CHECKPOINT_NAME: &str = "transaction-checkpoint.v1";

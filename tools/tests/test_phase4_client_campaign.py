@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from tools import phase4_client_management as operator
 from tools import phase4_client_campaign as campaign, phase4_client_probes as clients
 
 
@@ -71,9 +72,11 @@ class ClientProbeTests(unittest.TestCase):
             root = Path(name)
             (root / "java-classpath").write_text("classes", encoding="utf-8")
             self.assertEqual(len(clients.LANGUAGES), 6)
-            self.assertEqual(len(clients.CASES), 8)
+            self.assertEqual(len(clients.CASES), 11)
             for language in clients.LANGUAGES:
                 built = {case: clients.program(root, language, case)[1] for case in clients.CASES}
+                self.assertEqual(built["pending"], built["management"])
+                self.assertEqual(built["pending"], built["settled"])
                 self.assertEqual(built["commit"], built["recover"])
                 self.assertEqual(built["reject"], built["rejection"])
                 self.assertEqual(built["reject"], built["conflict"])
@@ -108,3 +111,62 @@ class ClientProbeTests(unittest.TestCase):
             result = SimpleNamespace(returncode=0, cleaned=cleaned, output=b"LOST_COMMIT_RECOVERED\n" * count)
             with patch.object(clients, "run_owned", return_value=result), self.assertRaises(ValueError):
                 clients.invoke(Path.cwd(), client, "go", "recover", {})
+
+
+class ManagementTests(unittest.TestCase):
+    def test_application_process_never_receives_the_operator_role(self):
+        participants = {
+            lang: {"commands": {"commit": {"clientKey": lang, "original": {"ORIGINAL_ID": lang}}},
+                   "observations": {}} for lang in clients.LANGUAGES
+        }
+        client = SimpleNamespace(evidence=SimpleNamespace(record=lambda *_: None, passed=lambda *_: None))
+        fields = {"TOKEN": "rotated-app", "TENANT": "test"}
+        status = {"generation": {"ownerEpoch": "2", "revision": "4"}}
+        with patch.object(operator, "invoke", return_value="verified") as invoke, \
+                patch.object(operator.dispatch, "drained_dispatcher", return_value=status), \
+                patch.object(operator, "check_pause", return_value={"receiptId": "receipt"}):
+            operator.controls(Path.cwd(), client, fields, participants)
+        self.assertEqual(len(invoke.call_args_list), 12)
+        for app, admin in zip(invoke.call_args_list[::2], invoke.call_args_list[1::2]):
+            self.assertEqual(app.args[2], admin.args[2])
+            self.assertEqual(app.args[3], "pending")
+            self.assertEqual(app.args[4]["TOKEN"], "rotated-app")
+            self.assertNotIn("CONTROL_ID", app.args[4])
+            self.assertEqual(admin.args[3], "management")
+            self.assertEqual(admin.args[4]["TOKEN"], operator.lifecycle.TOKEN)
+            self.assertNotIn("COMMAND_KEY", admin.args[4])
+            self.assertEqual((admin.args[4]["OWNER_EPOCH"], admin.args[4]["REVISION"]), ("2", "4"))
+        self.assertEqual(fields, {"TOKEN": "rotated-app", "TENANT": "test"})
+
+    def test_lookup_verifies_original_epoch_action_and_durable_audit(self):
+        before = {"ownerEpoch": "2", "revision": "4"}
+        acknowledged = {"status": "AUDIT_ACK_STATUS_DURABLE", "attemptSequence": "7"}
+        receipt = {"operationId": "operation", "authenticatedOperator": operator.lifecycle.operator_actor(),
+                   "actorTenant": operator.lifecycle.cfg.TENANT, "action": "DISPATCHER_ACTION_PAUSE",
+                   "disposition": "STATE_OPERATION_DISPOSITION_COMMITTED", "clockContinuityProven": True,
+                   "restoreReviewRequired": False, "beforeGeneration": dict(before),
+                   "afterGeneration": dict(before, revision="5")}
+        reply = {"outcomeKnown": True, "data": {"receipt": receipt, "auditAcknowledgement": acknowledged}}
+        client = SimpleNamespace(call=lambda *args: reply)
+        self.assertEqual(operator.check_pause(client, "operation", before), receipt)
+        for key, wrong in (("operationId", "other"), ("beforeGeneration", dict(before, revision="3")),
+                           ("afterGeneration", dict(before, ownerEpoch="3")), ("action", "DISPATCHER_ACTION_RESUME"),
+                           ("clockContinuityProven", False), ("restoreReviewRequired", True)):
+            with self.subTest(key=key), patch.dict(receipt, {key: wrong}), self.assertRaises(ValueError):
+                operator.check_pause(client, "operation", before)
+        with patch.dict(acknowledged, status="failed"), self.assertRaises(ValueError):
+            operator.check_pause(client, "operation", before)
+
+    def test_duplicate_or_missing_recipient_coverage_cannot_qualify(self):
+        counts = {"posts": 7, "mutations": 7, "retainedRecords": 7, "originalRecords": 0,
+                  "duplicatePosts": 0, "lostRepliesAfterAcceptance": 0}
+        peer = SimpleNamespace(client=SimpleNamespace(deadline=time.monotonic() + 60),
+                               recipient_observation=lambda: counts, peer_record=lambda key: {"sequence": key})
+        effects = set(range(1, 8))
+        self.assertEqual(len(operator.accepted(peer, effects)), 7)
+        with patch.dict(counts, duplicatePosts=1), self.assertRaises(ValueError):
+            operator.accepted(peer, effects)
+        with self.assertRaises(ValueError):
+            operator.accepted(peer, effects - {5})
+        with patch.object(peer, "peer_record", return_value={"sequence": 1}), self.assertRaises(ValueError):
+            operator.accepted(peer, effects)
