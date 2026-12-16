@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/container-runtime.yml'
+      - tools/ci_docker_mirror.py
       - 'LICENSE'
       - 'NOTICE'
       - 'tools/container_runtime/**'
@@ -17,6 +18,7 @@ on:
     branches: [development]
     paths:
       - '.github/workflows/container-runtime.yml'
+      - tools/ci_docker_mirror.py
       - 'LICENSE'
       - 'NOTICE'
       - 'tools/container_runtime/**'
@@ -42,6 +44,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
       - name: Authenticate and prepare the released image context
         env:
           GH_TOKEN: ${{ github.token }}

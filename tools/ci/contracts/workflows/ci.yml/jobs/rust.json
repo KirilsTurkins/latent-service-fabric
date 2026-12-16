@@ -12,6 +12,11 @@
         }
       },
       {
+        "if": "matrix.lane == 'provider'",
+        "name": "Configure the public cache for pinned Docker Hub images",
+        "run": "python3 -m unittest tools.tests.test_ci_docker_mirror\npython3 -I -B tools/ci_docker_mirror.py\n"
+      },
+      {
         "uses": "dtolnay/rust-toolchain",
         "with": {
           "components": "rustfmt, clippy",
@@ -474,7 +479,7 @@
   },
   "jobId": "rust",
   "kind": "job",
-  "reviewReason": "Use only signed Ubuntu sources for these Ubuntu prerequisites so unrelated runner feeds cannot block the job.",
+  "reviewReason": "Use the Docker Hub cache only on idle GitHub-hosted Linux runners. Keep recipe names, content digests and qualification commands unchanged.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/ci.yml"
 }

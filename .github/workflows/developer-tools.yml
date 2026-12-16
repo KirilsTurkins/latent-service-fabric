@@ -19,6 +19,7 @@ on:
     paths:
       - .cargo/managed-guest.toml
       - .github/workflows/developer-tools.yml
+      - tools/ci_docker_mirror.py
       - tools/dev_workflow/**
       - tools/latent_dev.py
       - tools/build_dev_frontend.py
@@ -342,6 +343,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python-setup
         continue-on-error: true
@@ -1103,6 +1106,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configure the public cache for pinned Docker Hub images
+        run: python3 -I -B tools/ci_docker_mirror.py
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17
