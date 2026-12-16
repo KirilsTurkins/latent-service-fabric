@@ -4,7 +4,7 @@ import re
 import time
 
 from . import assets, bundle, paths, project, state, tool_inventory
-from .common import HOST_ABI, decode, digest, guest_host_abi, members, require, sha
+from .common import HOST_ABI, decode, digest, encode, guest_host_abi, members, require, sha
 
 MAX_SETS = 2
 MAX_ENTRIES = bundle.MAX_ENTRIES * 32 + 16
@@ -32,6 +32,31 @@ def selection(value: dict) -> dict:
             and directory.endswith("/tools/" + value["bundle"] + "/payload"), "guest-tool-directory")
     paths.relative(directory[1:])
     return value
+
+
+def match(result: dict, expected: dict, language: str, policy_sha256: str) -> None:
+    require(result["bundle"] == expected["archive"]["sha256"][7:] and result["version"] == expected["version"]
+            and result["hostAbi"] == expected["hostAbi"]
+            and result["sourceCommit"] == expected["sourceCommit"] and result["language"] == language
+            and result["publisherPolicySha256"] == policy_sha256, "guest-tool-install-response-identity")
+    entry = next((item for item in expected["files"] if item["path"] == "guest-tools.json"), None)
+    require(entry is not None and result["inventorySha256"] == entry["sha256"], "guest-tool-install-response-inventory")
+
+
+def inspect(root: Path) -> tuple[dict, str]:
+    """Check the existing compiler at the only location owned by this workspace."""
+    selected = selection(state.load(root, "tool-selection.json"))
+    slot = root / "tools" / selected["bundle"]
+    payload = slot / "payload"
+    require(str(payload) == selected["directory"], "installed-compiler-directory-changed")
+    owner = state.load(slot, "owner.json")
+    require(owner == {"schemaVersion": "latent.dev.tool-install.v1", "bundle": selected["bundle"],
+                      "language": selected["language"], "sourceCommit": selected["sourceCommit"],
+                      "version": selected["version"], "state": "ready"}, "guest-tool-install-owner")
+    expected = bundle.cached(payload)
+    match(selected, expected, selected["language"], selected["publisherPolicySha256"])
+    bundle.verify_cache(payload, expected)
+    return selected, digest(encode(expected))
 
 
 def selected_root(workspace: Path, descriptor: dict) -> str:
@@ -67,12 +92,7 @@ def inputs(workspace: Path, connection, value: dict) -> dict:
     result = selection(connection.call("install-tools", {"assetIdentity": transferred["identity"],
         **{key: value[key] for key in ("version", "language", "verifierSha256", "allowCandidate", "consent")},
         **({"hostAbi": host_abi} if "hostAbi" in value else {}), "resume": value.get("resume", False)}, timeout=615))
-    require(result["bundle"] == expected["archive"]["sha256"][7:] and result["version"] == value["version"]
-            and result["hostAbi"] == expected["hostAbi"]
-            and result["sourceCommit"] == policy["sourceCommit"] and result["language"] == value["language"]
-            and result["publisherPolicySha256"] == digest(raw_policy), "guest-tool-install-response-identity")
-    entry = next((item for item in expected["files"] if item["path"] == "guest-tools.json"), None)
-    require(entry is not None and result["inventorySha256"] == entry["sha256"], "guest-tool-install-response-inventory")
+    match(result, expected, value["language"], digest(raw_policy))
     state.atomic(workspace, "tool-selection.json", result)
     return result
 

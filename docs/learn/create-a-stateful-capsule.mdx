@@ -16,7 +16,8 @@ a stale precondition before running guest code.
 
 <CodeExample example="guest/transactional-aggregate" region="capsule" />
 
-Use `rust`, `c`, `typescript`, `go`, `java` or `dotnet` for C# in the commands.
+The setup commands follow the guest tab. C# uses `dotnet` on the command line.
+Check that the download and setup show the same language.
 Call the guest with [any client SDK](./install-a-transaction-client.mdx).
 
 ## 2. Prepare a workspace outside the repository
@@ -33,14 +34,14 @@ and keep that installation separate.
 [Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
 and set `WorkspaceScript` to its path. It runs `dev setup-transaction`
 in a new `test-` workspace. Use the backend selected at download time and
-a free port. Replace `rust` with your language.
+a free port.
 
-<Tabs groupId="transaction-setup-host" defaultValue="linux">
+<Tabs groupId="transaction-setup-host" className="lsf-setup-hosts" defaultValue="linux">
 <TabItem value="linux" label="Linux">
 
 Keep `LSF_INPUTS` set to the destination from the download.
 
-```bash
+```bash lsf-command=guest
 source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256"
 ```
 
@@ -52,7 +53,7 @@ distribution. Omit it on later setups with the same helper. Use a new
 private state directory when switching images. The compiler and node
 run in Linux.
 
-```powershell
+```powershell lsf-command=guest
 . "$WorkspaceScript" -Language rust -Workspace test-stateful `
   -Project "$HOME/Projects/My counter" -Inputs "$Inputs" -Port 18083 `
   -Transaction -SelectionSha256 $SelectionSha256 -Provision
@@ -67,11 +68,11 @@ leave out `-Provision`. Setup connects to the selected host itself.
 The project stays on the client. The node, compiler, protected state and
 management endpoint stay on the remote Linux host.
 
-```bash
+```bash lsf-command=guest
 source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256" "$HOME/LSF Private/ssh-backend.json"
 ```
 
-```powershell
+```powershell lsf-command=guest
 . "$WorkspaceScript" -Language rust -Workspace test-stateful `
   -Project "$HOME/Projects/My counter" -Inputs "$Inputs" -Port 18083 `
   -Transaction -SelectionSha256 $SelectionSha256 -SshBackend "$HOME/LSF Private/ssh-backend.json"
@@ -91,6 +92,9 @@ SSH peer.
 Check the selected backend before proceeding. A different helper, changed
 candidate or existing workspace stops a fresh setup. If setup is interrupted,
 [check status and resume the original installation](../development/windows-developer-workflow.md#resume-candidate-setup).
+If setup finished but you lost its terminal, [recover the template and tool
+settings](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
+with `--reopen` or `-Reopen`.
 The portable test host does not support these scenarios.
 
 ### Prepare a private event stream

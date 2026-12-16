@@ -181,6 +181,42 @@ before another attempt can finish. Setup will refuse a different selection,
 a completed setup or a workspace already in use for an application.
 For a lost business response, use `dev recover` in the original workspace.
 
+### Reopen a completed candidate
+
+If installation finished but you lost the setup reply or closed the terminal,
+use `--reopen` in Bash or `-Reopen` in PowerShell. First
+[verify the same script](../start/developer-setup.md#verify-the-workspace-script).
+Keep the original settings and selection digest. Select the same guest
+language below. On Linux, use the original `LSF_INPUTS` and `LSF_STATE`.
+
+```bash lsf-command=guest
+source "$WorkspaceScript" --reopen rust test-stateful "$HOME/Projects/My counter" 18083 transaction "$SelectionSha256"
+```
+
+On Windows use the same WSL2 user and state directory. Omit `-Provision`.
+
+```powershell lsf-command=guest
+. "$WorkspaceScript" -Reopen -Transaction -Language rust -Workspace test-stateful `
+  -Inputs $Inputs -Project "$HOME/Projects/My counter" -Port 18083 -SelectionSha256 $SelectionSha256
+```
+
+For SSH keep the same backend file argument. For a standard candidate, keep
+`standard` in Bash or leave out `-Transaction`. With the CLI, replace
+`--consent-install` with `--reopen` on the original setup command and omit
+`--consent-provision` and `--resume`.
+
+Reopening verifies the signed inputs, frontend cache, original reservation,
+runtime, port and installed compiler on the selected backend. It restores
+the bundle, template and tool variables. No workspace, project or service
+is created. The project path is your terminal setting. Confirm it before
+continuing. If the project already exists, skip `dev init`. A changed
+selection, incomplete install, unavailable backend or retired workspace
+stops this check. Inspect the original status before acting.
+
+Reopening does not sign a new build, repeat a command or extend a fixture.
+If all you need is the `dev` shortcut in another terminal, use
+`--session-only` or `-SessionOnly`.
+
 ## Project, transfer and test boundaries
 
 `latent.dev.project.v1` is closed and versioned. It identifies the language

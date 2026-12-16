@@ -147,8 +147,15 @@ Before following **Prepare reviewed inputs** above, select the Linux
 frontend as follows. Keep this PowerShell terminal open.
 
 ```powershell
-$Language = 'rust'
 $Inputs = "$HOME/LSF-transaction"
+$Receipt = Join-Path $Inputs 'candidate.json'
+$Digest = (Get-FileHash -LiteralPath $Receipt -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+if ($SelectionSha256 -cne "sha256:$Digest") { throw 'Different candidate selection.' }
+$Selected = Get-Content -Raw -LiteralPath $Receipt -ErrorAction Stop | ConvertFrom-Json
+$Language = $Selected.language
+if ($Selected.backend -cne 'devcontainer' -or $Language -cnotin @('c','go','java','dotnet','rust','typescript')) {
+    throw 'Select the devcontainer and a guest compiler.'
+}
 $Frontend = "$Inputs/frontend/bin/latent-dev.exe"
 $State = "$env:LOCALAPPDATA/LatentDev-container"
 $Project = "$HOME/Projects/Container example"
@@ -209,6 +216,12 @@ $TransactionTools = $Setup.transactionTools
 $TransactionTemplate = $Setup.transactionTemplate
 $OrderDraftTemplate = $Setup.orderDraftTemplate
 ```
+
+If you close the terminal after installation, restore the shortcut, the
+original `$Container` and `$SelectionSha256`. Read `$Language` from the checked
+receipt again. Repeat only the setup block with `--reopen` in place of `--consent-install`.
+This checks the same SSH workspace and returns its installed values.
+For `setup-pending`, [resume the original installation](../development/windows-developer-workflow.md#resume-candidate-setup).
 
 Continue with [prepare a private event stream](../learn/create-a-stateful-capsule.mdx#prepare-a-private-event-stream).
 The operator configures the fixture on the Linux peer. Its public profile

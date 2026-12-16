@@ -47,14 +47,90 @@ async function checkSource(page, id, name, key, revision, bundle) {
   }
 }
 
+async function command(page, target, key, fragments, copy = false) {
+  const commands = page.locator(`[data-command-target="${target}"]:visible`);
+  await expect(commands).toHaveCount(fragments.length);
+  const language = key === 'csharp' ? 'dotnet' : key;
+  for (const [index, fragment] of fragments.entries()) {
+    const block = commands.nth(index);
+    const picker = block.getByRole('combobox', {name: target === 'guest' ? 'Guest language' : 'Client language'});
+    await expect(picker).toHaveValue(key);
+    const argument = fragment.replace('{language}', language);
+    await expect(block.locator('pre code')).toContainText(argument);
+    if (copy) {
+      await block.hover();
+      await block.getByRole('button', {name: 'Copy code to clipboard'}).click();
+      await expect.poll(() => page.evaluate(() => window.__lsfCopiedText)).toContain(argument);
+    }
+  }
+}
+
+async function setupCommands(page, aggregate, base, copy) {
+  const guest = page.locator('[data-command-target="guest"]:visible').first();
+  await page.getByRole('tab', {name: 'Windows and WSL2', exact: true}).click();
+  await command(page, 'guest', 'csharp', ['-Language dotnet -Workspace test-stateful'], copy);
+  await page.getByRole('tab', {name: 'SSH', exact: true}).click();
+  await guest.getByRole('combobox').selectOption('go');
+  await selected(aggregate, 'go');
+  await command(page, 'guest', 'go',
+    ['"$WorkspaceScript" go test-stateful', '-Language go -Workspace test-stateful'], copy);
+  await page.getByRole('tab', {name: 'Linux', exact: true}).click();
+  await expect(guest.getByRole('combobox')).toHaveValue('go');
+  for (const [slug, parts] of [
+    ['start/developer-setup', ['--backend linux --language dotnet', '--backend wsl2 --language dotnet']],
+    ['development/windows-developer-workflow', ['--reopen dotnet test-stateful', '-Language dotnet -Workspace test-stateful']],
+  ]) {
+    const url = new URL(`docs/${slug}/?lsf-guest-language=csharp`, base);
+    const response = await page.goto(url.href, {waitUntil: 'domcontentloaded'});
+    assert.equal(response.status(), 200);
+    await waitForHydration(page);
+    await command(page, 'guest', 'csharp', parts, copy);
+  }
+}
+
 export async function transactionGuides(page, base, revision, bundle) {
   await openGuide(page, base, 'transactional-guest', 'create-a-stateful-capsule', 'java', 'guest');
   const aggregate = region(page, 'guest/transactional-aggregate', 'capsule');
+  await selected(aggregate, 'java');
+  await page.getByRole('tab', {name: 'Linux', exact: true}).click();
+  await command(page, 'guest', 'java', ['"$WorkspaceScript" java test-stateful']);
+  const viewport = page.viewportSize();
+  await page.setViewportSize({width: 390, height: 844});
+  const hosts = page.locator('.lsf-setup-hosts').getByRole('tab');
+  await expect(hosts).toHaveCount(4);
+  const visible = await hosts.evaluateAll(tabs => tabs.every(button => {
+    const box = button.getBoundingClientRect();
+    return box.width > 0 && box.left >= 0 && box.right <= innerWidth + 1;
+  }));
+  assert.ok(visible, 'Every setup host must fit the mobile viewport');
+  await page.setViewportSize(viewport);
+  const download = page.getByRole('link', {name: 'Download a transaction candidate', exact: true});
+  const requested = new URL('docs/start/developer-setup/?lsf-guest-language=java#download-development-candidates', base);
+  await expect(download).toHaveAttribute('href', requested.pathname + requested.search + requested.hash);
+  await download.click();
+  await page.waitForURL(requested.href);
+  await command(page, 'guest', 'java', ['--backend linux --language java', '--backend wsl2 --language java']);
+  await page.getByRole('combobox', {name: 'Linux backend'}).selectOption('ssh');
+  await command(page, 'guest', 'java', ['--backend ssh --language java', '--backend ssh --language java'], Boolean(bundle));
+  await page.goBack();
+  await waitForHydration(page);
+  await expect(page.getByRole('tab', {name: 'SSH', exact: true})).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', {name: 'Devcontainer', exact: true}).click();
+  await download.click();
+  await page.waitForURL(requested.href);
+  await command(page, 'guest', 'java', ['--backend linux --language java', '--backend devcontainer --language java'], Boolean(bundle));
+  await page.getByRole('combobox', {name: 'Windows backend'}).selectOption('windows');
+  await command(page, 'guest', 'java', ['--backend linux --language java', '--backend wsl2 --language java']);
+  await page.goBack();
+  await waitForHydration(page);
+  await expect(page.getByRole('tab', {name: 'Windows and WSL2', exact: true})).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', {name: 'Linux', exact: true}).click();
   await selected(aggregate, 'java');
   const keys = Object.keys(languages);
   for (const key of keys) {
     await tab(aggregate, key).click();
     const snippet = await checkSource(page, 'guest/transactional-aggregate', 'capsule', key, revision, bundle);
+    await command(page, 'guest', key, ['"$WorkspaceScript" {language} test-stateful'], Boolean(bundle));
     // Exercise the rendered table as a reader would. An unescaped logical OR
     // splits a Markdown row and silently truncates the replacement code.
     const row = page.getByRole('table').filter({has: page.getByRole('columnheader', {name: 'Replace with'})})
@@ -67,8 +143,15 @@ export async function transactionGuides(page, base, revision, bundle) {
     assert.match(edit, /[dD]elta(?:\(\))? ===? 0$/);
     if (snippet) assert.ok(snippet.includes(guard));
   }
+  await setupCommands(page, aggregate, base, Boolean(bundle));
   await openGuide(page, base, 'transaction-client', 'install-a-transaction-client', 'csharp', 'client');
   await selected(page.locator('article'), 'csharp');
+  await command(page, 'client', 'csharp', ['Language=dotnet']);
+  for (const key of keys) {
+    await page.getByRole('combobox', {name: 'Client language'}).selectOption(key);
+    await selected(page.locator('article'), key);
+    await command(page, 'client', key, ['Language={language}'], Boolean(bundle));
+  }
   await openGuide(page, base, 'transaction-client', 'call-a-stateful-capsule', 'c', 'client');
   const edit = region(page, 'client/order-draft-edit', 'edit-order-draft');
   const build = page.locator('article .lsf-example-languages').first();
@@ -101,5 +184,7 @@ export async function transactionGuides(page, base, revision, bundle) {
   await selected(guest, 'csharp');
   await selected(recovery, 'rust');
   await selected(query, 'rust');
-  return {guestLanguages: keys.length, clientLanguages: keys.length, editorMatchesBuildTab: true, sharedQueryAndRecovery: true, separateTargetsAfterReload: true};
+  return {guestLanguages: keys.length, clientLanguages: keys.length,
+    guestSetupMatchesSource: true, clientSetupMatchesBuild: true, downloadKeepsLanguage: true,
+    mobileSetupHosts: 4, downloadBackends: 4, editorMatchesBuildTab: true, sharedQueryAndRecovery: true, separateTargetsAfterReload: true};
 }

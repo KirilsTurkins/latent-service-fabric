@@ -290,7 +290,9 @@ Setup verifies the selection and returns tool, template and runtime IDs.
 Trust the project and start the node separately. Check `dev status --workspace NAME`
 after interruption. For `setup-pending`, [resume](../development/windows-developer-workflow.md#resume-candidate-setup)
 with `--resume` and omit `--consent-provision`. For `setup-conflict`, choose
-a fresh name. Use `dev recover` for unresolved application commands.
+a fresh name. For a completed setup with a lost reply,
+[reopen the workspace](../development/windows-developer-workflow.md#reopen-a-completed-candidate)
+using `--reopen` without consent flags. Use `dev recover` for unresolved application commands.
 
 ## Configure an SSH backend
 

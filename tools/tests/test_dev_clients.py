@@ -8,7 +8,7 @@ import tomllib
 import unittest
 
 from tools import build_dev_clients as builder, dev_distribution
-from tools.dev_workflow import bundle, cli, external_client as client
+from tools.dev_workflow import bundle, cli, external_client as client, installed_runtime
 from tools.dev_workflow.common import DevError, HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, encode
 from tools.native_runtime import verify
 from tools.tests.test_native_runtime import fixture
@@ -129,13 +129,13 @@ class ClientSelection(unittest.TestCase):
         inventory = "".join(f"{entries[name]}  {name}\n" for name in sorted(entries)).encode("ascii")
         proof = {"checksumsSha256": digest(inventory)[7:], "method": "github-artifact-attestation",
                  "githubHostedRunnerRequired": True}
-        self.assertEqual(client.installed_manifest_digest(self.runtime, proof), manifest)
+        self.assertEqual(installed_runtime.installed_manifest_digest(self.runtime, proof), manifest)
         for changed in (dict(self.runtime, sourceCommit="0" * 40), dict(self.runtime, version="1.0.0")):
             with self.assertRaisesRegex(DevError, "inventory-mismatch"):
-                client.installed_manifest_digest(changed, proof)
+                installed_runtime.installed_manifest_digest(changed, proof)
         for change in ({"checksumsSha256": "0" * 64}, {"method": "unverified"}, {"githubHostedRunnerRequired": False}):
             with self.assertRaisesRegex(DevError, "inventory-mismatch"):
-                client.installed_manifest_digest(self.runtime, {**proof, **change})
+                installed_runtime.installed_manifest_digest(self.runtime, {**proof, **change})
         target = self.root / "client"
         base = ["--state-root", str(self.state), "dev", "client", str(target), "--language", "go",
                 "--bundle", self.bundle, "--index-sha256", self.pin]

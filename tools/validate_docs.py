@@ -50,7 +50,7 @@ def application_guide_contracts(documents: dict[str, str]) -> dict:
     for source, document in documents.items():
         if source not in APPLICATION_GUIDES:
             continue
-        for block in re.findall(r"^```(?:powershell|bash|shell)\n(.*?)^```", document, re.M | re.S):
+        for block in re.findall(r"^```(?:powershell|bash|shell)(?: lsf-command=(?:guest|client))?\n(.*?)^```", document, re.M | re.S):
             block = re.sub(r"[`\\]\n\s*", " ", block)
             for line in block.splitlines():
                 match = re.search(r"\b(?:Invoke-LsfDev|dev)\s+([a-z][a-z-]*)(.*)", line)

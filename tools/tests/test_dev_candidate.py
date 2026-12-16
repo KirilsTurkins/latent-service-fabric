@@ -580,6 +580,107 @@ class CandidateSetup(unittest.TestCase):
             with self.assertRaisesRegex(DevError, "resume-requires-original"):
                 install()
 
+    def test_completed_setup_observation_respects_the_owner_pending_commands_and_retirement(self):
+        from tools.dev_workflow import helper, installed_runtime, state, tool_install
+
+        remote = self.root / "private backend"
+        paths.new_directory(remote)
+        name = "test-counter"
+        request = dict(workspace=name, operation="status", arguments={"candidateSetup": PIN})
+        layout = argparse.Namespace(data=remote / name / "runtime/data")
+        node = dict(bind="127.0.0.1:18083", securityProfile="local-experimental-v1",
+                    dataDirectory=str(layout.data), privateConfiguration="must-stay-on-host")
+        active = installed_runtime.Installation("private-installation", {}, PIN, node)
+        with patch.object(helper, "root_directory", return_value=remote) as roots, \
+                patch.object(helper, "installation", return_value=(layout, remote)) as load, \
+                patch.object(tool_install, "inspect", return_value=({"bundle": PIN[7:]}, PIN)), \
+                patch.object(installed_runtime, "inspect", return_value=active):
+            with self.assertRaises((DevError, OSError)):
+                helper.dispatch(request)
+            roots.assert_called_once_with(create=False)
+            self.assertFalse((remote / name).exists())
+            helper.dispatch(dict(workspace=name, operation="install",
+                                 arguments=dict(reserveWorkspace=PIN, resume=False, confirmed=False)))
+            guest = remote / name
+            pending = {"pending": {"id": "unanswered"}}
+            state.atomic(guest, "operations.json", pending)
+            with self.assertRaisesRegex(DevError, "original-candidate-workspace"):
+                helper.dispatch(dict(request, arguments={"candidateSetup": digest(b"another controller")}))
+            load.assert_not_called()
+            self.assertEqual(helper.dispatch(request), dict(releaseManifestSha256=PIN, bind=node["bind"],
+                             tools={"bundle": PIN[7:]}, compilerManifestSha256=PIN))
+            self.assertEqual(state.load(guest, "operations.json"), pending)
+            state.atomic(guest, state.CACHE_PURGE, {"pending": True})
+            with self.assertRaisesRegex(DevError, "workspace-retiring"):
+                helper.dispatch(request)
+            load.assert_called_once_with(guest)
+
+    def test_reopen_does_not_authorize_an_install_provision_or_resume(self):
+        for extra in ("--consent-install", "--consent-provision", "--resume"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(DevError, "reopen-without-install"):
+                self.invoke(*self.setup_args(), "--reopen", extra)
+        self.assertFalse(self.state.exists())
+
+    def test_reopen_checks_the_exact_completed_selection_and_never_reserves_or_installs(self):
+        from tools.dev_workflow import candidate_workspace, project, state
+
+        command = [*self.setup_args(), "--reopen"]
+        args = cli.parser().parse_args(["dev", *map(str, command)])
+        paths.new_directory(self.state)
+        local = state.new_workspace(self.state, args.workspace)
+        setup = candidate_workspace.intent(local, self.ssh, args)
+        state.atomic(local, "backend.json", self.ssh)
+        with state.lock(local):
+            state.atomic(local, state.CANDIDATE_SETUP, setup)
+        compiler = dict(schemaVersion="latent.dev.tools-selection.v1", bundle=PIN[7:],
+                        directory="/host/test-counter/tools/" + PIN[7:] + "/payload",
+                        language="c", ownerIssue=project.LANGUAGES["c"], publisherAuthenticated=True,
+                        sourceCommit=SOURCE, version=VERSION, hostAbi=TRANSACTION_HOST_ABI,
+                        host="linux-x86_64", inventorySha256=PIN, publisherPolicySha256=digest(encode(DEVELOPER)))
+        state.atomic(local, "tool-selection.json", compiler)
+        selected = dict(archive={"sha256": PIN}, files=[dict(path="guest-tools.json", sha256=PIN)],
+                        hostAbi=TRANSACTION_HOST_ABI, sourceCommit=SOURCE, version=VERSION)
+        installed = dict(tools=compiler, releaseManifestSha256=PIN, compilerManifestSha256=digest(encode(selected)),
+                         bind="127.0.0.1:18083")
+        templates = {"transactional-aggregate": digest(b"counter"), "order-draft": digest(b"order")}
+        with patch.object(candidate_inputs.Authority, "runtime", return_value=PIN), \
+                patch.object(candidate_inputs.Authority, "authenticate", return_value=selected), \
+                patch.object(backend.Backend, "call", return_value=installed) as rpc, \
+                patch.object(bundle, "cache", side_effect=AssertionError), \
+                patch.object(bundle, "verify_cache") as verify_cache, \
+                patch.object(candidate_setup, "templates", return_value=templates):
+            with self.assertRaisesRegex(DevError, "completed-candidate-setup-required"):
+                self.invoke(*command)
+            state.atomic(local, state.CANDIDATE_SETUP, {**setup, "stage": "complete"})
+            changed = list(command)
+            changed[changed.index("18083")] = "18084"
+            with self.assertRaisesRegex(DevError, "reopen-requires-original"):
+                self.invoke(*changed)
+            self.config.write_bytes(encode({**self.ssh, "host": "different.test"}))
+            with self.assertRaisesRegex(DevError, "candidate-backend-changed"):
+                self.invoke(*command)
+            self.config.write_bytes(encode(self.ssh))
+            rpc.assert_not_called()
+            verify_cache.assert_not_called()
+            before = {item: item.read_bytes() for item in local.iterdir()}
+            reply = self.invoke(*command)
+            self.assertEqual(reply["transactionTemplate"], templates["transactional-aggregate"])
+            self.assertEqual(reply["orderDraftTemplate"], templates["order-draft"])
+            self.assertEqual(reply["transactionTools"], compiler["directory"])
+            self.assertEqual(reply["bundle"], PIN[7:])
+            self.assertNotIn("claim", reply)
+            verify_cache.assert_called_once_with(self.state / "bundles" / PIN[7:], selected)
+            rpc.assert_called_once_with("status", {"candidateSetup": setup["claim"]}, timeout=180)
+            for change in ({"bind": "127.0.0.1:18084"}, {"releaseManifestSha256": digest(b"upgrade")},
+                           {"compilerManifestSha256": PIN}, {"tools": {**compiler, "hostAbi": HOST_ABI}}):
+                rpc.return_value = {**installed, **change}
+                with self.subTest(change=change), self.assertRaisesRegex(DevError, "installed-.*-changed"):
+                    self.invoke(*command)
+            self.assertEqual({item: item.read_bytes() for item in local.iterdir()}, before)
+            state.atomic(local, "purged.json", dict(workspace=args.workspace, state="purged"))
+            with self.assertRaisesRegex(DevError, "completed-candidate-setup-required"):
+                self.invoke(*command)
+
     def test_missing_ssh_identity_cannot_consume_a_workspace_slot(self):
         args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
         plan = candidate_setup.Plan(self.inputs, self.record, self.ssh, {}, None)

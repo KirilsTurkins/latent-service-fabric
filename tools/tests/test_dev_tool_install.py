@@ -68,6 +68,29 @@ class GuestTools(unittest.TestCase):
             authenticated.assert_called_once()
             return result
 
+    def test_reopen_checks_the_installed_payload_and_owner_without_repair(self):
+        selected = self.install()
+        operations = list(self.operations)
+        actual, manifest = tool_install.inspect(self.guest)
+        self.assertEqual((actual, manifest), (selected, common.digest(common.encode(self.selected))))
+        self.assertEqual(self.operations, operations)
+        payload = Path(selected["directory"])
+        compiler = payload / "sdk/bin/tool"
+        original = compiler.read_bytes()
+        compiler.write_bytes(b"edited")
+        with self.assertRaisesRegex(common.DevError, "verified-bundle-cache-changed"):
+            tool_install.inspect(self.guest)
+        self.assertEqual(compiler.read_bytes(), b"edited")
+        compiler.write_bytes(original)
+        slot = payload.parent
+        owner = state.load(slot, "owner.json")
+        state.atomic(slot, "owner.json", dict(owner, state="extracting"))
+        with self.assertRaisesRegex(common.DevError, "guest-tool-install-owner"):
+            tool_install.inspect(self.guest)
+        state.atomic(self.guest, "tool-selection.json", dict(selected, directory="/other" + str(payload)))
+        with self.assertRaisesRegex(common.DevError, "installed-compiler-directory-changed"):
+            tool_install.inspect(self.guest)
+
     def test_install_reuse_exact_pins_and_purge_preserves_source(self):
         result = self.install()
         self.assertEqual(self.install(), result)

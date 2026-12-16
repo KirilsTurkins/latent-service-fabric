@@ -6,38 +6,27 @@ import time
 
 from tools import dev_packaged_transaction_operator as operator
 from tools import dev_packaged_transaction_peer as peer
-from tools.native_runtime import checks, lifecycle, verify
-from tools.native_runtime.layout import service_identity
+from tools.native_runtime import verify
 
-from . import aggregate_namespace as namespace, aggregate_peer, aggregate_prepare, helper
+from . import aggregate_namespace as namespace, aggregate_peer, aggregate_prepare, helper, installed_runtime
 from . import node_transaction_status, policy_operations, state, tool_install, transaction_doctor
 from .common import TRANSACTION_HOST_ABI, digest, encode, members, require
-from .external_client import installed_manifest_digest
 
 
 def installed(root):
     require(root.name.startswith("test-") and os.geteuid() != 0, "unprivileged-test-aggregate-required")
     layout, current = helper.installation(root)
-    identity = service_identity(layout)
-    lifecycle.require_settled_installation(layout)
-    installation = lifecycle.read_state(layout)
-    require(installation and installation["status"] == "installed"
-            and current == layout.prefix / "releases" / installation["currentVersion"],
-            "current-disposable-runtime-required")
-    release = installation["releases"][installation["currentVersion"]]
-    runtime = release["metadata"]
+    installation = installed_runtime.inspect(layout, current)
+    runtime, node = installation.metadata, installation.node
     tools = tool_install.selection(state.load(root, "tool-selection.json"))
     require(runtime.get("developmentTest") == verify.DEVELOPMENT_TEST
             and verify.transaction_engine(runtime["engine"])
             and tools["hostAbi"] == TRANSACTION_HOST_ABI and tools["language"] in operator.SUPPORT
             and tools["sourceCommit"] == runtime["sourceCommit"] and tools["version"] == runtime["version"],
             "matching-test-node-and-aggregate-compiler-required")
-    lifecycle.verify_original_selection(layout, installation, identity)
-    node = checks.load(layout, identity)
-    require(node["securityProfile"] == "local-experimental-v1" and node["dataDirectory"] == str(layout.data),
-            "disposable-local-runtime-only")
-    selection = {"runtime": installed_manifest_digest(runtime, release["authentication"]),
-                 "installation": installation["installationId"], "node": node["nodeId"],
+    installation.require_disposable(layout)
+    selection = {"runtime": installation.manifest_sha256,
+                 "installation": installation.installation_id, "node": node["nodeId"],
                  "compiler": tools["bundle"], "language": tools["language"]}
     return layout, current, node, selection
 

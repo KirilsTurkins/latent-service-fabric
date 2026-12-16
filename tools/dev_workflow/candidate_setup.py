@@ -9,7 +9,7 @@ import sys
 from tools.native_runtime import verify
 from tools.native_runtime.common import InstallError
 from . import assets, backend, bundle, candidate_inputs, candidate_workspace, paths, protocol, state, tool_install, wsl
-from .common import DevError, decode, digest, identifier, members, require, sha
+from .common import DevError, decode, digest, encode, identifier, members, require, sha
 
 
 def register(commands) -> None:
@@ -30,6 +30,7 @@ def _arguments(setup) -> None:
     setup.add_argument("--windows-verifier-sha256")
     setup.add_argument("--consent-provision", action="store_true", help="import the selected WSL2 root image")
     setup.add_argument("--consent-install", action="store_true", help="install the candidate node and guest tools")
+    setup.add_argument("--reopen", action="store_true", help="recover a completed setup from the original verified selection")
     setup.add_argument("--resume", action="store_true", help="finish this exact interrupted candidate setup")
 
 
@@ -67,7 +68,9 @@ def backend_config(args, directory: Path, receipt: dict) -> dict | None:
 
 def preflight(args) -> Plan:
     """Finish every local selection and signature check before creating a workspace."""
-    require(args.consent_install and identifier(args.workspace).startswith("test-"),
+    require(not args.reopen or not (args.consent_install or args.consent_provision or args.resume),
+            "reopen-without-install-provision-or-resume")
+    require((args.consent_install or args.reopen) and identifier(args.workspace).startswith("test-"),
             f"explicit-disposable-{args.guest_profile}-install-required")
     require(1024 <= args.port <= 65535, "development-port-range")
     require(not (args.resume and args.consent_provision), "resume-existing-distribution-without-provision")
@@ -137,6 +140,49 @@ def templates(cached: Path, language: str, selected: dict,
     return result
 
 
+def setup_result(args, plan: Plan, config: dict, compiler: dict, identities: dict) -> dict:
+    result = {"workspace": args.workspace, "backend": config["kind"], "bundle": compiler["bundle"],
+              "sourceCommit": plan.receipt["sourceCommit"],
+              "releaseManifestSha256": plan.receipt["releaseManifestSha256"]}
+    if plan.profile == candidate_inputs.STANDARD:
+        return dict(result, standardTools=compiler["directory"], greetingTemplate=identities["greeting"],
+                    wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"])
+    return dict(result, transactionTools=compiler["directory"], transactionTemplate=identities["transactional-aggregate"],
+                orderDraftTemplate=identities["order-draft"])
+
+
+def reopen(root: Path, args, plan: Plan) -> dict:
+    """Recover a completed setup reply without creating, installing or starting anything."""
+    workspace = state.workspace(root, args.workspace)
+    with state.lock(workspace, create=False):
+        require(state.setup_stage(workspace) == "complete", "completed-candidate-setup-required")
+        config = backend.validate(state.load(workspace, "backend.json"))
+        if plan.config is None:
+            require(config["kind"] == "wsl2" and config["helperSha256"] == plan.receipt["helperSha256"],
+                    "candidate-backend-changed")
+        else:
+            require(config == plan.config, "candidate-backend-changed")
+        record = candidate_workspace.intent(workspace, config, args)
+        require(state.load(workspace, state.CANDIDATE_SETUP)["claim"] == record["claim"],
+                "reopen-requires-original-candidate-setup")
+        compiler = tool_install.selection(state.load(workspace, "tool-selection.json"))
+        policy = paths.read(plan.directory, "developer-policy.json")
+        tool_install.match(compiler, plan.compiler, args.language, digest(policy))
+        cached = root / "bundles" / compiler["bundle"]
+        bundle.verify_cache(cached, plan.compiler)
+        identities = templates(cached, args.language, plan.compiler, plan.profile)
+
+        connection = backend.Backend(config, args.workspace, workspace)
+        installed = connection.call("status", {"candidateSetup": record["claim"]}, timeout=180)
+        members(installed, {"releaseManifestSha256", "bind", "tools", "compilerManifestSha256"})
+        require(installed["bind"] == f"127.0.0.1:{args.port}"
+                and installed["releaseManifestSha256"] == plan.receipt["releaseManifestSha256"],
+                "installed-runtime-changed")
+        require(installed["tools"] == compiler and installed["compilerManifestSha256"] == digest(encode(plan.compiler)),
+                "installed-compiler-bundle-changed")
+        return setup_result(args, plan, config, compiler, identities)
+
+
 def install(root: Path, args, plan: Plan) -> dict:
     directory, receipt = plan.directory, plan.receipt
     if args.resume:
@@ -191,10 +237,4 @@ def install(root: Path, args, plan: Plan) -> dict:
                 "installed-compiler-bundle-changed")
         setup = state.load(workspace, state.CANDIDATE_SETUP)
         state.atomic(workspace, state.CANDIDATE_SETUP, {**setup, "stage": "complete"})
-        result = {"workspace": args.workspace, "backend": config["kind"], "bundle": cached.name,
-                  "sourceCommit": receipt["sourceCommit"], "releaseManifestSha256": installed["releaseManifestSha256"]}
-        if plan.profile == candidate_inputs.STANDARD:
-            return dict(result, standardTools=compiler["directory"], greetingTemplate=identities["greeting"],
-                        wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"])
-        return dict(result, transactionTools=compiler["directory"], transactionTemplate=identities["transactional-aggregate"],
-                    orderDraftTemplate=identities["order-draft"])
+        return setup_result(args, plan, config, compiler, identities)

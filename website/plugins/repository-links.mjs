@@ -3,6 +3,7 @@ import {visit} from 'unist-util-visit';
 import {parseFragment} from 'parse5';
 import {assetRoute, canonicalPath, htmlElements, requireValue, resolveLink, safeFile} from '../lib/repository.mjs';
 import {fileSource} from '../lib/versions/model.mjs';
+import {commandTarget, languageCommand} from './examples/commands.mjs';
 
 function isApprovedAssetUrl(url, options) {
   const baseUrl = options.baseUrl ?? '/latent-service-fabric/';
@@ -37,6 +38,12 @@ export function transformDocument(tree, index, source, options) {
       block.meta = [block.meta, `download=${match[1]}`].filter(Boolean).join(' ');
       parent.children.splice(i--, 1);
     }
+  });
+  visit(tree, 'code', node => {
+    const target = commandTarget(node.meta);
+    if (!target) return;
+    requireValue(['bash', 'powershell'].includes(node.lang), `Expected a shell command in ${source}`);
+    languageCommand(target, node.value, 'rust');
   });
   const imageDefinitions = new Set();
   const definitions = new Map();

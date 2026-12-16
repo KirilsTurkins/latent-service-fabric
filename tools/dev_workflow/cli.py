@@ -312,6 +312,8 @@ def dispatch(args) -> dict:
     if args.command in {"setup-transaction", "setup-standard"}:
         from . import candidate_setup
         plan = candidate_setup.preflight(args)
+        if args.reopen:
+            return candidate_setup.reopen(_root(args.state_root, create=False), args, plan)
         return candidate_setup.install(_root(args.state_root), args, plan)
     if args.command == "prepare-aggregate":
         from . import aggregate_prepare

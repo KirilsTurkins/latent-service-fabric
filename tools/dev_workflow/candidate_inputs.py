@@ -19,8 +19,8 @@ PEER_BYTES = 6874606
 # Only these reviewed source blocks may become executable setup inputs.
 # Regenerate neither pin as a side effect of building the site or the starter.
 WORKSPACE_SCRIPTS = {
-    "setup-lsf-workspace.sh": "sha256:19068e0d5b90b8d561fa373ce652e816244821d51dbcfe1f8e2b2a656728bc53",
-    "setup-lsf-workspace.ps1": "sha256:58e9afb18e2684e2c5f270ef38ab85cb1d0d7ba98c5a57cf4d5a8a54991a7160",
+    "setup-lsf-workspace.sh": "sha256:ea3c39235b92f2dd3c699f9446ebc88285138f95722473cc70aa756d931adb5f",
+    "setup-lsf-workspace.ps1": "sha256:040dffbc9ad8108b7730fd8206c1d687c7ec11eda244344e7fdda94b326e4431",
 }
 
 
