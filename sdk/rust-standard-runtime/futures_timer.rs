@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Maintained selected-target Delay implementation. The captured upstream crate
 //! keeps its ordinary public API; host builds and wasm-bindgen keep upstream.
 use std::convert::TryFrom;

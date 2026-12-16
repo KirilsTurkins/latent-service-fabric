@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 /* Maintained source backend for the finite libfetch HTTP profile. It calls
  * typed HTTP operations, never an emulated socket or application transport.
  * Generated C calls use the existing pinned --async=-all synchronous ABI.

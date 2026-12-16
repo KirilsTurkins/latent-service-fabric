@@ -49,8 +49,10 @@ receipt. The checked-in original preimages come from Rust commit
 are pinned in the helper. This source stage never alters an installed compiler
 or sysroot. Application code does not inject an LSF executor or runtime patch.
 The exact upstream [MIT](upstream/LICENSE-MIT) and
-[Apache-2.0](upstream/LICENSE-APACHE) texts accompany the original preimages;
-LSF overlays do not replace their attribution.
+[Apache-2.0](upstream/LICENSE-APACHE) texts accompany the original preimages.
+Original LSF code uses [Elastic License 2.0](../../LICENSE). The license
+expressions in `clock.rs` and `futures_thread_pool.rs` distinguish LSF changes
+from the upstream Rust and futures code that retains its original terms.
 
 Source extraction alone does not qualify a profile. The rebuilt sysroot,
 explicit builder selection and finite signed clock/stdio observations below

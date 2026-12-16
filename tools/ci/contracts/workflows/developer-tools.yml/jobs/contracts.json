@@ -22,7 +22,7 @@
       },
       {
         "name": "Exercise signed transaction candidate setup and backend selection",
-        "run": "python -m unittest tools.tests.test_dev_candidate"
+        "run": "python -m unittest tools.tests.test_dev_candidate tools.tests.test_dev_aggregate"
       },
       {
         "name": "Exercise library authoring frontend and Java dependency boundaries",
@@ -66,7 +66,7 @@
   },
   "jobId": "contracts",
   "kind": "job",
-  "reviewReason": "Exercise the candidate downloader, SSH selection and transaction setup on Linux and Windows.",
+  "reviewReason": "Exercise candidate selection, SSH, disposable aggregate permissions, namespace recovery and guide commands on Linux and Windows.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

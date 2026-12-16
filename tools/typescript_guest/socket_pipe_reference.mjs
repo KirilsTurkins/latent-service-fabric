@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 import {once} from 'node:events';
 import {createServer} from 'node:net';
 import {pathToFileURL} from 'node:url';

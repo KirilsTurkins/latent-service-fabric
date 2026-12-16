@@ -42,14 +42,14 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "tools/native-fixture/Cargo.lock",
-      "manifest_sha256": "458a162245e0cd7301a4699dd97017cd755e5f2ae77b232834b24963e9903c79",
+      "manifest_sha256": "2b97dc0de1dc9fcd0a4723e5189e8329fabe99228887944664fb035c69276375",
       "path": "tools/native-fixture/Cargo.toml"
     },
     {
       "absent_when_directory_missing": "sdk/typescript-guest",
       "kind": "no-external-packages",
       "path": "sdk/typescript-guest/package.json",
-      "sha256": "3642ca6315422a38c25bcd541aaa3a2098a92beaed8e0ee4ef976d6c7f719097"
+      "sha256": "f87f2d99e4c4ef7b4c416db21e343c51858625cf18e0341c77df31c260f8b5bf"
     },
     {
       "absent_when_directory_missing": "sdk/typescript-guest/tools",
@@ -89,7 +89,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "40e3a8d532cd3c6585f3f643dbdfbe92dfce867eba18c928f29c4aed93111756",
+        "lock_sha256": "8b6c61d287bc3bba8f317ca74842370acf573ac7557b8af7cfb64b3560e25ec2",
         "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
@@ -117,7 +117,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "7bb4414c876c636e9cbc8a9e696f0f0fe3e9aef68b96b5c896105b6f414a0507",
+        "lock_sha256": "5c00e856caf3f235fd9051c7668e786e92fe02511131994fe13171fa41397674",
         "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
@@ -130,7 +130,7 @@
       "derived_bundle": {
         "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
         "integrity": "sha512-BHczGp74HoQYGKfWro6mc1V3zwx64ozlEwtmSV8cfYwgd+ONqirVvgp8syHaEDX5WXkxC0ePp9OyxtBnr12bPA==",
-        "lock_sha256": "28a6d39df9e972c50279fa3b6e90ade8ea04b765fd54b3443226c53f09e8eed4",
+        "lock_sha256": "892d3bf1a185d996115d881f5f80a171e2abbd0be12864f9ded01e16ccd1d050",
         "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
@@ -289,7 +289,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "sdk/rust-standard-runtime/stack-transform/Cargo.lock",
-      "manifest_sha256": "e826ae7bf938714a00d35134981eed60b2f814b88a34d30c240911eaac879e0d",
+      "manifest_sha256": "0c6c2742bf28ad289bcebae997ab1d08b148c21f4ab22aa4fef448e0984e4335",
       "path": "sdk/rust-standard-runtime/stack-transform/Cargo.toml"
     },
     {
@@ -297,7 +297,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "sdk/rust-wasi-socket/Cargo.lock",
-      "manifest_sha256": "b3072a864f56aadaa57194b7dd39f554f55bb1c1c6a55869799b06bc97be0bf0",
+      "manifest_sha256": "2e9901685e8d6cdc3ec6ba501b2c22279f0f8aa8932b9c17fae603a65aedcad4",
       "path": "sdk/rust-wasi-socket/Cargo.toml.in"
     },
     {

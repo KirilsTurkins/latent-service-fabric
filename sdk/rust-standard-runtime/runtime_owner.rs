@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Original-ledger admission and affine System backing for the selected PAL.
 //!
 //! No owner is a byte quota: the original Wasm memory bound still pays all

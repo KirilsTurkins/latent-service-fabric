@@ -124,6 +124,8 @@ const config: Config = {
       {label: 'Find a guide', to: '/guides/'},
       {label: 'Contribute', to: '/docs/contribute/'},
       {label: 'Source code', href: `${repositoryUrl}/tree/${prepared.index.revision}`},
+      {label: 'Elastic License 2.0', href: `${repositoryUrl}/blob/${prepared.index.revision}/LICENSE`},
+      {label: 'Third-party notices', href: `${repositoryUrl}/blob/${prepared.index.revision}/NOTICE`},
     ]}]},
     prism: {theme: prismTheme(theme.palette.modes.light), darkTheme: prismTheme(theme.palette.modes.dark), additionalLanguages: ['bash', 'c', 'csharp', 'go', 'java', 'json', 'powershell', 'protobuf', 'rust', 'toml', 'typescript', 'yaml']},
   } satisfies ThemeConfig,

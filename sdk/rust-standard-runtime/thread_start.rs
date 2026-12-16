@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! One-shot handoff of the original Box to pinned std ThreadInit/rust_start.
 //! The existing Runtime allocation already contains every bounded Child slot;
 //! moving this value into that slot needs no second System allocation/Native

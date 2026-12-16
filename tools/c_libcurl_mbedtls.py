@@ -129,7 +129,7 @@ def dependencies(archive, work, output):
         {'id': PLATFORM_ID, 'role': 'application', 'format': 'tar', 'mount': 'dependencies/mbedtls-platform',
          'source': {'path': str(package)}, 'dependencies': [],
          'metadata': {'cSources': ['platform.c'], 'includeDirectories': ['include'],
-                      'defines': {'LSF_C_GUEST_TLS': '1'}, 'license': 'Apache-2.0'}}]
+                      'defines': {'LSF_C_GUEST_TLS': '1'}, 'license': 'Elastic-2.0 AND Apache-2.0'}}]
     return result, {'release': RELEASE, 'releaseDigest': ARCHIVE, 'translationUnits': len(sources),
                     'platformSource': digest(read_file(PORT / 'platform.c')), 'configurationRecipe': digest(read_file(PORT / 'configure.cmake')),
                     'generatedConfiguration': digest(header), 'publicHeaders': len(headers),

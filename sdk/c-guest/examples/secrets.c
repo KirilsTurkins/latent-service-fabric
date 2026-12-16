@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #include "lsf/secrets.h"
 
 uint64_t exports_tests_local_secrets_api_run(uint32_t which, probe_string_t *text,

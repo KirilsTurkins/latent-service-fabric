@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 // Appended to the shared scalar implementation inside the exact getrandom
 // 0.3.4 runtime backend, preserving its ordinary fallible public API.
 use crate::Error;

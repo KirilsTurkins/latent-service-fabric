@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 // Rust 1.97.1 std platform implementation for the explicit TCP profiles.
 use crate::any::Any;
 use crate::collections::VecDeque;

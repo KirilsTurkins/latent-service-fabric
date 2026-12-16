@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #include <curl/curl.h>
 #include <errno.h>
 #include <stdbool.h>

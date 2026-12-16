@@ -127,6 +127,25 @@ class AttemptInventoryRetention(unittest.TestCase):
 
 
 class ProjectNotices(unittest.TestCase):
+    def test_release_license_matches_package_declarations_and_preserves_upstream_text(self):
+        import json
+        import tomllib
+        source = Path(__file__).resolve().parents[2]
+        # elastic/elasticsearch@87231ea6fefa1f43bbbc754dcad54c92c58f1a05, licenses/ELASTIC-LICENSE-2.0.txt
+        self.assertEqual(common.digest((source / "LICENSE").read_bytes()),
+                         "sha256:48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2")
+        self.assertEqual(common.digest((source / "LICENSES/Apache-2.0.txt").read_bytes()),
+                         "sha256:a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9")
+        project = tomllib.loads((source / "Cargo.toml").read_text())["workspace"]["package"]
+        self.assertEqual(project["license"], "Elastic-2.0")
+        for sdk in ("typescript-client", "typescript-guest"):
+            root = source / "sdk" / sdk
+            manifest = json.loads((root / "package.json").read_bytes())
+            self.assertEqual(manifest["license"], project["license"])
+            if sdk == "typescript-client":
+                lock = json.loads((root / "package-lock.json").read_bytes())
+                self.assertEqual(lock["packages"][""]["license"], manifest["license"])
+
     def test_bundle_notice_bytes_are_in_the_archive_and_hashed_inventory(self):
         import zipfile
         from tools.dev_distribution import assemble, project_notices

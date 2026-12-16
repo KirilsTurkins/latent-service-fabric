@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0 AND (MIT OR Apache-2.0)
 // Based on Rust 1.97.1 library/std/src/sys/time/unsupported.rs.
 // This is a std platform overlay, not an application executor or replacement
 // std crate. All arithmetic/layout remains the pinned upstream implementation.

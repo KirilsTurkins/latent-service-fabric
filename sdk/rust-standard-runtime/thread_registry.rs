@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Nonsuspending identity/closure part of the selected std thread PAL.
 //!
 //! This table does not allocate or admit owners and never executes a closure.

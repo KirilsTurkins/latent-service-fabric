@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Nonsuspending state for real selected std waiters. An engine host-await is
 //! not an explicitly suspended canonical thread and must never be resumed by
 //! thread.resume-later. Every returned action is performed after this borrow.

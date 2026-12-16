@@ -114,7 +114,7 @@ def capture(app, source, config, sources, outside, coordinate, tag):
     artifacts = [
         {'id': coordinate, 'role': 'application', 'format': 'directory', 'mount': 'dependencies/application',
          'source': {'path': str(wrapper)}, 'dependencies': [upstream],
-         'metadata': {'cSources': ['request.c'], 'includeDirectories': ['.'], 'license': 'Apache-2.0'}},
+         'metadata': {'cSources': ['request.c'], 'includeDirectories': ['.'], 'license': 'Elastic-2.0'}},
         {'id': upstream, 'role': 'application', 'format': 'directory', 'mount': 'dependencies/neon',
          'source': {'path': str(library)}, 'dependencies': [],
          'metadata': {'cSources': sources, 'includeDirectories': ['.'], 'license': 'LGPL-2.0-or-later',

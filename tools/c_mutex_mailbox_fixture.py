@@ -47,7 +47,7 @@ def install(project):
             sources = [name + '.c', 'polling.c', 'atomics.c', 'integer-handoff.c', 'compiled-progress.c', 'periodic.c'] if name == 'mailbox' else [name + '.c']
             for filename in [name + '.h', *sources]:
                 (source / filename).write_bytes((FIXTURE / filename).read_bytes())
-            metadata = {'cSources': sources, 'includeDirectories': ['.'], 'license': 'Apache-2.0'}
+            metadata = {'cSources': sources, 'includeDirectories': ['.'], 'license': 'Elastic-2.0'}
             if name == 'session':
                 metadata['defines'] = {'QUALIFY_MAILBOX_EXCHANGE': '1'}
             artifacts.append({'id': identifiers[name], 'role': 'application', 'format': 'directory',

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Actual affine owner and RawWaker source, with an explicit original-ledger
 //! port. Panic controls observe retained owners; they do not prove that the
 //! production Store teardown has reclaimed allocations or native host frames.

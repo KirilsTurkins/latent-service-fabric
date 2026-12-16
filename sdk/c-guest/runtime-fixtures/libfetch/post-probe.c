@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 /* Ordinary public libfetch/stdio only; no transport callback or SDK HTTP call. */
 #include <errno.h>
 #include <stdint.h>

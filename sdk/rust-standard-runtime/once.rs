@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Pinned std Once shape with real contended logical waiters and poison state.
 use crate::cell::Cell;
 use crate::sync as public;

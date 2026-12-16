@@ -69,6 +69,8 @@ class CandidateSetup(unittest.TestCase):
             self.assertIn("tools/dev_workflow/candidate_inputs.py", archive.namelist())
             self.assertNotIn("tools/dev_workflow/helper.py", archive.namelist())
             self.assertIn(SOURCE.encode(), archive.read("__main__.py"))
+            for name in ("LICENSE", "NOTICE"):
+                self.assertEqual(archive.read(name), (build_dev_candidate.ROOT / name).read_bytes())
         with self.assertRaises(FileExistsError):
             build_dev_candidate.build(starter, SOURCE)
         result = subprocess.run([sys.executable, "-I", "-B", str(starter), "--help"],

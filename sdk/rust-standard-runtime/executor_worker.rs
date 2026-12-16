@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! The captured executor's worker reference follows real PAL TLS/frame exit.
 //!
 //! These callbacks only update the captured pool's nonsuspending lifecycle

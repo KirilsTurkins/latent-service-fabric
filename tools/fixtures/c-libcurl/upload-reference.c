@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #include "http-upload.h"
 #include "http-receive.h"
 #include "http-allocation.h"

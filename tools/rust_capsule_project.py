@@ -319,7 +319,7 @@ name = "{name}"
 version = "1.0.0"
 edition = "2021"
 rust-version = "{pins['rust']['msrv']}"
-license = "Apache-2.0"
+license = "Elastic-2.0"
 publish = false
 
 [workspace]

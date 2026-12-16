@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0
+/* SPDX-License-Identifier: Elastic-2.0
  * Source ABI for the opt-in named IPv4 profile, on the pinned wasm32-wasi libc.
  * All source units see this definition before the libc socket declarations.
  */

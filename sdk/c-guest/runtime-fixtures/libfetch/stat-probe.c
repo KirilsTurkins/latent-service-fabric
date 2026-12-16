@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 /* Ordinary libfetch API only; the HTTP transport remains the SDK backend. */
 #include <errno.h>
 #include <stdint.h>

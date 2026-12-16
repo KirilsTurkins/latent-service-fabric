@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Actual selected Delay API against an adversarial reply port. These are
 //! caller-side protocol controls, NOT a replacement for the actual-driver tests.
 #![allow(dead_code)]

@@ -155,4 +155,12 @@ claim of production cluster capacity.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Latent Service Fabric is source-available under the [Elastic License 2.0](LICENSE)
+(ELv2, SPDX `Elastic-2.0`). You may use, copy, distribute and modify LSF under
+those terms. The license restricts offering LSF as a hosted or managed service,
+interfering with license key functionality and removing or obscuring notices.
+When sharing LSF, include the license and identify modified copies.
+
+Third-party material keeps its own terms. See [NOTICE](NOTICE) and the license
+files shipped with each distribution. For earlier releases, use the license
+included with that release.

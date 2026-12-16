@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! A wake registration retains its original Native owner through the actual
 //! RawWaker clone/drop/wake operation. The owner is a count, not a byte quota;
 //! captured Arc allocations retain their normal Wasm linear-memory charge.

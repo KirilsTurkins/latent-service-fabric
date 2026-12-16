@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Guest-local private linkage for the captured executor port, not a host WIT.
 //! Matching selected std definitions exist; final private graph is unqualified.
 use core::convert::TryFrom;

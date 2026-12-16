@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #define LSF_C_GUEST_TLS 1
 #include "tls-pair.h"
 #include "smtp-transfer.h"

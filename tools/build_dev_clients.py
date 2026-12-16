@@ -158,23 +158,24 @@ def c(out, product):
         include(out, path.parent, path.name, "licenses/" + dependency + ".txt")
 
 
-def sbom(payload, commit, version, epoch):
+def sbom(payload, commit, project, epoch):
     """Describe shipped code, with dependency locks retained beside each library."""
     document = "SPDXRef-DOCUMENT"
     packages, edges = [], []
-    def add(name, release, owner=None, location="NOASSERTION"):
+    def add(name, release, owner=None, declared="NOASSERTION"):
         identifier = "SPDXRef-" + name
         packages.append({"SPDXID": identifier, "name": name, "versionInfo": release,
-                         "downloadLocation": location, "filesAnalyzed": False,
+                         "downloadLocation": "NOASSERTION", "filesAnalyzed": False, "licenseDeclared": declared,
                          "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION"})
         edges.append({"spdxElementId": "SPDXRef-client-" + owner if owner else document,
                       "relationshipType": "DEPENDS_ON" if owner else "DESCRIBES", "relatedSpdxElement": identifier})
     for language in protocol.LANGUAGES:
-        add("client-" + language, version)
+        add("client-" + language, project["version"], declared=project["license"])
     for name in ("nghttp2", "nanopb"):
         lock = json.loads((payload / "clients/c/dependencies.lock.json").read_bytes())[name]
         add(name, lock["version"], "c")
-    add("bytes", tomllib.loads((payload / "clients/rust/crates/vendor/bytes/Cargo.toml").read_text())["package"]["version"], "rust")
+    vendor = tomllib.loads((payload / "clients/rust/crates/vendor/bytes/Cargo.toml").read_text())["package"]
+    add("bytes", vendor["version"], "rust", vendor["license"])
     return {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": document,
             "name": "LSF external client artifacts",
             "documentNamespace": "https://github.com/KirilsTurkins/latent-service-fabric/client-sbom/" + commit,
@@ -197,7 +198,8 @@ def inventory(payload):
 def assemble(output, c_build, dotnet_build, commit, epoch):
     payload = output / "payload"
     payload.mkdir(parents=True, mode=0o700)
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    project = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+    version = project["version"]
     distribution.project_notices(ROOT, payload / "licenses")
     include(payload, ROOT, protocol.CONTRACT)
     profile = protocol.contract((payload / protocol.CONTRACT).read_bytes())
@@ -208,7 +210,7 @@ def assemble(output, c_build, dotnet_build, commit, epoch):
     go(clients / "go")
     rust(clients / "rust")
     typescript(clients / "typescript")
-    put(payload, "sbom.spdx.json", encode(sbom(payload, commit, version, epoch)))
+    put(payload, "sbom.spdx.json", encode(sbom(payload, commit, project, epoch)))
     files = inventory(payload)
     index = {"schemaVersion": "latent.dev.external-clients.v1", "sourceCommit": commit, "version": version,
              "profile": profile, "clients": {lang: digest(encode(protocol.inventory(files, lang)))

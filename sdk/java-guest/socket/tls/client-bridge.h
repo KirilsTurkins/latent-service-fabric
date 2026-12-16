@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #ifndef LSF_JAVA_TLS_BRIDGE_H
 #define LSF_JAVA_TLS_BRIDGE_H
 #include <stdint.h>

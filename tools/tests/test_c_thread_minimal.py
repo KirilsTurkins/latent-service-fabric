@@ -11,12 +11,12 @@ EXIT_TRAP_ADDENDUM = b'/* Process completion is unsupported: retain original own
 
 def before_exit_trap(raw):
  import hashlib
- if hashlib.sha256(raw).hexdigest() != '8af8989600438fdf5ebe265e3065404f0412270e8dc11b2fee8934de5ba3887f':
+ if hashlib.sha256(raw).hexdigest() != 'bc2644436ac6ce2603103a2f1711062c48eb9b15230781757dcca28855d5a545':
   raise AssertionError('closed-file-exact-exit-trap-source')
  if raw.count(EXIT_TRAP_ADDENDUM) != 1:
   raise AssertionError('closed-file-exact-exit-trap-addendum')
  original = raw.replace(EXIT_TRAP_ADDENDUM, b'', 1)
- if hashlib.sha256(original).hexdigest() != '7b825118e32ce9561e8d876c14a0e50e33cad997b5a8599c4112e6f40323212a':
+ if hashlib.sha256(original).hexdigest() != 'b538a80b92d924df78e7801de4cce9d73f313942d8611eb112e13c7f9cab341b':
   raise AssertionError('closed-file-original-abi-source')
  return original
 
@@ -34,7 +34,7 @@ def before_relative_redirect(filename, raw):
  import hashlib
  # Replay the frozen fixture only from the reviewed opt-in backend or manifest.
  inverses = {
-  'http.c': ('efe5e61a8446c1e61500b07fcf07706e274d9fbf3262d8ca4a5c3fcad2a9f171',
+  'http.c': ('c58425b4f3a768e8719cb58cc7a6437f9919cdcc8a6549faa45d5158c677b6a3',
                'cbeca0d93c7eb205a2b20a88c350343d0b489a81392f1a8459d18feff696dfe7', (
       (564, 588, b''),
       (484, 497, b''),
@@ -49,6 +49,11 @@ def before_relative_redirect(filename, raw):
  current, previous, edits = inverses[filename]
  if hashlib.sha256(raw).hexdigest() != current:
   return raw
+ if filename == 'http.c':
+  # Only the authenticated LSF header changed since the redirect fixture.
+  raw = raw.replace(b'SPDX-License-Identifier: Elastic-2.0', b'SPDX-License-Identifier: Apache-2.0', 1)
+  if hashlib.sha256(raw).hexdigest() != 'efe5e61a8446c1e61500b07fcf07706e274d9fbf3262d8ca4a5c3fcad2a9f171':
+   raise AssertionError('libfetch-redirect-source-before-license-change')
  lines = raw.splitlines(keepends=True)
  for start, end, original in edits:
   lines[start:end] = original.splitlines(keepends=True)
@@ -404,13 +409,13 @@ class CThreadMinimal(unittest.TestCase):
     'vendor/lsf/sdk/c-guest/src/libfetch/upstream/common.h': '2ba826d9eefbe788cbd0e1d08a54a46e228eee7842e57a21e9971ed9e1200b43',
    }
    # Reviewed finite file ABI/GET metadata addendum; old seven pins remain below.
-   current_addendum = {'vendor/lsf/sdk/c-guest/src/closed-file-abi.c': '7b825118e32ce9561e8d876c14a0e50e33cad997b5a8599c4112e6f40323212a', 'vendor/lsf/sdk/c-guest/src/libfetch/upstream/musl-COPYRIGHT': 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af', 'vendor/lsf/sdk/c-guest/src/libfetch/http.c': 'f3f495e024a79d5221c0fd42b321c33105295c90d085756e8a36af5f8f89f5a2', 'vendor/lsf/sdk/c-guest/src/libfetch/UPSTREAM.json': 'e137aef2ca8901ce260c5aed164d0eec6d5c46ef94e1f0a61b408d757f0606a2'}
+   current_addendum = {'vendor/lsf/sdk/c-guest/src/closed-file-abi.c': 'b538a80b92d924df78e7801de4cce9d73f313942d8611eb112e13c7f9cab341b', 'vendor/lsf/sdk/c-guest/src/libfetch/upstream/musl-COPYRIGHT': 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af', 'vendor/lsf/sdk/c-guest/src/libfetch/http.c': 'f3f495e024a79d5221c0fd42b321c33105295c90d085756e8a36af5f8f89f5a2', 'vendor/lsf/sdk/c-guest/src/libfetch/UPSTREAM.json': 'e137aef2ca8901ce260c5aed164d0eec6d5c46ef94e1f0a61b408d757f0606a2'}
    # The outside-client port adds only a trapping process-exit entry. Keep
    # the historical file-ABI pin below after an exact, authenticated inverse.
    closed = 'vendor/lsf/sdk/c-guest/src/closed-file-abi.c'
    self.assertEqual(left[closed], right[closed])
    self.assertEqual(hashlib.sha256(left[closed]).hexdigest(),
-                    '8af8989600438fdf5ebe265e3065404f0412270e8dc11b2fee8934de5ba3887f')
+                    'bc2644436ac6ce2603103a2f1711062c48eb9b15230781757dcca28855d5a545')
    exit_addendum = b'/* Process completion is unsupported: retain original owners through the\n * activation trap and Store cleanup. No atexit callbacks or stdio flushing.\n */\n_Noreturn void exit(int status) {\n    (void)status;\n    __builtin_trap();\n}\n\n'
    self.assertEqual(left[closed].count(exit_addendum), 1)
    for path, expected in current_addendum.items():
@@ -438,11 +443,11 @@ class CThreadMinimal(unittest.TestCase):
    # projects before comparing the unchanged historical fixture inventory.
    capture_addendum = {
     'vendor/lsf/sdk/c-guest/src/libfetch/relative-redirect.h': 'f2aa61b40317a239e2efda0583ae6d2961bd107c77821196a7acf15a1df574bd',
-    'vendor/lsf/sdk/c-guest/include/lsf/named-ipv4.h': '07e43104145651a0d871e78663c359ae0cb3e4ab75df84641d7d6721ffddeeb6',
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'a9ef5b7e8866d698e12fb8313d55961089cdfd9b43c63b50e75c03cdf459d2a3',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '6c931ba94e142f29b46295f483540f59d533200a04d45d3028355c0343f916d6',
-    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '9be737b17728aa61ed4750ee5a19f478709e43a7ffa64efd044f38a1ef76351b',
-    'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '5bae8094130deb54f6a4bbb97db2b57e3faff3940544cd59e74cf7a7eec90faf',
+    'vendor/lsf/sdk/c-guest/include/lsf/named-ipv4.h': 'd67332e5471191197c9aa51ed73e727d5714b096ef7673a0c84d0811f225e97d',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': '7a369e1591471d3f326bfa02fd15a974e46916db4833a95a83c41067065efda0',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '4a55f2f3871fd76c7f0a9e3d71962ba3d3be8accf31b308eacc114f595197a60',
+    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '7479b660318cfaece43102e3ec61053784ef87296601867b151059e04f12f9f9',
+    'vendor/lsf/sdk/c-guest/src/standard-resolver.c': 'd420f35edd65696bc6ee3a66dec887e9483509900c5c2aa9a8271ea672030696',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': 'e4ddd9118053743eb7d0d08a4c3103ebe4038d88132d4669052a09cef0a42c2e',
    }
    timed_response = left['vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp']

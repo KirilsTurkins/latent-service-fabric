@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 // Bounded textual standard output beneath unchanged Rust std::io/print code.
 use crate::io::{self, IoSlice, IoSliceMut};
 

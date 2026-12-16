@@ -88,6 +88,10 @@ their owning generator; do not hand-edit them or introduce another wire schema.
 Rust build products belong in Cargo `OUT_DIR` or ignored output directories,
 with only explicitly reviewed reproducible fixture exceptions.
 
+Original LSF work is covered by the [Elastic License 2.0](LICENSE) (ELv2).
+Use `Elastic-2.0` for its SPDX headers and package metadata. Contribute only
+material you have the right to supply under the applicable terms.
+
 When copying or modifying upstream source, retain its license and attribution
 texts and record the exact original source and changes. Update [NOTICE](NOTICE)
 when its source attributions change. Check that the affected distribution carries

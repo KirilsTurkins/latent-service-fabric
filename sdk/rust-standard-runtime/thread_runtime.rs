@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Selected cooperative std PAL: actual canonical children and original owners.
 //! No user closure is polled on the root as a substitute for a real thread.
 //! Only the initial known unstarted/Ready handshake explicitly promotes a
