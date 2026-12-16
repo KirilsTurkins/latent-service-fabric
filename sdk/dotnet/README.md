@@ -1,19 +1,18 @@
 # Bounded .NET client
 
 `Latent.Sdk.Transport.BoundedClient` implements the complete
-[eight-operation profile](../profile/README.md). Generated Protobuf/gRPC types
+[ten-operation profile](../profile/README.md). Generated Protobuf/gRPC types
 stay in the transport assembly; callers use `Latent.Sdk.Profile` models. The
 obsolete `ILatentClient`, root-namespace DTOs and `client.Legacy` adapter have
 been removed during alpha. This is a host client, not
 a .NET Wasm guest binding or a browser transport.
 
-The additive `Latent.Sdk.Transactions.ITransactionClient` exposes all twelve
-core transaction/query/recovery and state-management operations on that same
-`BoundedClient`. It uses exact generated StateService/TransactionService
-owners and `Latent.Sdk.Transactions` models. See the shared
+The same `BoundedClient` implements `Latent.Sdk.Transactions.ITransactionClient`.
+Its sixteen calls use the generated StateService, TransactionService and
+DispatcherService bindings and `Latent.Sdk.Transactions` models. See the shared
 [transaction client guide](../../docs/development/transaction-clients.md)
 for original identity, bounded receipt ownership, explicit proven-abort retry,
-independent audit facts and remaining execution qualification.
+independent audit facts and the separate-node recovery scenario.
 
 ## Qualified profile
 
@@ -137,8 +136,8 @@ another executable.
 HTTP/blob calls execute through authorized guests with preserved WIT JSON
 framing (`"2201"` and `"4"` stay exact unsigned decimal values). Four actual held
 requests distinguish local cancellation, explicit Cancel, deadline and shutdown.
-The [qualification evidence](EVIDENCE.md) separates this real-node execution
-from controlled peer tests and the remaining shared CI integration.
+See the [real-node provider workflow](../../docs/testing/sdk-provider-workflow.md)
+and [six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).
 
 ## Recover an Order Draft after restart
 

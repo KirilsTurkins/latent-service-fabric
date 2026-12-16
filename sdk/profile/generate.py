@@ -326,7 +326,7 @@ def dotnet_models(profile, messages, enums):
                '/// <typeparam name="Response">The response model.</typeparam>',
                '/// <param name="Value">The decoded response.</param>', '/// <param name="Metadata">The independent outcome and audit observations.</param>',
                "public sealed record ClientResponse<Response>(Response Value, ResponseMetadata Metadata);", "",
-               "/// <summary>The common eight-operation client profile; cancellation is local, not server cleanup.</summary>", "public interface IClientProfile", "{"]
+               "/// <summary>The common client profile. Local cancellation leaves server cleanup unconfirmed.</summary>", "public interface IClientProfile", "{"]
     for operation in profile["operations"]:
         output += [f"    /// <summary>Calls {operation['name']} once within a bounded local deadline.</summary>",
                    f"    ValueTask<ClientResponse<{operation['response']}>> {operation['name']}Async(",

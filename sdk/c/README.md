@@ -1,21 +1,21 @@
 # Native C client
 
-The C11 client implements the eight-operation
+The C11 client implements the ten-operation
 [common profile](../profile/README.md) over one reusable, bounded, numeric-loopback
 HTTP/2/protobuf connection per owner. All RPCs use `latent_profile_client_vtable`;
 the obsolete invocation-only vtable and compatibility header have been removed.
 The additive `latent_transaction_client_vtable` exposes the sixteen current
-Phase 4 transaction, query, recovery, namespace and dispatcher operations on
+transaction, query, recovery, namespace and dispatcher operations on
 that same connection and bounded owner.
 
 ## Support matrix
 
 | Surface | Delivery / qualification |
 | --- | --- |
-| `<latent/profile.h>` | Existing complete eight-operation DTOs and callback interface; unchanged by this transport |
+| `<latent/profile.h>` | Existing complete ten-operation DTOs and callback interface; unchanged by this transport |
 | `<latent/types.h>` | Shared length-delimited strings, bytes and key/value pairs |
 | `<latent/transport.h>` | Constructor, explicit configuration, event-loop polling, usage and physical stop/shutdown |
-| `<latent/transaction.h>` / `<latent/transaction_client.h>` | Descriptor-derived Phase 4 models, sixteen typed callbacks, original recovery identity and bounded durable observations |
+| `<latent/transaction.h>` / `<latent/transaction_client.h>` | Descriptor-derived transaction models, sixteen typed callbacks, original recovery identity and bounded durable observations |
 | Invoke / Cancel / GetActivation | HTTP/2 unary RPCs, three invocation outcomes, three cancellation dispositions and original-ID recovery |
 | GetPolicy / ListPolicies / ListCapabilities | Policy and redacted provider inspection; bounded single-page requests |
 | ApplyPolicy / GetPolicyOperation | Explicit generation and operation identity, observed receipt and manual replay recovery |
@@ -24,9 +24,8 @@ that same connection and bounded owner.
 | Real-node participant | Native `provider-workflow` implements the shared 18-assertion protocol; execution evidence is separate from focused peer tests |
 | Guest bindings | Separate [C guest SDK/fixtures](../c-guest/README.md); this library runs outside the node |
 
-See [evidence](EVIDENCE.md) for executed checks and the separate-node qualification
-boundary. The shared SDK runner and top-level support matrix are integration-owned;
-the C-only validation entry point below does not edit or replace them.
+Use the [provider workflow](../../docs/testing/sdk-provider-workflow.md) to
+exercise the native participant against a separate node.
 
 ## Build and link
 
@@ -117,7 +116,7 @@ owned clients. Every returned call handle requires explicit release after its
 callback returns. [Transport contracts](TRANSPORT.md) describe reentrancy, exact bounds,
 deadlines, collateral connection retirement and all lifetime preconditions.
 
-For Phase 4, include `<latent/transaction_client.h>` and populate the exact
+For stateful calls, include `<latent/transaction_client.h>` and populate the exact
 `latent_transaction_current_profile()` descriptor plus the requested namespace
 and current authorization publication. Descriptors supply no permission.
 `invoke_command`, `query`, `lookup_command`, `lookup_commit`, `get_effect` and
@@ -145,8 +144,9 @@ target/c-sdk/order-draft-recovery "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
 The native `transaction-tests` program exercises all sixteen methods against an
 independent authenticated HTTP/2 peer during `validate.py`, including immutable
 caller input, UINT64_MAX generations, paired large results, lost-response
-recovery, audit failure, wire limits and physical shutdown. This focused source
-evidence remains separate from the pending real-node Phase 4 client matrix.
+recovery, audit failure, wire limits and physical shutdown. Run the
+[signed recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+to observe the effects and recover the original results after a restart.
 
 ## Clean-checkout authorized HTTP/blob example
 

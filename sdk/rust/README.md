@@ -9,10 +9,10 @@ External Rust client SDK for standalone invocation, management and additive tran
 | Source | Responsibility |
 | --- | --- |
 | [src/lib.rs](src/lib.rs) | Feature-gated client module exports. |
-| [src/management.rs](src/management.rs) | Typed management and eight-operation ClientProfile contract. |
+| [src/management.rs](src/management.rs) | Typed management and ten-operation ClientProfile contract. |
 | [src/network.rs](src/network.rs) | RpcClient construction, lazy connection, limits, usage and physical shutdown. |
 | [src/network/profile.rs](src/network/profile.rs) | Managed profile transport behavior and checked associations. |
-| [src/network/transaction.rs](src/network/transaction.rs) | Additive Phase 4 calls on the same owner/channel. |
+| [src/network/transaction.rs](src/network/transaction.rs) | Transaction and recovery calls on the same owner/channel. |
 | [src/transaction/mod.rs](src/transaction/mod.rs) | Command/query/recovery client contracts preserving original business identity. |
 | [examples/provider_client.rs](examples/provider_client.rs) | Concrete invocation/status/cancel consumer of the SDK. |
 | [examples/provider_workflow.rs](examples/provider_workflow.rs) | Finite shared real-node client qualification participant. |
@@ -138,7 +138,7 @@ not evidence that it never ran. There is no retry or background polling loop.
 ## Shared real-node participant
 
 `examples/provider_workflow.rs` implements the six-language qualification
-contract using this SDK's eight-operation `management::ClientProfile` facade.
+contract using this SDK's ten-operation `management::ClientProfile` facade.
 Build it with `cargo build -p latent-sdk --example provider_workflow --locked`.
 The shared operator runner supplies an owner-only `--config` file on Linux
 x86-64, a protected client credential, three signed maintained guest targets

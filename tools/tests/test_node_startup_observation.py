@@ -2,8 +2,6 @@
 from contextlib import nullcontext
 import json
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -26,19 +24,22 @@ def encoded(value=None):
     return json.dumps(report() if value is None else value).encode() + b'\n'
 
 
-@unittest.skipUnless(sys.platform == "linux", "Linux supervisor pipe ownership")
 class SupervisorStartupObservation(unittest.TestCase):
     def drain(self, stderr, stdout=b""):
-        from tools.dev_workflow.node_output import NodeOutput
-        command = ("import sys; out=sys.stdin.buffer.read(4); "
-                   "sys.stdout.buffer.write(sys.stdin.buffer.read(int.from_bytes(out, 'big'))); "
-                   "sys.stdout.buffer.flush(); sys.stderr.buffer.write(sys.stdin.buffer.read())")
-        with subprocess.Popen([sys.executable, "-I", "-c", command], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
-            output = NodeOutput(child, ["private-token"])
-            child.stdin.write(len(stdout).to_bytes(4, "big") + stdout + stderr)
-            child.stdin.close()
-            self.assertEqual(child.wait(timeout=10), 0)
+        from tools.dev_workflow import node_output
+
+        # Use the same stream decoder on every frontend platform. Fragment
+        # records across reads and finish each pipe with its own EOF.
+        child = SimpleNamespace(stdout=object(), stderr=object())
+
+        def chunks(process):
+            for stream, data in ((process.stderr, stderr), (process.stdout, stdout)):
+                for offset in range(0, len(data), 97):
+                    yield stream, data[offset:offset + 97]
+                yield stream, b""
+
+        with patch.object(node_output, "pipe_chunks", chunks):
+            output = node_output.NodeOutput(child, ["private-token"])
             output.finish()
             return output.startup_failure()
 

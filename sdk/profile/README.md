@@ -1,11 +1,9 @@
 # Common executable client profile v1
 
-`latent.client.v1` is the common contract for Rust #228, TypeScript #230,
-Go #260, C #261, Java #262 and .NET #263. Those tickets implement transports;
-#227 supplies the complete transport-neutral facade, reproducible models and
-fast semantic fixtures. A compiling facade or fixture double is **not** evidence
-of a working network client. No transport can claim this profile by implementing
-only its preferred management subset.
+`latent.client.v1` defines the common contract for Rust, TypeScript,
+Go, C, Java and .NET. All six transports implement the same ten unary
+operations. The [transaction profile](../../docs/development/transaction-clients.md)
+adds sixteen calls for state, command recovery and effect dispatch.
 
 ## Authority and generation
 
@@ -118,7 +116,7 @@ field**. Do not invent one or populate it with zeros. Inspect referenced records
 with `GetPolicy` to retain their closed JSON limit documents (including absent
 versus present-zero narrowing). `CapabilityInspectionCeiling` also preserves the
 typed public ceiling shape, but an evaluated ceiling belongs to the separate
-`ExplainCapabilityGrant` RPC, which is not one of the eight mandatory calls.
+`ExplainCapabilityGrant` RPC, which is outside the ten common operations.
 Neither a stored limit, descriptive Allow, capability handle, validation report
 nor publication identity grants execution authority. Live admission remains
 server-owned. There is no client-side policy evaluation in this profile.
@@ -249,7 +247,7 @@ convert a Cancel RPC response into a cancellation exception.
 
 ## C callback and response lifetime
 
-All eight vtable methods return a local `latent_profile_call*`, not an activation
+All ten vtable methods return a local `latent_profile_call*`, not an activation
 or operation ID. Requests/options and nested pointers are borrowed only until
 the initiating function returns; asynchronous implementations copy retained
 inputs. Exactly one completion callback runs, with exactly one of result/failure
@@ -285,7 +283,7 @@ maximum, unknown signed enum values, policy/provider pagination, audit absence
 and uncertainty, and contradictory oneofs. Sixteen decimal parser inputs cover
 exact boundaries, overflow, signs, leading zeroes, NUL and trailing whitespace.
 
-Each language also runs a handwritten all-eight-operation fixture client. Those
+Each language also runs a handwritten fixture client for the provider scenario. Those
 tests exercise local cancellation or dropped waits after a retained mutation,
 receipt recovery without automatic replay, single-page behavior, zero timeout,
 and response ownership. The C fixture poisons caller inputs and callback buffers
@@ -310,7 +308,5 @@ and behavior against bounded peers and real nodes.
 The Go package tests and existing TypeScript, Java, .NET and C semantic entry
 points include the new suites; Rust integration tests import the public
 `latent_sdk::management` module. The shell runner uses its existing pinned Linux
-toolchain. The dedicated Python regeneration/validator command is separate from
-that runner; a CI owner can invoke it where pinned `rustfmt` and `gofmt` are
-available. No workflow or shared shell-runner changes are part of this ticket.
-See [local evidence and remaining integration boundaries](EVIDENCE.md).
+toolchain. Run the Python validator with the pinned `rustfmt` and `gofmt`.
+For a transport-level check, run the [separate-node provider scenario](../../docs/testing/sdk-provider-workflow.md).
