@@ -71,6 +71,19 @@ class RequestBarrier(unittest.TestCase):
                 self.assertEqual(held, key == b"rust-sdk-before-commit")
                 self.assertEqual(ready.exists(), held)
 
+    def test_empty_end_stream_after_complete_body_preserves_the_connection(self):
+        message = b"rust-sdk-before-commit"
+        data = bytes([0]) + len(message).to_bytes(4, "big") + message
+        headers = self.frame(1, b"head", flags=4)
+        reset = self.frame(3, bytes(4))
+        with tempfile.TemporaryDirectory() as temporary:
+            ready = Path(temporary) / "ready"
+            sent, held, problems = self.send(headers + self.frame(0, data)
+                                             + self.frame(0, b"", flags=1) + reset, ready)
+            self.assertTrue(ready.exists() and held)
+            self.assertFalse(problems)
+            self.assertEqual(sent, self.PREFACE + headers + reset)
+
     def test_invalid_or_unrelated_body_cannot_prove_precommit(self):
         headers = self.frame(1, b"head", flags=4)
         for payload in (self.frame(0, b"\0\0\0\0\1x"), self.frame(0, b"partial", flags=1),

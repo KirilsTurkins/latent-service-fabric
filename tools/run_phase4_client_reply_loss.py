@@ -92,6 +92,10 @@ def hold_request(client, node, problems, held, key, *, ready=None):
                     # Only the uncompressed unary method from these six fixtures.
                     if flags & 8 or held.is_set() and length:
                         raise FixtureError("unexpected additional or padded request")
+                    if held.is_set():
+                        # tonic may finish the stream with a separate empty DATA
+                        # frame. Signalling twice would disconnect the live call.
+                        continue
                     data.extend(body)
                     if len(data) >= 5 and len(data) == 5 + int.from_bytes(data[1:5], "big"):
                         if data[0] or key.encode("ascii") not in data[5:]:
