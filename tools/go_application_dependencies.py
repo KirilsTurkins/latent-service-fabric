@@ -32,6 +32,13 @@ def native_assembly(data: bytes) -> bool:
     return re.fullmatch(r'(?:\s|//[^\n]*(?:\n|$)|/\*[\s\S]*?\*/)*', text) is None
 
 
+def resolver_path(go: Path | None) -> Path:
+    selected = go if go is not None else shutil.which('go')
+    if not selected or not regular_path(Path(selected)).is_file():
+        raise DependencyError('go-module-resolver-unavailable')
+    return Path(selected).resolve(strict=True)
+
+
 def selection(value: dict | None = None) -> dict:
     if value is not None and not isinstance(value, dict):
         raise DependencyError('go-selection-fields-invalid')
@@ -295,7 +302,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
     sdk_lock = json.loads(read_bytes(project / 'vendor/lsf/sdk/go-guest/runtime-deps/dependencies.lock.json'))
     recipe_before = file_identity(Path(__file__), 'go-module-capture-recipe')
     trust_recipe = file_identity(Path(go_proxy_tls.__file__), 'go-proxy-public-trust-recipe')
-    go = regular_path(go or Path(shutil.which('go') or 'missing-go')).resolve(strict=True)
+    go = resolver_path(go)
     go_before = file_identity(go, 'native-module-resolver')
     with tempfile.TemporaryDirectory(prefix='lsf-go-module-resolve-') as temporary:
         owned = Path(temporary)

@@ -13,6 +13,13 @@ from tools.go_capsule_project import ROOT, AUTHORING_TEMPLATES, create
 from tools.go_capsule_build import build
 
 
+def resolver_arguments(command) -> None:
+    resolver = command.add_mutually_exclusive_group()
+    resolver.add_argument('--go', type=Path, help='Exact pinned native Go executable')
+    resolver.add_argument('--installed-go', action='store_true',
+                          help='Use this installed recipe\'s verified Go resolver for a frontend project')
+
+
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -29,19 +36,19 @@ def parser() -> argparse.ArgumentParser:
         edit = commands.add_parser(operation, help='Edit only the application native Go declaration')
         edit.add_argument('project', type=Path)
         edit.add_argument('identity', help='Native Go module path')
-        edit.add_argument('--go', type=Path)
+        resolver_arguments(edit)
         if operation != 'remove':
             edit.add_argument('--version', required=True, help='Exact native module version, including v prefix')
             edit.add_argument('--path', type=Path, help='Explicit local replacement for this exact requirement')
     lock = commands.add_parser('lock', help='Explicitly select native go.mod/go.sum in an owned fetch stage')
     lock.add_argument('project', type=Path)
-    lock.add_argument('--go', type=Path)
+    resolver_arguments(lock)
     lock.add_argument('--tag', action='append', default=[])
     lock.add_argument('--proxy-config', type=Path)
     resolve_ = commands.add_parser("resolve", help="Explicitly fetch and capture a locked native module graph")
     resolve_.add_argument("project", type=Path)
     resolve_.add_argument("--candidate", type=Path, required=True)
-    resolve_.add_argument("--go", type=Path)
+    resolver_arguments(resolve_)
     resolve_.add_argument("--tag", action="append", default=[])
     resolve_.add_argument("--proxy-config", type=Path)
     review = commands.add_parser("review-lock", help="Accept an exact reviewed immutable Go module closure")
@@ -116,10 +123,12 @@ def main(argv: list[str] | None = None) -> int:
                 return outcome.exit_code
             if args.command in {'add', 'update', 'remove', 'lock'}:
                 from tools import go_native_authoring as native
-                result = (native.create_lock(args.project, go=args.go, proxy_config=args.proxy_config, tags=args.tag)
-                          if args.command == 'lock' else native.edit(args.project, args.command,
-                              identity=args.identity, version=getattr(args, 'version', None),
-                              local=getattr(args, 'path', None), go=args.go))
+                with native.resolver(args.project, args.go, args.installed_go) as go:
+                    if args.command == 'lock':
+                        result = native.create_lock(args.project, go=go, proxy_config=args.proxy_config, tags=args.tag)
+                    else:
+                        result = native.edit(args.project, args.command, identity=args.identity, go=go,
+                                             version=getattr(args, 'version', None), local=getattr(args, 'path', None))
             elif args.command in {'generator-request', 'generate'}:
                 from tools import go_generator_authoring as generator
                 result = (generator.request(args.project, args.candidate, tool=args.tool,
@@ -135,7 +144,9 @@ def main(argv: list[str] | None = None) -> int:
                 candidate = dependencies.candidate_location(args.project, args.candidate)
                 if any(os.path.lexists(candidate.with_name(candidate.name + suffix)) for suffix in ('.receipt.json', '.failed.json')):
                     raise DependencyError('go-dependency-candidate-use-fresh-attempt')
-                lock = resolve(args.project, candidate, go=args.go, selected={'tags': args.tag}, proxy_config=args.proxy_config)
+                from tools import go_native_authoring as native
+                with native.resolver(args.project, args.go, args.installed_go) as go:
+                    lock = resolve(args.project, candidate, go=go, selected={'tags': args.tag}, proxy_config=args.proxy_config)
                 result = dependencies.resolved(args.project, candidate, lock)
                 paths.write_new(candidate.with_name(candidate.name + '.receipt.json'), canonical(result) + b'\n')
             elif args.command == 'review-lock':
@@ -159,6 +170,14 @@ def main(argv: list[str] | None = None) -> int:
             from tools.build_snapshot import canonical
             from tools.dev_workflow import paths
             result = dependencies.failure(args.command, error)
+            if (result['reason'].startswith(('go-module-resolver-', 'go-installed-resolver-'))
+                    or getattr(args, 'installed_go', False) and result['reason'].startswith(
+                        ('guest-tool-', 'managed-tool-', 'go-authoring-invalid-or-unavailable-input'))):
+                from tools import go_native_authoring as native
+                try:
+                    result.update(native.resolver_guidance(args.project))
+                except (ValueError, KeyError, TypeError, OSError):
+                    result['hint'] = 'Check the project SDK lock and use the matching verified installation.'
             try:
                 dependencies.record(args.project, result)
                 if args.command == 'resolve' and result['reason'] not in {

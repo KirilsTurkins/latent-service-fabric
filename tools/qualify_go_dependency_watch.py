@@ -346,7 +346,7 @@ def main() -> int:
         return result
 
     def author(label, *arguments):
-        native = ['--go', resolver_go] if arguments[0] in {'add','update','remove','lock','resolve'} else []
+        native = ['--installed-go'] if arguments[0] in {'add','update','remove','lock','resolve'} else []
         return command(label, [python, '-I', '-B', go_cli, *arguments, *native])
 
     def front(label, operation, *arguments):
@@ -443,14 +443,7 @@ def main() -> int:
         template_root = installed / template_entry['path']
         project.scaffold(template_root, application, decode((template_root / 'template.json').read_bytes()),
                          template_entry['identity'])
-        unpack = ('import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);'
-                  'from tools.dev_managed_tools import unpack;unpack(Path(sys.argv[2]),Path(sys.argv[3]),lambda:None)')
-        managed = root / 'resolver-tools'
-        command('delivered-compiler-unpack', [python, '-I', '-B', '-c', unpack,
-            installed / 'recipe', installed / 'sdk', managed])
-        resolver_go = managed / 'go/bin/go'
-        require(resolver_go.is_file(), 'delivered-pinned-go-compiler-required')
-        fixed_inputs[str(resolver_go)] = digest(resolver_go)
+        report['resolverSelection'] = 'installed-go'
         source_probe.select_runtime(author, application, fixture.PROFILE)
         inputs = fixture.create(application)
         report['outsideInputs'] = inputs['inputDigests']
