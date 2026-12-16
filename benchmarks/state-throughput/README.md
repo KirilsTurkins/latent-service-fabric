@@ -299,6 +299,29 @@ against that history. Keep the test dispatcher paused while inspecting or
 retiring the installation. Use the separate paired-delivery workload for
 provider acknowledgements.
 
+## External client process costs
+
+Run [the six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+on Linux with the exact prepared SDK products. Keep the node, CLI, recipient
+and test harness measurements separate. Each language starts 13 client
+processes sequentially. In order they exercise lost rejection and commit
+replies, revoked access, original commit and rejection recovery, two
+unauthorized principals, conflicting input, a fresh query, a stale edit
+and explicit retry, pending history, administrative control and settled
+history. The stale edit and its retry share one process.
+
+Read `campaign.clientUsage` for totals and the
+`external-process-usage` case for the 78 individual samples. Each Linux
+subreaper measures its own waited-for children with `RUSAGE_CHILDREN`.
+User and system CPU time include language startup. Wall time includes
+the supervisor and retirement. `peakChildRssKiB` is the maximum reported
+child RSS across those processes. It can include the inherited launch
+footprint. Do not sum those peaks or treat page faults as allocated bytes.
+The sample records major and minor faults and voluntary and involuntary
+context switches. Allocator churn, language heap attribution and steady-state
+throughput require separate profiling. This serialized schedule does not
+estimate parallel client capacity or Windows build cost.
+
 ## Required metrics
 
 - `transactions_per_second`

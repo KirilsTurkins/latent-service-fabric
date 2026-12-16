@@ -183,6 +183,21 @@ the caller can explicitly recover the original result using its preserved
 identity. Effects retain their separate dispatch disposition; a provider
 acknowledgement does not prove the command's outcome or ordered dispatch.
 
+For an explicit retry, first obtain a durable aborted command with its
+`provenAbort` fence. Keep the command key, payload, expected versions and
+target fixed. Set the retry request ID once for this decision and supply the
+exact proof as `retryAttempt.expectedAbort`. Give the invocation a fresh
+activation ID. Reusing the first activation ID can return `ALREADY_EXISTS`
+before a new attempt starts. If the reply is lost, look up the command and
+the original attempt. Do not invent another retry ID or refresh a stale
+precondition. A user who edits a newly loaded view is creating a new command.
+
+The [six-client recovery scenario](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+checks that a stale edit still aborts on the selected second attempt.
+Each attempt has its own transaction and ownership proof. The command ID
+and fingerprint remain identical. Copy C response fields inside the
+callback before releasing the call.
+
 Recovery snapshots are bounded before dispatch. Java, .NET and Node retain
 independent copies of selectors, abort fences and stale-edit preconditions.
 At most 128 expected-version entries can be submitted. An oversized collection,

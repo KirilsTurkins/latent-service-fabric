@@ -12,6 +12,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import stateful_reference_matrix as application
+from tools.phase4_client_campaign import retry_history
+from tools.phase4_client_metrics import summarize
 from tools.java_transaction_qualification.evidence import Evidence
 from tools.phase4_client_probes import EXPECTED, LANGUAGES, probes
 from tools.java_transaction_qualification.inputs import require
@@ -51,7 +53,7 @@ PROFILES = {
     "external": ("external-client-recovery", "externalRecoveryQualified", """
         external-reply-loss-pause fresh-recovery-credential external-result-read-revocation
         external-first-authorized-dispatch external-after-acceptance external-effect-acceptance
-        values-physical-retirement"""),
+        external-process-usage values-physical-retirement"""),
 }
 SINGLE = {"early": "forbidden-http-before-stage", "poststage": "put-once-poststage-http-denial",
           "values": "put-once-values", "external": "put-once-values", "child": "forbidden-child"}
@@ -247,12 +249,26 @@ def clients(result, cases, products):
             and campaign["participants"].keys() == set(LANGUAGES), "external-client-campaign")
     require(products == campaign["probes"] and products.keys() == set(LANGUAGES), "client-probe-drift")
     identities = {k: set() for k in ("commands", "pauses", "effects")}
-    rows = []
+    usage = cases["external-process-usage"]
+    require(usage["samples"].keys() == usage["totals"].keys() == set(LANGUAGES)
+            and usage["totals"] == campaign["clientUsage"], "client-usage-coverage")
+    retries, rows = set(), []
     for language in LANGUAGES:
-        markers = participant(language, campaign["participants"][language], cases, identities)
+        source = campaign["participants"][language]
+        markers = participant(language, source, cases, identities)
+        lineage = cases[language + "-fenced-retry"]
+        retry = retry_history(lineage["original"], lineage["latest"], language + "-sdk-stale-edit",
+                              campaign["targetPublication"])
+        require(retry == source["retry"] and re.fullmatch(r"[a-f0-9]{64}", retry["command"]),
+                "client-fenced-retry")
+        retries.add(retry["command"])
+        costs = summarize(usage["samples"][language])
+        require(costs == usage["totals"][language], "client-usage-recomputed")
         rows.append({"client": language, "products": fingerprint(products[language]),
                      "guest": "java", "component": campaign["guestComponentDigest"],
-                     "publication": campaign["targetPublication"], "withheld": markers})
+                     "publication": campaign["targetPublication"], "withheld": markers,
+                     "retry": retry, "processUsage": costs})
+    require(len(retries) == len(LANGUAGES) and not retries & identities["commands"], "client-retry-coverage")
     settlement(cases, identities, result["currentHttpEndpoint"]["endpointIncarnation"])
     return rows
 

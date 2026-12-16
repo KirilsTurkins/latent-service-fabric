@@ -113,6 +113,42 @@ class ClientProbeTests(unittest.TestCase):
                 clients.invoke(Path.cwd(), client, "go", "recover", {})
 
 
+class RetriedClients(unittest.TestCase):
+    def test_exact_abort_history_and_original_attempt(self):
+        def abort(n):
+            fence = {"attemptId": str(n), "commandId": "command", "transactionId": str(n) * 64,
+                     "ownerFence": encoded(bytes([n]) * 32)}
+            return dict(original(True), attemptId=str(n), outcome="COMMAND_OUTCOME_ABORTED", provenAbort=fence,
+                        retainedResult={"kind": "technical-failure"})
+        first, next_attempt = abort(1), abort(2)
+        def compare(value):
+            return campaign.retry_history(first, value, "original", "pub")
+        self.assertEqual(compare(next_attempt)["attempts"], ["1", "2"])
+        for changed in (first, dict(next_attempt, metadataDurable=False), dict(next_attempt, provenAbort=None),
+                        dict(next_attempt, commandId="other"), dict(next_attempt, fingerprintSha256=encoded(b"x")),
+                        dict(next_attempt, fingerprintSha256=encoded(b"y" * 32)),
+                        dict(next_attempt, provenAbort=dict(next_attempt["provenAbort"],
+                                                          ownerFence=first["provenAbort"]["ownerFence"]))):
+            with self.assertRaises(ValueError):
+                compare(changed)
+
+    def test_only_a_clean_complete_schedule_contributes_client_usage(self):
+        from tools import phase4_client_metrics as metrics
+        process = SimpleNamespace(cleaned=True, returncode=0, elapsed_ms=42, startup_ms=10, teardown_ms=5,
+                                  reaped=0, child_usage={k: 1 for k in metrics.USAGE}, output=b"not published")
+        rows = [metrics.sample(case, process) for case in metrics.SCHEDULE]
+        totals = metrics.summarize(rows)
+        self.assertEqual((totals["processes"], totals["userMicros"], totals["peakChildRssKiB"]), (13, 13, 1))
+        self.assertEqual(totals["wallMicros"], 546000)
+        for invalid in (rows[:-1], list(reversed(rows)), [dict(rows[0], majorFaults=True), *rows[1:]],
+                        [dict(rows[0], maxChildRssKiB=0), *rows[1:]], [dict(rows[0], output="injected"), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                metrics.summarize(invalid)
+        process.cleaned = False
+        with self.assertRaises(ValueError):
+            metrics.sample("commit", process)
+
+
 class ManagementTests(unittest.TestCase):
     def test_application_process_never_receives_the_operator_role(self):
         participants = {

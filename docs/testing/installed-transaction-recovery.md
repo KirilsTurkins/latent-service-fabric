@@ -723,6 +723,15 @@ The previous credential must fail. Removing read permission must deny recovery
 even to the original caller. Restoring it must recover both original outcomes,
 including the rejection from before the later edit.
 
+A separate stale edit receives a durable abort. For this test only, the
+runner supplies `LSF_401_RETRY_ID` to request exactly one fenced attempt.
+The clients preserve the original version and command key, copy the
+server's proof and use a fresh activation ID. Both attempts must abort.
+The CLI checks attempt 1 by ID and the latest attempt separately. Compare
+the two transaction IDs, owner fences and the unchanged command fingerprint.
+Queries still see the previous business value and version. The six retries
+must add neither a logical command nor an effect.
+
 Inspect `campaign-receipt.json` for `externalRecoveryQualified` and all six
 participants. Each must preserve identity across recovery, refuse a changed
 input and two out-of-scope callers, read at the committed minimum and abort
@@ -746,6 +755,7 @@ distinct records. Each client reads its own acknowledgement and walks the
 history one row at a time, following a cursor even after an empty page.
 Expect `pausedBeforeDispatch` and `recipientRecords` to equal seven,
 `pausedOperations` to equal six and `pendingEffects` to equal zero.
+Check the separate [client process costs](../../benchmarks/state-throughput/README.md#external-client-process-costs) in `campaign.clientUsage`.
 Recipient acceptance covers this controlled endpoint only. Keep all
 generated inputs and receipts private.
 
