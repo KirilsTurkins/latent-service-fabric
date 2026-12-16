@@ -1,13 +1,12 @@
 # Installed transaction recovery qualification
 
 The native gateway composes authenticated snapshot, restore, migration and
-effect-close actions through the current protected store. See the [2026-10-15
-progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-15.json) for later
-source-scoped results and remaining qualification limits. The [2026-10-14
-clean-source progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-14.json)
-retains earlier native and early HTTP controls; complete terminal and pending
-restore/close programmes remain unqualified. Every receipt keeps its actual
-tested source; the earlier 573-case receipt binds its earlier checkpoint.
+effect-close actions through the current protected store. Use the [operator
+walkthrough](../operations/transaction-recovery.md) to recover a command or
+inspect an effect. For repeatable checks, select the [focused native tests](#find-the-focused-native-cases),
+[installed toolchains](#compare-the-six-installed-compilers-and-hosts) and
+[guest and client campaigns](#check-the-executed-guest-and-client-combinations)
+that match the actual deployment and source.
 
 The gateway authenticates the protected-file administrator credential, exact
 tenant and configured publication. It retains current publication/package

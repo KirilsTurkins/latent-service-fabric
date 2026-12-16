@@ -288,6 +288,33 @@ and the activation runtime. A transitive package queues a microtask,
 waits for two interval callbacks, and cancels its interval and timeout.
 Package assembly alone makes no claim about execution or API coverage.
 
+## Qualify an installed transaction project
+
+Use the [stateful capsule walkthrough](../learn/create-a-stateful-capsule.mdx)
+for a disposable signed application. For an independently approved candidate,
+follow the [packaged workflow](installed-transaction-rpc.md#check-the-packaged-workflow).
+Keep the frontend, compiler, native runtime and external SDK identities
+separate. A command in one of the following rows exercises only its listed
+host and guest combination.
+
+| Host and selection | Required observation |
+| --- | --- |
+| Direct Linux with each of C, .NET, Go, Java, Rust and TypeScript | Each compiler builds and signs its own aggregate. The installed node admits it, rejects one update, commits another and recovers its lost reply after restart. The stream retains exactly one event with the committed effect ID. |
+| Direct Linux, Linux SSH, terminal devcontainer and Windows with WSL2, C control | Edit while watching the project, deliberately fail the next compilation and verify the last deployment still returns the committed value. Purge only the disposable workspace, keeping the edited source. |
+| Direct Linux, six external SDKs | Check each independent client selection against the verified native manifest and client index. Use the [client walkthrough](../learn/install-a-transaction-client.mdx) to run callers. |
+| Native Windows portable runner | Refuse transactional scenarios. Use the selected Linux backend to run them. |
+
+At first activation, the namespace may be absent. The node exposes management
+so the operator can create it. Confirm the audited operation, stop the node
+cleanly and restart the same installation before the first read. This
+restart and the later restart for original-key recovery serve different
+purposes. Missing either observation leaves the run incomplete.
+
+Use the [compiler and host comparison](../testing/installed-transaction-recovery.md#compare-the-six-installed-compilers-and-hosts)
+to check source identities and the packaged results. Keep a failed or
+interrupted workspace intact until the operator recovers the original
+intent and confirms that the node and build owners have retired.
+
 ## Test an installed application
 
 To reproduce a project, initialize the language's greeting with the packaged

@@ -43,11 +43,10 @@ class FixturePurge(unittest.TestCase):
             self.assertTrue(state.helper_purged(self.root))
             self.assertFalse(state.helper_purged(following))
 
-    @unittest.skipUnless(sys.platform == "linux", "actual Linux native purge")
     def test_purged_backend_cannot_reenter_after_losing_frontend_receipt(self):
         from unittest.mock import patch
         from tools.dev_workflow import helper
-        cleanup.purge(self.root, self.root.name, self.root.name)
+        state.atomic(self.root, "lifecycle.json", {"state": "purged", "dataRetained": False, "reaped": True})
         with patch.object(helper, "root_directory", return_value=self.parent):
             for op in ("up", "install", "asset-begin", "capture-begin", "build"):
                 request = {"workspace": self.root.name, "operation": op, "arguments": {}}
@@ -65,6 +64,7 @@ class FixturePurge(unittest.TestCase):
         original_author = self.root / "author-source.txt"
         paths.write_new(original_author, b"author source remains")
         result = cleanup.purge(self.root, self.root.name, self.root.name)
+        self.assertTrue(state.helper_purged(self.root))
         self.assertEqual(set(result["fixtureDirectoriesRemoved"]), set(fixture_cleanup.DIRECTORIES))
         self.assertTrue(all(not (self.root / name).exists() for name in fixture_cleanup.DIRECTORIES))
         self.assertEqual(fixture_cleanup.plan(self.other), original_other)
