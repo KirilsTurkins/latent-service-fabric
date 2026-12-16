@@ -163,6 +163,83 @@ class AuthoringFrontend(unittest.TestCase):
         self.assertFalse(outcome.evidence['automaticReplay'])
         self.assertEqual(effect.read_bytes(), b'one-original-operation')
 
+    def greeting(self, language):
+        from tools import dev_tool_distribution as packages
+        from tools.dev_workflow import project
+        # The real template generator reads the tool pins. No compiler is
+        # executed while scaffolding or selecting cases.
+        # Leave room for deeply nested Java source names on Windows.
+        scratch = tempfile.TemporaryDirectory(prefix='lsf-')
+        self.addCleanup(scratch.cleanup)
+        payload = Path(scratch.name) / 't'
+        for name in ('recipe/tools/dev_guest_recipe.py', 'sdk/bin/python', 'sdk/bin/capsule-contracts',
+                     'sdk/bin/capsule-test-signer', 'sdk/bin/wasm-tools', 'sdk/bin/wit-bindgen',
+                     'sdk/rust/bin/cargo', 'sdk/rust/bin/rustc'):
+            file = payload / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(name.encode())
+        revision = 'a' * 40
+        packages.compiler_inventory(payload, revision, language)
+        entry = packages.templates(payload, revision, language)['greeting']
+        root = payload / entry['path']
+        owner = Path(scratch.name) / 'app with spaces'
+        project.scaffold(root, owner, json.loads((root / 'template.json').read_bytes()), entry['identity'])
+        return owner
+
+    def test_six_authors_pass_the_complete_portable_selection_to_the_frontend(self):
+        from importlib import import_module
+        from tools.dev_workflow import build_client
+        state = self.root / 'custom state'
+        artifacts = self.root / 'public build'
+        options = ['--environment', 'portable', '--artifacts', str(artifacts),
+                   '--portable-bundle', 'a' * 64, '--controlled-development']
+        guides = {'go': 'go-library-authoring', 'rust': 'rust-library-authoring',
+                  'typescript': 'typescript-library-authoring', 'java': 'java-dependencies'}
+        for language in ('rust', 'c', 'go', 'typescript', 'java', 'dotnet'):
+            with self.subTest(language=language):
+                module = import_module('tools.' + language + '_capsule')
+                owner = self.greeting(language)
+                build_client.selection(owner, test_selection=['greeting-0'])
+                if language in guides:
+                    import re
+                    doc = frontend.ROOT / 'docs/component-development' / (guides[language] + '.md')
+                    ids = re.findall(r'--select\s+([a-z0-9-]+)', doc.read_text(encoding='utf-8'))
+                    self.assertGreaterEqual(len(ids), 2)
+                    for selected in ids:
+                        build_client.selection(owner, test_selection=[selected])
+                base = ['test', str(owner), '--workspace', 'test-hello', '--state-root', str(state),
+                        '--select', 'greeting-0', '--select', 'greeting-1']
+                for extra, environment in ((options, 'portable'), ([], 'node')):
+                    with patch.object(frontend, 'execute', return_value=frontend.Outcome(0, {})) as run:
+                        self.assertEqual(module.main(base + extra), 0)
+                    run.assert_called_once()
+                    invocation = cli.parser().parse_args(run.call_args.args[2])
+                    self.assertEqual(invocation.state_root, state)
+                    self.assertEqual(invocation.project, owner)
+                    self.assertEqual(invocation.workspace, 'test-hello')
+                    self.assertEqual(invocation.select, ['greeting-0', 'greeting-1'])
+                    self.assertEqual(invocation.environment, environment)
+                    self.assertEqual(invocation.controlled_development, bool(extra))
+                    self.assertEqual(invocation.artifacts, artifacts if extra else None)
+                    self.assertEqual(invocation.portable_bundle, 'a' * 64 if extra else None)
+
+    def test_portable_arguments_never_supply_missing_consent_or_fall_back_to_node(self):
+        from contextlib import redirect_stderr
+        from importlib import import_module
+        selected = ['--environment', 'portable', '--artifacts', 'built files', '--portable-bundle', 'a' * 64,
+                    '--controlled-development']
+        for language in ('rust', 'c', 'go', 'typescript', 'java', 'dotnet'):
+            module = import_module('tools.' + language + '_capsule')
+            for invalid in (selected[:-1], selected[:2] + selected[4:], selected[:4] + selected[6:],
+                            selected[2:], selected + ['--measure-runtime'], [*selected[:5], 'bad', selected[-1]]):
+                with self.subTest(language=language, variant=invalid), patch.object(frontend, 'execute') as run:
+                    with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as failed:
+                        module.main(['test', 'missing', '--workspace', 'test-local', *invalid])
+                    self.assertEqual(failed.exception.code, 2)
+                    self.assertIn('--controlled-development', errors.getvalue())
+                    self.assertIn('--portable-bundle', errors.getvalue())
+                    run.assert_not_called()
+
     def test_all_six_staged_recipes_require_explicit_frontend_without_checkout_or_path_fallback(self):
         from tools.dev_tool_distribution import recipe
         script = '''import pathlib,sys

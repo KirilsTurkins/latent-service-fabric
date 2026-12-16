@@ -2,7 +2,25 @@
 from pathlib import Path
 
 from . import state
-from .common import require
+from .common import DevError, members, require, sha
+
+
+def require_project(root: Path, expected: dict) -> dict:
+    """Check under the helper's workspace lock before preparing any fixture."""
+    members(expected, {"source", "recipe"})
+    source, recipe = sha(expected["source"]), sha(expected["recipe"])
+    if (root / "project.json").exists() and (root / "last-build.json").exists():
+        saved = state.load(root, "project.json")
+        receipt = state.load(root, "last-build.json")["receipt"]
+        if (source == saved["snapshot"] == receipt["source"]
+                and recipe == saved["trust"] == receipt["recipe"]):
+            return saved
+    raise DevError("test-project-mismatch-rebuild-and-deploy", diagnostics=[{
+        "path": "latent.project.json", "line": 1, "column": 1, "severity": "error",
+        "code": "test-project-mismatch",
+        "message": "No matching accepted build. Review the project, run dev build with this --project, "
+                   "then review and run dev deploy in the same workspace before testing."
+    }])
 
 
 def target(root: Path, descriptor: dict, receipt: dict, cli, *, phase4: bool = False) -> tuple[dict, dict, list]:

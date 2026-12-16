@@ -134,10 +134,10 @@ before testing. The Rust authoring command delegates to those same operations:
 : "${LATENT_FRONTEND:?Set the absolute authenticated latent-dev executable}"
 : "${LATENT_FRONTEND_SHA256:?Set its exact reviewed sha256 digest}"
 python3 "$LSF_CHECKOUT/tools/rust_capsule.py" test "$RUST_PROJECT" \
-  --workspace "$RUST_WORKSPACE" --select greeting \
+  --workspace "$RUST_WORKSPACE" --select greeting-0 \
   --frontend "$LATENT_FRONTEND" --frontend-sha256 "$LATENT_FRONTEND_SHA256"
 python3 "$LSF_CHECKOUT/tools/rust_capsule.py" watch "$RUST_PROJECT" \
-  --workspace "$RUST_WORKSPACE" --select greeting \
+  --workspace "$RUST_WORKSPACE" --select greeting-0 \
   --frontend "$LATENT_FRONTEND" --frontend-sha256 "$LATENT_FRONTEND_SHA256"
 ```
 

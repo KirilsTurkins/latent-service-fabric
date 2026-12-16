@@ -20,29 +20,39 @@ different observations.
 
 ## Select the native host and application
 
-Use the authenticated frontend and independent verification inputs from
-[workspace setup](../start/development-workspace.md#if-you-use-windows). Load its downloaded
-script with `-SessionOnly` to define the command shortcut without provisioning,
-connecting or installing a Linux workspace:
+Open PowerShell with the verified Windows inputs from the setup guide. Use the
+same private input directory, trusted root and reviewed GitHub CLI. Set
+`$Project` to the folder containing `latent.project.json` and choose a separate
+private state directory for the cache and reports.
 
 ```powershell
-. "$HOME/Downloads/setup-lsf-workspace.ps1" -SessionOnly
+$ErrorActionPreference = 'Stop'
+$Inputs = Join-Path $HOME 'LSF-inputs-alpha5'
+$State = Join-Path $env:LOCALAPPDATA 'LatentDev-portable'
+$Project = 'C:\Projects\My greeting'
+$Frontend = Join-Path $Inputs 'frontend/bin/latent-dev.exe'
+$DeveloperPolicy = Join-Path $Inputs 'developer-policy.json'
+$TrustedRoot = Join-Path $Inputs 'trusted_root.jsonl'
+$Version = (Get-Content -LiteralPath $DeveloperPolicy -Raw | ConvertFrom-Json).version
+$WindowsVerifier = (Get-Command gh.exe -CommandType Application).Source
+$WindowsVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath $WindowsVerifier -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
-Acquire the
-Windows bundle into the private host cache, then explicitly request portable
-execution. `$Artifacts` is the root under which the descriptor's artifact paths
-exist; it is not a node state directory.
+Acquire the Windows bundle into the private host cache. Set `$Artifacts` to
+the root of the exported public build. For example, if the descriptor lists
+`output/component.wasm`, choose the parent of `output`.
 
 ```powershell
-$PortableBundle = (dev acquire --bundle-directory (Join-Path $Inputs 'windows') `
+$PortableBundle = (& $Frontend --state-root $State dev acquire --bundle-directory (Join-Path $Inputs 'windows') `
     --publisher-policy $DeveloperPolicy --trusted-root $TrustedRoot `
     --verifier $WindowsVerifier --verifier-sha256 $WindowsVerifierSha256 `
     --version $Version --target windows-x86_64 --allow-candidate | ConvertFrom-Json).result
+if ($LASTEXITCODE -ne 0 -or !$PortableBundle.bundle) { throw 'Windows bundle verification failed.' }
 $Artifacts = 'C:\My application build'
-$Tests = (dev test --workspace test-native-greeting --environment portable `
+$Tests = (& $Frontend --state-root $State dev test --workspace test-native-greeting --environment portable `
     --project $Project --artifacts $Artifacts --portable-bundle $PortableBundle.bundle `
     --controlled-development | ConvertFrom-Json).result
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the portable test result before continuing.' }
 $Tests.passed
 $Tests.results | Select-Object id, status, category
 ```
@@ -56,6 +66,30 @@ scenarios make coverage fail; they do not count as successful skipped tests.
 For a greeting, success and the declared empty-name error should agree with the
 same component on the Linux node. Select a focused case with `--select CASE_ID`.
 The selected language's bounded engine profile still applies on Windows.
+
+## Run the same case through a language wrapper
+
+From the repository root, use the wrapper matching your project and the
+frontend digest in the verified bundle. This example runs one C greeting.
+The other wrappers are `dotnet_capsule.py`, `go_capsule.py`, `java_capsule.py`,
+`rust_capsule.py` and `typescript_capsule.py` under `tools/`.
+
+```powershell
+$Inventory = Join-Path $State "bundles\$($PortableBundle.bundle)\verified-bundle.json"
+$Files = (Get-Content -LiteralPath $Inventory -Raw | ConvertFrom-Json).files
+$FrontendSha256 = ($Files | Where-Object path -eq 'bin/latent-dev.exe').sha256
+python -I -B tools/c_capsule.py test "$Project" --workspace test-c-wrapper `
+    --state-root "$State" --environment portable --artifacts "$Artifacts" `
+    --portable-bundle $PortableBundle.bundle --controlled-development --select greeting-0 `
+    --frontend "$Frontend" --frontend-sha256 $FrontendSha256
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the wrapper diagnostic before continuing.' }
+```
+
+Check for one passing result with `environment` set to `portable`. Supply all
+three portable inputs on every run. Omitting consent, selecting a modified
+bundle or requesting node-only `--measure-runtime` stops the test.
+For a node test, omit the portable options and use the Linux workspace
+[testing commands](../how-to/developer-commands.md#run-and-test).
 
 ## Read support and differences
 

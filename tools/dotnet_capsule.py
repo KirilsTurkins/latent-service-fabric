@@ -11,6 +11,7 @@ import sys
 import tomllib
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import guest_authoring_frontend
 from tools.rust_capsule_project import ROOT, AUTHORING_TEMPLATES, fresh, read_file, snapshot, write_json
 from tools.rust_capsule_build import Commands
 from tools.build_observation import build_environment
@@ -120,7 +121,7 @@ def parser():
         command.add_argument('--frontend-timeout', type=int, default=600)
         command.add_argument("--measure-runtime", action="store_true", help="measure selected signed tests on an isolated node")
         if operation == 'test':
-            command.add_argument('--environment', choices=('node', 'portable'), default='node')
+            guest_authoring_frontend.add_test_arguments(command)
         else:
             command.add_argument('--tool-root')
             from tools.dev_workflow.executable_approval import option
@@ -140,7 +141,8 @@ def parser():
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    command_line = parser()
+    args = command_line.parse_args(argv)
     authoring = args.command in {'add', 'update', 'remove', 'resolve', 'review-lock', 'dependencies', 'test', 'watch'}
     try:
         if authoring:
@@ -148,15 +150,14 @@ def main(argv: list[str] | None = None) -> int:
             from tools.build_snapshot import canonical
             from tools.dev_workflow import paths
             if args.command in {'test', 'watch'}:
-                from tools import guest_authoring_frontend
+                options = guest_authoring_frontend.frontend_options(command_line, args)
                 from tools.guest_dependency_inputs import layout
                 owner, _app, _descriptor = layout(args.project, 'dotnet')
                 delegated = dependencies.frontend(owner, args.command, workspace=args.workspace,
                     state_root=args.state_root, tool_root=getattr(args, 'tool_root', None),
                     selections=tuple(args.select), environment=getattr(args, 'environment', 'node'),
                     executable_approval=getattr(args, 'executable_approval', None))
-                if args.measure_runtime:
-                    delegated.append("--measure-runtime")
+                delegated.extend(options)
                 outcome = guest_authoring_frontend.execute(owner, args.command, delegated,
                     frontend=args.frontend, expected=args.frontend_sha256, timeout_seconds=args.frontend_timeout)
                 guest_authoring_frontend.emit(outcome)

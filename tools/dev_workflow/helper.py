@@ -420,6 +420,13 @@ def dispatch(request: dict) -> dict:
 
 def test(root: Path, arguments: dict) -> dict:
     from .node_scenarios import run
+    if "expectedProject" in arguments:
+        from .node_tests import require_project
+        saved = require_project(root, arguments["expectedProject"])
+        if "aggregatePeer" in arguments:
+            # The broker starts before node_scenarios.run checks the build.
+            build.accepted(root, saved)
+        arguments = {key: value for key, value in arguments.items() if key != "expectedProject"}
     if "aggregatePeer" in arguments:
         from .aggregate_operator import exercise
         return exercise(root, arguments, run)

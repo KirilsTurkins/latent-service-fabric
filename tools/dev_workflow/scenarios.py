@@ -112,13 +112,33 @@ def validate(value: dict, environment: str) -> dict:
     return value
 
 
+def check_selection(document: dict, selection: list[str], location: str = "latent.project.json") -> None:
+    available = sorted(case["id"] for case in document["scenarios"])
+    if len(selection) > 128 or not set(selection).issubset(available):
+        # The validated document has at most 128 identifiers of at most 48
+        # characters. Keep each diagnostic within the existing protocol limit.
+        raise DevError("unknown-test-selection", diagnostics=[
+            {"path": location, "line": 1, "column": 1, "severity": "error", "code": "unknown-test-selection",
+             "message": "Available test IDs include " + ", ".join(available[i:i + 16]) + "."}
+            for i in range(0, len(available), 16)])
+
+
+def check_watch(descriptor: dict, content: dict[str, bytes], selection: list[str]) -> None:
+    """Resolve selectors from the exact snapshot about to be built."""
+    cases = []
+    for name in descriptor["scenarios"]:
+        require(name in content, "scenario-file-outside-project-inputs")
+        cases.extend(validate(decode(content[name]), "node")["scenarios"])
+    merged = validate({"schemaVersion": "latent.dev.scenarios.v1", "scenarios": cases}, "node")
+    check_selection(merged, selection, descriptor["scenarios"][0])
+
+
 def prepare(document: dict, root: Path, environment: str, selection: list[str], *, supported: set[str],
             initialized_fixtures: set[str] | None = None,
             execution_controls: bool | Callable[[dict], bool] = False) -> tuple[list, dict]:
     validate(document, environment)
     require(environment in {"node", "portable"}, "explicit-test-environment-required")
-    available = {case["id"] for case in document["scenarios"]}
-    require(len(selection) <= 128 and set(selection) <= available, "unknown-test-selection")
+    check_selection(document, selection)
     selected = [case for case in document["scenarios"] if not selection or case["id"] in selection]
     require(selected, "empty-test-selection")
     # Validate and read all inputs before the first call.

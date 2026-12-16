@@ -111,10 +111,10 @@ to the same test/watch operations:
 : "${LATENT_FRONTEND:?Set the absolute authenticated latent-dev executable}"
 : "${LATENT_FRONTEND_SHA256:?Set its exact reviewed sha256 digest}"
 python3 "$LSF_CHECKOUT/tools/go_capsule.py" test "$GO_PROJECT" \
-  --workspace "$GO_WORKSPACE" --select greeting \
+  --workspace "$GO_WORKSPACE" --select greeting-0 \
   --frontend "$LATENT_FRONTEND" --frontend-sha256 "$LATENT_FRONTEND_SHA256"
 python3 "$LSF_CHECKOUT/tools/go_capsule.py" watch "$GO_PROJECT" \
-  --workspace "$GO_WORKSPACE" --select greeting \
+  --workspace "$GO_WORKSPACE" --select greeting-0 \
   --frontend "$LATENT_FRONTEND" --frontend-sha256 "$LATENT_FRONTEND_SHA256"
 ```
 

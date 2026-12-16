@@ -23,6 +23,33 @@ RECIPE = ('tools/guest_authoring_frontend.py', 'tools/build_observation.py', 'to
           'tools/dev_workflow/common.py', 'tools/dev_workflow/paths.py', 'tools/dev_workflow/windows.py')
 
 
+def add_test_arguments(command) -> None:
+    command.add_argument('--environment', choices=('node', 'portable'), default='node')
+    command.add_argument('--artifacts', type=Path, help='Root of the exported public build on Windows')
+    command.add_argument('--portable-bundle', help='Verified Windows frontend bundle ID from dev acquire')
+    command.add_argument('--controlled-development', action='store_true',
+                         help='Consent to local portable execution of this controlled build')
+
+
+def frontend_options(parser, args) -> list[str]:
+    """Reject incomplete portable requests before inspecting the project or launching a frontend."""
+    if args.command == 'watch':
+        return ['--measure-runtime'] if args.measure_runtime else []
+    example = ('test PROJECT --workspace test-local --environment portable --artifacts "BUILD ROOT" '
+               '--portable-bundle BUNDLE_ID --controlled-development')
+    if args.environment == 'node':
+        if args.artifacts is not None or args.portable_bundle is not None or args.controlled_development:
+            parser.error('Portable inputs require --environment portable. Try ' + example)
+        return ['--measure-runtime'] if args.measure_runtime else []
+    if (args.artifacts is None or not args.controlled_development or args.measure_runtime
+            or not args.portable_bundle or len(args.portable_bundle) != 64
+            or any(c not in '0123456789abcdef' for c in args.portable_bundle)):
+        parser.error('Portable tests need the artifact root, 64 lowercase hex bundle ID and explicit consent. '
+                     '--measure-runtime requires a node. Try ' + example)
+    return ['--artifacts', str(args.artifacts.absolute()), '--portable-bundle', args.portable_bundle,
+            '--controlled-development']
+
+
 @dataclass(frozen=True)
 class Outcome:
     exit_code: int

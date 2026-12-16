@@ -105,14 +105,29 @@ for the language-specific inputs.
 | `test` | Run the selected scenario suite | `--workspace`, `--environment node` or `portable`; optional repeated `--select CASE_ID` |
 | `invoke` | Call one deployed function | `--workspace`, `--service`, `--contract`, `--function`, `--input` |
 
-For a single greeting case:
+To check the greeting in your working tree against the deployed build, run
 
 ```bash
-dev test --workspace "$Workspace" --environment node --select greeting-0
+dev test --workspace "$Workspace" --environment node --project "$Project" --select greeting-0
 ```
 
+The six language wrappers supply `--project` for you. The helper compares
+the project recipe and current source snapshot, including test inputs and
+expectations, with the accepted build before preparing fixtures or invoking
+the node. On `test-project-mismatch-rebuild-and-deploy`, review the edits,
+build that project, check the result, then explicitly deploy it to this
+workspace before retrying. Testing never deploys the project.
+
+To test the workspace's accepted deployment independently of local edits, omit
+`--project`. Check the publication, release digest and route generation in the
+report to see which revision served the test.
+
 Use `up --watch --project PATH --test-select greeting-0` to build and deploy edits,
-then run a focused test, in a supported `test-` workspace. The [edit guide](../learn/deliver-and-recover-a-capsule.md)
+then run a focused test in a supported `test-` workspace. Choose the exact case
+ID from a scenario file listed in `latent.project.json`. If an ID disappears,
+watch lists the available IDs and keeps the previous deployment. A failing
+assertion after deployment reports the failure and leaves that deployment in
+place. The [edit guide](../learn/deliver-and-recover-a-capsule.md)
 shows the full foreground command for each OS. Keep that terminal open.
 
 Portable tests additionally need `--project`, `--artifacts`, `--portable-bundle`

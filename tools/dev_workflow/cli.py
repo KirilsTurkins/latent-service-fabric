@@ -218,10 +218,14 @@ def foreground_up(args, workspace: Path, connection) -> dict:
         selection(project.load(args.project.absolute())[0], approval)
     if args.watch:
         require(args.project is not None, "watch-project-required")
+        if args.test_select:
+            from .build_client import selection as selected_source
+            from .watch import validate_selection
+            validate_selection(args.workspace, args.test_select)
+            selected_source(args.project.absolute(), test_selection=args.test_select)
         if args.tool_root is None:
             from .tool_install import selected_root
             selected_root(workspace, project.load(args.project.absolute())[0])
-        require(not args.test_select or args.workspace.startswith("test-"), "focused-watch-tests-require-test-workspace")
     else:
         require(not getattr(args, "test_select", []), "test-selection-requires-watch")
     with state.lock(workspace, "foreground.lock"), owned_cancellation() as cancellation, lease(connection) as check:
@@ -343,9 +347,12 @@ def dispatch(args) -> dict:
     if args.command == "test" and args.allow_transaction_commands:
         require(args.environment == "node", "transaction-command-scenario-requires-node")
         require(args.workspace.startswith("test-") and args.select, "explicit-transaction-command-scenario-selection-required")
-    if args.command == "test" and args.environment == "portable":
-        from . import portable
-        return portable.run(root, args)
+    if args.command == "test":
+        if args.environment == "portable":
+            from . import portable
+            return portable.run(root, args)
+        require(args.artifacts is None and args.portable_bundle is None and not args.controlled_development,
+                "portable-inputs-require-portable-environment")
     if args.command == "acquire":
         selected = bundle.authenticate(args.bundle_directory.absolute(), args.publisher_policy.absolute(),
             args.trusted_root.absolute(), args.verifier.absolute(), args.verifier_sha256,
@@ -485,6 +492,10 @@ def dispatch(args) -> dict:
                 "mediaType": args.media_type, "input": base64.b64encode(paths.read(args.input.absolute().parent, args.input.name, 1048576)).decode()})
         if args.command == "test":
             inputs = {"environment": args.environment, "selection": args.select}
+            if args.project is not None:
+                from .build_client import selection
+                recipe, source = selection(args.project.absolute())
+                inputs["expectedProject"] = {"recipe": recipe, "source": source}
             if getattr(args, "measure_runtime", False):
                 inputs["measureRuntime"] = True
             if args.allow_transaction_commands:

@@ -8,6 +8,7 @@ import sys
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import guest_authoring_frontend
 from tools.c_capsule_project import ROOT, AUTHORING_TEMPLATES, create
 from tools.c_capsule_build import build
 from tools.c_guest import threading
@@ -66,7 +67,7 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--frontend-timeout", type=int, default=600, help="Standalone wrapper lifetime, 1..3600 seconds; remote operations keep their original budgets")
         command.add_argument("--measure-runtime", action="store_true", help="measure selected signed tests on an isolated node")
         if operation == "test":
-            command.add_argument("--environment", choices=("node", "portable"), default="node")
+            guest_authoring_frontend.add_test_arguments(command)
         else:
             command.add_argument("--tool-root")
     generator = commands.add_parser("generator-request", help="Review a contained C source or header generator")
@@ -99,7 +100,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    command_line = parser()
+    args = command_line.parse_args(argv)
     authoring = args.command in {"add", "update", "remove", "resolve", "review-lock", "dependencies", "test", "watch", "generator-request", "generate"}
     try:
         if args.command == "new":
@@ -123,12 +125,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(canonical({**result, "receipt": str(dependencies.record(args.project, result))}).decode())
                 return 0
             if args.command in {"test", "watch"}:
-                from tools import guest_authoring_frontend
+                options = guest_authoring_frontend.frontend_options(command_line, args)
                 delegated = dependencies.frontend(args.project, args.command, workspace=args.workspace,
                     state_root=args.state_root, tool_root=getattr(args, "tool_root", None),
                     selections=tuple(args.select), environment=getattr(args, "environment", "node"))
-                if args.measure_runtime:
-                    delegated.append("--measure-runtime")
+                delegated.extend(options)
                 outcome = guest_authoring_frontend.execute(args.project.absolute(), args.command, delegated,
                     frontend=args.frontend, expected=args.frontend_sha256, timeout_seconds=args.frontend_timeout)
                 guest_authoring_frontend.emit(outcome)
