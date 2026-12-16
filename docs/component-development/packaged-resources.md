@@ -117,200 +117,39 @@ logical name, staged source, media type, digest and captured artifact owner. Its
 bytes and size must occur in that owner's reviewed dependency file inventory.
 A package name alone cannot make an unobserved file a trusted resource.
 
-| Language | Selected standard data path | Actual finite component evidence | Remaining API boundary |
-| --- | --- | --- | --- |
-| Rust | Captured `include_bytes!` / `include_str!` and ordinary `std::io::Cursor` over transitive UTF-8+NUL/binary/empty data | [Signed33 with independent borrowed cursors and trap/fresh recovery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-embedded-resources-signed-2026-10-20.json) | Static inclusion supplies no runtime filesystem lookup; dropping a cursor is separate from host retirement |
-| C | Captured constants and explicit [C23 `#embed`](c-compiled-resources.md) with declared dependency resource objects | [C23 exact UTF-8/binary/empty/alias/missing and trap/fuel/fresh controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c23-resources-passed-2026-10-19.json) | No general runtime filesystem or resource-stream facade |
-| TypeScript | Static ESM `.txt`/`.bin` imports with empty assets and activation-local independent array copies | [Actual33 and strict report reprojection](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-embedded-resources-signed-2026-10-20.json) | Original outer report failed; final outer integrity block did not run. No arbitrary dynamic asset import or Node filesystem claim |
-| Go | Captured `//go:embed` and ordinary `embed.FS`/`io/fs` lookups, independent readers and copies | [Signed35 exact UTF-8+NUL/binary/empty/EOF/missing and trap/fresh checks](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-embedded-resources-signed-2026-10-20.json) | Only the captured embedded tree is readable; no host filesystem or unrelated resource API is enabled |
-| Java | Selected immutable classpath bytes through `Class.getResourceAsStream` and direct `ClassLoader.getResourceAsStream` | [Signed39 byte/empty/missing/independent-close conformance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-resource-conformance-signed-2026-10-20.json) and [direct ClassLoader owning job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39174038239/job/117813178316) | Other resource APIs and general filesystem lookup need separate evidence |
-| .NET | One verified selection supplies package layers and embedded compiler inputs; `Assembly.GetManifestResourceStream` | [Signed binary/empty/literal/missing/position/disposal controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-utc-resource-control-2026-10-12.json) | Broader resource APIs, NuGet distribution and concurrent stream lifecycle need their own qualification |
+## Choose the lookup API
 
-The [.NET resource and explicit wall-clock reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-12/pr856-reconciliation.md)
-records fresh signed-node checks for binary/empty resources, literal names,
-independent stream positions, absent lookup and disposal. Those checks do not
-qualify every NuGet library or a new packaged toolkit. Java's direct ClassLoader
-selection also has an [exact-head post-merge reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/issues/681#issuecomment-6256601737).
-Other Java lookup APIs remain outside that finite evidence.
+| Guest | How to read a packaged resource | What to check |
+| --- | --- | --- |
+| Rust | Capture files used by `include_bytes!` or `include_str!`. Use `std::io::Cursor` for stream access. | Keep binary data as bytes. New cursors over the same bytes have independent positions. |
+| C | Use captured constants or [C23 `#embed`](c-compiled-resources.md). | Preserve the declared object length, including embedded NULs and empty data. |
+| TypeScript | Import static text or binary assets. A resource manifest on the activation runtime can enable [read-only Node file access](typescript-dependencies.md#read-a-packaged-file-from-node-code). | The manifest defines the file namespace. Mutating a returned copy cannot change another activation's input. |
+| Go | Use [`//go:embed` and `embed.FS`](../testing/go-resource-runtime.md) with the captured module. | Exercise independent readers, EOF, empty data and a missing path through `io/fs`. |
+| Java | Use [class and class-loader streams](java-resource-conformance.md). | Check the actual classpath name and close each stream. A missing resource differs from an empty stream. |
+| .NET | Read [assembly resources](../testing/dotnet-resource-runtime.md) with `Assembly.GetManifestResourceStream`. | Look up the literal resource name and dispose each returned stream. Independent streams keep their own positions. |
 
-Each linked observation keeps its tested source, component, compiler and native
-identities. Publishing this matrix does not reclassify an old host as a build of
-current development. Rust, Go and TypeScript now include exact empty/binary/UTF-8 data and
-independent-reader/copy observations through their named paths. The TypeScript
-outer failure and separate report reprojection stay explicit. None supplies
-a host filesystem, unresolved dynamic import or the coupled AC8 programme.
+## Check a transitive resource
 
-This table identifies the ingestion paths and their runtime acceptance boundaries;
-package assembly alone does not prove those APIs execute. The index records
-`runtimeLookup: language-profile-qualification-required`. Each language owner
-must qualify the unchanged standard API in a signed admitted component, including
-transitive data, outside-checkout/offline and lifecycle cases, before advertising
-that path as supported. The linked finite observations supply the named paths'
-existing execution evidence; they do not complete the whole six-language matrix.
-A runtime lookup cannot resolve dependencies or fall back to the host filesystem.
-The scalar
-resource, logging, clock and entropy observations retain their separate scopes;
-stream close/disposal alone is not evidence that a host owner retired.
+Build the application outside the checkout. Capture the dependency and its
+resource, inspect the lock, then build offline after the compiler can no
+longer reach the original directory. Inspect `resource-index.json` for the
+logical path, original owner and digest. Its
+`runtimeLookup: language-profile-qualification-required` field directs the
+runtime check to the language profile. It does not enable a host lookup.
 
-Scratch storage is separate and currently unsupported by this resource profile.
-It grants no writable filesystem, temporary directory, durable state, ambient
-clock, entropy or logging authority. Resource packaging introduces no scheduler
-or background worker. Runtime stream closure, concurrent access and retirement
-remain subject to the language runtime and activation-ownership qualification.
+Invoke the signed guest with a normal file, UTF-8 bytes containing a NUL,
+non-text bytes, an empty file and a missing name. Open the same resource
+twice and verify independent positions or copies. Release both, then repeat
+in a fresh activation after a trap. Check the result values and provider
+cleanup separately.
 
-The maintained scratch-refusal packet is separate from immutable-resource
-lookup. `tools/qualify_sdk_scratch.py` consumes that language's exact passed normal
-qualification, native five and four unchanged companion packages; it builds one
-new ordinary greeting component and uses the original signing/admission/node
-pipeline. Its default-off runner selector adds entry, open, create, temporary
-file/directory, explicit fixture-trap and fresh-state calls. Every successful
-refusal must be caught by the actual standard API, preserve original budgets,
-produce no external effects and retire physical/provider owners. A later close or
-write error cannot disguise an already successful open/create. The packet grants
-no filesystem or scratch provider and preserves required existing runtime grants.
+## Choose where mutable data belongs
 
-The source fixtures use `std::fs`, libc `fopen`/`tmpfile`, Go `os` file APIs, Java
-`java.io` and .NET `System.IO`. Rust has no standard temporary-file factory, so its
-third case is a relative temporary-directory creation attempt. C compiler imports
-must still satisfy the maintained closed profile: a componentization failure is
-retained as failure and cannot be counted as a caught runtime Unsupported error.
-`NotFound`, access denial and general I/O categories remain distinct from concrete
-Unsupported; neither a generic trap nor a successful compiler build proves API
-support or refusal. Source controls pass; the language-specific actual results
-below retain their distinct boundaries and no whole criterion is complete. The Rust workflow has a separate
-20-minute child consuming an exact normal public bundle; the original 35-minute
-parent and all its commands remain mandatory. The C workflow also has a separate
-20-minute child using only its exact normal public products and pinned
-Zig/bindgen/wasm-tools. A default-false manual `qualify-scratch-refusals` selection
-runs the original 35-minute runtime job and this child, skipping only the
-separate unchanged 25-minute standard-facility campaign on that explicit manual
-selection. PR, push and default manual runs retain every original job, command
-and deadline. Other language execution
-wiring retains its own pending boundary. The .NET workflow adds a separate
-20-minute child of its unchanged75-minute normal parent. It authenticates only
-the public normal products, builds one fresh NativeAOT component and runs the
-six filesystem/refusal/trap/fresh-state calls without adding entropy or file
-authority. The corrected .NET
-[run39355824576/job118410242354](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39355824576/job/118410242354)
-passed33 invocations at source488b264e9b with clean retirement, but its open and
-create calls caught `DirectoryNotFoundException` and its temporary-file call
-caught `IOException`. Those results remain unresolved behavior for criterion5,
-not concrete Unsupported. The earlier entropy-specific harness failure remains
-separate. The compiler-owned [closed CoreLib filesystem boundary](dotnet-closed-filesystem.md)
-now has exact-source derivation and reference-chain controls; its fresh pure/joined
-NativeAOT and signed argument/Unsupported gates remain pending. Rust results are recorded below. Actual results also project into the existing
-source/component-bound compatibility report: only precise Unsupported is
-`unsupported-reached`; NotFound, other errors and the deliberate fixture trap
-remain unresolved observations.
-
-The corrected Rust parent passed at source38fedd53bb in
-[job118418832964](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39358494292/job/118418832964).
-Its scratch child then failed during offline compilation: the workspace fetch
-had not downloaded the owned fixture lock's `cpufeatures0.2.17`. No scratch guest
-ran. The qualifier now performs a bounded data-only `cargo fetch --locked`
-against that fixture's manifest, verifies its complete source inventory is
-unchanged, and retains the subsequent build's offline requirement. The first
-replay at de9eb70c30 then retained a second compile failure for `addr2line0.26.1`: `--target`
-filtered native rows out of that lock download. The corrected fetch has no target
-filter, so it acquires the whole exact lock without executing its packages. The separate
-default-false `replay-scratch-refusals` lane authenticates the passed38 public
-bundle, native five and four companions, then builds/signs one fresh component
-and requires the original27 plus six calls. Its 20-minute limit and the original
-nine job bodies are preserved. The original native source stays historical38;
-no normal receipt is rebound to later host changes.
-
-The corrected [run39366052154/job118443039897](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39366052154/job/118443039897)
-at source669fbc56f1 passed the whole targeted job: data-only whole-lock fetch,
-fresh offline component build, normal packaging/signing/admission and all33
-known/reaped invocations. Ordinary `File::open`, `OpenOptions::open` and
-`create_dir` each caught `ErrorKind::Unsupported`. All12 provider-idle samples
-had zero active owners,30 physical samples were retained, and shutdown was
-clean. The [source-bound observation](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-scratch-signed-2026-10-20.json)
-retains both earlier compile failures separately; this finite Rust result does
-not complete the six-language scratch or whole resource/facility criterion.
-The first C scratch child failed during actual compilation, before signing or
-invocation: [job118415549455](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39354843145/job/118415549455)
-retained Zig0.16's deprecated `tmpfile` diagnostic under the unchanged `-Werror`.
-That failure is not a caught Unsupported result. The compiler-owned
-`c-closed-filesystem-stdio-v1` overlay now keeps the original libc declarations
-via `include_next`, then maps ordinary WASI `fopen` and `tmpfile` to null with
-`ENOTSUP`. The original `fopen` initial-mode `EINVAL` check remains ahead of
-the closed refusal. Other stdio operations and non-WASI includes are unchanged;
-no file descriptor, filesystem import or writable storage is supplied.
-
-Compiler admission authenticates the exact Zig0.16 selected stdio header and
-WASI libc `fopen` source, plus the captured overlay, and rechecks all three
-materials after compilation. The two upstream preimages come from the
-[pinned Zig source](https://codeberg.org/ziglang/zig/src/tag/0.16.0/lib/libc/wasi/libc-top-half/musl/src/stdio/fopen.c).
-The overlay is part of normal SDK capture and recipe identity; no application
-call is rewritten and no warning is disabled. Six new focused controls pass,
-including source drift refusal and normal compiler admission; the previous
-compiler fails the new required-material control.
-
-The [actual signed replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39362851384/job/118432795119)
-at source6578570a34 compiled the fresh component and passed all33 known/reaped
-invocations, including three caught `errno=notsup` results, explicit fixture
-trap and fresh state. All12 provider-idle samples had zero active owners,
-30 physical samples were retained, and node shutdown was clean. The job then
-failed solely while projecting the C operation labels into the compatibility
-report: parentheses were outside its existing closed token grammar. The labels
-now use `fopen/read` and `fopen/create`; the grammar is unchanged. An independent
-[authenticated artifact reprojection](../testing/evidence/c-closed-filesystem-signed-2026-10-20.json)
-verifies the component, source, three port materials and all33 outcomes. It
-records the original job's failure separately from the passing runtime programme
-and corrected report projection. No compilation or signed invocation was
-repeated for this label correction. The original passed27-call parent/native
-products remain historical29b, separate from the changed compiler and fresh
-component; the normal prepared verifier is unchanged.
-
-ECMAScript has no standard filesystem API. The corresponding TypeScript packet
-(`tools/qualify_typescript_scratch_refusals.py`) captures an outside npm module,
-removes its originals and invokes the real isolated compiler for reachable
-`node:fs` open/create/temp operations. Only the exact uninstalled-standard-module
-bundle diagnostic counts. This is compiler-refusal evidence, not a claim that a
-Node filesystem facade executes in the component. A default-false `qualify-scratch-refusals`
-selection in the registered TypeScript workflow runs only these three compiler
-refusals under a separate 20-minute job, reusing authenticated historical public
-contracts/packager tools; it performs no native rebuild or node invocation.
-Its current compiler receipt and original compiled-source ancestry remain separate.
-
-On the activation runtime a project that explicitly declares a resource manifest can open those signed bytes through the [read-only Node file API](typescript-dependencies.md#read-a-packaged-file-from-node-code). The package manifest supplies the complete file namespace for this selection.
-[Actual three-case qualification](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-scratch-refusals-2026-10-20.json)
-passed at source99eaccd694 in run39350623578/job118393691728: all three outside
-packages were captured/reviewed, originals removed and the actual compiler
-completed with the exact uninstalled-module refusal. All112 compiler materials
-remain exact after composition. This executes no node and qualifies no native
-filesystem result; each native-language observation retains its own scope.
-The Java workflow also exports its exact passed normal public products, then
-runs one fresh Java component in a separate 20-minute scratch child. The original
-55-minute parent steps and deadline remain intact. The default-false manual
-`qualify-scratch-refusals` selector skips only the unrelated dependency-ingestion
-matrix; normal PR/manual runs retain it. The child uses the same pinned JDK,
-Gradle, WASI SDK and bindings, with no Rust setup or native-host build. It retains
-every caught category and compatibility-report finding: a Java FileNotFound or
-generic I/O error is unresolved behavior, not a reached Unsupported result.
-The [actual Java packet](java-closed-filesystem.md) now records41 known/reaped
-outcomes, including three precise caught Unsupported operations, six original
-argument-error categories and clean physical/provider retirement. The failed
-outer report expected39 rather than the Java baseline29 plus12; strict
-source-backed reprojection retains that failure and verifies41. It grants no
-filesystem provider or scratch storage.
-The owning language receipts
-feed the existing SDK conformance work in #694; this adds no cross-language gate.
-
-Related: [captured dependencies](application-dependencies.md),
-[compatibility reports](library-compatibility.md), and
-[guest SDK development](guest-sdk.md).
-
-The [six-language standard facility matrix](standard-facilities.md) publishes
-the supported logging, wall/monotonic clock and approved entropy paths alongside
-their profile, grant, provenance and error limitations. The new
-[Java resource conformance programme](java-resource-conformance.md) separately
-requires exact transitive binary/empty/text and independent-stream results;
-its finite39-outcome signed observation is now source-bound. The separate
-[Go/Rust/TypeScript resource breadth programme](embedded-resource-conformance.md)
-records the finite signed resource results and preserves the TypeScript outer
-report failure separately from its authenticated actual 33-call observation.
-Joined callbacks, pending cancellation, trap/fresh and accepted late facility
-completion are linked separately from the [standard-facility matrix](standard-facilities.md),
-with each original compiled source and native tuple retained.
+A resource is immutable. It supplies no writable directory, temporary
+file service or persistent application state. A missed lookup cannot fall
+back to the host filesystem. For example, the
+[Java filesystem controls](java-closed-filesystem.md) check the distinction
+between invalid arguments, an unsupported operation and missing packaged data.
+Check [standard facilities](standard-facilities.md) for logging, clocks and
+entropy. For a state change that must survive a restart, use the
+[transactional guest profile](transactional-authoring.md).

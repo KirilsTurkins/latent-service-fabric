@@ -1,13 +1,11 @@
 # Bounded standard outbound stream profile v1
 
-This is the accepted bounded design contract owned by
-[ADR-0061](../../adr/0061-bound-standard-outbound-streams.md) and
-[#737](https://github.com/KirilsTurkins/latent-service-fabric/issues/737). The
-[owner acceptance](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/runtime/outbound-stream-acceptance-2026-10-16.md) records the exact reviewed inputs.
+[ADR-0061](../../adr/0061-bound-standard-outbound-streams.md) defines
+the authority, lifecycle and resource limits for these interfaces.
 The [six-language client profiles](../how-to/choose-network-access.md) use the
 development provider. Production installation remains disabled. HTTP grants
 are independent of stream permissions. The exact [WIT](../../wit/platform/network/package.wit)
-is recognized by host ABI V5; actual installation is restricted to the explicit
+is recognized by host ABI V5. Installation is restricted to the explicit
 `development-outbound` provider and `development-outbound-streams` node features.
 Ordinary builds accept no stream installation. See the measured
 [implementation status](outbound-stream-qualification.md) before selecting a profile.
@@ -246,45 +244,38 @@ its metadata; node shutdown joins that owner before reporting clean retirement.
 has start/finish-connect, network/address arguments, an input/output stream pair,
 pollables, listen/bind/accept/options and three shutdown directions. LSF's
 canonical async connect, charged affine chunks and sealed endpoint policy require
-real adaptation. Preserve one owned attempt across start/finish/poll; readiness
+adaptation. Preserve one owned attempt across start, finish and poll. Readiness
 does not guarantee completion. Deny unsupported members before contact. The
 [name-lookup contract](https://github.com/WebAssembly/wasi-sockets/blob/v0.2.0/wit/ip-name-lookup.wit)
-also admits IDNA and separate resolve streams; the LSF port must map normalized
-names and bounded address lifetimes, not expose ambient network authority.
+also admits IDNA and separate resolve streams. Map normalized names
+and bounded address lifetimes without exposing ambient network access.
 
-The source/ABI probe emits the candidate types and a real component whose unknown
-WASI socket import must be denied. Its negative result establishes current
-recognition only, not provider execution or standard-library compatibility.
+The source and ABI probe emits a real component with an unknown WASI
+socket import. Check that the host refuses this import before granting
+access to the supported interfaces.
 
-| Port owner | Finite standard API + unchanged non-HTTP workload | Required compiler/runtime evidence |
-| --- | --- | --- |
-| Rust #743 | `std::net::TcpStream`; lettre 0.11.25 default SMTP transport with explicitly captured feature selection | Rust 1.97.1 wasm sysroot/reactor; guest rustls TLS/pinning/entropy and allocator |
-| C #744 | `socket/connect/read/write/poll`; libcurl ordinary SMTP factory and write callback for message data only | Pinned WASI SDK/libc port; exact libcurl and TLS closure selected by capture, no custom socket callback |
-| Go #742 | `net.Dial/net.Conn`; Go 1.27.2 `smtp.Dial`, `crypto/tls` STARTTLS | Exact patched compiler/sysroot; goroutine/wait/deadline/TLS ownership, not the historical native POC |
-| Java #741 | `Socket/InputStream/OutputStream`; Angus normal SMTP transport including scheduled write timeout | TeaVM 0.15.0 classlib/socket/crypto/runtime patch; service-loader/resource graph captured |
-| TypeScript #745 | Finite Node `net.Socket`/`tls`/timers slice; Nodemailer normal `createTransport` | Actual selected engine/runtime/bundler with bounded callback/stream/TLS semantics, not browser fetch alone |
-| .NET #746 | `Socket/NetworkStream/SslStream`; MailKit ordinary host/port `Connect` | Captured Componentize.NET/NativeAOT BCL/native/TLS/Task closure; no injected Stream |
+Use [Choose network access](../how-to/choose-network-access.md) to
+select the language profile. Check [the protocol matrix](../testing/outbound-stream-conformance.md#finite-protocol-and-language-matrix)
+for the corresponding compiler, client and TLS path. Matching a package
+name never authorizes a connection. Pin the source, compiler, captured
+dependency graph, runtime port, ABI, component and provider configuration
+together when comparing runs.
 
-Versioned library rows select evidence, never package authority. Each receipt
-freezes every library/transitive artifact/feature, compiler, runtime port/preimage,
-patch, WIT/ABI/engine, configuration digest, component hash and tested source.
-Unselected third-party version cells remain pending until the controlled resolver
-captures their actual closure; this profile does not invent a successful graph.
-Every language also runs an outside-checkout catalogue-absent/renamed private
-dependency and a hardwired standard socket client with a transitive worker/timer.
+Exercise the following boundaries independently.
 
-Shared deep tests cover: allowed TCP/host TLS; denial with zero DNS/connect;
-HTTP-only/strict-transaction denial; forged/foreign/stale/double-close handles;
-special-address/mixed-answer/rebinding and trust/hostname failures; split/short
-I/O, partial frames, EOF/approved half-close, backpressure, reset, peer stall and
-oversized/unterminated parser input; lost mutation reply with observed attempts
-versus peer mutations and no host replay; cancel request/ack/actual retirement,
-late completion/Store destruction/reuse, terminal trap and node stop; every
-handle/queue/timer/frame/native/TLS/kernel/byte cap; rotation/revocation/drain,
-quarantine and fresh authorized cross-tenant work. Deterministic peer/owner
-barriers establish transitions; timeout alone is never cleanup evidence.
-
-#738 supplies shared provider controls/focused tests, #739 protected operation,
-#740 implementation-backed receipts and measurements, #679 diagnostics and #694
-the six-language aggregate. Missing operations require exact reproducers and
-owner links. No all-six claim is made while any language cell is pending.
+- Deny ungranted endpoints, HTTP-only callers, strict transactions and
+  forged or foreign handles before contact. Check special addresses,
+  mixed DNS answers, rebinding and certificate errors.
+- Split messages and close one direction of a stream. Test short I/O,
+  backpressure, EOF, reset, stalls, oversized frames and incomplete
+  replies with the [controlled peer](outbound-stream-fixtures.md).
+- Withhold the final reply after a mutation. Compare attempts with
+  the peer's committed count. Preserve an unknown outcome across
+  cancellation, shutdown and subsequent use of the cell.
+- Exercise limits on handles, queues, timers, parser memory and bytes.
+  Check physical owners after cancellation, late completion and Store
+  destruction. A timeout alone cannot establish cleanup.
+- [Rotate or revoke a grant](outbound-stream-operator.md), drain or
+  quarantine the old scope and start a fresh authorized tenant. For
+  the limits on kernel and host TLS measurements, see
+  [production boundaries](../testing/outbound-stream-conformance.md#production-boundaries).

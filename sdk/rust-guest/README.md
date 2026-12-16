@@ -2,7 +2,12 @@
 
 Typed Rust capability and ownership helpers inside a WebAssembly component. Public guest APIs are `wasm32`-gated and use the authoritative shared generated bindings. The crate supplies no external client, executor, provider installation, grant, retry loop or ambient WASI access.
 
-The `transaction` feature selects the separately admitted transaction guest ABI. Application WIT imports, exact profile selection and deployment policy must all match the host.
+The `transaction` feature selects the transaction guest ABI. Application WIT
+imports, the selected profile and deployment policy must match the host.
+
+Follow the [stateful guest walkthrough](../../docs/learn/create-a-stateful-capsule.mdx)
+to build and run the capsule. For the calling process, use the separate
+[client walkthrough](../../docs/learn/call-a-stateful-capsule.mdx).
 
 Use `latent_guest::state::local_payload(value)` before passing a state value to
 `Command::put` or using it as an `Intent` payload. The host verifies the existing

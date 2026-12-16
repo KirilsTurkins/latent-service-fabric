@@ -503,10 +503,10 @@ operation retained in that core, including `thread-spawn` for an ordinary
 `std::thread::spawn` call. The signed default
 ThreadPool programme uses the worker member and its catalogue.
 
-The [qualification record](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-direct-canonical-async-2026-12-03.json)
-from the earlier two-profile run includes the signed components, emitted
-callback and measured root budgets. The current [signed workflow](../../.github/workflows/rust-direct-async.yml)
-retains the three build results and the compiler evidence for each refused worker operation.
+Compare the selected member and any compiler refusal with the
+[direct async checks](../../.github/workflows/rust-direct-async.yml).
+For an application with workers, follow the
+[worker configuration guide](../testing/rust-owned-thread-source.md).
 
 The worker profile also runs a captured application-owned Cargo library on two
 ordinary `futures_executor::ThreadPool` instances. One worker releases a mutex
@@ -538,9 +538,9 @@ that reads the flag before retrying, both loops can give a sibling a turn.
 
 Check `selection.runtimeAtomicLoops` in the reviewed dependency transformation
 for the recipe digest and byte offsets in the original source. Offline builds
-replay the transformation from those bytes. The [signed worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49087564089)
-exercised the [six functions](../../tools/fixtures/rust-thread-waits/condition.rs)
-across two tenants.
+replay the transformation from those bytes. See the
+[sample polling functions](../../tools/fixtures/rust-thread-waits/condition.rs)
+for the supported shapes.
 
 Only complete modules containing the supported imports and functions
 qualify. Modules with general loop bodies keep their source. The compiler
@@ -557,10 +557,7 @@ owns the worker. On the signed worker profile a panic aborts the guest.
 Code that relies on recovering a panic through `join()` needs unwinding
 support outside this profile.
 
-The [51-call worker run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49072776858)
-covered a worker panic, a panic in a destructor and a worker that panicked
-only after its caller dropped the handle. Each produced a guest trap.
-The other tenant and then the original tenant completed a fresh call
-with a detached worker after each failure. All nine calls retired their
-activation and released two guarded stack mappings each. The native
-reference joined the worker to observe its result before process exit.
+Test panics in the worker body, in a destructor and after the caller
+has dropped its handle. Verify the trap and then invoke again under both
+the original tenant and another tenant. See the [native worker checks](../testing/rust-owned-thread-native-source.md)
+for guarded stack and task ownership.

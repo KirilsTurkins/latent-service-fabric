@@ -247,133 +247,32 @@ Host Store access ends before the executor-neutral await. The host periodically
 observes the original stop and provider-currentness state within a bounded 10 ms
 wait interval; this interval neither extends a deadline nor retries an operation.
 
-## Evidence and remaining qualification
+## Check owner lifetime
 
-Core conformance covers original-budget memory competition, failure rollback,
-frozen report retention, bounded registration, close/continuation rules,
-generation fencing, opaque-worker retirement rejection and recurring-timer storm
-coalescing. The component/linker checks use authoritative WIT, reject missing
-installation and wrong versions, and require canonical async types for waits.
-Independent policy/schema/source/matrix checks preserve the frozen earlier
-profiles and ensure runtime clock resources cannot grant network stream access.
+For a scheduler or provider change, exercise the
+[relevant guest paths](../testing/guest-runtime-checks.md) on the same
+source, with the original limits. Include an invocation that starts no
+background work to identify the cost of the root. Then test the first
+worker, a pending wait, cancellation, a capacity refusal and a fresh call
+on the same cell.
 
-The `local_service` signed component matrix also exercises the actual directory
-catalog admission, policy and binding compiler, deployment controller, activation
-manager, scheduler, broker and Wasmtime Store. Test signing keys bind the actual
-component bytes and the checked-in component builder/runtime WIT source digest.
-The other builder materials are fixture assertions; this is not an observed
-production compiler build or a qualified language artifact.
+| Observation | What it establishes |
+| --- | --- |
+| A task is registered | The host admitted the task under the original limits. A callee can still fail before it starts. |
+| A timer or provider operation is pending | A waiter holds an owner. Check a runnable sibling independently if progress matters. |
+| The caller receives a result or cancellation | The caller has a logical outcome. Check pending callbacks and actual provider retirement before reusing capacity. |
+| A worker is joined | Its language-level join completed. A cached native stack or a live Store can still hold memory. |
+| The node is idle | Check active work, quarantined owners and retained memory separately. A configured cell can remain allocated. |
 
-Its runtime cases cover each owner ceiling, managed workers sharing the task
-ceiling, closing and necessary continuations, stale owner tokens and fresh Store
-generations, root-result retirement failure, trap cleanup, canonical timer
-suspension with same-Store sibling work, timer stop, recurrence coalescing and
-registration storms. Cancellation and policy revocation use a barrier that
-observes a real pending timer, Store and broker call. A narrower policy wait
-deadline remains a structured deadline result and allows the original root task
-to settle. Root deadline and a tight CPU loop remain contained. Each case checks
-physical Store/host/instance, broker and activation capacity reclamation before
-fresh admission. Revoking a declared import also rejects a fresh activation even
-when that path would not actually call the import.
+Use [activation inspection](../reference/activation-inspection.md) for
+current ownership and the [Go shutdown case](../development/go-node-stop.md)
+to test a real process stop with work pending.
 
-The nested admission cases configure one slot for each of the seven runtime
-limits and use two execution cells. While a parent holds the last slot, the
-child must see resource exhaustion for that kind. Settling the parent owner
-before calling the child must restore admission on the same node. A managed
-idle worker competes with a task in both directions. A queued item, wait or
-native owner must still allow the child to use a different resource.
-
-Tenant inspection also reads the delegated budget without waiting for a
-settlement lock. If the child accounting is busy, the operator receives an
-unavailable result. A ledger with delegation disabled is counted separately.
-
-The fixture compares the lazy path with a real registered owner, verifies that
-native accounting raises the same original peak, and verifies failed native
-reservation rollback. On the pinned Linux debug fixture the four-page lazy guest
-reported 262144 bytes and runtime registration reported 263128 bytes. This 984
-byte difference is fixture evidence, not a language memory or latency claim.
-Growing linear memory to the entire original ceiling while native owners are
-live produces resource exhaustion; cleanup preserves the original trap or
-interruption instead of replacing it with cleanup cancellation.
-
-Three additional normal-suite regressions exercise 40 completed cycles under
-the original 16-call session ceiling, exact import counts, live pending-call
-reservations, cancellation/drop, and malformed sync/async result destinations.
-The [normal native required-cost controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/activation-runtime-required-cost-native-2026-10-02.json)
-passed all ten runtime cases with the fixture enforcing the installed profile's
-100-fuel minimum for every operation. This receipt identifies the integrated
-`acb79889` source, all 7,402 input bodies, normal binaries and unchanged limits.
-The prior signed Java executor failure and its closed `resource-exhausted`
-receipt are retained; these host cases do not qualify the expanded Java profile.
-
-The complete 27-case `local_service` matrix passed on pinned Linux Rust 1.97.1
-and Wasmtime 48.0.3 at source `b5c376422d23a5fe9b0825ffc5449e3675a21a7c`.
-Completed loops execute 123, 203 and 83 original imports. A pending wait keeps
-exactly one call, one result and 128 output bytes charged. Explicit cancellation
-permits fresh admission after cleanup; dropping the outer manager future still
-quarantines its cell because it cannot publish a reusable cleanup proof. The
-first native attempt and its incorrect fresh-cell expectation remain retained.
-The corrected run log has SHA-256
-`9e5c4c8cbdee7e15b8f3df22a9e5b1f67a9d64227012cf609971582a8113c93a`.
-The prior signed Java executor failure and its closed `resource-exhausted`
-receipt are also retained. This host matrix does not qualify the expanded Java
-profile.
-
-### Measuring short-lived work and physical retirement
-
-The [native stack tests](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49036242786)
-passed 12 ordinary and 16 combined cases. They cover reservation failure before
-mapping, rollback, the retained stack cache and release after unmapping.
-The signed root-result test also exercised an idle worker and a guest trap.
-
-In the [single-cell Rust trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49040082597),
-one parked call held the cell and two calls queued. Two further callers
-received resource exhaustion. The parked call and both queued calls produced
-three post-Store reuse decisions. The rejected calls produced none. The
-surrounding isolated calls each produced one. No Store was quarantined.
-Use [broker counters](../reference/standalone-providers.md) to compare
-reservation peaks across a quiet interval. Only a single-root interval
-identifies an individual peak. A queued group reports the sum across roots.
-
-The [late timer test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49101297774/job/151039816349)
-retained a prepaid Tokio sleep while cancelling its signed caller. The node
-destroyed the original Store and admitted a different tenant on the same cell.
-Two budgets had registered and only one had released. Polling the old sleep
-to completion left those counts unchanged. Dropping it released the second
-budget. The other tenant remained parked until independently cancelled, and
-a fresh call returned 42. The test deliberately holds the native sleep to
-control the order of these observations.
-
-The [standalone Go shutdown trial](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49049552649)
-stopped a node during a pending SMTP read. The guest trapped. The node
-reported zero live Stores, activations and connections at shutdown. A new
-process restored provider epoch 2 and served a fresh call. The original read
-remained uncertain in the audit journal. A clean process exit cannot settle a
-remote operation or establish final kernel release.
-
-These are focused observations for #736. The [six-language reports](../development/packaged-developer-qualification.md)
-identify the profiles and inputs covered by each run. ADR-0060 remains proposed.
-
-The [retained default HttpClient diagnostic](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/activation-runtime-call-cost-diagnostic-2026-10-02.json)
-places an original-component trap in timer subscription after activation
-registration authority was allowed. Source inspection found that the bridge
-omitted the installed profile's required fuel charge. The matching minimum is
-now enforced by the ten passing normal host cases. The original failed normal
-and private attempts remain available alongside the historical trace.
-
-The [signed .NET replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49082066612/job/150979223005)
-passed 14 asynchronous, 15 synchronous and 15 pre-cancellation cases on the
-normal node. The [HTTP report](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2409-c11b41d/http.json)
-identifies each component and its observed outcomes. These results cover the
-default HttpClient paths on that build. The [Java fiber integration](java-activation-fibers.md)
-describes the Java thread and scheduling profile separately.
-
-[Continuation eviction](continuation-eviction-research.md) is separate research.
-These Store-local tokens, timers and language continuations do not provide a
-durable representation for recreating an activation after Store destruction.
-A durable workflow needs an
-explicit checkpoint/wait transition, fresh host owners and an exclusive-resume
-protocol; this bridge does not supply them.
+[Continuation eviction](continuation-eviction-research.md) is research.
+An in-memory continuation, timer or task token cannot resume after Store
+destruction. Use [transaction intents](../component-development/transactional-authoring.md)
+for supported durable effects. The dispatcher schedules their delivery
+independently of application timers.
 
 ## Runtime token settlement during stream I/O
 
@@ -389,12 +288,6 @@ Dropping the original session closes admission even if its waiter is still
 pending. The synchronous WIT import blocks its calling Wasmtime fiber until
 it returns. The canonical async timer imports release the Store while waiting
 and allow a runnable sibling to progress.
-
-A signed Java Socket programme previously trapped on `settle` during a fresh
-connection. With bounded settlement admission, 12 new nodes completed 72
-invocations of the same Java component. The peers accepted 36 connections.
-Each node rejected the ungranted, alternate-port and revoked calls, retained
-one audited timeout after the peer received its request, and shut down cleanly.
 
 ### Reading lifecycle counters after a call
 

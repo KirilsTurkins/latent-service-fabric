@@ -1,8 +1,8 @@
 # TypeScript compiler and runtime profile
 
-The explicit declared LOG import selects the bounded
-[standard console candidate](typescript-standard-console.md), including
-activation-time module initialization. Its signed qualification remains pending.
+Declare the LOG import for [standard console logging](typescript-standard-console.md),
+including logs from module initialization. Configure the provider grant and
+byte budget before invoking the component.
 
 Ordinary application npm graphs use the [captured dependency workflow](typescript-dependencies.md), separately from the pinned SDK compiler lock.
 

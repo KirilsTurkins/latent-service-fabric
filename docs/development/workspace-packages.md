@@ -126,7 +126,7 @@ not a substitute for Cargo's complete selected feature graph.
   their explicit fixture/profile. Enabling them is not a production grant or
   replacement for current admission owners.
 
-The workspace selects a maintained Wasmtime 48.0.8 source package with explicit
+The workspace selects a maintained Wasmtime source package with explicit
 value/native-allocation admission hooks, plus the retained-owner bytes patch.
 The upstream version number alone does not identify those changes. The
 [engine guide](../runtime/wasmtime.md) explains preparation identity and selected

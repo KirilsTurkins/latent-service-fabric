@@ -1,12 +1,9 @@
 # Java dependency watch qualification
 
-The [16 October 2026 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-watch-2026-10-16.json)
-records actual signed Java components built with the delivered compiler and
-controlled by the maintained source-bound frontend. The run used UID 1000,
-Docker networking disabled, no checkout mount and `PATH=/nonexistent`.
-The local compiler candidate and source node are explicitly unauthenticated.
-This evidence does not establish a publisher-authenticated release installation.
-
+Use the delivered compiler and frontend in a network-disabled Linux
+container. Run as an unprivileged user without the source checkout or
+a system tool path. Use the [library ingestion checks](java-library-ingestion.md)
+for acquisition, private feeds and recovery.
 An independently compiled local JAR calls a transitive local JAR and reads its
 classpath resource. Normal `add-local`, `resolve`, `review-lock`, `dependencies`,
 frontend build, Java `watch`, deployment and selected node tests produce
@@ -40,9 +37,5 @@ native source fixture explicitly:
   --source-node "$SOURCE_NODE" --output "$FRESH_OUTPUT"
 ```
 
-The finite programme uses the maintained source-node staging function, normal
-controller package/provenance completion and explicit short-lived test signing.
-It retains commands, original failures and exact source hashes. It does not
-create an authenticated installation receipt. Public/private Maven execution,
-processor containment and runtime recovery retain their separate
-[library ingestion delivery](https://github.com/KirilsTurkins/latent-service-fabric/pull/998) evidence.
+The fixture uses a local compiler candidate and a source-built node.
+Verify publisher authentication separately during installation.

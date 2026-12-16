@@ -71,12 +71,10 @@ The independently locked facade retains its own manifest and CLI controls;
 root workspace test selection does not include that package implicitly. The
 [local runner guide](../../docs/development/local-tests.md) owns preparation and
 exact execution. Source/encoder checks, authenticated object graphs and actual
-native component invocation establish different boundaries. The original
-[source receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/shared-component-threading-source-2026-10-16.json),
+native component invocation establish different boundaries. For profile-specific checks see the
 [C preparation contract](../../docs/development/c-thread-preparation.md) and
-[Rust native source programme](../../docs/testing/rust-owned-thread-native-source.md)
-retain their own exact selectors, sources and remaining gates. An earlier
-successful graph does not qualify a later compiler/sysroot or arbitrary WIT.
+[Rust worker verification](../../docs/testing/rust-owned-thread-native-source.md).
+Recheck the application graph when changing the compiler, sysroot or WIT.
 
 See the [workspace index](../README.md), [Rust runtime investigation](../../sdk/rust-standard-runtime/README.md)
 and [activation ownership](../../docs/runtime/activation-runtime.md) for the

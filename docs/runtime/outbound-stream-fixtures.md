@@ -1,9 +1,8 @@
 # Controlled outbound stream peer
 
-`tools.outbound_stream_fixture.SmtpPeer` is a finite local SMTP mutation sink for
-the operator and six-language stream qualification work in
-[#739](https://github.com/KirilsTurkins/latent-service-fabric/issues/739) and
-[#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740). It accepts
+`tools.outbound_stream_fixture.SmtpPeer` is a finite local SMTP
+mutation sink for the [operator](outbound-stream-operator.md) and
+[client tests](../testing/outbound-stream-conformance.md). It accepts
 ordinary SMTP clients, including their normal dot escaping. It opens one
 loopback listener and creates no thread, forwarding connection or retry.
 The qualification owner drives its selector and calls `close()` in cleanup.
@@ -49,7 +48,5 @@ The maintained Python controls use a real SMTP library and sockets to check
 normal and lost replies, exact and exceeded message bounds, fragmented output,
 truncated DATA, idle expiry, active connection and attempt ceilings, listener
 ownership, and observation redaction. These are source controls for the peer.
-Actual signed component execution, provider authority, rotation, quarantine,
-TLS credentials and all six SDK ports still require their separate acceptance
-observations. The peer installs no provider, grants no authority, and enables
-no production stream profile.
+Use signed components for provider authority, rotation, quarantine and
+client TLS. The peer installs no provider and grants no network access.

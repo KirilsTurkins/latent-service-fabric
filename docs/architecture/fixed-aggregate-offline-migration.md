@@ -73,20 +73,18 @@ cannot downgrade business data or reverse external effects. Explicit
 [older-history restore](reviewed-older-history-restore.md) preserves original
 business identities, advances recovery epoch and stays paused for reconciliation.
 
-## Retained v1 profile and qualification
+## Retained v1 profile
 
 The original [v1 recipe](../../contracts/state/aggregate-v1-to-v2-migration.json),
 `OfflineRecoverySource::stage_aggregate_migration`/`complete_aggregate_migration`,
 `lsf.aggregate-migration.v1` retained identity and 16 KiB progress remain under
 [recovery::v1](../../crates/latent-state/src/recovery/v1/migration.rs).
 They are not the protected v2 producer. V1 writers reject installed v2 accounting
-or progress; there is no automatic fallback or format upgrade.
+or progress. They cannot silently fall back or upgrade the format.
 
-The [earlier native receipt](../testing/recovery398-migration-native-evidence.json)
-records 153 State cases at its immutable source
-`0c9a700eb809158e73633a35b29ba6bcc3f3512a` with a synthetic host reviewer. It
-cannot qualify later v2 custody, signed Java execution or deployment/canary/
-rollback integration. The [installed gateway](../testing/installed-transaction-recovery.md)
-now composes explicit migration/resume actions with reviewed signed Java sources;
-full retained-effect/inbox, terminal/pending native and packaged campaigns retain
-their separate acceptance gates.
+Use the [installed gateway](../testing/installed-transaction-recovery.md)
+for stage, inspection, completion and resume. If a response is lost,
+inspect the exact original operation and keep its expected view. Before
+resume, install the v2 writer while ingress remains paused and retain
+the compatible decoder. Pending work also needs the same approved
+dispatcher pause throughout the migration.

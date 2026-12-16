@@ -107,12 +107,10 @@ accepts an already prepared container only if:
 
 For example, create a uniquely named container using an explicitly selected
 local toolchain image. Do not reuse a parent/other agent's container or target
-volume. The image must provide the pins in
-[`tools/toolchain.toml`](../../tools/toolchain.toml), `wit-bindgen-cli 0.60.0`,
-Node 24.19.0 and an explicitly selected Chromium binary. The validated browser
-dependencies come from the renderer profile's existing `package-lock.json`.
-Linux x86-64 Chromium 153.0.8010.47 is the local qualification target; the
-receipt records the actual version and executable hash.
+volume. Use the pins in [the toolchain manifest](../../tools/toolchain.toml),
+including the contracts CLI and Node, and select an explicit Chromium binary.
+Use the renderer profile's lockfile and record the actual browser version
+and executable hash.
 
 ```sh
 docker run -d --init --name lsf-phase3-security-owned \
@@ -133,9 +131,10 @@ corresponding **own** worktree inside that mount. The runner uses
 Do not infer source identity from an environment variable instead of these
 readable git objects.
 
-Prepare inputs inside the owned container using maintained builders. Install
-the browser dependency tree using Node 24.19.0; keep the repository's separate
-SDK toolchain pin intact. Builds are prerequisites, not test evidence:
+Prepare inputs inside the container with the maintained builders. Use
+the Node version declared in
+[the renderer profile](../../examples/renderer-profile/package.json).
+Prepare the test products with the following commands.
 
 ```sh
 mkdir -p target/phase3-security
