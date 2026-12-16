@@ -24,7 +24,9 @@ fn unhex(value: &str) -> Vec<u8> {
         .collect()
 }
 fn command_key() -> &'static str {
-    if env::var("LSF_401_BEFORE_COMMIT").as_deref() == Ok("1") {
+    if env::var_os("LSF_401_DRAIN_SIGNAL").is_some() {
+        "rust-sdk-shutdown"
+    } else if env::var("LSF_401_BEFORE_COMMIT").as_deref() == Ok("1") {
         "rust-sdk-before-commit"
     } else {
         "rust-sdk-lost-response"
@@ -68,6 +70,36 @@ async fn retire(client: &RpcClient) {
         (0, 0, 0, 0)
     );
 }
+async fn shut_down_held_call(
+    client: &RpcClient,
+    request: InvokeCommandRequest,
+    signal: &std::path::Path,
+) {
+    let identity = request.command.clone();
+    let preconditions = request.expected_versions.clone();
+    let close = async {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !signal.try_exists().unwrap() {
+            assert!(Instant::now() < deadline, "missing held command");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(client.usage().active_calls, 1);
+        retire(client).await;
+    };
+    let (result, ()) = tokio::join!(
+        client.invoke_command(request, CallOptions::default()),
+        close
+    );
+    let error = result.expect_err("the node did not receive the held body");
+    assert!(error.transport.dispatched);
+    assert_eq!(error.transport.outcome, OutcomeKnowledge::UNKNOWN);
+    assert!(error.observed.is_none());
+    assert_eq!(error.identity.command, identity);
+    assert_eq!(error.identity.expected_versions, preconditions);
+    println!("SHUTDOWN_COMMIT_UNKNOWN");
+    println!("LOST_RESPONSE_UNKNOWN");
+}
+
 #[tokio::test]
 #[ignore = "requires a separate node and response-blocking fault fixture"]
 async fn lost_committed_response_reports_unknown() {
@@ -101,6 +133,10 @@ async fn lost_committed_response_reports_unknown() {
         retry_attempt: None,
     };
     let client = client();
+    if let Some(path) = env::var_os("LSF_401_DRAIN_SIGNAL") {
+        shut_down_held_call(&client, request, std::path::Path::new(&path)).await;
+        return;
+    }
     if env::var("LSF_401_CANCEL_AFTER_DISPATCH").as_deref() == Ok("1") {
         use latent_sdk::management::FailureCategory;
 

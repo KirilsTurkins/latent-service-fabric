@@ -190,10 +190,11 @@ def migration(result, cases):
     return fingerprint(sorted(effects))
 
 
-def held_command(language, observation, original_version):
+def held_command(language, observation, original_version, *, shutdown=False):
     index = LANGUAGES.index(language)
-    require(observation["clientKey"] == language + "-sdk-before-commit"
-            and observation["localOutcome"] == "CANCELLED_COMMIT_UNKNOWN"
+    key = language + ("-sdk-shutdown" if shutdown else "-sdk-before-commit")
+    marker = "SHUTDOWN_COMMIT_UNKNOWN" if shutdown else "CANCELLED_COMMIT_UNKNOWN"
+    require(observation["clientKey"] == key and observation["localOutcome"] == marker
             and observation["commands"] == str(1 + 2 * index) and observation["pending"] == str(1 + index)
             and read_kind(observation["lookup"], "transaction lookup", missing=True) == "missing"
             and observation["before"] == observation["after"]
@@ -278,6 +279,7 @@ def clients(result, cases, products):
     for language in LANGUAGES:
         source = campaign["participants"][language]
         held = held_command(language, cases[language + "-before-commit"], source["expectedVersion"])
+        shutdown = held_command(language, cases[language + "-shutdown"], source["expectedVersion"], shutdown=True)
         markers = participant(language, source, cases, identities)
         lineage = cases[language + "-fenced-retry"]
         retry = retry_history(lineage["original"], lineage["latest"], language + "-sdk-stale-edit",
@@ -290,7 +292,7 @@ def clients(result, cases, products):
         rows.append({"client": language, "products": fingerprint(products[language]),
                      "guest": "java", "component": campaign["guestComponentDigest"],
                      "publication": campaign["targetPublication"], "withheld": markers,
-                     "beforeCommit": held, "retry": retry, "processUsage": costs})
+                     "beforeCommit": held, "shutdown": shutdown, "retry": retry, "processUsage": costs})
     require(len(retries) == len(LANGUAGES) and not retries & identities["commands"], "client-retry-coverage")
     settlement(cases, identities, result["currentHttpEndpoint"]["endpointIncarnation"])
     return rows

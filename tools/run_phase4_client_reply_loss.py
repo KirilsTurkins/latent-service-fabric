@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import suppress
+import tempfile
 import os
 from pathlib import Path
 import re
@@ -55,7 +56,7 @@ def forward_request(client, node, problems):
         release_socket(node, socket.SHUT_WR)
 
 
-def hold_request(client, node, problems, held, key):
+def hold_request(client, node, problems, held, key, *, ready=None):
     """Let the real node see stream headers, never the unary gRPC request body."""
     preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
     remaining = MAX_TRAFFIC
@@ -95,6 +96,9 @@ def hold_request(client, node, problems, held, key):
                     if len(data) >= 5 and len(data) == 5 + int.from_bytes(data[1:5], "big"):
                         if data[0] or key.encode("ascii") not in data[5:]:
                             raise FixtureError("unexpected request identity or encoding")
+                        if ready is not None:
+                            # The client may now initiate shutdown with its actual call still live.
+                            ready.touch(mode=0o600, exist_ok=False)
                         held.set()
                     if flags & 1 and not held.is_set():
                         raise FixtureError("incomplete unary command")
@@ -137,7 +141,7 @@ def withhold_reply(node, client, held):
 
 
 def run(endpoint: str, participant: list[str], timeout: int, *, environment=None, directory=None,
-        required_marker=None, on_retired=None, hold_key=None):
+        required_marker=None, on_retired=None, hold_key=None, shutdown=False):
     port = fixture_port(endpoint)
     if not participant or not 1 <= timeout <= 30:
         raise FixtureError("supply one client process and a timeout from 1 to 30 seconds")
@@ -146,7 +150,10 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
     sockets: list[socket.socket] = []
     problems: list[str] = []
     deadline = time.monotonic() + timeout
-    with socket.socket() as listener:
+    if shutdown and hold_key is None:
+        raise FixtureError("shutdown requires an observable command barrier")
+    with tempfile.TemporaryDirectory(dir=directory) as signals, socket.socket() as listener:
+        ready = Path(signals).absolute() / "command-held" if shutdown else None
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         listener.settimeout(timeout)
@@ -172,7 +179,8 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
                 if hold_key is None:
                     request = threading.Thread(target=forward_request, args=(client, node, problems))
                 else:
-                    request = threading.Thread(target=hold_request, args=(client, node, problems, held, hold_key))
+                    request = threading.Thread(target=hold_request, args=(client, node, problems, held, hold_key),
+                                               kwargs={"ready": ready})
                 request.start()
                 try:
                     withhold_reply(node, client, reply)
@@ -186,6 +194,9 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
         try:
             child = dict(os.environ if environment is None else environment,
                          LSF_401_ENDPOINT=f"127.0.0.1:{listener.getsockname()[1]}")
+            child.pop("LSF_401_DRAIN_SIGNAL", None)
+            if ready is not None:
+                child["LSF_401_DRAIN_SIGNAL"] = str(ready)
             result = run_owned(participant, cwd=directory or Path.cwd(), env=child, timeout=timeout)
             boundary_observed = held.is_set()
         finally:
@@ -198,7 +209,7 @@ def run(endpoint: str, participant: list[str], timeout: int, *, environment=None
     if result.returncode or not result.cleaned:
         raise FixtureError("the client probe failed or did not retire")
     if required_marker is not None and result.output.splitlines().count(required_marker.encode()) != 1:
-        raise FixtureError("the participant did not confirm the requested local cancellation")
+        raise FixtureError("the participant did not confirm the requested local operation")
     observed_markers = [line for line in result.output.splitlines() if line in UNKNOWN_MARKERS]
     if hold_key is not None and reply.is_set():
         raise FixtureError("node answered a command whose body was withheld")

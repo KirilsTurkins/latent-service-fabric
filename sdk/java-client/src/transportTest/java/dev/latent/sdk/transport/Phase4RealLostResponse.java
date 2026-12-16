@@ -26,12 +26,14 @@ public final class Phase4RealLostResponse {
         return HexFormat.of().formatHex(bytes);
     }
     public static void main(String[] args) throws Exception {
-        String tenant = required("LSF_401_TENANT"), key = "1".equals(System.getenv("LSF_401_BEFORE_COMMIT"))
+        String drain = System.getenv("LSF_401_DRAIN_SIGNAL");
+        String tenant = required("LSF_401_TENANT");
+        String key = drain != null ? "java-sdk-shutdown" : "1".equals(System.getenv("LSF_401_BEFORE_COMMIT"))
                 ? "java-sdk-before-commit" : "java-sdk-lost-response";
         var namespace = new Transactions.NamespaceSelector(tenant, required("LSF_401_NAMESPACE"), required("LSF_401_INCARNATION"));
         var selector = new Transactions.CommandSelector(Optional.of(namespace), "update", Optional.empty(), key, Optional.empty());
         boolean cancellation = "1".equals(System.getenv("LSF_401_CANCEL_AFTER_DISPATCH"));
-        var options = new Management.CallOptions(Optional.of(cancellation ? 15000L : 5000L));
+        var options = new Management.CallOptions(Optional.of(cancellation || drain != null ? 15000L : 5000L));
         var config = ClientConfig.loopback("http://" + required("LSF_401_ENDPOINT"), tenant, required("LSF_401_TOKEN"));
         var client = new RpcClient(config);
         try {
@@ -54,6 +56,16 @@ public final class Phase4RealLostResponse {
                 var request = new Transactions.InvokeCommandRequest(Optional.of(Transactions.currentProfile()), Optional.of(invocation), Optional.of(selector), "lsf-wit-values-v1", List.of(expected), Optional.empty());
                 boolean failed = false;
                 var pending = client.invokeCommand(request, options);
+                if (drain != null) {
+                    var signal = java.nio.file.Path.of(drain);
+                    long start = System.nanoTime();
+                    while (!java.nio.file.Files.exists(signal)) {
+                        check(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(10), "missing held command");
+                        Thread.sleep(10);
+                    }
+                    check(!pending.isDone(), "command must be active at shutdown");
+                    check(client.shutdown(Duration.ofSeconds(5)).clean(), "active client retirement");
+                }
                 if (cancellation) { Thread.sleep(5000); check(pending.cancel(false), "local waiter cancellation"); }
                 try { pending.get(20, TimeUnit.SECONDS); }
                 catch (Exception error) {
@@ -64,6 +76,7 @@ public final class Phase4RealLostResponse {
                     failed = true;
                 }
                 check(failed, "response must be withheld");
+                if (drain != null) System.out.println("SHUTDOWN_COMMIT_UNKNOWN");
                 System.out.println("LOST_RESPONSE_UNKNOWN");
             }
         } finally { check(client.shutdown(Duration.ofSeconds(5)).clean(), "client retirement"); }

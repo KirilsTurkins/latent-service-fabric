@@ -37,6 +37,11 @@ class Campaign(unittest.TestCase):
                "commands": "5", "pending": "3", "lookup": missing,
                "before": {"some": [0, 255]}, "after": {"some": [0, 255]}}
         self.assertEqual(check.held_command("go", row, "00ff")["lookup"], "not-found")
+        stopped = dict(row, clientKey="go-sdk-shutdown", localOutcome="SHUTDOWN_COMMIT_UNKNOWN")
+        self.assertEqual(check.held_command("go", stopped, "00ff", shutdown=True)["lookup"], "not-found")
+        for changed in (row, dict(stopped, clientKey=row["clientKey"]), dict(stopped, localOutcome=row["localOutcome"])):
+            with self.assertRaises(ValueError):
+                check.held_command("go", changed, "00ff", shutdown=True)
         for changed in (dict(row, lookup=dict(missing, requestDispatched=False)), dict(row, commands="6"),
                         dict(row, after={"some": [0]}), dict(row, pending="4"),
                         dict(row, clientKey="go-sdk-lost-response"), dict(row, lookup=dict(missing, category="busy"))):

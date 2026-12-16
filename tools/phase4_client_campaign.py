@@ -82,10 +82,10 @@ def check_state(client, publication, commands, effects):
     return status
 
 
-def before_commit(root, client, campaign, language, shared, fields, costs, current, index):
-    # This first invocation owns a distinct key, never retried. The relay holds
-    # every DATA byte until the calling client cancels and retires.
-    key = language + "-sdk-before-commit"
+def before_commit(root, client, campaign, language, shared, fields, costs, current, index, boundary):
+    # Two distinct keys, neither retried. The relay holds every DATA byte
+    # until the caller cancels a call or shuts down the entire transport.
+    key = language + "-sdk-" + boundary
     marker = invoke(root, client, language, "commit", shared | fields, costs=costs, hold_key=key)
     publication = shared["PUBLICATION"]
     with lifecycle.as_user(client):
@@ -96,7 +96,7 @@ def before_commit(root, client, campaign, language, shared, fields, costs, curre
     state = check_state(client, publication, 1 + 2 * index, 1 + index)
     _, unchanged = campaign.query(index + 1)
     require(unchanged["key-version"] == current["key-version"], "held-command-changed-state")
-    client.evidence.passed(language + "-before-commit", {
+    client.evidence.passed(language + "-" + boundary, {
         "clientKey": key, "localOutcome": marker, "lookup": observed,
         "commands": state["commandCount"], "pending": state["pendingEffectCount"],
         "before": current["key-version"], "after": unchanged["key-version"],
@@ -179,7 +179,8 @@ def execute(root, client, configuration, path, signed, item, publication, docume
     costs = {language: [] for language in LANGUAGES}
     for index, language in enumerate(LANGUAGES):
         fields = {"EXPECTED_VERSION_HEX": bytes(current["key-version"]["some"]).hex()}
-        before_commit(root, client, campaign, language, shared, fields, costs, current, index)
+        for boundary in ("before-commit", "shutdown"):
+            before_commit(root, client, campaign, language, shared, fields, costs, current, index, boundary)
         saved = {}
         # The rejection loses its reply first. A distinct successful update changes
         # the aggregate before the original rejection is recovered.
