@@ -19,8 +19,8 @@ PEER_BYTES = 6874606
 # Only these reviewed source blocks may become executable setup inputs.
 # Regenerate neither pin as a side effect of building the site or the starter.
 WORKSPACE_SCRIPTS = {
-    "setup-lsf-workspace.sh": "sha256:078b87e5c6605851594ec6006bd40d5cf18cdc7fb451b453b5bfefeda690b6f7",
-    "setup-lsf-workspace.ps1": "sha256:6798a9b05dc86321cab2ca9700d4b0a40fba656081fac0280b87de7697c97041",
+    "setup-lsf-workspace.sh": "sha256:290640d27239d9679ce618a342709d778ab28cfbd6f63b317d5126f37077921d",
+    "setup-lsf-workspace.ps1": "sha256:3df3762da3b592b27ecfac1f623dc3539733af44de823e81e748749fb359d5ab",
 }
 
 
@@ -35,14 +35,32 @@ def workspace_script(platform: str, backend: str) -> str | None:
 
 
 @dataclass(frozen=True)
+class GuestProfile:
+    host_abi: str
+    suffix: str
+    templates: tuple[str, ...]
+
+    def directory(self, language: str) -> str:
+        require(language in LANGUAGES, "choose-guest-language")
+        return language + self.suffix
+
+
+STANDARD = GuestProfile(HOST_ABI, "", ("greeting", "word-count", "shipping"))
+TRANSACTION = GuestProfile(TRANSACTION_HOST_ABI, "-transaction", ("transactional-aggregate", "order-draft"))
+PROFILES = {"standard": STANDARD, "transaction": TRANSACTION}
+
+
+@dataclass(frozen=True)
 class Product:
     directory: str
     artifact: str
     target: str
     language: str | None = None
+    profile: GuestProfile | None = None
 
 
-def selection(platform: str, backend: str, language: str | None, clients: bool) -> list[Product]:
+def selection(platform: str, backend: str, language: str | None, clients: bool,
+              *, profile: str | None = None) -> list[Product]:
     require(platform in ("win32", "linux"), "supported-frontend-required")
     supported = {"win32": {"wsl2", "ssh", "devcontainer"}, "linux": {"linux", "ssh", "client", "devcontainer"}}
     require(backend in supported[platform], "backend-unavailable-for-frontend")
@@ -52,10 +70,12 @@ def selection(platform: str, backend: str, language: str | None, clients: bool) 
     if backend == "wsl2":
         products.append(Product("wsl", "developer-wsl", WSL))
     if backend == "client":
-        require(not clients and language is None, "client-only-needs-no-guest-tools")
+        require(not clients and language is None and profile is None, "client-only-needs-no-guest-tools")
     else:
-        require(language in LANGUAGES, "choose-transaction-guest-language")
-        products.append(Product(f"{language}-transaction", f"developer-{language}-transaction-tools", LINUX, language))
+        require(profile is None or profile in PROFILES, "unsupported-guest-profile")
+        guest = TRANSACTION if profile is None else PROFILES[profile]
+        directory = guest.directory(language)
+        products.append(Product(directory, f"developer-{directory}-tools", LINUX, language, guest))
     if clients or backend == "client":
         require(platform == "linux" or backend == "devcontainer", "external-clients-require-linux")
         products.append(Product("clients", "developer-external-clients", LINUX))
@@ -79,12 +99,11 @@ def policies(path: Path, commit: str, *, runtime: bool) -> dict:
 def verify_role(product: Product, selected: dict) -> None:
     entries = {item["path"]: item for item in selected["files"]}
     if product.language:
-        language = product.language
-        require(selected["hostAbi"] == TRANSACTION_HOST_ABI
-                and all(f"templates/{language}/{name}/template.json" in entries
-                        for name in ("transactional-aggregate", "order-draft"))
+        profile = product.profile
+        require(profile is not None and selected["hostAbi"] == profile.host_abi
+                and all(f"templates/{product.language}/{name}/template.json" in entries for name in profile.templates)
                 and "guest-tools.json" in entries and "templates.json" in entries,
-                "transaction-compiler-and-both-templates-required")
+                "selected-compiler-profile-and-templates-required")
     elif product.directory == "clients":
         require(selected["hostAbi"] == TRANSACTION_HOST_ABI and "external-clients.json" in entries,
                 "external-client-candidate-required")

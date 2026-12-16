@@ -26,7 +26,7 @@ describe the remaining production requirements.
 
 Development includes single-node transactions on Linux. The released
 alpha.5 toolkit predates this profile. Use
-[approved Development candidates](start/developer-setup.md#download-transaction-candidates)
+[approved Development candidates](start/developer-setup.md#download-development-candidates)
 for a disposable workspace. The
 [delivery review](https://github.com/KirilsTurkins/latent-service-fabric/issues/405),
 [published walkthrough](https://github.com/KirilsTurkins/latent-service-fabric/issues/406)

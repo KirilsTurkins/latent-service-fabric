@@ -1,4 +1,4 @@
-"""Install one approved transaction workspace through the existing owned backend."""
+"""Install one approved development workspace through the existing owned backend."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -9,11 +9,17 @@ import sys
 from tools.native_runtime import verify
 from tools.native_runtime.common import InstallError
 from . import assets, backend, bundle, candidate_inputs, paths, protocol, state, tool_install, wsl
-from .common import DevError, TRANSACTION_HOST_ABI, decode, digest, identifier, members, require, sha
+from .common import DevError, decode, digest, identifier, members, require, sha
 
 
 def register(commands) -> None:
-    setup = commands.add_parser("setup-transaction", help="install one reviewed development-test workspace")
+    for profile in candidate_inputs.PROFILES:
+        setup = commands.add_parser("setup-" + profile, help=f"install one reviewed {profile} workspace")
+        setup.set_defaults(guest_profile=profile)
+        _arguments(setup)
+
+
+def _arguments(setup) -> None:
     setup.add_argument("--workspace", required=True)
     setup.add_argument("--inputs", type=Path, required=True)
     setup.add_argument("--language", choices=candidate_inputs.LANGUAGES, required=True)
@@ -33,6 +39,7 @@ class Plan:
     config: dict | None
     compiler: dict
     image: dict | None
+    profile: candidate_inputs.GuestProfile = candidate_inputs.TRANSACTION
 
 
 def backend_config(args, directory: Path, receipt: dict) -> dict | None:
@@ -60,18 +67,25 @@ def backend_config(args, directory: Path, receipt: dict) -> dict | None:
 def preflight(args) -> Plan:
     """Finish every local selection and signature check before creating a workspace."""
     require(args.consent_install and identifier(args.workspace).startswith("test-"),
-            "explicit-disposable-transaction-install-required")
+            f"explicit-disposable-{args.guest_profile}-install-required")
     require(1024 <= args.port <= 65535, "development-port-range")
     directory = paths.absolute(args.inputs.absolute())
     raw = paths.read(directory, "candidate.json", 16384)
     require(digest(raw) == sha(args.selection_sha256), "candidate-selection-changed")
     receipt = decode(raw)
     require(isinstance(receipt, dict) and receipt.get("schemaVersion") == "latent.dev.candidate.v1"
-            and receipt["backend"] != "client"
-            and receipt["language"] == args.language, "matching-transaction-guest-selection-required")
+            and receipt.get("backend") != "client" and receipt.get("language") == args.language
+            and receipt.get("profile", "transaction") == args.guest_profile,
+            f"matching-{args.guest_profile}-guest-selection-required")
+    profile = candidate_inputs.PROFILES[args.guest_profile]
+    optional = "aggregatePeerSha256" if profile == candidate_inputs.TRANSACTION else "profile"
     members(receipt, {"schemaVersion", "sourceCommit", "version", "backend", "language", "developerRun", "runtimeRun",
                       "helperSha256", "trustedRootSha256", "linuxVerifierSha256", "bundles", "releaseManifestSha256"},
-            {"aggregatePeerSha256", "workspaceScriptSha256"})
+            {optional, "workspaceScriptSha256"})
+    tools = profile.directory(args.language)
+    require(isinstance(receipt["bundles"], dict) and tools in receipt["bundles"]
+            and set(receipt["bundles"]) <= {tools, "linux", "windows", "wsl", "clients"},
+            "selected-compiler-bundle-required")
     if "workspaceScriptSha256" in receipt:
         script = candidate_inputs.workspace_script(sys.platform, receipt["backend"])
         require(script is not None and receipt["workspaceScriptSha256"] == candidate_inputs.WORKSPACE_SCRIPTS[script]
@@ -104,27 +118,30 @@ def preflight(args) -> Plan:
         require(authority.runtime(directory / "native", native) == sha(receipt["releaseManifestSha256"]),
                 "selected-runtime-changed")
         selected = {}
-        for product in candidate_inputs.selection(sys.platform, receipt["backend"], args.language, False):
+        for product in candidate_inputs.selection(sys.platform, receipt["backend"], args.language, False,
+                                                  profile=args.guest_profile):
             if product.language or product.target == candidate_inputs.WSL:
                 value = authority.authenticate(directory / product.directory, product)
-                require(value["archive"]["sha256"] == receipt["bundles"][product.directory], "selected-bundle-changed")
+                require(value["archive"]["sha256"] == receipt["bundles"].get(product.directory), "selected-bundle-changed")
                 selected[product.directory] = value
-        return Plan(directory, receipt, config, selected[args.language + "-transaction"], selected.get("wsl"))
+        return Plan(directory, receipt, config, selected[tools], selected.get("wsl"), profile)
     except InstallError as error:
         raise DevError(str(error)) from None
 
 
-def templates(cached: Path, language: str, selected: dict) -> dict:
+def templates(cached: Path, language: str, selected: dict,
+              profile: candidate_inputs.GuestProfile = candidate_inputs.TRANSACTION) -> dict:
     entries = {item["path"]: item["sha256"] for item in selected["files"]}
     raw = paths.read(cached, "templates.json")
     require(digest(raw) == entries["templates.json"], "template-index-changed")
     index = decode(raw)["templates"]
     result = {}
-    for name in ("transactional-aggregate", "order-draft"):
+    require(isinstance(index, dict) and set(index) == set(profile.templates), "selected-template-set-required")
+    for name in profile.templates:
         path = f"templates/{language}/{name}"
         item = index[name]
         require(item["path"] == path and sha(item["identity"]) == entries[path + "/template.json"],
-                "transaction-template-identity")
+                "selected-template-identity")
         result[name] = item["identity"]
     return result
 
@@ -137,9 +154,9 @@ def install(root: Path, args, plan: Plan) -> dict:
     config = plan.config
     if config is not None:
         protocol.negotiate(backend.Backend(config, args.workspace, root).call("hello", {}))
-    tools = directory / (args.language + "-transaction")
+    tools = directory / plan.profile.directory(args.language)
     cached = bundle.cache(root, tools, plan.compiler)
-    identities = templates(cached, args.language, plan.compiler)
+    identities = templates(cached, args.language, plan.compiler, plan.profile)
     if args.consent_provision:
         image = bundle.cache(root, directory / "wsl", plan.image)
         verified = {item["path"]: item["sha256"] for item in plan.image["files"]}
@@ -166,10 +183,13 @@ def install(root: Path, args, plan: Plan) -> dict:
         require(installed["releaseManifestSha256"] == receipt["releaseManifestSha256"], "installed-runtime-changed")
         compiler = tool_install.inputs(workspace, connection, dict(common, schemaVersion="latent.dev.tool-inputs.v1",
             bundleDirectory=str(tools), publisherPolicy=str(directory / "developer-policy.json"),
-            language=args.language, hostAbi=TRANSACTION_HOST_ABI))
-        require(compiler["bundle"] == cached.name and compiler["hostAbi"] == TRANSACTION_HOST_ABI,
-                "installed-transaction-bundle-changed")
-        return {"workspace": args.workspace, "backend": config["kind"], "bundle": cached.name,
-                "sourceCommit": receipt["sourceCommit"], "releaseManifestSha256": installed["releaseManifestSha256"],
-                "transactionTools": compiler["directory"], "transactionTemplate": identities["transactional-aggregate"],
-                "orderDraftTemplate": identities["order-draft"]}
+            language=args.language, hostAbi=plan.profile.host_abi))
+        require(compiler["bundle"] == cached.name and compiler["hostAbi"] == plan.profile.host_abi,
+                "installed-compiler-bundle-changed")
+        result = {"workspace": args.workspace, "backend": config["kind"], "bundle": cached.name,
+                  "sourceCommit": receipt["sourceCommit"], "releaseManifestSha256": installed["releaseManifestSha256"]}
+        if plan.profile == candidate_inputs.STANDARD:
+            return dict(result, standardTools=compiler["directory"], greetingTemplate=identities["greeting"],
+                        wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"])
+        return dict(result, transactionTools=compiler["directory"], transactionTemplate=identities["transactional-aggregate"],
+                    orderDraftTemplate=identities["order-draft"])

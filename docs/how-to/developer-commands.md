@@ -93,7 +93,9 @@ for the language-specific inputs.
 | `test` | Run the selected scenario suite | `--workspace`, `--environment node` or `portable`; optional repeated `--select CASE_ID` |
 | `invoke` | Call one deployed function | `--workspace`, `--service`, `--contract`, `--function`, `--input` |
 
-To check the greeting in your working tree against the deployed build, run
+On the current [Development frontend](../component-development/creating-a-capsule.md#use-a-standard-development-candidate),
+check the greeting in your working tree against the deployed build.
+The released alpha.5 frontend supports the workspace-only form.
 
 ```bash
 dev test --workspace "$Workspace" --environment node --project "$Project" --select greeting-0
@@ -208,6 +210,7 @@ These are normally used by the [workspace setup guide](../start/development-work
 | `wsl-status` | Observes the owned distro and workspace registrations |
 | `wsl-recover` | Reconciles an interrupted WSL registration change using its exact `--confirm-distribution` |
 | `wsl-purge` | Removes the exact named owned distro after its workspaces are purged |
+| `setup-standard` | Installs the [standard greeting, word count and shipping templates](../component-development/creating-a-capsule.md#use-a-standard-development-candidate) with their compiler and node |
 | `setup-transaction` | Installs a [verified transaction workspace](#candidate-selection) |
 | `prepare-aggregate` | Lets the operator configure a [private stream and reviewed namespace](../development/installed-transaction-rpc.md#private-aggregate-stream) on a disposable test node |
 | `connect` | Selects an explicitly configured Linux or SSH backend |
@@ -244,7 +247,7 @@ restrictive profile.
 
 ## Candidate selection
 
-The [Development downloader](../start/developer-setup.md#download-transaction-candidates)
+The [Development downloader](../start/developer-setup.md#download-development-candidates)
 requires the maintainer's approved selection. This example shows the file
 shape. Replace both placeholders in each object with the approved values.
 
@@ -271,7 +274,9 @@ shape. Replace both placeholders in each object with the approved values.
 }
 ```
 
-`dev setup-transaction` accepts one new `test-` workspace. The
+`dev setup-standard` and `dev setup-transaction` each require a new `test-`
+workspace. Select the matching `--profile standard` or `--profile transaction`
+when downloading. A mismatch stops before any workspace is created. The
 [workspace scripts](../start/development-workspace.md) pass the saved
 `--selection-sha256`, `--inputs`, `--language`, `--port` and `--consent-install`.
 [Verify the script](../start/developer-setup.md#verify-the-workspace-script)
@@ -309,4 +314,4 @@ OpenSSH substitutions. The frontend disables agents, forwarding and proxies.
 A missing identity, untrusted host key or different helper stops setup.
 `dev connect --workspace NAME --backend-config FILE --require-backend ssh`
 selects SSH alone on a current frontend. Skip that command when using
-`setup-transaction`, which connects as part of the installation.
+`setup-standard` or `setup-transaction`. Both connect as part of installation.

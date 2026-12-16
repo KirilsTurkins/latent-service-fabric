@@ -9,6 +9,11 @@ Complete [Creating a capsule](../component-development/creating-a-capsule.md)
 through the greeting's first invocation. Keep the working terminal, project and
 workspace. This guide uses its `dev` shortcut on Windows or Linux.
 
+For C, use a [standard Development candidate](../component-development/creating-a-capsule.md#use-a-standard-development-candidate)
+to change the greeting length. The released alpha.5 C template assumes a
+fixed prefix length. Keep the same frontend, helper and compiler selection
+throughout this exercise.
+
 ## 1. Choose the update path for your project
 
 The Rust and C provider-free tutorials use `trusted-local` admission for your own
@@ -54,7 +59,9 @@ dev down --workspace "$Workspace"
 ```
 
 In the second terminal, start watch with the same workspace and project. The
-commands below use the default setup paths; use your own values if you changed them.
+commands below use the release defaults. For a standard candidate, substitute
+your verified input folder (`LSF-standard` in the tutorial) for
+`LSF-inputs-alpha5`. Keep your original state directory and project path.
 
 **If you use Windows (PowerShell):**
 

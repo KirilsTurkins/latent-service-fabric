@@ -11,7 +11,8 @@ intact. The release signs the selection that identifies those packages. Use
 [native installation](../installation.md) for a persistent server; the toolkit's
 test node enables explicit disposable test fixtures.
 
-For transaction development, [download a Development candidate](#download-transaction-candidates).
+For transaction development, [download a Development candidate](#download-development-candidates).
+For the current greeting tools, [select a standard candidate](../component-development/creating-a-capsule.md#use-a-standard-development-candidate).
 The released greeting tools below do not contain the transaction templates.
 
 You need an independently installed **GitHub CLI 2.96.0 or newer** and network
@@ -197,13 +198,12 @@ Keep the packages and public verification files for offline reuse. When
 finished, remove only the download directory. Use the [workspace commands](../how-to/developer-commands.md#stop-and-remove-workspaces)
 to stop nodes, purge workspaces or remove WSL.
 
-## Download transaction candidates
+## Download development candidates
 
-For the [stateful tutorial](../learn/create-a-stateful-capsule.mdx), use the
-**Development** site and an approved candidate. Keep the published greeting
-toolkit separate. The downloader needs Python 3.13 and an independently
-installed GitHub CLI 2.96.0 or newer signed in with Actions read access. It
-runs on x86-64 Windows and Linux. It never imports a distro or starts a node.
+Keep approved **Development** inputs separate from release downloads.
+Use Python 3.13 and an independent GitHub CLI 2.96.0 or newer with Actions
+read access on x86-64 Windows or Linux. Downloading never imports a distro
+or starts a node.
 
 Obtain the following from the maintainer over a trusted channel.
 
@@ -224,9 +224,13 @@ gh run download "$ToolsRun" --repo KirilsTurkins/latent-service-fabric --name "d
 gh attestation verify starter/get-lsf-candidate.pyz --bundle starter/attestation.json --repo KirilsTurkins/latent-service-fabric --cert-identity https://github.com/KirilsTurkins/latent-service-fabric/.github/workflows/developer-tools.yml@refs/heads/development --source-ref refs/heads/development --source-digest "$Source" --signer-digest "$Source" --deny-self-hosted-runners
 ```
 
-### Select one installation
+### Download transaction candidates
 
-Use one command below. Replace `rust` with `c`, `typescript`, `go`, `java` or
+For greeting, word count and shipping, [select `--profile standard`](../component-development/creating-a-capsule.md#use-a-standard-development-candidate).
+The default guest profile is `transaction`. A broker archive requires this
+profile. For a client-only download omit both profile and language.
+
+For the [stateful tutorial](../learn/create-a-stateful-capsule.mdx), use one command below. Replace `rust` with `c`, `typescript`, `go`, `java` or
 `dotnet` as needed. For a remote Linux workspace substitute `ssh` for `linux`
 or `wsl2`. Use `devcontainer` to also stage a Linux frontend for the
 [terminal container](../component-development/devcontainer.md#use-a-transaction-candidate).

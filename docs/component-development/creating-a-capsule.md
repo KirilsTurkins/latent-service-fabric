@@ -4,10 +4,11 @@ Create a small program and run it on your development node. Start with a greetin
 then try a word counter or shipping calculator. Each accepts typed input and
 returns either an answer or a helpful application error.
 
-Complete [Get the developer tools](../start/developer-setup.md) and
-[Set up your workspace](../start/development-workspace.md) first. Keep its terminal
-open: it defines `dev`, your selected `$Language`, `$Workspace`, `$Project` and
-other tool paths. The steps below use those same variables on both operating systems.
+Choose the [released toolkit](../start/developer-setup.md) and
+[set up your workspace](../start/development-workspace.md), or use a
+[standard Development candidate](#use-a-standard-development-candidate).
+Keep the setup terminal open. It defines `dev`, `$Language`, `$Workspace`,
+`$Project` and the template identities on both operating systems.
 
 Select **Rust**, **C**, **TypeScript**, **Go**, **Java** or **C# / .NET** above a code
 example. Your selection is shared across the examples. The build, deploy and test
@@ -16,6 +17,56 @@ during setup.
 
 To use a third-party library or a local dependency with the development
 authoring tools, follow [Add a library to your capsule](application-dependencies.md#add-a-library-to-your-capsule).
+
+## Use a standard Development candidate
+
+For the latest templates and project checks, select an approved **standard**
+guest from the [Development downloader](../start/developer-setup.md#download-development-candidates).
+Use this path for the updated C greeting and installed Go resolver. Skip this
+section if you already set up the released toolkit.
+
+Follow the downloader's approval and signature steps first. Use a new directory,
+a free port, and a new `test-` workspace for this selection. The examples use
+Go. You can substitute `rust`, `c`, `java`, `typescript` or `dotnet` in both steps.
+
+**Linux x86-64**
+
+```bash
+export LSF_INPUTS="$HOME/LSF-standard"
+python3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" \
+  --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" \
+  --backend linux --profile standard --language go --output "$LSF_INPUTS"
+```
+
+**Windows x86-64 with WSL2**
+
+```powershell
+$Inputs = "$HOME/LSF-standard"
+py -3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" `
+    --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" `
+    --backend wsl2 --profile standard --language go --output "$Inputs"
+if ($LASTEXITCODE -ne 0) { throw 'Candidate preparation failed.' }
+```
+
+Save the printed digests separately. [Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
+in this terminal. Setup installs the test node and compiler. On Windows,
+add `-Provision` only for an approved new WSL image. To check an existing image first, run
+`. $WorkspaceScript -SessionOnly -Inputs $Inputs`, then `dev wsl-status`.
+
+```bash
+source "$WorkspaceScript" go test-my-greeting "$HOME/Projects/My greeting" 18080 standard "$SelectionSha256"
+```
+
+```powershell
+. $WorkspaceScript -Language go -Inputs $Inputs -SelectionSha256 $SelectionSha256
+```
+
+For [SSH](../how-to/developer-commands.md#configure-an-ssh-backend), select
+`--backend ssh` instead. Append the absolute backend file path on Linux or
+`-SshBackend $BackendFile` on Windows. Do not request WSL provisioning.
+The script sets `$StandardTools` to the Linux compiler directory and exposes
+the three template digests below. Transaction templates require a
+[separate workspace](../learn/create-a-stateful-capsule.mdx).
 
 ## 1. A greeting capsule
 
@@ -78,8 +129,23 @@ the [edit guide](../learn/deliver-and-recover-a-capsule.md) for the supported wa
 ## 4. Start, deploy and test
 
 Open a **second terminal** and start the node. Keep this command running.
-For the default paths from setup, use the following command; substitute your
-workspace name if you chose another one.
+For a **Development candidate**, set the same inputs and saved script digest,
+[verify the script in this terminal](../start/developer-setup.md#verify-the-workspace-script),
+then run the matching command below. Supply the original state path and workspace
+if you customized them.
+
+```bash
+source "$WorkspaceScript" --session-only
+dev up --workspace test-my-greeting
+```
+
+```powershell
+. $WorkspaceScript -SessionOnly -Inputs $Inputs
+dev up --workspace test-my-greeting
+```
+
+For the **released toolkit** use its original paths. Substitute your workspace
+name if you chose another one.
 
 **Windows (PowerShell):**
 
