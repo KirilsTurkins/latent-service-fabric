@@ -26,6 +26,7 @@ NEW_GUIDES = ('docs/start/index.md', 'docs/start/first-node.md',
               'docs/learn/deliver-and-recover-a-capsule.md', 'docs/how-to/developer-commands.md',
               'docs/learn/author-your-first-capsule.md', 'docs/how-to/operate-and-contribute.md',
               'docs/learn/create-a-stateful-capsule.mdx', 'docs/learn/install-a-transaction-client.mdx',
+              'docs/learn/call-a-stateful-capsule.mdx',
               'docs/development/core-guide-validation.md')
 
 

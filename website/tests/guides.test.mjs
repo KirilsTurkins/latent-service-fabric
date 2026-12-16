@@ -6,7 +6,7 @@ import {prepare} from '../lib/prepare.mjs';
 
 test('current learning and operator guides appear in their task sidebars', () => {
   const expected = {
-    learn: ['learn/deliver-and-recover-a-capsule', 'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/recover-a-draft'],
+    learn: ['learn/deliver-and-recover-a-capsule', 'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule', 'learn/recover-a-draft'],
     howTo: [
       'how-to/reconcile-a-policy-change',
       'how-to/add-application-libraries', 'how-to/choose-network-access', 'how-to/inspect-a-composition', 'operations/transaction-recovery', 'operations/run-stateful-order-draft',
@@ -41,7 +41,8 @@ test('all six dependency workflows and original recovery are discoverable as tas
   assert.ok(catalogue.find(item => item.id === 'inspect-composition').pages.some(page => page.route === '/docs/how-to/inspect-a-composition/'));
   const targets = {
     'transactional-guest': [['learn/create-a-stateful-capsule', 'lsf-guest-language'], ['component-development/transactional-authoring']],
-    'transaction-client': [['learn/install-a-transaction-client', 'lsf-client-language'], ['learn/recover-a-draft', 'lsf-client-language']],
+    'transaction-client': [['learn/install-a-transaction-client', 'lsf-client-language'],
+      ['learn/call-a-stateful-capsule', 'lsf-client-language'], ['learn/recover-a-draft', 'lsf-client-language']],
     'order-draft': [['operations/run-stateful-order-draft']],
     'transaction-recovery': [['operations/transaction-recovery']],
   };

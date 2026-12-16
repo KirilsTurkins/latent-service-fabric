@@ -63,7 +63,7 @@ function Panel({variant, group, query, identifier, tabIdentifier, version, devel
     </p>}
     <div className="lsf-example-toolbar">
       <span>{variant.kind === 'synthetic' ? 'UI demonstration' : language}</span>
-      <button className="button button--secondary button--sm" type="button" onClick={copy} aria-label={`Copy ${language} snippet`}>Copy code</button>
+      <button className="button button--sm" type="button" onClick={copy} aria-label={`Copy ${language} snippet`}>Copy code</button>
     </div>
     <span className="lsf-example-copy-status" role="status">{copyStatus}</span>
     <div className="lsf-example-code"><CodeBlock language={variant.language}>{variant.snippet.code}</CodeBlock></div>

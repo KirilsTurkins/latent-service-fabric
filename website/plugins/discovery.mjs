@@ -8,6 +8,7 @@ const languageQueries = new Map([
   ['docs/learn/create-a-stateful-capsule.mdx', 'lsf-guest-language'],
   ['docs/learn/use-a-client.mdx', 'lsf-client-language'],
   ['docs/learn/install-a-transaction-client.mdx', 'lsf-client-language'],
+  ['docs/learn/call-a-stateful-capsule.mdx', 'lsf-client-language'],
   ['docs/learn/recover-a-draft.mdx', 'lsf-client-language'],
 ]);
 // The original review matrix remains a review contract, not the catalogue's ceiling.
@@ -32,7 +33,7 @@ const integrationGuides = [
   ['transactional-guest', 'Create a stateful capsule', 'transactions-effects', ['capsule-author'], Object.values(languages),
     ['learn/create-a-stateful-capsule.mdx', 'component-development/transactional-authoring']],
   ['transaction-client', 'Install a client and call a stateful capsule', 'transactions-effects', ['client-developer'], Object.values(languages),
-    ['learn/install-a-transaction-client.mdx', 'learn/recover-a-draft.mdx']],
+    ['learn/install-a-transaction-client.mdx', 'learn/call-a-stateful-capsule.mdx', 'learn/recover-a-draft.mdx']],
   ['order-draft', 'Run the Order Draft application', 'transactions-effects', ['operator', 'web-developer', 'capsule-author'], Object.values(languages),
     ['operations/run-stateful-order-draft']],
   ['transaction-recovery', 'Recover original commands and inspect deferred effects', 'transactions-effects', ['operator', 'client-developer'], Object.values(languages),

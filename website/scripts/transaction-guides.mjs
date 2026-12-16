@@ -57,6 +57,15 @@ export async function transactionGuides(page, base, revision, bundle) {
   }
   await openGuide(page, base, 'transaction-client', 'install-a-transaction-client', 'csharp', 'client');
   await selected(page.locator('article'), 'csharp');
+  await openGuide(page, base, 'transaction-client', 'call-a-stateful-capsule', 'c', 'client');
+  const edit = region(page, 'client/order-draft-edit', 'edit-order-draft');
+  const build = page.locator('article .lsf-example-languages').first();
+  await selected(edit, 'c');
+  for (const key of keys) {
+    await tab(edit, key).click();
+    await selected(build, key);
+    await checkSource(page, 'client/order-draft-edit', 'edit-order-draft', key, revision, bundle);
+  }
   await openGuide(page, base, 'transaction-client', 'recover-a-draft', 'go', 'client');
   const client = 'client/order-draft-recovery';
   const guest = region(page, 'guest/order-draft', 'order-draft');
@@ -80,5 +89,5 @@ export async function transactionGuides(page, base, revision, bundle) {
   await selected(guest, 'csharp');
   await selected(recovery, 'rust');
   await selected(query, 'rust');
-  return {guestLanguages: keys.length, clientLanguages: keys.length, sharedQueryAndRecovery: true, separateTargetsAfterReload: true};
+  return {guestLanguages: keys.length, clientLanguages: keys.length, editorMatchesBuildTab: true, sharedQueryAndRecovery: true, separateTargetsAfterReload: true};
 }

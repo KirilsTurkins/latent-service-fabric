@@ -168,7 +168,7 @@ try {
       await page.waitForURL(`${prefix}docs/operations/transaction-recovery/`);
       for (const slug of ['start/development-changes', 'how-to/add-application-libraries',
         'how-to/inspect-a-composition', 'operations/transaction-recovery', 'operations/run-stateful-order-draft',
-        'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/recover-a-draft']) {
+        'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule', 'learn/recover-a-draft']) {
         await page.goto(`${prefix}docs/${slug}/`, {waitUntil: 'networkidle'});
         assert.equal((await page.reload({waitUntil: 'networkidle'})).status(), 200);
         await audit(`${slug}-desktop`);
