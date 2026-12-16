@@ -25,9 +25,10 @@ pub use invoke::{InvokeArgs, InvokeBudgetProfile};
 pub use management::{
     ActivationCommand, ApplyArgs, DeploymentCommand, NodeCommand, PublicationArgs, PublishArgs,
     ReleaseCommand, RouteCommand, ServicePageArgs, TargetInspectionArgs, ValidateCommand,
+    ValidateDeploymentArgs,
 };
 #[cfg(test)]
-pub use management::{CancelArgs, DeleteArgs, DeploymentOperationArgs, FileArgs, IdArgs};
+pub use management::{CancelArgs, DeleteArgs, DeploymentOperationArgs, IdArgs};
 #[cfg(test)]
 pub use release::OptionalReleaseOperation;
 
@@ -125,7 +126,7 @@ pub enum Command {
     Audit(audit::AuditCommand),
     #[command(subcommand)]
     Package(PackageCommand),
-    /// Validate a local manifest without contacting a node.
+    /// Check local manifests and deployment inputs without contacting a node.
     #[command(subcommand)]
     Validate(ValidateCommand),
     #[command(subcommand)]

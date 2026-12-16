@@ -12,24 +12,22 @@ This defines manifest decoding and semantic admission for the standalone node.
    every number by mathematical value, validates the decoded value against the
    canonical schema embedded from `schemas/`, converts it to the Rust domain
    model, and normalizes values used for indexing.
-2. `Phase1ManifestValidator` accepts Rust domain values. It enforces the
-   cross-field standalone rules that JSON Schema cannot express. It
-   does not read files, persist state, fetch artifacts, compile routes, or
-   execute components.
+2. `ManifestValidationProfile` applies the cross-field rules for the selected
+   host. Its default uses `Phase1ManifestValidator` for stateless execution.
+   The [transaction profile](#transaction-profile) checks the additional
+   ABI, import and resource constraints.
 
-Admission code must run both layers. Structural decoding alone intentionally
-accepts schema-valid proposed capsules such as the checked-in transactional
-counter example; semantic validation rejects their unsupported state
-model with a stable violation.
+Run both layers. A schema-valid state model may be unsupported by the
+runtime. This example uses the default profile.
 
 ```rust
 use latent_manifest::{
     JsonManifestCodec, ManifestCodec, ManifestValidator,
-    Phase1ManifestValidator,
+    ManifestValidationProfile,
 };
 
 let capsule = JsonManifestCodec::default().decode_capsule(bytes)?;
-Phase1ManifestValidator::new().validate_capsule(&capsule)?;
+ManifestValidationProfile::default().validate_capsule(&capsule)?;
 ```
 
 Capsule and deployment validation are pure operations over bytes and model
@@ -182,9 +180,45 @@ a capsule, an absent deployment wall-time ceiling is wider than a finite
 capsule ceiling and is rejected; equal or smaller relative durations are
 accepted.
 
-The standalone node admits only stateless Wasm Components. State read/write
-budgets must consequently be zero in both capsule and deployment resources.
-Other zero-valued resource dimensions remain valid exact denials.
+By default, state read and write budgets must both be zero in capsule and
+deployment resources. The explicitly selected transaction profile allows
+bounded state access. Other zero-valued dimensions remain exact denials.
+
+## Transaction profile
+
+A transaction-enabled node still creates a fresh guest activation. The
+`execution.stateModel` field stays `stateless`. The host owns the protected
+store, query view, result and deferred intents. Setting the field to
+`entity`, `transactional-keyed` or `durable-workflow` cannot enable those
+facilities.
+
+A host selects `ManifestValidationProfile::phase4` with the transaction
+accounting profile, preparation ABI and exact host ABI digest. An
+incompatible combination fails before validation. A capsule without
+transaction imports or state budgets still follows the default path.
+
+The transaction validator applies the following rules.
+
+- Require `latent:state/key-value@0.2.0` and mandatory imports recognized by
+  the profile. Result payload retention also requires the local blob import.
+- Use a single-threaded component with snapshots and fusion disabled and no
+  renderer requirement. A web execution projection keeps its stateless rules.
+- Set finite positive fuel, memory and wall-time ceilings. Set child calls,
+  outbound requests and ordinary blob reads and writes to zero. A recognized
+  HTTP signature grants no immediate send.
+- Bound state reads and writes explicitly. Deployment resources stay within
+  capsule ceilings, including these two dimensions. A zero value still denies
+  that resource.
+
+The separate `transaction-binding.json` companion identifies the capsule,
+deployment, binding, namespace, ABI, schema digest and supported operations.
+It is a bounded package asset with its own decoder. A standalone deployment
+check has no capsule with which to compare its proposed state budget.
+[Check the files together](../reference/operator-cli.md#check-a-deployment-offline)
+before requesting publication. The runtime verifies the selected publication
+and current authorizations independently. See
+[transactional authoring](../component-development/transactional-authoring.md)
+and the [transaction protocol](transactions.md).
 
 ## Semantic admission rules
 

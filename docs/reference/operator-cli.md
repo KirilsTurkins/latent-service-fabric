@@ -44,8 +44,8 @@ apply to both selections.
 
 | Command | Behavior |
 | --- | --- |
-| `validate capsule FILE` | Bounded schema and stateless semantic checks, without credentials or a connection. |
-| `validate deployment FILE` | Local manifest checks; release-aware admission remains the node's responsibility. |
+| `validate capsule FILE` | Bounded schema and semantic checks for the selected profile, with no credentials or connection. |
+| `validate deployment FILE [--capsule FILE] [--component FILE]` | Check the deployment alone or [compare the proposed files and transaction binding](#check-a-deployment-offline). |
 | `release publish --manifest FILE --component FILE --contracts FILE [--operation-id OP --expected-generation 0]` | Publishes raw component inputs once, optionally with a managed publication identity; the configured node admission mode still applies. |
 | `release get --publication ID` | Gets one exact tenant-scoped publication summary. |
 | `release list [--service S] [--page-size N] [--page-token TOKEN]` | Returns one release page. |
@@ -140,6 +140,51 @@ operator effect actions through the configured transaction runtime. Follow
 [transaction recovery](../operations/transaction-recovery.md) for the sequence
 and authority requirements. It is outside alpha.5 and retains its separate
 acceptance gates; clustering remains planned.
+
+## Check a deployment offline
+
+A deployment can pass its own checks and still be incompatible with the
+capsule. Supply `--capsule FILE` to compare the service, tenant scope,
+release digest, grants and resource ceilings. Add `--component FILE` to hash
+the proposed component. Omit `--phase4` for an ordinary stateless pair.
+
+For a Development native package, set `PREFIX` to the verified installation
+prefix, such as `/opt/lsf` or `$HOME/lsf-evaluation`. The supplied counter
+includes a command and a fresh query. Check all five files together.
+
+```bash
+COUNTER="$PREFIX/current/examples/counter"
+"$PREFIX/current/bin/latent" --output json --phase4 validate deployment \
+  "$COUNTER/deployment.json" --capsule "$COUNTER/capsule.json" \
+  --component "$COUNTER/component.wasm" \
+  --transaction-binding "$COUNTER/transaction-binding.json" \
+  --binding native-counter --namespace transactional-aggregate \
+  --state-schema "$COUNTER/state-schema.json"
+```
+
+The expected binding and namespace come from the deployment plan. Use
+independently reviewed values when checking your own application. The
+binding check needs `--transaction-binding`, `--binding`, `--namespace` and
+`--state-schema`, plus the capsule and the explicit transaction profile. It verifies the required state
+import, companion format, host ABI and declared identities, then compares
+the SHA-256 digest of the original schema bytes. A whitespace change alters
+that digest. The component check is independently optional.
+
+A successful check returns `data.capsuleChecked`, `data.componentDigest`
+when requested, and `data.transactionBinding` with `companionDigest`,
+`stateSchema` and the declared operation count. The counter reports two
+operations and `requestDispatched: false`. A mismatched deployment, binding
+or digest returns exit code 2. Compare the selected inputs with the original
+build before trying again. Do not edit the installed files.
+
+Each manifest and schema has a 1 MiB limit, the binding 128 KiB and the
+component 16 MiB. Only one input may use `-` for standard input. Validation
+opens no credential configuration, makes no connection and never compiles
+or invokes the component. The checks cover the
+[manifest profile](../protocol/manifest-codec.md#transaction-profile)
+and selected file identities. Package authentication, schema migration
+compatibility, namespace authority, provider policy and live preparation
+remain separate checks.
 
 ## Local audit maintenance and archive commands
 

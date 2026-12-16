@@ -8,8 +8,9 @@ use latent_artifacts::content_digest;
 use latent_manifest::ManifestCodec;
 
 use crate::args::{
-    ApplyArgs, Command, DeleteArgs, DeploymentCommand, DeploymentOperationArgs, FileArgs,
+    ApplyArgs, Command, DeleteArgs, DeploymentCommand, DeploymentOperationArgs,
     OptionalReleaseOperation, PublishArgs, ReleaseCommand, ServicePageArgs, ValidateCommand,
+    ValidateDeploymentArgs,
 };
 use crate::config::{InputLimits, ResolvedConfig};
 use crate::operation::Operation;
@@ -155,7 +156,10 @@ fn local_validation_needs_neither_profile_nor_connection_and_rejects_unknown_fie
         include_bytes!("../../../../../examples/echo-contract/deployment.json"),
     );
     assert!(prepare::validate(
-        &ValidateCommand::Deployment(FileArgs { file: good }),
+        &ValidateCommand::Deployment(ValidateDeploymentArgs {
+            file: good,
+            ..Default::default()
+        }),
         latent_manifest::ManifestValidationProfile::default(),
     )
     .is_ok());
@@ -164,7 +168,10 @@ fn local_validation_needs_neither_profile_nor_connection_and_rejects_unknown_fie
         br#"{"apiVersion":"latent.dev/v1alpha1","kind":"Deployment","unknown":"secret"}"#,
     );
     assert!(prepare::validate(
-        &ValidateCommand::Deployment(FileArgs { file: bad }),
+        &ValidateCommand::Deployment(ValidateDeploymentArgs {
+            file: bad,
+            ..Default::default()
+        }),
         latent_manifest::ManifestValidationProfile::default(),
     )
     .is_err());

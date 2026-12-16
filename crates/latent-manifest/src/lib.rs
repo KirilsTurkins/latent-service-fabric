@@ -1,4 +1,4 @@
-//! Declarative manifest models, bounded JSON codecs, and Phase 1 validation.
+//! Declarative manifest models, bounded JSON codecs, and host-selected validation.
 //!
 //! The JSON Schemas under `schemas/` are the wire-format authority. The
 //! concrete [`JsonManifestCodec`] embeds and evaluates those schemas without
@@ -437,7 +437,7 @@ pub trait ManifestCodec: Send + Sync {
 }
 
 /// Object-safe semantic validation seam. Structural validation is performed by
-/// [`ManifestCodec`]; these methods enforce Phase 1 cross-field rules and also
+/// [`ManifestCodec`]; these methods enforce cross-field rules and also
 /// protect manually constructed domain values.
 pub trait ManifestValidator: Send + Sync {
     fn validate_capsule(&self, manifest: &CapsuleManifest) -> ManifestResult<()>;

@@ -63,6 +63,8 @@ fn read_error(role: &'static str) -> Failure {
         "component" => "Could not read the component input.",
         "payload" => "Could not read the payload input.",
         "manifest" => "Could not read the manifest input.",
+        "transaction binding" => "Could not read the transaction binding.",
+        "state schema" => "Could not read the state schema.",
         "contracts" => "Could not read the contract metadata input.",
         "budget" => "Could not read the budget input.",
         "configuration" => "Could not read the credential configuration.",

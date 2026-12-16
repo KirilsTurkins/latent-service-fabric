@@ -9,6 +9,17 @@ use crate::{
     Phase1ManifestValidator, PolicyManifest, ThreadingModel, TriggerManifest,
 };
 
+impl CapsuleManifest {
+    /// Whether this capsule requires the supported state interface. The
+    /// declaration alone supplies no state budget or namespace authority.
+    #[must_use]
+    pub fn requires_transaction_state(&self) -> bool {
+        self.imports
+            .iter()
+            .any(|import| import.contract.0 == "latent:state/key-value@0.2.0" && !import.optional)
+    }
+}
+
 /// Explicit supported accounting/preparation selection, never decoded from a
 /// manifest or companion asset. The default retains the stateless validator.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -65,11 +76,7 @@ impl ManifestValidationProfile {
             return Phase1ManifestValidator.validate_capsule(capsule);
         }
         let mut violations = Vec::new();
-        let required_state = capsule
-            .imports
-            .iter()
-            .any(|import| import.contract.0 == "latent:state/key-value@0.2.0" && !import.optional);
-        if !required_state {
+        if !capsule.requires_transaction_state() {
             violations.push(violation("$.imports", "transaction-state-import-required"));
         }
         if capsule

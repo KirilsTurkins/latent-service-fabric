@@ -28,6 +28,29 @@ from tools.native_runtime_build import assemble, dependency_inventory, elf_ident
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_counter_inputs(assets, run):
+    """Use the operator binary and the exact files selected for this distribution."""
+    def sample(name):
+        return assets["examples/counter/" + name]
+
+    command = [str(assets["bin/latent"]), "--phase4", "--output", "json", "validate", "deployment",
+               str(sample("deployment.json")), "--capsule", str(sample("capsule.json")),
+               "--component", str(sample("component.wasm")),
+               "--transaction-binding", str(sample("transaction-binding.json")),
+               "--binding", "native-counter", "--namespace", "transactional-aggregate",
+               "--state-schema", str(sample("state-schema.json"))]
+    reply = document(run(command, maximum=65536, stdout_only=True), 65536)
+    require(reply.get("category") == "success" and reply.get("requestDispatched") is False
+            and reply.get("data") == {
+                "kind": "Deployment", "valid": True, "capsuleChecked": True,
+                "componentDigest": "sha256:" + files.digest(sample("component.wasm")),
+                "transactionBinding": {
+                    "companionDigest": "sha256:" + files.digest(sample("transaction-binding.json")),
+                    "stateSchema": "sha256:" + files.digest(sample("state-schema.json")),
+                    "operations": 2}},
+            "native-counter-deployment-inputs")
+
+
 def renderer_contract(response: dict) -> bytes:
     """Canonical output of the packaged CLI, independent of the build workspace."""
     profile = response.get("data")
@@ -136,6 +159,7 @@ def build(arguments) -> dict:
     for name in ("LICENSE", "NOTICE"):
         assets[name] = ROOT / name
     assets["bin/latent"].chmod(0o700)
+    check_counter_inputs(assets, run)
     profile = run([str(assets["bin/latent"]), "--output", "json", "package", "renderer-profile"],
                   maximum=65536, stdout_only=True)
     renderer = materialized / "angular-renderer.json"

@@ -1,11 +1,52 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 
 #[derive(Subcommand)]
 pub enum ValidateCommand {
+    /// Check a capsule under the selected manifest profile.
     Capsule(FileArgs),
-    Deployment(FileArgs),
+    /// Check a deployment and optionally compare its proposed inputs offline.
+    Deployment(ValidateDeploymentArgs),
+}
+
+#[derive(Args, Default)]
+pub struct ValidateDeploymentArgs {
+    #[arg(value_hint = clap::ValueHint::FilePath)]
+    pub file: PathBuf,
+    /// Compare service, tenant, release digest, grants and resource ceilings.
+    #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub capsule: Option<PathBuf>,
+    /// Hash the component bytes and compare with the capsule release digest.
+    #[arg(long, requires = "capsule", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub component: Option<PathBuf>,
+    /// Check the transaction companion against the proposed inputs. Requires --phase4.
+    #[arg(long, requires_all = ["capsule", "binding", "namespace", "state_schema"],
+        value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub transaction_binding: Option<PathBuf>,
+    /// Expected transaction binding identity.
+    #[arg(long, requires = "transaction_binding", value_name = "ID")]
+    pub binding: Option<String>,
+    /// Expected business namespace identity.
+    #[arg(long, requires = "transaction_binding", value_name = "ID")]
+    pub namespace: Option<String>,
+    /// Compare these exact schema bytes with the digest in the transaction companion.
+    #[arg(long, requires = "transaction_binding", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub state_schema: Option<PathBuf>,
+}
+
+impl ValidateDeploymentArgs {
+    pub fn inputs(&self) -> impl Iterator<Item = &Path> {
+        [
+            Some(self.file.as_path()),
+            self.capsule.as_deref(),
+            self.component.as_deref(),
+            self.transaction_binding.as_deref(),
+            self.state_schema.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+    }
 }
 
 #[derive(Subcommand)]
