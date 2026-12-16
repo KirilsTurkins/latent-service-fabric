@@ -309,5 +309,20 @@ key and operation as the original successful request. Set `LSF_401_OPERATION`
 when the operation differs from `update`. Set `LSF_401_ENTITY` when the original
 command is entity-scoped.
 
-The full client matrix, backup/migration and packaged qualification remain
-separate acceptance work.
+### Recover a result as an authorized delegate
+
+A support user can recover one command through `LookupCommand` when the
+operator has [installed a result delegation](../protocol/state-management.md#delegate-a-result-read).
+Use the delegate's own credential. Set `sharedRecoveryScope` on the command
+selector to the installed name, for example `order-support`. Keep the
+original tenant, namespace, incarnation, operation, entity and client key.
+Supply the current authorization publication. The owner and delegate
+subjects come from the node configuration.
+
+An omitted selector uses your own caller scope. An unapproved selector,
+a different entity or a withdrawn grant must fail. Stop there. A failed
+lookup cannot authorize an edit, retry or cancellation. In particular,
+never substitute a different identity or a refreshed precondition.
+The [six-client scenario](../testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
+checks that both the original commit and the original rejection survive
+delegated recovery, then verifies permission removal.

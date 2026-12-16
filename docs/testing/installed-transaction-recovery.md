@@ -719,9 +719,13 @@ a real Rust, C, Go, Node.js, Java and .NET client against one signed Java
 aggregate. Each withholds the reply to a business rejection and to a subsequent
 successful edit. A local cancellation or dropped future leaves the result
 unknown. Read the original command with the current credential after restart.
-The previous credential must fail. Removing read permission must deny recovery
-even to the original caller. Restoring it must recover both original outcomes,
-including the rejection from before the later edit.
+The previous credential must fail. Each client uses Bob's credential and
+the installed `order-support` selector to read Alice's original commit
+and rejection. The server requires `read-delegated-result` on Alice's
+scope. Removing both read permissions must deny the original caller and
+the delegate. After restoration, Alice recovers both original outcomes,
+including the rejection from before the later edit. Bob still cannot use
+the same keys without the selector.
 
 A separate stale edit receives a durable abort. For this test only, the
 runner supplies `LSF_401_RETRY_ID` to request exactly one fenced attempt.

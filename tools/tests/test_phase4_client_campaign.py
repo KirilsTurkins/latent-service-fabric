@@ -139,7 +139,7 @@ class RetriedClients(unittest.TestCase):
         rows = [metrics.sample(case, process) for case in metrics.SCHEDULE]
         totals = metrics.summarize(rows)
         self.assertEqual((totals["processes"], totals["userMicros"], totals["peakChildRssKiB"]), (16, 16, 1))
-        self.assertEqual(totals["wallMicros"], 546000)
+        self.assertEqual(totals["wallMicros"], 16 * 42000)
         for invalid in (rows[:-1], list(reversed(rows)), [dict(rows[0], majorFaults=True), *rows[1:]],
                         [dict(rows[0], maxChildRssKiB=0), *rows[1:]], [dict(rows[0], output="injected"), *rows[1:]]):
             with self.assertRaises(ValueError):
