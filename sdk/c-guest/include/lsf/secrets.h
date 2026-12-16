@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #ifndef LSF_GUEST_SECRETS_H
 #define LSF_GUEST_SECRETS_H
 /* Include only in a world importing latent:secrets/reader@0.1.0. */

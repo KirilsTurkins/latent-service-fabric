@@ -6,6 +6,15 @@ fully qualified Protobuf owners: transaction cursor paging is distinct from the
 existing control-plane paging types. Existing stateless models and operations
 remain supported.
 
+## Submit the first draft edit
+
+The [six client programs](../learn/call-a-stateful-capsule.mdx) send one
+explicit create or rejection against an absent Order Draft. Each program
+also offers a lookup mode with no write path. Install the selected SDK
+and use the same namespace, principal and original client key across a
+restart. The [receipt and query programs](../learn/recover-a-draft.mdx)
+remain read-only.
+
 ## Read a committed view from an external client
 
 Run the client as a separate process against an authenticated Linux node. Use

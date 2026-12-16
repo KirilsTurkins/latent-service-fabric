@@ -10,7 +10,10 @@ import subprocess
 import tarfile
 import time
 
-from nats_deferred_support import DeferredClient
+if __package__:
+    from .nats_deferred_support import DeferredClient
+else:
+    from nats_deferred_support import DeferredClient
 from tools.dev_workflow import paths, service, state
 from tools.dev_workflow.common import digest, require
 
@@ -32,15 +35,19 @@ def receive(directory, packet):
     paths.write_new(directory / str(part), content)
     if part == PARTS - 1:
         archive = b''.join(paths.read(directory, str(i), 1440000) for i in range(PARTS))
-        require(digest(archive) == ARCHIVE, 'reviewed-nats-archive-required')
-        with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as source:
-            entry = source.getmember(NAME)
-            require(entry.isfile() and entry.size <= 32 * 1024**2, 'regular-bounded-peer-required')
-            binary = source.extractfile(entry).read()
-        require(digest(binary) == SERVER, 'reviewed-jetstream-peer-required')
-        paths.write_new(directory / 'nats-server', binary)
-        (directory / 'nats-server').chmod(0o700)
+        install(directory, archive)
     return {'part': part, 'owner': digest(paths.read(directory, 'owner', 32))}
+
+
+def install(directory, archive):
+    require(digest(archive) == ARCHIVE, 'reviewed-nats-archive-required')
+    with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as source:
+        entry = source.getmember(NAME)
+        require(entry.isfile() and entry.size <= 32 * 1024**2, 'regular-bounded-peer-required')
+        binary = source.extractfile(entry).read()
+    require(digest(binary) == SERVER, 'reviewed-jetstream-peer-required')
+    paths.write_new(directory / 'nats-server', binary)
+    (directory / 'nats-server').chmod(0o700)
 
 
 def initialize(directory, signer):
@@ -53,17 +60,19 @@ def initialize(directory, signer):
         port = test.getsockname()[1]
     password = secrets.token_hex(32)
     paths.write_new(directory / 'credential', password.encode('ascii'))
+    operator_password = secrets.token_hex(32)
+    paths.write_new(directory / 'operator-secret', operator_password.encode('ascii'))
     state.atomic(directory, 'nats.conf', {'server_name': 'lsf-packaged', 'host': '127.0.0.1', 'port': port,
         'max_connections': 16, 'max_subscriptions': 16, 'max_payload': 65536, 'write_deadline': '1s',
         'jetstream': {'store_dir': str(directory / 'store'), 'max_memory_store': 16777216, 'max_file_store': 16777216},
         'tls': {'cert_file': str(tls / 'server.pem'), 'key_file': str(tls / 'key.pem'), 'handshake_first': True},
         'authorization': {'users': [
-            {'user': 'operator', 'password': password, 'permissions': {
+            {'user': 'operator', 'password': operator_password, 'permissions': {
                 'publish': ['$JS.API.>'], 'subscribe': ['_INBOX.ADMIN.>']}},
             {'user': 'publisher', 'password': password, 'permissions': {
                 'publish': ['lsf.deferred.allowed', '$JS.API.STREAM.INFO.DURABLE'], 'subscribe': ['_INBOX.LSF.>']}}]}})
     with running(directory) as client:
-        client.reset()
+        client.create()
         qualification = client.qualification()
     return {'identity': {'id': 'aggregate-events', 'tenant': 'examples', 'service': 'event-host', 'epoch': 1},
         'configuration': {'formatVersion': 1,
@@ -82,7 +91,7 @@ def running(directory: Path):
     require(paths.digest_file(directory, 'nats-server', 32 * 1024**2)[0] == SERVER, 'peer-changed')
     port = state.load(directory, 'nats.conf')['port']
     client = DeferredClient(port, directory / 'ca.pem', False, server_name='localhost',
-                            password=paths.read(directory, 'credential', 64).decode('ascii'))
+                            password=paths.read(directory, 'operator-secret', 64).decode('ascii'))
     process = subprocess.Popen([directory / 'nats-server', '-c', directory / 'nats.conf'], cwd=directory,
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=service.parent_death)
     try:

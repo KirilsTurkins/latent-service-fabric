@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0
+/* SPDX-License-Identifier: Elastic-2.0
  * Compiler-selected invocation-local IPv4 stream subset. No DNS or ambient
  * descriptor capability is created by these declarations.
  */

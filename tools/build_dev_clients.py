@@ -66,7 +66,9 @@ def rust(out):
     collect(out, ROOT, "crates/vendor/bytes/src", "*.rs")
     collect(out, ROOT, "api/proto", "*.proto")
     collect(out, ROOT, "wit/platform", "*.wit")
-    for name in ("crates/latent-rpc/build.rs", "api/proto/latent-api.protos", "sdk/rust/examples/order_draft_recovery.rs"):
+    for name in ("crates/latent-rpc/build.rs", "api/proto/latent-api.protos",
+                 "sdk/rust/examples/order_draft/mod.rs", "sdk/rust/examples/order_draft_recovery.rs",
+                 "sdk/rust/examples/order_draft_edit.rs"):
         include(out, ROOT, name)
     # Prune unrelated workspace roots without updating any selected dependency.
     subprocess.run(["cargo", "metadata", "--offline", "--format-version", "1",
@@ -83,14 +85,14 @@ def go(out):
     sdk = SDK / "go"
     for folder in ("profile", "transaction", "transport", "internal/rpc"):
         collect(out, sdk, folder, "*.go", skip=("_test.go",))
-    for file in ("go.mod", "go.sum", "cmd/order-draft-recovery/main.go"):
+    for file in ("go.mod", "go.sum", "cmd/order-draft-recovery/main.go", "cmd/order-draft-edit/main.go"):
         include(out, sdk, file)
     require(any((out / "internal/rpc").rglob("*.pb.go")), "missing-generated-go-rpc")
 
 
 def typescript(out):
     sdk = SDK / "typescript-client"
-    for file in ("package.json", "package-lock.json", "examples/order-draft-recovery.mjs"):
+    for file in ("package.json", "package-lock.json", "examples/order-draft-recovery.mjs", "examples/order-draft-edit.mjs"):
         include(out, sdk, file)
     collect(out, sdk, "dist", "*.js")
     collect(out, sdk, "dist", "*.d.ts")
@@ -101,7 +103,8 @@ def typescript(out):
 def java(out):
     sdk = SDK / "java-client"
     include(out, sdk, "build/latent-java-client.jar", "latent-java-client.jar")
-    include(out, sdk, "src/example/java/dev/latent/sdk/examples/OrderDraftRecovery.java", "OrderDraftRecovery.java")
+    for name in ("OrderDraftRecovery.java", "OrderDraftEdit.java"):
+        include(out, sdk, "src/example/java/dev/latent/sdk/examples/" + name, name)
     include(out, ROOT, "packaging/dev/clients/FetchDependencies.java", "FetchDependencies.java")
     pins = []
     for row in json.loads((sdk / "dependencies.lock.json").read_bytes())["artifacts"]:
@@ -118,52 +121,61 @@ def dotnet(out, transport):
     sdk = SDK / "dotnet"
     for lib in ("Latent.Sdk", "Latent.Sdk.Transport"):
         include(out, transport, lib + ".dll")
-    source = sdk / "Latent.Sdk.OrderDraftRecovery"
-    include(out, source, "Program.cs")
-    name = source.name + ".csproj"
-    project = (source / name).read_text(encoding="utf-8")
-    for lib in ("Latent.Sdk", "Latent.Sdk.Transport"):
-        original = f'<ProjectReference Include="../{lib}/{lib}.csproj" />'
-        require(project.count(original) == 1, "dotnet-recovery-project-root")
-        project = project.replace(original, f'<Reference Include="{lib}"><HintPath>{lib}.dll</HintPath></Reference>')
     lock = json.loads((sdk / "Latent.Sdk.Transport/packages.lock.json").read_bytes())
     dependencies = lock["dependencies"]["net8.0"]
-    for name in ("Google.Protobuf", "Grpc.Core.Api"):
-        pin = dependencies[name]["resolved"]
-        project = project.replace("  </ItemGroup>", f'    <PackageReference Include="{name}" Version="{pin}" />\n  </ItemGroup>')
-    lock["dependencies"]["net8.0"] = {name: dependencies[name] for name in ("Google.Protobuf", "Grpc.Core.Api")}
-    put(out, "OrderDraftRecovery.csproj", project.encode())
-    put(out, "packages.lock.json", encode(lock))
+    packages = ("Google.Protobuf", "Grpc.Core.Api")
+    lock["dependencies"]["net8.0"] = {name: dependencies[name] for name in packages}
+    for example, directory in (("OrderDraftRecovery", ""), ("OrderDraftEdit", "edit/")):
+        source = sdk / ("Latent.Sdk." + example)
+        include(out, source, "Program.cs", directory + "Program.cs")
+        project = (source / (source.name + ".csproj")).read_text(encoding="utf-8")
+        # Both applications reference the authenticated transport. Keep the
+        # recovery entry point read-only and its existing project path stable.
+        prefix = "../" if directory else ""
+        for lib in ("Latent.Sdk", "Latent.Sdk.Transport"):
+            original = f'<ProjectReference Include="../{lib}/{lib}.csproj" />'
+            require(project.count(original) == 1, "dotnet-client-project-root")
+            project = project.replace(original,
+                f'<Reference Include="{lib}"><HintPath>{prefix}{lib}.dll</HintPath></Reference>')
+        if not directory:
+            project = project.replace("  </ItemGroup>", '    <Compile Remove="edit/**/*.cs" />\n  </ItemGroup>')
+        for name in packages:
+            pin = dependencies[name]["resolved"]
+            project = project.replace("  </ItemGroup>",
+                f'    <PackageReference Include="{name}" Version="{pin}" />\n  </ItemGroup>')
+        put(out, directory + example + ".csproj", project.encode())
+        put(out, directory + "packages.lock.json", encode(lock))
 
 
 def c(out, product):
     for name in ("liblatent.a", "libnghttp2.a"):
         include(out, product, name)
     collect(out, SDK / "c", "include", "*.h")
-    for name in ("examples/order_draft_recovery.c", "dependencies.lock.json"):
+    for name in ("examples/order_draft_recovery.c", "examples/order_draft_edit.c", "dependencies.lock.json"):
         include(out, SDK / "c", name)
     for dependency, license_name in (("nanopb", "LICENSE.txt"), ("nghttp2", "COPYING")):
         path, = (product / "deps" / dependency).glob("*/" + license_name)
         include(out, path.parent, path.name, "licenses/" + dependency + ".txt")
 
 
-def sbom(payload, commit, version, epoch):
+def sbom(payload, commit, project, epoch):
     """Describe shipped code, with dependency locks retained beside each library."""
     document = "SPDXRef-DOCUMENT"
     packages, edges = [], []
-    def add(name, release, owner=None, location="NOASSERTION"):
+    def add(name, release, owner=None, declared="NOASSERTION"):
         identifier = "SPDXRef-" + name
         packages.append({"SPDXID": identifier, "name": name, "versionInfo": release,
-                         "downloadLocation": location, "filesAnalyzed": False,
+                         "downloadLocation": "NOASSERTION", "filesAnalyzed": False, "licenseDeclared": declared,
                          "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION"})
         edges.append({"spdxElementId": "SPDXRef-client-" + owner if owner else document,
                       "relationshipType": "DEPENDS_ON" if owner else "DESCRIBES", "relatedSpdxElement": identifier})
     for language in protocol.LANGUAGES:
-        add("client-" + language, version)
+        add("client-" + language, project["version"], declared=project["license"])
     for name in ("nghttp2", "nanopb"):
         lock = json.loads((payload / "clients/c/dependencies.lock.json").read_bytes())[name]
         add(name, lock["version"], "c")
-    add("bytes", tomllib.loads((payload / "clients/rust/crates/vendor/bytes/Cargo.toml").read_text())["package"]["version"], "rust")
+    vendor = tomllib.loads((payload / "clients/rust/crates/vendor/bytes/Cargo.toml").read_text())["package"]
+    add("bytes", vendor["version"], "rust", vendor["license"])
     return {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": document,
             "name": "LSF external client artifacts",
             "documentNamespace": "https://github.com/KirilsTurkins/latent-service-fabric/client-sbom/" + commit,
@@ -186,7 +198,8 @@ def inventory(payload):
 def assemble(output, c_build, dotnet_build, commit, epoch):
     payload = output / "payload"
     payload.mkdir(parents=True, mode=0o700)
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    project = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+    version = project["version"]
     distribution.project_notices(ROOT, payload / "licenses")
     include(payload, ROOT, protocol.CONTRACT)
     profile = protocol.contract((payload / protocol.CONTRACT).read_bytes())
@@ -197,7 +210,7 @@ def assemble(output, c_build, dotnet_build, commit, epoch):
     go(clients / "go")
     rust(clients / "rust")
     typescript(clients / "typescript")
-    put(payload, "sbom.spdx.json", encode(sbom(payload, commit, version, epoch)))
+    put(payload, "sbom.spdx.json", encode(sbom(payload, commit, project, epoch)))
     files = inventory(payload)
     index = {"schemaVersion": "latent.dev.external-clients.v1", "sourceCommit": commit, "version": version,
              "profile": profile, "clients": {lang: digest(encode(protocol.inventory(files, lang)))

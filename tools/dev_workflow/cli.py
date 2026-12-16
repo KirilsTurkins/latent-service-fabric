@@ -21,6 +21,8 @@ def parser() -> argparse.ArgumentParser:
     stream = commands.add_parser("stream-operator", help="explicit protected stream administration; no implicit grants")
     stream.add_argument("arguments", nargs=argparse.REMAINDER)
     dev = commands.add_parser("dev").add_subparsers(dest="command", required=True)
+    from . import candidate_setup
+    candidate_setup.register(dev)
     doctor = dev.add_parser("doctor", help="read-only prerequisite observation; executes no project recipe")
     doctor.add_argument("--workspace", help="inspect the selected node identity, filesystem and actual profile")
     doctor.add_argument("--transaction", action="store_true",
@@ -51,6 +53,8 @@ def parser() -> argparse.ArgumentParser:
     configure = dev.add_parser("connect", help="select a separately provisioned owned backend")
     configure.add_argument("--workspace", required=True)
     configure.add_argument("--backend-config", type=Path, required=True)
+    configure.add_argument("--require-backend", choices=("linux", "ssh"),
+                           help="fail before workspace creation if the selected backend differs")
     trust = dev.add_parser("trust", help="explicitly trust the selected project's current build recipe")
     trust.add_argument("--workspace", required=True)
     trust.add_argument("--project", type=Path, required=True)
@@ -89,11 +93,15 @@ def parser() -> argparse.ArgumentParser:
     for name in ("wsl-recover", "wsl-purge"):
         command = dev.add_parser(name)
         command.add_argument("--confirm-distribution", required=True)
+    from . import aggregate_prepare
+    aggregate_prepare.register(dev)
     for name in ("install", "install-tools", "prepare-state-roots", "up", "status", "logs", "down", "purge", "build",
                  "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
         command = dev.add_parser(name)
         command.add_argument("--workspace", required=True)
         if name == "status":
+            command.add_argument("--client-key", help="read one settled transaction attempt as its current application caller")
+            command.add_argument("--effect-id", help="with --client-key, inspect one effect from the original commit")
             command.add_argument("--runtime", action="store_true",
                                  help="read live tenant resource use for the last confirmed deployment")
             command.add_argument("--wait-idle", action="store_true",
@@ -139,6 +147,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "test":
             command.add_argument("--environment", choices=("node", "portable"), required=True)
             command.add_argument("--select", action="append", default=[])
+            command.add_argument("--with-aggregate-peer", action="store_true",
+                                 help="run the private test stream during one authorized aggregate update")
             command.add_argument("--allow-transaction-commands", action="store_true",
                                  help="allow explicit command scenarios in a disposable node workspace")
             command.add_argument("--project", type=Path)
@@ -291,7 +301,29 @@ def dispatch(args) -> dict:
         if os.name == "nt":
             return wsl.doctor()
         return {"host": sys.platform, "architecture": platform.machine(), "nodeReadiness": "not-checked"}
-    root = _root(args.state_root, create=False) if args.command == 'executable-approval-request' else _root(args.state_root)
+    if args.command == "setup-transaction":
+        from . import candidate_setup
+        plan = candidate_setup.preflight(args)
+        return candidate_setup.install(_root(args.state_root), args, plan)
+    if args.command == "prepare-aggregate":
+        from . import aggregate_prepare
+        aggregate = aggregate_prepare.preflight(args)
+    if args.command == "test" and getattr(args, "with_aggregate_peer", False):
+        require(args.environment == "node" and args.allow_transaction_commands
+                and args.workspace.startswith("test-") and args.select == ["transactional-aggregate-update"],
+                "explicit-signed-aggregate-update-required")
+    transaction = None
+    if args.command == "status" and (args.client_key is not None or args.effect_id is not None):
+        from .node_transaction_status import validate
+        require(not args.runtime and not args.wait_idle, "transaction-status-separate-from-runtime")
+        transaction = {"clientKey": args.client_key}
+        if args.effect_id is not None:
+            transaction["effectId"] = args.effect_id
+        validate(transaction)
+    if args.command == "connect":
+        config = backend.validate(decode(paths.read(args.backend_config.absolute().parent, args.backend_config.name)))
+        require(args.require_backend is None or config["kind"] == args.require_backend, "unexpected-selected-backend")
+    root = _root(args.state_root, create=transaction is None and args.command != "executable-approval-request")
     if args.command == "devcontainer":
         from .devcontainer import generate
         require(len(args.bundle) == 64 and all(c in "0123456789abcdef" for c in args.bundle), "bundle-id-required")
@@ -318,17 +350,7 @@ def dispatch(args) -> dict:
         selected = bundle.authenticate(args.bundle_directory.absolute(), args.publisher_policy.absolute(),
             args.trusted_root.absolute(), args.verifier.absolute(), args.verifier_sha256,
             target=args.target, version=args.version, allow_candidate=args.allow_candidate)
-        cache = root / "bundles"
-        if not cache.exists():
-            paths.new_directory(cache)
-        name = selected["archive"]["sha256"][7:]
-        with state.lock(root, "bundle.lock"):
-            destination = cache / name
-            if destination.exists():
-                bundle.verify_cache(destination, selected)
-            else:
-                require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
-                bundle.publish_cache(args.bundle_directory.absolute(), selected, destination)
+        name = bundle.cache(root, args.bundle_directory.absolute(), selected).name
         result = {"bundle": name, "target": selected["target"], "sourceCommit": selected["sourceCommit"], "purpose": "candidate"}
         from . import external_client
         if any(row["path"] == external_client.INDEX for row in selected["files"]):
@@ -391,7 +413,6 @@ def dispatch(args) -> dict:
                 state.atomic(workspace, "backend.json", config)
         return {"workspace": args.workspace, "backend": "wsl2", "user": config["user"]}
     if args.command == "connect":
-        config = backend.validate(decode(paths.read(args.backend_config.absolute().parent, args.backend_config.name)))
         workspace = state.workspace(root, args.workspace, create=True)
         with state.lock(workspace):
             require(not (workspace / "backend.json").exists(), "backend-already-selected-no-implicit-migration")
@@ -411,6 +432,9 @@ def dispatch(args) -> dict:
                 state.atomic(workspace, "purged.json", result)
             return result
     workspace, connection = _backend(root, args.workspace)
+    if transaction is not None:
+        require(not (workspace / "purged.json").exists(), "transaction-status-workspace-purged")
+        return connection.call("status", {"transaction": transaction})
     if args.command == "status" and (args.runtime or args.wait_idle):
         require(args.runtime, "wait-idle-requires-runtime")
         require(not (workspace / "purged.json").exists(), "runtime-status-workspace-purged")
@@ -438,6 +462,8 @@ def dispatch(args) -> dict:
                 from .assets import install_inputs
                 inputs = install_inputs(connection, inputs)
             return connection.call("install", inputs, timeout=180)
+        if args.command == "prepare-aggregate":
+            return aggregate_prepare.execute(connection, args, aggregate)
         if args.command == "prepare-state-roots":
             return connection.call("install", {"prepareStateRoots": True}, timeout=180)
         if args.command == "install-tools":
@@ -463,6 +489,9 @@ def dispatch(args) -> dict:
                 inputs["measureRuntime"] = True
             if args.allow_transaction_commands:
                 inputs["allowTransactionCommands"] = True
+            if getattr(args, "with_aggregate_peer", False):
+                inputs["aggregatePeer"] = True
+                return connection.call("test", inputs, timeout=390)
             return connection.call("test", inputs, timeout=315)
         if args.command == "deploy":
             return connection.call("deploy", {"publishOnly": True} if args.publish_only else {}, timeout=MAX_DEPLOY_SECONDS + 15)

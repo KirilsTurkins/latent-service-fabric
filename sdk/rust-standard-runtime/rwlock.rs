@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Cooperative std PAL: a FIFO gate prevents incoming readers passing a writer.
 use crate::cell::Cell;
 use crate::sync::atomic::{Ordering, compiler_fence};

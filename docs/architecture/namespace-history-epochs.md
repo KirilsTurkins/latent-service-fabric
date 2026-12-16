@@ -42,7 +42,5 @@ or grants, and exhaustion refuses rather than wrapping.
 
 The engine-backed epoch tests cover ordinary reopen, old row/minimum tokens,
 scope mismatch, unsigned limits, malformed codecs, recovery pause and command
-or no-state disposition racing history publication. The installed recovery
-gateway now composes those restore/migration owners, while its full native,
-application and packaged acceptance remains separate. The epoch port alone
-does not complete #398/#399.
+or no-state disposition racing history publication. The installed gateway applies these rules when coordinating migration and restore. See the [migration procedure](../operations/transaction-recovery.md#recover-a-fixed-aggregate-migration)
+and [restore review](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore).

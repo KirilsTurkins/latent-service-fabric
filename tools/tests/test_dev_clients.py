@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 
 from tools import build_dev_clients as builder, dev_distribution
@@ -93,6 +94,21 @@ class ClientSelection(unittest.TestCase):
         observed = external_clients(api, config, installed, acquire)
         self.assertFalse(observed["execution"])
         self.assertEqual(set(observed["clients"]), set(client.LANGUAGES))
+
+    def test_client_inventory_scopes_the_license_to_first_party_packages(self):
+        payload = self.root / "inventory"
+        builder.include(payload, builder.ROOT / "sdk/c", "dependencies.lock.json", "clients/c/dependencies.lock.json")
+        vendor = "crates/vendor/bytes/Cargo.toml"
+        builder.include(payload, builder.ROOT, vendor, "clients/rust/" + vendor)
+        project = tomllib.loads((builder.ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+        report = builder.sbom(payload, "a" * 40, project, 0)
+        terms = {item["name"]: item["licenseDeclared"] for item in report["packages"]}
+        self.assertEqual({name for name, value in terms.items() if value == "Elastic-2.0"},
+                         {"client-" + language for language in client.LANGUAGES})
+        self.assertEqual(terms["bytes"], "MIT")
+        self.assertEqual(terms["nghttp2"], "NOASSERTION")
+        self.assertEqual(terms["nanopb"], "NOASSERTION")
+        self.assertEqual(report["dataLicense"], "CC0-1.0")
 
     def test_select_each_language_and_keep_runtime_identity_separate(self):
         for name in client.LANGUAGES:

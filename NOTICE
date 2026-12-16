@@ -5,7 +5,8 @@ Latent Service Fabric (LSF) contains a WebAssembly Component Model runtime,
 host-owned transactional state and capability providers, guest SDKs and external
 clients, native and developer tooling, web delivery, and documentation.
 
-Original LSF work is licensed under the Apache License, Version 2.0; see LICENSE.
+Original LSF work is licensed under the Elastic License 2.0 (ELv2).
+See LICENSE for the complete terms. The SPDX identifier is Elastic-2.0.
 Third-party material retains its own terms and attribution. This notice is
 informational and does not modify those licenses.
 
@@ -24,10 +25,13 @@ LLVM SjLj compiler source backport
   modified identities and upstream commits; no compiler qualification is
   implied by retaining these sources.
 
-TeaVM exception macro fixture
+TeaVM compiler sources and exception macro fixture
   tools/tests/fixtures/teavm_0_15_exceptions.h is the unchanged
   org/teavm/backend/c/exceptions.h resource from teavm-core 0.15.0.
-  Attribution: TeaVM contributors. Terms: Apache-2.0; see LICENSE.
+  sdk/java-guest/fibers/compiler-patch retains upstream TeaVM sources and
+  their original notices. Its README identifies the separate LSF changes.
+  Attribution: TeaVM contributors. Terms: Apache-2.0.
+  See LICENSES/Apache-2.0.txt in the source distribution.
   Its exact SHA-256 is bound by the Java exception-frame tests. The separate
   LSF storage transformation is documented in
   docs/testing/java-exception-frame-storage.md. The retained fixture does
@@ -101,7 +105,7 @@ WASI specification interfaces
   The upstream contributor notice is retained as LICENSE.md in that directory,
   from WebAssembly/wasi-sockets commit
   776770e45258dab68559f1d28b2f5a673af1b4c6. It is separate from the original
-  interface capture; these specification notices are not an LSF Apache grant.
+  interface capture and apply to those upstream definitions.
 
 DISTRIBUTED DEPENDENCIES
 

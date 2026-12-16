@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 from pathlib import Path
 import time
@@ -10,6 +11,7 @@ from . import paths, state
 from .common import MAX_REVISIONS, decode, digest, encode, members, require, sha
 
 CHUNK = 1024 * 1024
+MAX_CHUNK = 8 * CHUNK
 # The captured .NET NativeAOT compiler is larger than the Rust/C bundles.
 # Transfers still admit one bounded bundle plus its verifier and trust inputs.
 MAX_ASSET = 1024 * 1024 * 1024
@@ -56,6 +58,51 @@ def directory(root: Path, identity: str, domain: str | None = None) -> Path:
     return root / ('captures' if domain is not None else 'assets') / sha(identity)[7:]
 
 
+def progress(destination: Path, value: dict) -> dict:
+    complete = (destination / "complete.json").exists()
+    received = {}
+    if not complete:
+        for entry in value["files"]:
+            name = entry["path"]
+            if os.path.lexists(destination / name):
+                checksum, size = paths.digest_file(destination, name, entry["size"])
+                received[name] = {"size": size, "sha256": checksum}
+    return {"identity": value["identity"], "complete": complete,
+            "maxChunkBytes": MAX_CHUNK, "received": received}
+
+
+def resume_plan(observation: dict, record: dict) -> tuple[int, dict]:
+    members(observation, {"identity", "complete"}, {"maxChunkBytes", "received"})
+    require(observation["identity"] == record["identity"] and type(observation["complete"]) is bool,
+            "offline-input-response-identity")
+    # Older helpers send neither field and accept 1 MiB exact replays.
+    chunk = observation.get("maxChunkBytes", CHUNK)
+    require(type(chunk) is int and CHUNK <= chunk <= MAX_CHUNK, "offline-input-chunk-limit")
+    received = observation.get("received", {})
+    entries = {item["path"]: item for item in record["files"]}
+    require(isinstance(received, dict) and received.keys() <= entries.keys()
+            and not (received and observation["complete"]), "offline-input-resume-inventory")
+    for name, prefix in received.items():
+        members(prefix, {"size", "sha256"})
+        require(type(prefix["size"]) is int and 0 <= prefix["size"] <= entries[name]["size"],
+                "offline-input-resume-size")
+        sha(prefix["sha256"])
+    return chunk, received
+
+
+def verify_prefix(descriptor: int, prefix: dict, check) -> int:
+    checksum = hashlib.sha256()
+    remaining = prefix["size"]
+    while remaining:
+        check()
+        data = os.read(descriptor, min(CHUNK, remaining))
+        require(data, "offline-input-changed-during-transfer")
+        checksum.update(data)
+        remaining -= len(data)
+    require("sha256:" + checksum.hexdigest() == prefix["sha256"], "offline-input-conflicting-replay")
+    return prefix["size"]
+
+
 def receive(root: Path, operation: str, arguments: dict) -> dict:
     if operation == "asset-begin":
         value = manifest(arguments)
@@ -70,7 +117,7 @@ def receive(root: Path, operation: str, arguments: dict) -> dict:
             state.atomic(destination, "transfer.json", value)
         else:
             require(state.load(destination, "transfer.json") == value, "partial-or-different-offline-input")
-        return {"identity": value["identity"], "complete": (destination / "complete.json").exists()}
+        return progress(destination, value)
     members(arguments, {"identity"}, {"path", "offset", "bytes", 'domain'})
     destination = directory(root, arguments["identity"], arguments.get('domain'))
     value = manifest(state.load(destination, "transfer.json"))
@@ -89,10 +136,10 @@ def receive(root: Path, operation: str, arguments: dict) -> dict:
     members(arguments, {"identity", "path", "offset", "bytes"}, {'domain'})
     entry = next((entry for entry in value["files"] if entry["path"] == arguments["path"]), None)
     require(entry is not None and type(arguments["offset"]) is int and arguments["offset"] >= 0, "offline-input-chunk-path")
-    require(isinstance(arguments["bytes"], str) and len(arguments["bytes"]) <= (CHUNK + 2) // 3 * 4, "offline-input-chunk-limit")
+    require(isinstance(arguments["bytes"], str) and len(arguments["bytes"]) <= (MAX_CHUNK + 2) // 3 * 4, "offline-input-chunk-limit")
     raw = base64.b64decode(arguments["bytes"], validate=True)
     offset = arguments["offset"]
-    require(0 < len(raw) <= CHUNK and offset + len(raw) <= entry["size"], "offline-input-chunk-limit")
+    require(0 < len(raw) <= MAX_CHUNK and offset + len(raw) <= entry["size"], "offline-input-chunk-limit")
     parent = destination / entry["path"].split("/")[0]
     if not parent.exists():
         paths.new_directory(parent)
@@ -140,14 +187,17 @@ def transfer(connection, sources: dict[str, Path], *, domain: str | None = None)
         record['domain'] = domain
     record["identity"] = digest(encode(record))
     manifest(record)
-    observation = call("asset-begin", record)
-    require(observation["identity"] == record["identity"], "offline-input-response-identity")
+    observation = call("asset-begin", record, timeout=90)
+    chunk, received = resume_plan(observation, record)
     if not observation["complete"]:
         for entry in entries:
             path = sources[entry["path"]]
-            offset = 0
+            prefix = received.get(entry["path"])
             with paths.opened(path.parent, path.name) as descriptor:
-                while raw := os.read(descriptor, CHUNK):
+                require(os.fstat(descriptor).st_size == entry["size"], "offline-input-changed-during-transfer")
+                offset = verify_prefix(descriptor, prefix, check) if prefix is not None else 0
+                while raw := os.read(descriptor, chunk):
+                    require(offset + len(raw) <= entry["size"], "offline-input-changed-during-transfer")
                     response = call("asset-chunk", {"identity": record["identity"], "path": entry["path"],
                         "offset": offset, "bytes": base64.b64encode(raw).decode()})
                     offset += len(raw)

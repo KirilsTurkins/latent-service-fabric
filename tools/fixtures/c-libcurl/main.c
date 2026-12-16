@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #include "probe.h"
 #define CURL_STATICLIB 1
 #include <curl/curl.h>

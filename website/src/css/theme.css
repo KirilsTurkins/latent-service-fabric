@@ -76,6 +76,7 @@ div[role='banner'] { --ifm-color-primary: var(--lsf-link); }
 .pagination-nav__link { border-color: var(--lsf-border); }
 .pagination-nav__link:hover { border-color: var(--lsf-link); background: var(--lsf-raised); }
 .tabs { gap: 0.375rem; padding: 0.5rem; }
+.tabs.lsf-example-languages { flex-wrap: wrap; }
 .tabs__item { color: var(--lsf-text); border: 1px solid var(--lsf-border); border-radius: 0.25rem; min-height: 44px; }
 .tabs__item:hover { background: var(--lsf-raised); }
 .tabs__item--active, .tabs__item--active:hover { color: var(--lsf-tab-text); background: var(--lsf-tab-surface); border-color: var(--lsf-tab-surface); text-decoration: underline; text-underline-offset: 0.25em; }

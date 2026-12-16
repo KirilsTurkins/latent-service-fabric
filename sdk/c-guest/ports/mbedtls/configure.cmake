@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: Elastic-2.0
 # Begin with the released ECDHE/AES-GCM client configuration. Add TLS 1.3,
 # CA date/hostname checks and RSA signatures for ordinary HTTPS servers.
 set(MBEDTLS_CONFIG_BASE_FILE "/source/configs/config-suite-b.h" CACHE FILEPATH "Upstream TLS configuration")

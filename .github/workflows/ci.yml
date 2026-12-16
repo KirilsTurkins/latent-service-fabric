@@ -1251,7 +1251,7 @@ jobs:
           checksum="$(python3 -c 'import tomllib; print(tomllib.load(open("tools/toolchain.toml", "rb"))["sdk"]["gradle_sha256"])')"
           destination="${RUNNER_TEMP}/lsf-gradle"
           mkdir -p "$destination"
-          curl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 180 \
+          curl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 3 --retry-all-errors --retry-max-time 240 --max-time 180 \
             "https://services.gradle.org/distributions/gradle-${version}-bin.zip" -o "$destination/gradle.zip"
           printf '%s  %s\n' "$checksum" "$destination/gradle.zip" | sha256sum --check --strict
           unzip -q "$destination/gradle.zip" -d "$destination"

@@ -148,6 +148,78 @@ chosen retry. The file contains `requestId` and `expectedAbort`, with `commandId
 input and expectations and use a new request ID for the expressly approved
 retry. An ambiguous timeout or an unconfirmed cancellation supplies no fence.
 
+## Private aggregate stream
+
+Use this optional fixture on a new `test-` workspace with the matching
+Development frontend, helper, transaction compiler and signed development
+test node. It supports the six maintained transactional aggregates on
+the local experimental profile. The operator must control the disposable
+node. For the full command sequence, follow
+[Create a stateful capsule](../learn/create-a-stateful-capsule.mdx#prepare-a-private-event-stream).
+
+The candidate download option `--aggregate-peer` stages the
+[NATS 2.14.6 Linux archive](https://github.com/nats-io/nats-server/releases/download/v2.14.6/nats-server-v2.14.6-linux-amd64.tar.gz).
+Its size is 6,874,606 bytes and its SHA-256 is
+`61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c`.
+Download and setup alone do not extract or run the server. With explicit
+operator consent the Linux helper checks the transfer and the selected
+binary again. It runs the peer on loopback with TLS, separate operator and
+publisher credentials and a private file store. No broker port is forwarded
+to the frontend. The application receives only the public stream profile.
+
+### What the operator reviews
+
+Use `dev prepare-aggregate --workspace test-stateful --consent-test-fixtures`
+with one `--step` at a time. Stop if the signed publication, configuration,
+caller or plan has changed. Only use the installation's own operator login.
+
+| Step | Node | Expected observation |
+| --- | --- | --- |
+| `configure` | Fresh, stopped | A new `--output` file for the selected guest and the stream observed at creation. Use `--peer-archive` from the staged inputs. |
+| `profile` | Configured | The same profile at a new output path. Never overwrite a reviewed project. |
+| `review` | Stopped after publication | Three selectors for the signed component, with delivery bound to the observed stream. |
+| `plan` | Running with operations disabled | The proposed namespace, grants and review digest. No policy changes. |
+| `grant` | Same running node | Exact live plan matching `--review-sha256`. Each confirmed policy has its own receipt. A changed generation stops setup. |
+| `activate` | Stopped after deployment | The exact deployed publication and reviewed selectors. |
+| `create` | Running with management access | A committed, audited creation for `examples` and `transactional-aggregate`, incarnation one. Restart before invoking. |
+| `observe` | Running after creation | Application lookup of `--client-key` and `--effect-id`, then a bounded check of the original stream. |
+
+From review onward, include `--publication` with the full signed ID.
+Review the three provider bindings and three policies. The application
+caller `aggregate-user` may access the example state, stage an event and
+inspect its effect. The operator may create and inspect the namespace.
+Only the dispatch service may publish `updated`. Add one binding and one
+policy per mandatory runtime import in the
+[guest table](#publish-and-bind-a-disposable-aggregate). The namespace
+has room for 64 state keys, 64 results and 96 effects. Check the byte
+quotas and schema in the plan as well.
+
+### Delivery and recovery
+
+The private stream `DURABLE` accepts the single subject
+`lsf.deferred.allowed`. It holds at most 64 messages or 1 MiB and has a
+30-second duplicate window. The fixture checks one first update with a
+message ID derived from its effect ID. A broker acknowledgement proves
+acceptance there. It cannot prove downstream consumption.
+
+Use `--with-aggregate-peer` only with the explicit update test on this
+fresh workspace. It checks the original stream incarnation before allowing
+the command and waits for the dispatcher separately. A commit can outlast
+the observation window. For a lost response check `dev status`, then
+`dev recover` when an operation is pending. Recovery looks up the
+original ID. For policy installation review the same plan again after
+recovery. Previously confirmed grants must still match. For namespace
+creation require its original audited receipt before restarting. For a
+settled update, [read the outcome](#inspect-a-settled-command) first.
+Use `observe` to allow a pending delivery and check the matching stream
+message. Do not retry the update to obtain an acknowledgement.
+
+After confirming the outcome, stop the node and explicitly purge the
+disposable workspace. This removes its private broker files and node
+credentials. The project, downloaded archives and exported profile stay
+with the developer. A new workspace creates a different stream identity.
+Rebuild with that profile instead of copying the previous grants.
+
 ## Publish and bind a disposable aggregate
 
 Start with the [reviewed aggregate profile](../component-development/transactional-authoring.md#bind-the-aggregate-to-a-reviewed-event-destination).
@@ -294,6 +366,41 @@ before submission. If a response is lost, the operation stays in the workspace
 journal. Run `latent-dev dev recover --workspace test-stateful` to look up that
 original client key. Recovery issues a read against the retained command and
 keeps the operation pending when its disposition is still unknown.
+
+### Inspect a settled command
+
+Use the original `transactionCommand.clientKey` from the scenario result,
+or the operation ID used by `dev recover`. If the terminal output was lost,
+`latent-dev dev status --workspace test-stateful` lists the saved keys under
+`result.workflow.recentTransactionKeys`. They follow settlement order and
+share the workspace's 32-entry history with other operations. They identify
+requests, not grants. Match the key to your request before using the result.
+
+With the retained node running, read the selected attempt as its original
+application subject. Use an effect ID from that commit for the second
+command. A rejected edit has no receipt or linked effects.
+
+```bash
+latent-dev dev status --workspace test-stateful --client-key "$ClientKey"
+latent-dev dev status --workspace test-stateful --client-key "$ClientKey" \
+  --effect-id "$EffectId"
+```
+
+Check `result.transactionCommand.disposition`, `attemptId`, `receiptId`,
+`payloadAvailable` and `effectIds`. The second call reads the same command,
+verifies membership, then asks the node for that one effect. Check
+`result.effect.disposition` and `dispatchAttempt` independently. These two
+observations can occur at different times. A provider acknowledgement
+does not establish that the final recipient acted on the message.
+
+Status uses the saved namespace incarnation, publication, entity, caller
+and attempt. The node rechecks the caller's current permissions. Neither
+lookup submits a mutation, clears a pending operation or returns payloads,
+provider receipt contents or credentials. If the operation is still pending,
+use `dev recover` first. If you have an older helper or the local selector
+has aged out, use the [authenticated node CLI](../operations/transaction-recovery.md)
+with the original identity. Local history rotation says nothing about the
+node's retention window.
 
 ### Exercise a packaged order draft
 

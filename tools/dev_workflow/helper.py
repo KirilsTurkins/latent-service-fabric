@@ -234,7 +234,8 @@ def dispatch(request: dict) -> dict:
         members(arguments, {"prepareStateRoots"})
         require(arguments["prepareStateRoots"] is True, "explicit-state-root-preparation-required")
     create = operation in {"install", "asset-begin", "capture-begin", "purge"} and not prepare_state_roots
-    existing_root = prepare_state_roots or operation in {"preflight", "executable-approval-request", "doctor"}
+    transaction_status = operation == "status" and "transaction" in arguments
+    existing_root = prepare_state_roots or transaction_status or operation in {"preflight", "executable-approval-request", "doctor"}
     controller = root_directory(create=False) if existing_root else root_directory()
     root = state.workspace(controller, request["workspace"], create=create)
     if operation == "preflight":
@@ -252,6 +253,13 @@ def dispatch(request: dict) -> dict:
         if not result["accepted"] and (root / CHILD / "project.json").exists():
             return build_control.cancel(root / CHILD, arguments["buildId"], arguments["reason"])
         return result
+    if transaction_status:
+        from .node_transaction_status import inspect
+        members(arguments, {"transaction"})
+        with state.lock(root):
+            require(not state.helper_purged(root), "workspace-purged-create-new-workspace")
+            cli, journal = client(root, deadline=time.monotonic() + 15)
+            return inspect(root, cli, journal, arguments["transaction"])
     if operation in {"status", "logs", "down", "up"}:
         from . import service
         if operation == "up":
@@ -345,6 +353,10 @@ def dispatch(request: dict) -> dict:
             members(arguments, set(), {"publishOnly"})
             return deploy(root, publish_only=arguments.get("publishOnly", False))
         if operation == "prepare-test":
+            if "aggregate" in arguments:
+                from .aggregate_operator import perform
+                members(arguments, {"aggregate"})
+                return perform(root, arguments["aggregate"])
             from .node_test_profile import prepare
             members(arguments, {"consent", "admission"}, {"toolRoot", "fixtures"})
             installation(root)
@@ -369,6 +381,9 @@ def dispatch(request: dict) -> dict:
                         return {"dependency": "localService", "result": child_journal.recover(child_cli.lookup)}
                 from .workflow_status import observe
                 return {"state": "no-pending-operation", "workflow": observe(root)}
+            if pending["kind"] == "aggregate-create":
+                from . import aggregate_namespace
+                return aggregate_namespace.recover(cli, journal, pending)
             if pending["kind"] == "transaction-command":
                 from . import node_transaction_command
                 if "caller" in pending["intent"]:
@@ -405,6 +420,9 @@ def dispatch(request: dict) -> dict:
 
 def test(root: Path, arguments: dict) -> dict:
     from .node_scenarios import run
+    if "aggregatePeer" in arguments:
+        from .aggregate_operator import exercise
+        return exercise(root, arguments, run)
     return run(root, arguments)
 
 

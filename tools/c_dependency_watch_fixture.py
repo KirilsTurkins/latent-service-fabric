@@ -13,7 +13,7 @@ PRIMARY_FILES = {
                b'const char *outside_badge(void) { return badge; }\n',
     'badge.h': b'static const char badge[] = "captured watch data";\n',
 }
-SOURCE = r'''/* SPDX-License-Identifier: Apache-2.0 */
+SOURCE = r'''/* SPDX-License-Identifier: Elastic-2.0 */
 #include "lsf/text.h"
 LIBRARY_INCLUDE
 static bool watch_append(char *text, size_t *length, const uint8_t *bytes, size_t count) {

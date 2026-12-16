@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Closed guest-local symbols used by the captured futures-timer port. These
 //! are defined Core functions, not ambient host imports. Full private-call and
 //! pointer-origin authentication remains a separate compiler qualification gate.

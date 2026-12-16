@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #ifndef LSF_GUEST_STREAMING_H
 #define LSF_GUEST_STREAMING_H
 #include "guest.h"

@@ -152,7 +152,10 @@ jobs:
           """
           old_guard = b'        assert_ne!(self.owner.get(), Some(current), "recursive logical mutex lock");\n'
           assert current.count(comment) == 1 and old_guard not in current
-          old = current.replace(comment, old_guard)
+          # The historical negative control also predates the LSF license change.
+          header = b'// SPDX-License-Identifier: Elastic-2.0\n'
+          assert current.startswith(header)
+          old = b'// SPDX-License-Identifier: MIT OR Apache-2.0\n' + current.removeprefix(header).replace(comment, old_guard)
           assert hashlib.sha256(old).hexdigest() == "f644c9d6356c12e9467354267b34fd66353dd9c659b812b849a391545c690090"
 
           with tempfile.TemporaryDirectory(prefix="rust-mutex-reuse-", dir=sys.argv[1]) as temporary:

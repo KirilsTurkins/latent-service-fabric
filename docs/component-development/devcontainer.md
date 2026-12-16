@@ -134,6 +134,87 @@ use `/workspaces/project`. Recipe trust, six-language tool installation,
 source synchronization, watch and uncertain-operation recovery use the existing
 controller; the container introduces no second build or node lifecycle.
 
+## Use a transaction candidate
+
+This is the optional container frontend for the
+[stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
+Download the [Development candidate](../start/developer-setup.md#download-transaction-candidates)
+on Windows with `--backend devcontainer`, `--aggregate-peer` and the selected
+guest language. Keep `$SelectionSha256` from the verified downloader.
+Use a new project parent.
+Before following **Prepare reviewed inputs** above, select the Linux
+frontend as follows. Keep this PowerShell terminal open.
+
+```powershell
+$Language = 'rust'
+$Inputs = "$HOME/LSF-transaction"
+$Frontend = "$Inputs/frontend/bin/latent-dev.exe"
+$State = "$env:LOCALAPPDATA/LatentDev-container"
+$Project = "$HOME/Projects/Container example"
+$Verifier = (Get-Command gh.exe -CommandType Application).Source
+$Pin = 'sha256:' + (Get-FileHash -LiteralPath $Verifier -Algorithm SHA256).Hash.ToLowerInvariant()
+$Version = (Get-Content -Raw -LiteralPath "$Inputs/developer-policy.json" | ConvertFrom-Json).version
+$Linux = & $Frontend --state-root $State dev acquire --bundle-directory "$Inputs/linux" `
+    --publisher-policy "$Inputs/developer-policy.json" --trusted-root "$Inputs/trusted_root.jsonl" `
+    --verifier $Verifier --verifier-sha256 $Pin --version $Version --target linux-x86_64 --allow-candidate
+if ($LASTEXITCODE -ne 0) { throw 'Linux frontend verification failed.' }
+$Bundle = ($Linux | ConvertFrom-Json).result.bundle
+New-Item -ItemType Directory -Path $Project -ErrorAction Stop | Out-Null
+```
+
+Generate, review and start the container as described above. Prepare its
+private SSH identity and `/home/latent-dev/ssh-backend.json`. Skip the
+separate `dev connect` and `dev up` example. The node stays on the SSH
+peer. Check the full ID of the new container before transferring inputs.
+Use **PowerShell 7.4 or newer** for the binary pipe. Review the listed
+files and the selected directories first. Keep signing keys, tokens and
+SSH material out of this transfer.
+
+```powershell
+if ($Container -notmatch '^[0-9a-f]{64}$') { throw 'Select the new container by full ID.' }
+docker exec $Container mkdir -m 700 /home/latent-dev/inputs
+if ($LASTEXITCODE -ne 0) { throw 'Choose a new private input directory.' }
+tar -C $Inputs -cf - native "$Language-transaction" candidate.json developer-policy.json native-policy.json `
+    gh-linux trusted_root.jsonl nats-server-v2.14.6-linux-amd64.tar.gz | docker exec -i $Container `
+    tar --no-same-owner --no-same-permissions -C /home/latent-dev/inputs -xf -
+if ($LASTEXITCODE -ne 0) { throw 'Incomplete candidate transfer.' }
+docker exec $Container chmod 700 /home/latent-dev/inputs/gh-linux
+if ($LASTEXITCODE -ne 0) { throw 'Verifier unavailable.' }
+```
+
+Define this shortcut in both terminals with the same `$Container` ID.
+It always selects the packaged frontend and the same private state root.
+The container needs no GitHub login or host Python interpreter.
+
+```powershell
+function dev {
+    docker exec $Container /opt/latent-dev/bin/latent-dev --state-root /home/latent-dev/state dev @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect the original workspace operation.' }
+}
+```
+
+Run setup once in the first terminal. The project is a child of the
+mounted directory. Its `app` folder will be visible in the host editor.
+
+```powershell
+$Inputs = '/home/latent-dev/inputs'
+$Workspace = 'test-stateful'
+$Project = '/workspaces/project/counter'
+$Setup = (dev setup-transaction --inputs $Inputs --workspace $Workspace --language $Language `
+    --port 18083 --ssh-backend /home/latent-dev/ssh-backend.json `
+    --selection-sha256 $SelectionSha256 --consent-install | ConvertFrom-Json).result
+$Bundle = $Setup.bundle
+$TransactionTools = $Setup.transactionTools
+$TransactionTemplate = $Setup.transactionTemplate
+$OrderDraftTemplate = $Setup.orderDraftTemplate
+```
+
+Continue with [prepare a private event stream](../learn/create-a-stateful-capsule.mdx#prepare-a-private-event-stream).
+The operator configures the fixture on the Linux peer. Its public profile
+is exported to the container inputs directory.
+Keep using the container shortcut for startup, watch, status, recovery and
+cleanup. The remote operator configures the disposable node.
+
 ## Stop and retain state
 
 Run `dev down --workspace my-project` through the same CLI prefix and check its

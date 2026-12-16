@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #ifndef LSF_LIBCURL_THREADED_HTTP_H
 #define LSF_LIBCURL_THREADED_HTTP_H
 

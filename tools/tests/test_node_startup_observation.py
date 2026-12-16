@@ -48,6 +48,20 @@ class SupervisorStartupObservation(unittest.TestCase):
         self.assertEqual(self.drain(raw), report())
         self.assertIsNone(self.drain(b"", raw))
 
+    def test_protected_startup_and_event_binding_refusals_remain_closed(self):
+        for reason in ("admission-restart-clock-floor", "configured-bindings-differ-from-durable-definitions",
+                       "requirements-missing", "requirements-mismatch", "contract-mismatch",
+                       "provider-mismatch", "credential-mismatch"):
+            with self.subTest(reason=reason):
+                value = report()
+                row = value["observations"][0]
+                value["terminalFailure"] = {"owner": "authority", "reason": reason}
+                stage = "supplyChainCatalog" if reason.startswith("admission-") else "effectAuthority"
+                row.update(stage=stage, failure=value["terminalFailure"])
+                self.assertEqual(self.drain(encoded(value)), value)
+                row["failure"]["reason"] += ":private"
+                self.assertIsNone(self.drain(encoded(value)))
+
     def test_ambiguous_truncated_oversized_and_post_ready_reports_are_omitted(self):
         for raw in (encoded() * 2, encoded()[:-1], encoded() + b"truncated",
                     encoded() + b"x" * 17000 + b"\n", b"a private line\n" * 18000 + encoded(),

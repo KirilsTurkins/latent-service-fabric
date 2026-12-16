@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Bounded owner/lifecycle half of the captured executor's guest-local bridge.
 //! Root's two-phase registration owns this backing before pool allocation.
 //! No new owner grants or user future execution occur in this state machine.

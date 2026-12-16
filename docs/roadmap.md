@@ -24,15 +24,19 @@ describe the remaining production requirements.
 
 ## Phase 4: state and effects
 
-**Status: implementation in progress; collective acceptance and a new public
-release remain outstanding.**
-[Epic #379](https://github.com/KirilsTurkins/latent-service-fabric/issues/379)
-and [gate #407](https://github.com/KirilsTurkins/latent-service-fabric/issues/407)
-own the complete state/effect delivery. The
-[host-owned transaction decision](../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
-and [state/effect architecture](architecture/state-and-effects.md) define one
-namespace transaction, conservative serializable conflict checks, atomic
-state/outbox/result/inbox persistence and independent fresh queries.
+Development includes single-node transactions on Linux. The released
+alpha.5 toolkit predates this profile. Use
+[approved Development candidates](start/developer-setup.md#download-transaction-candidates)
+for a disposable workspace. The
+[delivery review](https://github.com/KirilsTurkins/latent-service-fabric/issues/405),
+[published walkthrough](https://github.com/KirilsTurkins/latent-service-fabric/issues/406)
+and [collective gate](https://github.com/KirilsTurkins/latent-service-fabric/issues/407)
+remain open under [#379](https://github.com/KirilsTurkins/latent-service-fabric/issues/379).
+
+The [host-owned transaction decision](../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
+and [state/effect architecture](architecture/state-and-effects.md) define
+one namespace transaction, conservative serializable conflict checks,
+atomic state/outbox/result/inbox persistence and independent fresh queries.
 
 | Merged implementation area | Maintained guide or contract |
 | --- | --- |
@@ -41,28 +45,37 @@ state/outbox/result/inbox persistence and independent fresh queries.
 | Durable claims, transitions and separately authorized deferred providers | [Dispatch storage](development/durable-dispatch-storage.md), [deferred HTTP installation](development/deferred-http-installation.md), [JetStream](development/deferred-jetstream.md) |
 | Current caller-scoped management, installed RPCs and shared HTTP routes | [Installed RPCs](development/installed-transaction-rpc.md), [HTTP boundary](development/transaction-http-v1.md), [transaction recovery](operations/transaction-recovery.md) |
 | Guest templates, six external transaction facades and reference application | [Transactional guest](component-development/transactional-authoring.md), [transaction clients](development/transaction-clients.md), [order drafts](../examples/stateful-reference/README.md) |
-| Linked retention, command-floor retirement, checkpoint/restore and format custody | [Linked retention](architecture/state-and-effects.md#incoming-identity-formats-and-linked-retention), [retirement reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-12/pr974-reconciliation.md), [checkpoints](development/transaction-checkpoint.md) |
+| Linked retention, command-floor retirement, checkpoint/restore and format custody | [Linked retention](architecture/state-and-effects.md#incoming-identity-formats-and-linked-retention), [retirement reconciliation](operations/transaction-recovery.md#inspect-unresolved-effects-before-retiring-a-publication), [checkpoints](development/transaction-checkpoint.md) |
 
-The [installed recovery guide](testing/installed-transaction-recovery.md)
-tracks the remaining terminal and pending scenarios. The [six-guest evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase4-guest-progress-2026-11-09.md)
-covers specific signed components and brokers. Operators can configure outbound
-JetStream effects today. [Transactional incoming triggers](runtime/nats-triggers.md#transactional-inbox-status)
-still require protected source custody before standalone installation can open.
+[Create a stateful capsule](learn/create-a-stateful-capsule.mdx),
+[install a client](learn/install-a-transaction-client.mdx) or
+[recover an Order Draft](learn/recover-a-draft.mdx) in the shared browser
+application. Each of the six guest languages can serve the core flow. Each
+external client can submit edits and recover original results independently
+of the guest choice.
 
-Strict commands stage business state and intents; the host decides commitment
-only after accepted work retires and staging seals. Immediate irreversible calls
-are denied. Result lookup needs current read authority and preserves the original
-identity; local timeout or cancellation supplies no abort proof. Compatible
-upgrades preserve pending formats and linked protection. Older-history restore
-preserves the business incarnation, advances the recovery epoch and starts
-dispatch paused. Code rollback cannot rewind state or external actions.
-[Restore identity and the remaining decision](architecture/namespace-history-epochs.md)
+For an incoming event, [enroll the protected source](testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+before starting a [transactional pull consumer](runtime/nats-triggers.md#transactional-inbox-status).
+The outbox publisher uses separate authority. A commit can stage a JetStream
+publication or an HTTPS request. Only the provider can acknowledge delivery.
 
-Phase 4 does not add a production Windows node, Mac/ARM64 support, general SQL,
-external database, cluster routing or durable workflows. Its remaining platform,
-SDK, migration, restore and application matrices are acceptance work, not implied
-support. The independent SDK library gates do not redefine the core transaction
-model.
+Strict commands stage business state and intents. The host decides commitment
+after accepted work retires and staging seals. Result lookup requires current
+read authority. A local timeout or cancellation leaves the outcome unresolved.
+Compatible upgrades preserve pending formats and linked protection.
+[Older-history restore](architecture/namespace-history-epochs.md) preserves
+the business incarnation, advances the recovery epoch and pauses dispatch
+for reconciliation. Code rollback cannot rewind state or external actions.
+
+Review [executed guest and client combinations](testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations),
+[recovery scenarios](https://github.com/KirilsTurkins/latent-service-fabric/issues/403)
+and [resource measurements](https://github.com/KirilsTurkins/latent-service-fabric/issues/404)
+with their [workloads and limits](../benchmarks/state-throughput/README.md).
+Results cover the selected packages, local filesystems and process failures.
+They establish neither power-loss durability across arbitrary hardware nor
+a production service-level objective. Windows uses a Linux backend for stateful
+work. Native Windows production nodes, Mac/ARM64, general SQL, distributed
+transactions and durable workflows remain outside this profile.
 
 ## Phase 5: cluster
 

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 AND MIT
+/* SPDX-License-Identifier: Elastic-2.0 AND MIT
  * Shared selected HTTP profile: ordinary file APIs are explicitly unsupported.
  * The exact musl match layout/globfree body below is retained from Zig 0.16.0;
  * see libfetch/upstream/musl-COPYRIGHT and libfetch/UPSTREAM.json.

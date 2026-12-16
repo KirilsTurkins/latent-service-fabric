@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Actual timer/Delay/root/physical-wait source with explicit native host ports.
 #![allow(dead_code)]
 include!("timer_driver_support.rs.inc");

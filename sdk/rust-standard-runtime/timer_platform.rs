@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Concrete selected-PAL operations used by the bounded timer driver. Native
 //! controls replace these ports explicitly; they do not prove engine progress.
 use super::executor_root::{self, Callbacks};

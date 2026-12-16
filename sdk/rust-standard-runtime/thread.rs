@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Selected pinned std PAL. Native handle ownership stays in the real registry.
 use crate::ffi::CStr;
 use crate::io;

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0
+/* SPDX-License-Identifier: Elastic-2.0
  * Included only by the optional C stream profile. Snapshot inputs before a
  * suspension and publish revents only after a successful observation.
  */

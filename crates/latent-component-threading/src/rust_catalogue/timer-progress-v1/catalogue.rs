@@ -2,9 +2,9 @@
 // Full bodies are borrowed from the immutable original image, never supplied by a guest.
 use super::{Node, Reference, Root, Signature, Target};
 pub(super) static BODIES: &[u8] = include_bytes!("original-body-image.bin");
-pub(super) const ORIGIN_HEAD: &str = "bf76746b082ccf9608e97622ae050fe0f5e36cc6";
-pub(super) const ORIGIN_RECIPE: &str = "sha256:6fe8df817f9eb4c8ae0d387bf47d3a457c8341926795419a6c8d2432f46ba058";
-pub(super) const BODY_DIGEST: &str = "sha256:7bd62f075db07ad3d6b685b8b29de7dbd84ba28ac447532e1b7262f069eccaca";
+pub(super) const ORIGIN_HEAD: &str = "e3adb0fa1335a828f7bcc8b824034bcd33340a25";
+pub(super) const ORIGIN_RECIPE: &str = "sha256:551f8abb2258bcfcea839f5290b9215f57c780fa5ce27b707eb0118dc0202e3c";
+pub(super) const BODY_DIGEST: &str = "sha256:5c22e75ca8cdebf3eb8bc449b30253a838269ed8031325678f78e29ef6077410";
 pub(super) static ROOTS: &[Root] = &[
 Root { node: 1382, export: Some("__lsf_rust_pool_request") },
 Root { node: 1381, export: Some("__lsf_rust_pool_prepare") },
@@ -27,13 +27,13 @@ Root { node: 245, export: None },
 Root { node: 259, export: None },
 ];
 pub(super) static NODES: &[Node] = &[
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RINvMNtNtCsbaq84OgtnfG_3std6thread7builderNtB3_7Builder15spawn_uncheckedNCNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB1g_9PoolState17ensure_generation0uEB1i_", start: 0, size: 122, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RINvMNtNtCsbaq84OgtnfG_3std6thread7builderNtB3_7Builder15spawn_uncheckedNCNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB1g_9PoolState17ensure_generation0uEB1i_", start: 0, size: 122, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 49, extent: 5, kind: 0, addend: 0, target: Target::Definition(1) },
 Reference { offset: 116, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,127,127,127,127], results: &[] }, name: "_RINvNtNtCsbaq84OgtnfG_3std6thread9lifecycle15spawn_uncheckedNCNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB14_9PoolState17ensure_generation0uEB16_", start: 122, size: 871, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,127,127,127,127], results: &[] }, name: "_RINvNtNtCsbaq84OgtnfG_3std6thread9lifecycle15spawn_uncheckedNCNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB14_9PoolState17ensure_generation0uEB16_", start: 122, size: 871, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 18, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 38, extent: 5, kind: 3, addend: 0, target: Target::Definition(1297) },
@@ -42,11 +42,11 @@ Reference { offset: 80, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 88, extent: 5, kind: 0, addend: 0, target: Target::Definition(800) },
 Reference { offset: 115, extent: 5, kind: 0, addend: 0, target: Target::Definition(1424) },
 Reference { offset: 163, extent: 5, kind: 0, addend: 0, target: Target::Definition(543) },
-Reference { offset: 218, extent: 5, kind: 0, addend: 0, target: Target::Definition(44) },
+Reference { offset: 218, extent: 5, kind: 0, addend: 0, target: Target::Definition(47) },
 Reference { offset: 258, extent: 5, kind: 0, addend: 0, target: Target::Definition(1298) },
-Reference { offset: 270, extent: 5, kind: 0, addend: 0, target: Target::Definition(55) },
+Reference { offset: 270, extent: 5, kind: 0, addend: 0, target: Target::Definition(58) },
 Reference { offset: 310, extent: 5, kind: 0, addend: 0, target: Target::Definition(1299) },
-Reference { offset: 319, extent: 5, kind: 0, addend: 0, target: Target::Definition(54) },
+Reference { offset: 319, extent: 5, kind: 0, addend: 0, target: Target::Definition(57) },
 Reference { offset: 362, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
 Reference { offset: 372, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 2, delegate: Some(1306), signature: Signature { params: &[127,127], results: &[127] } } },
 Reference { offset: 526, extent: 5, kind: 0, addend: 0, target: Target::Definition(431) },
@@ -63,27 +63,27 @@ Reference { offset: 839, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 851, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 Reference { offset: 864, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_4list7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEEE7releaseNCNvXs4_B5_INtB5_6SenderB1h_ENtNtNtB1m_3ops4drop4Drop4drops_0ECshE7ulslybXJ_16futures_executor", start: 993, size: 112, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_4list7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEEE7releaseNCNvXs4_B5_INtB5_6SenderB1h_ENtNtNtB1m_3ops4drop4Drop4drops_0ECs1pPYSVDV6Ns_16futures_executor", start: 993, size: 112, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(3) },
 Reference { offset: 94, extent: 5, kind: 0, addend: 0, target: Target::Definition(4) },
 Reference { offset: 106, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE18disconnect_sendersCshE7ulslybXJ_16futures_executor", start: 1105, size: 106, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE18disconnect_sendersCs1pPYSVDV6Ns_16futures_executor", start: 1105, size: 106, references: &[
 Reference { offset: 38, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 50, extent: 5, kind: 0, addend: 0, target: Target::Definition(124) },
 Reference { offset: 90, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 96, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counter7CounterINtNtB1f_4list7ChannelINtNtB4_6result6ResultuNtNtNtB1j_2io5error5ErrorEEEEECshE7ulslybXJ_16futures_executor", start: 1211, size: 65, references: &[
-Reference { offset: 9, extent: 5, kind: 0, addend: 0, target: Target::Definition(50) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counter7CounterINtNtB1f_4list7ChannelINtNtB4_6result6ResultuNtNtNtB1j_2io5error5ErrorEEEEECs1pPYSVDV6Ns_16futures_executor", start: 1211, size: 65, references: &[
+Reference { offset: 9, extent: 5, kind: 0, addend: 0, target: Target::Definition(53) },
 Reference { offset: 21, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
 Reference { offset: 33, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 45, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 59, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_4list7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEE7releaseNCNvXs4_B5_INtB5_6SenderB1h_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drops_0EB1l_", start: 1276, size: 124, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_4list7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEE7releaseNCNvXs4_B5_INtB5_6SenderB1h_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drops_0EB1l_", start: 1276, size: 124, references: &[
 Reference { offset: 37, extent: 5, kind: 0, addend: 0, target: Target::Definition(3) },
 Reference { offset: 67, extent: 5, kind: 0, addend: 0, target: Target::Definition(6) },
 Reference { offset: 79, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
@@ -91,48 +91,48 @@ Reference { offset: 91, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 103, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 117, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs2_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropB10_", start: 1400, size: 145, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs2_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropB10_", start: 1400, size: 145, references: &[
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
-Reference { offset: 103, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 103, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 Reference { offset: 138, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc3vec3VecNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryEECshE7ulslybXJ_16futures_executor", start: 1545, size: 43, references: &[
-Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc3vec3VecNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryEECs1pPYSVDV6Ns_16futures_executor", start: 1545, size: 43, references: &[
+Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(52) },
 Reference { offset: 36, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_4zero7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEEE7releaseNCNvXs4_B5_INtB5_6SenderB1h_ENtNtNtB1m_3ops4drop4Drop4drops0_0ECshE7ulslybXJ_16futures_executor", start: 1588, size: 83, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_4zero7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEEE7releaseNCNvXs4_B5_INtB5_6SenderB1h_ENtNtNtB1m_3ops4drop4Drop4drops0_0ECs1pPYSVDV6Ns_16futures_executor", start: 1588, size: 83, references: &[
 Reference { offset: 35, extent: 5, kind: 0, addend: 0, target: Target::Definition(9) },
 Reference { offset: 63, extent: 5, kind: 0, addend: 0, target: Target::Definition(10) },
 Reference { offset: 76, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE10disconnectCshE7ulslybXJ_16futures_executor", start: 1671, size: 72, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE10disconnectCs1pPYSVDV6Ns_16futures_executor", start: 1671, size: 72, references: &[
 Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 35, extent: 5, kind: 0, addend: 0, target: Target::Definition(124) },
 Reference { offset: 46, extent: 5, kind: 0, addend: 0, target: Target::Definition(124) },
 Reference { offset: 55, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 61, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtNtNtCsbaq84OgtnfG_3std4sync6poison5mutex5MutexNtNtNtBI_4mpmc4zero5InnerEECshE7ulslybXJ_16futures_executor", start: 1743, size: 57, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtNtNtCsbaq84OgtnfG_3std4sync6poison5mutex5MutexNtNtNtBI_4mpmc4zero5InnerEECs1pPYSVDV6Ns_16futures_executor", start: 1743, size: 57, references: &[
 Reference { offset: 7, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
 Reference { offset: 18, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 29, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 40, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_5array7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEEE7releaseNCNvXs4_B5_INtB5_6SenderB1i_ENtNtNtB1n_3ops4drop4Drop4drop0ECshE7ulslybXJ_16futures_executor", start: 1800, size: 112, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_5array7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEEE7releaseNCNvXs4_B5_INtB5_6SenderB1i_ENtNtNtB1n_3ops4drop4Drop4drop0ECs1pPYSVDV6Ns_16futures_executor", start: 1800, size: 112, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(12) },
 Reference { offset: 94, extent: 5, kind: 0, addend: 0, target: Target::Definition(13) },
 Reference { offset: 106, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE18disconnect_sendersCshE7ulslybXJ_16futures_executor", start: 1912, size: 112, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE18disconnect_sendersCs1pPYSVDV6Ns_16futures_executor", start: 1912, size: 112, references: &[
 Reference { offset: 44, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 56, extent: 5, kind: 0, addend: 0, target: Target::Definition(124) },
 Reference { offset: 96, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 102, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counter7CounterINtNtB1f_5array7ChannelINtNtB4_6result6ResultuNtNtNtB1j_2io5error5ErrorEEEEECshE7ulslybXJ_16futures_executor", start: 2024, size: 128, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counter7CounterINtNtB1f_5array7ChannelINtNtB4_6result6ResultuNtNtNtB1j_2io5error5ErrorEEEEECs1pPYSVDV6Ns_16futures_executor", start: 2024, size: 128, references: &[
 Reference { offset: 35, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 48, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
 Reference { offset: 60, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
@@ -142,14 +142,14 @@ Reference { offset: 96, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 122, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_5array7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEE7releaseNCNvXs4_B5_INtB5_6SenderB1i_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drop0EB1m_", start: 2152, size: 112, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB3_6SenderINtNtB5_5array7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEE7releaseNCNvXs4_B5_INtB5_6SenderB1i_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drop0EB1m_", start: 2152, size: 112, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(12) },
 Reference { offset: 94, extent: 5, kind: 0, addend: 0, target: Target::Definition(15) },
 Reference { offset: 106, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counter7CounterINtNtB1f_5array7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEEEEB2s_", start: 2264, size: 128, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counter7CounterINtNtB1f_5array7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEEEEB2s_", start: 2264, size: 128, references: &[
 Reference { offset: 35, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 48, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
 Reference { offset: 60, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
@@ -159,23 +159,23 @@ Reference { offset: 96, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 122, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_4list7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1m_ENtNtNtB1r_3ops4drop4Drop4drops_0ECshE7ulslybXJ_16futures_executor", start: 2392, size: 136, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_4list7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1m_ENtNtNtB1r_3ops4drop4Drop4drops_0ECs1pPYSVDV6Ns_16futures_executor", start: 2392, size: 136, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 78, extent: 5, kind: 0, addend: 0, target: Target::Definition(17) },
 Reference { offset: 118, extent: 5, kind: 0, addend: 0, target: Target::Definition(4) },
 Reference { offset: 130, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE20discard_all_messagesCshE7ulslybXJ_16futures_executor", start: 2528, size: 351, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE20discard_all_messagesCs1pPYSVDV6Ns_16futures_executor", start: 2528, size: 351, references: &[
 Reference { offset: 40, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 126, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 209, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 247, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 275, extent: 5, kind: 0, addend: 0, target: Target::Definition(122) },
-Reference { offset: 294, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 294, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 Reference { offset: 334, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_4list7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1m_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drops_0EB1q_", start: 2879, size: 148, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_4list7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1m_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drops_0EB1q_", start: 2879, size: 148, references: &[
 Reference { offset: 61, extent: 5, kind: 0, addend: 0, target: Target::Definition(19) },
 Reference { offset: 91, extent: 5, kind: 0, addend: 0, target: Target::Definition(6) },
 Reference { offset: 103, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
@@ -183,52 +183,52 @@ Reference { offset: 115, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 127, extent: 5, kind: 0, addend: 0, target: Target::Definition(7) },
 Reference { offset: 141, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE20discard_all_messagesB10_", start: 3027, size: 346, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE20discard_all_messagesB10_", start: 3027, size: 346, references: &[
 Reference { offset: 40, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 126, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 210, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 250, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 273, extent: 5, kind: 0, addend: 0, target: Target::Definition(123) },
-Reference { offset: 289, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 289, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 Reference { offset: 329, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_4zero7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1m_ENtNtNtB1r_3ops4drop4Drop4drops0_0ECshE7ulslybXJ_16futures_executor", start: 3373, size: 83, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_4zero7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1m_ENtNtNtB1r_3ops4drop4Drop4drops0_0ECs1pPYSVDV6Ns_16futures_executor", start: 3373, size: 83, references: &[
 Reference { offset: 35, extent: 5, kind: 0, addend: 0, target: Target::Definition(9) },
 Reference { offset: 63, extent: 5, kind: 0, addend: 0, target: Target::Definition(10) },
 Reference { offset: 76, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_5array7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1n_ENtNtNtB1s_3ops4drop4Drop4drop0ECshE7ulslybXJ_16futures_executor", start: 3456, size: 112, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_5array7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1n_ENtNtNtB1s_3ops4drop4Drop4drop0ECs1pPYSVDV6Ns_16futures_executor", start: 3456, size: 112, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(22) },
 Reference { offset: 94, extent: 5, kind: 0, addend: 0, target: Target::Definition(13) },
 Reference { offset: 106, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE20disconnect_receiversCshE7ulslybXJ_16futures_executor", start: 3568, size: 122, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE20disconnect_receiversCs1pPYSVDV6Ns_16futures_executor", start: 3568, size: 122, references: &[
 Reference { offset: 44, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 56, extent: 5, kind: 0, addend: 0, target: Target::Definition(124) },
 Reference { offset: 96, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 102, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 113, extent: 5, kind: 0, addend: 0, target: Target::Definition(208) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_5array7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1n_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drop0EB1r_", start: 3690, size: 112, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc7counterINtB6_8ReceiverINtNtB8_5array7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEE7releaseNCNvXsi_B8_INtB8_8ReceiverB1n_ENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drop0EB1r_", start: 3690, size: 112, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(24) },
 Reference { offset: 94, extent: 5, kind: 0, addend: 0, target: Target::Definition(15) },
 Reference { offset: 106, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE20disconnect_receiversB10_", start: 3802, size: 122, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE20disconnect_receiversB10_", start: 3802, size: 122, references: &[
 Reference { offset: 44, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 56, extent: 5, kind: 0, addend: 0, target: Target::Definition(124) },
 Reference { offset: 96, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 102, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 113, extent: 5, kind: 0, addend: 0, target: Target::Definition(212) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.1", start: 3924, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.1", start: 3924, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(229) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs2_NtNtCsbaq84OgtnfG_3std6thread5localINtB6_8LocalKeyINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEE4withNCNvXs2_NtCshE7ulslybXJ_16futures_executor5enterNtB1I_5EnterNtNtNtBZ_3ops4drop4Drop4drop0uEB1K_", start: 3940, size: 79, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvMs2_NtNtCsbaq84OgtnfG_3std6thread5localINtB6_8LocalKeyINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEE4withNCNvXs2_NtCs1pPYSVDV6Ns_16futures_executor5enterNtB1I_5EnterNtNtNtBZ_3ops4drop4Drop4drop0uEB1K_", start: 3940, size: 79, references: &[
 Reference { offset: 13, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127], results: &[127] }) },
 Reference { offset: 18, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
 Reference { offset: 36, extent: 5, kind: 4, addend: 0, target: Target::Definition(27) },
@@ -237,17 +237,17 @@ Reference { offset: 50, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 58, extent: 5, kind: 4, addend: 0, target: Target::Definition(25) },
 Reference { offset: 64, extent: 5, kind: 0, addend: 0, target: Target::Definition(1389) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.37", start: 4019, size: 25, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.37", start: 4019, size: 25, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.39", start: 4044, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.39", start: 4044, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(235) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE6mallocCshE7ulslybXJ_16futures_executor", start: 4060, size: 778, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE6mallocCs1pPYSVDV6Ns_16futures_executor", start: 4060, size: 778, references: &[
 Reference { offset: 56, extent: 5, kind: 0, addend: 0, target: Target::Definition(131) },
 Reference { offset: 213, extent: 5, kind: 0, addend: 0, target: Target::Definition(132) },
 Reference { offset: 578, extent: 5, kind: 0, addend: 0, target: Target::Definition(138) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellINtNtB18_6option6OptionNtNtNtNtBc_4sync4mpmc7context7ContextEEKj4_E14try_initializeNvNvNvMB20_B1Y_4with7CONTEXT27___rust_std_internal_init_fnECshE7ulslybXJ_16futures_executor", start: 4838, size: 216, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellINtNtB18_6option6OptionNtNtNtNtBc_4sync4mpmc7context7ContextEEKj4_E14try_initializeNvNvNvMB20_B1Y_4with7CONTEXT27___rust_std_internal_init_fnECs1pPYSVDV6Ns_16futures_executor", start: 4838, size: 216, references: &[
 Reference { offset: 60, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
 Reference { offset: 71, extent: 5, kind: 4, addend: 0, target: Target::Definition(1121) },
 Reference { offset: 79, extent: 5, kind: 0, addend: 0, target: Target::Definition(29) },
@@ -259,7 +259,7 @@ Reference { offset: 184, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 192, extent: 5, kind: 0, addend: 0, target: Target::Definition(32) },
 Reference { offset: 206, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13validate_sizeCshE7ulslybXJ_16futures_executor", start: 5054, size: 100, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13validate_sizeCs1pPYSVDV6Ns_16futures_executor", start: 5054, size: 100, references: &[
 Reference { offset: 56, extent: 5, kind: 4, addend: 0, target: Target::Definition(133) },
 Reference { offset: 64, extent: 5, kind: 4, addend: 0, target: Target::Definition(134) },
 Reference { offset: 70, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
@@ -267,17 +267,17 @@ Reference { offset: 78, extent: 5, kind: 4, addend: 0, target: Target::Definitio
 Reference { offset: 86, extent: 5, kind: 4, addend: 0, target: Target::Definition(136) },
 Reference { offset: 92, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE4freeCshE7ulslybXJ_16futures_executor", start: 5154, size: 642, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE4freeCs1pPYSVDV6Ns_16futures_executor", start: 5154, size: 642, references: &[
 Reference { offset: 144, extent: 5, kind: 0, addend: 0, target: Target::Definition(128) },
 Reference { offset: 202, extent: 5, kind: 0, addend: 0, target: Target::Definition(128) },
 Reference { offset: 299, extent: 5, kind: 0, addend: 0, target: Target::Definition(127) },
 Reference { offset: 424, extent: 5, kind: 0, addend: 0, target: Target::Definition(137) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellINtNtB18_6option6OptionNtNtNtNtBc_4sync4mpmc7context7ContextEEKj4_E3getNvNvNvMB20_B1Y_4with7CONTEXT27___rust_std_internal_init_fnECshE7ulslybXJ_16futures_executor", start: 5796, size: 38, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellINtNtB18_6option6OptionNtNtNtNtBc_4sync4mpmc7context7ContextEEKj4_E3getNvNvNvMB20_B1Y_4with7CONTEXT27___rust_std_internal_init_fnECs1pPYSVDV6Ns_16futures_executor", start: 5796, size: 38, references: &[
 Reference { offset: 8, extent: 5, kind: 0, addend: 0, target: Target::Definition(1168) },
 Reference { offset: 27, extent: 5, kind: 0, addend: 0, target: Target::Definition(30) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEKj4_E14try_initializeNvNvNtCshE7ulslybXJ_16futures_executor5enter7ENTERED27___rust_std_internal_init_fnEB24_", start: 5834, size: 167, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEKj4_E14try_initializeNvNvNtCs1pPYSVDV6Ns_16futures_executor5enter7ENTERED27___rust_std_internal_init_fnEB24_", start: 5834, size: 167, references: &[
 Reference { offset: 65, extent: 5, kind: 4, addend: 0, target: Target::Definition(1121) },
 Reference { offset: 73, extent: 5, kind: 0, addend: 0, target: Target::Definition(29) },
 Reference { offset: 100, extent: 5, kind: 0, addend: 0, target: Target::Definition(1168) },
@@ -287,52 +287,64 @@ Reference { offset: 135, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 143, extent: 5, kind: 0, addend: 0, target: Target::Definition(32) },
 Reference { offset: 157, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEKj4_E3getNvNvNtCshE7ulslybXJ_16futures_executor5enter7ENTERED27___rust_std_internal_init_fnEB1S_", start: 6001, size: 38, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RINvMs2_NtNtNtCsbaq84OgtnfG_3std3sys12thread_local2osINtB6_7StorageINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEKj4_E3getNvNvNtCs1pPYSVDV6Ns_16futures_executor5enter7ENTERED27___rust_std_internal_init_fnEB1S_", start: 6001, size: 38, references: &[
 Reference { offset: 8, extent: 5, kind: 0, addend: 0, target: Target::Definition(1168) },
 Reference { offset: 27, extent: 5, kind: 0, addend: 0, target: Target::Definition(34) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker12drop_arc_rawNtNtCshE7ulslybXJ_16futures_executor11thread_pool10WakeHandleEBT_", start: 6039, size: 80, references: &[
+Node { kind: 0, signature: Signature { params: &[], results: &[127] }, name: "_RNvNtCs1pPYSVDV6Ns_16futures_executor5enter5enter", start: 6039, size: 61, references: &[
+Reference { offset: 6, extent: 5, kind: 4, addend: 0, target: Target::Definition(217) },
+Reference { offset: 14, extent: 5, kind: 0, addend: 0, target: Target::Definition(35) },
+Reference { offset: 48, extent: 5, kind: 4, addend: 0, target: Target::Definition(25) },
+Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(1389) },
+] },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.45", start: 6100, size: 16, references: &[
+Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(218) },
+] },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.95", start: 6116, size: 4, references: &[
+Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(228) },
+] },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker12drop_arc_rawNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10WakeHandleEBT_", start: 6120, size: 80, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definition(37) },
+Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definition(40) },
 Reference { offset: 74, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMsn_NtCs8dAMehKoJEJ_5alloc4syncINtB5_3ArcNtNtCshE7ulslybXJ_16futures_executor11thread_pool10WakeHandleE9drop_slowBK_", start: 6119, size: 185, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMsn_NtCs8dAMehKoJEJ_5alloc4syncINtB5_3ArcNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10WakeHandleE9drop_slowBK_", start: 6200, size: 185, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 48, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
-Reference { offset: 76, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
-Reference { offset: 85, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
-Reference { offset: 122, extent: 5, kind: 0, addend: 0, target: Target::Definition(56) },
+Reference { offset: 76, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
+Reference { offset: 85, extent: 5, kind: 0, addend: 0, target: Target::Definition(62) },
+Reference { offset: 122, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
 Reference { offset: 167, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 179, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker12wake_arc_rawNtNtCshE7ulslybXJ_16futures_executor11thread_pool10WakeHandleEBT_", start: 6304, size: 13, references: &[
-Reference { offset: 7, extent: 5, kind: 0, addend: 0, target: Target::Definition(39) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker12wake_arc_rawNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10WakeHandleEBT_", start: 6385, size: 13, references: &[
+Reference { offset: 7, extent: 5, kind: 0, addend: 0, target: Target::Definition(42) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvYNtNtCshE7ulslybXJ_16futures_executor11thread_pool10WakeHandleNtNtCsNWMkzwIpCk_12futures_task8arc_wake7ArcWake4wakeB6_", start: 6317, size: 86, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvYNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10WakeHandleNtNtCsNWMkzwIpCk_12futures_task8arc_wake7ArcWake4wakeB6_", start: 6398, size: 86, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 33, extent: 5, kind: 0, addend: 0, target: Target::Definition(43) },
-Reference { offset: 68, extent: 5, kind: 0, addend: 0, target: Target::Definition(37) },
+Reference { offset: 33, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 68, extent: 5, kind: 0, addend: 0, target: Target::Definition(40) },
 Reference { offset: 80, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker13clone_arc_rawNtNtCshE7ulslybXJ_16futures_executor11thread_pool10WakeHandleEBU_", start: 6403, size: 53, references: &[
-Reference { offset: 44, extent: 5, kind: 4, addend: 0, target: Target::Definition(41) },
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker13clone_arc_rawNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10WakeHandleEBU_", start: 6484, size: 53, references: &[
+Reference { offset: 44, extent: 5, kind: 4, addend: 0, target: Target::Definition(44) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.3", start: 6456, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(40) },
-Reference { offset: 4, extent: 4, kind: 2, addend: 0, target: Target::Definition(38) },
-Reference { offset: 8, extent: 4, kind: 2, addend: 0, target: Target::Definition(42) },
-Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(36) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.7", start: 6537, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(43) },
+Reference { offset: 4, extent: 4, kind: 2, addend: 0, target: Target::Definition(41) },
+Reference { offset: 8, extent: 4, kind: 2, addend: 0, target: Target::Definition(45) },
+Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(39) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker19wake_by_ref_arc_rawNtNtCshE7ulslybXJ_16futures_executor11thread_pool10WakeHandleEB10_", start: 6472, size: 53, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsNWMkzwIpCk_12futures_task5waker19wake_by_ref_arc_rawNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10WakeHandleEB10_", start: 6553, size: 53, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 36, extent: 5, kind: 0, addend: 0, target: Target::Definition(43) },
+Reference { offset: 36, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
 Reference { offset: 47, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsb_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10WakeHandleNtNtCsNWMkzwIpCk_12futures_task8arc_wake7ArcWake11wake_by_ref", start: 6525, size: 275, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsb_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_10WakeHandleNtNtCsNWMkzwIpCk_12futures_task8arc_wake7ArcWake11wake_by_ref", start: 6606, size: 275, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 18, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 93, extent: 5, kind: 4, addend: 0, target: Target::Definition(224) },
@@ -342,60 +354,60 @@ Reference { offset: 231, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 256, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
 Reference { offset: 269, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtB4_6result6ResultuINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxDNtNtB4_3any3AnyNtNtB4_6marker4SendEL_EEEECshE7ulslybXJ_16futures_executor", start: 6800, size: 83, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtB4_6result6ResultuINtNtCs8dAMehKoJEJ_5alloc5boxed3BoxDNtNtB4_3any3AnyNtNtB4_6marker4SendEL_EEEECs1pPYSVDV6Ns_16futures_executor", start: 6881, size: 83, references: &[
 Reference { offset: 45, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127], results: &[] }) },
 Reference { offset: 50, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
 Reference { offset: 76, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6result6ResultuIBC_uNtNtNtCsbaq84OgtnfG_3std2io5error5ErrorEEECshE7ulslybXJ_16futures_executor", start: 6883, size: 24, references: &[
-Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6result6ResultuIBC_uNtNtNtCsbaq84OgtnfG_3std2io5error5ErrorEEECs1pPYSVDV6Ns_16futures_executor", start: 6964, size: 24, references: &[
+Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtNtCsbaq84OgtnfG_3std2io5error5ErrorECshE7ulslybXJ_16futures_executor", start: 6907, size: 101, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtNtCsbaq84OgtnfG_3std2io5error5ErrorECs1pPYSVDV6Ns_16futures_executor", start: 6988, size: 101, references: &[
 Reference { offset: 45, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127], results: &[] }) },
 Reference { offset: 50, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
 Reference { offset: 81, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 94, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6result6ResultuNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEEB12_", start: 7008, size: 32, references: &[
-Reference { offset: 25, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6result6ResultuNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEEB12_", start: 7089, size: 32, references: &[
+Reference { offset: 25, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtCshE7ulslybXJ_16futures_executor11thread_pool4TaskEBF_", start: 7040, size: 122, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool4TaskEBF_", start: 7121, size: 122, references: &[
 Reference { offset: 19, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127,127], results: &[] }) },
 Reference { offset: 24, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
-Reference { offset: 37, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
-Reference { offset: 74, extent: 5, kind: 0, addend: 0, target: Target::Definition(56) },
-Reference { offset: 115, extent: 5, kind: 0, addend: 0, target: Target::Definition(37) },
+Reference { offset: 37, extent: 5, kind: 0, addend: 0, target: Target::Definition(62) },
+Reference { offset: 74, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
+Reference { offset: 115, extent: 5, kind: 0, addend: 0, target: Target::Definition(40) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXso_NtCs8dAMehKoJEJ_5alloc3vecINtB5_3VecNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 7162, size: 81, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXso_NtCs8dAMehKoJEJ_5alloc3vecINtB5_3VecNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 7243, size: 81, references: &[
 Reference { offset: 56, extent: 5, kind: 0, addend: 0, target: Target::Definition(1311) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs2_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEENtNtNtB11_3ops4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 7243, size: 150, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs2_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEENtNtNtB11_3ops4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 7324, size: 150, references: &[
 Reference { offset: 71, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
-Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 Reference { offset: 143, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtNtCsbaq84OgtnfG_3std4sync4mpsc9SendErrorINtNtB4_6result6ResultuNtNtNtBI_2io5error5ErrorEEECshE7ulslybXJ_16futures_executor", start: 7393, size: 24, references: &[
-Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtNtCsbaq84OgtnfG_3std4sync4mpsc9SendErrorINtNtB4_6result6ResultuNtNtNtBI_2io5error5ErrorEEECs1pPYSVDV6Ns_16futures_executor", start: 7474, size: 24, references: &[
+Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtNtCsbaq84OgtnfG_3std4sync4mpsc9SendErrorNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEEB1o_", start: 7417, size: 21, references: &[
-Reference { offset: 14, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtNtCsbaq84OgtnfG_3std4sync4mpsc9SendErrorNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEEB1o_", start: 7498, size: 21, references: &[
+Reference { offset: 14, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNCINvNtNtCsbaq84OgtnfG_3std6thread9lifecycle15spawn_uncheckedNCNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB1I_9PoolState17ensure_generation0uEs_0EB1K_", start: 7438, size: 64, references: &[
-Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(54) },
-Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Definition(55) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNCINvNtNtCsbaq84OgtnfG_3std6thread9lifecycle15spawn_uncheckedNCNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB1I_9PoolState17ensure_generation0uEs_0EB1K_", start: 7519, size: 64, references: &[
+Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(57) },
+Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Definition(58) },
 Reference { offset: 57, extent: 5, kind: 0, addend: 0, target: Target::Definition(1294) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNCNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtBJ_9PoolState17ensure_generation0EBL_", start: 7502, size: 53, references: &[
-Reference { offset: 38, extent: 5, kind: 0, addend: 0, target: Target::Definition(56) },
-Reference { offset: 47, extent: 5, kind: 0, addend: 0, target: Target::Definition(57) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNCNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtBJ_9PoolState17ensure_generation0EBL_", start: 7583, size: 53, references: &[
+Reference { offset: 38, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
+Reference { offset: 47, extent: 5, kind: 0, addend: 0, target: Target::Definition(60) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtNtCsbaq84OgtnfG_3std6thread9spawnhook15ChildSpawnHooksECshE7ulslybXJ_16futures_executor", start: 7555, size: 99, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtNtCsbaq84OgtnfG_3std6thread9spawnhook15ChildSpawnHooksECs1pPYSVDV6Ns_16futures_executor", start: 7636, size: 99, references: &[
 Reference { offset: 11, extent: 5, kind: 0, addend: 0, target: Target::Definition(1434) },
 Reference { offset: 53, extent: 5, kind: 0, addend: 0, target: Target::Definition(1293) },
-Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definition(60) },
+Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definition(63) },
 Reference { offset: 92, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMsn_NtCs8dAMehKoJEJ_5alloc4syncINtB5_3ArcNtNtCshE7ulslybXJ_16futures_executor11thread_pool9PoolStateE9drop_slowBK_", start: 7654, size: 135, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMsn_NtCs8dAMehKoJEJ_5alloc4syncINtB5_3ArcNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool9PoolStateE9drop_slowBK_", start: 7735, size: 135, references: &[
 Reference { offset: 14, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
 Reference { offset: 25, extent: 5, kind: 0, addend: 0, target: Target::Definition(215) },
 Reference { offset: 37, extent: 5, kind: 0, addend: 0, target: Target::Definition(930) },
@@ -403,16 +415,16 @@ Reference { offset: 49, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 83, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 128, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs4_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEENtNtNtBT_3ops4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 7789, size: 57, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs4_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEENtNtNtBT_3ops4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 7870, size: 57, references: &[
 Reference { offset: 31, extent: 5, kind: 0, addend: 0, target: Target::Definition(11) },
 Reference { offset: 41, extent: 5, kind: 0, addend: 0, target: Target::Definition(2) },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(8) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtCshE7ulslybXJ_16futures_executor11thread_pool10ThreadPoolEBF_", start: 7846, size: 50, references: &[
-Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
-Reference { offset: 43, extent: 5, kind: 0, addend: 0, target: Target::Definition(56) },
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool10ThreadPoolEBF_", start: 7927, size: 50, references: &[
+Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(62) },
+Reference { offset: 43, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs5_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10ThreadPoolNtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drop", start: 7896, size: 103, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs5_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_10ThreadPoolNtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4drop", start: 7977, size: 103, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 47, extent: 5, kind: 4, addend: 0, target: Target::Definition(220) },
@@ -421,33 +433,21 @@ Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 86, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
 Reference { offset: 97, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXso_NtCs8dAMehKoJEJ_5alloc3vecINtB5_3VecINtNtB7_5boxed3BoxDINtNtNtCsfIIXkZ7w8Ve_4core3ops8function6FnOnceuEp6OutputuNtNtB15_6marker4SendEL_EENtNtB13_4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 7999, size: 113, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXso_NtCs8dAMehKoJEJ_5alloc3vecINtB5_3VecINtNtB7_5boxed3BoxDINtNtNtCsfIIXkZ7w8Ve_4core3ops8function6FnOnceuEp6OutputuNtNtB15_6marker4SendEL_EENtNtB13_4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 8080, size: 113, references: &[
 Reference { offset: 52, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127], results: &[] }) },
 Reference { offset: 57, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
 Reference { offset: 88, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[], results: &[127] }, name: "_RNvNtCshE7ulslybXJ_16futures_executor5enter5enter", start: 8112, size: 61, references: &[
-Reference { offset: 6, extent: 5, kind: 4, addend: 0, target: Target::Definition(217) },
-Reference { offset: 14, extent: 5, kind: 0, addend: 0, target: Target::Definition(35) },
-Reference { offset: 48, extent: 5, kind: 4, addend: 0, target: Target::Definition(25) },
-Reference { offset: 54, extent: 5, kind: 0, addend: 0, target: Target::Definition(1389) },
-] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.43", start: 8173, size: 16, references: &[
-Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(218) },
-] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.95", start: 8189, size: 4, references: &[
-Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(228) },
-] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtNtCsbaq84OgtnfG_3std4sync4mpmc7channelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB6_2io5error5ErrorEECshE7ulslybXJ_16futures_executor", start: 8193, size: 165, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtNtCsbaq84OgtnfG_3std4sync4mpmc7channelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB6_2io5error5ErrorEECs1pPYSVDV6Ns_16futures_executor", start: 8193, size: 165, references: &[
 Reference { offset: 4, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
 Reference { offset: 18, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 2, delegate: Some(1306), signature: Signature { params: &[127,127], results: &[127] } } },
 Reference { offset: 34, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.8", start: 8358, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(53) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.8", start: 8358, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(56) },
 Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(102) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtNtNtCsbaq84OgtnfG_3std3sys12thread_local2os13destroy_valueINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEKj4_ECshE7ulslybXJ_16futures_executor", start: 8374, size: 61, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtNtNtCsbaq84OgtnfG_3std3sys12thread_local2os13destroy_valueINtNtCsfIIXkZ7w8Ve_4core4cell4CellbEKj4_ECs1pPYSVDV6Ns_16futures_executor", start: 8374, size: 61, references: &[
 Reference { offset: 13, extent: 5, kind: 0, addend: 0, target: Target::Definition(1169) },
 Reference { offset: 25, extent: 5, kind: 0, addend: 0, target: Target::Definition(31) },
 Reference { offset: 31, extent: 5, kind: 4, addend: 0, target: Target::Definition(1121) },
@@ -455,7 +455,7 @@ Reference { offset: 39, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 49, extent: 5, kind: 0, addend: 0, target: Target::Definition(1169) },
 Reference { offset: 55, extent: 5, kind: 0, addend: 0, target: Target::Definition(1364) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4listINtB1b_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvs_0uEs0_0CshE7ulslybXJ_16futures_executor", start: 8435, size: 149, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4listINtB1b_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvs_0uEs0_0Cs1pPYSVDV6Ns_16futures_executor", start: 8435, size: 149, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 23, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -465,7 +465,7 @@ Reference { offset: 128, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 136, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 142, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB7_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBd_2io5error5ErrorEE4recvs_0CshE7ulslybXJ_16futures_executor", start: 8584, size: 723, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB7_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBd_2io5error5ErrorEE4recvs_0Cs1pPYSVDV6Ns_16futures_executor", start: 8584, size: 723, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 43, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -489,10 +489,10 @@ Reference { offset: 701, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 709, extent: 5, kind: 4, addend: 0, target: Target::Definition(87) },
 Reference { offset: 715, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.11", start: 9307, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.11", start: 9307, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(230) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvs_0IB1B_B1A_NtNtB9_4mpsc16RecvTimeoutErrorEEs0_0CshE7ulslybXJ_16futures_executor", start: 9323, size: 167, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvs_0IB1B_B1A_NtNtB9_4mpsc16RecvTimeoutErrorEEs0_0Cs1pPYSVDV6Ns_16futures_executor", start: 9323, size: 167, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 23, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -502,7 +502,7 @@ Reference { offset: 146, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 154, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 160, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBd_2io5error5ErrorEE4recvs_0CshE7ulslybXJ_16futures_executor", start: 9490, size: 1210, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBd_2io5error5ErrorEE4recvs_0Cs1pPYSVDV6Ns_16futures_executor", start: 9490, size: 1210, references: &[
 Reference { offset: 10, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 22, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 111, extent: 5, kind: 0, addend: 0, target: Target::Definition(82) },
@@ -537,10 +537,10 @@ Reference { offset: 1097, extent: 5, kind: 0, addend: 0, target: Target::Definit
 Reference { offset: 1108, extent: 5, kind: 0, addend: 0, target: Target::Definition(801) },
 Reference { offset: 1130, extent: 5, kind: 0, addend: 0, target: Target::Definition(1346) },
 Reference { offset: 1148, extent: 5, kind: 0, addend: 0, target: Target::Definition(799) },
-Reference { offset: 1191, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 1191, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 Reference { offset: 1204, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4send0IB1B_uINtNtB7_5error16SendTimeoutErrorB1A_EEEs0_0CshE7ulslybXJ_16futures_executor", start: 10700, size: 181, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4send0IB1B_uINtNtB7_5error16SendTimeoutErrorB1A_EEEs0_0Cs1pPYSVDV6Ns_16futures_executor", start: 10700, size: 181, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 23, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -550,7 +550,7 @@ Reference { offset: 160, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 168, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 174, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBd_2io5error5ErrorEE4send0CshE7ulslybXJ_16futures_executor", start: 10881, size: 1257, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBd_2io5error5ErrorEE4send0Cs1pPYSVDV6Ns_16futures_executor", start: 10881, size: 1257, references: &[
 Reference { offset: 10, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 22, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 111, extent: 5, kind: 0, addend: 0, target: Target::Definition(82) },
@@ -576,7 +576,7 @@ Reference { offset: 989, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 998, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 1004, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 1078, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
-Reference { offset: 1125, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 1125, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 Reference { offset: 1134, extent: 5, kind: 4, addend: 0, target: Target::Definition(94) },
 Reference { offset: 1140, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 1148, extent: 5, kind: 4, addend: 0, target: Target::Definition(95) },
@@ -590,7 +590,7 @@ Reference { offset: 1215, extent: 5, kind: 0, addend: 0, target: Target::Definit
 Reference { offset: 1233, extent: 5, kind: 0, addend: 0, target: Target::Definition(799) },
 Reference { offset: 1251, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4recvs_0INtNtCsfIIXkZ7w8Ve_4core6result6ResultB1A_NtNtB9_4mpsc16RecvTimeoutErrorEEs0_0B1E_", start: 12138, size: 167, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4recvs_0INtNtCsfIIXkZ7w8Ve_4core6result6ResultB1A_NtNtB9_4mpsc16RecvTimeoutErrorEEs0_0B1E_", start: 12138, size: 167, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 23, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -600,7 +600,7 @@ Reference { offset: 146, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 154, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 160, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4recvs_0B12_", start: 12305, size: 1257, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4recvs_0B12_", start: 12305, size: 1257, references: &[
 Reference { offset: 10, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 22, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(82) },
@@ -635,10 +635,10 @@ Reference { offset: 1145, extent: 5, kind: 0, addend: 0, target: Target::Definit
 Reference { offset: 1156, extent: 5, kind: 0, addend: 0, target: Target::Definition(801) },
 Reference { offset: 1178, extent: 5, kind: 0, addend: 0, target: Target::Definition(1346) },
 Reference { offset: 1196, extent: 5, kind: 0, addend: 0, target: Target::Definition(799) },
-Reference { offset: 1238, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 1238, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 Reference { offset: 1251, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4send0INtNtCsfIIXkZ7w8Ve_4core6result6ResultuINtNtB7_5error16SendTimeoutErrorB1A_EEEs0_0B1E_", start: 13562, size: 162, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs1_NtB7_4zeroINtB1b_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4send0INtNtCsfIIXkZ7w8Ve_4core6result6ResultuINtNtB7_5error16SendTimeoutErrorB1A_EEEs0_0B1E_", start: 13562, size: 162, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 24, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -648,7 +648,7 @@ Reference { offset: 141, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 149, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 155, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4send0B12_", start: 13724, size: 1359, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNCNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB7_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4send0B12_", start: 13724, size: 1359, references: &[
 Reference { offset: 10, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 22, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 148, extent: 5, kind: 0, addend: 0, target: Target::Definition(82) },
@@ -674,7 +674,7 @@ Reference { offset: 1061, extent: 5, kind: 0, addend: 0, target: Target::Definit
 Reference { offset: 1070, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 1076, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 1178, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
-Reference { offset: 1227, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 1227, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 Reference { offset: 1236, extent: 5, kind: 4, addend: 0, target: Target::Definition(94) },
 Reference { offset: 1242, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 1250, extent: 5, kind: 4, addend: 0, target: Target::Definition(95) },
@@ -688,7 +688,7 @@ Reference { offset: 1317, extent: 5, kind: 0, addend: 0, target: Target::Definit
 Reference { offset: 1335, extent: 5, kind: 0, addend: 0, target: Target::Definition(799) },
 Reference { offset: 1353, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs_NtB7_5arrayINtB1a_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvs_0uEs0_0CshE7ulslybXJ_16futures_executor", start: 15083, size: 149, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs_NtB7_5arrayINtB1a_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvs_0uEs0_0Cs1pPYSVDV6Ns_16futures_executor", start: 15083, size: 149, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 23, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -698,7 +698,7 @@ Reference { offset: 128, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 136, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 142, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB6_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEE4recvs_0CshE7ulslybXJ_16futures_executor", start: 15232, size: 734, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB6_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEE4recvs_0Cs1pPYSVDV6Ns_16futures_executor", start: 15232, size: 734, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 43, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -722,7 +722,7 @@ Reference { offset: 712, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 720, extent: 5, kind: 4, addend: 0, target: Target::Definition(99) },
 Reference { offset: 726, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs_NtB7_5arrayINtB1a_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4send0uEs0_0CshE7ulslybXJ_16futures_executor", start: 15966, size: 149, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNCINvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc7contextNtB5_7Context4withNCNvMs_NtB7_5arrayINtB1a_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4send0uEs0_0Cs1pPYSVDV6Ns_16futures_executor", start: 15966, size: 149, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 23, extent: 5, kind: 0, addend: 0, target: Target::Definition(1125) },
@@ -732,7 +732,7 @@ Reference { offset: 128, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 136, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 142, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB6_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEE4send0CshE7ulslybXJ_16futures_executor", start: 16115, size: 741, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNCNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB6_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBc_2io5error5ErrorEE4send0Cs1pPYSVDV6Ns_16futures_executor", start: 16115, size: 741, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 43, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -756,78 +756,78 @@ Reference { offset: 719, extent: 5, kind: 7, addend: 0, target: Target::Export {
 Reference { offset: 727, extent: 5, kind: 4, addend: 0, target: Target::Definition(101) },
 Reference { offset: 733, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs3_NtCs8dAMehKoJEJ_5alloc7raw_vecINtB5_6RawVecINtNtCsNWMkzwIpCk_12futures_task10future_obj14LocalFutureObjuEE8grow_oneCshE7ulslybXJ_16futures_executor", start: 16856, size: 85, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs3_NtCs8dAMehKoJEJ_5alloc7raw_vecINtB5_6RawVecINtNtCsNWMkzwIpCk_12futures_task10future_obj14LocalFutureObjuEE8grow_oneCs1pPYSVDV6Ns_16futures_executor", start: 16856, size: 85, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 39, extent: 5, kind: 0, addend: 0, target: Target::Definition(184) },
+Reference { offset: 39, extent: 5, kind: 0, addend: 0, target: Target::Definition(202) },
 Reference { offset: 66, extent: 5, kind: 0, addend: 0, target: Target::Definition(272) },
 Reference { offset: 79, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.15", start: 16941, size: 40, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.15", start: 16941, size: 40, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.17", start: 16981, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.17", start: 16981, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(232) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.50", start: 16997, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.50", start: 16997, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(236) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,127], results: &[] }, name: "_RNvMs_NtCs8dAMehKoJEJ_5alloc3vecINtB4_3VecNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryE6removeCshE7ulslybXJ_16futures_executor", start: 17013, size: 125, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,127], results: &[] }, name: "_RNvMs_NtCs8dAMehKoJEJ_5alloc3vecINtB4_3VecNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryE6removeCs1pPYSVDV6Ns_16futures_executor", start: 17013, size: 125, references: &[
 Reference { offset: 118, extent: 5, kind: 0, addend: 0, target: Target::Definition(296) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.18", start: 17138, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.18", start: 17138, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(232) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs5_NtNtCs8dAMehKoJEJ_5alloc3vec5drainINtB5_5DrainNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 17154, size: 277, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs5_NtNtCs8dAMehKoJEJ_5alloc3vec5drainINtB5_5DrainNtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5waker5EntryENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 17154, size: 277, references: &[
 Reference { offset: 158, extent: 5, kind: 0, addend: 0, target: Target::Definition(1311) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.20", start: 17431, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.20", start: 17431, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.21", start: 17447, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.21", start: 17447, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.22", start: 17463, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.22", start: 17463, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.23", start: 17479, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.23", start: 17479, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.24", start: 17495, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.24", start: 17495, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.25", start: 17511, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.25", start: 17511, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.26", start: 17527, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.26", start: 17527, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.27", start: 17543, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.27", start: 17543, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.28", start: 17559, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.28", start: 17559, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.33", start: 17575, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.33", start: 17575, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(234) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.34", start: 17591, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.34", start: 17591, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(234) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.35", start: 17607, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.35", start: 17607, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(234) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.36", start: 17623, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.36", start: 17623, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(234) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNSNvYNCINvNtNtCsbaq84OgtnfG_3std6thread9lifecycle15spawn_uncheckedNCNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB1b_9PoolState17ensure_generation0uEs_0INtNtNtCsfIIXkZ7w8Ve_4core3ops8function6FnOnceuE9call_once6vtableB1d_", start: 17639, size: 1553, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNSNvYNCINvNtNtCsbaq84OgtnfG_3std6thread9lifecycle15spawn_uncheckedNCNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB1b_9PoolState17ensure_generation0uEs_0INtNtNtCsfIIXkZ7w8Ve_4core3ops8function6FnOnceuE9call_once6vtableB1d_", start: 17639, size: 1553, references: &[
 Reference { offset: 12, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 24, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 102, extent: 5, kind: 0, addend: 0, target: Target::Definition(1415) },
 Reference { offset: 199, extent: 5, kind: 0, addend: 0, target: Target::Definition(1382) },
 Reference { offset: 248, extent: 5, kind: 0, addend: 0, target: Target::Definition(103) },
-Reference { offset: 331, extent: 5, kind: 0, addend: 0, target: Target::Definition(56) },
+Reference { offset: 331, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
 Reference { offset: 382, extent: 5, kind: 0, addend: 0, target: Target::Definition(104) },
-Reference { offset: 415, extent: 5, kind: 0, addend: 0, target: Target::Definition(61) },
+Reference { offset: 415, extent: 5, kind: 0, addend: 0, target: Target::Definition(36) },
 Reference { offset: 430, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 450, extent: 5, kind: 0, addend: 0, target: Target::Definition(105) },
 Reference { offset: 531, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
@@ -836,20 +836,20 @@ Reference { offset: 589, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 623, extent: 5, kind: 0, addend: 0, target: Target::Definition(107) },
 Reference { offset: 629, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 685, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
-Reference { offset: 722, extent: 5, kind: 4, addend: 0, target: Target::Definition(41) },
+Reference { offset: 722, extent: 5, kind: 4, addend: 0, target: Target::Definition(44) },
 Reference { offset: 781, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127,127], results: &[127] }) },
 Reference { offset: 786, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
-Reference { offset: 831, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 831, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 Reference { offset: 952, extent: 5, kind: 4, addend: 0, target: Target::Definition(108) },
 Reference { offset: 958, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 974, extent: 5, kind: 4, addend: 0, target: Target::Definition(109) },
 Reference { offset: 984, extent: 5, kind: 4, addend: 0, target: Target::Definition(110) },
 Reference { offset: 990, extent: 5, kind: 0, addend: 0, target: Target::Definition(378) },
-Reference { offset: 1111, extent: 5, kind: 0, addend: 0, target: Target::Definition(37) },
+Reference { offset: 1111, extent: 5, kind: 0, addend: 0, target: Target::Definition(40) },
 Reference { offset: 1136, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127,127], results: &[127] }) },
 Reference { offset: 1141, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
 Reference { offset: 1173, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
-Reference { offset: 1182, extent: 5, kind: 4, addend: 0, target: Target::Definition(63) },
+Reference { offset: 1182, extent: 5, kind: 4, addend: 0, target: Target::Definition(38) },
 Reference { offset: 1188, extent: 5, kind: 0, addend: 0, target: Target::Definition(26) },
 Reference { offset: 1197, extent: 5, kind: 4, addend: 0, target: Target::Definition(111) },
 Reference { offset: 1205, extent: 5, kind: 4, addend: 0, target: Target::Definition(112) },
@@ -857,8 +857,8 @@ Reference { offset: 1211, extent: 5, kind: 0, addend: 0, target: Target::Definit
 Reference { offset: 1232, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127,127], results: &[] }) },
 Reference { offset: 1237, extent: 5, kind: 20, addend: 0, target: Target::Export { kind: 1, name: "__indirect_function_table" } },
 Reference { offset: 1260, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
-Reference { offset: 1272, extent: 5, kind: 0, addend: 0, target: Target::Definition(58) },
-Reference { offset: 1307, extent: 5, kind: 0, addend: 0, target: Target::Definition(37) },
+Reference { offset: 1272, extent: 5, kind: 0, addend: 0, target: Target::Definition(61) },
+Reference { offset: 1307, extent: 5, kind: 0, addend: 0, target: Target::Definition(40) },
 Reference { offset: 1316, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 1330, extent: 5, kind: 0, addend: 0, target: Target::Definition(105) },
 Reference { offset: 1347, extent: 5, kind: 4, addend: 0, target: Target::Definition(113) },
@@ -866,24 +866,24 @@ Reference { offset: 1361, extent: 5, kind: 4, addend: 0, target: Target::Definit
 Reference { offset: 1367, extent: 5, kind: 4, addend: 0, target: Target::Definition(115) },
 Reference { offset: 1373, extent: 5, kind: 0, addend: 0, target: Target::Definition(420) },
 Reference { offset: 1381, extent: 5, kind: 4, addend: 0, target: Target::Definition(113) },
-Reference { offset: 1395, extent: 5, kind: 4, addend: 0, target: Target::Definition(62) },
+Reference { offset: 1395, extent: 5, kind: 4, addend: 0, target: Target::Definition(37) },
 Reference { offset: 1401, extent: 5, kind: 4, addend: 0, target: Target::Definition(116) },
 Reference { offset: 1407, extent: 5, kind: 0, addend: 0, target: Target::Definition(420) },
 Reference { offset: 1426, extent: 5, kind: 4, addend: 0, target: Target::Definition(117) },
 Reference { offset: 1440, extent: 5, kind: 4, addend: 0, target: Target::Definition(118) },
 Reference { offset: 1446, extent: 5, kind: 4, addend: 0, target: Target::Definition(119) },
 Reference { offset: 1452, extent: 5, kind: 0, addend: 0, target: Target::Definition(420) },
-Reference { offset: 1467, extent: 5, kind: 0, addend: 0, target: Target::Definition(54) },
-Reference { offset: 1483, extent: 5, kind: 0, addend: 0, target: Target::Definition(44) },
+Reference { offset: 1467, extent: 5, kind: 0, addend: 0, target: Target::Definition(57) },
+Reference { offset: 1483, extent: 5, kind: 0, addend: 0, target: Target::Definition(47) },
 Reference { offset: 1534, extent: 5, kind: 0, addend: 0, target: Target::Definition(1294) },
 Reference { offset: 1547, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMNtCshE7ulslybXJ_16futures_executor15lsf_thread_poolNtB2_5Reply6result", start: 19192, size: 184, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMNtCs1pPYSVDV6Ns_16futures_executor15lsf_thread_poolNtB2_5Reply6result", start: 19192, size: 184, references: &[
 Reference { offset: 86, extent: 5, kind: 4, addend: 0, target: Target::Definition(120) },
 Reference { offset: 94, extent: 5, kind: 4, addend: 0, target: Target::Definition(121) },
 Reference { offset: 100, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs2_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEE4sendCshE7ulslybXJ_16futures_executor", start: 19376, size: 189, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs2_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEE4sendCs1pPYSVDV6Ns_16futures_executor", start: 19376, size: 189, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 63, extent: 5, kind: 0, addend: 0, target: Target::Definition(180) },
@@ -894,7 +894,7 @@ Reference { offset: 153, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 159, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 Reference { offset: 183, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMsg_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4recvBU_", start: 19565, size: 184, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMsg_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4recvBU_", start: 19565, size: 184, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 61, extent: 5, kind: 0, addend: 0, target: Target::Definition(213) },
@@ -902,7 +902,7 @@ Reference { offset: 81, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 101, extent: 5, kind: 0, addend: 0, target: Target::Definition(178) },
 Reference { offset: 178, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,126,127,126,126], results: &[] }, name: "_RNvMs1_NtCshE7ulslybXJ_16futures_executor15lsf_thread_poolNtB5_4Pool5exact", start: 19749, size: 204, references: &[
+Node { kind: 0, signature: Signature { params: &[127,126,127,126,126], results: &[] }, name: "_RNvMs1_NtCs1pPYSVDV6Ns_16futures_executor15lsf_thread_poolNtB5_4Pool5exact", start: 19749, size: 204, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 58, extent: 5, kind: 0, addend: 0, target: Target::Definition(1382) },
@@ -913,61 +913,61 @@ Reference { offset: 148, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 154, extent: 5, kind: 0, addend: 0, target: Target::Definition(420) },
 Reference { offset: 198, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_9PoolState4send", start: 19953, size: 164, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_9PoolState4send", start: 19953, size: 164, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 29, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
 Reference { offset: 47, extent: 5, kind: 0, addend: 0, target: Target::Definition(182) },
 Reference { offset: 105, extent: 5, kind: 4, addend: 0, target: Target::Definition(113) },
-Reference { offset: 118, extent: 5, kind: 4, addend: 0, target: Target::Definition(195) },
-Reference { offset: 124, extent: 5, kind: 4, addend: 0, target: Target::Definition(196) },
+Reference { offset: 118, extent: 5, kind: 4, addend: 0, target: Target::Definition(194) },
+Reference { offset: 124, extent: 5, kind: 4, addend: 0, target: Target::Definition(195) },
 Reference { offset: 130, extent: 5, kind: 0, addend: 0, target: Target::Definition(420) },
 Reference { offset: 140, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 146, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 158, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.58", start: 20117, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(238) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.53", start: 20117, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(237) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.56", start: 20133, size: 4, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.51", start: 20133, size: 4, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.59", start: 20137, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(238) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.54", start: 20137, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(237) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.61", start: 20153, size: 34, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.61", start: 20153, size: 34, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.62", start: 20187, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.62", start: 20187, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.41", start: 20203, size: 43, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.43", start: 20203, size: 43, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.40", start: 20246, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.42", start: 20246, size: 16, references: &[
 Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(222) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.88", start: 20262, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.88", start: 20262, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.87", start: 20278, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.87", start: 20278, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.29", start: 20294, size: 44, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.29", start: 20294, size: 44, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.44", start: 20338, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(51) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.46", start: 20338, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(54) },
 Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(225) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.30", start: 20354, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.30", start: 20354, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.46", start: 20370, size: 36, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.40", start: 20370, size: 36, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.47", start: 20406, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.41", start: 20406, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB2_4SlotINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB8_2io5error5ErrorEE10wait_writeCshE7ulslybXJ_16futures_executor", start: 20422, size: 58, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB2_4SlotINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB8_2io5error5ErrorEE10wait_writeCs1pPYSVDV6Ns_16futures_executor", start: 20422, size: 58, references: &[
 Reference { offset: 31, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB2_4SlotNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE10wait_writeBU_", start: 20480, size: 58, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB2_4SlotNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE10wait_writeBU_", start: 20480, size: 58, references: &[
 Reference { offset: 31, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
 Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtNtCsbaq84OgtnfG_3std4sync4mpmc5wakerNtB2_5Waker10disconnect", start: 20538, size: 366, references: &[
@@ -979,43 +979,43 @@ Reference { offset: 319, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 348, extent: 5, kind: 0, addend: 0, target: Target::Definition(88) },
 Reference { offset: 360, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE11add_segmentCshE7ulslybXJ_16futures_executor", start: 20904, size: 320, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE11add_segmentCs1pPYSVDV6Ns_16futures_executor", start: 20904, size: 320, references: &[
 Reference { offset: 313, extent: 5, kind: 0, addend: 0, target: Target::Definition(126) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE12insert_chunkCshE7ulslybXJ_16futures_executor", start: 21224, size: 141, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE12insert_chunkCs1pPYSVDV6Ns_16futures_executor", start: 21224, size: 141, references: &[
 Reference { offset: 20, extent: 5, kind: 0, addend: 0, target: Target::Definition(127) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE18insert_large_chunkCshE7ulslybXJ_16futures_executor", start: 21365, size: 320, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE18insert_large_chunkCs1pPYSVDV6Ns_16futures_executor", start: 21365, size: 320, references: &[
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE12unlink_chunkCshE7ulslybXJ_16futures_executor", start: 21685, size: 82, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE12unlink_chunkCs1pPYSVDV6Ns_16futures_executor", start: 21685, size: 82, references: &[
 Reference { offset: 18, extent: 5, kind: 0, addend: 0, target: Target::Definition(129) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE18unlink_large_chunkCshE7ulslybXJ_16futures_executor", start: 21767, size: 317, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE18unlink_large_chunkCs1pPYSVDV6Ns_16futures_executor", start: 21767, size: 317, references: &[
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13prepend_allocCshE7ulslybXJ_16futures_executor", start: 22084, size: 264, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13prepend_allocCs1pPYSVDV6Ns_16futures_executor", start: 22084, size: 264, references: &[
 Reference { offset: 104, extent: 5, kind: 0, addend: 0, target: Target::Definition(128) },
 Reference { offset: 166, extent: 5, kind: 0, addend: 0, target: Target::Definition(126) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13tmalloc_largeCshE7ulslybXJ_16futures_executor", start: 22348, size: 546, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13tmalloc_largeCs1pPYSVDV6Ns_16futures_executor", start: 22348, size: 546, references: &[
 Reference { offset: 435, extent: 5, kind: 0, addend: 0, target: Target::Definition(129) },
 Reference { offset: 493, extent: 5, kind: 0, addend: 0, target: Target::Definition(126) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13tmalloc_smallCshE7ulslybXJ_16futures_executor", start: 22894, size: 350, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE13tmalloc_smallCs1pPYSVDV6Ns_16futures_executor", start: 22894, size: 350, references: &[
 Reference { offset: 67, extent: 5, kind: 0, addend: 0, target: Target::Definition(129) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.54", start: 23244, size: 46, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.59", start: 23244, size: 46, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.55", start: 23290, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(237) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.60", start: 23290, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(238) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.52", start: 23306, size: 46, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.57", start: 23306, size: 46, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.53", start: 23352, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(237) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.58", start: 23352, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(238) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE8sys_trimCshE7ulslybXJ_16futures_executor", start: 23368, size: 183, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE8sys_trimCs1pPYSVDV6Ns_16futures_executor", start: 23368, size: 183, references: &[
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE9sys_allocCshE7ulslybXJ_16futures_executor", start: 23551, size: 740, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs0_NtCs310ceFYOrRi_8dlmalloc8dlmallocINtB5_8DlmallocNtNtB7_3sys6SystemE9sys_allocCs1pPYSVDV6Ns_16futures_executor", start: 23551, size: 740, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 44, extent: 5, kind: 0, addend: 0, target: Target::Definition(427) },
@@ -1042,50 +1042,50 @@ Reference { offset: 569, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 575, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 588, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.49", start: 24885, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.49", start: 24885, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(236) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_9PoolState17ensure_generation", start: 24901, size: 1204, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_9PoolState17ensure_generation", start: 24901, size: 1204, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 82, extent: 5, kind: 0, addend: 0, target: Target::Definition(1382) },
 Reference { offset: 133, extent: 5, kind: 0, addend: 0, target: Target::Definition(103) },
-Reference { offset: 166, extent: 5, kind: 4, addend: 0, target: Target::Definition(186) },
-Reference { offset: 174, extent: 5, kind: 4, addend: 0, target: Target::Definition(187) },
+Reference { offset: 166, extent: 5, kind: 4, addend: 0, target: Target::Definition(185) },
+Reference { offset: 174, extent: 5, kind: 4, addend: 0, target: Target::Definition(186) },
 Reference { offset: 180, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 Reference { offset: 305, extent: 5, kind: 0, addend: 0, target: Target::Definition(1382) },
 Reference { offset: 356, extent: 5, kind: 0, addend: 0, target: Target::Definition(103) },
 Reference { offset: 385, extent: 5, kind: 4, addend: 0, target: Target::Definition(147) },
-Reference { offset: 393, extent: 5, kind: 4, addend: 0, target: Target::Definition(188) },
+Reference { offset: 393, extent: 5, kind: 4, addend: 0, target: Target::Definition(187) },
 Reference { offset: 399, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 Reference { offset: 427, extent: 5, kind: 0, addend: 0, target: Target::Definition(149) },
-Reference { offset: 445, extent: 5, kind: 0, addend: 0, target: Target::Definition(185) },
+Reference { offset: 445, extent: 5, kind: 0, addend: 0, target: Target::Definition(184) },
 Reference { offset: 467, extent: 5, kind: 0, addend: 0, target: Target::Definition(64) },
 Reference { offset: 571, extent: 5, kind: 1, addend: 0, target: Target::Definition(342) },
-Reference { offset: 582, extent: 5, kind: 1, addend: 0, target: Target::Definition(189) },
-Reference { offset: 617, extent: 5, kind: 4, addend: 0, target: Target::Definition(190) },
+Reference { offset: 582, extent: 5, kind: 1, addend: 0, target: Target::Definition(188) },
+Reference { offset: 617, extent: 5, kind: 4, addend: 0, target: Target::Definition(189) },
 Reference { offset: 629, extent: 5, kind: 0, addend: 0, target: Target::Definition(277) },
 Reference { offset: 652, extent: 5, kind: 0, addend: 0, target: Target::Definition(1407) },
 Reference { offset: 765, extent: 5, kind: 0, addend: 0, target: Target::Definition(0) },
 Reference { offset: 803, extent: 5, kind: 0, addend: 0, target: Target::Definition(149) },
-Reference { offset: 823, extent: 5, kind: 0, addend: 0, target: Target::Definition(185) },
-Reference { offset: 842, extent: 5, kind: 0, addend: 0, target: Target::Definition(191) },
+Reference { offset: 823, extent: 5, kind: 0, addend: 0, target: Target::Definition(184) },
+Reference { offset: 842, extent: 5, kind: 0, addend: 0, target: Target::Definition(190) },
 Reference { offset: 896, extent: 5, kind: 0, addend: 0, target: Target::Definition(1436) },
 Reference { offset: 933, extent: 5, kind: 0, addend: 0, target: Target::Definition(1299) },
 Reference { offset: 971, extent: 5, kind: 0, addend: 0, target: Target::Definition(1294) },
-Reference { offset: 990, extent: 5, kind: 0, addend: 0, target: Target::Definition(192) },
+Reference { offset: 990, extent: 5, kind: 0, addend: 0, target: Target::Definition(191) },
 Reference { offset: 1046, extent: 5, kind: 0, addend: 0, target: Target::Definition(149) },
-Reference { offset: 1066, extent: 5, kind: 0, addend: 0, target: Target::Definition(185) },
-Reference { offset: 1078, extent: 5, kind: 0, addend: 0, target: Target::Definition(191) },
-Reference { offset: 1089, extent: 5, kind: 4, addend: 0, target: Target::Definition(193) },
+Reference { offset: 1066, extent: 5, kind: 0, addend: 0, target: Target::Definition(184) },
+Reference { offset: 1078, extent: 5, kind: 0, addend: 0, target: Target::Definition(190) },
+Reference { offset: 1089, extent: 5, kind: 4, addend: 0, target: Target::Definition(192) },
 Reference { offset: 1103, extent: 5, kind: 4, addend: 0, target: Target::Definition(114) },
-Reference { offset: 1109, extent: 5, kind: 4, addend: 0, target: Target::Definition(194) },
+Reference { offset: 1109, extent: 5, kind: 4, addend: 0, target: Target::Definition(193) },
 Reference { offset: 1115, extent: 5, kind: 0, addend: 0, target: Target::Definition(420) },
-Reference { offset: 1129, extent: 5, kind: 0, addend: 0, target: Target::Definition(191) },
+Reference { offset: 1129, extent: 5, kind: 0, addend: 0, target: Target::Definition(190) },
 Reference { offset: 1166, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
 Reference { offset: 1198, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,126], results: &[] }, name: "_RNvMs1_NtCshE7ulslybXJ_16futures_executor15lsf_thread_poolNtB5_4Pool12admit_future", start: 26105, size: 206, references: &[
+Node { kind: 0, signature: Signature { params: &[127,126], results: &[] }, name: "_RNvMs1_NtCs1pPYSVDV6Ns_16futures_executor15lsf_thread_poolNtB5_4Pool12admit_future", start: 26105, size: 206, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 58, extent: 5, kind: 0, addend: 0, target: Target::Definition(1382) },
@@ -1095,7 +1095,7 @@ Reference { offset: 185, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 193, extent: 5, kind: 4, addend: 0, target: Target::Definition(148) },
 Reference { offset: 199, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126], results: &[] }, name: "_RNvMs1_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10ThreadPool14spawn_admitted", start: 26311, size: 263, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126], results: &[] }, name: "_RNvMs1_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_10ThreadPool14spawn_admitted", start: 26311, size: 263, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 67, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
@@ -1105,7 +1105,7 @@ Reference { offset: 227, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 246, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
 Reference { offset: 257, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs1_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10ThreadPool3new", start: 26574, size: 200, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs1_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_10ThreadPool3new", start: 26574, size: 200, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 56, extent: 5, kind: 0, addend: 0, target: Target::Definition(145) },
@@ -1114,7 +1114,7 @@ Reference { offset: 136, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 182, extent: 5, kind: 0, addend: 0, target: Target::Definition(146) },
 Reference { offset: 194, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs6_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_17ThreadPoolBuilder6create", start: 26774, size: 618, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs6_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_17ThreadPoolBuilder6create", start: 26774, size: 618, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 73, extent: 5, kind: 0, addend: 0, target: Target::Definition(1381) },
@@ -1126,15 +1126,15 @@ Reference { offset: 205, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 271, extent: 5, kind: 0, addend: 0, target: Target::Definition(282) },
 Reference { offset: 288, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
 Reference { offset: 299, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 2, delegate: Some(1306), signature: Signature { params: &[127,127], results: &[127] } } },
-Reference { offset: 475, extent: 5, kind: 1, addend: 0, target: Target::Definition(198) },
-Reference { offset: 481, extent: 5, kind: 1, addend: 0, target: Target::Definition(197) },
+Reference { offset: 475, extent: 5, kind: 1, addend: 0, target: Target::Definition(197) },
+Reference { offset: 481, extent: 5, kind: 1, addend: 0, target: Target::Definition(196) },
 Reference { offset: 487, extent: 5, kind: 0, addend: 0, target: Target::Definition(1378) },
 Reference { offset: 504, extent: 5, kind: 0, addend: 0, target: Target::Definition(141) },
-Reference { offset: 553, extent: 5, kind: 0, addend: 0, target: Target::Definition(58) },
+Reference { offset: 553, extent: 5, kind: 0, addend: 0, target: Target::Definition(61) },
 Reference { offset: 597, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 Reference { offset: 612, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMsn_NtCs8dAMehKoJEJ_5alloc4syncINtB5_3ArcDINtNtNtCsfIIXkZ7w8Ve_4core3ops8function2FnTjEEp6OutputuNtNtBO_6marker4SyncNtB1C_4SendEL_E9drop_slowCshE7ulslybXJ_16futures_executor", start: 27392, size: 120, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMsn_NtCs8dAMehKoJEJ_5alloc4syncINtB5_3ArcDINtNtNtCsfIIXkZ7w8Ve_4core3ops8function2FnTjEEp6OutputuNtNtBO_6marker4SyncNtB1C_4SendEL_E9drop_slowCs1pPYSVDV6Ns_16futures_executor", start: 27392, size: 120, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 86, extent: 5, kind: 6, addend: 0, target: Target::Type(Signature { params: &[127], results: &[] }) },
@@ -1142,12 +1142,12 @@ Reference { offset: 91, extent: 5, kind: 20, addend: 0, target: Target::Export {
 Reference { offset: 103, extent: 5, kind: 0, addend: 0, target: Target::Definition(214) },
 Reference { offset: 114, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.63", start: 27512, size: 32, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.63", start: 27512, size: 32, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.64", start: 27544, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.64", start: 27544, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,126,126], results: &[] }, name: "_RNvMs1_NtCshE7ulslybXJ_16futures_executor15lsf_thread_poolNtB5_4Pool16abort_generation", start: 27560, size: 148, references: &[
+Node { kind: 0, signature: Signature { params: &[127,126,126], results: &[] }, name: "_RNvMs1_NtCs1pPYSVDV6Ns_16futures_executor15lsf_thread_poolNtB5_4Pool16abort_generation", start: 27560, size: 148, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 41, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
@@ -1158,28 +1158,28 @@ Reference { offset: 127, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 135, extent: 5, kind: 4, addend: 0, target: Target::Definition(152) },
 Reference { offset: 141, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.66", start: 27708, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.66", start: 27708, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.67", start: 27724, size: 35, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.67", start: 27724, size: 35, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.68", start: 27759, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.68", start: 27759, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.75", start: 27775, size: 41, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.75", start: 27775, size: 41, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.42", start: 27816, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(46) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.44", start: 27816, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(49) },
 Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(1174) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.76", start: 27832, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.76", start: 27832, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE10start_recvCshE7ulslybXJ_16futures_executor", start: 27848, size: 323, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE10start_recvCs1pPYSVDV6Ns_16futures_executor", start: 27848, size: 323, references: &[
 Reference { offset: 208, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 292, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE10start_sendCshE7ulslybXJ_16futures_executor", start: 28171, size: 357, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE10start_sendCs1pPYSVDV6Ns_16futures_executor", start: 28171, size: 357, references: &[
 Reference { offset: 71, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 93, extent: 5, kind: 0, addend: 0, target: Target::Definition(158) },
 Reference { offset: 114, extent: 5, kind: 0, addend: 0, target: Target::Definition(158) },
@@ -1188,22 +1188,22 @@ Reference { offset: 277, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 283, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 348, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[], results: &[127] }, name: "_RNvMs_NtCs8dAMehKoJEJ_5alloc5boxedINtB4_3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4list5BlockINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBP_2io5error5ErrorEEE13new_zeroed_inCshE7ulslybXJ_16futures_executor", start: 28528, size: 42, references: &[
+Node { kind: 0, signature: Signature { params: &[], results: &[127] }, name: "_RNvMs_NtCs8dAMehKoJEJ_5alloc5boxedINtB4_3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4list5BlockINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBP_2io5error5ErrorEEE13new_zeroed_inCs1pPYSVDV6Ns_16futures_executor", start: 28528, size: 42, references: &[
 Reference { offset: 4, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
 Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 2, delegate: Some(1310), signature: Signature { params: &[127,127], results: &[127] } } },
 Reference { offset: 32, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.77", start: 28570, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.77", start: 28570, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(232) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4readCshE7ulslybXJ_16futures_executor", start: 28586, size: 128, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4readCs1pPYSVDV6Ns_16futures_executor", start: 28586, size: 128, references: &[
 Reference { offset: 49, extent: 5, kind: 0, addend: 0, target: Target::Definition(122) },
 Reference { offset: 114, extent: 5, kind: 0, addend: 0, target: Target::Definition(161) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB4_5BlockINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE7destroyCshE7ulslybXJ_16futures_executor", start: 28714, size: 105, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB4_5BlockINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE7destroyCs1pPYSVDV6Ns_16futures_executor", start: 28714, size: 105, references: &[
 Reference { offset: 98, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvCshE7ulslybXJ_16futures_executor", start: 28819, size: 597, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvCs1pPYSVDV6Ns_16futures_executor", start: 28819, size: 597, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Definition(156) },
@@ -1224,18 +1224,18 @@ Reference { offset: 521, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 544, extent: 5, kind: 0, addend: 0, target: Target::Definition(160) },
 Reference { offset: 591, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4sendCshE7ulslybXJ_16futures_executor", start: 29416, size: 176, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4sendCs1pPYSVDV6Ns_16futures_executor", start: 29416, size: 176, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(157) },
 Reference { offset: 114, extent: 5, kind: 0, addend: 0, target: Target::Definition(139) },
 Reference { offset: 170, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE10start_recvB10_", start: 29592, size: 326, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE10start_recvB10_", start: 29592, size: 326, references: &[
 Reference { offset: 209, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 295, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE10start_sendB10_", start: 29918, size: 358, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE10start_sendB10_", start: 29918, size: 358, references: &[
 Reference { offset: 71, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 93, extent: 5, kind: 0, addend: 0, target: Target::Definition(166) },
 Reference { offset: 114, extent: 5, kind: 0, addend: 0, target: Target::Definition(166) },
@@ -1244,22 +1244,22 @@ Reference { offset: 278, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 284, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 349, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[], results: &[127] }, name: "_RNvMs_NtCs8dAMehKoJEJ_5alloc5boxedINtB4_3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4list5BlockNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageEE13new_zeroed_inB1w_", start: 30276, size: 42, references: &[
+Node { kind: 0, signature: Signature { params: &[], results: &[127] }, name: "_RNvMs_NtCs8dAMehKoJEJ_5alloc5boxedINtB4_3BoxINtNtNtNtCsbaq84OgtnfG_3std4sync4mpmc4list5BlockNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageEE13new_zeroed_inB1w_", start: 30276, size: 42, references: &[
 Reference { offset: 4, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
 Reference { offset: 17, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 2, delegate: Some(1310), signature: Signature { params: &[127,127], results: &[127] } } },
 Reference { offset: 32, extent: 5, kind: 0, addend: 0, target: Target::Definition(293) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4readB10_", start: 30318, size: 223, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4readB10_", start: 30318, size: 223, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 59, extent: 5, kind: 0, addend: 0, target: Target::Definition(123) },
 Reference { offset: 157, extent: 5, kind: 0, addend: 0, target: Target::Definition(168) },
 Reference { offset: 217, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB4_5BlockNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE7destroyBX_", start: 30541, size: 105, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB4_5BlockNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE7destroyBX_", start: 30541, size: 105, references: &[
 Reference { offset: 98, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4recvB10_", start: 30646, size: 645, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4recvB10_", start: 30646, size: 645, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Definition(164) },
@@ -1280,14 +1280,14 @@ Reference { offset: 525, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 548, extent: 5, kind: 0, addend: 0, target: Target::Definition(167) },
 Reference { offset: 639, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4sendB10_", start: 31291, size: 217, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4listINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4sendB10_", start: 31291, size: 217, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(165) },
 Reference { offset: 188, extent: 5, kind: 0, addend: 0, target: Target::Definition(139) },
 Reference { offset: 211, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4readCshE7ulslybXJ_16futures_executor", start: 31508, size: 206, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4readCs1pPYSVDV6Ns_16futures_executor", start: 31508, size: 206, references: &[
 Reference { offset: 60, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 Reference { offset: 119, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 Reference { offset: 134, extent: 5, kind: 4, addend: 0, target: Target::Definition(172) },
@@ -1295,13 +1295,13 @@ Reference { offset: 140, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 193, extent: 5, kind: 4, addend: 0, target: Target::Definition(173) },
 Reference { offset: 199, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.78", start: 31714, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.78", start: 31714, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.79", start: 31730, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.79", start: 31730, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvCshE7ulslybXJ_16futures_executor", start: 31746, size: 923, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4recvCs1pPYSVDV6Ns_16futures_executor", start: 31746, size: 923, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 59, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -1333,7 +1333,7 @@ Reference { offset: 897, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 904, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 917, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4sendCshE7ulslybXJ_16futures_executor", start: 32669, size: 1026, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBb_2io5error5ErrorEE4sendCs1pPYSVDV6Ns_16futures_executor", start: 32669, size: 1026, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 59, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -1347,7 +1347,7 @@ Reference { offset: 290, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 412, extent: 5, kind: 4, addend: 0, target: Target::Definition(1221) },
 Reference { offset: 420, extent: 5, kind: 0, addend: 0, target: Target::Definition(33) },
 Reference { offset: 493, extent: 5, kind: 0, addend: 0, target: Target::Definition(1311) },
-Reference { offset: 508, extent: 5, kind: 0, addend: 0, target: Target::Definition(45) },
+Reference { offset: 508, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
 Reference { offset: 514, extent: 5, kind: 4, addend: 0, target: Target::Definition(176) },
 Reference { offset: 520, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 647, extent: 5, kind: 0, addend: 0, target: Target::Definition(73) },
@@ -1363,15 +1363,15 @@ Reference { offset: 922, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 931, extent: 5, kind: 4, addend: 0, target: Target::Definition(25) },
 Reference { offset: 937, extent: 5, kind: 0, addend: 0, target: Target::Definition(1389) },
 Reference { offset: 953, extent: 5, kind: 0, addend: 0, target: Target::Definition(72) },
-Reference { offset: 988, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 988, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 Reference { offset: 1000, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 1007, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 1020, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.80", start: 33695, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.80", start: 33695, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(233) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4readB10_", start: 33711, size: 304, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4readB10_", start: 33711, size: 304, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 77, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
@@ -1382,7 +1382,7 @@ Reference { offset: 224, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 230, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 298, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4recvB10_", start: 34015, size: 993, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4recvB10_", start: 34015, size: 993, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 59, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -1414,7 +1414,7 @@ Reference { offset: 967, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 974, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 987, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4sendB10_", start: 35008, size: 1188, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs1_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc4zeroINtB5_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4sendB10_", start: 35008, size: 1188, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 16, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 59, extent: 5, kind: 0, addend: 0, target: Target::Definition(991) },
@@ -1438,18 +1438,18 @@ Reference { offset: 896, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 902, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 Reference { offset: 910, extent: 5, kind: 4, addend: 0, target: Target::Definition(69) },
 Reference { offset: 916, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
-Reference { offset: 999, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 999, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 Reference { offset: 1011, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 1069, extent: 5, kind: 0, addend: 0, target: Target::Definition(992) },
 Reference { offset: 1076, extent: 5, kind: 0, addend: 0, target: Target::Definition(562) },
 Reference { offset: 1089, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 1097, extent: 5, kind: 4, addend: 0, target: Target::Definition(25) },
 Reference { offset: 1103, extent: 5, kind: 0, addend: 0, target: Target::Definition(1389) },
-Reference { offset: 1169, extent: 5, kind: 0, addend: 0, target: Target::Definition(47) },
+Reference { offset: 1169, extent: 5, kind: 0, addend: 0, target: Target::Definition(50) },
 Reference { offset: 1175, extent: 5, kind: 4, addend: 0, target: Target::Definition(176) },
 Reference { offset: 1181, extent: 5, kind: 0, addend: 0, target: Target::Definition(390) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE4sendCshE7ulslybXJ_16futures_executor", start: 36196, size: 646, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE4sendCs1pPYSVDV6Ns_16futures_executor", start: 36196, size: 646, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Definition(207) },
@@ -1470,10 +1470,10 @@ Reference { offset: 530, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 587, extent: 5, kind: 0, addend: 0, target: Target::Definition(139) },
 Reference { offset: 640, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.82", start: 36842, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.82", start: 36842, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(239) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs2_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4sendBS_", start: 36858, size: 231, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127], results: &[] }, name: "_RNvMs2_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4sendBS_", start: 36858, size: 231, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 63, extent: 5, kind: 0, addend: 0, target: Target::Definition(183) },
@@ -1484,7 +1484,7 @@ Reference { offset: 154, extent: 5, kind: 4, addend: 0, target: Target::Definiti
 Reference { offset: 160, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 Reference { offset: 225, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4sendB10_", start: 37089, size: 714, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4sendB10_", start: 37089, size: 714, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Definition(211) },
@@ -1505,38 +1505,32 @@ Reference { offset: 560, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 688, extent: 5, kind: 0, addend: 0, target: Target::Definition(139) },
 Reference { offset: 708, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,127,127,127], results: &[] }, name: "_RNvMs4_NtCs8dAMehKoJEJ_5alloc7raw_vecNtB5_11RawVecInner14grow_amortizedCshE7ulslybXJ_16futures_executor", start: 37803, size: 194, references: &[
-Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(203) },
-Reference { offset: 188, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-] },
-Node { kind: 0, signature: Signature { params: &[127,126,127], results: &[] }, name: "_RNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_9PoolState10send_close", start: 37997, size: 95, references: &[
+Node { kind: 0, signature: Signature { params: &[127,126,127], results: &[] }, name: "_RNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_9PoolState10send_close", start: 37803, size: 95, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 48, extent: 5, kind: 0, addend: 0, target: Target::Definition(107) },
 Reference { offset: 78, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
 Reference { offset: 89, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.69", start: 38092, size: 53, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.69", start: 37898, size: 53, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.70", start: 38145, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.70", start: 37951, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.65", start: 38161, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.65", start: 37967, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXs1i_NtCsfIIXkZ7w8Ve_4core3fmtRNtNtCs8dAMehKoJEJ_5alloc6string6StringNtB6_7Display3fmtCshE7ulslybXJ_16futures_executor", start: 38177, size: 25, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXs1i_NtCsfIIXkZ7w8Ve_4core3fmtRNtNtCs8dAMehKoJEJ_5alloc6string6StringNtB6_7Display3fmtCs1pPYSVDV6Ns_16futures_executor", start: 37983, size: 25, references: &[
 Reference { offset: 19, extent: 5, kind: 0, addend: 0, target: Target::Definition(334) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.83", start: 38202, size: 3, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.83", start: 38008, size: 3, references: &[
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsi_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEENtNtNtBV_3ops4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 38205, size: 57, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsi_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEENtNtNtBV_3ops4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 38011, size: 57, references: &[
 Reference { offset: 31, extent: 5, kind: 0, addend: 0, target: Target::Definition(21) },
 Reference { offset: 41, extent: 5, kind: 0, addend: 0, target: Target::Definition(16) },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(20) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMsg_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEE4recvCshE7ulslybXJ_16futures_executor", start: 38262, size: 156, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMsg_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEE4recvCs1pPYSVDV6Ns_16futures_executor", start: 38068, size: 156, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 17, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 61, extent: 5, kind: 0, addend: 0, target: Target::Definition(209) },
@@ -1544,69 +1538,75 @@ Reference { offset: 81, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 101, extent: 5, kind: 0, addend: 0, target: Target::Definition(174) },
 Reference { offset: 150, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.84", start: 38418, size: 46, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.84", start: 38224, size: 46, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.85", start: 38464, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.85", start: 38270, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.45", start: 38480, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(52) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.47", start: 38286, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(55) },
 Reference { offset: 12, extent: 4, kind: 2, addend: 0, target: Target::Definition(227) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.86", start: 38496, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.86", start: 38302, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_9PoolState7release", start: 38512, size: 80, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_9PoolState7release", start: 38318, size: 80, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definition(56) },
+Reference { offset: 62, extent: 5, kind: 0, addend: 0, target: Target::Definition(59) },
 Reference { offset: 74, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs3_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_9PoolState8progress", start: 38592, size: 228, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvMs3_NtCs1pPYSVDV6Ns_16futures_executor11thread_poolNtB5_9PoolState8progress", start: 38398, size: 228, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 19, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 41, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
-Reference { offset: 71, extent: 5, kind: 4, addend: 0, target: Target::Definition(199) },
-Reference { offset: 79, extent: 5, kind: 4, addend: 0, target: Target::Definition(200) },
+Reference { offset: 71, extent: 5, kind: 4, addend: 0, target: Target::Definition(198) },
+Reference { offset: 79, extent: 5, kind: 4, addend: 0, target: Target::Definition(199) },
 Reference { offset: 85, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
-Reference { offset: 123, extent: 5, kind: 0, addend: 0, target: Target::Definition(185) },
+Reference { offset: 123, extent: 5, kind: 0, addend: 0, target: Target::Definition(184) },
 Reference { offset: 181, extent: 5, kind: 0, addend: 0, target: Target::Definition(106) },
 Reference { offset: 197, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
-Reference { offset: 207, extent: 5, kind: 4, addend: 0, target: Target::Definition(201) },
-Reference { offset: 215, extent: 5, kind: 4, addend: 0, target: Target::Definition(202) },
+Reference { offset: 207, extent: 5, kind: 4, addend: 0, target: Target::Definition(200) },
+Reference { offset: 215, extent: 5, kind: 4, addend: 0, target: Target::Definition(201) },
 Reference { offset: 221, extent: 5, kind: 0, addend: 0, target: Target::Definition(394) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.73", start: 38820, size: 37, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.73", start: 38626, size: 37, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.74", start: 38857, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.74", start: 38663, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.71", start: 38873, size: 53, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.71", start: 38679, size: 53, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.72", start: 38926, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.72", start: 38732, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,127,127,127], results: &[] }, name: "_RNvMs4_NtCs8dAMehKoJEJ_5alloc7raw_vecNtB5_11RawVecInner11finish_growCshE7ulslybXJ_16futures_executor", start: 38942, size: 185, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,127,127,127,127], results: &[] }, name: "_RNvMs4_NtCs8dAMehKoJEJ_5alloc7raw_vecNtB5_11RawVecInner14grow_amortizedCs1pPYSVDV6Ns_16futures_executor", start: 38748, size: 194, references: &[
+Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
+Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
+Reference { offset: 108, extent: 5, kind: 0, addend: 0, target: Target::Definition(203) },
+Reference { offset: 188, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
+] },
+Node { kind: 0, signature: Signature { params: &[127,127,127,127,127], results: &[] }, name: "_RNvMs4_NtCs8dAMehKoJEJ_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs1pPYSVDV6Ns_16futures_executor", start: 38942, size: 185, references: &[
 Reference { offset: 87, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 4, delegate: Some(1308), signature: Signature { params: &[127,127,127,127], results: &[127] } } },
 Reference { offset: 111, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: -1, delegate: None, signature: Signature { params: &[], results: &[] } } },
 Reference { offset: 121, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 2, delegate: Some(1306), signature: Signature { params: &[127,127], results: &[127] } } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.93", start: 39127, size: 74, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.93", start: 39127, size: 74, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.94", start: 39201, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.94", start: 39201, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE10start_recvCshE7ulslybXJ_16futures_executor", start: 39217, size: 250, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE10start_recvCs1pPYSVDV6Ns_16futures_executor", start: 39217, size: 250, references: &[
 Reference { offset: 78, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE10start_sendCshE7ulslybXJ_16futures_executor", start: 39467, size: 257, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE10start_sendCs1pPYSVDV6Ns_16futures_executor", start: 39467, size: 257, references: &[
 Reference { offset: 92, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE20discard_all_messagesCshE7ulslybXJ_16futures_executor", start: 39724, size: 187, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE20discard_all_messagesCs1pPYSVDV6Ns_16futures_executor", start: 39724, size: 187, references: &[
 Reference { offset: 92, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
-Reference { offset: 160, extent: 5, kind: 0, addend: 0, target: Target::Definition(46) },
+Reference { offset: 160, extent: 5, kind: 0, addend: 0, target: Target::Definition(49) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE4recvCshE7ulslybXJ_16futures_executor", start: 39911, size: 619, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtBa_2io5error5ErrorEE4recvCs1pPYSVDV6Ns_16futures_executor", start: 39911, size: 619, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Definition(206) },
@@ -1627,17 +1627,17 @@ Reference { offset: 521, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 569, extent: 5, kind: 0, addend: 0, target: Target::Definition(139) },
 Reference { offset: 613, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE10start_recvB10_", start: 40530, size: 250, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE10start_recvB10_", start: 40530, size: 250, references: &[
 Reference { offset: 78, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE10start_sendB10_", start: 40780, size: 257, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE10start_sendB10_", start: 40780, size: 257, references: &[
 Reference { offset: 92, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE20discard_all_messagesB10_", start: 41037, size: 184, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE20discard_all_messagesB10_", start: 41037, size: 184, references: &[
 Reference { offset: 92, extent: 5, kind: 0, addend: 0, target: Target::Definition(1345) },
-Reference { offset: 157, extent: 5, kind: 0, addend: 0, target: Target::Definition(48) },
+Reference { offset: 157, extent: 5, kind: 0, addend: 0, target: Target::Definition(51) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageE4recvB10_", start: 41221, size: 686, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127,126,127], results: &[] }, name: "_RNvMs_NtNtNtCsbaq84OgtnfG_3std4sync4mpmc5arrayINtB4_7ChannelNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageE4recvB10_", start: 41221, size: 686, references: &[
 Reference { offset: 8, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 20, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 72, extent: 5, kind: 0, addend: 0, target: Target::Definition(210) },
@@ -1658,23 +1658,23 @@ Reference { offset: 524, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Reference { offset: 616, extent: 5, kind: 0, addend: 0, target: Target::Definition(139) },
 Reference { offset: 680, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsN_NtCs8dAMehKoJEJ_5alloc4syncINtB5_4WeakDINtNtNtCsfIIXkZ7w8Ve_4core3ops8function2FnTjEEp6OutputuNtNtBP_6marker4SyncNtB1D_4SendEL_RNtNtB7_5alloc6GlobalENtNtBN_4drop4Drop4dropCshE7ulslybXJ_16futures_executor", start: 41907, size: 95, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsN_NtCs8dAMehKoJEJ_5alloc4syncINtB5_4WeakDINtNtNtCsfIIXkZ7w8Ve_4core3ops8function2FnTjEEp6OutputuNtNtBP_6marker4SyncNtB1D_4SendEL_RNtNtB7_5alloc6GlobalENtNtBN_4drop4Drop4dropCs1pPYSVDV6Ns_16futures_executor", start: 41907, size: 95, references: &[
 Reference { offset: 88, extent: 5, kind: 0, addend: 0, target: Target::Shim { arity: 3, delegate: Some(1307), signature: Signature { params: &[127,127,127], results: &[] } } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs4_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropBS_", start: 42002, size: 57, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXs4_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_6SenderNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropBS_", start: 42002, size: 57, references: &[
 Reference { offset: 31, extent: 5, kind: 0, addend: 0, target: Target::Definition(14) },
 Reference { offset: 41, extent: 5, kind: 0, addend: 0, target: Target::Definition(5) },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(8) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsi_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropBU_", start: 42059, size: 57, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvXsi_NtNtCsbaq84OgtnfG_3std4sync4mpmcINtB5_8ReceiverNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageENtNtNtCsfIIXkZ7w8Ve_4core3ops4drop4Drop4dropBU_", start: 42059, size: 57, references: &[
 Reference { offset: 31, extent: 5, kind: 0, addend: 0, target: Target::Definition(23) },
 Reference { offset: 41, extent: 5, kind: 0, addend: 0, target: Target::Definition(18) },
 Reference { offset: 51, extent: 5, kind: 0, addend: 0, target: Target::Definition(20) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "_RNvNCNvNtCshE7ulslybXJ_16futures_executor5enter7ENTERED023___RUST_STD_INTERNAL_VAL", start: 42116, size: 4, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "_RNvNCNvNtCs1pPYSVDV6Ns_16futures_executor5enter7ENTERED023___RUST_STD_INTERNAL_VAL", start: 42116, size: 4, references: &[
 Reference { offset: 0, extent: 4, kind: 2, addend: 0, target: Target::Definition(66) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXNtCshE7ulslybXJ_16futures_executor5enterNtB2_10EnterErrorNtNtCsfIIXkZ7w8Ve_4core3fmt5Debug3fmt", start: 42120, size: 68, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXNtCs1pPYSVDV6Ns_16futures_executor5enterNtB2_10EnterErrorNtNtCsfIIXkZ7w8Ve_4core3fmt5Debug3fmt", start: 42120, size: 68, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 28, extent: 5, kind: 4, addend: 0, target: Target::Definition(219) },
@@ -1682,23 +1682,23 @@ Reference { offset: 36, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 47, extent: 5, kind: 0, addend: 0, target: Target::Definition(362) },
 Reference { offset: 60, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.101", start: 42188, size: 10, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.101", start: 42188, size: 10, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.110", start: 42198, size: 67, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.110", start: 42198, size: 67, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.111", start: 42265, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.111", start: 42265, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(231) },
 ] },
 Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXsJ_NtNtCsbaq84OgtnfG_3std4sync4mpscNtB5_9RecvErrorNtNtCsfIIXkZ7w8Ve_4core3fmt5Debug3fmt", start: 42281, size: 18, references: &[
 Reference { offset: 4, extent: 5, kind: 4, addend: 0, target: Target::Definition(223) },
 Reference { offset: 12, extent: 5, kind: 0, addend: 0, target: Target::Definition(323) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.116", start: 42299, size: 9, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.116", start: 42299, size: 9, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.60", start: 42308, size: 16, references: &[
-Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(238) },
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.55", start: 42308, size: 16, references: &[
+Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(237) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXsg_NtNtCsbaq84OgtnfG_3std4sync4mpscINtB5_9SendErrorINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEENtNtBW_3fmt5Debug3fmtCshE7ulslybXJ_16futures_executor", start: 42324, size: 68, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXsg_NtNtCsbaq84OgtnfG_3std4sync4mpscINtB5_9SendErrorINtNtCsfIIXkZ7w8Ve_4core6result6ResultuNtNtNtB9_2io5error5ErrorEENtNtBW_3fmt5Debug3fmtCs1pPYSVDV6Ns_16futures_executor", start: 42324, size: 68, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 28, extent: 5, kind: 4, addend: 0, target: Target::Definition(226) },
@@ -1706,9 +1706,9 @@ Reference { offset: 36, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 47, extent: 5, kind: 0, addend: 0, target: Target::Definition(352) },
 Reference { offset: 60, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.130", start: 42392, size: 9, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.130", start: 42392, size: 9, references: &[
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXsg_NtNtCsbaq84OgtnfG_3std4sync4mpscINtB5_9SendErrorNtNtCshE7ulslybXJ_16futures_executor11thread_pool7MessageENtNtCsfIIXkZ7w8Ve_4core3fmt5Debug3fmtBV_", start: 42401, size: 68, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[127] }, name: "_RNvXsg_NtNtCsbaq84OgtnfG_3std4sync4mpscINtB5_9SendErrorNtNtCs1pPYSVDV6Ns_16futures_executor11thread_pool7MessageENtNtCsfIIXkZ7w8Ve_4core3fmt5Debug3fmtBV_", start: 42401, size: 68, references: &[
 Reference { offset: 4, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 15, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 Reference { offset: 28, extent: 5, kind: 4, addend: 0, target: Target::Definition(226) },
@@ -1716,31 +1716,31 @@ Reference { offset: 36, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 47, extent: 5, kind: 0, addend: 0, target: Target::Definition(352) },
 Reference { offset: 60, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvYNCNvNtCshE7ulslybXJ_16futures_executor5enter7ENTERED0INtNtNtCsfIIXkZ7w8Ve_4core3ops8function6FnOnceTINtNtB10_6option6OptionQIB1F_INtNtB10_4cell4CellbEEEEE9call_onceB8_", start: 42469, size: 16, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[127] }, name: "_RNvYNCNvNtCs1pPYSVDV6Ns_16futures_executor5enter7ENTERED0INtNtNtCsfIIXkZ7w8Ve_4core3ops8function6FnOnceTINtNtB10_6option6OptionQIB1F_INtNtB10_4cell4CellbEEEEE9call_onceB8_", start: 42469, size: 16, references: &[
 Reference { offset: 2, extent: 5, kind: 4, addend: 0, target: Target::Definition(217) },
 Reference { offset: 10, extent: 5, kind: 0, addend: 0, target: Target::Definition(35) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.0", start: 42485, size: 24, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.0", start: 42485, size: 24, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.10", start: 42509, size: 29, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.10", start: 42509, size: 29, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.13", start: 42538, size: 78, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.13", start: 42538, size: 78, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.16", start: 42616, size: 26, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.16", start: 42616, size: 26, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.19", start: 42642, size: 26, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.19", start: 42642, size: 26, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.32", start: 42668, size: 27, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.32", start: 42668, size: 27, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.38", start: 42695, size: 80, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.38", start: 42695, size: 80, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.48", start: 42775, size: 27, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.48", start: 42775, size: 27, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.51", start: 42802, size: 57, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.52", start: 42802, size: 87, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.57", start: 42859, size: 87, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.56", start: 42889, size: 57, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.af9fa6e95e268411b24a4553daef4d07.81", start: 42946, size: 25, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: ".Lanon.a5b34c7879fc6b72e6509d98c42c9549.81", start: 42946, size: 25, references: &[
 ] },
 Node { kind: 0, signature: Signature { params: &[127,126,127], results: &[] }, name: "_RNvMs0_NtCs7rFcv8EfEJs_13futures_timer9lsf_timerNtB5_5Delay3new", start: 42971, size: 313, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
@@ -2855,18 +2855,18 @@ Reference { offset: 130, extent: 5, kind: 0, addend: 0, target: Target::Definiti
 Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtCsbaq84OgtnfG_3std6thread6scopedNtB2_9ScopeData29increment_num_running_threads", start: 69197, size: 38, references: &[
 Reference { offset: 30, extent: 5, kind: 0, addend: 0, target: Target::Definition(432) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtCsbaq84OgtnfG_3std6thread6scopedNtB2_9ScopeData8overflow.llvm.15705763338310612401", start: 69235, size: 34, references: &[
+Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RNvMNtNtCsbaq84OgtnfG_3std6thread6scopedNtB2_9ScopeData8overflow.llvm.16372593080673098457", start: 69235, size: 34, references: &[
 Reference { offset: 6, extent: 5, kind: 0, addend: 0, target: Target::Definition(430) },
 Reference { offset: 12, extent: 5, kind: 4, addend: 0, target: Target::Definition(433) },
 Reference { offset: 21, extent: 5, kind: 4, addend: 0, target: Target::Definition(434) },
 Reference { offset: 27, extent: 5, kind: 0, addend: 0, target: Target::Definition(384) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "anon.51ae93da7ecd63ef90853665562af7b2.7.llvm.15705763338310612401", start: 69269, size: 40, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "anon.51ae93da7ecd63ef90853665562af7b2.7.llvm.16372593080673098457", start: 69269, size: 40, references: &[
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "anon.51ae93da7ecd63ef90853665562af7b2.9.llvm.15705763338310612401", start: 69309, size: 16, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "anon.51ae93da7ecd63ef90853665562af7b2.9.llvm.16372593080673098457", start: 69309, size: 16, references: &[
 Reference { offset: 0, extent: 4, kind: 5, addend: 0, target: Target::Definition(435) },
 ] },
-Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "anon.51ae93da7ecd63ef90853665562af7b2.8.llvm.15705763338310612401", start: 69325, size: 25, references: &[
+Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "anon.51ae93da7ecd63ef90853665562af7b2.8.llvm.16372593080673098457", start: 69325, size: 25, references: &[
 ] },
 Node { kind: 0, signature: Signature { params: &[127], results: &[] }, name: "_RINvNtCsfIIXkZ7w8Ve_4core3ptr9drop_glueINtNtB4_6option6OptionNtNtNtNtNtNtCsbaq84OgtnfG_3std3sys6thread3lsf7runtime5owner5OwnerEEB19_", start: 69350, size: 179, references: &[
 Reference { offset: 6, extent: 5, kind: 7, addend: 0, target: Target::Export { kind: 3, name: "__stack_pointer" } },
@@ -8617,7 +8617,7 @@ Reference { offset: 53, extent: 5, kind: 0, addend: 0, target: Target::Definitio
 Reference { offset: 113, extent: 5, kind: 4, addend: 0, target: Target::Definition(1333) },
 Reference { offset: 123, extent: 5, kind: 0, addend: 0, target: Target::Definition(325) },
 ] },
-Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvYNtNvNtCsbaq84OgtnfG_3std9panicking13resume_unwind9RewrapBoxNtNtCsfIIXkZ7w8Ve_4core5panic12PanicPayload6as_strB8_.llvm.11014367422174376052", start: 185358, size: 9, references: &[
+Node { kind: 0, signature: Signature { params: &[127,127], results: &[] }, name: "_RNvYNtNvNtCsbaq84OgtnfG_3std9panicking13resume_unwind9RewrapBoxNtNtCsfIIXkZ7w8Ve_4core5panic12PanicPayload6as_strB8_.llvm.5801724332750740886", start: 185358, size: 9, references: &[
 ] },
 Node { kind: 1, signature: Signature { params: &[], results: &[] }, name: "_RNvNtNtCsbaq84OgtnfG_3std6thread7current7CURRENT", start: 185367, size: 4, references: &[
 ] },

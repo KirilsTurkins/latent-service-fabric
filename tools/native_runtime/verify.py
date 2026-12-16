@@ -280,17 +280,8 @@ class VerifiedRelease:
     manifest_sha256: str
 
 
-@contextmanager
-def release(root: Path, selected: str, trust: PublisherTrust):
-    version(selected)
-    files.absolute(root)
-    for path in (trust.policy, trust.roots, trust.verifier):
-        require(not files.absolute(path).is_relative_to(root), "publisher-trust-must-be-provisioned-separately-from-bundle")
-    policy = publisher_policy(document(files.read(trust.policy, 8192, owners={0, os.geteuid()})),
-                              selected, trust.allow_candidate)
-    sums = files.read(root / "SHA256SUMS", 8192)
-    attestation = files.read(root / "SHA256SUMS.sigstore.json", 1_048_576)
-    authentication = authenticate(sums, attestation, trust, policy)
+def signed_checksums(sums: bytes, selected: str) -> dict[str, str]:
+    """Parse only the closed, signed set of native distribution files."""
     try:
         lines = sums.decode("ascii").splitlines(keepends=True)
     except UnicodeDecodeError:
@@ -303,6 +294,21 @@ def release(root: Path, selected: str, trust: PublisherTrust):
                 "signed-checksum-format")
         expected[match[2]] = match[1]
     require(set(expected) == expected_names, "signed-checksum-inventory")
+    return expected
+
+
+@contextmanager
+def release(root: Path, selected: str, trust: PublisherTrust):
+    version(selected)
+    files.absolute(root)
+    for path in (trust.policy, trust.roots, trust.verifier):
+        require(not files.absolute(path).is_relative_to(root), "publisher-trust-must-be-provisioned-separately-from-bundle")
+    policy = publisher_policy(document(files.read(trust.policy, 8192, owners={0, os.geteuid()})),
+                              selected, trust.allow_candidate)
+    sums = files.read(root / "SHA256SUMS", 8192)
+    attestation = files.read(root / "SHA256SUMS.sigstore.json", 1_048_576)
+    authentication = authenticate(sums, attestation, trust, policy)
+    expected = signed_checksums(sums, selected)
     with ExitStack() as opened:
         descriptors = {}
         for name in sorted(expected):

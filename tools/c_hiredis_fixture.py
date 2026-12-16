@@ -66,7 +66,7 @@ def capture(app: Path, upstream_dir: Path, outside: Path, coordinate: str, tag: 
     artifacts = [
         {'id': coordinate, 'role': 'application', 'format': 'directory', 'mount': 'dependencies/application',
          'source': {'path': str(outside)}, 'dependencies': [client],
-         'metadata': {'cSources': ['workload.c'], 'includeDirectories': ['.'], 'license': 'Apache-2.0'}},
+         'metadata': {'cSources': ['workload.c'], 'includeDirectories': ['.'], 'license': 'Elastic-2.0'}},
         {'id': client, 'role': 'application', 'format': 'directory', 'mount': 'dependencies/hiredis',
          'source': {'path': str(upstream_dir)}, 'dependencies': [],
          'metadata': {'cSources': list(SOURCES), 'includeDirectories': ['.'], 'license': 'BSD-3-Clause',

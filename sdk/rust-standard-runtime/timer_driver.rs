@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Bounded activation-local timers beneath the captured futures-timer Delay.
 //!
 //! There is one lazy, detached *logical* driver, not one native thread per timer.

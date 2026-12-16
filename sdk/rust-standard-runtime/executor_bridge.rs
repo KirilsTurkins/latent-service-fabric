@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Closed guest-local linkage from the selected captured ThreadPool to std.
 //!
 //! These definitions are internal Core functions, not host imports or a new

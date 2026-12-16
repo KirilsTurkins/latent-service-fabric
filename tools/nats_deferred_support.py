@@ -9,7 +9,10 @@ import socket
 import ssl
 import sys
 
-from nats_test_support import Client
+if __package__:
+    from .nats_test_support import Client
+else:
+    from nats_test_support import Client
 
 
 class DeferredClient(Client):
@@ -34,6 +37,9 @@ class DeferredClient(Client):
 
     def reset(self):
         self.request("$JS.API.STREAM.DELETE.DURABLE", {})
+        self.create()
+
+    def create(self):
         response = self.request("$JS.API.STREAM.CREATE.DURABLE", {
             "name": "DURABLE", "subjects": ["lsf.deferred.allowed"],
             "storage": "file", "num_replicas": 1, "retention": "limits",

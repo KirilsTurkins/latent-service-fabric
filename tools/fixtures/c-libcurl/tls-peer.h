@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #ifndef LSF_LIBCURL_TLS_PEER_H
 #define LSF_LIBCURL_TLS_PEER_H
 #include <curl/curl.h>

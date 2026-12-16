@@ -22,6 +22,10 @@ on:
       - tools/dev_workflow/**
       - tools/latent_dev.py
       - tools/build_dev_frontend.py
+      - tools/build_dev_candidate.py
+      - tools/dev_candidate.py
+      - tools/native_runtime/verify.py
+      - tools/prepare_dev_packaged_probe.py
       - tools/dev_frontend_linux.py
       - tools/build_dev_bundle.py
       - tools/build_dev_clients.py
@@ -190,7 +194,9 @@ jobs:
         with:
           python-version: 3.13.17
       - name: Exercise controller boundaries and actual owned subprocesses
-        run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_transaction_guest_workflow tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
+        run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_transaction_guest_workflow tools.tests.test_dev_transaction_status tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
+      - name: Exercise signed transaction candidate setup and backend selection
+        run: python -m unittest tools.tests.test_dev_candidate tools.tests.test_dev_aggregate
       - name: Exercise library authoring frontend and Java dependency boundaries
         run: python -m unittest tools.tests.test_guest_authoring_frontend tools.tests.test_java_dependency_authoring tools.tests.test_java_resource_runtime tools.tests.test_java_private_resolution
       - name: Exercise owned .NET dependency watch fixture boundaries
@@ -995,6 +1001,31 @@ jobs:
           for language in rust c java dotnet go typescript; do
             python tools/run_portable_guest_tests.py --host target/release/latent-portable-test-host --language "$language" --applications "target/dev-applications/developer-$language-applications-$GITHUB_SHA" --output "target/dev-portable-$language-applications.json"
           done
+      - name: Build the checkout-free Development candidate downloader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B tools/build_dev_candidate.py --commit "$GITHUB_SHA" --output target/dev-setup/get-lsf-candidate.pyz
+          python -I -B target/dev-setup/get-lsf-candidate.pyz --help
+      - name: Attest the Development candidate downloader
+        if: github.event_name != 'pull_request'
+        id: attest-setup
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/dev-setup/get-lsf-candidate.pyz
+      - name: Retain the offline downloader attestation
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE_PATH: ${{ steps.attest-setup.outputs.bundle-path }}
+        run: install -m 0644 "$BUNDLE_PATH" target/dev-setup/attestation.json
+      - name: Retain the signed Development candidate downloader
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: developer-setup-candidate-${{ github.sha }}
+          path: target/dev-setup/
+          if-no-files-found: error
+          retention-days: 7
       - name: Attest Linux developer candidate without release authority
         if: github.event_name != 'pull_request'
         id: attest

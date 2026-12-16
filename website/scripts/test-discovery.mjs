@@ -145,12 +145,12 @@ try {
       await page.goto(`${prefix}guides/`, {waitUntil: 'networkidle'});
       await page.getByLabel('SDK language', {exact: true}).selectOption('Go');
       assert.deepEqual((await page.locator('[data-guide]').evaluateAll(nodes => nodes.map(node => node.dataset.guide))).sort(),
-        ['application-libraries', 'author-capsule', 'client-go', 'libraries-go', 'packaged-resources',
+        ['application-libraries', 'author-capsule', 'client-go', 'libraries-go', 'order-draft', 'packaged-resources', 'transaction-client',
           'transaction-recovery', 'transactional-guest']);
       await page.getByLabel('Topic', {exact: true}).selectOption('angular-browser');
       await page.getByRole('status').getByText(/No tasks match/).waitFor();
       await page.getByRole('link', {name: 'Clear filters', exact: true}).click();
-      await page.getByRole('status').getByText(/53 tasks/).waitFor();
+      await page.getByRole('status').getByText(/55 tasks/).waitFor();
       await page.getByLabel('Topic', {exact: true}).selectOption('static-web-delivery');
       await page.locator('[data-guide="deliver-website"]').getByRole('link', {name: 'Deliver a website', exact: true}).click();
       await page.waitForURL(`${prefix}docs/how-to/deliver-a-website/`);
@@ -167,7 +167,8 @@ try {
       await page.locator('[data-guide="transaction-recovery"]').getByRole('link').click();
       await page.waitForURL(`${prefix}docs/operations/transaction-recovery/`);
       for (const slug of ['start/development-changes', 'how-to/add-application-libraries',
-        'how-to/inspect-a-composition', 'operations/transaction-recovery']) {
+        'how-to/inspect-a-composition', 'operations/transaction-recovery', 'operations/run-stateful-order-draft',
+        'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule', 'learn/recover-a-draft']) {
         await page.goto(`${prefix}docs/${slug}/`, {waitUntil: 'networkidle'});
         assert.equal((await page.reload({waitUntil: 'networkidle'})).status(), 200);
         await audit(`${slug}-desktop`);

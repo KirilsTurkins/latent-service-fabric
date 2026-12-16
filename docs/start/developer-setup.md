@@ -11,7 +11,7 @@ intact. The release signs the selection that identifies those packages. Use
 [native installation](../installation.md) for a persistent server; the toolkit's
 test node enables explicit disposable test fixtures.
 
-For transaction development, use the [Development candidate setup](../learn/create-a-stateful-capsule.mdx).
+For transaction development, [download a Development candidate](#download-transaction-candidates).
 The released greeting tools below do not contain the transaction templates.
 
 You need an independently installed **GitHub CLI 2.96.0 or newer** and network
@@ -202,3 +202,89 @@ not project secrets or running-node state. Keep it to install another workspace
 without downloading again. Delete only that directory when you no longer need
 the offline packages. Node shutdown, workspace purge and WSL removal have
 separate commands in the developer command guide; deleting downloads does none of them.
+
+## Download transaction candidates
+
+For the [stateful tutorial](../learn/create-a-stateful-capsule.mdx), use the
+**Development** site and an approved candidate. Keep the published greeting
+toolkit separate. The downloader needs Python 3.13 and an independently
+installed GitHub CLI 2.96.0 or newer signed in with Actions read access. It
+runs on x86-64 Windows and Linux. It never imports a distro or starts a node.
+
+Obtain the following from the maintainer over a trusted channel.
+
+- Set `Source` to the reviewed 40-character `development` commit.
+- Set `ToolsRun` to the successful Developer tools run number for that commit.
+- For guest development set `RuntimeRun` to the successful Native runtime
+  run number with `development_test_node=true` for the same commit.
+- Set `Policies` to the absolute path of the approved JSON file. Use the same
+  two policy objects as packaged qualification. The client-only option needs
+  just `developer`. Never derive approval from downloaded artifacts.
+
+Each policy contains `schemaVersion` equal to `latent.native-publisher-policy.v1`,
+`repository` equal to `KirilsTurkins/latent-service-fabric`, `sourceRef` equal
+to `refs/heads/development`, the approved `sourceCommit`, `version` and
+`purpose` equal to `candidate`. Use `.github/workflows/developer-tools.yml`
+for the `developer` object's `workflow` and `.github/workflows/native-runtime.yml`
+for `runtime`. See the [candidate policy example](../how-to/developer-commands.md#candidate-selection).
+
+### Authenticate the downloader
+
+In a new private directory outside the project, run these two commands in
+Bash or PowerShell. Check that each exits successfully. Stop on any failure.
+Do not run the downloaded program before verification.
+
+```shell
+gh run download "$ToolsRun" --repo KirilsTurkins/latent-service-fabric --name "developer-setup-candidate-$Source" --dir starter
+gh attestation verify starter/get-lsf-candidate.pyz --bundle starter/attestation.json --repo KirilsTurkins/latent-service-fabric --cert-identity https://github.com/KirilsTurkins/latent-service-fabric/.github/workflows/developer-tools.yml@refs/heads/development --source-ref refs/heads/development --source-digest "$Source" --signer-digest "$Source" --deny-self-hosted-runners
+```
+
+### Select one installation
+
+Use one command below. Replace `rust` with `c`, `typescript`, `go`, `java` or
+`dotnet` as needed. For a remote Linux workspace substitute `ssh` for `linux`
+or `wsl2`. Use `devcontainer` to also stage a Linux frontend for the
+[terminal container](../component-development/devcontainer.md#use-a-transaction-candidate).
+
+For the private counter exercise, include `--aggregate-peer` as shown
+below. This downloads a pinned Linux broker archive. The
+[disposable operator steps](../development/installed-transaction-rpc.md#private-aggregate-stream)
+configure the stream later. Omit the option for an operator-managed
+stream or Order Draft. A client-only selection cannot include it.
+
+For a Linux frontend and build host, optionally include `--include-clients`.
+
+```bash
+export LSF_INPUTS="$HOME/LSF-transaction"
+python3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" \
+  --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" \
+  --backend linux --language rust --aggregate-peer --include-clients --output "$LSF_INPUTS"
+```
+
+For a Windows frontend with WSL2, run
+
+```powershell
+$Inputs = "$HOME/LSF-transaction"
+py -3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" `
+    --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" `
+    --backend wsl2 --language rust --aggregate-peer --output "$Inputs"
+if ($LASTEXITCODE -ne 0) { throw 'Candidate preparation failed.' }
+```
+
+For a **Linux client only**, skip the compiler, node, WSL and workspace.
+
+```bash
+export LSF_INPUTS="$HOME/LSF-callers"
+python3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" \
+  --developer-run "$ToolsRun" --backend client --output "$LSF_INPUTS"
+```
+
+The destination must be new. The downloader checks the runs, publisher
+identities, signatures, manifests, targets and selected archive digests.
+It extracts the frontend and stages the other packages for offline use.
+Save the printed `selectionSha256` as `SelectionSha256` separately. Keep the
+`helperSha256` for remote setup. Do not recalculate these pins from a changed
+input directory. If an artifact expired, obtain a new approved selection.
+
+Continue with [create a stateful capsule](../learn/create-a-stateful-capsule.mdx)
+or [install a transaction client](../learn/install-a-transaction-client.mdx).

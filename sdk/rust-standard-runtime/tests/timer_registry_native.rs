@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Actual bounded registry, with an independent ordered-map oracle. These
 //! controls prove source transitions, not canonical scheduling or signed Wasm.
 #![allow(dead_code)]

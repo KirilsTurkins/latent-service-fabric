@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 /* Unchanged libucl owns include loading, HTTP reading and domain parsing. */
 #include <stdint.h>
 #include <stdlib.h>

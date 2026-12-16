@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0
+/* SPDX-License-Identifier: Elastic-2.0
  * A bounded, invocation-local POSIX subset over the existing stream provider.
  * The selected profile implements numeric IPv4 sockets. Nonblocking calls
  * require the optional companion on the same scoped stream provider.

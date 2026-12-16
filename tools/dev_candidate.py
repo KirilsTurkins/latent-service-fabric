@@ -1,0 +1,183 @@
+"""Download an independently approved transaction candidate without installing it."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+
+from tools.dev_workflow.candidate_inputs import (
+    Authority, LANGUAGES, PEER_NAME, PEER_SHA256, PEER_BYTES, policies, selection,
+)
+from tools.dev_workflow import bundle, paths, process
+from tools.dev_workflow.common import DevError, decode, digest, encode, require
+from tools.native_runtime.common import InstallError
+
+REPOSITORY = bundle.REPOSITORY
+MAX_DOWNLOAD = bundle.MAX_BUNDLE + 4 * 1024 * 1024
+
+
+def gh(verifier: Path, cwd: Path, *args: str, timeout: int = 60) -> bytes:
+    # Only the download calls have access to the user's GitHub CLI login.
+    # Signature verification uses the controller's isolated offline environment.
+    env = process.environment()
+    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME",
+                "GH_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN"):
+        if os.environ.get(key):
+            env[key] = os.environ[key]
+    env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_HOST="github.com")
+    result = process.run([str(verifier), *args], cwd, env=env, maximum=2 * 1024 * 1024, timeout=timeout)
+    require(result.returncode == 0, "github-download-failed-check-login-and-retention")
+    return result.stdout
+
+
+def successful_run(verifier: Path, root: Path, number: str, policy: dict) -> dict:
+    require(isinstance(number, str) and re.fullmatch(r"[1-9][0-9]{0,19}", number), "numeric-run-required")
+    endpoint = f"repos/{REPOSITORY}/actions/runs/{number}"
+    run = decode(gh(verifier, root, "api", endpoint), 2 * 1024 * 1024)
+    require(run["id"] == int(number) and run["status"] == "completed" and run["conclusion"] == "success"
+            and run["event"] in {"workflow_dispatch", "push"} and run["path"] == policy["workflow"]
+            and run["head_repository"]["full_name"] == REPOSITORY and run["head_sha"] == policy["sourceCommit"]
+            and "refs/heads/" + run["head_branch"] == policy["sourceRef"], "successful-approved-run-required")
+    catalog = decode(gh(verifier, root, "api", endpoint + "/artifacts?per_page=100"), 2 * 1024 * 1024)
+    rows = catalog["artifacts"]
+    require(catalog["total_count"] == len(rows) <= 100, "candidate-inventory-limit")
+    return {"number": number, "artifacts": rows}
+
+
+def download(verifier: Path, directory: Path, run: dict, name: str) -> None:
+    rows = [item for item in run["artifacts"] if item["name"] == name]
+    require(len(rows) == 1 and rows[0]["expired"] is False
+            and 0 < rows[0]["size_in_bytes"] <= MAX_DOWNLOAD, "unique-unexpired-candidate-required")
+    paths.new_directory(directory)
+    gh(verifier, directory, "run", "download", run["number"], "--repo", REPOSITORY,
+       "--name", name, "--dir", str(directory), timeout=900)
+
+
+def stage_peer(root: Path) -> str:
+    """Download only the pinned archive. Only the consenting test helper may unpack the binary."""
+    url = f"https://github.com/nats-io/nats-server/releases/download/v2.14.6/{PEER_NAME}"
+    with urllib.request.urlopen(url, timeout=120) as response:
+        require(response.geturl().startswith("https://"), "aggregate-peer-https-required")
+        raw = response.read(PEER_BYTES + 1)
+    require(len(raw) == PEER_BYTES and digest(raw) == PEER_SHA256, "aggregate-peer-pin-mismatch")
+    paths.write_new(root / PEER_NAME, raw)
+    return PEER_SHA256
+
+
+def linux_verifier(name: str, checksum: str) -> bytes:
+    # Windows must transfer a Linux binary. Use the same reviewed distribution
+    # as the packaged host workflow, never a path supplied by a candidate.
+    match = re.fullmatch(r"gh_(\d+\.\d+\.\d+)_linux_amd64\.tar\.gz", name)
+    require(match, "linux-verifier-name")
+    url = f"https://github.com/cli/cli/releases/download/v{match[1]}/{name}"
+    with urllib.request.urlopen(url, timeout=120) as response:
+        raw = response.read(64 * 1024 * 1024 + 1)
+    require(len(raw) <= 64 * 1024 * 1024 and hashlib.sha256(raw).hexdigest() == checksum,
+            "linux-verifier-archive-mismatch")
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
+        member = archive.getmember(name.removesuffix(".tar.gz") + "/bin/gh")
+        require(member.isfile() and 0 < member.size <= 134217728, "linux-verifier-member")
+        return archive.extractfile(member).read()
+
+
+def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes) -> dict:
+    require(sys.version_info >= (3, 13) and platform.machine().lower() in {"amd64", "x86_64"},
+            "python-3-13-and-x86-64-required")
+    products = selection(sys.platform, args.backend, args.language, args.include_clients)
+    native = args.backend != "client"
+    with_peer = getattr(args, "aggregate_peer", False)
+    require(native or not with_peer, "aggregate-peer-requires-guest-workspace")
+    require(native == (args.runtime_run is not None), "select-runtime-run-only-for-guest-development")
+    approved = policies(args.policies.absolute(), commit, runtime=native)
+    target = paths.absolute(args.output.absolute())
+    require(not os.path.lexists(target), "new-input-directory-required")
+    command = shutil.which("gh")
+    require(command, "install-github-cli-first")
+    verifier = Path(command).resolve(strict=True)
+    identity, _ = paths.digest_file(verifier.parent, verifier.name, 134217728)
+    version = approved["developer"]["version"]
+    receipt = {"schemaVersion": "latent.dev.candidate.v1", "sourceCommit": commit, "version": version,
+               "backend": args.backend, "language": args.language, "trustedRootSha256": digest(roots),
+               "developerRun": args.developer_run, "bundles": {}}
+    with paths.directory(target.parent), tempfile.TemporaryDirectory(
+            prefix=".lsf-candidate-", dir=target.parent) as temp:
+        root = Path(temp)
+        paths.private_root(root)
+        cli = gh(verifier, root, "--version")
+        match = re.match(rb"gh version (\d+)\.(\d+)\.(\d+)\b", cli)
+        require(match and tuple(map(int, match.groups())) >= (2, 96, 0), "independent-gh-2-96-or-newer-required")
+        tools = successful_run(verifier, root, args.developer_run, approved["developer"])
+        if native:
+            node = successful_run(verifier, root, args.runtime_run, approved["runtime"])
+        paths.write_new(root / "developer-policy.json", encode(approved["developer"]))
+        paths.write_new(root / "trusted_root.jsonl", roots)
+        trust = Authority(verifier, identity, root / "trusted_root.jsonl", version)
+        if native:
+            paths.write_new(root / "native-policy.json", encode(approved["runtime"]))
+            download(verifier, root / "native", node, "native-runtime-candidate-development-test-" + commit)
+            receipt["runtimeRun"] = args.runtime_run
+            receipt["releaseManifestSha256"] = trust.runtime(root / "native", approved["runtime"])
+        for product in products:
+            directory = root / product.directory
+            download(verifier, directory, tools, product.artifact + "-candidate-" + commit)
+            selected = trust.authenticate(directory, product)
+            receipt["bundles"][product.directory] = selected["archive"]["sha256"]
+            if product.directory in {"linux", "windows"}:
+                helper = next(item["sha256"] for item in selected["files"] if item["path"] == "helper.pyz")
+                require(receipt.setdefault("helperSha256", helper) == helper, "different-selected-helpers")
+            if product == products[0]:
+                bundle.extract(directory, selected, root / "frontend")
+        if sys.platform == "win32":
+            binary = linux_verifier(*linux_pin)
+        else:
+            binary = paths.read(verifier.parent, verifier.name, 134217728)
+            require(digest(binary) == identity, "host-verifier-changed")
+        paths.write_new(root / "gh-linux", binary)
+        if sys.platform == "linux":
+            (root / "gh-linux").chmod(0o700)
+        receipt["linuxVerifierSha256"] = digest(binary)
+        if with_peer:
+            receipt["aggregatePeerSha256"] = stage_peer(root)
+        # A failed check never installs a frontend or edits an existing input tree.
+        paths.new_directory(target)
+        with paths.directory(target):
+            for entry in root.iterdir():
+                entry.rename(target / entry.name)
+            paths.write_new(target / "candidate.json", encode(receipt))
+    return {**receipt, "selectionSha256": digest(encode(receipt))}
+
+
+def main(commit: str, linux_pin: tuple[str, str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--policies", required=True, type=Path, help="independently approved policy JSON")
+    parser.add_argument("--developer-run", required=True)
+    parser.add_argument("--runtime-run")
+    parser.add_argument("--backend", choices=("linux", "wsl2", "ssh", "devcontainer", "client"), required=True)
+    parser.add_argument("--language", choices=LANGUAGES)
+    parser.add_argument("--include-clients", action="store_true")
+    parser.add_argument("--aggregate-peer", action="store_true",
+                        help="also stage the pinned NATS archive for a disposable aggregate workspace")
+    parser.add_argument("--output", type=Path, required=True, help="new directory outside your application")
+    args = parser.parse_args()
+    try:
+        with zipfile.ZipFile(sys.argv[0]) as source:
+            roots = source.read("trusted_root.jsonl")
+        receipt = prepare(args, commit, linux_pin, roots)
+    except (DevError, InstallError) as error:
+        print(f"Setup stopped: {error}", file=sys.stderr)
+        return 1
+    except (ValueError, KeyError, TypeError, OSError, tarfile.TarError, zipfile.BadZipFile):
+        print("Setup stopped. Check input files, permissions and available space.", file=sys.stderr)
+        return 1
+    print(encode(receipt).decode(), end="")
+    return 0

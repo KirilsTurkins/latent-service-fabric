@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0 AND (MIT OR Apache-2.0)
 // Selected port of authenticated futures-executor0.3.31 src/thread_pool.rs.
 // Upstream SHA256:6fec12d757b73a5dad7f1c711cf947de2968a8b2d9d549bfad0a3921e77d5fdc.
 // The original mpsc queues, UnparkMutex protocol and user Future bodies remain.

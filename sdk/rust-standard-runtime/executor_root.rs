@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Root drain registrations for the selected captured executor port.
 //!
 //! Each live pointer is one retained pool Arc or maintained PAL allocation.

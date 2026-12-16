@@ -143,7 +143,9 @@ state and checkpoint directories. A command test can change durable state.
 Use a disposable node workspace and explicitly select the scenario with
 `--allow-transaction-commands --select CASE_ID`. Follow the
 [installed transaction guide](../development/installed-transaction-rpc.md)
-for namespace setup and the six aggregate templates. After a lost reply,
+for namespace setup and the six aggregate templates. Add
+`--with-aggregate-peer` only for the first update with the private fixture.
+Check the returned acknowledgement separately. After a lost reply,
 [inspect the original command](../operations/transaction-recovery.md)
 before attempting another change.
 
@@ -211,6 +213,8 @@ These are normally used by the [workspace setup guide](../start/development-work
 | `wsl-status` | Observes the owned distro and workspace registrations |
 | `wsl-recover` | Reconciles an interrupted WSL registration change using its exact `--confirm-distribution` |
 | `wsl-purge` | Removes the exact named owned distro after its workspaces are purged |
+| `setup-transaction` | Installs a [verified transaction workspace](#candidate-selection) |
+| `prepare-aggregate` | Lets the operator configure a [private stream and reviewed namespace](../development/installed-transaction-rpc.md#private-aggregate-stream) on a disposable test node |
 | `connect` | Selects an explicitly configured Linux or SSH backend |
 | `install` | Installs the verified development node described by `--runtime-inputs` |
 | `install-tools` | Installs the language compiler described by `--tool-inputs` |
@@ -242,3 +246,74 @@ Fix compiler errors in your source. For a signature or tool mismatch, obtain the
 matching verified packages. For an occupied port, choose an unused port for a
 new workspace. A denied capability needs the intended scoped policy, not a less
 restrictive profile.
+
+## Candidate selection
+
+The [Development downloader](../start/developer-setup.md#download-transaction-candidates)
+requires the maintainer's approved selection. This example shows the file
+shape. Replace both placeholders in each object with the approved values.
+
+```json
+{
+  "developer": {
+    "schemaVersion": "latent.native-publisher-policy.v1",
+    "repository": "KirilsTurkins/latent-service-fabric",
+    "workflow": ".github/workflows/developer-tools.yml",
+    "sourceRef": "refs/heads/development",
+    "sourceCommit": "APPROVED_COMMIT",
+    "version": "APPROVED_VERSION",
+    "purpose": "candidate"
+  },
+  "runtime": {
+    "schemaVersion": "latent.native-publisher-policy.v1",
+    "repository": "KirilsTurkins/latent-service-fabric",
+    "workflow": ".github/workflows/native-runtime.yml",
+    "sourceRef": "refs/heads/development",
+    "sourceCommit": "APPROVED_COMMIT",
+    "version": "APPROVED_VERSION",
+    "purpose": "candidate"
+  }
+}
+```
+
+`dev setup-transaction` accepts one new `test-` workspace. The
+[workspace scripts](../start/development-workspace.md) pass the saved
+`--selection-sha256`, `--inputs`, `--language`, `--port` and `--consent-install`.
+The Windows frontend also needs the independently installed `--windows-verifier`
+and `--windows-verifier-sha256`. Use `--consent-provision` only for a new
+WSL2 image. For remote use supply the approved `--ssh-backend` instead.
+
+Before workspace creation the frontend checks the selection, helper, Linux
+verifier, trusted root, native development profile, compiler, both templates
+and approved policies. Installation goes through the normal `install` and
+`install-tools` transfers. A successful response supplies the bundle, template
+identities, tool directory and runtime manifest digest. No project is trusted
+and no node is started. On interruption inspect `dev status` and `dev recover`
+before acting. A partially installed workspace is never adopted by setup.
+
+## Configure an SSH backend
+
+The administrator supplies a dedicated account, private identity file,
+known-hosts file checked through another trusted channel, and matching helper
+at `/opt/latent-dev/helper.pyz` with `/usr/local/bin/python3.13` (3.13.17).
+Use the selected `helperSha256`. Keep these inputs outside the project.
+
+```json
+{
+  "kind": "ssh",
+  "helperSha256": "sha256:REPLACE_WITH_SELECTED_HELPER_DIGEST",
+  "host": "dev.example.test",
+  "port": 22,
+  "user": "lsfdev",
+  "identityFile": "C:\\LSF Private\\id_ed25519",
+  "knownHosts": "C:\\LSF Private\\known_hosts",
+  "ssh": "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+}
+```
+
+Use absolute Linux paths and `/usr/bin/ssh` on Linux. Use literal paths without
+OpenSSH substitutions. The frontend disables agents, forwarding and proxies.
+A missing identity, untrusted host key or different helper stops setup.
+`dev connect --workspace NAME --backend-config FILE --require-backend ssh`
+selects SSH alone on a current frontend. Skip that command when using
+`setup-transaction`, which connects as part of the installation.

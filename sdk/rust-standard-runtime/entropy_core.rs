@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 // Compiler-owned synchronous canonical RANDOM scalar boundary. Both consumers
 // are compiled from these exact bytes; this is neither a seed nor a fallback.
 #[repr(C, align(8))]

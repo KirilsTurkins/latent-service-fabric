@@ -475,13 +475,13 @@ class SdkGraphTests(unittest.TestCase):
         self.assertEqual(observed, {("Google.Protobuf", "3.37.0"), ("Grpc.Core.Api", "2.85.0"), ("Grpc.Tools", "2.86.0"),
                                    ("Microsoft.NETCore.App.Ref", "8.0.34"), ("Microsoft.NETCore.App.Runtime.linux-x64", "8.0.34"),
                                    ("Microsoft.AspNetCore.App.Ref", "8.0.34"), ("Microsoft.AspNetCore.App.Runtime.linux-x64", "8.0.34")})
-        self.assertEqual(sum(item["coverage"] == "OSV" for item in records if item["path"].startswith("sdk/dotnet/")), 10)
+        self.assertEqual(sum(item["coverage"] == "OSV" for item in records if item["path"].startswith("sdk/dotnet/")), 11)
 
     def test_dotnet_legacy_absence_cannot_hide_partial_transport_or_orphan_configuration(self) -> None:
         from tools.security_common import tracked_paths
         root = Path(__file__).resolve().parents[2]
         owned = ("sdk/dotnet/Latent.Sdk.Transport/", "sdk/dotnet/Latent.Sdk.Transport.Tests/", "sdk/dotnet/Latent.Sdk.ProviderWorkflow/",
-                 "sdk/dotnet/Latent.Sdk.OrderDraftRecovery/",
+                 "sdk/dotnet/Latent.Sdk.OrderDraftEdit/", "sdk/dotnet/Latent.Sdk.OrderDraftRecovery/",
                  *(f"sdk/dotnet/Latent.Sdk.Phase4Real{name}/" for name in ("Command", "LostRejection", "LostResponse", "Node", "Rejection", "Scope")))
         config = {"sdk/dotnet/global.json", "sdk/dotnet/nuget.transport.config"}
         legacy = [path for path in tracked_paths(root) if not path.startswith(owned) and path not in config]
@@ -490,6 +490,7 @@ class SdkGraphTests(unittest.TestCase):
         self.assertFalse(any(item.path.startswith("sdk/dotnet/") for item in packages))
         self.assertEqual(sum(item["coverage"] == "not-shipped-at-source-revision" and item["path"].startswith("sdk/dotnet/") for item in records), len(owned))
         for extra in (*config, "sdk/dotnet/Latent.Sdk.Transport/README.md", "sdk/dotnet/Latent.Sdk.Phase4RealNode/README.md",
+                      "sdk/dotnet/Latent.Sdk.OrderDraftEdit/packages.lock.json",
                       "sdk/dotnet/Latent.Sdk.OrderDraftRecovery/README.md"):
             with self.subTest(extra=extra), patch("tools.security_inventory.tracked_paths", return_value=[*legacy, extra]), self.assertRaises(SecurityError):
                 inventory(root)

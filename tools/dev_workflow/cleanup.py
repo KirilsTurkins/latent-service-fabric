@@ -67,7 +67,8 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     caller = root / "transaction-caller.json"
     if (root / "operations.json").exists():
         pending = state.load(root, "operations.json")["pending"]
-        require(pending is None or pending["kind"] != "transaction-command" and not caller.exists(),
+        require(pending is None or (pending["kind"] not in {"transaction-command", "aggregate-create"}
+                and not caller.exists() and not (root / "aggregate-peer-owner.json").exists()),
                 "recover-original-transaction-before-purge")
     if caller.exists() or caller.is_symlink():
         from .helper import client
@@ -77,10 +78,11 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
         caller_digest = selected.expected_config_digest
     else:
         caller_digest = None
-    from . import fixture_cleanup
+    from . import aggregate_peer, fixture_cleanup
     # Validate every private fixture before deleting any owned runtime or build
     # state. Reject an existing foreign file or link before the first removal.
     fixtures = fixture_cleanup.plan(root)
+    peer_plan = aggregate_peer.purge_plan(root)
     prior_failure = legacy_failure(root)
     snapshots = root / 'snapshots'
     snapshot_entries = list(snapshots.iterdir()) if snapshots.exists() else []
@@ -135,6 +137,7 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
         paths.read(root, "test-signing-intent.json")
         files.remove_tree(root / "test-signing", maximum=8192)
     removed_fixtures = fixture_cleanup.purge(root, fixtures)
+    removed_fixtures.extend(aggregate_peer.purge(root, peer_plan))
     if prior_failure is not None:
         require(legacy_failure(root) == prior_failure, "node-failure-record-changed")
         (root / "node-start-failure.json").unlink()

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0
+/* SPDX-License-Identifier: Elastic-2.0
  * A bounded numeric-only resolver for the selected IPv4 stream profile.
  * It parses locally, creates no network request and grants no authority.
  */

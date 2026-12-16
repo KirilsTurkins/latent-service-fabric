@@ -6,7 +6,7 @@ import {useHistory, useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import '../css/discovery.css';
 
-type Guide = {id: string; title: string; topic: string; audience: string[]; languages: string[]; pages: {title: string; route: string; role: string}[]};
+type Guide = {id: string; title: string; topic: string; audience: string[]; languages: string[]; pages: {title: string; route: string; role: string; languageQuery?: string}[]};
 const topics: Record<string, string> = {'evaluate-install-contribute': 'Evaluation and setup', 'capsule-delivery-recovery': 'Capsules and delivery',
   'executable-clients': 'Client SDKs', 'capabilities-operators': 'Capabilities and operations', 'angular-browser': 'Angular and browsers',
   'static-web-delivery': 'Static website delivery', 'container-operations': 'Container operations',
@@ -16,7 +16,7 @@ const audiences: Record<string, string> = {'capsule-author': 'Capsule authors', 
   evaluator: 'Evaluators', operator: 'Operators', 'web-developer': 'Web developers'};
 
 export default function Guides(): React.ReactNode {
-  const {guides} = usePluginData('lsf-discovery') as {guides: Guide[]};
+  const {guides, languageValues} = usePluginData('lsf-discovery') as {guides: Guide[]; languageValues: Record<string, string>};
   const location = useLocation();
   const history = useHistory();
   const browser = useIsBrowser();
@@ -27,6 +27,11 @@ export default function Guides(): React.ReactNode {
   const invalid = Object.entries(selected).some(([key, value]) => value && !options[key as keyof typeof options].includes(value));
   const matches = guides.filter(guide => (!selected.audience || guide.audience.includes(selected.audience))
     && (!selected.language || guide.languages.includes(selected.language)) && (!selected.topic || guide.topic === selected.topic));
+  function pageLink(guide: Guide, page: Guide['pages'][number]) {
+    const language = selected.language || (guide.languages.length === 1 ? guide.languages[0] : '');
+    const value = languageValues[language];
+    return page.languageQuery && value ? `${page.route}?${page.languageQuery}=${value}` : page.route;
+  }
   function update(key: string, value: string) {
     const next = new URLSearchParams(selected);
     if (value) next.set(key, value); else next.delete(key);
@@ -48,7 +53,7 @@ export default function Guides(): React.ReactNode {
       <p><Link to="/guides/">Clear filters</Link> · <Link to="/search/?version=development">Search development documentation</Link></p>
       <div className="foundation-grid">{!invalid && matches.map(guide => <section key={guide.id} data-guide={guide.id}>
         <h2>{guide.title}</h2><p>{topics[guide.topic]}{guide.languages.length ? ` · ${guide.languages.join(', ')}` : ''}</p>
-        <ul>{guide.pages.map(page => <li key={page.route}><Link to={page.route}>{page.title}</Link> <small>({page.role === 'guide' ? 'walkthrough' : 'reference'})</small></li>)}</ul>
+        <ul>{guide.pages.map(page => <li key={page.route}><Link to={pageLink(guide, page)}>{page.title}</Link> <small>({page.role === 'guide' ? 'walkthrough' : 'reference'})</small></li>)}</ul>
       </section>)}</div>
     </main>
   </Layout>;

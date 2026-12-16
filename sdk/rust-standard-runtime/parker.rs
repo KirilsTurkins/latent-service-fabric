@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 use crate::cell::Cell;
 use crate::pin::Pin;
 use crate::sync::atomic::{Ordering, compiler_fence};

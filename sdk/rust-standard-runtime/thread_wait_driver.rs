@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Real original-ledger/canonical waiter bridge for the selected std PAL.
 //! The enclosing PAL supplies current_task from selected TLS, not a prefix's
 //! lazy-root zero token. No mutable registry borrow crosses a broker operation,

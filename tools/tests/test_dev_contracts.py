@@ -369,6 +369,90 @@ class SupervisorCompilerInventory(unittest.TestCase):
 
 
 class OfflineInputs(unittest.TestCase):
+    def test_interrupted_transfer_verifies_each_prefix_and_sends_only_missing_bytes(self):
+        import base64
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = root / "compiler"
+            payload.write_bytes(b"01234567" * assets.CHUNK + b"tail")
+            attestation = root / "attestation"
+            attestation.write_bytes(b"signed")
+            sources = {"release/attestation": attestation, "release/compiler": payload}
+            received = {}
+            sent = []
+
+            class Connection:
+                def call(inner, operation, arguments, **options):
+                    identity = arguments["identity"]
+                    if operation == "asset-begin":
+                        return {"identity": identity, "complete": False, "maxChunkBytes": assets.MAX_CHUNK,
+                                "received": {name: {"size": len(data), "sha256": common.digest(data)}
+                                             for name, data in received.items()}}
+                    if operation == "asset-finish":
+                        return {"identity": identity, "complete": True, "directory": "/verified"}
+                    self.assertEqual(operation, "asset-chunk")
+                    name = arguments["path"]
+                    data = received.setdefault(name, bytearray())
+                    self.assertEqual(arguments["offset"], len(data))
+                    data.extend(base64.b64decode(arguments["bytes"], validate=True))
+                    sent.append((name, arguments["offset"], len(data)))
+                    if len(sent) == 2:
+                        raise TimeoutError("lost reply after write")
+                    return {"identity": identity, "path": name, "offset": len(data)}
+
+            with self.assertRaises(TimeoutError):
+                assets.transfer(Connection(), sources)
+            self.assertEqual(sent, [("release/attestation", 0, 6), ("release/compiler", 0, assets.MAX_CHUNK)])
+            partial = received["release/compiler"]
+            # An interrupted append may leave any number of durable bytes.
+            offset = assets.MAX_CHUNK - 17
+            del partial[offset:]
+            partial[0] ^= 1
+            with self.assertRaisesRegex(common.DevError, "conflicting-replay"):
+                assets.transfer(Connection(), sources)
+            self.assertEqual(len(sent), 2)
+            partial[0] ^= 1
+            assets.transfer(Connection(), sources)
+            self.assertEqual(sent[2:], [("release/compiler", offset, payload.stat().st_size)])
+            self.assertEqual(partial, payload.read_bytes())
+
+    def test_older_helper_keeps_one_mib_chunk_limit(self):
+        import base64
+
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary) / "runtime"
+            payload.write_bytes(b"R" * (2 * assets.CHUNK + 1))
+            sizes = []
+
+            class Legacy:
+                def call(inner, operation, arguments, **options):
+                    identity = arguments["identity"]
+                    if operation == "asset-begin":
+                        return {"identity": identity, "complete": False}
+                    if operation == "asset-chunk":
+                        size = len(base64.b64decode(arguments["bytes"], validate=True))
+                        self.assertLessEqual(size, assets.CHUNK)
+                        sizes.append(size)
+                        return {"identity": identity, "path": arguments["path"], "offset": sum(sizes)}
+                    self.assertEqual(operation, "asset-finish")
+                    return {"identity": identity, "complete": True, "directory": "/verified"}
+
+            self.assertTrue(assets.transfer(Legacy(), {"release/runtime": payload})["complete"])
+            self.assertEqual(sizes, [assets.CHUNK, assets.CHUNK, 1])
+
+    def test_resume_rejects_bad_offsets_unknown_paths_and_unbounded_chunks(self):
+        record = {"identity": "input", "files": [{"path": "trust/key", "size": 6}]}
+        initial = {"identity": "input", "complete": False}
+        prefix = {"size": 6, "sha256": common.digest(b"signed")}
+        for extra in ({"maxChunkBytes": True}, {"maxChunkBytes": 0}, {"maxChunkBytes": assets.MAX_CHUNK + 1},
+                      {"received": []}, {"received": {"release/key": prefix}}, {"complete": 1},
+                      {"received": {"trust/key": prefix}, "complete": True},
+                      *({"received": {"trust/key": dict(prefix, size=size)}} for size in (True, -1, 7)),
+                      {"received": {"trust/key": dict(prefix, sha256="fake")}}):
+            with self.subTest(extra=extra), self.assertRaises(common.DevError):
+                assets.resume_plan({**initial, **extra}, record)
+
     def test_manifest_rejects_oversized_aliases_and_paths(self):
         for names in (("release/A", "release/a"), ("trust/../escape",), ("unrelated/input",)):
             files = [{"path": name, "size": 1, "sha256": common.digest(b"a"), "executable": False} for name in names]
@@ -386,11 +470,14 @@ class OfflineInputs(unittest.TestCase):
             value = {"schemaVersion": "latent.dev.inputs.v1", "files": [{"path": "trust/gh", "size": len(raw),
                 "sha256": common.digest(raw), "executable": True}]}
             value["identity"] = common.digest(common.encode(value))
-            assets.receive(root, "asset-begin", value)
+            start = assets.receive(root, "asset-begin", value)
+            self.assertEqual(assets.resume_plan(start, value), (assets.MAX_CHUNK, {}))
             first = {"identity": value["identity"], "path": "trust/gh", "offset": 0,
                      "bytes": base64.b64encode(raw[:6]).decode()}
             assets.receive(root, "asset-chunk", first)
             self.assertEqual(assets.receive(root, "asset-chunk", first)["offset"], 6)
+            resumed = assets.receive(root, "asset-begin", value)
+            self.assertEqual(resumed["received"], {"trust/gh": {"size": 6, "sha256": common.digest(raw[:6])}})
             with self.assertRaisesRegex(common.DevError, "conflicting-replay"):
                 assets.receive(root, "asset-chunk", {**first, "bytes": base64.b64encode(b"wrong!").decode()})
             with self.assertRaisesRegex(common.DevError, "chunk-gap"):
@@ -402,6 +489,7 @@ class OfflineInputs(unittest.TestCase):
             path = Path(result["directory"]) / "trust/gh"
             self.assertEqual(path.read_bytes(), raw)
             self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+            self.assertTrue(assets.receive(root, "asset-begin", value)["complete"])
             path.write_bytes(b"tampered")
             with self.assertRaisesRegex(common.DevError, "content-mismatch"):
                 assets.receive(root, "asset-finish", {"identity": value["identity"]})

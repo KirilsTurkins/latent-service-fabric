@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Actual guest-local C ABI; explicit native host ports remain unqualified for
 //! canonical execution. An independent repr(C) view checks the public wire image.
 #![allow(dead_code)]

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Allocation-free lifecycle and indexed deadline heap for the selected timer PAL.
 //!
 //! This module contains no callbacks, owners, clocks or engine calls. The driver

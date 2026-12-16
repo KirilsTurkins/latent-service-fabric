@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Intrusive admitted waits used by the selected std PAL, never app callbacks.
 //! Queue mutation is nonsuspending. All host operations happen before publish
 //! or after unlink/state/handoff, and no node pointer survives a host await.

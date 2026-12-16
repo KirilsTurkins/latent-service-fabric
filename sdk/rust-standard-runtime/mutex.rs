@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 // Pinned std PAL for one unshared memory32 / cooperative canonical-thread Store.
 use crate::cell::Cell;
 use crate::sync::atomic::{Ordering, compiler_fence};

@@ -427,6 +427,8 @@ class ManifestTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(first)) as zipped:
             self.assertIn("__main__.py", zipped.namelist())
             self.assertIn("native_runtime/verify.py", zipped.namelist())
+            for name in ("LICENSE", "NOTICE"):
+                self.assertEqual(zipped.read(name), (ROOT / name).read_bytes())
             self.assertFalse(any("test" in name or "key" in name or "build" in name for name in zipped.namelist()))
 
     def test_systemd_retains_compiler_ownership_and_executable_mappings(self):

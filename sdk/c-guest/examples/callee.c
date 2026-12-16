@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 #include "lsf/guest.h"
 
 uint32_t exports_tests_local_api_answer(void) { return 42; }

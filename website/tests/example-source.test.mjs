@@ -20,14 +20,15 @@ test('the actual Rust guest registration selects its maintained implementation, 
   assert.match(regions.get('echo').code, /result\.map_err/);
 });
 
-test('Order Draft guest and recovery guides select all six maintained sources and complete regions', () => {
+test('Order Draft guest, edit and recovery guides select all six maintained sources and complete regions', () => {
   const read = path => fs.readFileSync(new URL(path, root), 'utf8');
   const registry = parseMetadata(read('examples/guides/registry.json'), readSchema('registry'));
-  const guide = 'docs/learn/recover-a-draft.mdx';
   for (const [id, names] of [
     ['guest/order-draft', ['order-draft']],
+    ['client/order-draft-edit', ['edit-order-draft']],
     ['client/order-draft-recovery', ['recover-order-draft', 'query-order-draft']]
   ]) {
+    const guide = id === 'client/order-draft-edit' ? 'docs/learn/call-a-stateful-capsule.mdx' : 'docs/learn/recover-a-draft.mdx';
     const path = `examples/guides/${id.split('/')[1]}/example.json`;
     assert.ok(registry.scenarios.includes(path));
     const scenario = parseMetadata(read(path), readSchema('scenario'));

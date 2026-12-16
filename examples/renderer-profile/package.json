@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "version": "0.0.0",
+  "license": "Elastic-2.0",
   "dependencies": {
     "@angular/common": "22.3.3",
     "@angular/compiler": "22.3.3",

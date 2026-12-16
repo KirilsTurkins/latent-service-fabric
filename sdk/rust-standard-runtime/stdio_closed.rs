@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 // Explicit unsupported stdio for the maintained wasm32-unknown-unknown PAL.
 use crate::io::{self, IoSlice, IoSliceMut};
 

@@ -1,16 +1,16 @@
 {
   "origin": {
-    "head": "bf76746b082ccf9608e97622ae050fe0f5e36cc6",
-    "tree": "e2bb20b7bdb92b5e550b3e044cf09b4d29d04c84",
-    "sourceRecipeDigest": "sha256:6fe8df817f9eb4c8ae0d387bf47d3a457c8341926795419a6c8d2432f46ba058",
-    "preparedStandardLibrary": "sha256:a7acf963988a1401b5bdd1be33116bcf8baf5e12acd2b8654c61af0e9f4bee93",
-    "sysrootRecipe": "sha256:e8e0d4b34ade96f5a9573d6a2f25402a10d990be33f215bddb1621501e6b1112",
+    "head": "e3adb0fa1335a828f7bcc8b824034bcd33340a25",
+    "tree": "fc42f6ecdb541f390c420668d5368843653bc893",
+    "sourceRecipeDigest": "sha256:551f8abb2258bcfcea839f5290b9215f57c780fa5ce27b707eb0118dc0202e3c",
+    "preparedStandardLibrary": "sha256:396044bf48548b53a9baa31dcfcbf050779e002be522a13f0d973c5c3ae36f51",
+    "sysrootRecipe": "sha256:9d7e0e9675c058c9044911b5f9daffe26608b678b2691a16114fcd7d469ba20c",
     "compilerRust": "1.97.1",
     "compilerCommit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
-    "compilerDistribution": "sha256:b8bbac71d7992a25a49b78726c4337dbcf0a6194700d42a444019b0ae19cda3f",
+    "compilerDistribution": "sha256:723232c701ccc7779b809d54feaa9f616a00f92c72a19dd48b0e57c2a17abcf5",
     "rustSourceArchive": "sha256:e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b"
   },
-  "originalBodyImageDigest": "sha256:7bd62f075db07ad3d6b685b8b29de7dbd84ba28ac447532e1b7262f069eccaca",
+  "originalBodyImageDigest": "sha256:5c22e75ca8cdebf3eb8bc449b30253a838269ed8031325678f78e29ef6077410",
   "originalBodyImageBytes": 211330,
   "libraries": [
     {
@@ -49,11 +49,6 @@
       "bytes": 17806
     },
     {
-      "label": "libpanic_abort-f135c3a08b9cddd2.rlib",
-      "digest": "sha256:0debe40192c81d8fe8b45b5655234a5923c063a2bf136a0fd151c8eae92e4a11",
-      "bytes": 7762
-    },
-    {
       "label": "librustc_demangle-36611d0700866548.rlib",
       "digest": "sha256:3a214c8cd524daf2d69d52272d7e13e9e006bded9593bece7978930322addd35",
       "bytes": 316046
@@ -74,33 +69,38 @@
       "bytes": 7254690
     },
     {
+      "label": "libpanic_abort-f135c3a08b9cddd2.rlib",
+      "digest": "sha256:0debe40192c81d8fe8b45b5655234a5923c063a2bf136a0fd151c8eae92e4a11",
+      "bytes": 7762
+    },
+    {
       "label": "libhashbrown-0a531973ae5c1204.rlib",
       "digest": "sha256:4787ca04cf7787dcd92d63900a58d8cadb0193997ce8605a4283ecf77a62b107",
       "bytes": 1697010
     },
     {
       "label": "libstd.rlib",
-      "digest": "sha256:831370978ac3b954295c01767b0d1f21f1c052b77d2a20788ae45f8de46eed8b",
-      "bytes": 9682992
+      "digest": "sha256:90efc00bed984564d2dcaef3ae6dc6600e5e217cd4ca517ac29398986822c0cf",
+      "bytes": 9683764
     },
     {
       "label": "captured-futures-executor.rlib",
-      "digest": "sha256:77431d1099747bd1be13591030c59a3c0b82b0892614b3b6b4c49866417b2aa4",
-      "bytes": 299228
+      "digest": "sha256:1b013bd7081fe33eec0e626bd643fa461951e0c2a866bff7bd712445ff8079df",
+      "bytes": 299238
     },
     {
       "label": "captured-futures-timer.rlib",
-      "digest": "sha256:edc06029291d7c975d54bcdde2c0163ade7a2e6524f993e530aaa259dbc9239a",
+      "digest": "sha256:d14a8f1ac0fd081eecb4edc4ccb524aef3d13074b83d0ba843b9db86f36ce4ff",
       "bytes": 23502
     }
   ],
   "schemaVersion": "latent.rust.timer-original-catalogue-origin.v1",
-  "graphDescriptor": "sha256:a75e43bc7cefbd58e0e92e3c111588434a55a6e7134adf85748126438ea395ae",
+  "graphDescriptor": "sha256:af3da47465958cd1e9b960205e0f9a48b7f24fbf669c585cc8f89cfef9c35707",
   "roots": 19,
   "functions": 519,
   "dataDefinitions": 943,
   "relocatedReferences": 6626,
-  "typedRecords": "sha256:8c824bae1a1972310e684411d4d6fabe78d9984d312fb609c02f24e9a1f394fe",
+  "typedRecords": "sha256:36e0a9276e570a124d3ae55c575c7e152e4fad0468547591b4d30fb9d2ec2439",
   "applications": [
     {
       "sourceCapture": "sha256:184c03ad950292f020e6f69c1772168599c7aae2daf12fa3bc5859438c16da73",
@@ -147,9 +147,9 @@
   "compilerArtifacts": [
     {
       "package": "futures-executor",
-      "archive": "sha256:77431d1099747bd1be13591030c59a3c0b82b0892614b3b6b4c49866417b2aa4",
-      "capturedTree": "sha256:e6f6b09cb06d1894cbec0469f4723f88c1b278d2083b7e76b1393c692f4944db",
-      "bytes": 299228,
+      "archive": "sha256:1b013bd7081fe33eec0e626bd643fa461951e0c2a866bff7bd712445ff8079df",
+      "capturedTree": "sha256:a07d2e16b6f385b1b109c0be21d59f12eca643c101cf454e6200945a8b0179c3",
+      "bytes": 299238,
       "features": [
         "default",
         "num_cpus",
@@ -159,8 +159,8 @@
     },
     {
       "package": "futures-timer",
-      "archive": "sha256:edc06029291d7c975d54bcdde2c0163ade7a2e6524f993e530aaa259dbc9239a",
-      "capturedTree": "sha256:9f313552b3245516eda4d4216deb6827adaaf6bf9fbee542beea9adaa663fc9b",
+      "archive": "sha256:d14a8f1ac0fd081eecb4edc4ccb524aef3d13074b83d0ba843b9db86f36ce4ff",
+      "capturedTree": "sha256:79bef9eac2eeabe33d1cc783b3952a4e293b12403ea812c5099f77eb328539b3",
       "bytes": 23502,
       "features": []
     }
@@ -173,5 +173,28 @@
     "adaptedWitDigest": "sha256:14bae97e29b1064d917330e77a459d068214ae6857d5fe6ff2298bdbecc7b826",
     "sourceProducerDigest": "sha256:481d56af9d9f23b7f94c4150f8085f48f9b05f177a0318cad370736cdbc5792f",
     "encodedProducerDigest": "sha256:69f3074c7d609279bfd822f32c19bd1ddca984aa7dbdfc2b7fb19f763c9cd776"
-  }
+  },
+  "catalogueInputs": [
+    {
+      "sourceCapture": "sha256:300c50f650085ce6c85483a761300367df91e58c195d89523b618a267621a354",
+      "originalCore": "sha256:4c25861b192754213c35556b514d2cb241793b2a50c0bf83905c688dee9e73c8",
+      "incomingPrivateUses": 11,
+      "incomingMatched": 11,
+      "callbackRegistrationOffsets": {
+        "progress": 1228,
+        "release": 1234
+      }
+    },
+    {
+      "sourceCapture": "sha256:3f7aa3a766ef4584ee8bd0547361c9073764d43888f7ee92f5fafdc34bb8c1b4",
+      "originalCore": "sha256:b6c61d7cd83f567aec0f43e69b44ba8216b4d6007a9ea7692f31428bd53bf930",
+      "incomingPrivateUses": 11,
+      "incomingMatched": 11,
+      "callbackRegistrationOffsets": {
+        "progress": 1228,
+        "release": 1234
+      }
+    }
+  ],
+  "compatibilityFixtureOrigin": "bf76746b082ccf9608e97622ae050fe0f5e36cc6"
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Elastic-2.0
 //! Nonsuspending lifecycle state for the selected, captured ThreadPool port.
 //!
 //! This is not a queue or an executor: original mpsc and UnparkMutex still own

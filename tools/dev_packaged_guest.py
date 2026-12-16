@@ -111,11 +111,16 @@ def guest_argv(api, item, guest):
         require(config['kind'] == 'ssh' and config['user'] == item['user'] in {'lsfremote', 'lsfqa'}
                 and config['host'] == '127.0.0.1' and config['port'] == 2222
                 and config['ssh'] == '/usr/bin/ssh', 'owned-loopback-ssh-observer-target')
+        for field in ('identityFile', 'knownHosts'):
+            require(Path(config[field]).is_absolute() and not any(c in config[field] for c in ('"', '\\', '%', '${'))
+                    and not any(ord(c) < 32 for c in config[field]), 'literal-ssh-observer-path')
         return [config['ssh'], '-F', '/dev/null', '-T', '-a', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
                 '-o', 'IdentitiesOnly=yes', '-o', 'ForwardAgent=no', '-o', 'ClearAllForwardings=yes',
                 '-o', 'PermitLocalCommand=no', '-o', 'ProxyCommand=none', '-o', 'ConnectTimeout=10',
                 '-o', 'ConnectionAttempts=1', '-o', 'GlobalKnownHostsFile=/dev/null',
-                '-o', 'UserKnownHostsFile=' + config['knownHosts'], '-i', config['identityFile'],
+                '-o', 'IdentityAgent=none', '-o', 'PreferredAuthentications=publickey',
+                '-o', 'UserKnownHostsFile="' + config['knownHosts'] + '"',
+                '-o', 'IdentityFile="' + config['identityFile'] + '"',
                 '-p', '2222', item['user'] + '@127.0.0.1', ' '.join(shlex.quote(part) for part in guest)]
 
 

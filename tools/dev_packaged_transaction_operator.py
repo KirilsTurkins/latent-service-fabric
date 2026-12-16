@@ -3,12 +3,16 @@ import re
 import secrets
 import subprocess
 
-from native_vm_counter import state_profile
 from tools.guest_runtime_profiles import RUNTIME
 from tools.dev_workflow import build, helper, paths, service, state, tool_install, tool_inventory, transaction_profile
 from tools.dev_workflow.client import successful
 from tools.dev_workflow.common import TRANSACTION_HOST_ABI, decode, digest, encode, require
-import dev_packaged_transaction_peer as peer
+if __package__:
+    from .native_vm_counter import state_profile
+    from . import dev_packaged_transaction_peer as peer
+else:
+    from native_vm_counter import state_profile
+    import dev_packaged_transaction_peer as peer
 
 TENANT = 'examples'
 NAME = 'my-transactional-aggregate'
@@ -242,18 +246,22 @@ def policies(hosts, provider, publication):
              {'kind': 'events', 'subjects': ['updated']}, 65536)]))]
 
 
-def apply(root, directory):
+def grant_documents(root, directory):
     hosts = state.load(directory, 'hosts.json')
     providers = service.request(root, 'status')['providers']
     provider, = [item for item in providers if item['id'] == 'aggregate-events']
     language = state.load(root, 'project.json')['descriptor']['language']
     publication = state.load(root, 'last-publication.json')['publication']
+    return policies(hosts, provider, publication) + runtime_documents(
+        language, [item for item in providers if item is not provider], publication)
+
+
+def apply(root, directory):
+    publication = state.load(root, 'last-publication.json')['publication']
     control, journal = helper.client(root)
     require(journal.read()['pending'] is None, 'reconcile-before-policy-install')
     applied = []
-    documents = policies(hosts, provider, publication) + runtime_documents(
-        language, [item for item in providers if item is not provider], publication)
-    for kind, name, value in documents:
+    for kind, name, value in grant_documents(root, directory):
         operation = kind + '-' + name
         state.atomic(directory, operation + '.json', value)
         result = successful(control.call('policy', '--kind', kind, 'apply', '--id', name,
@@ -268,13 +276,19 @@ def authority(root):
             '--authorization-publication', state.load(root, 'last-deployment.json')['publication'])
 
 
-def create(root, directory):
-    control, journal = helper.client(root)
-    require(journal.read()['pending'] is None, 'recover-before-namespace-create')
+def namespace_document(directory):
     quota = {'stateKeys': '64', 'stateBytes': '4194304', 'resultRows': '64', 'resultBytes': '8388608',
              'effectRows': '96', 'effectBytes': '4194304', 'payloadBytes': '4194304', 'recoveryBytes': '1048576'}
     schema = state.load(directory, 'scope.json')['stateSchema']
-    state.atomic(directory, 'namespace.json', {'stateSchema': schema, 'quota': quota})
+    return {'stateSchema': schema, 'quota': quota}
+
+
+def create(root, directory):
+    control, journal = helper.client(root)
+    require(journal.read()['pending'] is None, 'recover-before-namespace-create')
+    document = namespace_document(directory)
+    schema = document['stateSchema']
+    state.atomic(directory, 'namespace.json', document)
     result = successful(control.call('state', 'create', *authority(root), '--operation-id', 'aggregate-create',
         '--expected-generation', '0', '--configuration', directory / 'namespace.json'))
     require(result['auditAcknowledgement'] is not None, 'audited-transaction-namespace-required')

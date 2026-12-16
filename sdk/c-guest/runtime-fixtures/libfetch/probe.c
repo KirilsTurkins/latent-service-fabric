@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: Elastic-2.0 */
 /* Only ordinary libfetch/stdio/pthreads; no application transport callbacks. */
 #include <errno.h>
 #include <pthread.h>

@@ -6,7 +6,7 @@ import time
 
 from tools.dev_workflow import helper, node_scenarios, paths, state, transaction_profile
 from tools.dev_workflow.client import Client, successful
-from tools.dev_workflow.common import decode, digest, require
+from tools.dev_workflow.common import decode, digest, encode, require
 from tools.native_runtime import files
 
 import dev_packaged_transaction_operator as operator
@@ -125,8 +125,24 @@ def run(workspace, mode, packet):
     layout, current = helper.installation(root)
     node = decode(paths.read(layout.node.parent, layout.node.name))
     require(node['securityProfile'] == 'local-experimental-v1', 'disposable-local-runtime-only')
+    from importlib.util import find_spec
+    installed = find_spec('tools.dev_workflow.aggregate_operator') is not None
+    if mode == 'operator-support':
+        return {'installedOperator': installed}
     directory = root / 'transaction-peer'
     with state.lock(root):
+        if installed:
+            # The fault observer has no configuration role when the signed
+            # helper owns the stream. It may discard or inspect one response.
+            from tools.dev_workflow import aggregate_operator, aggregate_peer
+            require(mode in {'lose', 'retained', 'after-edit'}, 'use-installed-aggregate-operator')
+            _, _, current_node, selection = aggregate_operator.installed(root)
+            directory, profile = aggregate_peer.checked(root, selection, current_node)
+            require(digest(encode(profile)) == packet['owner'] and selection['language'] == language,
+                    'original-installed-aggregate-profile-required')
+            if mode == 'lose':
+                return lose_reply(root, layout, directory)
+            return verify(root, layout, directory, after_edit=mode == 'after-edit')
         if mode == 'part':
             return peer.receive(directory, packet)
         paths.private_root(directory)
