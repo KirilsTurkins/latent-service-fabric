@@ -205,7 +205,8 @@ maintained client transport. Select the language-specific SDK from the
 [transaction clients](../development/transaction-clients.md) and keep the
 original request and preconditions through cancellation or response loss.
 The [six recovery examples](../development/transaction-clients.md#recover-an-order-draft-after-restart)
-all read the same retained records. For repeatable request timings and idle
+all read the same retained records. You can [install one client](../learn/install-a-transaction-client.mdx)
+without a source tree. For repeatable request timings and idle
 resource checks, run the [signed workload](../../benchmarks/state-throughput/README.md#six-signed-order-draft-backends)
 on a dedicated installation.
 

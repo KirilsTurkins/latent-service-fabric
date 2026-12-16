@@ -50,7 +50,8 @@ Bob has a different identity and must have no delegated access to Alice.
 
 ## 3. Recover from an external process
 
-Build your chosen [client example](../development/transaction-clients.md#recover-an-order-draft-after-restart).
+[Install a transaction client](./install-a-transaction-client.mdx) from the
+Development bundle or build the [source example](../development/transaction-clients.md#recover-an-order-draft-after-restart).
 Its lookup checks the original attempt, the exact commit receipt, both linked
 effects and the independent rejection. It also checks that Bob cannot read
 Alice's result. The example sends no edits.

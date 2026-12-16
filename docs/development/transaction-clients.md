@@ -79,6 +79,10 @@ business precondition. [Transaction recovery](../operations/transaction-recovery
 
 ## Recover an Order Draft after restart
 
+[Install a transaction client](../learn/install-a-transaction-client.mdx)
+for a single-language project outside the repository. The table below
+links to the equivalent source examples for contributors.
+
 Use the [signed Order Draft](../operations/run-stateful-order-draft.md) with
 the Rust backend and the Alice and Bob identities. Save Alice's client key
 before each edit. Retain one successful edit with its two effect IDs and one

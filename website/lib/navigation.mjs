@@ -59,7 +59,7 @@ export function buildSidebars(pages) {
     {label: 'Write and run capsules', collapsed: false, ids: ['component-development/creating-a-capsule',
       'learn/author-your-first-capsule', 'component-development/transactional-authoring',
       'learn/deliver-and-recover-a-capsule', 'learn/use-capabilities']},
-    {label: 'Call services', ids: ['learn/use-a-client', 'learn/recover-a-draft']},
+    {label: 'Call services', ids: ['learn/use-a-client', 'learn/install-a-transaction-client', 'learn/recover-a-draft']},
     {label: 'Build web applications', ids: ['learn/build-and-deliver-angular', 'component-development/angular-build']},
     {label: 'Contracts and execution', ids: ['learn/runtime-identities', 'learn/read-contracts-and-evidence']},
   ], 'Application concepts');

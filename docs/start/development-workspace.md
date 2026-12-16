@@ -203,6 +203,10 @@ explains this and the supported automatic watch loop.
 
 ## Set up another project
 
+If you only need an external caller on Linux x86-64, you can
+[install a transaction client](../learn/install-a-transaction-client.mdx)
+using the same frontend and a separate client bundle.
+
 Reuse the same downloads. Choose a different workspace and project; use a different
 port if both nodes will run together. For a word counter, **on Windows**:
 
