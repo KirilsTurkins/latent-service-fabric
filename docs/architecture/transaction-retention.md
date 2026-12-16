@@ -119,18 +119,10 @@ The maintained engine tests cover response expiry with an unresolved effect,
 inbox redelivery and changed-input conflict after reopen, current-policy
 revocation, corrupt payload links, clock/boot holds, durable page restart,
 overlap refusal, native snapshot pinning and saturation of the protected store.
-These tests qualify this finite profile. Public node/Java/HTTP execution evidence
-is supplied by the consuming runtime and application integration tickets.
 
-The [historical Linux evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/transaction-retention-foundation-397.json)
-records 109 state and 45 commit cases and strict owner Clippy at its recorded
-source revision. The same native schedule first reproduced the old cumulative
-clock failure, then passed the fixed source after a real database reopen.
-Original qualified source and failed attempts remain preserved.
-
-The [PR #796 reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-10/pr796-reconciliation.md)
-records validation after integration with current development. Its linked
-dispatcher tests expire response bodies with pending, in-flight and uncertain
-effects, reopen the database, and check original identity, payload authority,
-redelivery eligibility and stale receipt refusal. Consuming Java/HTTP
-qualification and the remaining #397 acceptance criteria remain separate.
+Use the [focused native test selection](../testing/installed-transaction-recovery.md#find-the-focused-native-cases)
+for the storage and cancellation boundaries. For a live installation,
+[inspect the original command and its effects](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)
+after restart. An expired result body can still have outstanding delivery
+obligations. Retain the identity and payload until all protected references
+have retired.

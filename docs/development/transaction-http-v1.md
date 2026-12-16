@@ -18,9 +18,9 @@ receipt. HTTP status does not turn uncertainty into an abort.
 
 The [order-draft browser client](../../examples/stateful-reference/README.md)
 uses the result route to recover the original command and inspect its effects.
-For executed coverage, consult the [guest evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase4-guest-progress-2026-11-09.md)
-and [installed recovery scenarios](../testing/installed-transaction-recovery.md).
-Each identifies its guest, node and transport.
+For executed coverage, compare the [guest and client combinations](../testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+with the [installed recovery scenarios](../testing/installed-transaction-recovery.md).
+Check the selected guest, node and transport together.
 
 ## Installed scope
 
