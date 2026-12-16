@@ -246,13 +246,19 @@ Use one command below. Replace `rust` with `c`, `typescript`, `go`, `java` or
 or `wsl2`. Use `devcontainer` to also stage a Linux frontend for the
 [terminal container](../component-development/devcontainer.md#use-a-transaction-candidate).
 
+For the private counter exercise, include `--aggregate-peer` as shown
+below. This downloads a pinned Linux broker archive. The
+[disposable operator steps](../development/installed-transaction-rpc.md#private-aggregate-stream)
+configure the stream later. Omit the option for an operator-managed
+stream or Order Draft. A client-only selection cannot include it.
+
 For a Linux frontend and build host, optionally include `--include-clients`.
 
 ```bash
 export LSF_INPUTS="$HOME/LSF-transaction"
 python3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" \
   --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" \
-  --backend linux --language rust --include-clients --output "$LSF_INPUTS"
+  --backend linux --language rust --aggregate-peer --include-clients --output "$LSF_INPUTS"
 ```
 
 For a Windows frontend with WSL2, run
@@ -261,7 +267,7 @@ For a Windows frontend with WSL2, run
 $Inputs = "$HOME/LSF-transaction"
 py -3.13 -I starter/get-lsf-candidate.pyz --policies "$Policies" `
     --developer-run "$ToolsRun" --runtime-run "$RuntimeRun" `
-    --backend wsl2 --language rust --output "$Inputs"
+    --backend wsl2 --language rust --aggregate-peer --output "$Inputs"
 if ($LASTEXITCODE -ne 0) { throw 'Candidate preparation failed.' }
 ```
 

@@ -353,6 +353,10 @@ def dispatch(request: dict) -> dict:
             members(arguments, set(), {"publishOnly"})
             return deploy(root, publish_only=arguments.get("publishOnly", False))
         if operation == "prepare-test":
+            if "aggregate" in arguments:
+                from .aggregate_operator import perform
+                members(arguments, {"aggregate"})
+                return perform(root, arguments["aggregate"])
             from .node_test_profile import prepare
             members(arguments, {"consent", "admission"}, {"toolRoot", "fixtures"})
             installation(root)
@@ -377,6 +381,9 @@ def dispatch(request: dict) -> dict:
                         return {"dependency": "localService", "result": child_journal.recover(child_cli.lookup)}
                 from .workflow_status import observe
                 return {"state": "no-pending-operation", "workflow": observe(root)}
+            if pending["kind"] == "aggregate-create":
+                from . import aggregate_namespace
+                return aggregate_namespace.recover(cli, journal, pending)
             if pending["kind"] == "transaction-command":
                 from . import node_transaction_command
                 if "caller" in pending["intent"]:
@@ -413,6 +420,9 @@ def dispatch(request: dict) -> dict:
 
 def test(root: Path, arguments: dict) -> dict:
     from .node_scenarios import run
+    if "aggregatePeer" in arguments:
+        from .aggregate_operator import exercise
+        return exercise(root, arguments, run)
     return run(root, arguments)
 
 

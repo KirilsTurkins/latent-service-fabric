@@ -139,9 +139,9 @@ controller; the container introduces no second build or node lifecycle.
 This is the optional container frontend for the
 [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
 Download the [Development candidate](../start/developer-setup.md#download-transaction-candidates)
-on Windows with `--backend devcontainer` and the selected guest language.
-Keep `$SelectionSha256` from the verified downloader and place the operator's
-`aggregate-profile.json` in the input directory. Use a new project parent.
+on Windows with `--backend devcontainer`, `--aggregate-peer` and the selected
+guest language. Keep `$SelectionSha256` from the verified downloader.
+Use a new project parent.
 Before following **Prepare reviewed inputs** above, select the Linux
 frontend as follows. Keep this PowerShell terminal open.
 
@@ -175,7 +175,7 @@ if ($Container -notmatch '^[0-9a-f]{64}$') { throw 'Select the new container by 
 docker exec $Container mkdir -m 700 /home/latent-dev/inputs
 if ($LASTEXITCODE -ne 0) { throw 'Choose a new private input directory.' }
 tar -C $Inputs -cf - native "$Language-transaction" candidate.json developer-policy.json native-policy.json `
-    gh-linux trusted_root.jsonl aggregate-profile.json | docker exec -i $Container `
+    gh-linux trusted_root.jsonl nats-server-v2.14.6-linux-amd64.tar.gz | docker exec -i $Container `
     tar --no-same-owner --no-same-permissions -C /home/latent-dev/inputs -xf -
 if ($LASTEXITCODE -ne 0) { throw 'Incomplete candidate transfer.' }
 docker exec $Container chmod 700 /home/latent-dev/inputs/gh-linux
@@ -209,7 +209,9 @@ $TransactionTemplate = $Setup.transactionTemplate
 $OrderDraftTemplate = $Setup.orderDraftTemplate
 ```
 
-Continue with [create and sign the application](../learn/create-a-stateful-capsule.mdx#3-create-and-sign-the-application).
+Continue with [prepare a private event stream](../learn/create-a-stateful-capsule.mdx#prepare-a-private-event-stream).
+The operator configures the fixture on the Linux peer. Its public profile
+is exported to the container inputs directory.
 Keep using the container shortcut for startup, watch, status, recovery and
 cleanup. The remote operator configures the disposable node.
 

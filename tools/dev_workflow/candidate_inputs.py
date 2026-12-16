@@ -13,6 +13,9 @@ LINUX = "linux-x86_64"
 WINDOWS = "windows-x86_64"
 WSL = "linux-x86_64-wsl-rootfs"
 DEVELOPMENT = "refs/heads/development"
+PEER_NAME = "nats-server-v2.14.6-linux-amd64.tar.gz"
+PEER_SHA256 = "sha256:61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c"
+PEER_BYTES = 6874606
 
 
 @dataclass(frozen=True)

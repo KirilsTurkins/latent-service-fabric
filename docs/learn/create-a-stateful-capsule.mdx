@@ -7,9 +7,9 @@ import TabItem from '@theme/TabItem';
 Build a counter that updates a value and stages a JetStream event in one
 transaction. You will reject one command, commit another, read the new
 value, and inspect delivery independently. Use a disposable Development
-workspace and a test stream. A local operator needs to authorize the
-installation and supply the stream profile. The application cannot grant
-itself access.
+workspace and a private test stream. The operator of the disposable
+node approves the profile and grants. You can perform both roles on
+your own test installation. The application cannot grant itself access.
 
 ## 1. Choose a guest language
 
@@ -30,11 +30,14 @@ Keep the downloader's `selectionSha256` in `SelectionSha256`. Use a matching
 Development frontend, compiler, helper and disposable node. The published
 greeting toolkit has a different profile.
 
-Obtain [aggregate-profile.json](../component-development/transactional-authoring.md#bind-the-aggregate-to-a-reviewed-event-destination)
-from the operator and place it in the inputs directory. It selects a specific
-stream incarnation and approved policy names. For .NET include the monotonic
-clock policy. For Java include both clocks. For Go include both clocks and
-randomness.
+Add `--aggregate-peer` to the guest download command. It stages the
+[pinned NATS archive](../development/installed-transaction-rpc.md#private-aggregate-stream)
+for one disposable event stream. The operator will use it on the Linux
+build host, including when you use a Windows frontend. If you have an
+operator-managed stream instead, follow the
+[separate operator handoff](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+for the profile and admission steps. Keep that installation separate from
+the private stream in this exercise.
 
 Save the Development [workspace setup script](../start/development-workspace.md)
 for your OS. Choose the backend selected at download time. The script runs
@@ -98,6 +101,27 @@ Check the selected backend before proceeding. A different helper, changed
 candidate or existing workspace stops setup. Inspect status after an
 interruption. The portable test host does not support these scenarios.
 
+### Prepare a private event stream
+
+On a fresh, stopped workspace, review the
+[fixture limits and permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
+The following command is for the operator of this disposable node. Run it
+once. It starts a loopback TLS broker long enough to create and inspect
+one stream, then stops the broker. The node stays stopped.
+
+```shell
+dev prepare-aggregate --workspace "$Workspace" --consent-test-fixtures --step configure --peer-archive "$Inputs/nats-server-v2.14.6-linux-amd64.tar.gz" --output "$Inputs/aggregate-profile.json"
+```
+
+Check `result.language` and `result.profileSha256`. The exported file
+contains the stream identity and policy names for this guest. Credentials
+and signing material stay on the Linux host. The helper also prepares a
+separate caller with the invoke role. The application still has no grants.
+
+If you lose the response, check the workspace before proceeding. Use
+`--step profile` with a **new output path** to export the existing profile.
+Do not run configure again or replace the stream to resolve an interruption.
+
 ## 3. Create and sign the application
 
 Run these commands in the setup terminal. Inspect the generated
@@ -119,15 +143,10 @@ dev doctor --workspace "$Workspace" --transaction
 ```
 
 Keep the component and package digests. Check the template, required imports
-and dispatch providers under `transactionReview`. If the stage is
-`configure-node`, stop here for the operator. With the node stopped, have
-the operator complete [step 1 of the installation](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate).
-It sets up state format 2, the Phase 4 budget and the reviewed JetStream
-destination with operations disabled. The operator installs the protected
-`transaction-caller.json` outside the project. Use a separate application
-credential with the invoke role.
+and dispatch providers under `transactionReview`. The private fixture
+should show `prepare-signer`. If it shows `configure-node`, stop and verify
+the workspace and selected profile with the operator.
 
-Repeat the doctor command. On a fresh workspace expect `prepare-signer`.
 Now sign the accepted build and prepare the managed roots.
 
 ```shell
@@ -141,53 +160,102 @@ operator to admit the publication and authorize each operation.
 
 ## 4. Admit the signed publication
 
-Follow [Publish and bind a disposable aggregate](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
-with the operator. You have already prepared the signer and roots. Keep a
-second terminal for the foreground node. Reuse the same inputs and state
-directory. For the standard paths run the appropriate session command.
+Keep two terminals open. The first is for commands. The second runs the
+node in the foreground. In the second terminal use the same inputs and
+private state directory. For the standard paths run the appropriate
+session command once.
 
 ```bash
 export LSF_INPUTS="$HOME/LSF-transaction"
 source "$HOME/Downloads/setup-lsf-workspace.sh" --session-only
-dev up --workspace test-stateful
 ```
 
 ```powershell
 . "$HOME/Downloads/setup-lsf-workspace.ps1" -SessionOnly -Inputs "$HOME/LSF-transaction"
+```
+
+For a devcontainer use the same container shortcut. SSH uses the recorded
+remote selection. A session command loads the frontend without reinstalling
+packages. **Start** means run the following in the second terminal and wait
+for readiness. Each time you stop in the first terminal, wait for a clean
+stop and for the second terminal to return.
+
+```shell
 dev up --workspace test-stateful
 ```
 
-For a devcontainer reuse the container shortcut instead. For SSH either
-host command uses the recorded remote selection. A session command loads
-the frontend without reconnecting the workspace or reinstalling packages.
+### Publish and inspect
 
-In the first terminal run `dev deploy --workspace test-stateful --publish-only`.
-Compare the signed component digest with the build and retain the publication ID.
-Stop with `dev down --workspace test-stateful` for the operator's review.
-Start again, apply the reviewed bindings and use
-`dev deploy --workspace test-stateful` for the same publication.
-Stop once more while the operator activates the reviewed selectors.
-Run `dev doctor --workspace test-stateful --transaction` and check for
-`recorded-scope-matched`. This compares local records only. Restart
-and have the operator create the empty namespace at incarnation one.
+Start the node. In the first terminal publish the accepted build once.
 
-If startup fails, run `dev status --workspace test-stateful`. Check
-`state` and `reaped` before restarting. When the node can identify a
-failed startup stage, `startupFailure.observations` shows the stage
-and its error category. For example, a denial at `effectDispatcher`
-calls for checking the configured dispatcher identity and its current
-grants. Leave the retained store and pending effects in place.
+```shell
+dev deploy --workspace test-stateful --publish-only
+```
 
-**After the operator confirms creation, stop and start the same workspace
-again.** The first startup captured only the namespace management binding.
-Run `dev down --workspace test-stateful`, wait for the node to stop cleanly,
-then run `dev up --workspace test-stateful` in the second terminal. The
-new process can now bind transactions to the actual namespace. Waiting on
-the previous process cannot activate it. Never repeat the create operation
-to fix an unavailable query.
+Check that `result.deployed` is false and `result.componentDigest` matches
+the build. Save the complete `result.publication` value, including
+`publication:sha256:`, as the shell variable `Publication`. Stop and have
+the operator review the three selectors against that exact publication.
 
-Staging grants permit the guest to request an event. Only the dispatcher
-has permission to send it.
+```shell
+dev down --workspace test-stateful
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step review --publication "$Publication"
+```
+
+### Review the grants before enabling them
+
+Start the node again. Operations are still disabled. Inspect the proposed
+bindings and policies from the live providers.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step plan --publication "$Publication"
+```
+
+Review `result.plan` with the operator. Check the publication, component,
+state schema, quotas, the `examples` tenant and the
+[expected provider permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
+Only the dispatcher may send `updated`. Stop if any entry is unexpected.
+After approval, copy `result.reviewSha256` into `ReviewSha256`.
+Apply that plan, deploy the same signed publication and stop.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step grant --publication "$Publication" --review-sha256 "$ReviewSha256"
+dev deploy --workspace test-stateful
+dev down --workspace test-stateful
+```
+
+Check that the deployment reports the original publication. Enable its
+reviewed operations while stopped.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step activate --publication "$Publication"
+dev doctor --workspace test-stateful --transaction
+```
+
+Expect `recorded-scope-matched`. This checks saved records only.
+
+### Create the namespace once
+
+Start the node. This process exposes the namespace management binding.
+Run the next command in the first terminal. Save its operation ID and
+confirm `result.audited` is true and the incarnation is `1`.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step create --publication "$Publication"
+```
+
+**After creation, stop and start the same workspace again.** Use
+`dev down --workspace test-stateful` in the first terminal, then the
+start command in the second. The new process can now bind transactions
+to the namespace. Never repeat create to fix an unavailable query.
+
+If a mutation loses its reply, stop the sequence. Use `dev status` and
+`dev recover` with `--workspace test-stateful` to find the original operation.
+For a lost creation reply, require its audited namespace receipt. If the
+outcome is still unknown, keep the workspace and investigate before
+continuing. For failed startup check `state`, `reaped` and
+`startupFailure.observations`. An `effectDispatcher` refusal calls for
+checking the selected dispatcher identity and its current grants.
 
 ## 5. Exercise the first transaction
 
@@ -200,7 +268,7 @@ commits one effect ID.
 ```shell
 dev test --workspace test-stateful --environment node --select transactional-aggregate-0
 dev test --workspace test-stateful --environment node --select transactional-aggregate-reject --allow-transaction-commands
-dev test --workspace test-stateful --environment node --select transactional-aggregate-update --allow-transaction-commands
+dev test --workspace test-stateful --environment node --select transactional-aggregate-update --allow-transaction-commands --with-aggregate-peer
 dev test --workspace test-stateful --environment node --select transactional-aggregate-0
 ```
 
@@ -216,6 +284,21 @@ With a matching Development frontend and helper, use the original
 dev status --workspace test-stateful --client-key "$ClientKey"
 dev status --workspace test-stateful --client-key "$ClientKey" --effect-id "$EffectId"
 ```
+
+In the private stream exercise, check `result.aggregatePeer.acknowledged`
+and `result.aggregatePeer.stream.sequence`. Expect `true` and `1`. The
+broker shuts down after this observation. If the effect remains pending
+or you need to recheck after restart, use the original identifiers.
+This brings up the same private broker briefly and can let pending delivery
+proceed. It does not submit the command again.
+
+```shell
+dev prepare-aggregate --workspace test-stateful --consent-test-fixtures --step observe --publication "$Publication" --client-key "$ClientKey" --effect-id "$EffectId"
+```
+
+Check the same effect ID and stream incarnation. A second focused update
+against a nonempty stream is refused. For an operator-managed broker,
+omit `--with-aggregate-peer` on the update and inspect that broker separately.
 
 [Read the status fields](../development/installed-transaction-rpc.md#inspect-a-settled-command).
 [Inspect the commit and effect separately](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)

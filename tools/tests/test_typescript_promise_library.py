@@ -69,6 +69,31 @@ class PromiseLibraryInputs(unittest.TestCase):
                     owner.acquire(root / 'corrupt', source, time.monotonic() + 60)
                 self.assertEqual(network.call_count, 1)
 
+    def test_rate_limit_waits_for_server_window_and_never_extends_source_deadline(self):
+        from urllib.error import HTTPError
+
+        source = {'url': 'https://fixture.invalid/source', 'bytes': 8,
+                  'sha256': hashlib.sha256(b'original').hexdigest()}
+
+        def throttled(hint):
+            return HTTPError(source['url'], 429, 'slow down', {'Retry-After': hint}, None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(owner.urllib.request, 'urlopen', side_effect=[
+                    throttled('17'), throttled('invalid'), Response(b'original')]), patch.object(owner.time, 'sleep') as sleep:
+                result = owner.acquire(root / 'success', source, time.monotonic() + 300)
+                self.assertEqual(result['sha256'], source['sha256'])
+                self.assertEqual([x.args[0] for x in sleep.call_args_list], [17, 120])
+            with patch.object(owner.time, 'time', return_value=120):
+                self.assertEqual(owner.retry_delay(throttled('Thu, 01 Jan 1970 00:03:00 GMT'), 0), 60)
+            with patch.object(owner.urllib.request, 'urlopen', side_effect=throttled('900')) as network, \
+                    patch.object(owner.time, 'sleep') as sleep:
+                with self.assertRaises(HTTPError):
+                    owner.acquire(root / 'expired', source, time.monotonic() + 1000)
+                sleep.assert_not_called()
+                network.assert_called_once()
+
     def test_acquisition_expired_deadline_precedes_network_or_output(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(owner.urllib.request, 'urlopen') as network:
             target = Path(directory)/'source.archive'

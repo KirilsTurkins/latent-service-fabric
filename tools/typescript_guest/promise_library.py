@@ -4,6 +4,7 @@ This produces a source-bound library candidate, never a qualified JS runtime.
 """
 from __future__ import annotations
 
+from email.utils import parsedate_to_datetime
 import hashlib
 import http.client
 import platform
@@ -43,6 +44,24 @@ def transient_source_error(error):
     return isinstance(error, (TimeoutError, ConnectionError, http.client.IncompleteRead))
 
 
+def retry_delay(error, attempt):
+    """Keep transient retries short but respect a source server's throttle window."""
+    minimum = 2 ** attempt
+    if not isinstance(error, urllib.error.HTTPError):
+        return minimum
+    hint = (error.headers or {}).get('Retry-After', '').strip()
+    if hint.isascii() and hint.isdecimal():
+        return max(minimum, int(hint)) if len(hint) <= 10 else float('inf')
+    if hint and len(hint) <= 128:
+        try:
+            when = parsedate_to_datetime(hint)
+            if when.tzinfo is not None:
+                return max(minimum, when.timestamp() - time.time())
+        except (OverflowError, OSError, TypeError, ValueError):
+            pass
+    return 60 * minimum if error.code == 429 else minimum
+
+
 def acquire(target: Path, source: dict, deadline: float) -> dict:
     """Authenticate one complete response within the shared acquisition deadline."""
     expires = min(deadline, time.monotonic() + 600)
@@ -68,11 +87,17 @@ def acquire(target: Path, source: dict, deadline: float) -> dict:
                         digest.update(chunk)
                         output.write(chunk)
             except (OSError, http.client.IncompleteRead) as error:
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
                 if attempt == 2 or not transient_source_error(error):
                     raise
-                print(f'{target.name}: retrying after {type(error).__name__} at {count} bytes',
+                delay = retry_delay(error, attempt)
+                if delay >= expires - time.monotonic():
+                    raise
+                reason = f'HTTP {error.code}' if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+                print(f'{target.name}: retrying in {delay:.1f}s after {reason} at {count} bytes',
                       file=sys.stderr, flush=True)
-                time.sleep(min(2 ** attempt, max(0, expires - time.monotonic())))
+                time.sleep(delay)
                 continue
             actual = {'bytes': count, 'sha256': digest.hexdigest()}
             if actual != {key: source[key] for key in actual}:

@@ -89,10 +89,50 @@ def guest(api, config, item, mode, **fields):
             api.report['commands'].append({**observation, 'purpose': 'transaction-' + mode})
 
 
+def operator_step(api, config, item, step, *options):
+    if not item['installedOperator']:
+        # Older approved candidates predate the optional installed steps.
+        return guest(api, config, item, 'policy' if step == 'grant' else step)
+    select = ['--publication', item['signedPublication']] if step != 'configure' else []
+    result = api.call('prepare-aggregate', '--workspace', item['workspace'], '--consent-test-fixtures',
+                      '--step', step, *select, *options, timeout=360)
+    require(result['step'] == step and result['language'] == item['language'], 'installed-operator-step-identity')
+    return result
+
+
+def reviewed_grant(api, config, item):
+    if not item['installedOperator']:
+        return operator_step(api, config, item, 'grant')
+    preview = operator_step(api, config, item, 'plan')
+    plan = preview['plan']
+    runtime = {'c': 0, 'go': 3, 'java': 2, 'rust': 0, 'typescript': 0, 'dotnet': 1}[item['language']]
+    require(preview['changesApplied'] is False and plan['publication'] == item['signedPublication']
+            and len(plan['operations']) == 3 and len(plan['grants']) == 6 + 2 * runtime
+            and all(row['publication'] == item['signedPublication'] for row in plan['operations'])
+            and all(row['document']['tenant'] == 'examples' for row in plan['grants']),
+            'exact-aggregate-grant-set-required')
+    granted = operator_step(api, config, item, 'grant', '--review-sha256', preview['reviewSha256'])
+    require(granted['reviewSha256'] == preview['reviewSha256']
+            and granted['granted'] == [row['id'] for row in plan['grants']], 'installed-aggregate-grant-set-changed')
+    return granted
+
+
 def initialize(api, config, item):
     archive = Path(config['faultProbe']).with_name('transaction-nats.tar.gz')
     require(not archive.is_symlink() and archive.stat().st_size == 6874606 and digest(archive) == ARCHIVE,
             'reviewed-jetstream-qualification-archive')
+    selected = guest(api, config, item, 'operator-support')
+    item['installedOperator'] = selected['installedOperator']
+    require(type(item['installedOperator']) is bool and
+            (item['installedOperator'] or config.get('conductorSourceCommit') != config['sourceCommit']),
+            'same-source-candidate-requires-installed-operator')
+    if item['installedOperator']:
+        output = api.root / (item['workspace'] + '-profile.json')
+        result = operator_step(api, config, item, 'configure', '--peer-archive', archive, '--output', output)
+        require(digest(output) == result['profileSha256'] and read_json(output) == result['profile'],
+                'original-installed-aggregate-profile-required')
+        item['peerOwner'] = result['profileSha256']
+        return result['profile']
     with archive.open('rb') as source:
         for index in range(5):
             data = base64.b64encode(source.read(1440000)).decode()
@@ -204,19 +244,20 @@ def deploy(api, config, item):
     require(published['deployed'] is False
             and published['componentDigest'] == item['build']['artifacts']['component'], 'confirmed-signed-publication')
     api.down(name)
-    item['review'] = guest(api, config, item, 'review')
+    item['signedPublication'] = published['publication']
+    item['review'] = operator_step(api, config, item, 'review')
     api.start(name)
-    item['authority'] = guest(api, config, item, 'policy')
+    item['authority'] = reviewed_grant(api, config, item)
     deployment = api.call('deploy', '--workspace', name, timeout=360)
     require(deployment['publication'] == published['publication'] == item['review']['publication']
             == item['authority']['publication'], 'original-publication-and-policy-required')
     item.update(publication=published, deployment=deployment)
     api.down(name)
-    item['activation'] = guest(api, config, item, 'activate')
+    item['activation'] = operator_step(api, config, item, 'activate')
     # The first boot without this namespace exposes its management binding only.
     # A new owner captures the actual namespace incarnation on the following boot.
     item['management'] = api.start(name)
-    item['namespace'] = guest(api, config, item, 'create')
+    item['namespace'] = operator_step(api, config, item, 'create')
     item['afterCreate'] = api.down(name)
     item['active'] = api.start(name)
     require(item['management']['node'] == item['afterCreate']['node'] == item['active']['node']
@@ -245,6 +286,14 @@ def exercise(api, config, item):
             and recovered['commandId'] == discarded['commandId'] and recovered['attemptId'] == discarded['attemptId']
             and recovered['commit'] == discarded['commit'], 'recover-original-transaction-no-replay')
     item['discarded'] = discarded
+    if item['installedOperator']:
+        effect, = discarded['commit']['effectIds']
+        observation = operator_step(api, config, item, 'observe', '--client-key', discarded['operation'],
+                                    '--effect-id', effect)
+        require(observation['acknowledged'] is True and observation['stream'] == discarded['accepted']
+                and observation['transactionCommand']['commandId'] == discarded['commandId']
+                and observation['effect']['dispatchAttempt'] == 1, 'installed-aggregate-observation-changed')
+        item['observedEffect'] = observation['effect']
     item['freshRead'] = scenario('0')
     item['retained'] = guest(api, config, item, 'retained')
     require(item['retained']['accepted'] == discarded['accepted'], 'original-stream-message-must-survive-restart')
@@ -304,8 +353,12 @@ def campaign(api, config, helper_sha, target, *, backend_config=None, project_pa
     else:
         item['preservedSource'] = item['originalSource']
     item['watchExercised'] = language == 'c'
-    item['retirement'] = guest(api, config, item, 'retire-peer')
+    if not item['installedOperator']:
+        item['retirement'] = guest(api, config, item, 'retire-peer')
     item['purge'] = api.call('purge', '--workspace', name, '--confirm-workspace', name, timeout=180)
+    if item['installedOperator']:
+        require('aggregate-peer-private' in item['purge']['fixtureDirectoriesRemoved'], 'installed-peer-purge-required')
+        item['retirement'] = {'peerRetired': True}
     require(item['purge']['state'] == 'purged' and item['preservedSource'] == digest(source),
             'purge-only-owned-resources')
     item['passed'] = True

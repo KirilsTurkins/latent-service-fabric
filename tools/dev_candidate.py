@@ -15,7 +15,9 @@ import tempfile
 import urllib.request
 import zipfile
 
-from tools.dev_workflow.candidate_inputs import Authority, LANGUAGES, policies, selection
+from tools.dev_workflow.candidate_inputs import (
+    Authority, LANGUAGES, PEER_NAME, PEER_SHA256, PEER_BYTES, policies, selection,
+)
 from tools.dev_workflow import bundle, paths, process
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
 from tools.native_runtime.common import InstallError
@@ -61,6 +63,17 @@ def download(verifier: Path, directory: Path, run: dict, name: str) -> None:
        "--name", name, "--dir", str(directory), timeout=900)
 
 
+def stage_peer(root: Path) -> str:
+    """Download only the pinned archive. Only the consenting test helper may unpack the binary."""
+    url = f"https://github.com/nats-io/nats-server/releases/download/v2.14.6/{PEER_NAME}"
+    with urllib.request.urlopen(url, timeout=120) as response:
+        require(response.geturl().startswith("https://"), "aggregate-peer-https-required")
+        raw = response.read(PEER_BYTES + 1)
+    require(len(raw) == PEER_BYTES and digest(raw) == PEER_SHA256, "aggregate-peer-pin-mismatch")
+    paths.write_new(root / PEER_NAME, raw)
+    return PEER_SHA256
+
+
 def linux_verifier(name: str, checksum: str) -> bytes:
     # Windows must transfer a Linux binary. Use the same reviewed distribution
     # as the packaged host workflow, never a path supplied by a candidate.
@@ -82,6 +95,8 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes) -> dict
             "python-3-13-and-x86-64-required")
     products = selection(sys.platform, args.backend, args.language, args.include_clients)
     native = args.backend != "client"
+    with_peer = getattr(args, "aggregate_peer", False)
+    require(native or not with_peer, "aggregate-peer-requires-guest-workspace")
     require(native == (args.runtime_run is not None), "select-runtime-run-only-for-guest-development")
     approved = policies(args.policies.absolute(), commit, runtime=native)
     target = paths.absolute(args.output.absolute())
@@ -131,6 +146,8 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes) -> dict
         if sys.platform == "linux":
             (root / "gh-linux").chmod(0o700)
         receipt["linuxVerifierSha256"] = digest(binary)
+        if with_peer:
+            receipt["aggregatePeerSha256"] = stage_peer(root)
         # A failed check never installs a frontend or edits an existing input tree.
         paths.new_directory(target)
         with paths.directory(target):
@@ -148,6 +165,8 @@ def main(commit: str, linux_pin: tuple[str, str]) -> int:
     parser.add_argument("--backend", choices=("linux", "wsl2", "ssh", "devcontainer", "client"), required=True)
     parser.add_argument("--language", choices=LANGUAGES)
     parser.add_argument("--include-clients", action="store_true")
+    parser.add_argument("--aggregate-peer", action="store_true",
+                        help="also stage the pinned NATS archive for a disposable aggregate workspace")
     parser.add_argument("--output", type=Path, required=True, help="new directory outside your application")
     args = parser.parse_args()
     try:

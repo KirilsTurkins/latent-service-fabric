@@ -70,7 +70,12 @@ def preflight(args) -> Plan:
             and receipt["backend"] != "client"
             and receipt["language"] == args.language, "matching-transaction-guest-selection-required")
     members(receipt, {"schemaVersion", "sourceCommit", "version", "backend", "language", "developerRun", "runtimeRun",
-                      "helperSha256", "trustedRootSha256", "linuxVerifierSha256", "bundles", "releaseManifestSha256"})
+                      "helperSha256", "trustedRootSha256", "linuxVerifierSha256", "bundles", "releaseManifestSha256"},
+            {"aggregatePeerSha256"})
+    if "aggregatePeerSha256" in receipt:
+        require(receipt["aggregatePeerSha256"] == candidate_inputs.PEER_SHA256
+                and paths.digest_file(directory, candidate_inputs.PEER_NAME, candidate_inputs.PEER_BYTES)
+                == (candidate_inputs.PEER_SHA256, candidate_inputs.PEER_BYTES), "aggregate-peer-changed")
     config = backend_config(args, directory, receipt)
     roots = directory / "trusted_root.jsonl"
     require(paths.digest_file(directory, roots.name, 262144)[0] == sha(receipt["trustedRootSha256"]),

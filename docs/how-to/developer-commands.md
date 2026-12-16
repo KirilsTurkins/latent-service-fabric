@@ -143,7 +143,9 @@ state and checkpoint directories. A command test can change durable state.
 Use a disposable node workspace and explicitly select the scenario with
 `--allow-transaction-commands --select CASE_ID`. Follow the
 [installed transaction guide](../development/installed-transaction-rpc.md)
-for namespace setup and the six aggregate templates. After a lost reply,
+for namespace setup and the six aggregate templates. Add
+`--with-aggregate-peer` only for the first update with the private fixture.
+Check the returned acknowledgement separately. After a lost reply,
 [inspect the original command](../operations/transaction-recovery.md)
 before attempting another change.
 
@@ -212,6 +214,7 @@ These are normally used by the [workspace setup guide](../start/development-work
 | `wsl-recover` | Reconciles an interrupted WSL registration change using its exact `--confirm-distribution` |
 | `wsl-purge` | Removes the exact named owned distro after its workspaces are purged |
 | `setup-transaction` | Installs a [verified transaction workspace](#candidate-selection) |
+| `prepare-aggregate` | Lets the operator configure a [private stream and reviewed namespace](../development/installed-transaction-rpc.md#private-aggregate-stream) on a disposable test node |
 | `connect` | Selects an explicitly configured Linux or SSH backend |
 | `install` | Installs the verified development node described by `--runtime-inputs` |
 | `install-tools` | Installs the language compiler described by `--tool-inputs` |

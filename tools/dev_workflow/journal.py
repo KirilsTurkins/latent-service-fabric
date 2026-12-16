@@ -34,7 +34,7 @@ class Journal:
         return value
 
     def begin(self, kind: str, intent: dict) -> dict:
-        require(kind in {"release", "deployment", "invoke", "policy", "transaction-command"}, "operation-kind")
+        require(kind in {"release", "deployment", "invoke", "policy", "transaction-command", "aggregate-create"}, "operation-kind")
         value = self.read()
         if value["pending"] is not None:
             raise DevError("recover-original-operation-before-new-mutation", uncertain=True)
@@ -123,7 +123,9 @@ class Journal:
             raise DevError("original-operation-unknown-or-expired-no-replay", uncertain=True)
         if result.get("outcomeKnown") is not True:
             raise DevError("recovery-transport-outcome-unknown", uncertain=True)
-        if pending["kind"] == "policy":
+        if pending["kind"] == "aggregate-create":
+            require(result.get("category") == "success", "original-namespace-receipt-unavailable-no-replay")
+        elif pending["kind"] == "policy":
             require(result.get("category") == "success", "original-policy-receipt-unavailable-no-replay")
         elif pending["kind"] == "invoke":
             require(result.get("category") == "success", "original-activation-receipt-unavailable-no-replay")

@@ -93,6 +93,8 @@ def parser() -> argparse.ArgumentParser:
     for name in ("wsl-recover", "wsl-purge"):
         command = dev.add_parser(name)
         command.add_argument("--confirm-distribution", required=True)
+    from . import aggregate_prepare
+    aggregate_prepare.register(dev)
     for name in ("install", "install-tools", "prepare-state-roots", "up", "status", "logs", "down", "purge", "build",
                  "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
         command = dev.add_parser(name)
@@ -145,6 +147,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "test":
             command.add_argument("--environment", choices=("node", "portable"), required=True)
             command.add_argument("--select", action="append", default=[])
+            command.add_argument("--with-aggregate-peer", action="store_true",
+                                 help="run the private test stream during one authorized aggregate update")
             command.add_argument("--allow-transaction-commands", action="store_true",
                                  help="allow explicit command scenarios in a disposable node workspace")
             command.add_argument("--project", type=Path)
@@ -301,6 +305,13 @@ def dispatch(args) -> dict:
         from . import candidate_setup
         plan = candidate_setup.preflight(args)
         return candidate_setup.install(_root(args.state_root), args, plan)
+    if args.command == "prepare-aggregate":
+        from . import aggregate_prepare
+        aggregate = aggregate_prepare.preflight(args)
+    if args.command == "test" and getattr(args, "with_aggregate_peer", False):
+        require(args.environment == "node" and args.allow_transaction_commands
+                and args.workspace.startswith("test-") and args.select == ["transactional-aggregate-update"],
+                "explicit-signed-aggregate-update-required")
     transaction = None
     if args.command == "status" and (args.client_key is not None or args.effect_id is not None):
         from .node_transaction_status import validate
@@ -451,6 +462,8 @@ def dispatch(args) -> dict:
                 from .assets import install_inputs
                 inputs = install_inputs(connection, inputs)
             return connection.call("install", inputs, timeout=180)
+        if args.command == "prepare-aggregate":
+            return aggregate_prepare.execute(connection, args, aggregate)
         if args.command == "prepare-state-roots":
             return connection.call("install", {"prepareStateRoots": True}, timeout=180)
         if args.command == "install-tools":
@@ -476,6 +489,9 @@ def dispatch(args) -> dict:
                 inputs["measureRuntime"] = True
             if args.allow_transaction_commands:
                 inputs["allowTransactionCommands"] = True
+            if getattr(args, "with_aggregate_peer", False):
+                inputs["aggregatePeer"] = True
+                return connection.call("test", inputs, timeout=390)
             return connection.call("test", inputs, timeout=315)
         if args.command == "deploy":
             return connection.call("deploy", {"publishOnly": True} if args.publish_only else {}, timeout=MAX_DEPLOY_SECONDS + 15)
