@@ -36,9 +36,8 @@ class CAuthoringTests(unittest.TestCase):
                 project.validate(files)
 
     def test_editing_the_greeting_literal_preserves_utf8_lengths_and_ownership(self):
-        compiler = shutil.which("cc")
-        if compiler is None:
-            self.skipTest("native C compiler required")
+        native = shutil.which("cc") or shutil.which("clang") or shutil.which("gcc")
+        compiler = [native] if native else ["zig", "cc"]
         # Use the scaffold's actual SDK with the two string operations normally
         # provided by the WIT bindings. The caller releases the result after return.
         with tempfile.TemporaryDirectory() as temporary:
@@ -72,7 +71,7 @@ int main(void) {
             for prefix in ("Hello, ", "Welcome, ", "Hi ", "\u4f60\u597d\uff0c", "Very long prefix " * 3):
                 edited = self.files["src/main.c"].replace(b"Hello, ", prefix.encode(), 1)
                 (work / "greeting.c").write_bytes(edited)
-                subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", work,
+                subprocess.run([*compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", work,
                                 "-I", include, work / "check.c", "-o", program], check=True, timeout=30)
                 for name, expected in (("  Ada  ", prefix + "Ada!"), (" \t\u3000", "Please enter a name."),
                                        ("\u00e9" * 50, prefix + "\u00e9" * 50 + "!"),
