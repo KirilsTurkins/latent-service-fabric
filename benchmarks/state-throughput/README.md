@@ -43,6 +43,36 @@ defines a separate comparison against these existing selective operations,
 explicit chunks and kernel-managed mappings. Page-fault/dirty counts cannot
 substitute for logical read/write budgets, conflict checks or commit metrics.
 
+## Query, commit and result maintenance together
+
+Run the following control on Linux in a release build on the intended
+filesystem. The normal commit test suite runs one correctness round. This
+command adds five warmups and 30 measured rounds with fresh 16 MiB files.
+
+```bash
+LSF_MEASURE_MIXED_RETENTION=1 cargo test --locked --release -p latent-commit --lib \
+  retention_cases::mixed::pinned_query_overlaps_writer_and_result_retirement \
+  -- --nocapture --test-threads=1
+```
+
+Each round commits two 8-byte values, an inbox identity, one pending
+effect and a 512-byte result. A read-only session reads one key while a
+maintenance worker selects that command. A second command changes both
+keys. The stale sweep must lose its compare-and-set. A fresh sweep reclaims
+the eligible result body and leaves the original command, inbox, effect and
+payload intact. The original session reads the old second value while
+a fresh query sees both new values. The test refuses compaction with a live
+reader, then closes it, compacts and verifies the linked bytes after reopen.
+
+Read `percentilesNs` for nearest-rank p50, p95 and p99 and `samples` for
+each underlying observation. The held-query and stale-sweep intervals
+include the deliberate synchronization and overlap the commit. The commit
+includes admission, staging and durable publication. The release interval
+includes destruction of the read view. Logical charge, encoded value bytes,
+compaction scratch requirements and database file sizes use separate fields.
+The clock advances explicitly to eligibility. This test measures the shared
+storage components independently of a guest, network, CLI or provider.
+
 ## Dormant namespaces and entities
 
 Run the engine control on Linux in a directory with room for a 64 MiB

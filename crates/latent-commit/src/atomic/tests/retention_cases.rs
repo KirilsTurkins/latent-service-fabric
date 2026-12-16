@@ -4,6 +4,8 @@ use crate::atomic::record::result_row_key;
 mod clocks;
 mod compaction;
 mod linked_dispatch;
+#[cfg(target_os = "linux")]
+mod mixed;
 mod ownership;
 mod review;
 
