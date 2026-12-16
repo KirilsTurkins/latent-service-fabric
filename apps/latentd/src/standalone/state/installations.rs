@@ -166,23 +166,24 @@ pub(super) async fn load(
     effects: &EffectRuntime,
 ) -> Result<InstalledState, PlatformError> {
     let deadline = kernel.original_deadline()?;
-    let mut residents = Vec::with_capacity(
-        settings
-            .operations
-            .len()
-            .div_ceil(state::INSTALLATION_OPERATIONS_PER_LEASE),
-    );
-    for chunk in settings
-        .operations
-        .chunks(state::INSTALLATION_OPERATIONS_PER_LEASE)
-    {
+    let retained = |op: &OperationSettings| {
+        op.deferred_http
+            .as_ref()
+            .is_some_and(|http| http.retained_dispatch.is_some())
+    };
+    let slots =
+        settings.operations.len() + settings.operations.iter().filter(|op| retained(op)).count();
+    let mut residents =
+        Vec::with_capacity(slots.div_ceil(state::INSTALLATION_OPERATIONS_PER_LEASE));
+    for first in (0..slots).step_by(state::INSTALLATION_OPERATIONS_PER_LEASE) {
+        let count = (slots - first).min(state::INSTALLATION_OPERATIONS_PER_LEASE) as u64;
         let original = Arc::new(
             kernel
                 .native
                 .reserve(
                     NativeAdmissionClass::Recovery,
                     NativeReservationRequest {
-                        work_bytes: chunk.len() as u64
+                        work_bytes: count
                             * (state::INSTALLATION_METADATA_BYTES
                                 + state::INSTALLATION_SELECTION_BYTES),
                         ..NativeReservationRequest::default()
@@ -195,7 +196,7 @@ pub(super) async fn load(
             original
                 .reserve_buffer(
                     NativeBufferClass::Work,
-                    chunk.len() as u64 * state::INSTALLATION_METADATA_BYTES,
+                    count * state::INSTALLATION_METADATA_BYTES,
                 )
                 .map_err(|_| super::unavailable())?,
         );
@@ -205,10 +206,18 @@ pub(super) async fn load(
     let mut bindings: Vec<StateManagementBinding> = Vec::with_capacity(settings.operations.len());
     let recovery = RecoverySelection::OriginalCaller;
     let mut http_rules = false;
+    let mut extra = settings.operations.len();
     for (index, operation) in settings.operations.iter().enumerate() {
+        let previous = retained(operation).then(|| {
+            let metadata =
+                Arc::clone(&residents[extra / state::INSTALLATION_OPERATIONS_PER_LEASE].metadata);
+            extra += 1;
+            metadata
+        });
         let resident = &residents[index / state::INSTALLATION_OPERATIONS_PER_LEASE];
         let (installation, binding) = capture(
-            kernel, settings, operation, owners, &services, resident, &policy, effects, &recovery,
+            kernel, settings, operation, owners, &services, resident, previous, &policy, effects,
+            &recovery,
         )
         .await?;
         if let Some(installation) = installation {
@@ -262,8 +271,7 @@ pub(super) async fn load(
                     .into_iter()
                     .map(|resident| resident.metadata)
                     .collect(),
-                settings.operations.len() as u64
-                    * latent_artifacts::TRANSACTION_ASSET_RESPONSE_BYTES,
+                slots as u64 * latent_artifacts::TRANSACTION_ASSET_RESPONSE_BYTES,
             )?
             .with_dispatcher(effects.management_port())?
             .with_command_recovery(effects.command_admission_source())?
@@ -292,6 +300,7 @@ async fn capture(
     owners: &Arc<TransactionAdmissionOwners>,
     services: &InstalledStateServices,
     resident: &Resident,
+    previous: Option<Arc<NativeBufferPermit>>,
     policy: &Arc<PolicyStore>,
     effects: &EffectRuntime,
     recovery: &RecoverySelection,
@@ -363,6 +372,25 @@ async fn capture(
             // Invalid selectors do not corrupt or quarantine an otherwise valid store.
             let mut storage_failure = None;
             let result = (|| {
+                // The old source has its own resident metadata slot. Its
+                // temporary response retires before capturing the live writer.
+                let prior = if let Some(memory) = previous {
+                    let source = operation.retained_http()?.ok_or_else(super::unavailable)?;
+                    let capture = artifacts.capture_selected_transaction_asset_profile(
+                        &source.tenant,
+                        &source.component,
+                        &source.publication,
+                        &native,
+                        Arc::clone(&worker_original),
+                        profile,
+                    )?;
+                    let (asset, response) = capture.into_parts();
+                    policy::check_service_source(&asset, &source, &deployment.manifest)?;
+                    drop(response);
+                    Some((source, asset, memory))
+                } else {
+                    None
+                };
                 let asset = artifacts.capture_selected_transaction_asset_profile(
                     &operation.tenant,
                     &operation.component,
@@ -398,6 +426,14 @@ async fn capture(
                     };
                     super::unavailable()
                 })?;
+                if let Some((_, sender, _)) = &prior {
+                    http::check_migrated_source(
+                        &view,
+                        namespace.as_ref().ok_or_else(super::unavailable)?.record(),
+                        sender,
+                        asset.get(),
+                    )?;
+                }
                 drop(view);
                 let selected = if let Some(namespace) = namespace {
                     if namespace.record().version.incarnation != operation.incarnation {
@@ -433,6 +469,7 @@ async fn capture(
                 )?;
                 let http_intent = http::install(
                     asset.get(),
+                    None,
                     &operation,
                     &deployment.manifest,
                     &adapters,
@@ -444,6 +481,22 @@ async fn capture(
                     &registry,
                     Arc::clone(&metadata_memory),
                 )?;
+                if let Some((source, sender, memory)) = prior {
+                    http::install(
+                        &sender,
+                        Some(asset.get()),
+                        &source,
+                        &deployment.manifest,
+                        &adapters,
+                        &policy,
+                        &authority,
+                        selected.as_ref(),
+                        &worker_original,
+                        deadline,
+                        &registry,
+                        memory,
+                    )?;
+                }
                 asset.get().with_current(&mut |_| Ok(()))?;
                 let (asset, capture_memory) = asset.into_parts();
                 let (metadata, declaration, publication, _digest, _original) = asset.into_parts();

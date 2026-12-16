@@ -43,6 +43,28 @@ def receipt(plan, *, replay=False):
 
 
 class PendingMigrationChecks(unittest.TestCase):
+    def test_select_only_the_matching_predecessor_and_never_mutate_the_selector(self):
+        import copy
+        old = {'function': 'update', 'tenant': 'tenant', 'contract': 'aggregate', 'deployment': 'draft',
+               'binding': 'draft', 'incarnation': 1, 'componentDigest': 'old', 'publication': 'v1',
+               'companionDigest': 'first', 'deferredHttp': {'providerIncarnation': 'original',
+               'requirementsDigest': 'v1-send', 'dispatchAuthority': {
+                   'formatVersion': 1, 'mode': 'signed-service-integration'}}}
+        writer = dict(old, componentDigest='new', publication='v2', companionDigest='second',
+                      deferredHttp=dict(old['deferredHttp'], requirementsDigest='v2-send'))
+        original = copy.deepcopy(old)
+        wrong = copy.deepcopy(writer)
+        wrong['deferredHttp']['providerIncarnation'] = 'moved'
+        for invalid in [wrong, dict(writer, incarnation=2), dict(writer, publication='v1')]:
+            with self.assertRaises(ValueError):
+                cfg.select_retained_dispatch([invalid], [old])
+        cfg.select_retained_dispatch([writer], [old])
+        self.assertEqual(writer['deferredHttp']['retainedDispatch'], {'publication': 'v1', 'componentDigest': 'old',
+                         'companionDigest': 'first', 'requirementsDigest': 'v1-send'})
+        self.assertEqual(original, old)
+        with self.assertRaises(ValueError):
+            cfg.select_retained_dispatch([writer], [old])
+
     def test_paused_migration_requires_every_effect_field_before_activation(self):
         from tools.java_transaction_qualification.pending_migration import pending_identity
         original = {'disposition': 'committed', 'command-id': 'command', 'attempt-id': 'attempt',

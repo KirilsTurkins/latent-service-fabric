@@ -247,6 +247,21 @@ def active_operations(operations: list[dict], publication: str, component_digest
     return copy.deepcopy(selected)
 
 
+def select_retained_dispatch(writer, legacy):
+    """Select the earlier signed HTTP sender without registering a second guest."""
+    active, = (op for op in writer if op['function'] == 'update')
+    prior, = (op for op in legacy if op['function'] == 'update')
+    left, right = active['deferredHttp'], prior['deferredHttp']
+    require(all(active[key] == prior[key] for key in ('tenant', 'deployment', 'binding', 'incarnation', 'contract'))
+            and all(active[key] != prior[key] for key in ('publication', 'componentDigest', 'companionDigest'))
+            and left['dispatchAuthority'] == {'formatVersion': 1, 'mode': 'signed-service-integration'}
+            and right['requirementsDigest'] != left['requirementsDigest']
+            and left == dict(right, requirementsDigest=left['requirementsDigest'])
+            and 'retainedDispatch' not in left, 'matching-current-service-only-dispatch')
+    left['retainedDispatch'] = {key: prior[key] for key in ('publication', 'componentDigest', 'companionDigest')}
+    left['retainedDispatch']['requirementsDigest'] = right['requirementsDigest']
+
+
 def current_event_operations(item: ComponentInput, publication: str, provider_incarnation: str, *,
                              provider_id: str, credential_reference: str,
                              staging_binding: str, staging_policy: str,

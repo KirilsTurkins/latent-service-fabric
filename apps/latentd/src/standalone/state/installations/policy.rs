@@ -124,6 +124,21 @@ pub(in crate::standalone::state) fn check_asset(
     operation: &OperationSettings,
     deployment: &DeploymentManifest,
 ) -> Result<(), PlatformError> {
+    if deployment.release != operation.component
+        || deployment.publication.as_ref() != Some(&operation.publication)
+    {
+        return Err(super::super::unavailable());
+    }
+    check_service_source(asset, operation, deployment)
+}
+
+/// The service may also retain a signed HTTP source without routing to it.
+/// Neither that source nor its metadata can select a deployment.
+pub(super) fn check_service_source(
+    asset: &SelectedTransactionAsset,
+    operation: &OperationSettings,
+    deployment: &DeploymentManifest,
+) -> Result<(), PlatformError> {
     let declaration = asset.declaration();
     declaration
         .check_links(
@@ -142,8 +157,6 @@ pub(in crate::standalone::state) fn check_asset(
         || asset.publication().publication() != &operation.publication
         || asset.publication().tenant() != Some(&operation.tenant)
         || deployment.id.0 != operation.deployment
-        || deployment.release != operation.component
-        || deployment.publication.as_ref() != Some(&operation.publication)
         || deployment.metadata.tenant.as_ref() != Some(&operation.tenant)
         || deployment.service.0 != declaration.capsule
         || export.input_format != "lsf-wit-values-v1"
