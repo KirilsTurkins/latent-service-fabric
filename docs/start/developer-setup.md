@@ -11,6 +11,9 @@ intact. The release signs the selection that identifies those packages. Use
 [native installation](../installation.md) for a persistent server; the toolkit's
 test node enables explicit disposable test fixtures.
 
+For transaction development, use the [Development candidate setup](../learn/create-a-stateful-capsule.mdx).
+The released greeting tools below do not contain the transaction templates.
+
 You need an independently installed **GitHub CLI 2.96.0 or newer** and network
 access for the download. Windows needs PowerShell, its `tar` command, x86-64
 hardware and working WSL2. Linux needs the supported Ubuntu 24.04 x86-64 host,

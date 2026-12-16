@@ -28,6 +28,7 @@ param(
     [string]$Inputs = (Join-Path $env:USERPROFILE 'LSF-inputs-alpha5'),
     [string]$State = (Join-Path $env:LOCALAPPDATA 'LatentDev-tutorial'),
     [switch]$Provision,
+    [switch]$Transaction,
     [switch]$SessionOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -49,7 +50,7 @@ function dev {
 
 if ($SessionOnly) { return }
 dev doctor
-$Admission = if ($Language -in @('rust','c')) { 'trusted-local' } else { 'signed-fixture' }
+$Admission = if (!$Transaction -and $Language -in @('rust','c')) { 'trusted-local' } else { 'signed-fixture' }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null
 
 $WslBundle = (dev acquire --bundle-directory (Join-Path $Inputs 'wsl') `
@@ -82,19 +83,31 @@ $Runtime.port = $Port
 $Tools = $Common.Clone()
 $Tools.schemaVersion = 'latent.dev.tool-inputs.v1'
 $Tools.bundleDirectory = Join-Path $Inputs $Language
+if ($Transaction) {
+    $Tools.bundleDirectory += '-transaction'
+    $Tools.hostAbi = 'lsf-host-abi-phase4-v1'
+}
 $Tools.publisherPolicy = $DeveloperPolicy
 $Tools.language = $Language
 [IO.File]::WriteAllText($RuntimeInputs, ($Runtime | ConvertTo-Json), $Utf8)
 [IO.File]::WriteAllText($ToolInputs, ($Tools | ConvertTo-Json), $Utf8)
 dev install --workspace $Workspace --runtime-inputs $RuntimeInputs
-dev install-tools --workspace $Workspace --tool-inputs $ToolInputs
+$InstalledTools = (dev install-tools --workspace $Workspace --tool-inputs $ToolInputs | ConvertFrom-Json).result
 
-$Templates = (dev acquire --bundle-directory (Join-Path $Inputs $Language) `
+$Templates = (dev acquire --bundle-directory $Tools.bundleDirectory `
     --publisher-policy $DeveloperPolicy --trusted-root $TrustedRoot `
     --verifier $WindowsVerifier --verifier-sha256 $WindowsVerifierSha256 `
     --version $Version --target linux-x86_64 --allow-candidate | ConvertFrom-Json).result
 $Bundle = $Templates.bundle
 $Index = Get-Content -LiteralPath (Join-Path $State "bundles/$Bundle/templates.json") -Raw | ConvertFrom-Json
+if ($Transaction) {
+    if ($InstalledTools.bundle -ne $Bundle -or $InstalledTools.hostAbi -ne $Tools.hostAbi) { throw 'Wrong tools' }
+    $TransactionTools = $InstalledTools.directory
+    $TransactionTemplate = $Index.templates.'transactional-aggregate'.identity
+    $OrderDraftTemplate = $Index.templates.'order-draft'.identity
+    if (!$TransactionTemplate -or !$OrderDraftTemplate) { throw 'Transaction templates missing' }
+    return
+}
 $GreetingTemplate = $Index.templates.greeting.identity
 $WordCountTemplate = $Index.templates.'word-count'.identity
 $ShippingTemplate = $Index.templates.shipping.identity
@@ -127,13 +140,18 @@ export Language="${1:-rust}"
 export Workspace="${2:-test-my-greeting}"
 Project="${3:-$HOME/Projects/My greeting}"
 export Port="${4:-18080}"
+export ToolProfile="${5:-standard}"
+case "$ToolProfile" in standard|transaction) ;; *) echo 'Unknown tool profile.' >&2; return 2;; esac
+BundlePath="$Inputs/$Language"
+if [[ $ToolProfile == transaction ]]; then BundlePath+=-transaction; fi
+export BundlePath
 case "$Language" in rust|c|typescript|go|java|dotnet) ;; *) echo 'Choose a supported language.' >&2; return 2;; esac
 [[ "$Workspace" =~ ^test-[a-z0-9][a-z0-9-]*$ ]] || { echo 'Use a test- workspace name.' >&2; return 2; }
 [[ "$Port" =~ ^[0-9]+$ ]] && ((Port >= 1024 && Port <= 65535)) || { echo 'Choose a port from 1024 to 65535.' >&2; return 2; }
 Frontend="$Inputs/frontend/bin/latent-dev"
 State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
 Admission=signed-fixture
-if [[ "$Language" == rust || "$Language" == c ]]; then Admission=trusted-local; fi
+if [[ $ToolProfile == standard && ( $Language == rust || $Language == c ) ]]; then Admission=trusted-local; fi
 mkdir -p "$(dirname "$Project")"
 python3 - <<'PY'
 import hashlib, json, os, pathlib, shutil
@@ -156,26 +174,37 @@ common = dict(version=manifest['version'], trustedRoot=str(root/'trusted_root.js
 save(workspace+'-runtime.json', dict(common, schemaVersion='latent.dev.install-inputs.v1',
      releaseDirectory=str(root/'native'), publisherPolicy=str(root/'native-policy.json'),
      profile='local-experimental-v1', port=int(os.environ['Port'])))
-save(workspace+'-tools.json', dict(common, schemaVersion='latent.dev.tool-inputs.v1',
-     bundleDirectory=str(root/language), publisherPolicy=str(root/'developer-policy.json'), language=language))
+tools = dict(common, schemaVersion='latent.dev.tool-inputs.v1', bundleDirectory=os.environ['BundlePath'],
+             publisherPolicy=str(root/'developer-policy.json'), language=language)
+if os.environ['ToolProfile']=='transaction': tools['hostAbi']='lsf-host-abi-phase4-v1'
+save(workspace+'-tools.json', tools)
 PY
 dev() { "$Frontend" --state-root "$State" dev "$@"; }
 dev doctor
 dev connect --workspace "$Workspace" --backend-config "$Inputs/direct-backend.json"
 dev install --workspace "$Workspace" --runtime-inputs "$Inputs/$Workspace-runtime.json" > "$Inputs/$Workspace-install.json"
-RuntimeDigest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"]["releaseManifestSha256"])' "$Inputs/$Workspace-install.json")
-dev install-tools --workspace "$Workspace" --tool-inputs "$Inputs/$Workspace-tools.json"
+dev install-tools --workspace "$Workspace" --tool-inputs "$Inputs/$Workspace-tools.json" > "$Inputs/$Workspace-compiler.json"
 
 Version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$Inputs/developer-policy.json")
 VerifierIdentity="sha256:$(sha256sum "$Inputs/gh-linux" | cut -d' ' -f1)"
-dev acquire --bundle-directory "$Inputs/$Language" \
+dev acquire --bundle-directory "$BundlePath" \
     --publisher-policy "$Inputs/developer-policy.json" --trusted-root "$Inputs/trusted_root.jsonl" \
     --verifier "$Inputs/gh-linux" --verifier-sha256 "$VerifierIdentity" \
     --version "$Version" --target linux-x86_64 --allow-candidate > "$Inputs/$Workspace-templates.json"
-Bundle=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"]["bundle"])' "$Inputs/$Workspace-templates.json")
-GreetingTemplate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["templates"]["greeting"]["identity"])' "$State/bundles/$Bundle/templates.json")
-WordCountTemplate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["templates"]["word-count"]["identity"])' "$State/bundles/$Bundle/templates.json")
-ShippingTemplate=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["templates"]["shipping"]["identity"])' "$State/bundles/$Bundle/templates.json")
+workspace_result() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"][sys.argv[2]])' "$Inputs/$Workspace-$1.json" "$2"; }
+Bundle=$(workspace_result templates bundle)
+template_identity() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["templates"][sys.argv[2]]["identity"])' "$State/bundles/$Bundle/templates.json" "$1"; }
+if [[ $ToolProfile == transaction ]]; then
+    [[ $(workspace_result compiler bundle) == "$Bundle" && $(workspace_result compiler hostAbi) == lsf-host-abi-phase4-v1 ]] || return 1
+    RuntimeDigest=$(workspace_result install releaseManifestSha256)
+    TransactionTools=$(workspace_result compiler directory)
+    TransactionTemplate=$(template_identity transactional-aggregate)
+    OrderDraftTemplate=$(template_identity order-draft)
+    return
+fi
+GreetingTemplate=$(template_identity greeting)
+WordCountTemplate=$(template_identity word-count)
+ShippingTemplate=$(template_identity shipping)
 echo 'Workspace ready. Continue with Creating a capsule in this terminal.'
 ```
 
@@ -190,6 +219,9 @@ Two workspaces under the same Linux account do not protect data from that
 account; use separate accounts when that matters.
 
 ## Continue with your application
+
+For a Development transaction candidate, use the [stateful capsule setup](../learn/create-a-stateful-capsule.mdx).
+Keep the standard profile for the published greeting tutorial.
 
 Expect successful installation results followed by **Workspace ready**. The node
 has not started yet. Open [Creating a capsule](../component-development/creating-a-capsule.md)

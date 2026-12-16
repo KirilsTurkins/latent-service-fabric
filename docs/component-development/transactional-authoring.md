@@ -1,5 +1,8 @@
 # Transactional aggregate guest
 
+For a complete walkthrough using the downloaded toolkit, start with
+[Create a stateful capsule](../learn/create-a-stateful-capsule.mdx).
+
 The `transactional-aggregate` template extends each maintained guest authoring recipe with the same transaction, fresh query and deferred intent contract. Its source is an independent application project. The captured `transaction-profile.json`, WIT dependencies, `state-schema.json` and `transaction-binding.json` are build inputs; installing a template grants no namespace or provider authority.
 
 The explicit profile is `lsf-host-abi-phase4-v1`, using `latent:state/key-value@0.2.0` and `latent:intents/staging@0.1.0`. Existing stateless templates retain their stateless profile. A node must support and authorize the selected transaction profile and each operation before executing this example. The checked companion links its capsule, deployment and binding exactly; it cannot request an early guest commit.
@@ -78,8 +81,12 @@ the stateless tutorials and the transaction templates. Select
 `transactional-aggregate` and `order-draft`.
 Use `rust`, `c`, `go`, `typescript`, `java` or `dotnet` for the language.
 
-Follow the [workspace setup](../start/development-workspace.md) with a fresh
-`test-` workspace. Point both `dev acquire` and the tool input's
+With a fresh `test-` workspace, the [workspace setup](../start/development-workspace.md)
+accepts `-Transaction` on Windows or `transaction` as the fifth argument on Linux.
+Place the reviewed candidate under `<language>-transaction` in the input directory.
+Use the returned `TransactionTemplate` and `OrderDraftTemplate` identities.
+
+For manual setup, point both `dev acquire` and the tool input's
 `bundleDirectory` at that same candidate. Set `hostAbi` in the tool input
 to `lsf-host-abi-phase4-v1` before `dev install-tools`. Omitting the field
 selects the stateless profile. Verify the returned ABI, source and language,
