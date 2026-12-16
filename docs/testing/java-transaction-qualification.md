@@ -83,9 +83,12 @@ The separate `--pending-migration` program pauses delivery with a V1 edit
 still to send. It checks refusal with no pause selected and with another
 receipt ID, reopens the checkpoint and both migration steps, and reads the
 original pending work and terminal rejection under the signed V2 writer.
-It then submits a V2 edit on the fresh view and checks both original
-effect identities before an explicit dispatcher resume. Keep a fresh
-output directory for this program and use the same local test recipient.
+The writer selects the [original HTTP sender](../development/deferred-http-installation.md#retain-a-previous-http-sender)
+under current service policy. The program submits a V2 edit on the fresh
+view and checks both original effect identities before explicit dispatcher
+resume. Expect one first-attempt acknowledgement for each publication and
+four distinct recipient mutations in total, including the two before
+quiescence. Keep a fresh output directory and use the same test recipient.
 
 For a separate policy review, the terminal runner accepts
 `--prepare-authority-only`. Resume with the exact `--resume-candidate` and

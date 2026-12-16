@@ -94,6 +94,11 @@ transaction binding, namespace, and companion digest must all match the retained
 transaction descriptor. Payload bytes, logical binding/operation, contract,
 adapter formats, and finite ceilings come from those original signed bytes.
 
+For [service dispatch](../development/deferred-http-installation.md#selecting-service-dispatch),
+`dispatchAuthority` selects the exact native service mode. A migrated
+HTTP-only writer can also pin one `retainedDispatch` source. The selection
+requires an additional prepaid slot and current release and service authority.
+
 Installation uses the already configured HTTP provider and protected credential
 owner. It shares their transport pools, peer rules, resource counters, and secret
 binding with the native `QualifiedHttpEffectAdapter`; it creates no second HTTP

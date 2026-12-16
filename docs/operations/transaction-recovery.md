@@ -462,8 +462,30 @@ Effect status and history can cross this schema change only while the
 installed namespace is active and the completed migration still matches its
 incarnation and history epochs. A changed schema label alone cannot authorize
 the read. Cancellation still requires the command's original schema.
-Resume delivery separately only after reviewing the original authorization.
-A replacement publication cannot take over an older effect.
+A replacement publication cannot take over an older effect. With only the
+new writer installed, the previous sender is absent. Resuming in that state
+can leave the old effect `policy-blocked` with zero dispatch attempts while
+new work proceeds. Do not retry the business command.
+
+To drain an authorized HTTP service source after the fixed migration, keep
+the dispatcher paused. On the V2 command's `deferredHttp` set
+`dispatchAuthority` to `{"formatVersion":1,"mode":"signed-service-integration"}`.
+Add one `retainedDispatch` object. Copy these four values from the original
+V1 operation and its signed requirement.
+
+| Field | Original input |
+| --- | --- |
+| `publication` | `publication` of the sending operation |
+| `componentDigest` | Signed component digest |
+| `companionDigest` | Signed transaction binding digest |
+| `requirementsDigest` | V1 `deferredHttp.requirementsDigest` |
+
+Keep both signed publications admitted. Check that the current service policy
+still explicitly permits the original publication on the same endpoint.
+Start the installed writer, inspect both pending identities, then resume
+dispatch explicitly. Verify each effect and its provider receipt separately.
+Remove the extra selection on the next stopped configuration change after
+that source drains. See [the installation limits](../development/deferred-http-installation.md#retain-a-previous-http-sender).
 
 [Installed recovery action schemas](../testing/installed-transaction-recovery.md)
 

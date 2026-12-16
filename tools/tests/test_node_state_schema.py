@@ -167,6 +167,16 @@ class NodeStateSchema(unittest.TestCase):
         denied = {"formatVersion": 1, "mode": "signed-service-integration-deny-guest-http"}
         VALIDATOR.validate(dict(configuration(), operations=[
             dict(operation(), deferredHttp=dict(http, dispatchAuthority=denied), deferredEvent=event)]))
+        sender = {"publication": "publication:sha256:" + "8" * 64, "componentDigest": "sha256:" + "1" * 64,
+                  "companionDigest": "sha256:" + "2" * 64, "requirementsDigest": "sha256:" + "3" * 64}
+        retained = dict(http, dispatchAuthority=event["dispatchAuthority"], retainedDispatch=sender)
+        VALIDATOR.validate(dict(configuration(), operations=[dict(operation(), deferredHttp=retained)]))
+        for providers in ({"deferredHttp": dict(http, retainedDispatch=sender)},
+                          {"deferredHttp": dict(retained, dispatchAuthority=denied)},
+                          {"deferredHttp": retained, "deferredEvent": event},
+                          {"deferredEvent": dict(event, retainedDispatch=sender)},
+                          {"deferredHttp": dict(retained, retainedDispatch=dict(sender, enabled=True))}):
+            self.assertFalse(VALIDATOR.is_valid(dict(configuration(), operations=[dict(operation(), **providers)])))
         without_authority = {key: value for key, value in event.items() if key != "dispatchAuthority"}
         for invalid in (None, without_authority, dict(event, dispatchAuthority=denied),
                         {**event, "credential": "embedded-secret"},
