@@ -80,6 +80,21 @@ try
         var command = response.Value.Command ?? throw new InvalidOperationException("missing stale outcome");
         Check(command.Outcome == Tx.CommandOutcome.Aborted && command.MetadataDurable && !command.ApplicationStateCommitted && command.Commit is null && command.ProvenAbort is not null, "durable abort");
         Console.WriteLine("DOTNET_STALE_EDIT_ABORTED");
+        if (Environment.GetEnvironmentVariable("LSF_401_RETRY_ID") is { } retryId)
+        {
+            var retry = request with { RetryAttempt = new(retryId, command.ProvenAbort) };
+            var retried = await client.InvokeCommandAsync(retry, options);
+            Check(retried.Metadata.Identity.ExpectedVersions is { Count: 1 } versions &&
+                  versions[0].Version is { } previous && previous.Span.SequenceEqual(version), "retry precondition");
+            var next = retried.Value.Command ?? throw new InvalidOperationException("missing retry outcome");
+            Check(next.CommandId == command.CommandId && next.AttemptId != command.AttemptId &&
+                  next.FingerprintSha256.Span.SequenceEqual(command.FingerprintSha256.Span), "retry identity");
+            Check(next.Outcome == Tx.CommandOutcome.Aborted && next.MetadataDurable &&
+                  !next.ApplicationStateCommitted && next.Commit is null, "retry disposition");
+            Check(next.ProvenAbort is { } fence && fence.AttemptId == next.AttemptId &&
+                  !fence.OwnerFence.Span.SequenceEqual(command.ProvenAbort!.OwnerFence.Span), "new fence");
+            Console.WriteLine("DOTNET_FENCED_RETRY_ABORTED");
+        }
     }
     else if (Required("LSF_401_MODE") == "recover")
     {

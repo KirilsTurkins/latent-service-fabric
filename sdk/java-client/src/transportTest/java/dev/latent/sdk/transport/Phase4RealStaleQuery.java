@@ -35,6 +35,25 @@ public final class Phase4RealStaleQuery {
             check(command.outcome().equals(Transactions.CommandOutcome.ABORTED) && command.metadataDurable() && !command.applicationStateCommitted(),"durable abort");
             check(command.commit().isEmpty() && command.provenAbort().isPresent(),"abort fence");
             System.out.println("JAVA_STALE_EDIT_ABORTED");
+            String retryId = System.getenv("LSF_401_RETRY_ID");
+            if (retryId != null) {
+                var retry = new Transactions.RetryAttempt(retryId, command.provenAbort());
+                var explicit = new Transactions.InvokeCommandRequest(request.profile(), request.invocation(),
+                        request.command(), request.inputFormat(), request.expectedVersions(), Optional.of(retry));
+                var retried = client.invokeCommand(explicit, new Management.CallOptions(Optional.of(15000L)))
+                        .get(20, TimeUnit.SECONDS);
+                var retained = retried.metadata().identity().expectedVersions().get(0);
+                check(java.util.Arrays.equals(bytes(retained.version().orElseThrow()), version), "retry precondition");
+                var next = retried.value().command().orElseThrow();
+                check(next.commandId().equals(command.commandId()) && !next.attemptId().equals(command.attemptId())
+                        && next.fingerprintSha256().equals(command.fingerprintSha256()), "retry identity");
+                check(next.outcome().equals(Transactions.CommandOutcome.ABORTED) && next.metadataDurable()
+                        && !next.applicationStateCommitted() && next.commit().isEmpty(), "retry disposition");
+                var fence = next.provenAbort().orElseThrow();
+                check(fence.attemptId().equals(next.attemptId())
+                        && !fence.ownerFence().equals(command.provenAbort().orElseThrow().ownerFence()), "new fence");
+                System.out.println("JAVA_FENCED_RETRY_ABORTED");
+            }
         } finally { check(client.shutdown(Duration.ofSeconds(5)).clean(),"client retirement"); }
     }
 }

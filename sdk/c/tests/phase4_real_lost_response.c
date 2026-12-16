@@ -34,15 +34,42 @@ static void recovered(const latent_transaction_lookup_command_result *r, const l
     assert(matches(c->commit.receipt_id,required("LSF_401_ORIGINAL_RECEIPT")) && matches(c->commit.effect_ids[0],required("LSF_401_ORIGINAL_EFFECT")));
     puts("LOST_COMMIT_RECOVERED");
 }
+/* A callback only lends its response. Copy the first proof before releasing the call. */
+typedef struct stale_observation {
+    observed completion;
+    bool retry;
+    char command[64], transaction[64];
+    uint8_t owner[32], fingerprint[32];
+} stale_observation;
+
 static void stale_received(const latent_transaction_invoke_command_result *r, const latent_transaction_client_failure *f, void *ctx) {
-    observed *o=ctx; assert(o->calls++ == 0 && r && !f);
+    stale_observation *o=ctx;
+    assert(o->completion.calls++ == 0 && r && !f);
     assert(r->metadata.identity.expected_versions_count==1 && r->metadata.identity.expected_versions[0].has_version);
     latent_bytes v=r->metadata.identity.expected_versions[0].version;
     assert(equal_hex(v.data,v.length,required("LSF_401_EXPECTED_VERSION_HEX")));
     assert(r->value.has_command);
     const latent_transaction_command_inspection *c=&r->value.command;
     assert(c->outcome==LATENT_TRANSACTION_COMMAND_OUTCOME_ABORTED && c->metadata_durable && !c->application_state_committed && !c->has_commit && c->has_proven_abort);
-    puts("C_STALE_EDIT_ABORTED");
+    const latent_transaction_abort_fence *fence=&c->proven_abort;
+    const char *attempt=o->retry ? "2" : "1";
+    assert(matches(fence->attempt_id,attempt) && matches(c->attempt_id,attempt));
+    assert(fence->command_id.length == sizeof(o->command) && c->command_id.length == sizeof(o->command));
+    assert(fence->transaction_id.length == sizeof(o->transaction) && fence->owner_fence.length == sizeof(o->owner));
+    assert(c->fingerprint_sha256.length == sizeof(o->fingerprint));
+    assert(memcmp(c->command_id.data,fence->command_id.data,sizeof(o->command)) == 0);
+    if (o->retry) {
+        assert(memcmp(o->command,c->command_id.data,sizeof(o->command)) == 0);
+        assert(memcmp(o->fingerprint,c->fingerprint_sha256.data,sizeof(o->fingerprint)) == 0);
+        assert(memcmp(o->owner,fence->owner_fence.data,sizeof(o->owner)) != 0);
+        puts("C_FENCED_RETRY_ABORTED");
+    } else {
+        memcpy(o->command,fence->command_id.data,sizeof(o->command));
+        memcpy(o->transaction,fence->transaction_id.data,sizeof(o->transaction));
+        memcpy(o->owner,fence->owner_fence.data,sizeof(o->owner));
+        memcpy(o->fingerprint,c->fingerprint_sha256.data,sizeof(o->fingerprint));
+        puts("C_STALE_EDIT_ABORTED");
+    }
 }
 static bool contains_bytes(latent_bytes haystack, const char *needle) {
     size_t n=strlen(needle); if (haystack.length<n) return false;
@@ -125,7 +152,22 @@ int main(void) {
         latent_transaction_expected_version expected={.key=BYTES("aggregate/count"),.has_version=true,.version={version,len/2}};
         latent_transaction_invoke_command_request req={.has_profile=true,.profile=latent_transaction_current_profile(),.has_command=true,.command=selector,.input_format=TEXT("lsf-wit-values-v1"),.expected_versions=&expected,.expected_versions_count=1,
             .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=TEXT("c-sdk-stale-edit"),.has_target=true,.target={.tenant=str(tenant),.service=phase4_aggregate_service(),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("update"),.has_route=true,.route=phase4_aggregate_route(false)},.payload=BYTES("[{\"delta\":1,\"reject\":false}]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.state_write_bytes=2097152,.effect_count=1,.has_wall_time_limit_millis=true,.wall_time_limit_millis=phase4_aggregate_command_wall_limit()}}};
-        call=api->invoke_command(latent_transport_transaction(owner),&req,NULL,stale_received,&out); assert(call); wait(owner,&out); api->release_call(call); close_owner(owner); return 0;
+        stale_observation proof={0};
+        call=api->invoke_command(latent_transport_transaction(owner),&req,NULL,stale_received,&proof);
+        assert(call); wait(owner,&proof.completion); api->release_call(call);
+        if (getenv("LSF_401_RETRY_ID")) {
+            proof.completion=(observed){0};
+            proof.retry=true;
+            req.has_retry_attempt=true;
+            req.retry_attempt=(latent_transaction_retry_attempt){
+                .request_id=str(required("LSF_401_RETRY_ID")), .has_expected_abort=true,
+                .expected_abort={.command_id={proof.command,sizeof(proof.command)}, .attempt_id=TEXT("1"),
+                    .transaction_id={proof.transaction,sizeof(proof.transaction)},
+                    .owner_fence={proof.owner,sizeof(proof.owner)}}};
+            call=api->invoke_command(latent_transport_transaction(owner),&req,NULL,stale_received,&proof);
+            assert(call); wait(owner,&proof.completion); api->release_call(call);
+        }
+        close_owner(owner); return 0;
     }
     if (strcmp(required("LSF_401_MODE"),"recover")==0) {
         latent_transaction_lookup_command_request req={.has_profile=true,.profile=latent_transaction_current_profile(),.has_command=true,.command=selector,.has_authorization_publication=true,.authorization_publication={.id=str(required("LSF_401_PUBLICATION")),.tenant=str(tenant)}};

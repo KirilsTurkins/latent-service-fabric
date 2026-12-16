@@ -44,6 +44,35 @@ def original_fields(command, publication, key, *, rejected):
     return original
 
 
+def retry_history(first, latest, key, publication):
+    """Match the current attempt to the prior abort recovered by its original ID."""
+    for attempt, record in (("1", first), ("2", latest)):
+        fence = record["provenAbort"]
+        require(record["key"]["clientKey"] == key and record["source"]["publicationId"] == publication
+                and record["metadataDurable"] is True and record["applicationStateCommitted"] is False
+                and record["outcome"] == "COMMAND_OUTCOME_ABORTED" and record["commit"] is None
+                and isinstance(fence, dict) and record["attemptId"] == fence["attemptId"] == attempt
+                and fence["commandId"] == record["commandId"] and len(raw(fence["ownerFence"])) == 64
+                and len(raw(record["fingerprintSha256"])) == 64, "external-client-abort-proof")
+    require(all(first[k] == latest[k] for k in ("key", "commandId", "fingerprintSha256", "source"))
+            and all(first["provenAbort"][k] != latest["provenAbort"][k] for k in ("transactionId", "ownerFence")),
+            "external-client-retry-lineage")
+    return {"command": first["commandId"], "fingerprint": raw(first["fingerprintSha256"]),
+            "attempts": [first["attemptId"], latest["attemptId"]]}
+
+
+def inspect_retry(client, language, publication, credential):
+    key = language + "-sdk-stale-edit"
+    with lifecycle.as_user(client, credential=credential):
+        first = client.call("transaction", "lookup", *lifecycle.namespace_arguments(publication),
+                            "--operation", "update", "--client-key", key, "--attempt-id", "1",
+                            codes=(0, 3))["data"]["command"]
+    latest = lifecycle.lookup(client, publication, key, credential=credential)
+    summary = retry_history(first, latest, key, publication)
+    client.evidence.passed(language + "-fenced-retry", {"original": first, "latest": latest})
+    return summary
+
+
 def check_state(client, publication, commands, effects):
     status = lifecycle.inspect_namespace(client, publication)
     require(status["commandCount"] == str(commands) and status["pendingEffectCount"] == str(effects),
@@ -152,7 +181,11 @@ def execute(root, client, configuration, path, signed, item, publication, docume
         results["query"] = invoke(root, client, language, "query", dict(shared, QUERY_EXPECTED_COUNT="7",
                                   QUERY_EXPECTED_HEX=base64.b64decode(view["state-view"], validate=True).hex(),
                                   QUERY_MINIMUM_HEX=committed["original"]["QUERY_MINIMUM_HEX"]))
-        results["stale"] = invoke(root, client, language, "stale", versions)
+        # Explicit test request on a durable abort only. The original captured
+        # version remains stale, so a refreshed value would cause a real write.
+        results["stale"] = invoke(root, client, language, "stale",
+                                  dict(versions, RETRY_ID=language + "-explicit-stale-retry"))
+        row["retry"] = inspect_retry(client, language, publication, shared["TOKEN"])
         check_state(client, publication, 14 + index, 7)
         # The durable abort advances the namespace view without replacing the business key.
         previous_view = view["state-view"]

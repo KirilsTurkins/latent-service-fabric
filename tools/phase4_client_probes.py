@@ -147,4 +147,8 @@ def invoke(root, client, language, case, variables):
     result = run_owned(argv, cwd=client.directory, env=env, timeout=30)
     require(result.returncode == 0 and result.cleaned and result.output.splitlines().count(expected.encode()) == 1,
             "external-client-" + language + "-" + case + "-receipt")
+    if case == "stale":
+        marker = expected.replace("STALE_EDIT_ABORTED", "FENCED_RETRY_ABORTED").encode()
+        require(result.output.splitlines().count(marker) == int("RETRY_ID" in variables),
+                "external-client-" + language + "-explicit-retry")
     return expected
