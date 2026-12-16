@@ -105,6 +105,10 @@ pub(super) fn peak_bytes(bindings: &Vec<StateManagementBinding>) -> Result<u64, 
             binding.namespace.0.capacity(),
             binding.state_schema.capacity(),
             binding.result_policy.capacity(),
+            binding
+                .result_delegation
+                .as_ref()
+                .map_or(0, super::ResultDelegation::allocated_bytes),
             policy.binding.capacity(),
             policy.profile.capacity(),
             policy.configuration_digest.capacity(),

@@ -112,6 +112,21 @@ pub struct StateConfig {
 
 configuration_object! {
 #[derive(Clone)]
+pub struct ResultDelegationConfig {
+    pub selector: String,
+    pub owner: String,
+    pub delegate: String,
+}
+}
+
+fn present_delegation<'de, D: serde::Deserializer<'de>>(
+    source: D,
+) -> Result<Option<ResultDelegationConfig>, D::Error> {
+    ResultDelegationConfig::deserialize(source).map(Some)
+}
+
+configuration_object! {
+#[derive(Clone)]
 pub struct StateOperationConfig {
     pub tenant: String,
     pub component_digest: String,
@@ -125,6 +140,8 @@ pub struct StateOperationConfig {
     pub companion_digest: String,
     pub incarnation: u64,
     pub result_policy: String,
+    #[serde(default, deserialize_with = "present_delegation")]
+    pub result_delegation: Option<ResultDelegationConfig>,
     pub state_policies: Vec<String>,
     #[serde(default, deserialize_with = "present_entity")]
     pub entity: Option<String>,
@@ -173,6 +190,7 @@ pub(crate) struct OperationSettings {
     pub companion_digest: String,
     pub incarnation: u64,
     pub result_policy: String,
+    pub result_delegation: Option<ResultDelegationConfig>,
     pub policies: Vec<String>,
     pub entity: Option<String>,
     pub deferred_http: Option<DeferredHttpConfig>,
@@ -318,6 +336,14 @@ fn derive_operations(
         {
             checked_identity(text)?;
         }
+        if let Some(rule) = &input.result_delegation {
+            for name in [&rule.selector, &rule.owner, &rule.delegate] {
+                checked_identity(name)?;
+            }
+            if rule.owner == rule.delegate {
+                return Err(super::invalid("state.resultDelegation"));
+            }
+        }
         checked_digest(&input.component_digest)?;
         checked_digest(&input.companion_digest)?;
         if let Some(effect) = &input.deferred_http {
@@ -371,6 +397,7 @@ fn derive_operations(
             companion_digest: input.companion_digest.clone(),
             incarnation: input.incarnation,
             result_policy: input.result_policy.clone(),
+            result_delegation: input.result_delegation.clone(),
             policies: input.state_policies.clone(),
             entity: input.entity.clone(),
             deferred_http: input.deferred_http.clone(),

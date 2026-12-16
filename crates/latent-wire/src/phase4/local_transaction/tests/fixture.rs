@@ -585,6 +585,7 @@ impl Fixture {
                 incarnation: 1,
                 state_schema: namespace.record().state_schema.clone(),
                 result_policy: "visibility-v1".into(),
+                result_delegation: None,
                 maximum_quota: namespace.record().quota,
                 state: PolicyCallBinding {
                     policies: vec!["state".into()],

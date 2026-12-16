@@ -224,11 +224,19 @@ pub(super) async fn load(
             http_rules |= operation.deferred_http.is_some() || operation.deferred_event.is_some();
             installations.push(Arc::new(installation));
         }
-        if let Some(existing) = bindings.iter().find(|existing| {
+        if let Some(existing) = bindings.iter_mut().find(|existing| {
             existing.publication == binding.publication
                 && existing.namespace == binding.namespace
                 && existing.incarnation == binding.incarnation
         }) {
+            // Several signed exports can share one management binding. Do
+            // not let the ordering of command and query declarations decide
+            // which original user a named lookup is allowed to represent.
+            if let Some(rule) = binding.result_delegation {
+                if existing.result_delegation.replace(rule).is_some() {
+                    return Err(super::unavailable());
+                }
+            }
             if existing.component != binding.component
                 || existing.service != binding.service
                 || existing.state_schema != binding.state_schema

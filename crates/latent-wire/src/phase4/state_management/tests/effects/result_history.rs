@@ -15,7 +15,28 @@ use std::sync::atomic::Ordering;
 async fn delegated_result_needs_the_current_dedicated_policy_for_the_exact_original_scope() {
     let mut fixture = HistoryFixture::new().await;
     let lookup = request(&fixture.effect);
+    let mut scoped = lookup.clone();
+    let name = "bob-support";
+    scoped.command.as_mut().unwrap().shared_recovery_scope = Some(name.into());
     let read = |subject| effects_fixture::reader(subject);
+    let backend = Arc::get_mut(&mut fixture.backend.0).unwrap();
+    Arc::get_mut(&mut backend.bindings[0].binding)
+        .unwrap()
+        .result_delegation = Some(ResultDelegation {
+        selector: name.into(),
+        owner: "alice".into(),
+        delegate: "bob".into(),
+        operation: fixture.effect.command.operation.clone(),
+        entity: None,
+    });
+    let opaque = fixture
+        .backend
+        .execute_state(read("bob"), scoped.clone().into())
+        .await;
+    assert_eq!(
+        opaque.err().unwrap().code,
+        PlatformErrorCode::PermissionDenied
+    );
     let refuse = fixture
         .backend
         .lookup_delegated_command(read("bob"), lookup.clone(), "alice".into(), None)
@@ -63,6 +84,32 @@ async fn delegated_result_needs_the_current_dedicated_policy_for_the_exact_origi
     assert_eq!(inspection(&response), &fixture.original);
     response.owner.with_current(&mut || {}).unwrap();
 
+    let approved = fixture
+        .backend
+        .execute_state(read("bob"), scoped.clone().into())
+        .await
+        .unwrap();
+    assert_eq!(inspection(&approved), &fixture.original);
+    approved.owner.with_current(&mut || {}).unwrap();
+    let mut wrong_operation = scoped.clone();
+    wrong_operation.command.as_mut().unwrap().operation = "other".into();
+    let mut wrong_entity = scoped.clone();
+    wrong_entity.command.as_mut().unwrap().entity = Some("other".into());
+    let mut commit = commit_request(&fixture);
+    commit.command.as_mut().unwrap().shared_recovery_scope = Some(name.into());
+    for (actor, attempt) in [
+        ("carol", contract::Request::from(scoped.clone())),
+        ("alice", scoped.clone().into()),
+        ("bob", wrong_operation.into()),
+        ("bob", wrong_entity.into()),
+        ("bob", commit.into()),
+    ] {
+        let result = fixture.backend.execute_state(read(actor), attempt).await;
+        assert_eq!(
+            result.err().unwrap().code,
+            PlatformErrorCode::PermissionDenied
+        );
+    }
     let mut forged = lookup.clone();
     forged.command.as_mut().unwrap().shared_recovery_scope = Some("caller-controlled".into());
     assert!(fixture
@@ -76,6 +123,16 @@ async fn delegated_result_needs_the_current_dedicated_policy_for_the_exact_origi
         .effect
         .fixture
         .update(Some(&original_policy), "withdraw-delegated-reader");
+    assert_eq!(
+        approved.owner.with_current(&mut || {}).err().unwrap().code,
+        PlatformErrorCode::PermissionDenied
+    );
+    drop(approved);
+    assert!(fixture
+        .backend
+        .execute_state(read("bob"), scoped.into())
+        .await
+        .is_err());
     assert_eq!(
         response.owner.with_current(&mut || {}).err().unwrap().code,
         PlatformErrorCode::PermissionDenied

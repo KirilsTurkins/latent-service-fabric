@@ -435,6 +435,7 @@ pub(super) fn binding(
         incarnation: 1,
         state_schema: schema(),
         result_policy: "visibility-v1".into(),
+        result_delegation: None,
         maximum_quota: NamespaceQuota::default(),
         state: PolicyCallBinding {
             policies: vec!["state".into()],

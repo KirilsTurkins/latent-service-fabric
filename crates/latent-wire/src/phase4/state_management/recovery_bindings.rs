@@ -3,6 +3,73 @@ use super::{
 };
 use latent_capabilities::namespace::{CallerScope, RecoverySelection};
 
+/// A named, read-only mapping installed by the node for one command and entity.
+/// Neither caller identity can be supplied by the request.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResultDelegation {
+    pub selector: String,
+    pub owner: String,
+    pub delegate: String,
+    pub operation: String,
+    pub entity: Option<String>,
+}
+
+impl ResultDelegation {
+    pub(super) fn validate(&self) -> Result<(), PlatformError> {
+        for name in [&self.selector, &self.owner, &self.delegate, &self.operation]
+            .into_iter()
+            .chain(self.entity.iter())
+        {
+            identity(name)?;
+        }
+        if self.delegate == self.owner {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    pub(super) fn allocated_bytes(&self) -> usize {
+        self.selector.capacity()
+            + self.owner.capacity()
+            + self.delegate.capacity()
+            + self.operation.capacity()
+            + self.entity.as_ref().map_or(0, String::capacity)
+    }
+}
+
+/// Resolve before native reservation. An installed selector must never fall
+/// through to an ordinary shared scope on a different RPC or for another user.
+pub(super) fn select(
+    inner: &Inner,
+    binding: &super::StateManagementBinding,
+    context: &AuthenticatedInvocationContext,
+    request: &contract::Request,
+    command: &latent_rpc::transaction::v1::CommandSelector,
+    selection: &mut super::command_result::ReadSelection,
+) -> Result<(), PlatformError> {
+    let name = command.shared_recovery_scope.as_deref();
+    if let Some(rule) = binding
+        .result_delegation
+        .as_ref()
+        .filter(|rule| name == Some(rule.selector.as_str()))
+    {
+        let actor = context.principal();
+        if !matches!(request, contract::Request::LookupCommand(_))
+            || selection.delegated_owner.is_some()
+            || actor.kind != latent_core::PrincipalKind::User
+            || actor.subject != rule.delegate
+            || command.operation != rule.operation
+            || command.entity != rule.entity
+        {
+            return Err(denied());
+        }
+        selection.delegated_owner = Some(rule.owner.clone());
+    } else {
+        scope(inner, context, name)?;
+    }
+    Ok(())
+}
+
 /// Trusted installation data, never a delegation token or reusable grant.
 pub struct StateManagementRecoveryBinding {
     pub selector: String,

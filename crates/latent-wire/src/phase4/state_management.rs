@@ -17,7 +17,7 @@ mod recovery;
 mod recovery_bindings;
 mod response;
 pub use recovery::StateManagementRecoveryAdmission;
-pub use recovery_bindings::StateManagementRecoveryBinding;
+pub use recovery_bindings::{ResultDelegation, StateManagementRecoveryBinding};
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod tests;
 
@@ -98,6 +98,7 @@ pub struct StateManagementBinding {
     pub incarnation: u64,
     pub state_schema: String,
     pub result_policy: String,
+    pub result_delegation: Option<ResultDelegation>,
     pub maximum_quota: NamespaceQuota,
     pub state: PolicyCallBinding,
 }
@@ -218,6 +219,9 @@ impl StateManagementBackend {
         }
         for (index, binding) in bindings.iter().enumerate() {
             authorization::validate_binding(binding)?;
+            if let Some(rule) = &binding.result_delegation {
+                rule.validate()?;
+            }
             if bindings[..index].iter().any(|other| {
                 other.publication == binding.publication
                     && other.namespace == binding.namespace
@@ -331,6 +335,19 @@ impl StateManagementBackend {
         bindings: Vec<StateManagementRecoveryBinding>,
     ) -> Result<Self, PlatformError> {
         recovery_bindings::validate(&bindings)?;
+        if self
+            .0
+            .bindings
+            .iter()
+            .filter_map(|b| b.result_delegation.as_ref())
+            .any(|rule| {
+                bindings
+                    .iter()
+                    .any(|binding| binding.selector == rule.selector)
+            })
+        {
+            return Err(invalid());
+        }
         let inner = Arc::get_mut(&mut self.0).ok_or_else(invalid)?;
         if inner.recovery_bindings.is_some() {
             return Err(invalid());
@@ -403,9 +420,9 @@ impl StateManagementBackend {
         &self,
         context: AuthenticatedInvocationContext,
         request: contract::Request,
-        selection: command_result::ReadSelection,
+        mut selection: command_result::ReadSelection,
     ) -> BoxFuture<'static, Result<OwnedPhase4Response, PlatformError>> {
-        let admission = self.admit(context, request);
+        let admission = self.admit(context, request, &mut selection);
         let inner = Arc::clone(&self.0);
         Box::pin(async move {
             let AdmittedRequest {
@@ -509,6 +526,7 @@ impl StateManagementBackend {
         &self,
         context: AuthenticatedInvocationContext,
         request: contract::Request,
+        selection: &mut command_result::ReadSelection,
     ) -> Result<AdmittedRequest, PlatformError> {
         request.validate().map_err(|error| match error {
             contract::ValidationError::Capacity => capacity(),
@@ -520,7 +538,14 @@ impl StateManagementBackend {
             // Requested names are resolved through immutable installation data
             // before reservation or native lookup. The derived scope is data;
             // current publication/data-read policy must still authorize it.
-            recovery_bindings::scope(&self.0, &context, command.shared_recovery_scope.as_deref())?;
+            recovery_bindings::select(
+                &self.0,
+                binding.as_deref().ok_or_else(denied)?,
+                &context,
+                &request,
+                command,
+                selection,
+            )?;
         }
         let node = request.is_node_management();
         // Capture the original operator decision before returning the future.

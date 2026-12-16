@@ -294,6 +294,7 @@ impl Fixture {
                 companion_digest: asset.get().asset_digest().to_string(),
                 incarnation: 1,
                 result_policy: "visibility-v1".into(),
+                result_delegation: None,
                 policies: vec!["native".into()],
                 entity: None,
                 deferred_http: None,

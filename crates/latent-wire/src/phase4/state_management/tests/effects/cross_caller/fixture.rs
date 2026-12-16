@@ -12,6 +12,7 @@ pub(super) fn binding(value: &StateManagementBinding) -> StateManagementBinding 
         incarnation: value.incarnation,
         state_schema: value.state_schema.clone(),
         result_policy: value.result_policy.clone(),
+        result_delegation: value.result_delegation.clone(),
         maximum_quota: value.maximum_quota,
         state: latent_node::PolicyCallBinding {
             policies: value.state.policies.clone(),

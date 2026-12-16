@@ -96,6 +96,7 @@ pub(super) fn identity(settings: &StateSettings) -> [u8; 32] {
         }
     }
     extended_dispatch(&mut result, settings);
+    recovery_pins(&mut result, settings);
     result.0.finalize().into()
 }
 
@@ -131,6 +132,36 @@ fn extended_dispatch(result: &mut Identity, settings: &StateSettings) {
             result.number(index as u128);
             result.number(u128::from(authority.format_version));
             result.text(&authority.mode);
+        }
+    }
+}
+
+fn recovery_pins(result: &mut Identity, settings: &StateSettings) {
+    // Bootstrap reuse must preserve both recovery and dispatch constraints.
+    // Default installations keep their existing identity.
+    if settings.result_retention_millis != 86_400_000 {
+        result.bytes(b"latent.standalone-state.result-retention.v1\0");
+        result.number(u128::from(settings.result_retention_millis));
+    }
+    for (index, operation) in settings.operations.iter().enumerate() {
+        if let Some(rule) = &operation.result_delegation {
+            result.bytes(b"latent.standalone-state.result-delegation.v1\0");
+            result.number(index as u128);
+            result.text(&rule.selector);
+            result.text(&rule.owner);
+            result.text(&rule.delegate);
+        }
+        if let Some(pin) = operation
+            .deferred_http
+            .as_ref()
+            .and_then(|http| http.retained_dispatch.as_ref())
+        {
+            result.bytes(b"latent.standalone-state.retained-dispatch.v1\0");
+            result.number(index as u128);
+            result.text(&pin.publication);
+            result.text(&pin.component_digest);
+            result.text(&pin.companion_digest);
+            result.text(&pin.requirements_digest);
         }
     }
 }
@@ -229,6 +260,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn identity_pins_delegation_subjects_selector_and_retention() {
+        let mut wire = crate::config::state::tests::input();
+        wire["operations"][0]["resultDelegation"] =
+            serde_json::json!({"selector":"help","owner":"alice","delegate":"bob"});
+        let make = |doc| {
+            crate::config::state::derive(
+                &serde_json::from_value(doc).unwrap(),
+                &std::env::temp_dir().join("state-settings"),
+            )
+            .unwrap()
+        };
+        let authority = identity(&make(wire.clone()));
+        for name in ["selector", "owner", "delegate"] {
+            let mut changed = wire.clone();
+            changed["operations"][0]["resultDelegation"][name] = "other".into();
+            assert_ne!(authority, identity(&make(changed)));
+        }
+        wire["resultRetentionMillis"] = 60000.into();
+        assert_ne!(authority, identity(&make(wire)));
+    }
+
+    #[test]
     fn identity_pins_event_provider_authority_and_http_dispatch_mode() {
         let mut wire = crate::config::state::tests::input();
         let event = serde_json::json!({"requirementsDigest":format!("sha256:{}", "d".repeat(64)),
@@ -311,5 +364,25 @@ mod tests {
             crate::config::state::derive(&config, &std::env::temp_dir().join("state-settings"))
                 .unwrap();
         assert_ne!(identity(&old), identity(&explicit));
+        let mut previous = explicit;
+        let mut capture = serde_json::json!({"publication":format!("publication:sha256:{}", "8".repeat(64)),
+                "componentDigest":format!("sha256:{}", "1".repeat(64)),
+                "companionDigest":format!("sha256:{}", "2".repeat(64)),
+                "requirementsDigest":format!("sha256:{}", "3".repeat(64))});
+        let before = identity(&previous);
+        previous.operations[0]
+            .deferred_http
+            .as_mut()
+            .unwrap()
+            .retained_dispatch = Some(serde_json::from_value(capture.clone()).unwrap());
+        assert_ne!(before, identity(&previous));
+        let after = identity(&previous);
+        capture["componentDigest"] = format!("sha256:{}", "4".repeat(64)).into();
+        previous.operations[0]
+            .deferred_http
+            .as_mut()
+            .unwrap()
+            .retained_dispatch = Some(serde_json::from_value(capture).unwrap());
+        assert_ne!(after, identity(&previous));
     }
 }

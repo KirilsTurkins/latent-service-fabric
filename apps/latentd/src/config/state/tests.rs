@@ -217,6 +217,33 @@ fn persisted_owner_identity_and_finite_limits_cannot_be_omitted_or_downgraded() 
 }
 
 #[test]
+fn result_delegation_is_an_exact_subject_pair_and_fixed_selector() {
+    let mut wire = input();
+    let good = serde_json::json!({"selector":"support","owner":"alice","delegate":"bob"});
+    wire["operations"][0]["resultDelegation"] = good.clone();
+    let valid = |value| {
+        serde_json::from_value::<StateConfig>(value)
+            .ok()
+            .is_some_and(|cfg| derive(&cfg, &data()).is_ok())
+    };
+    assert!(valid(wire.clone()));
+    for bad in [
+        serde_json::Value::Null,
+        serde_json::json!({"owner":"alice","delegate":"bob"}),
+        serde_json::json!({"owner":"alice","delegate":"bob","selector":"support","grant":true}),
+    ] {
+        wire["operations"][0]["resultDelegation"] = bad;
+        assert!(!valid(wire.clone()));
+    }
+    for (name, value) in [("delegate", "alice"), ("owner", ""), ("selector", "\n")] {
+        let mut bad = good.clone();
+        bad[name] = value.into();
+        wire["operations"][0]["resultDelegation"] = bad;
+        assert!(!valid(wire.clone()));
+    }
+}
+
+#[test]
 fn response_retention_defaults_to_a_day_and_rejects_out_of_range_or_null_values() {
     let mut wire = input();
     let default = derive(&serde_json::from_value(wire.clone()).unwrap(), &data()).unwrap();
