@@ -1,12 +1,15 @@
 """Release identity and real-receipt gates; no publication or network calls."""
 
 import copy
+import hashlib
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from tools.native_release_gate import authenticate_developer_selection, receipts, require_remote_tag, reviewed_ci, select_predecessor
+from tools.native_release_gate import (authenticate_developer_selection, receipts, release_notes, require_remote_tag,
+                                       reviewed_ci, select_predecessor)
 from tools.native_runtime.common import InstallError, encode
 from tools.native_runtime.verify import RELEASE_WORKFLOW, REPOSITORY
 from tools.select_native_vm_artifact import candidate_source
@@ -14,6 +17,83 @@ from tools.tests.test_native_runtime import fixture, policy_fixture
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_release_notes_use_exact_tagged_distribution_terms(self):
+        root = Path(__file__).resolve().parents[2]
+        metadata = {"version": "0.1.0-test.1", "sourceCommit": "a" * 40,
+                    "files": [{"path": name, "sha256": hashlib.sha256((root / name).read_bytes()).hexdigest()}
+                              for name in ("LICENSE", "NOTICE")]}
+        ci = "https://github.com/" + REPOSITORY + "/actions/runs/123"
+        notes = release_notes(metadata, ci).decode()
+        self.assertIn("Elastic License 2.0 (ELv2)", notes)
+        self.assertIn("Elastic-2.0", notes)
+        self.assertIn(ci, notes)
+        toolkit = {"sourceCommit": "d" * 40, "selectionSha256": "sha256:" + "2" * 64, "assets": 71}
+        full = release_notes(metadata, ci, toolkit).decode()
+        for value in (toolkit["sourceCommit"], toolkit["selectionSha256"], "71 original files",
+                      "disposable test node", "verify-candidate.md#download-a-release-with-a-signed-toolkit"):
+            self.assertIn(value, full)
+        for i, row in enumerate(metadata["files"]):
+            self.assertIn(f"https://github.com/{REPOSITORY}/blob/{metadata['sourceCommit']}/{row['path']}", notes)
+            for missing in (True, False):
+                changed = copy.deepcopy(metadata)
+                if missing:
+                    changed["files"].pop(i)
+                else:
+                    changed["files"][i]["sha256"] = "0" * 64
+                with self.assertRaisesRegex(InstallError, "license-or-notice-mismatch"):
+                    release_notes(changed, ci)
+
+    def test_publisher_requires_exact_local_and_remote_toolkit_files(self):
+        from tools import native_release_gate as gate
+        from tools.dev_workflow import candidate_release
+
+        version = "0.1.0-test.1"
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work).resolve()
+            groups = {}
+            for role, files in candidate_release.file_limits(version).items():
+                entries = []
+                for name in files:
+                    asset = f"dev-{role}-{name}"
+                    raw = asset.encode()
+                    (folder / asset).write_bytes(raw)
+                    entries.append({"asset": asset, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()})
+                groups[role] = {"files": entries}
+            selected = {"bundles": groups, "sourceCommit": "d" * 40, "developerRun": 3,
+                        "nativeRun": 4, "qualificationRun": 5, "license": {"spdx": "Elastic-2.0"}}
+            summary = gate.toolkit_summary(selected, "sha256:" + "1" * 64)
+            self.assertEqual(summary["assets"], 71)
+            self.assertEqual(summary["bytes"], sum(path.stat().st_size for path in folder.iterdir()))
+            staged = gate.toolkit_files(folder, selected)
+            self.assertEqual(set(staged), set(folder.iterdir()))
+
+            extra = folder / "extra"
+            extra.write_bytes(b"unexpected")
+            with self.assertRaisesRegex(InstallError, "complete-reviewed-toolkit"):
+                gate.toolkit_files(folder, selected)
+            extra.unlink()
+            victim = folder / groups["setup"]["files"][0]["asset"]
+            victim.unlink()
+            with self.assertRaisesRegex(InstallError, "complete-reviewed-toolkit"):
+                gate.toolkit_files(folder, selected)
+            for raw in (b"x", b"!" * staged[victim]["size"]):
+                victim.write_bytes(raw)
+                with self.assertRaisesRegex(InstallError, "staged-toolkit-asset-mismatch"):
+                    gate.toolkit_files(folder, selected)
+
+            expected = {p.name: data for p, data in staged.items()}
+            rows = [{"name": p.name, "state": "uploaded", "size": data["size"], "digest": "sha256:" + data["sha256"]}
+                    for p, data in staged.items()]
+            remote = {"tag_name": version, "prerelease": True, "draft": False, "assets": list(reversed(rows))}
+            gate.published_assets(remote, version, expected)
+            for records in (rows[:-1], [rows[1], *rows[1:]], rows + rows[:1]):
+                with self.assertRaisesRegex(InstallError, "published-release-inspection"):
+                    gate.published_assets(dict(remote, assets=records), version, expected)
+            for field, value in (("state", "starting"), ("size", 0), ("digest", "sha256:" + "0" * 64)):
+                records = [{**rows[0], field: value}, *rows[1:]]
+                with self.assertRaisesRegex(InstallError, "asset-digest-inspection"):
+                    gate.published_assets(dict(remote, assets=records), version, expected)
+
     def test_developer_selection_requires_reviewed_bytes_version_and_release_attestation(self):
         arguments = SimpleNamespace(release_directory=Path("synthetic-release"), version="0.1.0-alpha.4")
         publisher = SimpleNamespace(verifier=Path("independent-gh"), roots=Path("independent-roots"))

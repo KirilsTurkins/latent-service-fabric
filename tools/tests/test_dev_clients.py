@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -57,6 +58,120 @@ class ClientSelection(unittest.TestCase):
             "--language", name, "--bundle", self.bundle, "--index-sha256", pin or self.pin, "--runtime-manifest",
             str(self.release), "--runtime-sha256", expected or digest(self.release.read_bytes())])
         return cli.dispatch(args)
+
+    def download(self):
+        from tools.tests.test_dev_candidate import DEVELOPER
+        inputs = self.root / "download"
+        inputs.mkdir(mode=0o700)
+        (self.root / "candidate").rename(inputs / "clients")
+        (inputs / "clients/attestation.json").write_bytes(b"fixture")
+        (inputs / "trusted_root.jsonl").write_bytes(b"roots")
+        (inputs / "gh-linux").write_bytes(b"cli")
+        (inputs / "gh-linux").chmod(0o700)
+        policy = dict(DEVELOPER, sourceCommit=self.manifest["sourceCommit"], version=self.manifest["version"])
+        (inputs / "developer-policy.json").write_bytes(encode(policy))
+        receipt = dict(schemaVersion="latent.dev.candidate.v1", sourceCommit=policy["sourceCommit"],
+                       version=policy["version"], backend="client", language=None, developerRun="10",
+                       trustedRootSha256=digest(b"roots"), linuxVerifierSha256=digest(b"cli"),
+                       helperSha256=digest(b"helper"), bundles={"linux": digest(b"frontend"),
+                       "clients": self.manifest["archive"]["sha256"]})
+        (inputs / "candidate.json").write_bytes(encode(receipt))
+        return inputs, digest(encode(receipt))
+
+    def download_args(self, inputs, pin, language="rust", *, workspace=False):
+        runtime = ["--workspace", "selected"] if workspace else ["--runtime-manifest", str(self.release)]
+        state = self.state if workspace else self.root / "absent"
+        return cli.parser().parse_args(["--state-root", str(state), "dev", "client", str(self.root / language),
+            "--language", language, "--inputs", str(inputs), "--selection-sha256", pin, *runtime,
+            "--runtime-sha256", digest(self.release.read_bytes())])
+
+    def test_client_download_checks_each_sdk_without_guest_tools_or_persistent_state(self):
+        from unittest.mock import patch
+        inputs, pin = self.download()
+
+        def snapshot():
+            return {p.relative_to(inputs): p.read_bytes() for p in inputs.rglob("*") if p.is_file()}
+
+        before = snapshot()
+        with patch.object(bundle, "verify_inventory") as verify_signature:
+            for language in client.LANGUAGES:
+                args = self.download_args(inputs, pin, language)
+                target = self.root / language
+                if sys.platform == "linux":
+                    receipt = cli.dispatch(args)
+                    self.assertEqual(receipt["language"], language)
+                    self.assertEqual(receipt["indexSha256"], self.pin)
+                    self.assertEqual(receipt["bundle"], "sha256:" + self.bundle)
+                    self.assertEqual(receipt, decode((target / "client-selection.json").read_bytes()))
+                    self.assertEqual([p.name for p in (target / "clients").iterdir()], [language])
+                else:
+                    with self.assertRaisesRegex(DevError, "client-download-needs-linux-frontend"):
+                        cli.dispatch(args)
+                    self.assertFalse(target.exists())
+            self.assertEqual(verify_signature.call_count, len(client.LANGUAGES) if sys.platform == "linux" else 0)
+        self.assertEqual(snapshot(), before)
+        self.assertFalse((self.root / "absent").exists())
+
+    def test_verify_download_before_opening_workspace_and_check_installed_profile(self):
+        from unittest.mock import patch
+        inputs, pin = self.download()
+        args = self.download_args(inputs, pin, workspace=True)
+        if sys.platform == "linux":
+            self.check_workspace_download(args, inputs, pin)
+        else:
+            with patch.object(cli, "_backend") as backend, patch.object(bundle, "verify_inventory") as signatures:
+                with self.assertRaisesRegex(DevError, "client-download-needs-linux-frontend"):
+                    cli.dispatch(args)
+                backend.assert_not_called()
+                signatures.assert_not_called()
+                self.assertFalse(args.destination.exists())
+                self.assertFalse((self.root / "absent").exists())
+
+    def check_workspace_download(self, args, inputs, pin):
+        from unittest.mock import Mock, patch
+        connection = Mock()
+        profile = client.contract(self.contract)
+        runtime = client.runtime_profile(self.release, args.runtime_sha256, profile)
+        connection.call.return_value = {"profile": profile, "runtime": runtime}
+        with patch.object(cli, "_backend", return_value=(self.state, connection)) as backend, \
+                patch.object(bundle, "verify_inventory") as signatures:
+            args.selection_sha256 = digest(b"wrong")
+            with self.assertRaisesRegex(DevError, "candidate-selection-changed"):
+                cli.dispatch(args)
+            args.selection_sha256 = pin
+            args.index_sha256 = self.pin
+            with self.assertRaisesRegex(DevError, "selection-instead-of-index"):
+                cli.dispatch(args)
+            args.index_sha256 = None
+            for name, why in [("trusted_root.jsonl", "trust-root-changed"), ("gh-linux", "linux-verifier-changed"),
+                              ("developer-policy.json", "candidate-policy-changed")]:
+                path = inputs / name
+                original = path.read_bytes()
+                changed = encode(dict(decode(original), sourceCommit="0" * 40)) if name.endswith(".json") else b"other"
+                path.write_bytes(changed)
+                with self.assertRaisesRegex(DevError, why):
+                    cli.dispatch(args)
+                path.write_bytes(original)
+            signatures.assert_not_called()
+            args.destination = inputs / "new"
+            with self.assertRaisesRegex(DevError, "outside-inputs"):
+                cli.dispatch(args)
+            args.destination = self.root / "rust"
+            signatures.side_effect = DevError("signature-rejected")
+            with self.assertRaisesRegex(DevError, "signature-rejected"):
+                cli.dispatch(args)
+            self.assertFalse(args.destination.exists())
+            backend.assert_not_called()
+            signatures.side_effect = None
+            args.runtime_sha256 = self.pin
+            with self.assertRaisesRegex(DevError, "manifest-changed"):
+                cli.dispatch(args)
+            self.assertFalse(args.destination.exists())
+            args.runtime_sha256 = runtime["manifestSha256"]
+            result = cli.dispatch(args)
+            self.assertEqual(result["runtime"], runtime)
+            connection.call.assert_called_with("doctor", {"transactionClient": True}, timeout=90)
+            self.assertEqual(connection.call.call_count, 2)
 
     def test_clean_host_schedule_uses_the_installed_manifest_and_exact_client_run(self):
         from types import SimpleNamespace

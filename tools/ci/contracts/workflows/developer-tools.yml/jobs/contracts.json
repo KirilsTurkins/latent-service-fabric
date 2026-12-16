@@ -25,6 +25,10 @@
         "run": "python -m unittest tools.tests.test_dev_candidate tools.tests.test_dev_aggregate"
       },
       {
+        "name": "Check the release selection and offline toolkit handoff",
+        "run": "python -m unittest tools.tests.test_dev_release tools.tests.test_dev_clients"
+      },
+      {
         "name": "Exercise library authoring frontend and Java dependency boundaries",
         "run": "python -m unittest tools.tests.test_guest_authoring_frontend tools.tests.test_java_dependency_authoring tools.tests.test_java_resource_runtime tools.tests.test_java_private_resolution"
       },
@@ -66,7 +70,7 @@
   },
   "jobId": "contracts",
   "kind": "job",
-  "reviewReason": "Exercise candidate selection, SSH, disposable aggregate permissions, namespace recovery and guide commands on Linux and Windows.",
+  "reviewReason": "Validate the six-language release selection and offline candidate handoff on both hosts.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/developer-tools.yml"
 }

@@ -48,9 +48,16 @@ workspace version, Cargo.lock, pinned Rust/wasm-tools and observed ELF identitie
 It builds `latent`, `latentd`, `latent-aot-compiler`, the echo capsule and a
 transactional Rust counter with the guest SDK. The counter includes its lock,
 state schema, binding, WIT, source and separate guest SPDX inventory. The archive
-includes observed
-build provenance and license texts; no private test keys or expiring admission
-policy are runtime assets. This is not a reproducible-build or SLSA-level claim.
+includes observed build provenance and license texts. It excludes private
+test keys and expiring admission policy. No reproducible-build or SLSA level
+is claimed.
+
+Before publication the gate checks the authenticated archive's `LICENSE`
+and `NOTICE` digests against the reviewed checkout. Generated release notes
+link to that exact source and identify Elastic License 2.0 (`Elastic-2.0`)
+for original LSF code. Third-party terms and prior releases remain separate.
+The [promotion procedure](../operations/native-release-promotion.md) checks
+the same files in the toolkit and installers.
 
 Some locked upstream crates omit their monorepo root license. The reviewed
 [license source inventory](../../packaging/linux/license-sources.json) maps only
@@ -204,6 +211,11 @@ Before dispatch, the release maintainer must select and review:
 4. The `native-runtime-publish` GitHub environment with required reviewers.
    The gate refuses publication if that protection is missing. The workflow
    does not silently create an unprotected environment or new signing policy.
+5. The [approved toolkit selection](../operations/native-release-promotion.md#1-prepare-and-review-development)
+   in the same commit. For publication, set `APPROVED_TOOLKIT_SHA256` to
+   the complete `sha256:` digest from the independent review. This authorizes
+   inclusion of those exact developer files. A runtime-only approval is
+   insufficient.
 
 A foundation run with `publish=false` may produce a real versioned predecessor
 artifact without publishing it or claiming cross-version acceptance. Its
@@ -217,19 +229,24 @@ After those decisions, the maintainer can dispatch the reviewed workflow:
 gh workflow run native-runtime-release.yml --repo KirilsTurkins/latent-service-fabric \
   --ref "$APPROVED_VERSION" -f version="$APPROVED_VERSION" \
   -f commit="$APPROVED_COMMIT" -f ci_run="$EXACT_HEAD_CI_RUN" \
-  -f predecessor_run="$APPROVED_PREDECESSOR_RUN" -F publish=true
+  -f predecessor_run="$APPROVED_PREDECESSOR_RUN" \
+  -f toolkit_sha256="$APPROVED_TOOLKIT_SHA256" -F publish=true
 ```
 
-Only `workflow_dispatch` is accepted, at the exact tag/commit/version. No PR or
-`pull_request_target` event publishes. The build job has attestation permission,
-not release-write permission. The final publication job additionally waits for
-the required-reviewer environment and both VM jobs, rechecks live exact-head CI,
-tag resolution, publisher authentication and receipt identities, and attests the
-acceptance documents. It creates one experimental prerelease with `--verify-tag`,
-never overwrites an existing release and verifies the uploaded asset digests.
-The fixture helper is not a release asset. SBOM and build provenance are inside
-the authenticated archive; the complete acceptance receipts and their separate
-Sigstore bundle are also release assets.
+Only `workflow_dispatch` at the exact tag, commit and version can publish.
+The build job can attest the runtime. In parallel a read-only job verifies
+the original toolkit signatures and installed schedules. It must reproduce
+the approved selection byte for byte before passing its files to the publisher.
+
+After both VM jobs, toolkit verification and environment approval, the
+publisher rechecks CI, tag resolution, publisher identity and VM receipts.
+Its attested acceptance record includes the toolkit source, selected runs,
+license digests, file count and total size. It checks the transferred files
+against the authenticated selection and includes all of them, `LICENSE` and
+`NOTICE` in one `--verify-tag` prerelease. It verifies the complete public
+file list, sizes and digests. The fixture helper stays private. The runtime
+archive contains the SBOM and provenance. The receipts and their Sigstore
+bundle are also release assets.
 
 Publication is a single bounded mutating operation. If it fails after starting,
 inspect the selected remote release and `native-publication-result.json` before

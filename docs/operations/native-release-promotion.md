@@ -24,11 +24,38 @@ Select `development_test_node: true` for the latter. Independently select the
 repository, workflow, source ref, commit, version and candidate purpose before
 consuming their attestations.
 
-Run `Packaged developer qualification` against those exact successful run IDs
-and policies for Linux, Windows and WSL2. Select only the newly authenticated
-artifacts in `packaging/dev/release-selection.json`, recording their real sizes
-and hashes. Merge that selection through a reviewed PR. Keep the original artifact names,
-source identities and attestations.
+Run `Packaged developer qualification` for all hosts with those approved
+policies and successful run IDs. Wait for every Linux and Windows/WSL2 job.
+Use Python 3.13 and an independently installed GitHub CLI 2.96 or later
+with read access. Set `Source` to the approved development commit, `ToolsRun`
+to its developer run, `QualificationRun` to that packaged run, `Policies` to
+the [approved policy file](../how-to/developer-commands.md#candidate-selection)
+and `Review` to a new directory outside the checkout. Allow enough space
+for all compilers, the root image and the test node.
+
+```bash
+python3.13 -B -m tools.prepare_dev_release \
+  --source-commit "$Source" --policies "$Policies" \
+  --developer-run "$ToolsRun" --qualification-run "$QualificationRun" \
+  --output "$Review" || exit 1
+```
+
+The command reads the test-node run from the approved installation records.
+It checks the installed runtime, six transaction compiler identities and
+six client selections against the signed candidates. Inspect
+`$Review/developer-selection.json` and the printed selection digest.
+The 18 groups include the starter, two frontends, WSL image, six standard
+and six transaction toolchains, the client bundle and the disposable node.
+The 71 files under `$Review/assets` retain the original bytes and proofs.
+Only their public names have a `dev-<role>-` prefix.
+
+Review the version, original source, run IDs and license hashes. Put the
+exact selection in `packaging/dev/release-selection.json` through a reviewed
+PR. Keep the assets outside Git for comparison in step 4. Save the approved
+`selectionSha256`, including its `sha256:` prefix, separately from the checkout.
+Preparation creates no tag or release. The original signed inputs and host
+receipts must still be available at dispatch. If any have expired, rebuild
+and qualify a fresh selection before promotion.
 
 ## 2. Authenticate the actual predecessor
 
@@ -81,7 +108,8 @@ Dispatch `.github/workflows/native-runtime-release.yml` **at the tag**, supplyin
 | `commit` | The exact tagged release commit |
 | `ci_run` | Successful CI for that exact commit |
 | `predecessor_run` | Successful release run verified in step 2 |
-| `publish` | `true`, under the maintainer's publication authorization |
+| `toolkit_sha256` | Full `selectionSha256` from the independent review in step 1 |
+| `publish` | `true` only with authorization for the runtime and all selected developer files |
 
 The workflow builds and attests the actual archive, authenticates the committed
 developer selection, and boots real Ubuntu VMs for `local-experimental-v1` and
@@ -95,10 +123,17 @@ disable protection or manufacture successful receipts. If publication reports
 an uncertain result, inspect the remote release and the gate's retained journal
 before any retry; published assets must not be silently overwritten.
 
-Upload the exact qualified developer assets named by the authenticated selection
-and their verification material. Describe additions, installation paths, the
-upgrade pair and remaining limitations in the release notes. Independently
-verify public asset inventory, sizes, hashes and publisher identities.
+A read-only job repeats step 1 from the approved original runs. A changed
+selection, missing proof or expired input stops the release. The publisher
+validates each file, then includes the complete toolkit with the runtime,
+`LICENSE` and `NOTICE` when it creates the prerelease. No manual upload follows.
+
+Compare the published names, sizes and hashes with `$Review/assets` and the
+publication journal. Verify the signed `developer-selection.json` and the
+original publishers. Check the source links, upgrade pair and limitations
+in the release notes. Test the
+[release download and offline check](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+before directing developers to the release.
 
 ## 5. Publish the matching website
 

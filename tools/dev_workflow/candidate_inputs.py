@@ -59,6 +59,9 @@ class Product:
     profile: GuestProfile | None = None
 
 
+CLIENTS = Product("clients", "developer-external-clients", LINUX)
+
+
 def selection(platform: str, backend: str, language: str | None, clients: bool,
               *, profile: str | None = None) -> list[Product]:
     require(platform in ("win32", "linux"), "supported-frontend-required")
@@ -78,7 +81,7 @@ def selection(platform: str, backend: str, language: str | None, clients: bool,
         products.append(Product(directory, f"developer-{directory}-tools", LINUX, language, guest))
     if clients or backend == "client":
         require(platform == "linux" or backend == "devcontainer", "external-clients-require-linux")
-        products.append(Product("clients", "developer-external-clients", LINUX))
+        products.append(CLIENTS)
     return products
 
 

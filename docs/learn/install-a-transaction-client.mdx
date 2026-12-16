@@ -27,28 +27,15 @@ Frontend="$Inputs/frontend/bin/latent-dev"
 State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
 [[ $SelectionSha256 =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
 printf '%s  %s\n' "${SelectionSha256#sha256:}" "$Inputs/candidate.json" | sha256sum --check --strict
-field() { python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$Inputs/candidate.json" "$1"; }
-Version=$(field version)
-VerifierIdentity=$(field linuxVerifierSha256)
-```
-
-For a separate machine, obtain the operator's authenticated `release.json`
-under `$Inputs/native` and set `RuntimeDigest` to its trusted SHA-256,
-including `sha256:`. Do not calculate this from an unauthenticated download.
-The workspace setup already supplies this value for the installed node.
-To call the node you need access to its management loopback endpoint.
-
-```bash
 dev() { "$Frontend" --state-root "$State" dev "$@"; }
-dev acquire --bundle-directory "$Inputs/clients" \
-    --publisher-policy "$Inputs/developer-policy.json" \
-    --trusted-root "$Inputs/trusted_root.jsonl" \
-    --verifier "$Inputs/gh-linux" --verifier-sha256 "$VerifierIdentity" \
-    --version "$Version" --target linux-x86_64 --allow-candidate > "$Inputs/clients.json"
-result() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"][sys.argv[2]])' "$Inputs/clients.json" "$1"; }
-Bundle=$(result bundle)
-Index=$(result clientIndexSha256)
 ```
+
+With a current Linux frontend, `dev client` can read those verified inputs
+directly. It checks the original policy, verifier, trusted roots, signature,
+archive and client index before contacting a workspace. It does not install
+the guest compiler or write to the download. A separate client host needs
+no controller cache. To call the node, you still need access to its management
+loopback endpoint.
 
 ## Select a language
 
@@ -56,7 +43,7 @@ Choose a client language below. It also selects the matching build and
 recovery commands. C# uses `dotnet` in the CLI. Keep this choice through
 installation. If you switch languages later, run the installation for
 that client in a new destination. Use a private, writable parent outside
-the developer state directory.
+the developer state and download directories.
 
 ```bash lsf-command=client
 Language=rust
@@ -69,7 +56,7 @@ directly. Set `Workspace` to the name you connected earlier.
 
 ```bash
 dev client "$Destination" --language "$Language" \
-    --bundle "$Bundle" --index-sha256 "$Index" --workspace "$Workspace"
+    --inputs "$Inputs" --selection-sha256 "$SelectionSha256" --workspace "$Workspace"
 ```
 
 The helper checks the active release, the installed files and the signed
@@ -80,13 +67,21 @@ the frontend. To require a particular installation, also pass
 transaction profile or changed selection stops the command. No client is
 written on a failed check.
 
-For a separate machine, use the operator's verified manifest and digest.
+For a separate machine, get the operator's authenticated `release.json` and
+its independently trusted SHA-256 digest including `sha256:`. Set
+`RuntimeManifest` to the absolute file path and `RuntimeDigest` to that
+digest. Keep the operator's manifest separate from the client download.
 
 ```bash
 dev client "$Destination" --language "$Language" \
-    --bundle "$Bundle" --index-sha256 "$Index" \
-    --runtime-manifest "$Inputs/native/release.json" --runtime-sha256 "$RuntimeDigest"
+    --inputs "$Inputs" --selection-sha256 "$SelectionSha256" \
+    --runtime-manifest "$RuntimeManifest" --runtime-sha256 "$RuntimeDigest"
 ```
+
+If you already authenticated the client bundle with `dev acquire`, you can
+replace the input and selection flags together with
+`--bundle "$Bundle" --index-sha256 "$Index"`. Use the `bundle` and
+`clientIndexSha256` returned by that command. Keep the same runtime checks.
 
 After either selection, enter the application SDK directory.
 
@@ -99,7 +94,7 @@ the native manifest before writing any SDK. It copies one language, shared
 licenses, the component inventory and the common contract. Keep
 `$Destination/client-selection.json` with the application build to identify
 both source revisions. On a mismatch, refresh the approved pair and choose
-a new destination. Never edit the verified cache.
+a new destination. Leave the download and any verified cache unchanged.
 
 For a fresh Alice namespace, [call a stateful capsule](./call-a-stateful-capsule.mdx)
 to submit a rejection and a successful edit from the installed SDK. If you

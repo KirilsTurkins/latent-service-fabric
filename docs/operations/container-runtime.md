@@ -32,6 +32,11 @@ host. The image has root-owned executable files, UID/GID `10001:10001`, no Rust
 toolchain, and a small Python preflight which becomes the native process using
 `exec`. There is no shell supervisor or additional resident service.
 
+The launcher ships its `LICENSE` and `NOTICE` under `/opt/lsf/runtime`.
+The recipe records both digests. The authenticated server archive keeps
+its own terms under `/opt/lsf/release`, including when you package an older
+release with the current launcher.
+
 ## Prepare private configuration and storage
 
 Use your reviewed [node configuration](../reference/standalone-node.md), private

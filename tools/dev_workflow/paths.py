@@ -152,6 +152,42 @@ def new_directory(path: Path) -> None:
         filesystem_path(path).mkdir(mode=0o700)
 
 
+def publish_directory(source: Path, destination: Path, conflict: str) -> None:
+    """Expose one complete private directory on the same filesystem, without replacement."""
+    import errno
+
+    private_root(source)
+    with directory(source.parent) as src, directory(destination.parent) as dst:
+        if os.name == "nt":
+            import time
+            # A scanner may still hold a descendant open without delete sharing.
+            # Only retry this local rename. Windows rename never replaces a target.
+            deadline = time.monotonic() + 1
+            while True:
+                require(not os.path.lexists(filesystem_path(destination)), conflict)
+                try:
+                    os.rename(filesystem_path(source), filesystem_path(destination))
+                    return
+                except FileExistsError as error:
+                    raise DevError(conflict) from error
+                except OSError as error:
+                    if getattr(error, "winerror", None) not in {5, 32, 33} or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.02)
+
+        # A plain POSIX rename can replace an empty directory created by
+        # another caller after our preflight. Use the held Linux parent FDs.
+        import ctypes
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        no_replace = 1  # RENAME_NOREPLACE
+        if rename(src, os.fsencode(source.name), dst, os.fsencode(destination.name), no_replace):
+            code = ctypes.get_errno()
+            require(code not in (errno.EEXIST, errno.ENOTEMPTY), conflict)
+            raise OSError(code, os.strerror(code))
+
+
 def write_new(path: Path, raw: bytes) -> None:
     with directory(absolute(path).parent):
         descriptor = os.open(filesystem_path(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
