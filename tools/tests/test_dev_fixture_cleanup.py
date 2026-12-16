@@ -24,6 +24,20 @@ class FixturePurge(unittest.TestCase):
             secret_fixture.values(root, self.secrets, create=True)
         state.atomic(self.root, "lifecycle.json", {"state": "stopped", "reaped": True})
 
+    @unittest.skipUnless(sys.platform == "linux", "actual Linux native purge")
+    def test_only_a_known_legacy_startup_diagnostic_is_removed(self):
+        name = "node-start-failure.json"
+        state.atomic(self.root, name, {"unexpected": True})
+        before = fixture_cleanup.plan(self.root)
+        with self.assertRaisesRegex(DevError, "unrecognized-node-failure-record"):
+            cleanup.purge(self.root, self.root.name, self.root.name)
+        self.assertEqual(fixture_cleanup.plan(self.root), before)
+        for root in (self.root, self.other):
+            state.atomic(root, name, {"code": "node-exited", "diagnostics": "local log"})
+        cleanup.purge(self.root, self.root.name, self.root.name)
+        self.assertFalse((self.root / name).exists())
+        self.assertTrue((self.other / name).is_file())
+
     def test_completed_purge_releases_both_registries_but_a_partial_one_keeps_its_slot(self):
         from unittest.mock import patch
         with patch.object(state, "MAX_WORKSPACES", 2):
