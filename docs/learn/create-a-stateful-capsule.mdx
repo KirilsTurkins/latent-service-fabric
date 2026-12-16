@@ -25,7 +25,7 @@ can use [any of the client SDKs](./install-a-transaction-client.mdx).
 
 ## 2. Prepare a workspace outside the repository
 
-[Download a transaction candidate](../start/developer-setup.md#download-transaction-candidates).
+[Download a transaction candidate](../start/developer-setup.md#download-development-candidates).
 Keep the downloader's `selectionSha256` in `SelectionSha256`. Use a matching
 Development frontend, compiler, helper and disposable node. The published
 greeting toolkit has a different profile.
@@ -322,8 +322,21 @@ the watcher in a terminal that has the project variables.
 dev up --workspace test-stateful --watch --build-only --project "$Project"
 ```
 
-After the first successful build, edit the increment in the guest source
-under `app` and save. Look for a new component digest with
+After the first successful build, make zero increments a business
+rejection. Find the `if` after the guest stages the write and the intent.
+Replace only its condition in the file under your project directory.
+Keep the overflow check and addition unchanged.
+
+| Guest | File | Find | Replace with |
+| --- | --- | --- | --- |
+| Rust | `app/src/lib.rs` | `request.reject` | `request.reject \|\| request.delta == 0` |
+| C | `app/src/main.c` | `frame->reject` | `frame->reject \|\| frame->delta == 0` |
+| Java | `app/src/dev/latent/app/Capsule.java` | `request.reject()` | `request.reject() \|\| request.delta() == 0` |
+| Go | `app/src/main.go` | `request.Reject` | `request.Reject \|\| request.Delta == 0` |
+| C#/.NET | `app/src/Main.cs` | `request.reject` | `request.reject \|\| request.delta == 0` |
+| TypeScript | `app/src/main.ts` | `request.reject` | `request.reject \|\| request.delta === 0` |
+
+Save and look for a new component digest with
 `publicationAttempted` set to false. Introduce a syntax error, observe
 the failed build, then restore the file. The last deployed revision
 stays active. Review and sign the new revision before switching it in.

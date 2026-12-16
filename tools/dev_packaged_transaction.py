@@ -333,9 +333,9 @@ def watch(api, config, item, *, tool_root=None):
     project = Path(item['project'])
     code = project / 'app/src/main.c'
     before = code.read_bytes()
-    marker = b'frame->count += frame->delta;'
+    marker = b'if (frame->reject)'
     require(before.count(marker) == 1, 'specific-maintained-c-aggregate-source')
-    updated = before.replace(marker, b'frame->count += frame->delta + 1;')
+    updated = before.replace(marker, b'if (frame->reject || frame->delta == 0)')
     broken = updated + b'\n#error deliberate compiler failure in disposable aggregate\n'
     api.start(workspace, project=project, build_only=True,
               **({'tool_root': tool_root} if tool_root is not None else {}))

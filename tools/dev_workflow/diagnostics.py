@@ -18,8 +18,40 @@ PARENS = re.compile(r"^(.*?)\(([0-9]+),([0-9]+)\):\s*(error|warning)\s*([A-Za-z0
 
 
 def clean(value: str) -> str:
-    return "".join(" " if ord(character) < 32 or ord(character) == 127 else character
+    return "".join(" " if ord(character) < 32 or 127 <= ord(character) <= 159
+                   or "\u2028" <= character <= "\u202e" or "\u2066" <= character <= "\u2069"
+                   or "\ud800" <= character <= "\udfff" else character
                    for character in ANSI.sub("", value))[:1024]
+
+
+def cargo_locations(diagnostic):
+    """Read primary locations without forwarding explanations, child records or source excerpts."""
+    if not isinstance(diagnostic, dict) or not isinstance(diagnostic.get("spans"), list):
+        return
+    message, level = diagnostic.get("message"), diagnostic.get("level")
+    if not isinstance(message, str) or level not in ("error", "warning", "note"):
+        return
+    code = diagnostic.get("code")
+    code = code.get("code") if isinstance(code, dict) else ""
+    if not isinstance(code, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,80}", code):
+        code = ""
+    summary = clean(message[:4096]).strip()
+    for span in diagnostic["spans"][:32]:
+        if not isinstance(span, dict) or span.get("is_primary") is not True:
+            continue
+        name, line, column = span.get("file_name"), span.get("line_start"), span.get("column_start")
+        if (not isinstance(name, str) or not name or len(name) > 1024 or not name.isprintable()
+                or len(name.encode("utf-8")) > 1024 or type(line) is not int or type(column) is not int
+                or not (1 <= line <= 10000000 and 1 <= column <= 10000000)):
+            continue
+        label = span.get("label")
+        label = clean(label[:4096]).strip() if isinstance(label, str) else ""
+        text = summary
+        if label and label != summary:
+            # Leave space for the actual types even if the top-level summary is verbose.
+            text = f"{summary[:480]} ({label[:541]})" if summary else label
+        if text:
+            yield name, line, column, level, code, text
 
 
 def validate(values: list) -> list:
@@ -73,13 +105,8 @@ def collect(stdout: bytes, stderr: bytes, source: Path, working: Path, inputs: s
                 if not isinstance(document, dict):
                     continue
                 diagnostic = document.get("message", {}) if document.get("reason") == "compiler-message" else document
-                if not isinstance(diagnostic, dict) or not isinstance(diagnostic.get("spans"), list):
-                    continue
-                code = diagnostic.get("code") or {}
-                for span in diagnostic["spans"][:32]:
-                    if isinstance(span, dict) and span.get("is_primary") is True:
-                        add(span.get("file_name"), span.get("line_start"), span.get("column_start"),
-                            diagnostic.get("level"), code.get("code") if isinstance(code, dict) else "", diagnostic.get("message"))
+                for location in cargo_locations(diagnostic):
+                    add(*location)
                 continue
             match = PARENS.fullmatch(ANSI.sub("", line)) or COLON.fullmatch(ANSI.sub("", line))
             if match:

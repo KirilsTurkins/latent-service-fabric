@@ -305,7 +305,7 @@ def dispatch(args) -> dict:
         if os.name == "nt":
             return wsl.doctor()
         return {"host": sys.platform, "architecture": platform.machine(), "nodeReadiness": "not-checked"}
-    if args.command == "setup-transaction":
+    if args.command in {"setup-transaction", "setup-standard"}:
         from . import candidate_setup
         plan = candidate_setup.preflight(args)
         return candidate_setup.install(_root(args.state_root), args, plan)
@@ -482,7 +482,8 @@ def dispatch(args) -> dict:
                           **({'executable_approval': args.executable_approval} if args.executable_approval is not None else {}))
         if args.command == "purge":
             require(args.confirm_workspace == args.workspace, "confirm-exact-workspace-required")
-            result = connection.call("purge", {"confirmWorkspace": args.confirm_workspace})
+            # Several full compiler attempts can require tens of thousands of durable removals.
+            result = connection.call("purge", {"confirmWorkspace": args.confirm_workspace}, timeout=600)
             if connection.config["kind"] == "wsl2":
                 result["linuxUser"] = wsl.remove_workspace(root, args.workspace)
             state.atomic(workspace, "purged.json", result)

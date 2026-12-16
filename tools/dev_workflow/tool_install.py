@@ -147,6 +147,13 @@ def install(root: Path, arguments: dict) -> dict:
     return result
 
 
+def owner(slot: Path) -> None:
+    sha("sha256:" + slot.name)
+    value = state.load(slot, "owner.json")
+    require(value.get("schemaVersion") == "latent.dev.tool-install.v1" and value.get("bundle") == slot.name
+            and value.get("state") in {"extracting", "ready"}, "guest-tool-install-owner")
+
+
 def purge(root: Path) -> None:
     from tools.native_runtime.files import remove_tree
     cache = root / "tools"
@@ -156,8 +163,5 @@ def purge(root: Path) -> None:
     slots = list(cache.iterdir())
     require(len(slots) <= MAX_SETS, "guest-tool-cache-entry-limit")
     for slot in slots:
-        sha("sha256:" + slot.name)
-        value = state.load(slot, "owner.json")
-        require(value.get("schemaVersion") == "latent.dev.tool-install.v1" and value.get("bundle") == slot.name
-                and value.get("state") in {"extracting", "ready"}, "guest-tool-install-owner")
-    remove_tree(cache, maximum=MAX_SETS * MAX_ENTRIES)
+        owner(slot)
+    remove_tree(cache, maximum=MAX_SETS * MAX_ENTRIES, owner_files=("owner.json",))

@@ -43,6 +43,7 @@ async function checkSource(page, id, name, key, revision, bundle) {
     await panel.getByRole('button', {name: `Copy ${languages[key]} snippet`, exact: true}).click();
     await panel.getByText(languages[key] + ' snippet copied.', {exact: true}).waitFor();
     assert.equal(await page.evaluate(() => window.__lsfCopiedText), expected.snippet.code);
+    return expected.snippet.code;
   }
 }
 
@@ -53,7 +54,18 @@ export async function transactionGuides(page, base, revision, bundle) {
   const keys = Object.keys(languages);
   for (const key of keys) {
     await tab(aggregate, key).click();
-    await checkSource(page, 'guest/transactional-aggregate', 'capsule', key, revision, bundle);
+    const snippet = await checkSource(page, 'guest/transactional-aggregate', 'capsule', key, revision, bundle);
+    // Exercise the rendered table as a reader would. An unescaped logical OR
+    // splits a Markdown row and silently truncates the replacement code.
+    const row = page.getByRole('table').filter({has: page.getByRole('columnheader', {name: 'Replace with'})})
+      .getByRole('row').filter({has: page.getByRole('cell', {name: languages[key], exact: true})});
+    const cells = row.getByRole('cell');
+    await expect(cells).toHaveCount(4);
+    const [, file, guard, edit] = await cells.allTextContents();
+    assert.ok(file.startsWith('app/src/'));
+    assert.ok(guard.length && edit.startsWith(guard + ' || '));
+    assert.match(edit, /[dD]elta(?:\(\))? ===? 0$/);
+    if (snippet) assert.ok(snippet.includes(guard));
   }
   await openGuide(page, base, 'transaction-client', 'install-a-transaction-client', 'csharp', 'client');
   await selected(page.locator('article'), 'csharp');

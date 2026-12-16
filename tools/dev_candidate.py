@@ -1,4 +1,4 @@
-"""Download an independently approved transaction candidate without installing it."""
+"""Download an independently approved development candidate without installing it."""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 
 from tools.dev_workflow.candidate_inputs import (
-    Authority, LANGUAGES, PEER_NAME, PEER_SHA256, PEER_BYTES, WORKSPACE_SCRIPTS, policies, selection, workspace_script,
+    Authority, LANGUAGES, PROFILES, PEER_NAME, PEER_SHA256, PEER_BYTES, WORKSPACE_SCRIPTS, policies, selection, workspace_script,
 )
 from tools.dev_workflow import bundle, paths, process
 from tools.dev_workflow.common import DevError, decode, digest, encode, require
@@ -105,9 +105,11 @@ def stage_workspace(root: Path, backend: str, setup: bytes | None) -> dict:
 def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: bytes | None = None) -> dict:
     require(sys.version_info >= (3, 13) and platform.machine().lower() in {"amd64", "x86_64"},
             "python-3-13-and-x86-64-required")
-    products = selection(sys.platform, args.backend, args.language, args.include_clients)
+    profile = getattr(args, "profile", None)
+    products = selection(sys.platform, args.backend, args.language, args.include_clients, profile=profile)
     native = args.backend != "client"
     with_peer = getattr(args, "aggregate_peer", False)
+    require(profile != "standard" or not with_peer, "aggregate-peer-requires-transaction-profile")
     require(native or not with_peer, "aggregate-peer-requires-guest-workspace")
     require(native == (args.runtime_run is not None), "select-runtime-run-only-for-guest-development")
     approved = policies(args.policies.absolute(), commit, runtime=native)
@@ -121,6 +123,9 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     receipt = {"schemaVersion": "latent.dev.candidate.v1", "sourceCommit": commit, "version": version,
                "backend": args.backend, "language": args.language, "trustedRootSha256": digest(roots),
                "developerRun": args.developer_run, "bundles": {}}
+    if profile == "standard":
+        # Keep the transaction and client receipts readable by their existing consumers.
+        receipt["profile"] = profile
     with paths.directory(target.parent), tempfile.TemporaryDirectory(
             prefix=".lsf-candidate-", dir=target.parent) as temp:
         root = Path(temp)
@@ -177,6 +182,8 @@ def main(commit: str, linux_pin: tuple[str, str]) -> int:
     parser.add_argument("--runtime-run")
     parser.add_argument("--backend", choices=("linux", "wsl2", "ssh", "devcontainer", "client"), required=True)
     parser.add_argument("--language", choices=LANGUAGES)
+    parser.add_argument("--profile", choices=tuple(PROFILES),
+                        help="guest compiler and templates (default transaction, omit for client-only)")
     parser.add_argument("--include-clients", action="store_true")
     parser.add_argument("--aggregate-peer", action="store_true",
                         help="also stage the pinned NATS archive for a disposable aggregate workspace")

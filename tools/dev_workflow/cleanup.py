@@ -84,30 +84,10 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     fixtures = fixture_cleanup.plan(root)
     peer_plan = aggregate_peer.purge_plan(root)
     prior_failure = legacy_failure(root)
-    snapshots = root / 'snapshots'
-    snapshot_entries = list(snapshots.iterdir()) if snapshots.exists() else []
-    require(len(snapshot_entries) <= 4, 'snapshot-retention-inventory-invalid')
-    snapshot_maximum = sum(snapshot_bound(path) for path in snapshot_entries) + 4
-    captures = root / 'captures'
-    capture_entries = list(captures.iterdir()) if captures.exists() else []
-    require(len(capture_entries) <= 4, 'captured-input-retention-inventory-invalid')
-    if capture_entries:
-        from . import assets as transfers, captured_inputs
-        for path in capture_entries:
-            value = transfers.manifest(state.load(path, 'transfer.json'))
-            require(value.get('domain') == captured_inputs.DOMAIN and value['identity'] == 'sha256:' + path.name,
-                    'captured-input-cleanup-owner')
-    from . import local_service_fixture
+    from . import cache_cleanup, local_service_fixture
+    caches = cache_cleanup.CachePurge(root)
     local_service_fixture.purge(root)
-    builds = root / "builds"
-    if builds.exists():
-        from . import build_cache
-        attempts = list(builds.iterdir())
-        require(len(attempts) <= build_cache.MAX_ATTEMPTS, "build-cache-entry-limit")
-        for attempt in attempts:
-            require(build_cache.owner(attempt)["state"] not in {"running", "uncertain"},
-                    "build-cleanup-unconfirmed-inspect-owned-workspace")
-        files.remove_tree(builds, maximum=(build_cache.MAX_ENTRIES + 8) * build_cache.MAX_ATTEMPTS)
+    caches.remove("builds")
     layout = Layout.local(root / "runtime")
     installed = lifecycle.read_state(layout)
     if installed is None:
@@ -120,15 +100,12 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     if caller_digest is not None:
         require(paths.digest_file(root, caller.name, 8192)[0] == caller_digest, "transaction-application-client-changed")
         caller.unlink()
-    if snapshots.exists():
-        files.remove_tree(snapshots, maximum=snapshot_maximum)
-    from .tool_install import purge as purge_tools
-    purge_tools(root)
+    caches.remove("snapshots")
+    caches.remove("tools")
     assets = root / "assets"
     if assets.exists():
         files.remove_tree(assets, maximum=256)
-    if captures.exists():
-        files.remove_tree(captures, maximum=64)
+    caches.remove("captures")
     if (root / "test-profile-plan.json").exists():
         paths.read(root, "test-profile-plan.json")
         (root / "test-profile-plan.json").unlink()
@@ -141,6 +118,6 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     if prior_failure is not None:
         require(legacy_failure(root) == prior_failure, "node-failure-record-changed")
         (root / "node-start-failure.json").unlink()
-    state.atomic(root, "lifecycle.json", {"state": "purged", "dataRetained": False, "reaped": True})
+    caches.complete()
     return {"workspace": workspace, "state": "purged", "runtime": receipt, "sourceTreeRetained": True,
             "fixtureDirectoriesRemoved": removed_fixtures}

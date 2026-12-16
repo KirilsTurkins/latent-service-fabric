@@ -37,13 +37,13 @@ function dev {
 }
 
 if ($SessionOnly) { return }
-if ($SshBackend -and (!$Transaction -or $Provision)) { throw 'SSH requires transaction setup without WSL provisioning.' }
-if ($SelectionSha256 -and !$Transaction) { throw 'Select the transaction profile for this candidate.' }
+if ($SshBackend -and (!$SelectionSha256 -or $Provision)) { throw 'SSH needs a selection and no provisioning.' }
 $WindowsVerifier = (Get-Command gh.exe -CommandType Application).Source
 $WindowsVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath $WindowsVerifier -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($Transaction) {
-    if (!$SelectionSha256) { throw 'Use the selectionSha256 printed by the verified downloader.' }
-    $Setup = @('setup-transaction', '--workspace', $Workspace, '--inputs', $Inputs,
+if ($Transaction -or $SelectionSha256 -or (Test-Path -LiteralPath (Join-Path $Inputs 'candidate.json'))) {
+    if (!$SelectionSha256) { throw 'Supply the saved selectionSha256.' }
+    $Command = if ($Transaction) { 'setup-transaction' } else { 'setup-standard' }
+    $Setup = @($Command, '--workspace', $Workspace, '--inputs', $Inputs,
         '--language', $Language, '--port', $Port, '--selection-sha256', $SelectionSha256,
         '--windows-verifier', $WindowsVerifier, '--windows-verifier-sha256', $WindowsVerifierSha256,
         '--consent-install')
@@ -51,13 +51,21 @@ if ($Transaction) {
     if ($Provision) { $Setup += '--consent-provision' }
     $Installed = (dev @Setup | ConvertFrom-Json).result
     $Bundle = $Installed.bundle
-    $TransactionTools = $Installed.transactionTools
-    $TransactionTemplate = $Installed.transactionTemplate
-    $OrderDraftTemplate = $Installed.orderDraftTemplate
     $RuntimeDigest = $Installed.releaseManifestSha256
     $Admission = 'signed-fixture'
+    if ($Transaction) {
+        $TransactionTools = $Installed.transactionTools
+        $TransactionTemplate = $Installed.transactionTemplate
+        $OrderDraftTemplate = $Installed.orderDraftTemplate
+    } else {
+        $StandardTools = $Installed.standardTools
+        $GreetingTemplate = $Installed.greetingTemplate
+        $WordCountTemplate = $Installed.wordCountTemplate
+        $ShippingTemplate = $Installed.shippingTemplate
+        if ($Language -in @('rust','c')) { $Admission = 'trusted-local' }
+    }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null
-    Write-Host "Transaction workspace ready on $($Installed.backend)."
+    Write-Host "Workspace ready on $($Installed.backend)."
     return
 }
 
@@ -155,9 +163,10 @@ export ToolProfile="${5:-standard}"
 case "$Language" in rust|c|typescript|go|java|dotnet) ;; *) echo 'Choose a supported language.' >&2; return 2;; esac
 [[ "$Workspace" =~ ^test-[a-z0-9][a-z0-9-]*$ ]] || { echo 'Use a test- workspace name.' >&2; return 2; }
 [[ "$Port" =~ ^[0-9]+$ ]] && ((Port >= 1024 && Port <= 65535)) || { echo 'Choose a port from 1024 to 65535.' >&2; return 2; }
-if [[ $ToolProfile == transaction ]]; then
+[[ $ToolProfile == standard || $ToolProfile == transaction ]] || { echo 'Unknown profile.' >&2; return 2; }
+if [[ $ToolProfile == transaction || $# -ge 6 || -e $Inputs/candidate.json ]]; then
     [[ $# -ge 6 && $# -le 7 && $6 =~ ^sha256:[0-9a-f]{64}$ ]] || { echo 'Supply the selectionSha256 and optional SSH file.' >&2; return 2; }
-    Setup=(setup-transaction --workspace "$Workspace" --inputs "$Inputs" --language "$Language"
+    Setup=("setup-$ToolProfile" --workspace "$Workspace" --inputs "$Inputs" --language "$Language"
            --port "$Port" --selection-sha256 "$6" --consent-install)
     if [[ $# == 7 ]]; then
         [[ $7 == /* ]] || { echo 'Use an absolute SSH backend path.' >&2; return 2; }
@@ -166,16 +175,23 @@ if [[ $ToolProfile == transaction ]]; then
     Installed=$(dev "${Setup[@]}") || { echo "$Installed" >&2; return 1; }
     setup_field() { python3 -Ic 'import json,sys; print(json.load(sys.stdin)["result"][sys.argv[1]])' "$1" <<<"$Installed"; }
     Bundle=$(setup_field bundle)
-    TransactionTools=$(setup_field transactionTools)
-    TransactionTemplate=$(setup_field transactionTemplate)
-    OrderDraftTemplate=$(setup_field orderDraftTemplate)
     RuntimeDigest=$(setup_field releaseManifestSha256)
     Admission=signed-fixture
+    if [[ $ToolProfile == transaction ]]; then
+        TransactionTools=$(setup_field transactionTools)
+        TransactionTemplate=$(setup_field transactionTemplate)
+        OrderDraftTemplate=$(setup_field orderDraftTemplate)
+    else
+        StandardTools=$(setup_field standardTools)
+        GreetingTemplate=$(setup_field greetingTemplate)
+        WordCountTemplate=$(setup_field wordCountTemplate)
+        ShippingTemplate=$(setup_field shippingTemplate)
+        if [[ $Language == rust || $Language == c ]]; then Admission=trusted-local; fi
+    fi
     mkdir -p "$(dirname "$Project")"
-    echo "Transaction workspace ready on $(setup_field backend)."
+    echo "Workspace ready on $(setup_field backend)."
     return
 fi
-[[ $ToolProfile == standard && $# -le 5 ]] || { echo 'Unexpected profile or backend.' >&2; return 2; }
 export BundlePath="$Inputs/$Language"
 Admission=signed-fixture
 if [[ $Language == rust || $Language == c ]]; then Admission=trusted-local; fi
@@ -245,10 +261,8 @@ account; use separate accounts when that matters.
 
 For transactions follow the [stateful setup](../learn/create-a-stateful-capsule.mdx).
 
-Expect successful installation results followed by **Workspace ready**. The node
-has not started yet. Open [Creating a capsule](../component-development/creating-a-capsule.md)
-to create the project, build it, start the node and send your first request.
-The remaining development commands are shared across Windows and Linux.
+After **Workspace ready**, [create a capsule](../component-development/creating-a-capsule.md)
+to build, start the node and send your first request.
 
 If `dev up` exits early, run `dev status --workspace` with the same name.
 Check `cleanShutdown`, `failure` and any `startupFailure` report. Its
@@ -268,14 +282,13 @@ see the [edit guide](../learn/deliver-and-recover-a-capsule.md).
 
 To call an existing application on Linux x86-64, [install a client](../learn/install-a-transaction-client.mdx).
 
-For another project, reuse the downloads with a new workspace and path.
-Choose a free port if both nodes run together. On Windows, try a word counter.
+Reuse release downloads with another workspace, path and free port. On Windows, try a word counter.
 
 ```powershell
 . "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-my-words -Project "$HOME/Projects/My words" -Port 18081
 ```
 
-Or **on Linux**, the arguments are language, workspace, project and port:
+On Linux, use the same arguments in order.
 
 ```bash
 source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-my-words "$HOME/Projects/My words" 18081
@@ -284,10 +297,8 @@ source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-my-words "$HOME/Projec
 For custom downloads use `-Inputs PATH` (Windows) or `LSF_INPUTS` (Linux).
 Set `-State` or `LSF_STATE` outside the project. Let the frontend create it.
 
-For an occupied port, choose another port for a new workspace. If setup fails,
-inspect the reported error before running more commands. A partial WSL import
-needs `dev wsl-status` and the documented recovery path; do not repeat an uncertain
-operation. See [Developer commands](../how-to/developer-commands.md).
+After a partial import, inspect `dev wsl-status` and follow
+[recovery](../how-to/developer-commands.md). Never repeat an uncertain operation.
 
 ## Use a remote Linux host instead
 
@@ -296,8 +307,6 @@ For a transaction candidate follow the [remote setup](../learn/create-a-stateful
 On the published toolkit select `dev connect --workspace NAME --backend-config FILE`
 and use the [manual installation](../development/windows-developer-workflow.md#implemented-controller-contracts).
 
-The compiler and node run remotely. The management listener stays on the
-remote loopback interface. After a lost connection restore access and inspect
-status before recovering the original operation. `dev down` retains data.
-An explicit purge removes only that workspace. The remote account, SSH service
-and [devcontainer](../component-development/devcontainer.md) remain separate.
+The compiler, node and loopback listener stay remote. Reconnect and inspect
+status before recovery. `dev down` retains data. Purge removes only this
+workspace, leaving the account, SSH service and [container](../component-development/devcontainer.md).

@@ -1,4 +1,5 @@
 """Authentication gates, interrupted extraction and private tool selection."""
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from tools.dev_workflow import assets, bundle, common, paths, state, tool_install
+from tools.dev_workflow import assets, bundle, cleanup, common, paths, state, tool_install
 from tools.native_runtime.common import InstallError
 from tools.tests.test_dev_contracts import descriptor
 
@@ -131,6 +132,135 @@ class GuestTools(unittest.TestCase):
 
     def test_default_and_explicit_stateless_profile_agree(self):
         self.assertEqual(self.install(), self.install(hostAbi=common.HOST_ABI))
+
+    def _attempt(self):
+        self.guest = state.workspace(self.root, "test-restart", create=True)
+        paths.new_directory(self.guest / "builds")
+        slot = self.guest / "builds" / ("b" * 32)
+        paths.new_directory(slot)
+        pin = common.digest(b"project")
+        state.atomic(slot, "attempt.json", dict(id=slot.name, key=pin, source=pin, recipe=pin, state="complete"))
+        paths.new_directory(slot / "source")
+        paths.write_new(slot / "source" / "object.o", b"compiler output")
+        return slot
+
+    def _purge(self):
+        return cleanup.purge(self.guest, self.guest.name, self.guest.name)
+
+    def _interrupt(self, filename):
+        unlink = os.unlink
+
+        def stop(name, **kwargs):
+            unlink(name, **kwargs)
+            if name == filename:
+                raise InterruptedError("lost controller")
+
+        with patch.object(os, "unlink", side_effect=stop), self.assertRaises(InterruptedError):
+            self._purge()
+        self.assertTrue(state.purge_pending(self.guest))
+        self.assertFalse(state.helper_purged(self.guest))
+
+    def test_interrupted_purge_preserves_build_owner_and_only_allows_confirmed_completion(self):
+        from tools.dev_workflow import helper
+        slot = self._attempt()
+        installed = self.install()
+        self._interrupt("object.o")
+        self.assertTrue((slot / "attempt.json").is_file())
+        self.assertTrue(Path(installed["directory"]).is_dir())
+        with patch.object(helper, "root_directory", return_value=self.root):
+            request = dict(workspace=self.guest.name, operation="status", arguments={})
+            self.assertTrue(helper.dispatch(request)["workflow"]["purgePending"])
+            for operation in ("up", "install", "build"):
+                with self.subTest(operation=operation), self.assertRaisesRegex(common.DevError, "purge-pending"):
+                    helper.dispatch(dict(request, operation=operation))
+        with self.assertRaisesRegex(common.DevError, "confirm-exact"):
+            cleanup.purge(self.guest, self.guest.name, "test-other")
+        result = self._purge()
+        self.assertEqual(result["state"], "purged")
+        self.assertFalse(state.purge_pending(self.guest))
+        self.assertFalse(slot.exists())
+        self.assertFalse(Path(installed["directory"]).exists())
+        self.assertEqual(self._purge()["state"], "purged")
+
+    def test_last_receipt_interruption_can_only_retire_the_recorded_empty_directory(self):
+        slot = self._attempt()
+        self._interrupt("attempt.json")
+        self.assertEqual(list(slot.iterdir()), [])
+        displaced = self.root / "original"
+        slot.rename(displaced)
+        paths.new_directory(slot)
+        with self.assertRaisesRegex(common.DevError, "purge-slot-replaced"):
+            self._purge()
+        slot.rmdir()
+        displaced.rename(slot)
+        paths.write_new(slot / "foreign", b"keep")
+        with self.assertRaises((common.DevError, OSError)):
+            self._purge()
+        self.assertEqual((slot / "foreign").read_bytes(), b"keep")
+        (slot / "foreign").unlink()
+        self.assertEqual(self._purge()["state"], "purged")
+
+    def test_purge_rechecks_compiler_slot_receipt_and_rejects_an_unrecorded_cache(self):
+        slot = self._attempt()
+        installed = self.install()
+        owner = Path(installed["directory"]).parent
+        original = state.load(owner, "owner.json")
+        self._interrupt("object.o")
+        state.atomic(owner, "owner.json", dict(original, state="extracting"))
+        with self.assertRaisesRegex(common.DevError, "purge-slot-owner-changed"):
+            self._purge()
+        self.assertTrue((slot / "attempt.json").exists())
+        state.atomic(owner, "owner.json", original)
+        paths.new_directory(self.guest / "captures")
+        with self.assertRaisesRegex(common.DevError, "purge-unrecorded-cache"):
+            self._purge()
+        (self.guest / "captures").rmdir()
+        self.assertEqual(self._purge()["state"], "purged")
+
+    def test_interruption_after_lifecycle_write_keeps_workspace_slot_occupied(self):
+        self._attempt()
+        unlink = os.unlink
+
+        def stop(name, **kwargs):
+            if name == state.CACHE_PURGE:
+                raise InterruptedError("lost confirmation")
+            return unlink(name, **kwargs)
+
+        with patch.object(os, "unlink", side_effect=stop), self.assertRaises(InterruptedError):
+            self._purge()
+        self.assertTrue(state.purge_pending(self.guest))
+        self.assertFalse(state.helper_purged(self.guest))
+        self.assertTrue(state._occupies_slot(self.guest))
+        self.assertEqual(self._purge()["state"], "purged")
+        self.assertFalse(state._occupies_slot(self.guest))
+
+    def test_unreaped_build_blocks_purge_before_any_owner_is_retired(self):
+        slot = self._attempt()
+        record = state.load(slot, "attempt.json")
+        for status in ("running", "uncertain"):
+            state.atomic(slot, "attempt.json", dict(record, state=status))
+            with self.assertRaisesRegex(common.DevError, "cleanup-unconfirmed"):
+                self._purge()
+            self.assertFalse(state.purge_pending(self.guest))
+            self.assertTrue((slot / "source" / "object.o").is_file())
+
+    def test_no_cache_intent_on_preflight_failure_and_no_adoption_of_empty_slots(self):
+        slot = self._attempt()
+        outside = self.root / "outside"
+        paths.write_new(outside, b"private")
+        linked = slot / "source" / "link"
+        os.link(outside, linked)
+        with self.assertRaisesRegex(InstallError, "purge-hardlink-outside-owned-root"):
+            self._purge()
+        self.assertFalse(state.purge_pending(self.guest))
+        linked.unlink()
+        (slot / "source" / "object.o").unlink()
+        (slot / "source").rmdir()
+        (slot / "attempt.json").unlink()
+        with self.assertRaises((common.DevError, OSError)):
+            self._purge()
+        self.assertTrue(slot.exists())
+        self.assertEqual(outside.read_bytes(), b"private")
 
     def test_unsafe_partial_payload_cannot_be_followed_or_purged(self):
         result = self.install()

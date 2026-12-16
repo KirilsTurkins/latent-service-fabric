@@ -51,6 +51,9 @@ class Frontend:
         process = self.command(*arguments)
         receipt = {}
         try:
+            # Let the ten-minute helper purge finish, still within this host schedule.
+            if arguments[0] == 'purge':
+                timeout = min(max(timeout, 660), self.deadline - time.monotonic())
             code = process.finish(timeout)
             events = process.events()
             require(events and all(event.get('schemaVersion') == 'latent.dev.result.v1' for event in events), 'frontend-output-schema')

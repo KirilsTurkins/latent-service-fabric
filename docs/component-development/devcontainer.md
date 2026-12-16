@@ -138,7 +138,7 @@ controller; the container introduces no second build or node lifecycle.
 
 This is the optional container frontend for the
 [stateful walkthrough](../learn/create-a-stateful-capsule.mdx).
-Download the [Development candidate](../start/developer-setup.md#download-transaction-candidates)
+Download the [Development candidate](../start/developer-setup.md#download-development-candidates)
 on Windows with `--backend devcontainer`, `--aggregate-peer` and the selected
 guest language. Keep `$SelectionSha256` from the verified downloader.
 Use a new project parent.

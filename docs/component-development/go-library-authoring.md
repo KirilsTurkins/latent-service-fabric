@@ -9,22 +9,21 @@ describe provenance and never determine application eligibility.
 ## Select the installed resolver
 
 On a direct Linux x86-64 build host, start with a fresh Go greeting from the
-[development toolkit](../start/application-development.md). Use matching tools
-that offer `--installed-go`. The maintained component compiler uses
+[standard Development candidate](creating-a-capsule.md#use-a-standard-development-candidate).
+The released alpha.5 toolkit predates `--installed-go`. The maintained component compiler uses
 `go-component-async-v1`. Its native module resolver version comes from
 `app/vendor/lsf/sdk/go-guest/toolchain.lock.json`, checked against `app/sdk-lock.json`.
 
-Use `result.directory` from `dev install-tools` as `GO_TOOLS` and the outer
-project directory as `GO_PROJECT`. In a Linux greeting setup session these
-are `$(workspace_result compiler directory)` and `$Project`. Run the following
-commands in one Bash session on that host. Keep Linux Bubblewrap and
-`ldd` available for the isolated build.
+Keep Linux Bubblewrap and `ldd` available for the isolated build. In your
+standard candidate Bash session, point the resolver at the installed compiler
+and the outer project. For a manual installation use `result.directory` from
+`dev install-tools` and the same project path.
 
 ```bash
 set -euo pipefail
 umask 077
-: "${GO_TOOLS:?Set the verified Go compiler directory}"
-: "${GO_PROJECT:?Set the outer frontend project}"
+GO_TOOLS="${GO_TOOLS:-${StandardTools:?Set the verified Go compiler directory}}"
+GO_PROJECT="${GO_PROJECT:-${Project:?Set the outer frontend project}}"
 go_sdk() {
   "$GO_TOOLS/sdk/bin/python" -I -B "$GO_TOOLS/recipe/tools/go_capsule.py" "$@"
 }

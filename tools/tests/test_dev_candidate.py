@@ -79,6 +79,7 @@ class CandidateSetup(unittest.TestCase):
                                 cwd=self.root, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"--developer-run", result.stdout)
+        self.assertIn(b"--profile {standard,transaction}", result.stdout)
 
     def test_setup_scripts_must_match_the_reviewed_site_downloads(self):
         doc = (build_dev_candidate.ROOT / "docs/start/development-workspace.md").read_text(encoding="utf-8")
@@ -180,6 +181,87 @@ class CandidateSetup(unittest.TestCase):
                     dev_candidate.download(Path("gh"), self.state, {"number": "19", "artifacts": rows}, "exact")
                 call.assert_not_called()
                 self.assertFalse(self.state.exists())
+
+    def test_standard_selection_binds_one_language_abi_and_all_three_templates(self):
+        for language in candidate_inputs.LANGUAGES:
+            for platform, mode, hosts in [
+                    ("win32", "wsl2", ["windows", "wsl"]), ("win32", "ssh", ["windows"]),
+                    ("linux", "linux", ["linux"]), ("linux", "ssh", ["linux"]),
+                    ("win32", "devcontainer", ["windows", "linux"])]:
+                with self.subTest(language=language, platform=platform, backend=mode):
+                    products = candidate_inputs.selection(platform, mode, language, False, profile="standard")
+                    self.assertEqual([item.directory for item in products], [*hosts, language])
+                    self.assertEqual(products[-1].artifact, f"developer-{language}-tools")
+                    self.assertEqual(products[-1].target, candidate_inputs.LINUX)
+            entries = [{"path": "templates.json"}, {"path": "guest-tools.json"}]
+            entries.extend({"path": f"templates/{language}/{name}/template.json"}
+                           for name in ("greeting", "shipping", "word-count"))
+            role = products[-1]
+            candidate_inputs.verify_role(role, dict(hostAbi=HOST_ABI, files=entries))
+            wrong_language = [{"path": entry["path"].replace(f"/{language}/", "/other/")} for entry in entries]
+            for invalid in [dict(hostAbi=TRANSACTION_HOST_ABI, files=entries), dict(hostAbi=HOST_ABI, files=wrong_language),
+                            *(dict(hostAbi=HOST_ABI, files=entries[:i] + entries[i + 1:]) for i in range(len(entries)))]:
+                with self.assertRaisesRegex(DevError, "compiler-profile"):
+                    candidate_inputs.verify_role(role, invalid)
+
+    def test_standard_profile_cannot_silently_select_a_transaction_workspace_or_peer(self):
+        with self.assertRaisesRegex(DevError, "client-only"):
+            candidate_inputs.selection("linux", "client", None, False, profile="standard")
+        with self.assertRaisesRegex(DevError, "unsupported-guest-profile"):
+            candidate_inputs.selection("linux", "linux", "go", False, profile="other")
+        args = argparse.Namespace(backend="ssh", language="go", profile="standard",
+                                  include_clients=False, aggregate_peer=True)
+        with patch.object(dev_candidate, "gh") as run, self.assertRaisesRegex(DevError, "aggregate-peer-requires"):
+            dev_candidate.prepare(args, SOURCE, None, b"roots")
+        run.assert_not_called()
+        transaction = self.record
+        standard = dict(transaction, profile="standard", bundles={"c": PIN})
+        for command, receipt in [
+                ("setup-transaction", standard), ("setup-standard", transaction),
+                ("setup-standard", dict(standard, language="rust")),
+                ("setup-standard", dict(standard, profile="other")),
+                ("setup-standard", dict(standard, aggregatePeerSha256=PIN)),
+                ("setup-standard", dict(standard, bundles={"c-transaction": PIN})),
+                ("setup-standard", dict(standard, bundles={"c": PIN, "c-transaction": PIN}))]:
+            self.record = receipt
+            with self.subTest(command=command, receipt=receipt), patch.object(backend.process, "run") as process:
+                with self.assertRaisesRegex(DevError, "selection-required|unknown-or-missing-field|compiler-bundle"):
+                    self.invoke(command, *self.setup_args()[1:], "--consent-install")
+                process.assert_not_called()
+                self.assertFalse(self.state.exists())
+
+    def test_standard_install_uses_reviewed_bundle_and_exact_tutorial_identities(self):
+        self.record.update(profile="standard", bundles={"c": PIN})
+        cached = self.root / PIN[7:]
+        paths.new_directory(cached)
+        templates, files = {}, []
+        for name in ("greeting", "word-count", "shipping"):
+            path = "templates/c/" + name
+            identity = digest(name.encode())
+            templates[name] = dict(path=path, identity=identity)
+            files.append(dict(path=path + "/template.json", sha256=identity))
+        raw = encode(dict(templates=templates))
+        files.append(dict(path="templates.json", sha256=digest(raw)))
+        (cached / "templates.json").write_bytes(raw)
+        selected = dict(hostAbi=HOST_ABI, files=files, archive=dict(sha256=PIN))
+        args = ["setup-standard", *self.setup_args()[1:], "--consent-install"]
+        installed = dict(bundle=cached.name, hostAbi=HOST_ABI, directory="/owned/standard")
+        hello = dict(candidate_setup.protocol.hello(), os="linux", architecture="x86_64", python="3.13.17")
+        with patch.object(candidate_inputs.Authority, "runtime", return_value=PIN), \
+                patch.object(candidate_inputs.Authority, "authenticate", return_value=selected) as authenticate, \
+                patch.object(backend.Backend, "call", side_effect=[hello,
+                             dict(releaseManifestSha256=PIN)]), \
+                patch.object(bundle, "cache", return_value=cached) as cache, \
+                patch.object(candidate_setup.assets, "install_inputs", return_value={}), \
+                patch.object(candidate_setup.tool_install, "inputs", return_value=installed) as install:
+            result = self.invoke(*args)
+        self.assertEqual(authenticate.call_args.args[1].artifact, "developer-c-tools")
+        self.assertEqual(cache.call_args.args[1], self.inputs / "c")
+        self.assertEqual(install.call_args.args[2]["hostAbi"], HOST_ABI)
+        self.assertEqual(result["standardTools"], installed["directory"])
+        self.assertNotIn("transactionTools", result)
+        for key, name in (("greeting", "greeting"), ("wordCount", "word-count"), ("shipping", "shipping")):
+            self.assertEqual(result[key + "Template"], templates[name]["identity"])
 
     def test_authenticated_package_must_supply_the_selected_role_and_both_source_templates(self):
         products = candidate_inputs.selection("linux", "linux", "go", True)

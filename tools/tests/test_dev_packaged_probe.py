@@ -174,7 +174,7 @@ class PackagedProbe(unittest.TestCase):
         retained = {'retainedCount': '1', 'deploymentGeneration': '3', 'afterEdit': False}
         original = {**retained, 'afterEdit': True}
         def run(restored, after):
-            code.write_bytes(b'frame->count += frame->delta;')
+            code.write_bytes(b'if (frame->reject)')
             item = {'workspace': workspace, 'project': str(self.root), 'build': initial['build'],
                     'retained': retained, 'active': {'node': 'first'}, 'installedOperator': True,
                     'originalOutcomes': {'rejected': 'first', 'committed': 'second'}}
@@ -195,7 +195,7 @@ class PackagedProbe(unittest.TestCase):
                 lookup.assert_called_once_with(api, item)
             self.assertEqual(api.down.call_count, 2)
             self.assertEqual(item['afterEditRestart'], original)
-            self.assertEqual(code.read_bytes(), b'frame->count += frame->delta + 1;')
+            self.assertEqual(code.read_bytes(), b'if (frame->reject || frame->delta == 0)')
             self.assertEqual(item['correctedBuild'], 'two')
         run(changed, original)
         for restored in (initial, failed, {**changed, 'publicationAttempted': True}):

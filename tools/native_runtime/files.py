@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 import errno
 import hashlib
@@ -201,7 +202,9 @@ def lock(path: Path, timeout: float = 10):
         os.close(descriptor)
 
 
-def remove_tree(path: Path, *, maximum: int = 100_000) -> None:
+def remove_tree(path: Path, *, maximum: int = 100_000, owner_files: tuple[str, ...] = (),
+                before_remove: Callable[[], None] | None = None) -> None:
+    """Validate the entire tree first. Cache slots may retain an owner until their contents are gone."""
     count = 0
     links = {}
     with directory(path.parent, {0, os.geteuid()}) as parent:
@@ -213,7 +216,12 @@ def remove_tree(path: Path, *, maximum: int = 100_000) -> None:
             def visit(descriptor: int, depth: int, deleting: bool) -> None:
                 nonlocal count
                 require(depth <= 64, "purge-depth-limit")
-                for name in os.listdir(descriptor):
+                names = os.listdir(descriptor)
+                if deleting and depth == 1 and owner_files:
+                    # In a cache root, each direct subdirectory is an independently owned slot.
+                    # Retire its direct receipts last, including after an interrupted prior pass.
+                    names.sort(key=lambda name: owner_files.index(name) + 1 if name in owner_files else 0)
+                for name in names:
                     count += 1
                     require(count <= maximum, "purge-entry-limit")
                     metadata = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
@@ -237,6 +245,8 @@ def remove_tree(path: Path, *, maximum: int = 100_000) -> None:
                         if deleting:
                             require(key in links and links[key]["remaining"] == metadata.st_nlink
                                     and links[key]["identity"] == identity, "purge-hardlink-set-changed")
+                            if depth == 1 and name in owner_files:
+                                os.fsync(descriptor)
                             os.unlink(name, dir_fd=descriptor)
                             links[key]["remaining"] -= 1
                         else:
@@ -250,6 +260,8 @@ def remove_tree(path: Path, *, maximum: int = 100_000) -> None:
             visit(root, 0, False)
             require(all(record["count"] == record["remaining"] for record in links.values()),
                     "purge-hardlink-outside-owned-root")
+            if before_remove is not None:
+                before_remove()
             count = 0
             visit(root, 0, True)
             require(all(record["remaining"] == 0 for record in links.values()), "purge-hardlink-set-changed")
