@@ -2,6 +2,8 @@
 from contextlib import nullcontext
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -22,6 +24,37 @@ def report():
 
 def encoded(value=None):
     return json.dumps(report() if value is None else value).encode() + b'\n'
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux supervisor pipe ownership")
+class SupervisorStartupObservation(unittest.TestCase):
+    def drain(self, stderr, stdout=b""):
+        from tools.dev_workflow.node_output import NodeOutput
+        command = ("import sys; out=sys.stdin.buffer.read(4); "
+                   "sys.stdout.buffer.write(sys.stdin.buffer.read(int.from_bytes(out, 'big'))); "
+                   "sys.stdout.buffer.flush(); sys.stderr.buffer.write(sys.stdin.buffer.read())")
+        with subprocess.Popen([sys.executable, "-I", "-c", command], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            output = NodeOutput(child, ["private-token"])
+            child.stdin.write(len(stdout).to_bytes(4, "big") + stdout + stderr)
+            child.stdin.close()
+            self.assertEqual(child.wait(timeout=10), 0)
+            output.finish()
+            return output.startup_failure()
+
+    def test_only_the_closed_report_survives_the_node_exit(self):
+        raw = b"private-token\n" + encoded() + b"latentd: startup: unavailable\n"
+        self.assertEqual(self.drain(raw), report())
+        self.assertIsNone(self.drain(b"", raw))
+
+    def test_ambiguous_truncated_oversized_and_post_ready_reports_are_omitted(self):
+        for raw in (encoded() * 2, encoded()[:-1], encoded() + b"truncated",
+                    encoded() + b"x" * 17000 + b"\n", b"a private line\n" * 18000 + encoded(),
+                    encoded({**report(), "message": "private-token"})):
+            with self.subTest(length=len(raw)):
+                self.assertIsNone(self.drain(raw))
+        ready = b'{"schemaVersion":"latent.standalone.status.v1","event":"started"}\n'
+        self.assertIsNone(self.drain(encoded(), ready))
 
 
 class NodeStartupObservation(unittest.TestCase):

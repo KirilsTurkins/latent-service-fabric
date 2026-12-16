@@ -390,6 +390,10 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                 reaped = True
                 if output:
                     output.finish()
+                    if current["state"] == "starting":
+                        failure = output.startup_failure()
+                        if failure is not None:
+                            current["startupFailure"] = failure
             finally:
                 owner.close()
                 selector.close()

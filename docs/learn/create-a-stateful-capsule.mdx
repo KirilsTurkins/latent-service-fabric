@@ -138,6 +138,13 @@ Run `dev doctor --workspace test-stateful --transaction` and check for
 `recorded-scope-matched`. This compares local records only. Restart
 and have the operator create the empty namespace at incarnation one.
 
+If startup fails, run `dev status --workspace test-stateful`. Check
+`state` and `reaped` before restarting. When the node can identify a
+failed startup stage, `startupFailure.observations` shows the stage
+and its error category. For example, a denial at `effectDispatcher`
+calls for checking the configured dispatcher identity and its current
+grants. Leave the retained store and pending effects in place.
+
 **After the operator confirms creation, stop and start the same workspace
 again.** The first startup captured only the namespace management binding.
 Run `dev down --workspace test-stateful`, wait for the node to stop cleanly,
