@@ -369,6 +369,82 @@ class SupervisorCompilerInventory(unittest.TestCase):
 
 
 class OfflineInputs(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux private input transfer")
+    def test_interrupted_transfer_verifies_each_prefix_and_sends_only_missing_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = root / "compiler"
+            payload.write_bytes(b"01234567" * assets.CHUNK + b"tail")
+            attestation = root / "attestation"
+            attestation.write_bytes(b"signed")
+            sources = {"release/attestation": attestation, "release/compiler": payload}
+            sent = []
+
+            class Connection:
+                def call(inner, operation, arguments, **options):
+                    result = assets.receive(root, operation, arguments)
+                    if operation == "asset-chunk":
+                        sent.append((result["path"], arguments["offset"], result["offset"]))
+                        if len(sent) == 2:
+                            raise TimeoutError("lost reply after write")
+                    return result
+
+            with self.assertRaises(TimeoutError):
+                assets.transfer(Connection(), sources)
+            self.assertEqual(sent, [("release/attestation", 0, 6), ("release/compiler", 0, assets.MAX_CHUNK)])
+            selection, = (root / "assets").iterdir()
+            partial = selection / "release/compiler"
+            # An interrupted append may leave any number of durable bytes.
+            offset = assets.MAX_CHUNK - 17
+            with partial.open("r+b") as output:
+                output.truncate(offset)
+                output.write(b"X")
+            with self.assertRaisesRegex(common.DevError, "conflicting-replay"):
+                assets.transfer(Connection(), sources)
+            self.assertEqual(len(sent), 2)
+            with partial.open("r+b") as output:
+                output.write(b"0")
+            result = assets.transfer(Connection(), sources)
+            self.assertEqual(sent[2:], [("release/compiler", offset, payload.stat().st_size)])
+            self.assertEqual(partial.read_bytes(), payload.read_bytes())
+            self.assertEqual(result, assets.transfer(Connection(), sources))
+            self.assertEqual(len(sent), 3)
+            partial.write_bytes(b"changed")
+            with self.assertRaisesRegex(common.DevError, "content-mismatch"):
+                assets.transfer(Connection(), sources)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux private input transfer")
+    def test_older_helper_keeps_one_mib_chunk_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = root / "runtime"
+            payload.write_bytes(b"R" * (2 * assets.CHUNK + 1))
+            sizes = []
+
+            class Legacy:
+                def call(inner, operation, arguments, **options):
+                    result = assets.receive(root, operation, arguments)
+                    if operation == "asset-begin":
+                        return {key: result[key] for key in ("identity", "complete")}
+                    if operation == "asset-chunk":
+                        sizes.append(result["offset"] - arguments["offset"])
+                    return result
+
+            self.assertTrue(assets.transfer(Legacy(), {"release/runtime": payload})["complete"])
+            self.assertEqual(sizes, [assets.CHUNK, assets.CHUNK, 1])
+
+    def test_resume_rejects_bad_offsets_unknown_paths_and_unbounded_chunks(self):
+        record = {"identity": "input", "files": [{"path": "trust/key", "size": 6}]}
+        initial = {"identity": "input", "complete": False}
+        prefix = {"size": 6, "sha256": common.digest(b"signed")}
+        for extra in ({"maxChunkBytes": True}, {"maxChunkBytes": 0}, {"maxChunkBytes": assets.MAX_CHUNK + 1},
+                      {"received": []}, {"received": {"release/key": prefix}}, {"complete": 1},
+                      {"received": {"trust/key": prefix}, "complete": True},
+                      *({"received": {"trust/key": dict(prefix, size=size)}} for size in (True, -1, 7)),
+                      {"received": {"trust/key": dict(prefix, sha256="fake")}}):
+            with self.subTest(extra=extra), self.assertRaises(common.DevError):
+                assets.resume_plan({**initial, **extra}, record)
+
     def test_manifest_rejects_oversized_aliases_and_paths(self):
         for names in (("release/A", "release/a"), ("trust/../escape",), ("unrelated/input",)):
             files = [{"path": name, "size": 1, "sha256": common.digest(b"a"), "executable": False} for name in names]

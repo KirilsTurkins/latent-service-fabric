@@ -58,12 +58,14 @@ requirements are described below.
   changes and runtime upgrades are never automatic.
   Versioned offline input documents transfer only the named release files,
   independent publisher policy, trusted roots and independently pinned Linux
-  verifier. Transfers use 1 MiB chunks, at most 16 files/1,152 MiB per selection,
-  and at most three selections per workspace. Each transfer has a 900-second
-  deadline. Identical byte retransmission is
-  allowed; changed bytes and gaps fail. Installer execution follows final hashes
-  and its existing publisher verification. Set `resume: true` explicitly to use
-  the existing installer's interrupted-install recovery.
+  verifier. The helper accepts chunks up to 8 MiB. On a repeated transfer it
+  reports the byte count and SHA-256 of each partial file. The frontend checks
+  the same prefix locally before sending the remaining bytes. Older helpers
+  use 1 MiB chunks and verify identical replays. A changed prefix or a gap
+  stops the transfer. Each selection is limited to 16 files and 1,152 MiB,
+  with three selections per workspace and a 900-second transfer deadline.
+  The installer still verifies complete file hashes and publisher identity.
+  To resume an interrupted installation after transfer, set `resume: true`.
   For an upgrade, stop the workspace with `dev down` and select the separately
   authenticated candidate files and publisher policy in the runtime input
   document. Set `upgrade` to `true`. If the reviewed release changes the
