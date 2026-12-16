@@ -103,30 +103,28 @@ normalized file digest to one of two reviewed historical trees; adding transport
 code cannot silently preserve that allowance. NuGet source configuration files
 and custom `dependencies.lock.json` files participate in manifest discovery.
 
-The documentation package manager's `npm-12.2.3-lsf-bundle-v8` distribution and
-the two application locks select explicit maintained source repairs for
-`http-cache-semantics` 4.3.0 and `braces` 3.0.3. The
-[repair policy](../../.github/security/npm-source-repairs.json) pins the upstream
-integrities, complete-file preimages/postimages, repair documents and resulting
-deterministic archives. The [independent verifier](../../tools/security_npm_sources.py)
-reads fresh authenticated registry archives as bounded data; it imports neither
-the source builder nor downloaded package code. It checks both complete library
-archives and the complete npm bundle against all three reviewed locks.
-For the two npm-bundle glob and minimatch source backports, the verifier checks
-the default and raw CommonJS and ESM entry points and the complete bundle against
-the exact toolchain lock. It records only the specifically reviewed advisory
-revisions as source-remediated; other versions and findings remain visible.
-The installed npm bundle refuses absolute glob ignores when the scan root or
-working directory contains literal braces. Use a brace-free directory for
-that combination.
+The [website toolchain](website.md) builds a deterministic
+`npm-12.2.3-lsf-bundle-v9` distribution. The
+[repair policy](../../.github/security/npm-source-repairs.json)
+identifies the exact input files for the npm bundle, the website
+and the framework examples. The [independent verifier](../../tools/security_npm_sources.py)
+downloads authenticated archives as data, checks complete file bytes
+before and after each source change, reconstructs the distributions
+and checks all three locks. It executes neither the builder nor the
+downloaded packages.
 
-The v8 bundle installs tar 8.0.5 and adapts npm, pacote, node-gyp and libnpmdiff to its stream API. It uses selector-parser 7.2.1 with its single util-deprecate
-dependency. It also carries ip-address 10.7.7
-and undici 6.29.1. Current frontend locks pin tinypool 2.2.0, source-map-js 1.3.0,
-KaTeX 0.19.1, serialize-javascript 7.1.5, launch-editor 2.14.2 and
-follow-redirects 1.16.3. The [website toolchain guide](website.md) owns the
-installation sequence. Every resolved upstream package remains visible to OSV;
-old v4 scan observations keep their original distribution identity.
+The upstream glob and minimatch packages take part in normal advisory
+scanning. Changes to the npm consumers preserve workspace selection and
+adapt the tar stream API. They confer no advisory exemptions. Each
+replacement has a fixed version, dependency graph and installation
+path. Reject nested copies and unexpected archive members. Preserve
+the nested yallist 4 dependency used by minipass-pipeline when
+removing the obsolete root copy.
+
+The [source manifest](../../website/toolchain/source.json) records the
+exact versions, including undici and ip-address. Use the
+[installation sequence](website.md#toolchain-and-installation) to
+prepare the bundle and check the installed modules before using npm.
 
 The cache repair retains legitimate public freshness and permitted stale reuse,
 while preventing security-zeroed private, non-storable, cookie-bearing or

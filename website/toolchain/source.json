@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "profile": "npm-12.2.3-lsf-bundle-v8",
+  "profile": "npm-12.2.3-lsf-bundle-v9",
   "base": {
     "name": "npm",
     "version": "12.2.3",
@@ -11,37 +11,119 @@
       "name": "ip-address",
       "from": "10.7.5",
       "version": "10.7.7",
-      "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ=="
+      "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
+      "dependencies": {}
     },
     {
       "name": "undici",
       "from": "6.29.1",
-      "version": "6.29.1",
-      "integrity": "sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA=="
+      "version": "6.29.2",
+      "integrity": "sha512-C+UmjyhIX6k9Mtr3VtxoPU6FmxV44MSEX/y/TSJG67OkAAYdrCUyBf9V9WGGejinKm/x3vj9CYCTmF5NV0cq2w==",
+      "dependencies": {}
     },
     {
       "name": "http-cache-semantics",
       "from": "4.3.0",
       "version": "4.3.0",
-      "integrity": "sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA=="
+      "integrity": "sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA==",
+      "dependencies": {}
     },
     {
       "name": "brace-expansion",
       "from": "5.0.12",
-      "version": "5.1.2",
-      "integrity": "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw=="
+      "version": "5.1.5",
+      "integrity": "sha512-+yXzsV+RwvCAGqV8W0WILg2cuoFtwpbbgup8JMlffopXf4sr/IJIewUK3tzaoO7oapMGKT4OEBFOh6bvxIy3rA==",
+      "dependencies": {
+        "balanced-match": "^4.0.2"
+      }
     },
     {
       "name": "postcss-selector-parser",
       "from": "7.1.6",
       "version": "7.2.1",
-      "integrity": "sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ=="
+      "integrity": "sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==",
+      "dependencies": {
+        "util-deprecate": "^1.0.2"
+      }
     },
     {
       "name": "tar",
       "from": "7.5.22",
-      "version": "8.0.5",
-      "integrity": "sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w=="
+      "version": "8.1.9",
+      "integrity": "sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==",
+      "dependencies": {}
+    },
+    {
+      "name": "lru-cache",
+      "from": "11.5.2",
+      "version": "11.6.0",
+      "integrity": "sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==",
+      "dependencies": {}
+    },
+    {
+      "name": "path-scurry",
+      "from": "2.0.2",
+      "version": "3.0.3",
+      "integrity": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==",
+      "dependencies": {
+        "lru-cache": "^11.0.0",
+        "minipass": "^7.1.2"
+      }
+    },
+    {
+      "name": "glob",
+      "from": "13.0.6",
+      "version": "14.0.9",
+      "integrity": "sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==",
+      "dependencies": {
+        "minimatch": "^11.0.8",
+        "minipass": "^7.1.3",
+        "path-scurry": "^3.0.0"
+      }
+    },
+    {
+      "name": "minimatch",
+      "from": "10.2.5",
+      "version": "11.0.13",
+      "integrity": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==",
+      "dependencies": {
+        "@isaacs/nonrecursive-glob-match": "^1.1.0",
+        "brace-expansion": "^5.0.12"
+      }
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "from": null,
+      "version": "1.1.0",
+      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
+      "dependencies": {}
+    },
+    {
+      "name": "@npmcli/package-json",
+      "from": "8.0.0",
+      "version": "8.0.1",
+      "integrity": "sha512-pm/9c8qwjdV+FnApJDa7ZF6BLtXg+fJ3MrB2eUePCKg2gOqpzLQt4XyDuBL+fZ01zgdJJ8q2il+9+h5YW8svFg==",
+      "dependencies": {
+        "@npmcli/git": "^8.0.0",
+        "glob": "^14.0.3",
+        "hosted-git-info": "^10.1.1",
+        "json-parse-even-better-errors": "^6.0.0",
+        "proc-log": "^7.0.0",
+        "semver": "^7.5.3",
+        "spdx-expression-parse": "^4.0.0"
+      }
+    },
+    {
+      "name": "@npmcli/map-workspaces",
+      "from": "6.0.0",
+      "version": "6.0.1",
+      "integrity": "sha512-7jUv56bxKcWpHBr5uGr1U9jMCCyPrWe0XDZoMkZtsS6+efTlVRqXDqiShoGtfI8RBBnotXaYL2e/iPepW/DA7Q==",
+      "dependencies": {
+        "@npmcli/name-from-folder": "^5.0.0",
+        "@npmcli/package-json": "^8.0.1",
+        "glob": "^14.0.5",
+        "minimatch": "^11.0.2"
+      }
     }
   ],
   "libraries": [
@@ -71,7 +153,7 @@
     }
   ],
   "bundleRepair": {
-    "path": "repairs/npm-glob-minimatch.json",
-    "sha256": "dbce1431a6cb4318833adefd74027187953db34d08601deec75a1305638f0a31"
+    "path": "repairs/npm-consumers.json",
+    "sha256": "6554e3820c2885bf7f2da6ec709d3e3245e26c32c8295a00bcc7619bff96738a"
   }
 }

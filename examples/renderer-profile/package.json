@@ -12,10 +12,10 @@
     "@angular/platform-browser": "22.3.3",
     "@angular/platform-server": "22.3.3",
     "@angular/router": "22.3.3",
-    "@babel/core": "8.1.7",
+    "@babel/core": "8.1.8",
     "@bytecodealliance/componentize-js": "0.25.0",
     "@bytecodealliance/jco": "1.43.0",
-    "@bytecodealliance/preview2-shim": "0.32.0",
+    "@bytecodealliance/preview2-shim": "0.32.1",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",
     "primeicons": "8.1.0",
@@ -28,7 +28,7 @@
   "overrides": {
     "@bytecodealliance/weval": "0.5.1",
     "minimatch": "11.0.13",
-    "tar": "8.1.8"
+    "tar": "8.1.9"
   },
   "scripts": {
     "build": "node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json && node build.mjs && node componentize.mjs"

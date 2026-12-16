@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare a locked npm bundle without running downloaded package code.
 
-npm overrides do not replace bundled dependencies. Replace the complete six
+npm overrides do not replace bundled dependencies. Install the complete
 reviewed packages before npm executes, then authenticate the deterministic TAR
 against package-lock.json. This is a derived distribution, not an upstream npm
 release. All intermediate archives stay under ignored target/.
@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LIMIT = 16 * 1024 * 1024
 EXPANDED_LIMIT = 64 * 1024 * 1024
-PROFILE = "npm-12.2.3-lsf-bundle-v8"
+PROFILE = "npm-12.2.3-lsf-bundle-v9"
 OUTPUT = ROOT / "target/website-package-manager" / (PROFILE + ".tar")
 CACHE = OUTPUT.parent / "inputs"
 NETWORK_TIMEOUT = 30.0
@@ -100,10 +100,12 @@ def download(opener, url: str) -> bytes:
 
 def acquire(pin: dict, cache: Path, offline: bool) -> bytes:
     name, version = pin["name"], pin["version"]
-    if not re.fullmatch(r"[a-z][a-z0-9-]*", name) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if ((name not in BUNDLE_PACKAGES and not re.fullmatch(r"[a-z][a-z0-9-]*", name))
+            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)):
         raise ValueError("invalid package identity")
-    filename = f"{name}-{version}.tgz"
-    cached = cache / filename
+    # Scoped tarball URLs use the leaf, but the cache key includes the scope.
+    filename = f"{name.rsplit('/', 1)[-1]}-{version}.tgz"
+    cached = cache / f"{name.replace('/', '-')}-{version}.tgz"
     if cached.exists():
         with cached.open("rb") as source:
             raw = source.read(LIMIT + 1)
@@ -228,6 +230,17 @@ def packed(files: dict[str, tuple[bytes, int]]) -> bytes:
     return output.getvalue()
 
 
+# Only the fixed npm member set can add scoped downloads. This table
+# limits the names independently of source.json and package metadata.
+BUNDLE_PACKAGES = {
+    "ip-address", "undici", "brace-expansion", "http-cache-semantics",
+    "postcss-selector-parser", "tar", "minimatch", "glob", "path-scurry",
+    "lru-cache", "@isaacs/nonrecursive-glob-match", "@npmcli/package-json",
+    "@npmcli/map-workspaces",
+}
+NEW_MEMBER = "@isaacs/nonrecursive-glob-match"
+
+
 BUNDLE_REPAIR_FILES = {
     "node_modules/pacote/lib/dir.js",
     "node_modules/pacote/lib/fetcher.js",
@@ -236,33 +249,17 @@ BUNDLE_REPAIR_FILES = {
     "node_modules/node-gyp/lib/install.js",
     "node_modules/libnpmdiff/lib/tarball.js",
     "node_modules/libnpmdiff/lib/untar.js",
-    "node_modules/minimatch/dist/commonjs/escape.js", "node_modules/minimatch/dist/esm/escape.js",
-    "node_modules/minimatch/dist/commonjs/unescape.js", "node_modules/minimatch/dist/esm/unescape.js",
-    "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
-    "node_modules/glob/dist/commonjs/glob.js", "node_modules/glob/dist/esm/glob.js",
-    "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
-    "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
-    "node_modules/glob/dist/commonjs/index.min.js", "node_modules/glob/dist/esm/index.min.js",
+    "node_modules/@npmcli/map-workspaces/lib/index.js",
 }
 
 
 def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict) -> dict[str, tuple[bytes, int]]:
-    """Repair all shipped glob entry points and minimatch from the pinned npm archive."""
+    """Adapt npm consumers to the upstream tar stream and workspace matching APIs."""
     if (set(repair) != {"schema", "profile", "name", "version", "upstreamIntegrity", "files"}
-            or repair["schema"] != 1 or repair["profile"] != "npm-12.2.3-lsf-glob-minimatch-source-v1"
+            or repair["schema"] != 1 or repair["profile"] != "npm-12.2.3-lsf-consumer-compat-v1"
             or repair["name"] != base["name"] or repair["version"] != base["version"]
             or repair["upstreamIntegrity"] != base["integrity"]):
         raise ValueError("bundle repair identity")
-    expected = {"glob": ("13.0.6", {"minimatch": "^10.2.2", "minipass": "^7.1.3", "path-scurry": "^2.0.2"}),
-                "minimatch": ("10.2.5", {"brace-expansion": "^5.0.5"})}
-    for name, (version, dependencies) in expected.items():
-        prefix = f"package/node_modules/{name}/"
-        value = package(files, prefix)
-        if (value.get("name") != name or value.get("version") != version
-                or value.get("dependencies") != dependencies
-                or any(value.get(field) for field in ("optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies"))
-                or any(key.startswith(prefix + "node_modules/") for key in files)):
-            raise ValueError("bundle repair package graph")
     rows = repair["files"]
     if (not isinstance(rows, list) or len(rows) != len(BUNDLE_REPAIR_FILES)
             or {row.get("path") for row in rows} != BUNDLE_REPAIR_FILES):
@@ -306,22 +303,31 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
     names: set[str] = set()
     for pin, raw in patches:
         name = pin["name"]
-        if name not in {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "postcss-selector-parser", "tar"} or name in names:
+        if name not in BUNDLE_PACKAGES or name in names:
             raise ValueError("unexpected bundle replacement")
         names.add(name)
         prefix = "package/node_modules/" + name + "/"
-        old = package(files, prefix)
+        # The new matcher has no previous copy. Every replacement must
+        # start from exactly its root member, without shadow packages.
+        present = [k for k in files if k.endswith("/node_modules/" + name + "/package.json")]
+        if name == NEW_MEMBER:
+            if pin["from"] is not None or present or any(k.startswith(prefix) for k in files):
+                raise ValueError("unexpected existing matcher")
+        else:
+            if present != [prefix + "package.json"] or any(k.startswith(prefix + "node_modules/") for k in files):
+                raise ValueError("shadowed replacement dependency graph requires review")
+            old = package(files, prefix)
+            if old["name"] != name or old["version"] != pin["from"]:
+                raise ValueError("unexpected original bundled package")
         replacement = unpack(raw)
         new = package(replacement)
-        if old["name"] != name or old["version"] != pin["from"]:
-            raise ValueError("unexpected original bundled package")
-        expected = ({"balanced-match": "^4.0.2"} if name == "brace-expansion" else
-                    {"util-deprecate": "^1.0.2"} if name == "postcss-selector-parser" else {})
+        expected = pin["dependencies"]
         if (new["name"] != name or new["version"] != pin["version"]
                 or new.get("dependencies", {}) != expected
                 or new.get("optionalDependencies") or new.get("peerDependencies")
                 or new.get("bundleDependencies") or new.get("bundledDependencies")
-                or any(key.startswith("package/node_modules/") for key in replacement)):
+                or any(key.startswith("package/node_modules/") for key in replacement)
+                or "package/package-lock.json" in replacement or "package/npm-shrinkwrap.json" in replacement):
             raise ValueError("replacement package graph requires review")
         if name == "brace-expansion":
             # The authenticated npm archive already contains this exact dependency.
@@ -346,6 +352,16 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
                     raise ValueError("replacement dependency graph requires review")
             # Selector-parser 7.2 dropped the sole dependency on cssesc in this npm archive.
             files = {path: item for path, item in files.items() if not path.startswith("package/node_modules/cssesc/")}
+        if name == "tar":
+            # tar 8 ships its dependencies. npm drops these unused root
+            # entries from the lock but would still unpack the old files.
+            # The nested yallist 4 used by minipass-pipeline stays intact.
+            for dependency, version in (("@isaacs/fs-minipass", "4.0.1"), ("chownr", "3.0.0"), ("yallist", "5.0.0")):
+                root = "package/node_modules/" + dependency + "/"
+                previous = package(files, root)
+                if (previous.get("name"), previous.get("version")) != (dependency, version):
+                    raise ValueError("unexpected tar dependency")
+                files = {path: item for path, item in files.items() if not path.startswith(root)}
         if name == "http-cache-semantics" and repair is not None:
             if repair["upstreamIntegrity"] != pin["integrity"]:
                 raise ValueError("source repair archive identity drift")
@@ -353,7 +369,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
         files = {key: value for key, value in files.items() if not key.startswith(prefix)}
         for key, value in replacement.items():
             files[prefix + key.removeprefix("package/")] = value
-    if names != {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "postcss-selector-parser", "tar"}:
+    if names != BUNDLE_PACKAGES:
         raise ValueError("incomplete bundle replacement")
     if bundle_repair is not None:
         if base_pin is None or integrity(base) != base_pin["integrity"]:
@@ -395,7 +411,7 @@ def library_material(pins: dict, acquired: list[tuple[dict, bytes]], *, offline:
 
 def bundle_material(pins: dict) -> dict:
     row = pins["bundleRepair"]
-    if (set(row) != {"path", "sha256"} or row["path"] != "repairs/npm-glob-minimatch.json"
+    if (set(row) != {"path", "sha256"} or row["path"] != "repairs/npm-consumers.json"
             or not isinstance(row["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"])):
         raise ValueError("bundle repair document identity")
     with (HERE / row["path"]).open("rb") as stream:

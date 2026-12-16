@@ -31,7 +31,18 @@ for (const [location, expected] of Object.entries(lock.packages)) {
   assert.equal(actual.version, expected.version, `Installed package manager dependency differs: ${location}`);
   packages++;
 }
-const npmRequire = createRequire(path.join(root, 'toolchain/node_modules/npm/package.json'));
+const npmRoot = path.join(root, 'toolchain/node_modules/npm');
+const npmRequire = createRequire(path.join(npmRoot, 'package.json'));
+const semver = npmRequire('semver');
+for (const pin of source.patches) {
+  const local = createRequire(path.join(npmRoot, 'node_modules', pin.name, 'package.json'));
+  for (const [dependency, range] of Object.entries(pin.dependencies)) {
+    const target = read(`toolchain/node_modules/npm/node_modules/${dependency}/package.json`);
+    assert.ok(semver.satisfies(target.version, range), `Unexpected dependency version: ${pin.name} -> ${dependency}`);
+    assert.equal(fs.realpathSync(local.resolve(dependency)), fs.realpathSync(npmRequire.resolve(dependency)),
+      `Unexpected dependency path: ${pin.name} -> ${dependency}`);
+  }
+}
 for (const [consumer, dependency] of [['socks', 'ip-address'], ['minimatch', 'brace-expansion'], ['brace-expansion', 'balanced-match'],
   ['@npmcli/query', 'postcss-selector-parser'], ['postcss-selector-parser', 'util-deprecate']]) {
   const consumerRequire = createRequire(npmRequire.resolve(consumer));
@@ -39,6 +50,8 @@ for (const [consumer, dependency] of [['socks', 'ip-address'], ['minimatch', 'br
     `Unexpected bundled dependency resolution: ${consumer} -> ${dependency}`);
 }
 assert.equal(read('toolchain/node_modules/npm/node_modules/balanced-match/package.json').version, '4.0.4');
-assert.equal(fs.existsSync(path.join(root, 'toolchain/node_modules/npm/node_modules/cssesc')), false);
+for (const obsolete of ['cssesc', '@isaacs/fs-minipass', 'chownr', 'yallist']) {
+  assert.equal(fs.existsSync(path.join(npmRoot, 'node_modules', obsolete)), false);
+}
 assert.equal(read('toolchain/node_modules/npm/node_modules/util-deprecate/package.json').version, '1.0.2');
 console.log(JSON.stringify({npm: npmVersion, distribution: source.profile, verifiedInstalledPackages: packages}));

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "reviewedAt": "2026-12-15",
+  "reviewedAt": "2026-12-17",
   "node": {
     "version": "24.22.3",
     "repository": "nodejs/node",
@@ -11,7 +11,7 @@
   "npmSource": {
     "repository": "npm/cli",
     "commit": "7aa36da5c867b71fc7ea905f0392fc872f769cc6",
-    "reason": "The explicit npm-12.2.3-lsf-bundle-v8 derivation authenticates npm 12.2.3 and replaces its complete ip-address, undici, brace-expansion, http-cache-semantics postcss-selector-parser and tar bundles with pinned 10.7.7, 6.29.1, 5.1.2, 4.3.0 7.2.1 and 8.0.5 archives before execution. SHA-bound source repairs prevent security-zeroed HTTP cache reuse and bound braces parsing and all AST walkers and apply the reviewed glob cancellation, ignore-pattern bounds, and minimatch expansion and escaping fixes to the complete default and raw npm bundle entry points while preserving upstream package names, versions, graphs and licenses. The toolchain and application locks authenticate the deterministic derived archives. This is a maintained source derivation, not an upstream npm release.",
+    "reason": "LSF prepares npm 12.2.3 from authenticated registry inputs. The v9 distribution uses upstream glob and minimatch and adapts the npm consumers for workspace selection and the tar stream API. The website and framework use reviewed HTTP cache, braces and deepmerge sources. Each lock pins the resulting archives.",
     "distribution": "toolchain/source.json"
   },
   "docusaurus": {
