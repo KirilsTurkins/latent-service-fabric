@@ -239,8 +239,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
@@ -306,8 +306,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
@@ -374,8 +374,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
@@ -440,8 +440,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
@@ -503,8 +503,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           cargo fetch --locked --target wasm32-unknown-unknown
@@ -565,8 +565,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
@@ -670,8 +670,8 @@ jobs:
           version: '0.16.0'
       - name: Install captured Rust compiler namespace
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install pinned validation and guest tools
         run: |
@@ -861,8 +861,8 @@ jobs:
           version: '0.16.0'
       - name: Install original compiler namespace and binding tools
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"

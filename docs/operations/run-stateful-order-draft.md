@@ -24,7 +24,16 @@ namespace. [Configure installed transactions](../development/installed-transacti
 
 ## Create and admit the guest
 
-From the LSF source checkout, set `GuestLanguage` to `rust`, `c`, `typescript`,
+In an installed developer workspace, [create a named order draft](../component-development/transactional-authoring.md#create-a-named-order-draft)
+for each of `alice` and `bob`. Use a separate project, policy selection and
+workspace for each. The `order-draft` template in the transaction tool
+bundle takes the two public delivery fingerprints at initialization. Keep
+the keys absent for a fresh browser exercise. If you also want to try
+[the command scenarios](../development/installed-transaction-rpc.md#exercise-a-packaged-order-draft),
+use a separate disposable installation for those writes.
+
+To create the same application from the LSF source checkout instead, set
+`GuestLanguage` to `rust`, `c`, `typescript`,
 `go`, `java`, or `dotnet`. The creator writes an editable project outside the
 checkout, with the selected language's captured SDK and the common order-draft
 schema.

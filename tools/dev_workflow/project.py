@@ -121,18 +121,29 @@ def scaffold(template_root: Path, destination: Path, manifest: dict, expected: s
     require(project["template"]["sha256"] == record["identity"], "template-source-identity-mismatch")
     require("latent.project.json" not in {item["path"] for item in record["files"]}, "template-descriptor-collision")
     content = {item["path"]: paths.read(template_root, item["path"]) for item in record["files"]}
-    additions = {}
     if transaction_profile is not None:
-        from .transaction_profile import inputs
+        from .transaction_profile import DRAFT_PROFILE, DRAFT_SOURCE, inputs
         require("transactionProfile" not in project and project["build"]["workingDirectory"] == "app"
-                and {"app/capsule-project.json", "app/transaction-binding.json"} <= content.keys(),
-                "transaction-profile-requires-unconfigured-aggregate-template")
+                and {"app/capsule-project.json", "app/transaction-binding.json"} <= content.keys()
+                and record["schemaVersion"] == "latent.dev.snapshot.v1",
+                "transaction-profile-requires-unconfigured-template")
+        # Validate all original template bytes before replacing the one reviewed
+        # application marker. The signed template identity remains on the
+        # descriptor. The new source snapshot includes the exact selected files.
+        snapshot.verify_contents(record, content)
         project = validate({**project, "transactionProfile": transaction_profile})
-        additions = inputs(project, content["app/capsule-project.json"], content["app/transaction-binding.json"])
-        require(all("app/" + name not in content for name in additions), "transaction-profile-template-collision")
+        if transaction_profile["schemaVersion"] == DRAFT_PROFILE:
+            from .order_draft import select
+            project = validate(select(project, content))
+        additions = inputs(project, content["app/capsule-project.json"], content["app/transaction-binding.json"],
+                           draft=content.get("app/" + DRAFT_SOURCE), initializing=True)
+        for name, value in additions.items():
+            require(name == DRAFT_SOURCE or "app/" + name not in content, "transaction-profile-template-collision")
+            content["app/" + name] = value
+        files = [{"path": name, "size": len(raw), "sha256": digest(raw)} for name, raw in sorted(content.items())]
+        record = {"schemaVersion": "latent.dev.snapshot.v1", "files": files, "bytes": sum(row["size"] for row in files)}
+        record["identity"] = digest(encode(record))
     snapshot.materialize(destination, record, content)
-    for name, value in additions.items():
-        paths.write_new(destination / "app" / name, value)
     paths.write_new(destination / "latent.project.json", encode(project))
     if ".gitignore" not in content:
         paths.write_new(destination / ".gitignore", b".latent/\noutput/\n*.log\n")

@@ -246,6 +246,37 @@ journal. Run `latent-dev dev recover --workspace test-stateful` to look up that
 original client key. Recovery issues a read against the retained command and
 keeps the operation pending when its disposition is still unknown.
 
+### Exercise a packaged order draft
+
+Create a [named draft](../component-development/transactional-authoring.md#create-a-named-order-draft)
+with its reviewed event and HTTP profiles. Follow the [publication sequence](#publish-and-bind-a-disposable-aggregate)
+in a fresh test workspace. Install **both** delivery providers before
+publication. Derive the operation selectors for `edit` and `query` from the
+signed draft companion. Use the [reference installation](../operations/run-stateful-order-draft.md)
+for the draft schema, state quota, ingress and each dispatch service's
+independent policy. The aggregate's event-only operator example cannot install
+these bindings. The application receives state, staging and its declared
+runtime facilities. Only the dispatcher can contact either recipient.
+
+On the first incarnation of an empty namespace, run the rejection first.
+It leaves the two business keys absent and stages no committed effects.
+The first successful edit writes nine units at revision one and commits two
+intents. The query reads the retained draft without submitting a command.
+
+```bash
+latent-dev dev test --workspace test-stateful --environment node \
+  --allow-transaction-commands --select order-draft-reject
+latent-dev dev test --workspace test-stateful --environment node \
+  --allow-transaction-commands --select order-draft-edit
+latent-dev dev test --workspace test-stateful --environment node --select order-draft-0
+```
+
+Check delivery separately using the two retained effect identities. After an
+ambiguous response, use `latent-dev dev recover --workspace test-stateful`
+before initiating any new edit. The scenarios keep the initial absent-key
+preconditions. A second edit against the same namespace requires a new
+revision and the actual versions from a fresh read.
+
 For the operational lookup sequence, use [transaction recovery](../operations/transaction-recovery.md).
 The [installed native recovery helper](../testing/installed-transaction-recovery.md)
 now composes authenticated snapshot, restore, migration and effect-close actions
