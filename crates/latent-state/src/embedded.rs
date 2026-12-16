@@ -34,6 +34,7 @@ mod bounded_file;
 pub use bounded_file::{StoreFileCapacity, StoreFileStatus};
 mod charge;
 use charge::Charge;
+pub(crate) use charge::LogicalObserver;
 pub use charge::StoreLogicalCapacity;
 mod compaction;
 mod format;
@@ -166,11 +167,10 @@ pub struct AtomicBatch {
 
 pub struct EmbeddedStore {
     db: RwLock<Database>,
-    charge: Mutex<Charge>,
+    charge: Arc<charge::WriterCharge>,
     file_status: Option<StoreFileStatus>,
     limits: StoreLimits,
     views: Arc<AtomicUsize>,
-    quarantined: AtomicBool,
     reclamation: AtomicBool,
 }
 /// Opaque process-local engine identity. It grants no read or mutation access.
@@ -203,7 +203,7 @@ impl EmbeddedStore {
     /// handle. Owners must still propagate that failure to the physical store.
     #[must_use]
     pub fn requires_reopen(&self) -> bool {
-        self.quarantined.load(Ordering::Acquire)
+        self.charge.quarantined.load(Ordering::Acquire)
     }
 
     fn staging_write_error(&self, error: StorageError) -> StoreError {
@@ -216,7 +216,7 @@ impl EmbeddedStore {
             {
                 // A failed backend write/resize poisons redb's open handle even
                 // though this request never reached its acceptance fence.
-                self.quarantined.store(true, Ordering::Release);
+                self.charge.quarantined.store(true, Ordering::Release);
                 StoreError::Capacity
             }
             _ => StoreError::Unavailable,
@@ -297,11 +297,13 @@ impl EmbeddedStore {
         }
         Ok(Self {
             db: RwLock::new(db),
-            charge: Mutex::new(charge),
+            charge: Arc::new(charge::WriterCharge {
+                committed: Mutex::new(charge),
+                quarantined: AtomicBool::new(false),
+            }),
             file_status,
             limits,
             views: Arc::new(AtomicUsize::new(0)),
-            quarantined: AtomicBool::new(false),
             reclamation: AtomicBool::new(false),
         })
     }
@@ -360,7 +362,7 @@ impl EmbeddedStore {
         })
     }
     pub fn snapshot(&self) -> Result<ReadView, StoreError> {
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(StoreError::Unavailable);
         }
         if self.reclamation.load(Ordering::SeqCst) {
@@ -473,7 +475,7 @@ impl EmbeddedStore {
         accept: impl FnOnce() -> Result<(), E>,
         mut checkpoint: impl FnMut(bool),
     ) -> Result<(), FencedStoreError<E>> {
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
         self.validate_batch(&mut batch)?;
@@ -483,7 +485,11 @@ impl EmbeddedStore {
             .map_err(|_| StoreError::Unavailable)?;
         // A successor may acquire the engine writer as commit returns. It must
         // wait for that commit's charge to be published before checking quota.
-        let mut charge = self.charge.lock().map_err(|_| StoreError::Unavailable)?;
+        let mut charge = self
+            .charge
+            .committed
+            .lock()
+            .map_err(|_| StoreError::Unavailable)?;
         if self.requires_reopen() {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
@@ -526,7 +532,7 @@ impl EmbeddedStore {
         accept().map_err(FencedStoreError::Fence)?;
         checkpoint(false);
         if tx.commit().is_err() {
-            self.quarantined.store(true, Ordering::Release);
+            self.charge.quarantined.store(true, Ordering::Release);
             return Err(FencedStoreError::Store(StoreError::CommitUncertain));
         }
         *charge = next_charge;
@@ -609,7 +615,7 @@ impl EmbeddedStore {
         if self.file_status.is_some() {
             return Err(StoreError::Invalid);
         }
-        if self.quarantined.load(Ordering::Acquire) {
+        if self.charge.quarantined.load(Ordering::Acquire) {
             return Err(StoreError::Unavailable);
         }
         if self.live_views() != 0 {

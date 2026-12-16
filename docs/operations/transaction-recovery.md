@@ -46,6 +46,26 @@ separate constraint. Ordinary retained bytes include the resident engine
 allocation. Accepted jobs keep their charge until their physical owners
 retire, even after a client disconnects.
 
+The logical counters describe the most recent committed table on this node.
+Each row exposes `activeCount` and `configuredCount`. When the writer is busy
+or its outcome is uncertain the observation can be unavailable. Treat a
+missing count as unknown.
+
+| Entry after `state-store-` | How to read it |
+| --- | --- |
+| `logical-rows` | All committed records against the hard row limit |
+| `logical-bytes` | Encoded keys, values and outstanding logical reservations against the hard byte limit |
+| `ordinary-row-budget` | Subtract active from configured for rows still available to ordinary growth |
+| `ordinary-byte-budget` | Subtract active from configured for bytes still available to ordinary growth |
+
+While the dispatcher owns the store, ordinary growth leaves two rows and
+8,274 logical bytes for a pause and its original operation receipt. This
+margin is inside the hard limits. For example, 42 committed rows in a
+44-row store can already use the full ordinary row budget. An existing
+pause may occupy part of that margin. A resume must still leave space for
+a future pause. Inspect the original operation before deciding whether
+any work is safe to resume. These observations grant no space or permission.
+
 The engine refuses an ordinary value that exceeds the store's configured
 physical limit before staging its write. A recovery slot reserves work
 capacity. A recovery write still depends on the store's actual I/O and space.

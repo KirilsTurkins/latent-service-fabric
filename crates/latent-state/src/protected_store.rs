@@ -97,7 +97,7 @@ pub enum ProtectedFencedStoreError<E> {
 pub struct ProtectedStoreOwner {
     ready: StoreIoReady<PhysicalStore>,
     failure: Arc<FailureLatch>,
-    file_status: crate::embedded::StoreFileStatus,
+    observation: startup::StoreObservation,
     limits: StoreLimits,
     native_capacity: Arc<native_capacity::NativeBinding>,
 }
@@ -122,7 +122,7 @@ impl Clone for ProtectedStoreOwner {
         Self {
             ready: self.ready.clone(),
             failure: Arc::clone(&self.failure),
-            file_status: self.file_status.clone(),
+            observation: self.observation.clone(),
             limits: self.limits,
             native_capacity: Arc::clone(&self.native_capacity),
         }
@@ -279,12 +279,29 @@ impl ProtectedStoreOwner {
         self.ready.snapshot().map_err(ProtectedStoreError::Io)
     }
 
+    /// Read the committed logical counters for this writer generation. No
+    /// job is admitted and an occupied writer returns no observation.
+    pub fn logical_capacity(
+        &self,
+    ) -> Result<crate::embedded::StoreLogicalCapacity, ProtectedStoreError> {
+        if let Some(error) = self.failure.get() {
+            return Err(error);
+        }
+        let capacity = self
+            .observation
+            .logical
+            .snapshot(self.limits)
+            .map_err(ProtectedStoreError::Store)?;
+        self.failure.get().map_or(Ok(capacity), Err)
+    }
+
     /// Observe the original backing file without admitting an engine job.
     pub fn file_capacity(&self) -> Result<crate::embedded::StoreFileCapacity, ProtectedStoreError> {
         if let Some(error) = self.failure.get() {
             return Err(error);
         }
-        self.file_status
+        self.observation
+            .file
             .capacity()
             .map_err(ProtectedStoreError::Store)
     }

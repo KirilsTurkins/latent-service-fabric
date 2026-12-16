@@ -19,6 +19,21 @@ use crate::store_io::{
     StoreIoStartup,
 };
 
+#[derive(Clone)]
+pub(super) struct StoreObservation {
+    pub(super) file: StoreFileStatus,
+    pub(super) logical: crate::embedded::LogicalObserver,
+}
+
+impl StoreObservation {
+    fn new(store: &PhysicalStore) -> Self {
+        Self {
+            file: store.status.clone(),
+            logical: store.engine().logical_observer(),
+        }
+    }
+}
+
 enum Starting {
     Running(StoreIoStartup<PhysicalStore>),
     Failed(StoreIoOwner<OnceLock<PhysicalStore>>, StoreIoError),
@@ -30,7 +45,7 @@ enum Starting {
 pub struct ProtectedStoreStartup {
     state: Starting,
     failure: Arc<FailureLatch>,
-    file_status: Arc<OnceLock<StoreFileStatus>>,
+    observation: Arc<OnceLock<StoreObservation>>,
     limits: StoreLimits,
     native_capacity: Arc<NativeBinding>,
     original: Option<Arc<NativeReservation>>,
@@ -188,8 +203,8 @@ impl ProtectedStoreOwner {
         };
         let failure = Arc::new(FailureLatch::default());
         let initializer_failure = Arc::clone(&failure);
-        let file_status = Arc::new(OnceLock::new());
-        let initializer_file_status = Arc::clone(&file_status);
+        let observation = Arc::new(OnceLock::new());
+        let initializer_observation = Arc::clone(&observation);
         let limits = config.engine;
         let io = config.io.clone();
         let started = StoreIoOwner::initialize_with_clock(
@@ -212,7 +227,7 @@ impl ProtectedStoreOwner {
                 drop(config);
                 let result = result
                     .inspect(|store| {
-                        let _ = initializer_file_status.set(store.status.clone());
+                        let _ = initializer_observation.set(StoreObservation::new(store));
                     })
                     .map_err(|error| {
                         initializer_failure.record(error);
@@ -243,7 +258,7 @@ impl ProtectedStoreOwner {
         Ok(ProtectedStoreStartup {
             state,
             failure,
-            file_status,
+            observation,
             limits,
             native_capacity,
             original,
@@ -296,13 +311,13 @@ pub(super) fn start_initializer(
 ) -> Result<ProtectedStoreStartup, ProtectedStoreError> {
     let failure = Arc::new(FailureLatch::default());
     let initializer_failure = Arc::clone(&failure);
-    let file_status = Arc::new(OnceLock::new());
-    let initializer_file_status = Arc::clone(&file_status);
+    let observation = Arc::new(OnceLock::new());
+    let initializer_observation = Arc::clone(&observation);
     let started = StoreIoOwner::initialize_with_clock(
         move || {
             initialize(Arc::clone(&initializer_failure))
                 .inspect(|store| {
-                    let _ = initializer_file_status.set(store.status.clone());
+                    let _ = initializer_observation.set(StoreObservation::new(store));
                 })
                 .map_err(|error| {
                     initializer_failure.record(error);
@@ -331,7 +346,7 @@ pub(super) fn start_initializer(
     Ok(ProtectedStoreStartup {
         state,
         failure,
-        file_status,
+        observation,
         limits: reservation.limits,
         native_capacity: Arc::new(NativeBinding::default()),
         original: None,
@@ -407,10 +422,10 @@ impl Future for ProtectedStoreStartup {
                 let mut publish = || ProtectedStoreOwner {
                     ready: ready.take().expect("single readiness publication"),
                     failure: Arc::clone(&this.failure),
-                    file_status: this
-                        .file_status
+                    observation: this
+                        .observation
                         .get()
-                        .expect("initialized file status")
+                        .expect("initialized storage observation")
                         .clone(),
                     limits: this.limits,
                     native_capacity: Arc::clone(&this.native_capacity),

@@ -1,5 +1,9 @@
 use super::{RowMutation, StoreError, StoreLimits};
 use redb::ReadableTable;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 
 /// Node-wide charge used by the writer for its next admission decision.
 /// Includes encoded row keys, values and unconsumed logical reservations.
@@ -20,21 +24,50 @@ impl super::EmbeddedStore {
     /// writer. No value is available across an uncertain commit or quarantine.
     /// This is a node observation, not an attribute of a caller's read view.
     pub fn logical_capacity(&self) -> Result<StoreLogicalCapacity, StoreError> {
-        let charge = self.charge.try_lock().map_err(|error| match error {
+        self.charge.snapshot(self.limits)
+    }
+
+    pub(crate) fn logical_observer(&self) -> LogicalObserver {
+        LogicalObserver(Arc::downgrade(&self.charge))
+    }
+}
+
+/// A status reader never holds a database, view, or storage operation alive.
+/// The quarantine bit belongs to the same writer generation as its charge.
+#[derive(Clone)]
+pub(crate) struct LogicalObserver(std::sync::Weak<WriterCharge>);
+
+impl LogicalObserver {
+    pub(crate) fn snapshot(&self, limits: StoreLimits) -> Result<StoreLogicalCapacity, StoreError> {
+        self.0
+            .upgrade()
+            .ok_or(StoreError::Unavailable)?
+            .snapshot(limits)
+    }
+}
+
+pub(super) struct WriterCharge {
+    pub(super) committed: Mutex<Charge>,
+    pub(super) quarantined: AtomicBool,
+}
+
+impl WriterCharge {
+    fn snapshot(&self, limits: StoreLimits) -> Result<StoreLogicalCapacity, StoreError> {
+        let charge = self.committed.try_lock().map_err(|error| match error {
             std::sync::TryLockError::WouldBlock => StoreError::Capacity,
             std::sync::TryLockError::Poisoned(_) => StoreError::Unavailable,
         })?;
-        if self.requires_reopen() {
+        if self.quarantined.load(Ordering::Acquire) {
             return Err(StoreError::Unavailable);
         }
-        let (ordinary_row_limit, ordinary_byte_limit) = charge.ordinary_limits(self.limits);
+        let (ordinary_row_limit, ordinary_byte_limit) = charge.ordinary_limits(limits);
         Ok(StoreLogicalCapacity {
             ordinary_row_limit,
             ordinary_byte_limit,
             rows: charge.rows,
-            row_limit: self.limits.maximum_rows,
+            row_limit: limits.maximum_rows,
             charged_bytes: charge.bytes,
-            byte_limit: self.limits.maximum_logical_bytes,
+            byte_limit: limits.maximum_logical_bytes,
             value_bytes: charge.value_bytes,
         })
     }

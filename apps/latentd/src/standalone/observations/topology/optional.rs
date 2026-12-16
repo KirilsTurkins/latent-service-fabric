@@ -69,6 +69,8 @@ pub(super) fn state_storage_rows(
     observed: Option<latent_state::store_io::StoreIoSnapshot>,
     maximum_file_bytes: u64,
     file_bytes: Option<u64>,
+    engine: &latent_state::embedded::StoreLimits,
+    logical: Option<latent_state::embedded::StoreLogicalCapacity>,
 ) -> [Row; capacity::STATE_STORAGE_ROWS] {
     let recovery_queued = count(limits.recovery.map_or(0, |limit| limit.queued_jobs));
     let recovery_accepted = count(limits.recovery.map_or(0, |limit| limit.accepted_jobs));
@@ -82,6 +84,39 @@ pub(super) fn state_storage_rows(
             owner,
             maximum_file_bytes,
             file_bytes,
+        ),
+        row(
+            "state-store-logical-rows",
+            "row",
+            owner,
+            count(engine.maximum_rows),
+            logical.map(|s| count(s.rows)),
+        ),
+        row(
+            "state-store-logical-bytes",
+            "byte",
+            owner,
+            count(engine.maximum_logical_bytes),
+            logical.map(|s| count(s.charged_bytes)),
+        ),
+        // The ordinary budget also includes the margin held back for pause.
+        // Count occupied margin only once, including on legacy stores over
+        // the ordinary threshold. Subtract active from configured for free space.
+        row(
+            "state-store-ordinary-row-budget",
+            "row",
+            owner,
+            count(engine.maximum_rows),
+            logical.map(|s| count(s.row_limit - s.ordinary_row_limit.saturating_sub(s.rows))),
+        ),
+        row(
+            "state-store-ordinary-byte-budget",
+            "byte",
+            owner,
+            count(engine.maximum_logical_bytes),
+            logical.map(|s| {
+                count(s.byte_limit - s.ordinary_byte_limit.saturating_sub(s.charged_bytes))
+            }),
         ),
         row(
             "state-store-workers",
