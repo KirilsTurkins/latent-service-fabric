@@ -17,13 +17,17 @@ that artifact and observes the package owners and license texts of every
 redistributed native library. All frontend files, including shared libraries,
 are checked again before candidate assembly.
 
-An actual local source package ran as an unprivileged user in the pinned Ubuntu
-24.04 image, with no Python or LSF checkout in that image, no network and a
-non-ASCII installation path containing spaces. Its `dev doctor` result reported
-Linux without claiming node readiness. This establishes packaged frontend
-startup only. The later authenticated direct-Linux/SSH installation and lifecycle
-runs are recorded in the platform handoff. The helper's selected interpreter
-requirements are described below.
+In a Development candidate, open `sbom.spdx.json` in the verified frontend
+archive to find the `latent-dev` executable and `latent-dev-helper` zipapp.
+Each record includes a path, SHA-256 digest, source revision and the declared
+license for the LSF code. In the WSL bundle the helper path is relative to
+the root of `rootfs.tar`. The Windows controller runs outside that image.
+
+Read `licenses/LSF.txt` for the Elastic License 2.0 and
+`licenses/LSF-NOTICE.txt` for attribution. The Python interpreter, libraries
+and Ubuntu packages retain their own terms. Keep the entire archive and
+[verify the signed selection](../how-to/verify-candidate.md) before use.
+A matching program digest alone cannot authenticate its publisher.
 
 ## Implemented controller contracts
 
