@@ -122,7 +122,10 @@ def build(arguments) -> dict:
     assets.update(counter_assets(materialized / "counter/package"))
     for name in ("LICENSE", "NOTICE"):
         assets[name] = ROOT / name
-    for name in sorted(verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH}):
+    # Let independently distributed applications compare the entire wire
+    # descriptor, including the preparation profile, before first use.
+    client_contract = "sdk/profile/transaction-client-contract.json"
+    for name in sorted(verify.TRANSACTION_SCHEMAS | {verify.TRANSACTION_ABI_PATH, client_contract}):
         assets[name] = ROOT / name
     assets.update({"systemd/lsf.service": ROOT / "packaging/linux/lsf.service",
                    "INSTALL.md": ROOT / "packaging/linux/INSTALL.md",
@@ -159,7 +162,7 @@ def build(arguments) -> dict:
                   "subject": [{"name": name, "digest": {"sha256": files.digest(path)}}
                               for name, path in sorted(assets.items())
                               if name.startswith(("bin/", "examples/echo/", "examples/counter/", "schemas/"))
-                              or name == verify.TRANSACTION_ABI_PATH],
+                              or name in {verify.TRANSACTION_ABI_PATH, client_contract}],
                   "predicate": {"buildDefinition": {"buildType": "https://github.com/KirilsTurkins/latent-service-fabric/native-build/v1",
                   "externalParameters": {"version": package_version, "sourceCommit": commit, "target": verify.TARGET},
                   "internalParameters": {"rustc": compiler, "wasmTools": wasm_tools,

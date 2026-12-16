@@ -60,6 +60,14 @@ def parser() -> argparse.ArgumentParser:
     init.add_argument("--transaction-profile", type=Path,
                       help="Bind an aggregate or order draft to reviewed delivery profiles and named policies")
     init.add_argument("--template-sha256", required=True)
+    from . import external_client
+    client = dev.add_parser("client", help="select one external SDK against a verified native runtime profile")
+    client.add_argument("destination", type=Path)
+    client.add_argument("--language", choices=external_client.LANGUAGES, required=True)
+    client.add_argument("--bundle", required=True)
+    client.add_argument("--index-sha256", required=True)
+    client.add_argument("--runtime-manifest", type=Path, required=True)
+    client.add_argument("--runtime-sha256", required=True)
     verify = dev.add_parser("acquire", help="verify a preprovisioned offline developer bundle into the private cache")
     for option in ("bundle-directory", "publisher-policy", "trusted-root", "verifier"):
         verify.add_argument("--" + option, type=Path, required=True)
@@ -312,12 +320,19 @@ def dispatch(args) -> dict:
             else:
                 require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
                 bundle.publish_cache(args.bundle_directory.absolute(), selected, destination)
-        return {"bundle": name, "target": selected["target"], "sourceCommit": selected["sourceCommit"], "purpose": "candidate"}
-    if args.command in {"provision", "init"}:
+        result = {"bundle": name, "target": selected["target"], "sourceCommit": selected["sourceCommit"], "purpose": "candidate"}
+        from . import external_client
+        if any(row["path"] == external_client.INDEX for row in selected["files"]):
+            result["clientIndexSha256"] = external_client.index_entry(selected)["sha256"]
+        return result
+    if args.command in {"provision", "init", "client"}:
         require(len(args.bundle) == 64 and all(c in "0123456789abcdef" for c in args.bundle), "bundle-id-required")
         cache = root / "bundles" / args.bundle
         selected = bundle.cached(cache)
         require(selected["archive"]["sha256"] == "sha256:" + args.bundle, "verified-bundle-cache-identity")
+        if args.command == "client":
+            from . import external_client
+            return external_client.install(root, cache, selected, args)
         if args.command == "provision":
             require(selected["target"] == "linux-x86_64-wsl-rootfs", "verified-wsl-image-required")
             entry = next((item for item in selected["files"] if item["path"] == "rootfs.tar"), None)
