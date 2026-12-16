@@ -206,8 +206,8 @@ jobs:
           python3 tools/qualify_c_capsules.py --output "$RUNNER_TEMP/c-capsule-authoring"
       - name: Qualify captured C libraries with enforced compiler isolation
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           LSF_REQUIRE_COMPILER_ISOLATION=1 python3 -m unittest tools.tests.test_c_application_dependencies tools.tests.test_c_static_symbols tools.tests.test_captured_compiler_isolation tools.tests.test_application_dependency_tools tools.tests.test_c_dependency_authoring tools.tests.test_c_authoring_frontend
           python3 -m unittest tools.tests.test_application_dependencies
@@ -326,8 +326,8 @@ jobs:
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
           echo "$RUNNER_TEMP/guest-tools" >> "$GITHUB_PATH"
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Execute the actual captured standard library on current default native products
         if: github.ref != 'refs/heads/feat/sdk-690-c-libfetch-http-20261029' && github.ref != 'refs/heads/feat/sdk-690-c-libucl-http-20261029' && github.ref != 'refs/heads/feat/sdk-690-c-outside-capture-20261031'
@@ -570,8 +570,8 @@ jobs:
           version: '0.16.0'
       - name: Install the existing bounded compiler namespace and pinned bindings
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
@@ -632,8 +632,8 @@ jobs:
           version: '0.16.0'
       - name: Install original compiler namespace and binding tools
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 -m pip install --requirement tools/requirements.lock
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"

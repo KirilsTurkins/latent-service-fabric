@@ -29,7 +29,7 @@ pub(super) fn compatible(previous: &InstalledRule, rule: &EffectRule) -> bool {
 
 impl EffectAuthorityOwner {
     /// Install this same weak lower-layer adapter on the node's actual
-    /// PolicyStore and LifecycleAuthorityHandle before either exposes work.
+    /// `PolicyStore` and `LifecycleAuthorityHandle` before either exposes work.
     /// No effect owner, credential, native keeper or reusable grant is retained.
     #[must_use]
     pub fn rejection_observer(&self) -> Arc<dyn AuthorityRejectionObserver> {

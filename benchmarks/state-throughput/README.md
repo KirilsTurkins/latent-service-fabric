@@ -281,6 +281,40 @@ and pending effect pairs. Delivery stays paused. This schedule covers
 postcommit cancellation. Use the commit barrier and staged-cancellation
 tests for earlier boundaries.
 
+## Hold a JetStream acknowledgement
+
+Use the [deferred event runner](../../docs/development/deferred-jetstream.md#run-the-delivery-checks)
+on Linux. Read the `latent.jetstream-backlog.v1` line from the native test.
+The proxy forwards one real publish to JetStream and holds its acknowledgement.
+While that call owns the connection, the protected store accepts 31 more
+commands with distinct keys and seven-byte intents. Compare the samples at
+1, 8 and 32 commands. Only the pending rows and durable payload bytes should
+grow. A claim, buffer charge, publisher and connection belong to the active
+attempt, never to each waiting row.
+
+The proxy closes a connection after 128 frames in either direction.
+The test records durable uncertainty for the interrupted publications. It
+advances the fixture clock only to the scheduled retry time and checks
+the original IDs, duplicate acknowledgements and stream positions 1 through
+32. `heldMicros` measures the time behind the acknowledgement barrier.
+`drainMicros` includes the first pass, the intervening broker and store
+inspections and the scheduled retries. The fixture clock does not measure
+real retry backoff. The final check requires all physical owners to retire.
+
+For the independent tenant control, run the dispatcher with its bounded
+test adapter.
+
+```bash
+cargo test --locked --release -p latent-effects --lib \
+  indexed_hot_tenant_backlog_does_not_starve -- --nocapture
+```
+
+Read `latent.dispatch-tenant-progress.v1`. The first tenant has 40 durable
+records with one active send held. The other tenant must receive an
+acknowledgement before that send is released. The timer starts at dispatcher
+startup and includes scanning and scheduling. Use the signed workload below
+to measure guest cell retirement separately.
+
 ## Saturate the effect byte budget
 
 Use the same inputs with `--hold-backlog` on a **fresh disposable installation**.
