@@ -261,6 +261,21 @@ class CandidateSetup(unittest.TestCase):
             self.assertFalse(error.exception.uncertain)
             run.assert_not_called()
 
+    def test_windows_ssh_has_private_program_data_and_no_ambient_credentials(self):
+        for key in ("identityFile", "knownHosts"):
+            Path(self.ssh[key]).write_bytes(b"fixture")
+        client = backend.Backend(self.ssh, "test-remote", self.root)
+        ambient = {"ProgramData": "untrusted", "SSH_AUTH_SOCK": "agent", "GH_TOKEN": "secret"}
+        for platform in ("win32", "linux"):
+            with self.subTest(platform=platform), patch.dict(os.environ, ambient), patch.object(
+                    sys, "platform", platform), patch.object(backend.process, "run", side_effect=DevError("probe")) as run:
+                with self.assertRaisesRegex(DevError, "probe"):
+                    client.call("hello", {})
+                env = run.call_args.kwargs["env"]
+                self.assertNotIn("SSH_AUTH_SOCK", env)
+                self.assertNotIn("GH_TOKEN", env)
+                self.assertEqual(env.get("ProgramData"), str(self.root) if platform == "win32" else None)
+
     def test_cache_template_digest_binds_each_name_and_language(self):
         entries = []
         index = {"templates": {}}

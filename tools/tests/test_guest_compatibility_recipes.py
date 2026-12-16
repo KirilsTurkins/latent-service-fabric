@@ -117,6 +117,7 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                  *dev_tool_distribution.AUTHORING_FRONTEND_RECIPE,
                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
+                 "tools/dev_workflow/tool_inventory.py", "tools/dev_workflow/tool_manifest.py",
                  "tools/dev_managed_tools.py", "examples/echo-contract/capsule.json",
                  "examples/echo-contract/deployment.json", "tools/dev_workflow/transaction_binding.py",
                  *manifests.values()}
