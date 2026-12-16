@@ -44,8 +44,11 @@ class ReleaseGateTests(unittest.TestCase):
         reports = {}
         for profile in ("local-experimental-v1", "external-capsule-v1"):
             phases = ["initial", "retained", "upgrade"] + (["rootless"] if profile == "local-experimental-v1" else [])
-            results = [{"phase": phase, "passed": True, "sourceCommit": manifest["sourceCommit"], "kernel": "6.8.0-test"}
-                       for phase in phases]
+            results = [{"schemaVersion": "latent.native-vm-guest.v1", "phase": phase, "passed": True,
+                        "profile": profile, "sourceCommit": manifest["sourceCommit"], "kernel": "6.8.0-test",
+                        "archiveSha256": manifest["archive"]["sha256"], "uid": 1000 if phase == "rootless" else 0,
+                        "bootId": "00000000-0000-0000-0000-00000000000" + ("1" if phase == "initial" else "2"),
+                        "checks": ["installer-repeats-offline-publisher-verification"]} for phase in phases]
             results[2]["details"] = {"upgrade": {"fromVersion": previous["version"], "fromCommit": previous["sourceCommit"],
                                                 "toVersion": manifest["version"], "toCommit": manifest["sourceCommit"],
                                                 "unsupportedDowngradeRejected": True}}
@@ -54,10 +57,14 @@ class ReleaseGateTests(unittest.TestCase):
                                 "harnessSourceCommit": manifest["sourceCommit"], "version": manifest["version"],
                                 "archiveSha256": manifest["archive"]["sha256"], "initialBootId": "00000000-0000-0000-0000-000000000001",
                                 "rebootedBootId": "00000000-0000-0000-0000-000000000002", "guestResults": results,
-                                "predecessor": previous, "authentication": {"policy": policy_fixture(manifest)},
+                                "predecessor": previous, "authentication": {"policy": policy_fixture(manifest),
+                                                                            "verifierSha256": "1" * 64,
+                                                                            "trustedRootSha256": "2" * 64},
                                 "image": {"imageSha256": "d" * 64},
                                 "guestPrerequisites": {"noGuestPackageInstallation": True, "ghTrustedBeforeBundle": True,
-                                                       "sshHostKeyPinnedBeforeBoot": True}}
+                                                       "sshHostKeyPinnedBeforeBoot": True, "ghSha256": "1" * 64,
+                                                       "trustedRootSha256": "2" * 64,
+                                                       "network": "qemu-user-restrict-hostforward-ssh-only"}}
         selected = "local-experimental-v1"
         with patch("tools.native_release_gate.files.read", side_effect=lambda path, maximum: encode(reports[path.stem])), \
                 patch("tools.native_release_gate.files.digest", return_value="e" * 64):
@@ -70,7 +77,87 @@ class ReleaseGateTests(unittest.TestCase):
                 reports[selected] = {**original, **change}
                 with self.subTest(change=list(change)), self.assertRaises(InstallError):
                     receipts(Path("synthetic-structural-receipts"), manifest)
+            for index, change in ((3, {"uid": 0}), (2, {"uid": True}), (2, {"archiveSha256": "3" * 64}),
+                                  (3, {"archiveSha256": None}), (0, {"checks": []}), (0, {"phase": "retained"}),
+                                  (1, {"profile": "external-capsule-v1"}), (1, {"bootId": original["initialBootId"]})):
+                reports[selected] = copy.deepcopy(original)
+                reports[selected]["guestResults"][index].update(change)
+                with self.subTest(index=index, change=change), self.assertRaisesRegex(InstallError, "phase-identity"):
+                    receipts(Path("synthetic-structural-receipts"), manifest)
+            for field in ("ghSha256", "trustedRootSha256", "network"):
+                reports[selected] = copy.deepcopy(original)
+                reports[selected]["guestPrerequisites"][field] = "0" * 64
+                with self.subTest(field=field), self.assertRaisesRegex(InstallError, "prerequisites"):
+                    receipts(Path("synthetic-structural-receipts"), manifest)
             reports[selected] = original
+
+    def test_verifier_and_roots_are_measured_before_sending_candidate_bytes(self):
+        from tools.run_native_vm import provision_trust
+        from unittest.mock import Mock
+
+        guest = Mock(profile={"network": "qemu-user-restrict-hostforward-ssh-only"})
+        args = SimpleNamespace(verifier=Path("host-gh"), trusted_root=Path("independent-root"))
+        pins = {"verifierSha256": "1" * 64, "trustedRootSha256": "2" * 64}
+        observed = "".join(str(i) * 64 + "  /opt/lsf-verification/" + name + "\n"
+                           for i, name in enumerate(("gh", "trusted_root.jsonl", "policy.json"), 1)).encode()
+        with patch("tools.run_native_vm.files.digest", return_value="3" * 64):
+            guest.ssh.return_value = observed
+            result = provision_trust(guest, args, Path("policy"), pins)
+            self.assertEqual([call.args[0] for call in guest.copy.call_args_list],
+                             [args.verifier, args.trusted_root, Path("policy")])
+            self.assertEqual(result["ghSha256"], pins["verifierSha256"])
+            self.assertEqual(result["trustedRootSha256"], pins["trustedRootSha256"])
+            for index in (b"1", b"2", b"3"):
+                guest.ssh.return_value = observed.replace(index * 64, b"a" * 64)
+                with self.assertRaisesRegex(InstallError, "verification-inputs-changed"):
+                    provision_trust(guest, args, Path("policy"), pins)
+
+    def test_candidate_package_comparison_rejects_mixed_proof_image_and_reused_boot(self):
+        from tools.check_native_upgrade import compare
+
+        previous, current = fixture()[0], fixture()[0]
+        previous["sourceCommit"] = "b" * 40
+        previous["archive"]["sha256"] = "c" * 64
+        old = {"version": previous["version"], "sourceCommit": previous["sourceCommit"],
+               "archiveSha256": previous["archive"]["sha256"]}
+        current["compatibility"]["upgradeFrom"] = [old]
+        current["version"] += ".vm-pair." + current["sourceCommit"][:16] + "." + "c" * 16
+        for manifest in (previous, current):
+            manifest["files"].append({"path": "examples/counter/component.wasm", "sha256": "d" * 64})
+
+        def proof(source):
+            return {"policy": {"purpose": "candidate", "sourceRef": "refs/heads/development", "sourceCommit": source},
+                    "checksumsSha256": "a" * 64, "attestationSha256": "b" * 64, "verifierSha256": "c" * 64,
+                    "trustedRootSha256": "d" * 64}
+
+        prior, target = (previous, proof(previous["sourceCommit"])), (current, proof(current["sourceCommit"]))
+        image = {"architecture": "x86_64", "distribution": "ubuntu", "imageUrl": "test", "imageSha256": "e" * 64}
+        report = {"predecessorCounterSha256": "d" * 64, "image": image, "predecessorAuthentication": prior[1],
+                  "authentication": target[1], "containerCounter": {"runtimeImage": "test"}}
+        root = Path("selected-integration-inputs")
+
+        def run(external, reuse=False):
+            def load(path, *_):
+                if path.name == "native-vm-profile.json":
+                    return encode(image)
+                return encode(external if path.stem == "external-capsule-v1" else report)
+
+            def result(_report, _manifest, profile, _purpose):
+                prefix = "same" if reuse else profile
+                return {"predecessor": old, "initialBootId": prefix + "1", "rebootedBootId": prefix + "2"}
+
+            with patch("tools.check_native_upgrade.files.read", side_effect=load), \
+                    patch("tools.check_native_upgrade.check_completed_vm", side_effect=result), \
+                    patch("tools.check_native_upgrade.check_container"):
+                return compare(prior, target, root)
+
+        self.assertEqual(len(run(report)["profiles"]), 2)
+        for change in ({"predecessorAuthentication": target[1]}, {"authentication": prior[1]},
+                       {"image": dict(image, imageSha256="a" * 64)}, {"predecessorCounterSha256": "0" * 64}):
+            with self.subTest(field=list(change)), self.assertRaises(InstallError):
+                run({**report, **change})
+        with self.assertRaisesRegex(InstallError, "distinct-profile-boots"):
+            run(report, reuse=True)
 
     def test_counter_gate_requires_both_transitions_and_actual_command_recovery(self):
         from tools.native_release_gate import counter_upgrades

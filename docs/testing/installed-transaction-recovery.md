@@ -1,13 +1,12 @@
 # Installed transaction recovery qualification
 
 The native gateway composes authenticated snapshot, restore, migration and
-effect-close actions through the current protected store. See the [2026-10-15
-progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-15.json) for later
-source-scoped results and remaining qualification limits. The [2026-10-14
-clean-source progress packet](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/recovery970-current-progress-2026-10-14.json)
-retains earlier native and early HTTP controls; complete terminal and pending
-restore/close programmes remain unqualified. Every receipt keeps its actual
-tested source; the earlier 573-case receipt binds its earlier checkpoint.
+effect-close actions through the current protected store. Use the [operator
+walkthrough](../operations/transaction-recovery.md) to recover a command or
+inspect an effect. For repeatable checks, select the [focused native tests](#find-the-focused-native-cases),
+[installed toolchains](#compare-the-six-installed-compilers-and-hosts) and
+[guest and client campaigns](#check-the-executed-guest-and-client-combinations)
+that match the actual deployment and source.
 
 The gateway authenticates the protected-file administrator credential, exact
 tenant and configured publication. It retains current publication/package
@@ -770,6 +769,67 @@ Expect `pausedBeforeDispatch` and `recipientRecords` to equal seven,
 Check the separate [client process costs](../../benchmarks/state-throughput/README.md#external-client-process-costs) in `campaign.clientUsage`.
 Recipient acceptance covers this controlled endpoint only. Keep all
 generated inputs and receipts private.
+
+## Find the focused native cases
+
+Start with a successful `development` push. From a matching checkout, use
+the GitHub CLI account that can read its workflow log.
+
+```bash
+python3 -m tools.transaction_ci --ci-run "$CI_RUN" --checkout "$SOURCE_COMMIT"
+```
+
+The [case selection](../../tools/transaction_ci_cases.json) groups the tests by
+[transaction boundary](https://github.com/KirilsTurkins/latent-service-fabric/issues/403).
+The command resolves the original Rust test job, including jobs carried across
+failed-job reruns. It requires the complete test name in the intended binary
+and a successful suite result. It prints the job, attempt, source, digest and
+line references. Recheck before logs expire.
+
+| Criteria | Use these observations | Limits |
+| --- | --- | --- |
+| 1?8 | Focused native tests for isolation, cancellation, delivery, authority, process loss, migration and compatibility | A simulated sync failure, actual process termination and network uncertainty cover different failures. None demonstrates physical power-loss safety. |
+| 9?11 | `application.rows` for Alice and Bob, `externalClients` for each caller and `campaigns.external` for the target | The external clients share a signed Java target. Their language labels identify the transports. |
+| 12?13 | Per-guest boundary runs, `terminal`, `values`, `early`, `poststage`, `child` and the [Java composition checks](./java-preparation-diagnostics.md) | A denied signature or child import establishes refusal only. Use executed command, query and recovery cases for the positive path. |
+| 14 | The compiler and packaged schedules below | A build, portable refusal and authenticated node execution have separate outcomes. |
+| 15?20 | Native tests plus the browser, retry, migration and client campaigns | Compare original publications, exact attempts and retained payload ownership across restarts. |
+
+The native checks include actual HTTPS reconciliation against a restored
+pending effect. Use the broker and browser runs for real JetStream delivery
+and ingress behavior. A job name alone cannot establish those outcomes.
+
+## Compare the six installed compilers and hosts
+
+Use the repository's authenticated GitHub CLI in the checkout to read the
+small original artifacts from one successful Developer tools run on
+`development`. Supply the exact checkout SHA. The collector reads data without
+running any downloaded binaries.
+
+```bash
+python3 -m tools.transaction_build_matrix \
+  --developer-run "$DEVELOPER_RUN" --checkout "$SOURCE_COMMIT"
+```
+
+The two templates have separate source, recipe, component, companion,
+packaging and signing identities. The build host reports elapsed time in
+nanoseconds for the first source-to-package build, unchanged verification and
+signing. Controller CPU is in nanoseconds. Child user and system CPU are in
+microseconds. The Linux runner and the node have different lifetimes. These
+figures describe compilation, never guest activation or durable I/O.
+
+For a completed [packaged schedule](../development/installed-transaction-rpc.md#check-the-packaged-workflow),
+append `--packaged-run "$PACKAGED_RUN"`. Use the run with both platforms and
+all six Linux compilers. The comparison checks the original producer job and
+attempt, archive digest, common selection, compiler inventory and template
+revision. It checks each installed component against its actual publication
+and recovered result. A project with its own event profile can legitimately
+produce different package bytes than the build job.
+
+The Windows section sums measured CPU for direct child processes in 100 ns
+ticks. It lists missing samples and the largest observed peak working set.
+That figure excludes WSL2 compilers and node processes. The six client
+selections identify installed SDK files. Use the separate external transport
+campaign below to check their behavior against a live node.
 
 ## Check the executed guest and client combinations
 

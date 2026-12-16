@@ -14,6 +14,8 @@ use std::{
 mod contention;
 #[path = "state_throughput/disk_pressure.rs"]
 mod disk_pressure;
+#[path = "state_throughput/file_io.rs"]
+mod file_io;
 
 const WARMUP: usize = 5;
 const SAMPLES: usize = 30;
@@ -56,6 +58,7 @@ struct Report {
     file_bytes_after: u64,
     logical_read_value_bytes: usize,
     logical_written_value_bytes: usize,
+    backing_io: std::collections::BTreeMap<&'static str, file_io::BackingFile>,
     commit: Observation,
     stale_conflict: Observation,
     fresh_point_read: Observation,
@@ -75,7 +78,7 @@ fn main() -> io::Result<()> {
         .write(true)
         .create_new(true)
         .open(&path)?;
-    let (store, _) =
+    let (store, status) =
         EmbeddedStore::open_bounded_file(file, StoreLimits::default(), FILE_LIMIT_BYTES)
             .map_err(storage)?;
     store
@@ -101,21 +104,23 @@ fn main() -> io::Result<()> {
         *previous = next;
         Ok(())
     };
-    let commit = measure(|| write_next(&mut current))?;
+    let (commit, commit_io) = file_io::measure(&status, true, || write_next(&mut current))?;
     let stale = vec![0xff; VALUE_BYTES];
-    let stale_conflict = measure(|| match store.apply(change(&primary, &stale, &stale)) {
-        Err(StoreError::Conflict) => Ok(()),
-        Err(error) => Err(error),
-        Ok(()) => Err(StoreError::Corrupt),
+    let (stale_conflict, conflict_io) = file_io::measure(&status, false, || {
+        match store.apply(change(&primary, &stale, &stale)) {
+            Err(StoreError::Conflict) => Ok(()),
+            Err(error) => Err(error),
+            Ok(()) => Err(StoreError::Corrupt),
+        }
     })?;
-    let fresh_point_read = measure(|| {
+    let (fresh_point_read, point_io) = file_io::measure(&status, false, || {
         let view = store.snapshot()?;
         if view.get(&primary)?.as_deref() != Some(current.as_slice()) {
             return Err(StoreError::Corrupt);
         }
         Ok(())
     })?;
-    let bounded_prefix_scan = measure(|| {
+    let (bounded_prefix_scan, prefix_io) = file_io::measure(&status, false, || {
         let view = store.snapshot()?;
         let page = view.scan_after(Family::State, PREFIX, None, ROWS, 4096)?;
         if page.rows.len() != ROWS || page.resume.is_some() {
@@ -128,23 +133,16 @@ fn main() -> io::Result<()> {
     let reclamation = measure_reclamation(&store, &path, &primary, &mut current, write_next)?;
     let file_bytes_after = std::fs::metadata(&path)?.len();
     drop(store);
-    let reopen_and_verify = measure(|| {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&path)
-            .map_err(|_| StoreError::Unavailable)?;
-        let (reopened, _) =
-            EmbeddedStore::open_bounded_file(file, StoreLimits::default(), FILE_LIMIT_BYTES)?;
-        let view = reopened.snapshot()?;
-        if view.get(&primary)?.as_deref() != Some(current.as_slice()) {
-            return Err(StoreError::Corrupt);
-        }
-        Ok(())
-    })?;
+    let reopen_and_verify = check_reopen(&path, &primary, &current)?;
     let disk_pressure = disk_pressure::measure(&root.path().join("disk-pressure.redb"))?;
     let report = Report {
-        profile: "latent.state-throughput.embedded-file.v4",
+        profile: "latent.state-throughput.embedded-file.v5",
+        backing_io: std::collections::BTreeMap::from([
+            ("commit", commit_io),
+            ("staleConflict", conflict_io),
+            ("freshPointRead", point_io),
+            ("boundedPrefixScan", prefix_io),
+        ]),
         os: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
         warmup_per_case: WARMUP,
@@ -167,6 +165,27 @@ fn main() -> io::Result<()> {
     };
     println!("{}", serde_json::to_string(&report)?);
     Ok(())
+}
+
+fn check_reopen(
+    path: &std::path::Path,
+    primary: &RowKey,
+    current: &[u8],
+) -> io::Result<Observation> {
+    measure(|| {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|_| StoreError::Unavailable)?;
+        let (reopened, _) =
+            EmbeddedStore::open_bounded_file(file, StoreLimits::default(), FILE_LIMIT_BYTES)?;
+        let view = reopened.snapshot()?;
+        if view.get(primary)?.as_deref() != Some(current) {
+            return Err(StoreError::Corrupt);
+        }
+        Ok(())
+    })
 }
 
 fn measure_reclamation(

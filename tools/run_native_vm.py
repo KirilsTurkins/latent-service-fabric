@@ -22,7 +22,7 @@ import urllib.request
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.native_release_gate import counter_upgrades
+from tools.native_release_gate import check_guest_results
 from tools.native_runtime import archive, files, verify
 from tools.native_runtime.common import InstallError, document, encode, execute, require
 
@@ -196,6 +196,31 @@ def fixture_inputs(guest, fixture, location):
     return inputs
 
 
+def install_input(guest, source, destination, mode):
+    scratch = "/home/lsf-test/provision/input"
+    guest.copy(source, scratch)
+    guest.ssh(["sudo", "install", "-o", "root", "-g", "root", "-m", mode, scratch, destination])
+    guest.ssh(["rm", "--", scratch])
+
+
+def provision_trust(guest, args, policy, authentication):
+    # Check the bytes in the guest before it receives any candidate files.
+    trust = ((args.verifier, "gh", "0755", authentication["verifierSha256"]),
+             (args.trusted_root, "trusted_root.jsonl", "0644", authentication["trustedRootSha256"]),
+             (policy, "policy.json", "0644", files.digest(policy)))
+    destinations, expected = [], []
+    for source, name, mode, digest in trust:
+        path = "/opt/lsf-verification/" + name
+        install_input(guest, source, path, mode)
+        destinations.append(path)
+        expected.append(f"{digest}  {path}")
+    actual = guest.ssh(["sha256sum", "--", *destinations], maximum=2048)
+    require(actual.decode().splitlines() == expected, "independent-guest-verification-inputs-changed")
+    return {"ghSha256": authentication["verifierSha256"], "trustedRootSha256": authentication["trustedRootSha256"],
+            "ghTrustedBeforeBundle": True, "noGuestPackageInstallation": True, "sshHostKeyPinnedBeforeBoot": True,
+            "network": guest.profile["network"]}
+
+
 def provision(guest, args, policy, root, report):
     release = args.release_directory
     metadata = document(files.read(release / "release.json"))
@@ -208,12 +233,10 @@ def provision(guest, args, policy, root, report):
                         if entry["path"] == "examples/counter/component.wasm"), None)
     guest.ssh(["sudo", "install", "-d", "-m", "0755", "/opt/lsf-native-test", "/opt/lsf-native-test/release", "/opt/lsf-verification"])
     guest.ssh(["install", "-d", "-m", "0700", "/home/lsf-test/provision"])
+    report["guestPrerequisites"] = provision_trust(guest, args, policy, report["authentication"])
     inputs = [(release / name, "/opt/lsf-native-test/release/" + name, "0644") for name in
               (metadata["archive"]["name"], "release.json", "lsf-install.pyz", "SHA256SUMS", "SHA256SUMS.sigstore.json")]
-    inputs += [(args.verifier, "/opt/lsf-verification/gh", "0755"),
-               (args.trusted_root, "/opt/lsf-verification/trusted_root.jsonl", "0644"),
-               (policy, "/opt/lsf-verification/policy.json", "0644"),
-               (ROOT / "tools/native_vm_guest.py", "/opt/lsf-native-test/guest.py", "0644")]
+    inputs.append((ROOT / "tools/native_vm_guest.py", "/opt/lsf-native-test/guest.py", "0644"))
     plan = {"version": args.version, "sourceCommit": args.commit, "sourceRef": args.source_ref,
             "profile": args.profile, "purpose": args.purpose, "releaseDirectory": "/opt/lsf-native-test/release",
             "publisherPolicy": "/opt/lsf-verification/policy.json", "trustedRoot": "/opt/lsf-verification/trusted_root.jsonl",
@@ -235,6 +258,7 @@ def provision(guest, args, policy, root, report):
         require(previous_policy["purpose"] == args.purpose and previous_policy["version"] != args.version, "distinct-approved-native-predecessor-required")
         previous_trust = verify.PublisherTrust(args.predecessor_policy, args.trusted_root, args.verifier, args.purpose == "candidate")
         with verify.release(args.predecessor_directory, previous_policy["version"], previous_trust) as previous:
+            report["predecessorAuthentication"] = previous.authentication
             predecessor = {"version": previous.metadata["version"], "sourceCommit": previous.metadata["sourceCommit"],
                            "archiveSha256": previous.metadata["archive"]["sha256"]}
             if args.predecessor_sha256:
@@ -267,15 +291,9 @@ def provision(guest, args, policy, root, report):
         report["predecessor"] = predecessor
     files.create(root / "plan.json", encode(plan))
     inputs.append((root / "plan.json", "/opt/lsf-native-test/plan.json", "0644"))
-    for ordinal, (source, destination, mode) in enumerate(inputs):
-        temporary = "/home/lsf-test/provision/input-" + str(ordinal)
-        guest.copy(source, temporary)
-        guest.ssh(["sudo", "install", "-o", "root", "-g", "root", "-m", mode, temporary, destination])
-        guest.ssh(["rm", "--", temporary])
+    for source, destination, mode in inputs:
+        install_input(guest, source, destination, mode)
     return metadata
-    report["guestPrerequisites"] = {"ghSha256": files.digest(args.verifier), "ghTrustedBeforeBundle": True,
-                                    "noGuestPackageInstallation": True, "sshHostKeyPinnedBeforeBoot": True,
-                                    "network": guest.profile["network"]}
 
 
 def run(args):
@@ -333,8 +351,8 @@ def run(args):
                     phase("upgrade")
                 if args.profile == "local-experimental-v1":
                     phase("rootless", "lsf-test")
+                check_guest_results(report, manifest, upgrading=args.predecessor_directory is not None)
                 if args.predecessor_directory is not None:
-                    counter_upgrades(report, manifest)
                     report["gaps"] = []
             finally:
                 guest.close()
@@ -345,9 +363,11 @@ def run(args):
                     public_lines = [line for line in serial.splitlines() if re.match(r"^\[[ 0-9.]+\]", line)]
                     report["bootKernelDiagnostics"] = public_lines[-24:]
             if args.qualify_container:
+                from tools.check_native_upgrade import check_container
                 from tools.container_runtime.qualification_counter import qualify_candidate
                 require("counterComponentSha256" in report, "packaged-container-counter-required")
                 report["containerCounter"] = qualify_candidate(args, root, root / "publisher-policy.json", root / "admission")
+                check_container(report["containerCounter"], manifest)
             report["passed"] = True
             report["acceptanceComplete"] = not report["gaps"]
     except (InstallError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:

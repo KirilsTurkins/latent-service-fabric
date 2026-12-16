@@ -188,6 +188,7 @@ fn interrupted_compaction_sync_and_late_native_return_never_claim_clean_completi
             "sync-compact.redb"
         });
         let (store, status) = retained(&path);
+        let before = status.activity().unwrap();
         let mut bound = limits();
         if late {
             status.delay_next_compaction_sync(1200);
@@ -212,8 +213,14 @@ fn interrupted_compaction_sync_and_late_native_return_never_claim_clean_completi
         if !report.engine_completed {
             assert_eq!(report.changed, None);
         }
+        let after = status.activity().unwrap();
         if late {
             assert!(report.elapsed_micros >= 1_000_000);
+            assert!(after.sync_nanos - before.sync_nanos >= 1_000_000_000);
+            assert_eq!(after.failed_syncs, before.failed_syncs);
+        } else {
+            assert_eq!(after.failed_syncs, before.failed_syncs + 1);
+            assert!(after.failed_operations > before.failed_operations);
         }
         assert_eq!(store.snapshot().err(), Some(StoreError::Unavailable));
         drop(store);

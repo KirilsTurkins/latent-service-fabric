@@ -6,6 +6,9 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::StoreError;
+mod activity;
+use activity::Completion;
+pub use activity::StoreFileActivity;
 mod compaction;
 use compaction::{IoKind, IoState};
 
@@ -109,6 +112,7 @@ impl BoundedFile {
             close: Arc::new(AtomicU8::new(0)),
             io: Arc::new(Mutex::new(IoState {
                 file_bytes,
+                activity: StoreFileActivity::default(),
                 maximum_file_bytes: maximum,
                 active: None,
                 last: None,
@@ -147,6 +151,7 @@ impl StorageBackend for BoundedFile {
         self.status.charge(IoKind::Other, 0, None)?;
         let result = self.inner.len();
         self.status.observed(
+            Completion::Metadata,
             result.as_ref().ok().map(|length| (*length, true)),
             result.is_ok(),
         )?;
@@ -161,7 +166,8 @@ impl StorageBackend for BoundedFile {
         )?;
         self.status.charge(IoKind::Read, out.len(), None)?;
         let result = self.inner.read(offset, out);
-        self.status.observed(None, result.is_ok())?;
+        self.status
+            .observed(Completion::Read(out.len()), None, result.is_ok())?;
         result
     }
 
@@ -171,16 +177,19 @@ impl StorageBackend for BoundedFile {
         #[cfg(test)]
         if len > self.status.io.lock().unwrap().file_bytes {
             if let Some(kind) = self.status.fail_growth.lock().unwrap().take() {
+                self.status.observed(Completion::Metadata, None, false)?;
                 return Err(io::Error::from(kind).into());
             }
         }
         let result = self.inner.set_len(len);
-        self.status.observed(Some((len, true)), result.is_ok())?;
+        self.status
+            .observed(Completion::Metadata, Some((len, true)), result.is_ok())?;
         result
     }
 
     fn sync_data(&self) -> Result<(), BackendError> {
         self.status.charge(IoKind::Other, 0, None)?;
+        let started = std::time::Instant::now();
         #[cfg(test)]
         {
             let millis = self.status.delay_sync_millis.swap(0, Ordering::AcqRel);
@@ -190,10 +199,13 @@ impl StorageBackend for BoundedFile {
         }
         #[cfg(test)]
         if self.status.fail_sync.swap(false, Ordering::AcqRel) {
+            self.status
+                .observed(Completion::Sync(started.elapsed()), None, false)?;
             return Err(io::Error::other("injected store sync failure").into());
         }
         let result = self.inner.sync_data();
-        self.status.observed(None, result.is_ok())?;
+        self.status
+            .observed(Completion::Sync(started.elapsed()), None, result.is_ok())?;
         result
     }
 
@@ -204,8 +216,11 @@ impl StorageBackend for BoundedFile {
         self.check(end)?;
         self.status.charge(IoKind::Write, data.len(), end)?;
         let result = self.inner.write(offset, data);
-        self.status
-            .observed(end.map(|end| (end, false)), result.is_ok())?;
+        self.status.observed(
+            Completion::Write(data.len()),
+            end.map(|end| (end, false)),
+            result.is_ok(),
+        )?;
         result
     }
 

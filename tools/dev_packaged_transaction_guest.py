@@ -91,9 +91,12 @@ def verify(root, layout, directory, *, after_edit=False):
             and remote['deployment']['manifest']['spec']['publication'] == deployment['publication'],
             'last-confirmed-deployment-changed')
     transaction_profile.ensure_prepared(control, deployment)
+    language = state.load(root, 'project.json')['descriptor']['language']
+    require(language in operator.SUPPORT, 'reviewed-transaction-runtime-required')
     state.atomic(directory, 'read.json', {'stateReadBytes': 4194304, 'stateWriteBytes': 0, 'effectCount': 0,
-        'memoryBytes': 67108864, 'cpuFuel': 100000000, 'outboundRequests': 0, 'childCalls': 0,
-        'blobReadBytes': 0, 'blobWriteBytes': 0, 'wallTimeLimitMillis': 5000, 'logBytes': 0})
+        'memoryBytes': 134217728 if language in {'dotnet', 'typescript'} else 67108864,
+        'cpuFuel': 100000000 if language in {'c', 'rust'} else 1000000000, 'outboundRequests': 0, 'childCalls': 0,
+        'blobReadBytes': 0, 'blobWriteBytes': 0, 'wallTimeLimitMillis': 120000, 'logBytes': 0})
     read = successful(app.call('transaction', 'query', '--namespace', operator.NAMESPACE, '--incarnation', '1',
         '--route', operator.NAME, '--service', operator.SERVICE, '--contract', operator.CONTRACT,
         '--function', 'query', '--input', '-', '--budget', directory / 'read.json', stdin=b'[]'))
@@ -108,9 +111,16 @@ def verify(root, layout, directory, *, after_edit=False):
             'accepted': accepted, 'afterEdit': after_edit}
 
 
+def workspace_language(workspace):
+    schedule = {f'test-tx-{language}-direct': language for language in operator.SUPPORT}
+    schedule.update({f'test-tx-c-{target}': 'c' for target in ('ssh', 'wsl', 'container')})
+    require(isinstance(workspace, str) and workspace in schedule, 'closed-disposable-transaction-schedule')
+    return schedule[workspace]
+
+
 def run(workspace, mode, packet):
-    require(os.geteuid() != 0 and workspace in {'test-tx-c-direct', 'test-tx-c-ssh', 'test-tx-c-wsl', 'test-tx-c-container'},
-            'closed-disposable-transaction-schedule')
+    require(os.geteuid() != 0, 'unprivileged-transaction-workspace-required')
+    language = workspace_language(workspace)
     root = state.workspace(helper.root_directory(create=False), workspace)
     layout, current = helper.installation(root)
     node = decode(paths.read(layout.node.parent, layout.node.name))
@@ -122,7 +132,10 @@ def run(workspace, mode, packet):
         paths.private_root(directory)
         require(digest(paths.read(directory, 'owner', 32)) == packet['owner'], 'original-event-peer-owner')
         if mode == 'configure':
-            return operator.configure(root, layout, current, directory)
+            require(packet['language'] == language, 'workspace-transaction-compiler-mismatch')
+            return operator.configure(root, layout, current, directory, language)
+        require(state.load(root, 'project.json')['descriptor']['language'] == language,
+                'workspace-transaction-application-mismatch')
         if mode in {'review', 'activate'}:
             return operator.select(root, layout, current, directory, activate=mode == 'activate')
         if mode == 'policy':

@@ -1,10 +1,8 @@
 # Transactional keyed-state throughput
 
-**Status: specified, not a new benchmark result.** Development implements
-configured transactional state, bounded queries and host-owned commit/recovery
-paths; see the [current architecture](../../docs/architecture/state-and-effects.md).
-This directory's `benchmark.toml` still specifies a throughput campaign and does
-not establish completion of Phase 4 qualification.
+Use the controls below to measure the [transactional store](../../docs/architecture/state-and-effects.md)
+on the target Linux host. The scenarios in `benchmark.toml` also cover guest
+execution, recovery and providers. Record those observations separately.
 
 ## Bounded backing-store control
 
@@ -21,7 +19,18 @@ operations per case. The cases cover durable commits, stale conflicts, fresh
 point reads, bounded prefix scans and clean reopen with verification of the
 last committed value. The JSON reports p50, p95 and p99
 latencies, completed operation rates, logical value bytes and the file size
-before and after the run. Two fixed writers also run 30 paired rounds for one
+before and after the run.
+
+The v5 report's `backingIo` section separates backend transfer counts, bytes
+and `sync_data` latency from the four serial operations. Each series excludes
+warm-up. Each committed edit must complete a sync. A zero sync count has a
+null latency. A failed transfer, counter overflow or overwritten timing sample
+invalidates the measurement. Each file keeps only the last 32 successful sync
+durations and fixed counters, shared across every namespace. These timings
+include kernel and scheduling time. Cached file reads need no device access,
+and a completed sync cannot establish hardware power-loss behavior.
+
+Two fixed writers also run 30 paired rounds for one
 shared key and 30 for independent keys. Each round captures both preconditions
 from the same view before dispatch. The sample requires one commit and one
 conflict per shared-key round and two commits per independent-key round.

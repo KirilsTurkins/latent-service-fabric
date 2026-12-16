@@ -287,10 +287,11 @@ python3 tools/transaction_client_conversions.py --check
 python3 tools/transaction_client_rust_shapes.py --check
 ```
 
-This source milestone includes six model sets and all six current transport facades.
-The six transport suites include real-node command, rejection and lost-response
-scenarios. Compare their executed evidence separately from [signed guest results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/phase4-guest-progress-2026-11-09.md)
-and the [browser reference application](../../examples/stateful-reference/README.md).
+The six clients use a common operation profile. The [installed client
+walkthrough](../learn/install-a-transaction-client.mdx) selects the SDK without
+a guest compiler. Compare the [client and guest executions](../testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+separately. The [browser application](../../examples/stateful-reference/README.md)
+uses only the purpose-specific HTTP routes.
 
 The real-node command, query, stale-edit, rejection and lost-response probes
 share the `examples:transactional-aggregate/api@1.0.0` fixture contract. Set

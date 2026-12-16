@@ -166,5 +166,103 @@ class Settlement(unittest.TestCase):
             target[key] = saved
 
 
+class NativeCI(unittest.TestCase):
+    def test_require_the_named_binary_a_real_pass_and_a_completed_suite(self):
+        from tools.transaction_ci import cases, passed
+        groups, _ = cases()
+        self.assertEqual({row['criterion'] for row in groups}, {*range(1, 9), *range(15, 21)})
+        checked = {name for row in groups for name in row['tests']}
+        self.assertGreaterEqual(len(checked), 100)
+        selected = {'latent_state::model::conflict'}
+        start = '     Running unittests src/lib.rs (target/debug/deps/latent_state-0102030405060708)'
+        ok = 'test model::conflict ... ok'
+        end = 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'
+
+        def observe(*lines):
+            data = ''.join('2026-01-02T03:04:05.0000000Z ' + line + '\n' for line in lines)
+            return passed(data.encode(), selected)
+
+        self.assertEqual(observe('\x1b[32m' + start + '\x1b[0m', ok, end), {'latent_state::model::conflict': 2})
+        for lines in ((start, ok), (start, ok, end.replace('ok.', 'FAILED.')),
+                      (start.replace('latent_state', 'other'), ok, end),
+                      (start, '  "logTail": "' + ok + '"', end), (start, ok.replace('ok', 'ignored'), end)):
+            with self.subTest(lines=lines):
+                self.assertEqual(observe(*lines), {})
+
+
+class Distribution(unittest.TestCase):
+    def test_build_rejects_mixed_components_profiles_and_absent_measurements(self):
+        from tools import transaction_build_matrix as matrix
+
+        cost = {key: 1 for key in matrix.TIMERS}
+        measured = {phase: cost for phase in ("sourceToPackage", "unchangedVerification", "signing")}
+        value = {"outsideCheckout": True, "cacheHit": True, "authorPathIncludesSpacesAndUnicode": True,
+                 "portable": "unsupported", "nodeQualified": False, "signedComponent": sha(1),
+                 "signedCompanion": sha(2), "signedPackage": sha(3), "testSigner": sha(4),
+                 "buildHost": {"platform": "linux-x86_64", **measured},
+                 "build": {"schemaVersion": "latent.dev.build.v1", "hostAbi": matrix.TRANSACTION_HOST_ABI,
+                           "host": "linux-x86_64", "target": "wasm-component", "authority": "observed-local-build",
+                           "packager": sha(5), "template": {"ownerIssue": matrix.LANGUAGES["rust"],
+                           "revision": "a" * 40, "sha256": sha(6)}, "buildKey": sha(7), "recipe": sha(8),
+                           "source": sha(9), "toolInventory": sha(10),
+                           "artifacts": {"component": sha(1), "transactionBinding": sha(2)},
+                           "package": {"kind": "capsule", "packageDigest": sha(11), "componentDigest": sha(1),
+                                       "executionAuthorized": False, "trustEvaluated": False}}}
+        def verify(row):
+            return matrix.template(row, "rust", "a" * 40, sha(5))
+        self.assertEqual(verify(value)["buildHost"], measured)
+        for change in ({"signedComponent": sha(5)}, {"signedCompanion": sha(8)}, {"nodeQualified": True},
+                       {"build": dict(value["build"], hostAbi="stateless")}, {"portable": "passed"},
+                       {"buildHost": dict(value["buildHost"], signing=dict(cost, wallNs=False))}):
+            with self.subTest(field=list(change)), self.assertRaises(ValueError):
+                verify({**value, **change})
+
+    def test_installed_application_rejects_changed_toolchain_or_event(self):
+        from tools import transaction_installed_matrix as matrix
+
+        source = "e" * 40
+        template = {"template": sha(2), "toolInventory": sha(3)}
+        builds = {"checkout": source, "languages": {"go": {
+            "toolBundle": sha(1), "templates": {"transactional-aggregate": template}}}}
+        install = {"sourceCommit": source, "version": "version", "profile": "local-experimental-v1",
+                   "releaseManifestSha256": sha(8), "archiveSha256": sha(9)}
+        tools = {"publisherAuthenticated": True, "language": "go", "sourceCommit": source,
+                 "hostAbi": matrix.TRANSACTION_HOST_ABI, "bundle": sha(1)[7:], "version": "version"}
+        build = {"hostAbi": matrix.TRANSACTION_HOST_ABI, "template": {"revision": source, "sha256": sha(2)},
+                 "toolInventory": sha(3), "artifacts": {"component": sha(4)}, "source": sha(5), "packager": sha(6)}
+        original = {"accepted": {"sequence": 1, "effectId": "effect", "payloadSha256": sha(7)},
+                    "commandId": "command", "attemptId": "attempt"}
+        value = {"language": "go", "passed": True, "target": "direct", "tools": tools, "installation": install,
+                 "build": build, "publication": {"publication": "p", "deployed": False, "componentDigest": sha(4)},
+                 "activation": {"publication": "p", "activated": True}, "namespace": {"audited": True},
+                 "management": {"node": "same", "state": "ready"}, "active": {"node": "same", "state": "ready"},
+                 "afterCreate": {"node": "same", "state": "stopped", "reaped": True,
+                                 "cleanShutdown": True, "dataRetained": True},
+                 "retained": {**original, "publication": "p", "retainedCount": "1"},
+                 "discarded": {**original, "applications": 1, "commit": {"effectIds": ["effect"]}},
+                 "originalSource": sha(10), "preservedSource": sha(10), "watchExercised": False,
+                 "purge": {"state": "purged"}, "retirement": {"peerRetired": True}}
+        value.update({name: {"status": "passed"} for name in ("firstRead", "rejected", "freshRead")})
+        value.update({name: {"publication": "p"} for name in ("review", "authority", "deployment")})
+        def verify(row):
+            return matrix.application(row, builds, "go", "direct")
+        self.assertEqual(verify(value)["runtime"], sha(9))
+        for change in ({"tools": dict(tools, bundle=sha(11)[7:])}, {"build": dict(build, toolInventory=sha(12))},
+                       {"afterCreate": dict(value["afterCreate"], dataRetained=False)},
+                       {"active": dict(value["active"], node="another")},
+                       {"discarded": dict(value["discarded"], applications=2)}, {"watchExercised": True},
+                       {"retained": dict(value["retained"], attemptId="other")}, {"preservedSource": sha(11)}):
+            with self.subTest(field=list(change)), self.assertRaises(ValueError):
+                verify({**value, **change})
+
+    def test_windows_cost_never_attributes_a_guest_or_missing_process_to_the_frontend(self):
+        from tools.transaction_installed_matrix import windows_cost
+        sample = {"available": True, "scope": "windows-direct-process", "user100ns": 8, "system100ns": 4}
+        result = windows_cost([{"windowsProcess": sample}, {}, {"windowsProcess": {"available": False}}])
+        self.assertEqual((result["processes"], result["user100ns"], result["memorySamples"]), (1, 8, 0))
+        with self.assertRaises(ValueError):
+            windows_cost([{"windowsProcess": dict(sample, scope="linux-guest")}])
+
+
 if __name__ == "__main__":
     unittest.main()

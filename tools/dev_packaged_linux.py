@@ -64,6 +64,13 @@ def run(config, output):
         executable = extract(Path(config['artifacts']['linux']), manifest, output / 'frontend')
         helper_sha = digest(output / 'frontend/helper.pyz')
         require(helper_sha == config['linuxHelperSha256'], 'same-authenticated-helper-required')
+        language = config.get('transactionLanguage', 'c')
+        require(language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript'), 'selected-guest-language')
+        report['transactionLanguage'] = language
+        if __package__:
+            from .dev_packaged_transaction import campaign as transactions
+        else:
+            from dev_packaged_transaction import campaign as transactions
         for kind in ('linux', 'ssh'):
             selected = {'kind': 'linux', 'python': '/usr/local/bin/python3.13',
                 'helper': str(output / 'frontend/helper.pyz'), 'helperSha256': helper_sha} if kind == 'linux' else config['sshBackend']
@@ -75,6 +82,13 @@ def run(config, output):
             backend = root / 'backend.json'
             write_json(backend, selected)
             observation['hostDoctor'] = api.call('doctor')
+            if language != 'c':
+                observation['authenticatedFrontend'] = acquire(api, config, config['artifacts']['linux'], 'linux-x86_64')
+                observation['transactionApplication'] = transactions(api, config, helper_sha, 'direct',
+                                                                     backend_config=backend, language=language)
+                observation['passed'] = True
+                report.update(passed=True, cleanup='owned-transaction-workspace-purged-author-source-retained')
+                return report
             observation['bundleRejections'] = negative_bundles(api, config, target='linux-x86_64')
             observation['authenticatedFrontend'] = acquire(api, config, config['artifacts']['linux'], 'linux-x86_64')
             if kind == 'ssh':
@@ -124,10 +138,6 @@ def run(config, output):
             observation['watchApplication'] = watch_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
             write_json(output / 'observation.json', report)
             observation['closedProfile'] = node_campaign(api, config, helper_sha, backend_config=api.root / 'backend.json')
-            if __package__:
-                from .dev_packaged_transaction import campaign as transactions
-            else:
-                from dev_packaged_transaction import campaign as transactions
             observation['transactionApplication'] = transactions(api, config, helper_sha,
                 'direct' if kind == 'linux' else 'ssh', backend_config=api.root / 'backend.json')
             observation['passed'] = True

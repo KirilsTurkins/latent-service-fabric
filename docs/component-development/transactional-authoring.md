@@ -159,6 +159,26 @@ dev trust --workspace $Workspace --project "$Project"
 dev build --workspace $Workspace --project "$Project"
 ```
 
+Run `dev doctor --workspace $Workspace --transaction` on a disposable
+workspace after the build. The same check works for a named order draft.
+Compare the selected template, component, companion and state schema digests
+with the application you reviewed. Check the required imports and dispatch
+providers against the installation. Keep policy names and credentials in
+their protected files.
+
+| Local stage | Next action |
+| --- | --- |
+| `configure-node` | With the node stopped, install state format 2, the Phase 4 budget, providers and a separate invoke credential with its client file. Leave operations empty. |
+| `prepare-signer` | Sign this accepted build with `dev prepare-test` and prepare the protected state roots. |
+| `operations-disabled` | Follow the publication and binding steps. Keep the original operation ID if the response is lost. |
+| `recorded-scope-matched` | Check live authority. If the operator just created a namespace, stop and restart this node to capture its incarnation. Run the read-only query before sending a command. |
+
+This inspection reads the last accepted snapshot. Rebuild after edits.
+It checks the installed ABI and packager, signer when present, local caller
+and the recorded deployment selectors. It sends no request to a node or
+broker and cannot confirm live grants, available storage, or delivery.
+Use the normal `dev doctor --workspace $Workspace` for host checks.
+
 The controller binds the profile to the trusted recipe and captures the
 application's event requirements as a package asset. It checks the signed
 companion, exact import set and package bytes before publishing. Continue

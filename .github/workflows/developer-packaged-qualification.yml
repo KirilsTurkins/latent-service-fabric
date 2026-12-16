@@ -168,7 +168,17 @@ jobs:
           retention-days: 7
 
   linux:
-    name: Actual packaged direct Linux and explicit SSH schedule
+    name: ${{ matrix.schedule }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {guest: c, schedule: 'Actual packaged direct Linux and explicit SSH schedule', receipt: packaged-linux}
+          - {guest: dotnet, schedule: 'Packaged .NET transaction on Linux', receipt: transaction-dotnet}
+          - {guest: go, schedule: 'Packaged Go transaction on Linux', receipt: transaction-go}
+          - {guest: java, schedule: 'Packaged Java transaction on Linux', receipt: transaction-java}
+          - {guest: rust, schedule: 'Packaged Rust transaction on Linux', receipt: transaction-rust}
+          - {guest: typescript, schedule: 'Packaged TypeScript transaction on Linux', receipt: transaction-typescript}
     needs: support
     if: inputs.platform == 'all' || inputs.platform == 'linux'
     runs-on: ubuntu-24.04
@@ -178,8 +188,9 @@ jobs:
         with:
           name: packaged-qualification-support
           path: ${{ runner.temp }}/packaged-support
-      - name: Download only selected Linux, Rust and native candidates
+      - name: Download the exact frontend, transaction compiler and native test runtime
         env:
+          TRANSACTION_LANGUAGE: ${{ matrix.guest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 -B - <<'PY'
@@ -192,12 +203,18 @@ jobs:
           target = Path(os.environ['RUNNER_TEMP']) / 'packaged-candidates'
           target.mkdir()
           selected['artifacts'] = {}
-          for name, kind, artifact in (
+          language = os.environ['TRANSACTION_LANGUAGE']
+          assert language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript')
+          selected['transactionLanguage'] = language
+          candidates = [
               ('linux', 'developer', 'developer-linux-candidate-' + sha),
-              ('rust', 'developer', 'developer-rust-tools-candidate-' + sha),
-              ('cTransaction', 'developer', 'developer-c-transaction-tools-candidate-' + sha),
-              ('clients', 'developer', 'developer-external-clients-candidate-' + sha),
-              ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)):
+              (language + 'Transaction', 'developer', 'developer-' + language + '-transaction-tools-candidate-' + sha),
+              ('native', 'runtime', 'native-runtime-candidate-development-test-' + sha)]
+          if language == 'c':
+              candidates.extend([
+                  ('rust', 'developer', 'developer-rust-tools-candidate-' + sha),
+                  ('clients', 'developer', 'developer-external-clients-candidate-' + sha)])
+          for name, kind, artifact in candidates:
               destination = target / name
               subprocess.run(['gh', 'run', 'download', str(selected['candidateRuns'][kind]['id']),
                   '--repo', 'KirilsTurkins/latent-service-fabric', '--name', artifact, '--dir', str(destination)],
@@ -219,9 +236,11 @@ jobs:
           cd "$RUNNER_TEMP/packaged-support"
           python3 -I -B dev_packaged_linux_host.py --inputs inputs.json --output "$RUNNER_TEMP/packaged-linux"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.guest == 'c'
         with:
           node-version: 24.22.3
       - name: Execute the generated terminal devcontainer against a separate explicit SSH peer
+        if: matrix.guest == 'c'
         run: |
           cd "$RUNNER_TEMP/packaged-support"
           python3 -I -B dev_packaged_container_host.py --inputs inputs.json \
@@ -230,7 +249,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: packaged-linux-observation-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ matrix.receipt }}-observation-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/packaged-linux/host-observation.json
             ${{ runner.temp }}/packaged-linux/observation.json

@@ -140,6 +140,13 @@ def deployment_grants(descriptor, source: Path):
             for name in sorted(selected)]
 
 
+def review_deployment(descriptor, source: Path):
+    grants = deployment_grants(descriptor, source)
+    deployment = decode(paths.read(source, descriptor["artifacts"]["deployment"]))
+    require(deployment["spec"].get("grants") == [], "transaction-profile-cannot-replace-other-grants")
+    return grants
+
+
 def application_client(root, operator, *, original=None):
     """The operator selects one local application actor independently from the project."""
     import os

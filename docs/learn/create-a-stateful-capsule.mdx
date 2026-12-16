@@ -92,15 +92,29 @@ The toolkit uses its captured compiler and binding lock.
 ```shell
 dev trust --workspace "$Workspace" --project "$Project"
 dev build --workspace "$Workspace" --project "$Project"
+dev doctor --workspace "$Workspace" --transaction
+```
+
+Keep the component and package digests. Check the template, required imports
+and dispatch providers under `transactionReview`. If the stage is
+`configure-node`, stop here for the operator. With the node stopped, have
+the operator complete [step 1 of the installation](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate).
+It sets up state format 2, the Phase 4 budget and the reviewed JetStream
+destination with operations disabled. The operator installs the protected
+`transaction-caller.json` outside the project. Use a separate application
+credential with the invoke role.
+
+Repeat the doctor command. On a fresh workspace expect `prepare-signer`.
+Now sign the accepted build and prepare the managed roots.
+
+```shell
 dev prepare-test --workspace "$Workspace" --admission signed-fixture --consent-test-fixtures --tool-root "$TransactionTools"
 dev prepare-state-roots --workspace "$Workspace"
 ```
 
-Keep the component and package digests. The disposable signer is scoped
-to this workspace. The operator must install the reviewed state and
-JetStream configuration with operations initially disabled. Keep the
-caller's protected `transaction-caller.json` separate from the operator
-credentials and the application files.
+The disposable signer is scoped to this workspace and expires. At this
+point the doctor should show `operations-disabled`. You still need the
+operator to admit the publication and authorize each operation.
 
 ## 4. Admit the signed publication
 
@@ -119,8 +133,19 @@ Compare the signed component digest with the build and retain the publication ID
 Stop with `dev down --workspace test-stateful` for the operator's review.
 Start again, apply the reviewed bindings and use
 `dev deploy --workspace test-stateful` for the same publication.
-Stop once more while the operator activates the reviewed selectors. Restart
+Stop once more while the operator activates the reviewed selectors.
+Run `dev doctor --workspace test-stateful --transaction` and check for
+`recorded-scope-matched`. This compares local records only. Restart
 and have the operator create the empty namespace at incarnation one.
+
+**After the operator confirms creation, stop and start the same workspace
+again.** The first startup captured only the namespace management binding.
+Run `dev down --workspace test-stateful`, wait for the node to stop cleanly,
+then run `dev up --workspace test-stateful` in the second terminal. The
+new process can now bind transactions to the actual namespace. Waiting on
+the previous process cannot activate it. Never repeat the create operation
+to fix an unavailable query.
+
 Staging grants permit the guest to request an event. Only the dispatcher
 has permission to send it.
 

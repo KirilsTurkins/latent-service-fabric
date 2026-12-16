@@ -14,6 +14,8 @@ else:
 
 ARCHIVE = 'sha256:61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c'
 ABI = 'lsf-host-abi-phase4-v1'
+SOURCES = {'c': 'app/src/main.c', 'dotnet': 'app/src/Main.cs', 'go': 'app/src/main.go',
+           'java': 'app/src/dev/latent/app/Capsule.java', 'rust': 'app/src/lib.rs', 'typescript': 'app/src/main.ts'}
 MODULES = ('dev_packaged_transaction_guest', 'dev_packaged_transaction_peer', 'dev_packaged_transaction_operator',
            'native_vm_counter', 'nats_test_support', 'nats_deferred_support')
 LAUNCH = r"""
@@ -97,7 +99,7 @@ def initialize(api, config, item):
             result = guest(api, config, item, 'part', part=index, data=data)
             require(result['part'] == index and result['owner'] == item.setdefault('peerOwner', result['owner']),
                     'transaction-peer-transfer-owner')
-    return guest(api, config, item, 'configure')
+    return guest(api, config, item, 'configure', language=item['language'])
 
 
 def external_clients(api, config, installation, acquire):
@@ -147,12 +149,13 @@ def external_clients(api, config, installation, acquire):
             'releaseManifestSha256': expected, 'profile': inventory['profile'], 'execution': False}
 
 
-def application(api, config, helper_sha, target, backend_config, project_parent):
+def application(api, config, helper_sha, target, backend_config, project_parent, language):
     if __package__:
         from .dev_packaged_windows import acquire, inputs, configure_test
     else:
         from dev_packaged_windows import acquire, inputs, configure_test
-    workspace = 'test-tx-c-' + target
+    require(language in SOURCES and (language == 'c' or target == 'direct'), 'transaction-coverage-selection')
+    workspace = 'test-tx-' + language + '-' + target
     if target == 'wsl':
         user = api.call('wsl-workspace', '--workspace', workspace, '--helper-sha256', helper_sha)['user']
     else:
@@ -163,20 +166,22 @@ def application(api, config, helper_sha, target, backend_config, project_parent)
                 'explicit-transaction-test-backend')
         api.call('connect', '--workspace', workspace, '--backend-config', backend_config)
         user = backend.get('user', pwd.getpwuid(os.getuid()).pw_name)
-    item = {'workspace': workspace, 'helperSha256': helper_sha, 'user': user, 'target': target}
-    candidate = config['artifacts']['cTransaction']
-    runtime, tools = inputs(api, config, 'c', 19, transaction=True)
+    item = {'workspace': workspace, 'helperSha256': helper_sha, 'user': user, 'target': target, 'language': language}
+    candidate = config['artifacts'][language + 'Transaction']
+    runtime, tools = inputs(api, config, language, 19, transaction=True)
     item['installation'] = api.call('install', '--workspace', workspace, '--runtime-inputs', runtime, timeout=1200)
-    if target == 'direct':
+    if target == 'direct' and language == 'c':
         item['externalClientSelections'] = external_clients(api, config, item['installation'], acquire)
     item['tools'] = api.call('install-tools', '--workspace', workspace, '--tool-inputs', tools, timeout=1800)
     require(item['tools']['publisherAuthenticated'] is True and item['tools']['hostAbi'] == ABI
+            and item['tools']['language'] == language
             and item['tools']['sourceCommit'] == config['sourceCommit'], 'authenticated-transaction-tools-required')
     cache = acquire(api, config, candidate, 'linux-x86_64')
     require(cache['bundle'] == item['tools']['bundle'], 'selected-transaction-template-must-match-compiler')
     templates = api.state / 'bundles' / cache['bundle']
     entry = read_json(templates / 'templates.json')['templates']['transactional-aggregate']
     relative = Path(entry['path']).relative_to('templates').as_posix()
+    require(relative == language + '/transactional-aggregate', 'exact-transaction-language-template')
     profile = initialize(api, config, item)
     profile_path = api.root / 'transaction-profile.json'
     write_json(profile_path, profile)
@@ -208,8 +213,15 @@ def deploy(api, config, item):
     item.update(publication=published, deployment=deployment)
     api.down(name)
     item['activation'] = guest(api, config, item, 'activate')
-    item['active'] = api.start(name)
+    # The first boot without this namespace exposes its management binding only.
+    # A new owner captures the actual namespace incarnation on the following boot.
+    item['management'] = api.start(name)
     item['namespace'] = guest(api, config, item, 'create')
+    item['afterCreate'] = api.down(name)
+    item['active'] = api.start(name)
+    require(item['management']['node'] == item['afterCreate']['node'] == item['active']['node']
+            and item['afterCreate']['cleanShutdown'] is True and item['afterCreate']['dataRetained'] is True,
+            'transaction-namespace-restart-required')
 
 
 def exercise(api, config, item):
@@ -277,16 +289,24 @@ def watch(api, config, item, *, tool_root=None):
     item['preservedSource'] = digest(code)
 
 
-def campaign(api, config, helper_sha, target, *, backend_config=None, project_parent=None):
+def campaign(api, config, helper_sha, target, *, backend_config=None, project_parent=None, language='c'):
     require(target in {'direct', 'ssh', 'wsl', 'container'}, 'closed-transaction-platform')
-    item = application(api, config, helper_sha, target, backend_config, project_parent)
+    item = application(api, config, helper_sha, target, backend_config, project_parent, language)
+    source = Path(item['project']) / SOURCES[language]
+    item['originalSource'] = digest(source)
     name = item['workspace']
     deploy(api, config, item)
     exercise(api, config, item)
-    watch(api, config, item)
+    # One watch/edit/failure path per advertised backend. Each additional
+    # recipe executes admission, query, rejection and lost-commit recovery.
+    if language == 'c':
+        watch(api, config, item)
+    else:
+        item['preservedSource'] = item['originalSource']
+    item['watchExercised'] = language == 'c'
     item['retirement'] = guest(api, config, item, 'retire-peer')
     item['purge'] = api.call('purge', '--workspace', name, '--confirm-workspace', name, timeout=180)
-    require(item['purge']['state'] == 'purged' and item['preservedSource'] == digest(Path(item['project']) / 'app/src/main.c'),
+    require(item['purge']['state'] == 'purged' and item['preservedSource'] == digest(source),
             'purge-only-owned-resources')
     item['passed'] = True
     return item

@@ -69,7 +69,11 @@ def run(config, output):
         inputs.mkdir(mode=0o700)
         shutil.copytree(support, inputs / 'support')
         (inputs / 'artifacts').mkdir()
-        for kind in ('linux', 'rust', 'cTransaction', 'clients', 'native'):
+        language = config.get('transactionLanguage', 'c')
+        require(language in ('c', 'dotnet', 'go', 'java', 'rust', 'typescript'), 'selected-linux-transaction-language')
+        names = ('linux', language + 'Transaction', 'native') + (('rust', 'clients') if language == 'c' else ())
+        require(set(config['artifacts']) == set(names), 'exact-transaction-input-selection')
+        for kind in names:
             shutil.copytree(config['artifacts'][kind], inputs / 'artifacts' / kind)
         selected = {**config, 'linuxHelperSha256': expected['sha256']}
         write_json(inputs / 'inputs.json', selected)

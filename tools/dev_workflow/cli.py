@@ -23,6 +23,8 @@ def parser() -> argparse.ArgumentParser:
     dev = commands.add_parser("dev").add_subparsers(dest="command", required=True)
     doctor = dev.add_parser("doctor", help="read-only prerequisite observation; executes no project recipe")
     doctor.add_argument("--workspace", help="inspect the selected node identity, filesystem and actual profile")
+    doctor.add_argument("--transaction", action="store_true",
+                        help="compare a disposable workspace's accepted transaction build, installed ABI and operation scopes")
     dependencies = dev.add_parser("dependencies", help="verify captured inputs offline without executing a project")
     dependencies.add_argument("--project", type=Path, required=True)
     dependencies.add_argument("--expect-lock", help="require the reviewed sha256: digest of the application lock")
@@ -66,8 +68,10 @@ def parser() -> argparse.ArgumentParser:
     client.add_argument("--language", choices=external_client.LANGUAGES, required=True)
     client.add_argument("--bundle", required=True)
     client.add_argument("--index-sha256", required=True)
-    client.add_argument("--runtime-manifest", type=Path, required=True)
-    client.add_argument("--runtime-sha256", required=True)
+    runtime = client.add_mutually_exclusive_group(required=True)
+    runtime.add_argument("--runtime-manifest", type=Path, help="authenticated release.json, requires --runtime-sha256")
+    runtime.add_argument("--workspace", help="read the current transaction profile from the verified Linux installation")
+    client.add_argument("--runtime-sha256", help="pin the expected native manifest, optional for --workspace")
     verify = dev.add_parser("acquire", help="verify a preprovisioned offline developer bundle into the private cache")
     for option in ("bundle-directory", "publisher-policy", "trusted-root", "verifier"):
         verify.add_argument("--" + option, type=Path, required=True)
@@ -278,6 +282,11 @@ def dispatch(args) -> dict:
         result["passed"] = result["passed"] and structural["passed"]
         require(len(encode(result)) <= 262144, "preflight-result-byte-limit")
         return result
+    if args.command == "doctor" and args.transaction:
+        require(args.workspace and args.workspace.startswith("test-"), "disposable-transaction-node-required")
+        workspace, connection = _backend(_root(args.state_root, create=False), args.workspace)
+        require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
+        return connection.call("doctor", {"transaction": True}, timeout=90)
     if args.command == "doctor" and not args.workspace:
         if os.name == "nt":
             return wsl.doctor()
@@ -332,7 +341,12 @@ def dispatch(args) -> dict:
         require(selected["archive"]["sha256"] == "sha256:" + args.bundle, "verified-bundle-cache-identity")
         if args.command == "client":
             from . import external_client
-            return external_client.install(root, cache, selected, args)
+            if args.workspace is None:
+                return external_client.install(root, cache, selected, args)
+            workspace, connection = _backend(root, args.workspace)
+            require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
+            return external_client.install(root, cache, selected, args,
+                observe=lambda: connection.call("doctor", {"transactionClient": True}, timeout=90))
         if args.command == "provision":
             require(selected["target"] == "linux-x86_64-wsl-rootfs", "verified-wsl-image-required")
             entry = next((item for item in selected["files"] if item["path"] == "rootfs.tar"), None)
