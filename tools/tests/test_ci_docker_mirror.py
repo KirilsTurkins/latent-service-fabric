@@ -1,10 +1,12 @@
 """Exercise the hosted Docker setup without access to any daemon."""
+import hashlib
 import json
 import os
+import urllib.error
 import unittest
 from unittest.mock import patch
 
-from tools import ci_docker_mirror as mirror
+from tools import ci_docker_mirror as mirror, provider_test_images as provider
 
 
 HOSTED = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "RUNNER_OS": "Linux"}
@@ -53,3 +55,31 @@ class DockerMirrorTests(unittest.TestCase):
         run.side_effect = [LOCAL, b"", b'{"registry-mirrors":["https://mirror.gcr.io/"]}', b"[]"]
         with self.assertRaisesRegex(RuntimeError, "did not take effect"):
             mirror.configure()
+
+
+class ProviderImageTests(unittest.TestCase):
+    def test_only_the_original_manifest_can_select_each_cache_entry(self):
+        for key, original in provider.REFERENCES.items():
+            digest = original.rsplit(":", 1)[1]
+            with patch.dict(os.environ, {"LSF_CI_CACHED_" + key: digest}):
+                self.assertEqual(provider.image(key).split("@")[1], original.split("@")[1])
+                self.assertTrue(provider.image(key).startswith("mirror.gcr.io/"))
+                self.assertNotIn("library/hashicorp", provider.image(key))
+            with patch.dict(os.environ, {"LSF_CI_CACHED_" + key: "https://other.invalid"}):
+                self.assertEqual(provider.image(key), original)
+
+    @patch.object(provider.urllib.request, "urlopen")
+    def test_cache_miss_uses_the_original_source_and_corruption_stops(self, fetch):
+        reference = "example@sha256:" + hashlib.sha256(b"original").hexdigest()
+        with patch.dict(provider.REFERENCES, {"EXAMPLE": reference}):
+            fetch.return_value.__enter__.return_value.read.return_value = b"original"
+            self.assertTrue(provider.available("EXAMPLE"))
+            self.assertIn("/v2/library/example/manifests/sha256:", fetch.call_args.args[0].full_url)
+            fetch.return_value.__enter__.return_value.read.return_value = b"changed"
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                provider.available("EXAMPLE")
+            fetch.side_effect = urllib.error.HTTPError("url", 404, "absent", {}, None)
+            self.assertFalse(provider.available("EXAMPLE"))
+            fetch.side_effect = urllib.error.HTTPError("url", 401, "unauthorized", {}, None)
+            with self.assertRaises(urllib.error.HTTPError):
+                provider.available("EXAMPLE")

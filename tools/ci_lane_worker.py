@@ -21,13 +21,14 @@ if __package__ in {None, ""}:
 from tools import ci_suite_inventory as registry
 from tools.ci_lane_inventory import response_policy_cases
 from tools.owned_test_process import ProcessFailure
+from tools.provider_test_images import image as provider_image
 from tools.test_run import TestRun, require
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "latent.ci-lane-run.v1"
 
-VAULT = "hashicorp/vault@sha256:783103ba38c5e3edcaa9bbbcb0ff80fc93c690361f03fd487e89227da6c3efa9"
-NATS = "nats@sha256:065e8355c20a5575b3c77224be1855e8103fd148b68fba05130b9b8ddfa40ccc"
+VAULT = provider_image("VAULT")
+NATS = provider_image("NATS")
 
 PROVIDER_SELECTIONS = ("s3-blobs", "vault-secrets", "nats-events", "nats-triggers", "nats-deferred")
 PROVIDER_STEPS = [
