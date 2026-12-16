@@ -163,7 +163,7 @@ fn current_refusal_during_scan_and_expired_original_deadline_stay_healthy() {
         RestoreWindow::capture(
             &view,
             &snapshot,
-            Instant::now() - Duration::from_secs(1),
+            Instant::now().checked_sub(Duration::from_secs(1)).unwrap(),
             || Ok(())
         ),
         Err(SnapshotError::Deadline)

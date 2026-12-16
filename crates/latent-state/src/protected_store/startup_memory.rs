@@ -134,7 +134,7 @@ impl InitializationMemory {
     }
 }
 
-/// This is the LAST PhysicalStore field. The original admission remains live
+/// This is the LAST `PhysicalStore` field. The original admission remains live
 /// until engine, root, mutable descriptors and exclusive lock destruction.
 pub(super) struct ResidentMemory {
     _permit: NativeBufferPermit,

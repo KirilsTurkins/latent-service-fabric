@@ -38,13 +38,7 @@ impl PhysicalStore {
         {
             return Err(ProtectedStoreError::InvalidConfiguration);
         }
-        if root
-            .filesystem_type()
-            .map_err(|_| ProtectedStoreError::UnsafeRoot)?
-            != 0xef53
-        {
-            return Err(ProtectedStoreError::UnsupportedFilesystem);
-        }
+        Self::require_supported_filesystem(&root)?;
         root.check_empty()
             .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
         current().map_err(ProtectedStoreError::Store)?;

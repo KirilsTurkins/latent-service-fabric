@@ -202,8 +202,7 @@ fn final_fence_and_quota_refuse_publication() {
     ));
 }
 
-#[test]
-fn ordered_census_captures_all_source_rows_and_refuses_partial_reuse() {
+fn first_scope_census() -> (Fixture, crate::store_identity::InboxCustodyWatermark) {
     let fixture = Fixture::new();
     fixture.install(&[quota("alpha")]);
     fixture
@@ -234,6 +233,14 @@ fn ordered_census_captures_all_source_rows_and_refuses_partial_reuse() {
         first_addition.observe(key, bytes).unwrap();
     }
     assert_eq!(first_addition.finish(None), Ok(first_watermark));
+    drop(view);
+    (fixture, first_watermark)
+}
+
+#[test]
+fn ordered_census_captures_all_source_rows_and_refuses_partial_reuse() {
+    let (fixture, first_watermark) = first_scope_census();
+    let view = fixture.store().snapshot().unwrap();
     let mut another = scope();
     another.processing_scope = "approved-replay".into();
     let second = PreparedInboxScope::prepare(&view, &another).unwrap();

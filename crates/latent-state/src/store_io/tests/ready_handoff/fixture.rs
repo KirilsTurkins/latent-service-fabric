@@ -51,18 +51,21 @@ pub(super) fn kind_name(kind: StoreIoKind) -> &'static str {
     }
 }
 
+pub(super) struct Retention {
+    pub keeper: bool,
+    pub result: bool,
+}
+
 pub(super) struct Observed {
     pub initially_pending: bool,
     pub unclaimed: StoreIoSnapshot,
-    pub unclaimed_keeper: bool,
-    pub unclaimed_result: bool,
+    pub held: Retention,
     pub unclaimed_custody: Result<(), StoreIoError>,
     pub delivered: Option<Result<usize, StoreIoError>>,
     pub active: [usize; 4],
     pub accepted: usize,
     pub operation_bytes: u64,
-    pub keeper_released: bool,
-    pub result_released: bool,
+    pub released: Retention,
     pub custody: Result<(), StoreIoError>,
 }
 
@@ -165,8 +168,10 @@ impl Fixture {
         Observed {
             initially_pending,
             unclaimed,
-            unclaimed_keeper,
-            unclaimed_result,
+            held: Retention {
+                keeper: unclaimed_keeper,
+                result: unclaimed_result,
+            },
             unclaimed_custody,
             delivered,
             active: [
@@ -177,8 +182,10 @@ impl Fixture {
             ],
             accepted: claimed.accepted,
             operation_bytes: claimed.retained_operation_bytes,
-            keeper_released: self.keeper.upgrade().is_none(),
-            result_released: self.result.upgrade().is_none(),
+            released: Retention {
+                keeper: self.keeper.upgrade().is_none(),
+                result: self.result.upgrade().is_none(),
+            },
             custody: self.custody(),
         }
     }

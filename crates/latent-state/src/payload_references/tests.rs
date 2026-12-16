@@ -273,7 +273,7 @@ fn physical_inventory_rechecks_view_after_final_checkpoint() {
 fn physical_inventory_stops_when_original_checkpoint_expires_between_pages() {
     let root = tempfile::tempdir().unwrap();
     let database = store(root.path(), true);
-    for identity in 1..=(MAX_REFERENCE_UPDATES as u8 + 1) {
+    for identity in 1..=(u8::try_from(MAX_REFERENCE_UPDATES + 1).unwrap()) {
         update(
             &database,
             None,

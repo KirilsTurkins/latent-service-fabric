@@ -174,19 +174,14 @@ pub(super) fn ensure_native_fenced(
     original
         .with_live(|| ())
         .map_err(|_| StoreError::Conflict)?;
-    let (file, fence, created_here) = if actual_fresh_identity {
-        match root.create_mutable_file(STATE_MODE_FILE, maximum) {
-            Ok((file, fence)) => (file, fence, true),
-            // Any existing, failed or racing entry is inspected byte exactly;
-            // it is never truncated, removed or silently adopted as empty.
-            Err(_) => {
-                let (file, fence) = root
-                    .open_mutable_file(STATE_MODE_FILE, maximum, false)
-                    .map_err(|_| StoreError::Unavailable)?;
-                (file, fence, false)
-            }
-        }
+    let created = actual_fresh_identity
+        .then(|| root.create_mutable_file(STATE_MODE_FILE, maximum).ok())
+        .flatten();
+    let (file, fence, created_here) = if let Some((file, fence)) = created {
+        (file, fence, true)
     } else {
+        // Existing and racing entries must match byte for byte. Never truncate
+        // or silently adopt one after a failed create.
         let (file, fence) = root
             .open_mutable_file(STATE_MODE_FILE, maximum, false)
             .map_err(|_| StoreError::Unavailable)?;

@@ -72,6 +72,47 @@ pub(super) struct PhysicalStore {
 
 impl PhysicalStore {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn require_supported_filesystem(
+        root: &latent_protected_files::ProtectedRoot,
+    ) -> Result<(), ProtectedStoreError> {
+        if root
+            .filesystem_type()
+            .map_err(|_| ProtectedStoreError::UnsafeRoot)?
+            != 0xef53
+        {
+            return Err(ProtectedStoreError::UnsupportedFilesystem);
+        }
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn reopen_mode(
+        root: &latent_protected_files::ProtectedRoot,
+        fence: &latent_protected_files::ProtectedMutableFile,
+        lock_fence: &latent_protected_files::ProtectedMutableFile,
+        original_fence: Option<super::restore_adoption::RestoredRootFence>,
+    ) -> Result<Option<latent_protected_files::ProtectedMutableFile>, ProtectedStoreError> {
+        original_fence
+            .and_then(|original| original.mode)
+            .map(|original| {
+                let (_, mode) = root
+                    .open_mutable_file(
+                        super::mode::STATE_MODE_FILE,
+                        super::mode::MAXIMUM_BYTES as u64,
+                        false,
+                    )
+                    .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
+                if mode.identity() != original {
+                    return Err(ProtectedStoreError::UnsafeRoot);
+                }
+                root.check_exact_mutable_files(&[lock_fence, fence, &mode])
+                    .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
+                Ok(mode)
+            })
+            .transpose()
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     pub fn initialize(
         config: &ProtectedStoreConfig,
         failure: Arc<FailureLatch>,
@@ -123,13 +164,7 @@ impl PhysicalStore {
         check_initialization(initialization_memory)?;
         let root =
             ProtectedRoot::open(&config.root).map_err(|_| ProtectedStoreError::UnsafeRoot)?;
-        if root
-            .filesystem_type()
-            .map_err(|_| ProtectedStoreError::UnsafeRoot)?
-            != 0xef53
-        {
-            return Err(ProtectedStoreError::UnsupportedFilesystem);
-        }
+        Self::require_supported_filesystem(&root)?;
         // Engine-file locking alone would allow two configured leaf names to
         // establish distinct databases in one supposedly exclusive node root.
         let (root_lock, lock_fence) = root
@@ -152,24 +187,7 @@ impl PhysicalStore {
         }) {
             return Err(ProtectedStoreError::UnsafeRoot);
         }
-        let mode_fence = original_fence
-            .and_then(|original| original.mode)
-            .map(|original| {
-                let (_, mode) = root
-                    .open_mutable_file(
-                        super::mode::STATE_MODE_FILE,
-                        super::mode::MAXIMUM_BYTES as u64,
-                        false,
-                    )
-                    .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
-                if mode.identity() != original {
-                    return Err(ProtectedStoreError::UnsafeRoot);
-                }
-                root.check_exact_mutable_files(&[&lock_fence, &fence, &mode])
-                    .map_err(|_| ProtectedStoreError::UnsafeRoot)?;
-                Ok(mode)
-            })
-            .transpose()?;
+        let mode_fence = Self::reopen_mode(&root, &fence, &lock_fence, original_fence)?;
         check_initialization(initialization_memory)?;
         let (engine, status) =
             EmbeddedStore::open_bounded_file(file, config.engine, config.maximum_file_bytes)

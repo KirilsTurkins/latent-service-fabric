@@ -13,7 +13,8 @@ use crate::{
 };
 use latent_core::{
     native_capacity::{
-        NativeAdmissionClass, NativeCapacityOwner, NativeReservation, NativeReservationRequest,
+        NativeAdmissionClass, NativeCapacityLimits, NativeCapacityOwner, NativeReservation,
+        NativeReservationRequest,
     },
     test_support::coordination::PauseTicket,
     SystemActivationClock,
@@ -142,7 +143,7 @@ impl AggregateMigrationOwners for Owners {
         }
         let pause = self.pause.lock().unwrap().take();
         if let Some((gates, notice)) = pause {
-            pause_review(&gates, notice);
+            pause_review(&gates, &notice);
         }
         Ok(())
     }
@@ -172,7 +173,7 @@ impl AggregateMigrationOwners for Owners {
         }
         let pause = self.pause.lock().unwrap().take();
         if let Some((gates, notice)) = pause {
-            pause_review(&gates, notice);
+            pause_review(&gates, &notice);
         }
         Ok(())
     }
@@ -213,7 +214,7 @@ impl RestoreInputOwners for Owners {
         }
         let pause = self.pause.lock().unwrap().take();
         if let Some((gates, notice)) = pause {
-            pause_review(&gates, notice);
+            pause_review(&gates, &notice);
         }
         Ok(())
     }
@@ -350,7 +351,8 @@ impl Setup {
         let (target, _) = super::super::fixture();
         let owner = start(&config, Arc::clone(&clock));
         let native =
-            NativeCapacityOwner::with_clock(Default::default(), Arc::clone(&clock)).unwrap();
+            NativeCapacityOwner::with_clock(NativeCapacityLimits::default(), Arc::clone(&clock))
+                .unwrap();
         owner.bind_native_capacity(&native).unwrap();
         let original = reserve(&native, clock.as_ref(), response_bytes, work_bytes);
         let seed = wait(
@@ -748,7 +750,7 @@ fn config(root: &Path) -> ProtectedSnapshotConfig {
     }
 }
 
-fn pause_review(gates: &Rendezvous, notice: mpsc::Sender<PauseTicket>) {
+fn pause_review(gates: &Rendezvous, notice: &mpsc::Sender<PauseTicket>) {
     let (registration, mut tracked) = gates.track(()).unwrap();
     tracked.commit(Stage::Entered).unwrap();
     let mut paused = Box::pin(tracked.pause());

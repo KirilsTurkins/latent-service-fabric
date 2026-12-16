@@ -1,5 +1,11 @@
 //! Recover a lost completed-stage response without another write or activation.
-use super::*;
+use super::{
+    current, current_store, snapshot_error, verify_import, Arc, PhysicalStore,
+    ProtectedRestoreInput, ProtectedRestoreStageJob, ProtectedSnapshot, ProtectedStoreError,
+    ProtectedStoreOwner, ReadView, RestoreCompletion, RestoreDestination, RestoreStageError,
+    RestoreStageOwners, RestoreStageReceipt, RestoreStageRequest, RestoreWindow, SnapshotFile,
+    StoreError, StoreIdentity,
+};
 use crate::protected_store::checkpoint::InventoryObservation;
 use crate::recovery::{RecoveryGuard, RecoveryStatus};
 
@@ -33,21 +39,7 @@ fn recover(
     request: RestoreStageRequest,
     owners: Arc<dyn RestoreStageOwners>,
 ) -> Result<RestoreStageReceipt, RestoreStageError> {
-    if !input.is_from_file(file) {
-        return Err(RestoreStageError::Review(StoreError::Conflict));
-    }
-    let held = file
-        .restore_owner
-        .lock()
-        .map_err(|_| RestoreStageError::Review(StoreError::Unavailable))?;
-    if !held
-        .as_ref()
-        .is_some_and(|original| Arc::ptr_eq(original, &owners))
-    {
-        return Err(RestoreStageError::Review(StoreError::Conflict));
-    }
-    drop(held);
-    current(file, &input, owners.as_ref())?;
+    require_original(file, &input, &owners)?;
     let operation_digest = request.digest(&input).map_err(RestoreStageError::Review)?;
     let staging = file
         .restore
@@ -113,49 +105,14 @@ fn recover(
         .map_err(RestoreStageError::Review)?;
     verify_import(file, &view, &actual, &window, owners.as_ref())
         .map_err(RestoreStageError::Review)?;
-    if StoreIdentity::inspect(&view)
-        .map_err(RestoreStageError::Review)?
-        .as_ref()
-        != Some(&destination.config.identity)
-    {
-        return Err(RestoreStageError::Review(StoreError::Corrupt));
-    }
-    let guard = RecoveryGuard::capture(&view)
-        .map_err(RestoreStageError::Review)?
-        .ok_or(RestoreStageError::Review(StoreError::Corrupt))?;
-    if guard.status() != RecoveryStatus::ReconciliationRequired
-        || guard.operation_digest() != operation_digest
-        || guard.snapshot_digest() != actual.snapshot_digest
-        || guard.window_digest() != request.loss_window_acknowledgement
-        || guard.require_ready().is_ok()
-    {
-        return Err(RestoreStageError::Review(StoreError::Conflict));
-    }
-    owners
-        .verify_completed(&view, &input, &request)
-        .map_err(RestoreStageError::Review)?;
-    let dispatch = owners
-        .dispatch_checkpoint(&view)
-        .map_err(RestoreStageError::Review)?;
-    if owners
-        .protected_clock_epoch()
-        .map_err(RestoreStageError::Review)?
-        != completed.checkpoint.protected_clock_epoch()
-        || destination
-            .checkpoint
-            .inspect_with_inventory(
-                &view,
-                Some(dispatch),
-                InventoryObservation::Observed(input.inbox_custody()),
-                &input.original(),
-            )
-            .map_err(RestoreStageError::Checkpoint)?
-            .checkpoint
-            .as_ref()
-            != Some(&completed.checkpoint)
-    {
-        return Err(RestoreStageError::Review(StoreError::Conflict));
-    }
+    verify_completion(
+        &view,
+        destination,
+        completed,
+        &input,
+        &request,
+        owners.as_ref(),
+    )?;
     current(file, &input, owners.as_ref())?;
     input.accept_read().map_err(RestoreStageError::Review)?;
     let checkpoint = completed.checkpoint.clone();
@@ -173,4 +130,80 @@ fn recover(
     };
     receipt.check()?;
     Ok(receipt)
+}
+
+fn require_original(
+    file: &SnapshotFile,
+    input: &ProtectedRestoreInput,
+    owners: &Arc<dyn RestoreStageOwners>,
+) -> Result<(), RestoreStageError> {
+    if !input.is_from_file(file) {
+        return Err(RestoreStageError::Review(StoreError::Conflict));
+    }
+    let held = file
+        .restore_owner
+        .lock()
+        .map_err(|_| RestoreStageError::Review(StoreError::Unavailable))?;
+    if !held
+        .as_ref()
+        .is_some_and(|original| Arc::ptr_eq(original, owners))
+    {
+        return Err(RestoreStageError::Review(StoreError::Conflict));
+    }
+    drop(held);
+    current(file, input, owners.as_ref())
+}
+
+fn verify_completion(
+    view: &ReadView,
+    destination: &RestoreDestination,
+    completed: &RestoreCompletion,
+    input: &ProtectedRestoreInput,
+    request: &RestoreStageRequest,
+    owners: &dyn RestoreStageOwners,
+) -> Result<(), RestoreStageError> {
+    if StoreIdentity::inspect(view)
+        .map_err(RestoreStageError::Review)?
+        .as_ref()
+        != Some(&destination.config.identity)
+    {
+        return Err(RestoreStageError::Review(StoreError::Corrupt));
+    }
+    let guard = RecoveryGuard::capture(view)
+        .map_err(RestoreStageError::Review)?
+        .ok_or(RestoreStageError::Review(StoreError::Corrupt))?;
+    if guard.status() != RecoveryStatus::ReconciliationRequired
+        || guard.operation_digest() != completed.operation_digest
+        || guard.snapshot_digest() != input.snapshot().snapshot_digest
+        || guard.window_digest() != request.loss_window_acknowledgement
+        || guard.require_ready().is_ok()
+    {
+        return Err(RestoreStageError::Review(StoreError::Conflict));
+    }
+    owners
+        .verify_completed(view, input, request)
+        .map_err(RestoreStageError::Review)?;
+    let dispatch = owners
+        .dispatch_checkpoint(view)
+        .map_err(RestoreStageError::Review)?;
+    if owners
+        .protected_clock_epoch()
+        .map_err(RestoreStageError::Review)?
+        != completed.checkpoint.protected_clock_epoch()
+        || destination
+            .checkpoint
+            .inspect_with_inventory(
+                view,
+                Some(dispatch),
+                InventoryObservation::Observed(input.inbox_custody()),
+                &input.original(),
+            )
+            .map_err(RestoreStageError::Checkpoint)?
+            .checkpoint
+            .as_ref()
+            != Some(&completed.checkpoint)
+    {
+        return Err(RestoreStageError::Review(StoreError::Conflict));
+    }
+    Ok(())
 }

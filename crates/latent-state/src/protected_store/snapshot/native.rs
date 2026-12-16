@@ -166,8 +166,10 @@ impl SnapshotFile {
             row,
             visit,
             payloads,
-            self.profile.row_bytes(),
-            self.profile.namespaces(),
+            crate::recovery::snapshot::SnapshotLimits::new(
+                self.profile.row_bytes(),
+                self.profile.namespaces(),
+            )?,
         )
     }
 
