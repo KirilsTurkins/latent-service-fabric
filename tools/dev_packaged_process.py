@@ -51,6 +51,45 @@ def environment(temporary):
     return env
 
 
+def windows_process_cost(child):
+    """Read only the exact finished frontend handle. A WSL build runs elsewhere."""
+    if os.name != 'nt' or child.poll() is None:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('faults', wintypes.DWORD),
+                    ('peakWorkingSet', ctypes.c_size_t), ('workingSet', ctypes.c_size_t),
+                    ('peakPaged', ctypes.c_size_t), ('paged', ctypes.c_size_t),
+                    ('peakNonPaged', ctypes.c_size_t), ('nonPaged', ctypes.c_size_t),
+                    ('pagefile', ctypes.c_size_t), ('peakPagefile', ctypes.c_size_t)]
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    get_times = kernel.GetProcessTimes
+    get_times.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    get_times.restype = wintypes.BOOL
+    handle = wintypes.HANDLE(int(child._handle))
+    times = [wintypes.FILETIME() for _ in range(4)]
+    if not get_times(handle, *(ctypes.byref(stamp) for stamp in times)):
+        return {'available': False, 'error': ctypes.get_last_error()}
+    def ticks(stamp):
+        return stamp.dwLowDateTime | (stamp.dwHighDateTime << 32)
+    started, exited, system, user = map(ticks, times)
+    result = {'available': True, 'scope': 'windows-direct-process', 'user100ns': user,
+              'system100ns': system, 'elapsed100ns': exited - started if exited >= started else None}
+    memory = Counters()
+    memory.size = ctypes.sizeof(memory)
+    get_memory = kernel.K32GetProcessMemoryInfo
+    get_memory.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    get_memory.restype = wintypes.BOOL
+    if get_memory(handle, ctypes.byref(memory), memory.size):
+        result.update(pageFaults=memory.faults, peakWorkingSetBytes=memory.peakWorkingSet)
+    else:
+        result.update(memoryError=ctypes.get_last_error())
+    return result
+
+
 class Command:
     """Bound stdout, stderr and ownership to the actual process handle we created."""
     def __init__(self, argv, cwd, env, *, input_bytes=None):
@@ -130,6 +169,7 @@ class Command:
 
     def receipt(self):
         return {'argv': self.argv, 'exitCode': self.child.poll(),
+            'windowsProcess': windows_process_cost(self.child),
             'seconds': round(time.monotonic() - self.started, 3),
             'stdoutBytes': len(self.raw()), 'stderrBytes': len(self.raw(1)),
             'stdoutSha256': hashlib.sha256(self.raw()).hexdigest(),

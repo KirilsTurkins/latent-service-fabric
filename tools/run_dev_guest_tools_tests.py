@@ -33,6 +33,26 @@ def draft_profile(language):
             "eventProfile": "js-window-v1:" + "3" * 64, "httpProfile": "qualified-http-v1:" + "4" * 64}
 
 
+def build_sample(operation):
+    """One Linux controller interval, separating waited-for child CPU from wall time."""
+    import resource
+
+    def usage():
+        counters = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return {"childUserMicros": round(counters.ru_utime * 1_000_000),
+                "childSystemMicros": round(counters.ru_stime * 1_000_000),
+                "minorFaults": counters.ru_minflt, "majorFaults": counters.ru_majflt}
+
+    before = usage()
+    start = time.monotonic_ns()
+    controller = time.process_time_ns()
+    result = operation()
+    elapsed = {"wallNs": time.monotonic_ns() - start, "controllerCpuNs": time.process_time_ns() - controller}
+    elapsed.update({key: value - before[key] for key, value in usage().items()})
+    require(elapsed["wallNs"] > 0 and min(elapsed.values()) >= 0, "build-counter-regression")
+    return result, elapsed
+
+
 def exercise(payload: Path, packager: Path, output: Path, language: str, *, source_node: Path | None = None,
              host_abi: str = HOST_ABI) -> dict:
     require(language in project.LANGUAGES, "unsupported-application-build-test-language")
@@ -89,8 +109,9 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
                 state.atomic(root, "project.json", {"descriptor": descriptor, "trust": trusted,
                     "source": str(source), "snapshot": record["identity"]})
                 return build.execute(root, source, descriptor, payload, trusted=trusted, cli=cli)
-            compiled = compile_current()
-            require(compile_current() == compiled, "unchanged-build-must-reuse-verified-attempt")
+            compiled, initial_cost = build_sample(compile_current)
+            cached, cached_cost = build_sample(compile_current)
+            require(cached == compiled, "unchanged-build-must-reuse-verified-attempt")
             source = root / "builds" / compiled["attempt"] / "source"
             if selection is not None:
                 from tools.dev_workflow.transaction_profile import deployment_grants
@@ -124,7 +145,11 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
                                           "authorPathIncludesSpacesAndUnicode": True}
             if phase4:
                 from tools.dev_workflow import node_test_signing, portable
-                signed = node_test_signing.prepare(root, descriptor, payload)
+                signed, signing_cost = build_sample(lambda: node_test_signing.prepare(root, descriptor, payload))
+                receipt["templates"][name]["buildHost"] = {
+                    "platform": "linux-x86_64", "sourceToPackage": initial_cost,
+                    "unchangedVerification": cached_cost, "signing": signing_cost,
+                }
                 require(signed["component"] == compiled["artifacts"]["component"],
                         "transaction-signer-selected-another-build")
                 # The ephemeral trust files stay in the disposable workspace.

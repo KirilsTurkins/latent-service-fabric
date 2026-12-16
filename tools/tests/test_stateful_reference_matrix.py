@@ -45,6 +45,33 @@ def handover():
 
 
 class CrossRunComparison(unittest.TestCase):
+    def test_guest_costs_require_actual_grants_and_complete_shared_cache(self):
+        def counters(grants):
+            value = idle()
+            value["os"].update(rssBytes=42, highWaterRssBytes=52, handles=20, tcpConnections=1)
+            value["cellCapacity"][0].update(observationAvailable=True, granted=grants, totalWaitMicros=grants)
+            value["retiredLedgers"] = str(10 + grants)
+            value["cache"] = {"available": True, "preparing": 0}
+            for field in ("entries", "sourceBytes", "metadataBytes", "compiledImageBytes"):
+                value["cache"][field] = 4
+                value["cache"]["maximum" + field[0].upper() + field[1:]] = 10
+            return value
+
+        sample = {"before": counters(0), "afterCommit": counters(12), "afterFailures": counters(15),
+                  "selectionAndPreparationNanos": 12, "concurrentQuery": {"elapsedNanos": 5},
+                  "explicitRetry": {"competingNanos": 1, "retryNanos": 2, "lookupNanos": 3},
+                  "timingsNanos": dict(firstPreparedQuery=8, commit=3, replay=7, denied=8, stale=1,
+                                       reject=2, afterStale=4, replayRejection=9, finalQuery=6,
+                                       before=[1, 2, 3, 4], after=[5, 6, 7, 8, 9])}
+        self.assertEqual(matrix.costs(sample, 15)["warmSerialQueryNs"]["median"], 5)
+        for group, change in (("cellCapacity", {"granted": 11}), ("cellCapacity", {"observationAvailable": False}),
+                              ("cache", {"compiledImageBytes": 11}), ("cache", {"preparing": 1})):
+            changed = deepcopy(sample)
+            target = changed["afterCommit"][group]
+            (target[0] if isinstance(target, list) else target).update(change)
+            with self.assertRaises(RuntimeError):
+                matrix.costs(changed, 15)
+
     def test_idle_process_still_rejects_live_provider_guest_and_queue_owners(self):
         self.assertEqual(matrix.owners(idle()), 11)
         for field, key in (("cellCapacity", "queueDepth"), ("cellCapacity", "quarantined"),

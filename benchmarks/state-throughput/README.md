@@ -329,6 +329,32 @@ against that history. Keep the test dispatcher paused while inspecting or
 retiring the installation. Use the separate paired-delivery workload for
 provider acknowledgements.
 
+## Interpret compiler, activation and client measurements
+
+Each transaction template's Linux `buildHost` entry separates the first
+source-to-package attempt, unchanged cache verification and disposable
+signing. Wall time includes process startup and snapshot checks. Controller
+CPU and waited-for child CPU use distinct clocks. Fault counters cover
+those children. For Windows packaged runs each finished local command has
+a `windowsProcess` observation. CPU time is in 100 ns units. The optional
+peak working set and page faults belong to that process only. Neither
+WSL2 nor a remote compiler contributes to these Windows counters. Keep an
+unavailable observation separate from zero.
+
+The [combined application comparison](../../docs/testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+attaches `costs` to each guest's actual component and compiler selection. It
+measures preparation with selection, the first prepared HTTP request and
+the median of nine serial warm queries. The overlapping read, committed
+write, conflicting edit, retries, rejection and lookups retain their own
+durations. These short schedules show observed costs for specific inputs.
+
+Each interval reconciles the number of cell grants against retired memory
+ledgers. The three observations include cumulative cell wait, process RSS,
+threads, handles, connections and the shared prepared image cache. Later
+languages run with earlier images in that cache. Its growth and the node's
+RSS cannot identify a guest's live heap. Per-guest allocator bytes, managed
+GC time and individual store flush latency remain unobserved here.
+
 ## External client process costs
 
 Run [the six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)

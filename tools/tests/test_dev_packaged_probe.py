@@ -19,6 +19,22 @@ class PackagedProbe(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_direct_process_cost_is_never_attributed_to_a_compiler_or_backend(self):
+        process = Command([sys.executable, '-I', '-B', '-c', 'print(sum(range(100000)))'],
+                          self.root, environment(self.root))
+        try:
+            self.assertEqual(process.finish(15), 0)
+            observed = process.receipt()['windowsProcess']
+            if os.name == 'nt':
+                self.assertTrue(observed['available'])
+                self.assertEqual(observed['scope'], 'windows-direct-process')
+                self.assertGreaterEqual(observed['user100ns'] + observed['system100ns'], 0)
+                self.assertEqual('peakWorkingSetBytes' in observed, 'memoryError' not in observed)
+            else:
+                self.assertIsNone(observed)
+        finally:
+            process.abort_controller()
+
     def test_transaction_observer_is_reproducible_bounded_and_separate_from_the_runtime(self):
         from tools import dev_packaged_transaction as transaction
         self.assertEqual(transaction.pack(Path(transaction.__file__).parent, self.root / 'one.zip'),
