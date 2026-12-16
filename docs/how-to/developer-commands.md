@@ -192,6 +192,11 @@ To remove an owned workspace and its node data deliberately:
 dev purge --workspace "$Workspace" --confirm-workspace "$Workspace"
 ```
 
+If a purge is interrupted, inspect `dev status --workspace NAME`. A
+`workflow.purgePending` result blocks new builds and starts.
+[Finish the confirmed removal](../development/windows-developer-workflow.md)
+before reusing the workspace slot.
+
 The authored project folder remains. On Windows, the shared LSF WSL distro also
 remains until every owned workspace has been purged. Inspect it with
 `dev wsl-status`, then use `dev wsl-purge --confirm-distribution NAME` with the

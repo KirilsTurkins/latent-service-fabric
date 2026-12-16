@@ -82,10 +82,17 @@ def load(root: Path, name: str) -> dict:
     return decode(paths.read(root, name, MAX_DOCUMENT))
 
 
+CACHE_PURGE = "cache-purge.json"
+
+
+def purge_pending(root: Path) -> bool:
+    return os.path.lexists(root / CACHE_PURGE)
+
+
 def helper_purged(root: Path) -> bool:
     """Only final cleanup writes this exact helper lifecycle, including on older installations."""
     path = root / "lifecycle.json"
-    if not path.exists():
+    if purge_pending(root) or not path.exists():
         return False
     paths.private_root(root)
     expected = encode({"state": "purged", "dataRetained": False, "reaped": True})

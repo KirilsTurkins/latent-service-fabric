@@ -109,6 +109,8 @@ def observe(root: Path) -> dict:
         "lastConfirmedDeployment": optional("last-deployment.json"),
         "pendingOperation": {name: pending[name] for name in ("id", "kind", "node", "tenant", "requestDigest", "intent")} if pending else None,
         "buildProcess": build_control.status(root)}
+    if state.purge_pending(root):
+        result["purgePending"] = True
     keys = [row["id"] for row in (operations or {}).get("history", [])
             if row["kind"] == "transaction-command" and "transaction" in row]
     if keys:

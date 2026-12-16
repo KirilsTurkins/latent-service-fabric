@@ -169,9 +169,18 @@ scanner: authors must deliberately exclude any additional confidential files.
 The frontend and Linux helper each allow eight active or retained workspaces.
 A stopped workspace keeps its slot. A successful explicit purge releases the
 slot on both sides and retires that workspace name. Use a new name for the
-next application. If a purge is interrupted, check its status and finish
-cleanup before creating another workspace. Keep the original operation
-journal until all outstanding commands have been recovered.
+next application. Keep the original operation journal until all outstanding
+commands have been recovered.
+
+Purging retained compiler outputs can take several minutes. The frontend
+allows ten minutes for the helper. After a lost connection inspect
+`dev status --workspace NAME`. If `workflow.purgePending` is true, the
+workspace cannot start or build. Check the original workspace name, confirm
+the node is stopped, then finish the requested removal with
+`dev purge --workspace NAME --confirm-workspace NAME`. The helper checks
+the remaining cache directories and ownership receipts before continuing.
+A changed owner or replaced directory requires investigation. Never delete
+the receipts or move another project into a partially purged workspace.
 
 Other bounds are one active command/build per workspace,
 2,048 source files, 16 MiB per source file, 64 MiB per source snapshot, four

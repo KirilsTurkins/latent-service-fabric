@@ -482,7 +482,8 @@ def dispatch(args) -> dict:
                           **({'executable_approval': args.executable_approval} if args.executable_approval is not None else {}))
         if args.command == "purge":
             require(args.confirm_workspace == args.workspace, "confirm-exact-workspace-required")
-            result = connection.call("purge", {"confirmWorkspace": args.confirm_workspace})
+            # Several full compiler attempts can require tens of thousands of durable removals.
+            result = connection.call("purge", {"confirmWorkspace": args.confirm_workspace}, timeout=600)
             if connection.config["kind"] == "wsl2":
                 result["linuxUser"] = wsl.remove_workspace(root, args.workspace)
             state.atomic(workspace, "purged.json", result)
