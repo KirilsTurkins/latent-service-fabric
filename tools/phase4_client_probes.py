@@ -129,7 +129,11 @@ def probes(root):
 def invoke(root, client, language, case, variables, *, costs=None):
     def retired(result):
         if costs is not None:
-            costs[language].append(sample(case, result))
+            name = case
+            if case == "scope" and "SCOPE_SELECTOR" in variables:
+                name = ("delegateRevoked" if "ORIGINAL_ID" not in variables else
+                        "delegateCommit" if "ORIGINAL_RECEIPT" in variables else "delegateRejection")
+            costs[language].append(sample(name, result))
 
     command, _ = program(root, language, case)
     argv = [str(part) for part in command]
@@ -149,6 +153,9 @@ def invoke(root, client, language, case, variables, *, costs=None):
                 "client-exact-unknown-outcome")
         return marker
     expected = EXPECTED.get(case) or (("" if language == "rust" else language.upper() + "_") + "STALE_EDIT_ABORTED")
+    if case == "scope" and "ORIGINAL_ID" in variables:
+        require("SCOPE_SELECTOR" in variables, "missing-delegation-selector")
+        expected = "DELEGATED_RESULT_RECOVERED"
     result = run_owned(argv, cwd=client.directory, env=env, timeout=30)
     require(result.returncode == 0 and result.cleaned and result.output.splitlines().count(expected.encode()) == 1,
             "external-client-" + language + "-" + case + "-receipt")

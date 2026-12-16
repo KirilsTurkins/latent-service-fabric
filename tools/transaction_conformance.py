@@ -193,6 +193,10 @@ def participant(language, participant, cases, identities):
     pause = cases["external-" + language + "-pause"]
     receipt = pause["receipt"]
     operation = receipt["receiptId"]
+    delegated = {case: "DELEGATED_RESULT_RECOVERED" for case in ("commit", "reject")}
+    require(participant["delegated"] == delegated and participant["delegationRevoked"] == EXPECTED["scope"]
+            and cases[language + "-delegated-results"] == {"results": delegated, "selector": "order-support"},
+            "client-installed-delegation")
     require(participant["revoked"] == EXPECTED["scope"] and cases[language + "-restart-recovery"] == previous
             and pause["application"] == EXPECTED["pending"] and is_digest(operation)
             and receipt["action"] == "DISPATCHER_ACTION_PAUSE"

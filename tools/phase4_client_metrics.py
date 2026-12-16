@@ -4,7 +4,8 @@ from __future__ import annotations
 from tools.java_transaction_qualification.inputs import require
 
 
-SCHEDULE = ("reject", "commit", "scope", "recover", "rejection", "scope", "scope",
+SCHEDULE = ("reject", "commit", "delegateCommit", "delegateRejection", "scope", "delegateRevoked",
+            "recover", "rejection", "scope", "scope",
             "conflict", "query", "stale", "pending", "management", "settled")
 USAGE = {"userMicros", "systemMicros", "maxChildRssKiB", "minorFaults", "majorFaults",
          "voluntarySwitches", "involuntarySwitches"}

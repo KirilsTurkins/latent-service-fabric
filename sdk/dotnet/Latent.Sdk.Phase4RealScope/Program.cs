@@ -17,7 +17,7 @@ string tenant = Required("LSF_401_TENANT"), key = Required("LSF_401_COMMAND_KEY"
 var ns = new Tx.NamespaceSelector(tenant, Required("LSF_401_NAMESPACE"), Required("LSF_401_INCARNATION"));
 var operation = Environment.GetEnvironmentVariable("LSF_401_OPERATION") ?? "update";
 var entity = Environment.GetEnvironmentVariable("LSF_401_ENTITY");
-var selector = new Tx.CommandSelector(ns, operation, entity, key, null);
+var selector = new Tx.CommandSelector(ns, operation, entity, key, Environment.GetEnvironmentVariable("LSF_401_SCOPE_SELECTOR"));
 var request = new Tx.LookupCommandRequest(Tx.CurrentTransactionProfile.Create(), selector, null,
     new Profile.PublicationRef(Required("LSF_401_PUBLICATION"), tenant));
 var client = await BoundedClient.ConnectAsync(new ClientOptions
@@ -25,6 +25,16 @@ var client = await BoundedClient.ConnectAsync(new ClientOptions
 try
 {
     var options = new Profile.CallOptions(5000);
+    if (Environment.GetEnvironmentVariable("LSF_401_ORIGINAL_ID") is string expected)
+    {
+        var c = (await client.LookupCommandAsync(request, options)).Value.Command ?? throw new InvalidOperationException("missing command");
+        bool committed = Environment.GetEnvironmentVariable("LSF_401_ORIGINAL_RECEIPT") is not null;
+        Check(c.CommandId == expected && c.AttemptId == Required("LSF_401_ORIGINAL_ATTEMPT")
+            && c.MetadataDurable && c.Retention?.PayloadAvailable == true && c.ApplicationStateCommitted == committed
+            && (c.Commit is not null) == committed && (c.BusinessRejection is not null) != committed, "delegated original");
+        Console.WriteLine("DELEGATED_RESULT_RECOVERED");
+        return;
+    }
     bool refused = false;
     try { await client.LookupCommandAsync(request, options); }
     catch (Tx.TransactionException error) { Check(error.Failure.Transport.GrpcStatus == 7 && error.Failure.Observed is null, "scope refusal"); refused = true; }

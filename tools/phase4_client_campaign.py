@@ -104,15 +104,36 @@ def restart(client, campaign, node, path, shared, participants):
                                                         "sameSubject": True, "sameTenant": True})
 
 
+DELEGATION = {"selector": "order-support", "owner": cfg.ALICE, "delegate": cfg.BOB}
+
+
+def delegated_reads(root, client, shared, participants, costs):
+    for language, participant in participants.items():
+        results = {}
+        for case in ("commit", "reject"):
+            saved = participant["commands"][case]
+            selection = dict(shared, COMMAND_KEY=saved["clientKey"], SCOPE_TOKEN=cfg.TOKENS[cfg.BOB],
+                             SCOPE_SELECTOR=DELEGATION["selector"])
+            results[case] = invoke(root, client, language, "scope", selection | saved["original"], costs=costs)
+        participant["delegated"] = results
+        client.evidence.passed(language + "-delegated-results", {"results": dict(results), "selector": DELEGATION["selector"]})
+
+
 def revoke_and_restore(root, client, documents, receipts, shared, participants, costs):
     original = documents["policies"][cfg.STATE_POLICY]
+    delegated_reads(root, client, shared, participants, costs)
     denied = copy.deepcopy(original)
+    delegated, = [rule for rule in denied["rules"] if rule["id"] == "support-result-reader"]
+    denied["rules"].remove(delegated)
     denied["rules"][0]["operations"].remove("read-result")
     revoked = policy(client, "policy", cfg.STATE_POLICY, denied, receipts[cfg.STATE_POLICY]["generation"])
     for language, participant in participants.items():
         key = participant["commands"]["commit"]["clientKey"]
         participant["revoked"] = invoke(root, client, language, "scope",
                                         dict(shared, COMMAND_KEY=key, SCOPE_TOKEN=shared["TOKEN"]), costs=costs)
+        participant["delegationRevoked"] = invoke(root, client, language, "scope",
+            dict(shared, COMMAND_KEY=key, SCOPE_TOKEN=cfg.TOKENS[cfg.BOB], SCOPE_SELECTOR=DELEGATION["selector"]),
+            costs=costs)
     restored = policy(client, "policy", cfg.STATE_POLICY, original, revoked["generation"])
     client.evidence.passed("external-result-read-revocation", {"denied": revoked, "restored": restored})
 

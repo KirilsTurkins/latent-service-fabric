@@ -35,7 +35,7 @@ async fn foreign_caller_cannot_recover_original() {
             operation: env::var("LSF_401_OPERATION").unwrap_or_else(|_| "update".into()),
             entity: env::var("LSF_401_ENTITY").ok(),
             client_key: required("LSF_401_COMMAND_KEY"),
-            shared_recovery_scope: None,
+            shared_recovery_scope: env::var("LSF_401_SCOPE_SELECTOR").ok(),
         }),
         attempt_id: None,
         authorization_publication: Some(PublicationRef {
@@ -43,12 +43,27 @@ async fn foreign_caller_cannot_recover_original() {
             id: required("LSF_401_PUBLICATION"),
         }),
     };
-    let failure = client
-        .lookup_command(request, CallOptions::default())
-        .await
-        .expect_err("foreign caller must not recover");
-    assert_eq!(failure.transport.grpc_status, Some(7));
-    assert!(failure.observed.is_none());
+    let result = client.lookup_command(request, CallOptions::default()).await;
+    let marker = if let Ok(expected) = env::var("LSF_401_ORIGINAL_ID") {
+        let c = result
+            .expect("delegated lookup")
+            .value
+            .command
+            .expect("original");
+        assert!(c.metadata_durable && c.retention.expect("retention").payload_available);
+        assert_eq!(c.command_id, expected);
+        assert_eq!(c.attempt_id, required("LSF_401_ORIGINAL_ATTEMPT"));
+        let committed = env::var_os("LSF_401_ORIGINAL_RECEIPT").is_some();
+        assert_eq!(c.application_state_committed, committed);
+        assert_eq!(c.commit.is_some(), committed);
+        assert_eq!(c.business_rejection.is_some(), !committed);
+        "DELEGATED_RESULT_RECOVERED"
+    } else {
+        let failure = result.expect_err("foreign caller must not recover");
+        assert_eq!(failure.transport.grpc_status, Some(7));
+        assert!(failure.observed.is_none());
+        "SCOPE_REFUSED grpc=7"
+    };
     assert!(client
         .shutdown(Instant::now() + Duration::from_secs(5))
         .await
@@ -63,5 +78,5 @@ async fn foreign_caller_cannot_recover_original() {
         ),
         (0, 0, 0, 0)
     );
-    println!("SCOPE_REFUSED grpc=7");
+    println!("{marker}");
 }

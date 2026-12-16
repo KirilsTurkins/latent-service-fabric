@@ -14,8 +14,22 @@ test("different caller cannot recover original command", { skip: process.env.LSF
       operation: process.env.LSF_401_OPERATION ?? "update",
       entity: process.env.LSF_401_ENTITY,
       clientKey: required("LSF_401_COMMAND_KEY"),
+      sharedRecoveryScope: process.env.LSF_401_SCOPE_SELECTOR,
     };
-    try { await client.lookupCommand({ profile: currentProfile(), command, authorizationPublication: { tenant, id: required("LSF_401_PUBLICATION") } }); }
+    const request = { profile: currentProfile(), command, authorizationPublication: { tenant, id: required("LSF_401_PUBLICATION") } };
+    if (process.env.LSF_401_ORIGINAL_ID !== undefined) {
+      const c = (await client.lookupCommand(request)).value.command;
+      const committed = process.env.LSF_401_ORIGINAL_RECEIPT !== undefined;
+      assert.equal(c.commandId, required("LSF_401_ORIGINAL_ID"));
+      assert.equal(c.attemptId, required("LSF_401_ORIGINAL_ATTEMPT"));
+      assert.ok(c.metadataDurable && c.retention?.payloadAvailable);
+      assert.equal(c.applicationStateCommitted, committed);
+      assert.equal(Boolean(c.commit), committed);
+      assert.equal(Boolean(c.businessRejection), !committed);
+      console.log("DELEGATED_RESULT_RECOVERED");
+      return;
+    }
+    try { await client.lookupCommand(request); }
     catch (error) { failure = error?.failure; }
     assert.ok(failure); assert.equal(failure.grpcStatus, 7); assert.equal(failure.observedTransaction, undefined);
     console.log("SCOPE_REFUSED grpc=7");

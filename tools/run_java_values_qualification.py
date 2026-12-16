@@ -347,6 +347,9 @@ def run(args):
                 node.stop()
                 lifecycle.admission_lease_interval(client)
                 rows = operations(item, publication, peer.incarnation)
+                if args.client_products:
+                    update, = [row for row in rows if row["function"] == "update"]
+                    update["resultDelegation"] = dict(phase4_client_campaign.DELEGATION)
                 path = configuration.selected(configuration.path.parent / 'values-runtime.json', rows)
                 stage = 'inspection'
                 value = inputs.decode(native(client, args.node, 'values-host-inspection',
@@ -362,6 +365,10 @@ def run(args):
                 lifecycle.admission_lease_interval(client)
                 stage = 'authority'
                 node.start(configuration.path, current_session='authority')
+                if args.client_products:
+                    documents["policies"][cfg.STATE_POLICY]["rules"].append(policies.rule(
+                        "support-result-reader", "user", cfg.BOB, [publication], policies.STATE_CONTRACT,
+                        ["read-delegated-result"], {"kind": "state", "scopes": [policies.scope(hosts.alice)]}))
                 receipts = policies.apply(client, documents)
                 lifecycle.deploy(client, signed, item, publication, documents['deploymentGrants'], configuration.authority)
                 node.stop()
