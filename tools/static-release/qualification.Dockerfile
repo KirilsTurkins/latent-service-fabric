@@ -7,8 +7,12 @@ FROM ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffb
 COPY --from=registry /usr/local/bin/zot-linux-amd64-minimal /usr/local/bin/zot
 COPY --from=python /usr/local/ /usr/local/
 COPY --from=python /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+# The offline registry and HTTPS edge both generate short-lived test certificates.
+COPY --from=python /usr/bin/openssl /usr/bin/openssl
+COPY --from=python /etc/ssl/openssl.cnf /usr/lib/ssl/openssl.cnf
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN ln -s /usr/local/bin/python3 /usr/bin/python3 \
+    && /usr/bin/openssl version \
     && /usr/bin/python3 -I -c "import gzip, hashlib, json, ssl, subprocess, urllib.request" \
     && node -e "require('node:assert/strict').equal(process.version, 'v24.22.3')" \
     && useradd --create-home --uid 10001 frontend
