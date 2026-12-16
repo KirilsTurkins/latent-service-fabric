@@ -219,8 +219,8 @@ class OfflineCampaign:
         if activation is not None:
             self.publication = target["targetWriter"]
             self.configuration = activation.select_metadata(self.writer, 'writer-metadata')
-        # Capture the quiesced V2 state before any later command. All effects in
-        # this profile were already positively acknowledged by the base campaign.
+        # Reopen the quiesced V2 state before any later command. The pending
+        # migration program also preserves the original paused dispatch owner.
         snapshot_file, snapshot = self.snapshot("restore-checkpoint-v2.snapshot", "java-restore-checkpoint")
         if self.current_v2:
             self.inspect_checkpoint(snapshot_file, snapshot, "java-restore-checkpoint")

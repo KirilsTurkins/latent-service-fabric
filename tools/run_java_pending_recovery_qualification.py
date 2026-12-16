@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finite separate signed pending-effect backup, restore and explicit no-redrive close.
+"""Finite signed pending-effect backup/restore or mixed-writer schema migration.
 
 Uses the same frozen native tuple, six captured inputs and original owner limits.
 This creates one fresh private root and retains every failure. It does not qualify
@@ -21,16 +21,18 @@ from tools.java_transaction_qualification import current_campaign, inputs, packa
 from tools.java_transaction_qualification.campaign import Campaign
 from tools.java_transaction_qualification.evidence import Evidence, RecordingClient
 from tools.java_transaction_qualification.pending_campaign import PendingCampaign
+from tools.java_transaction_qualification.pending_migration import PendingMigration
 from tools.phase2_operator_process import bounded_receipt, read_json, write_json
 from tools.rust_capsule_project import fresh
 
 EXTRA_COLLECTORS = ('tools/run_java_pending_recovery_qualification.py',
                     'tools/java_transaction_qualification/pending_campaign.py',
+                    'tools/java_transaction_qualification/pending_migration.py',
                     'tools/java_transaction_qualification/pending_controls.py')
 
 
 def parse():
-    args = terminal.parse()
+    args = terminal.parse(pending=True)
     inputs.require(args.current_selections is not None and args.current_http_endpoint is not None
                    and args.recovery_helper is not None and args.resume_candidate is None
                    and not args.prepare_authority_only, 'explicit-separate-current-pending-inputs')
@@ -49,11 +51,16 @@ def run(args):
     evidence = Evidence(work / 'evidence')
     client_root = work / 'client'
     client_root.mkdir(mode=0o700)
-    record = {'schemaVersion': 'latent.java-transaction.pending-recovery.v1', 'passed': False,
+    migration = args.pending_migration
+    mode = 'pending-migration' if migration else 'pending-close'
+    scenario = PendingMigration if migration else PendingCampaign
+    qualification = 'signedPendingMigrationQualified' if migration else 'signedPendingRestoreCloseQualified'
+    schema = 'pending-migration' if migration else 'pending-recovery'
+    record = {'schemaVersion': f'latent.java-transaction.{schema}.v1', 'passed': False,
               'trust': 'ephemeral-native-package-test-only', 'nativeSourceCommit': args.native_source_commit,
               'recoverySourceCommit': args.recovery_source_commit, 'conductorSourceCommit': args.conductor_source_commit,
               'sourceIdentityKind': 'supplied-build-identity', 'guestCompiledAgain': False,
-              'signedPendingRestoreCloseQualified': False,
+              qualification: False,
               'packagedDistributionQualified': False, 'immediateHttpDenialQualified': False,
               'postStageImmediateHttpRollbackQualified': False}
     started = time.monotonic()
@@ -80,27 +87,29 @@ def run(args):
                 evidence.record('actual-package-fixture', read_json(work / 'packages/package-fixture-receipt.json'))
                 stage = 'bootstrap'
                 peer, configuration, node = terminal.prepare_environment(client, args, work, signed,
-                                                                         node_program='pending-close')
+                                                                         node_program=mode)
                 stage = 'current-authority'
                 full_path, publications, proposals, receipts = terminal.provision(
                     client, args, signed, items, peer, configuration, node)
-                stage = 'actual-signed-pending-recovery'
+                stage = 'actual-signed-' + schema
                 campaign = Campaign(client, configuration, full_path, signed, items, publications,
                                     proposals, receipts, peer, node)
-                record['campaign'] = PendingCampaign(campaign, args.recovery_helper, work / 'pending-recovery').execute()
+                record['campaign'] = scenario(campaign, args.recovery_helper, work / schema).execute()
                 node.stop()
                 peer.stop()
-                inputs.require(node.ordinal == 7 and node.restore_authority_sessions == 1
-                               and len(node.shutdown) == 7 and peer.session == 1,
+                ordinary, restore = (8, 0) if migration else (6, 1)
+                inputs.require(node.ordinal == len(node.shutdown) == ordinary + restore
+                               and node.restore_authority_sessions == restore and peer.session == 1,
                                'original-bounded-pending-session-program')
                 evidence.passed('actual-pending-physical-retirement', {
-                    'ordinaryNodeSessions': 6, 'restoreAuthoritySessions': 1,
+                    'ordinaryNodeSessions': ordinary, 'restoreAuthoritySessions': restore,
                     'originalNodeReports': node.shutdown, 'recipient': peer.shutdown})
                 stage = 'identity-recheck'
                 inputs.require(terminal.tool_identity(args) == tools and collector_identity() == collectors,
                                'qualification-input-changed')
                 terminal.recheck_inputs(args, work, record)
-                record.update(passed=True, signedPendingRestoreCloseQualified=True)
+                record.update(passed=True)
+                record[qualification] = True
             except BaseException as error:
                 primary = error
                 raise
@@ -108,12 +117,12 @@ def run(args):
                 terminal.close_owners(record, cancellation, node, peer, primary=primary)
     except BaseException as error:
         terminal.failure(record, stage, error)
-        record['signedPendingRestoreCloseQualified'] = False
+        record[qualification] = False
     finally:
         record.update(seconds=round(time.monotonic() - started, 6),
                       cliProcesses=client.calls if client else 0, measuredCases=list(evidence.cases))
         if not terminal.finalize_inventory(record, evidence, 'inventory'):
-            record['signedPendingRestoreCloseQualified'] = False
+            record[qualification] = False
         write_json(work / 'campaign-receipt.json', record)
     print(bounded_receipt(record))
     return 0 if record['passed'] else 1

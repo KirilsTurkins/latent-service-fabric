@@ -166,8 +166,7 @@ class Campaign:
         if self.diagnostic is not None:
             from .diagnostic_campaign import DiagnosticCampaign
             diagnostic_scenarios = DiagnosticCampaign(self, self.diagnostic).execute()
-        self._lost_and_duplicate(publication, initial)
-        self._rejection(publication)
+        self.establish_originals(publication, initial)
         self._isolation_and_preconditions(publication)
         self._policy_change(publication)
         self._scan(publication)
@@ -187,6 +186,10 @@ class Campaign:
             return activation.switch(self, name)
         return lifecycle.deploy(self.client, self.signed, self.items[name], self.publications[name],
                                 self.proposals['deploymentGrants'], self.configuration.authority)
+
+    def establish_originals(self, publication, initial):
+        self._lost_and_duplicate(publication, initial)
+        self._rejection(publication)
 
     def _lost_and_duplicate(self, publication, initial):
         key, condition = "java-original-1", precondition(initial)

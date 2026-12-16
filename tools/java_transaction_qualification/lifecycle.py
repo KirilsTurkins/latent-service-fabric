@@ -40,6 +40,8 @@ CURRENT_HTTP_TERMINAL_METADATA_SESSIONS = CURRENT_METADATA_SESSIONS | {
     'cancellation-legacy-metadata', 'cancellation-compatible-metadata'}
 PENDING_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'legacy-runtime',
                         'pending-original-runtime', 'pending-restored-runtime')
+MIGRATION_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'legacy-runtime',
+                          'compatible-metadata', 'compatible-runtime', 'writer-metadata', 'writer-runtime')
 PRECOMMIT_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'legacy-runtime',
                           'diagnostic-metadata', 'diagnostic-runtime', 'diagnostic-after-crash')
 EARLY_HTTP_NODE_PROGRAM = ('publish', 'authority', 'namespace-create', 'early-http-runtime')
@@ -52,7 +54,8 @@ class Node:
         require(type(current_publication_program) is bool
                 and (not current_publication_program or getattr(client, 'phase4', False)),
                 'explicit-current-node-program')
-        require(type(current_program) is str and current_program in {'terminal', 'pending-close', 'early-http', 'early-http-recovery', 'precommit-crash'}
+        require(type(current_program) is str and current_program in {'terminal', 'pending-close', 'pending-migration',
+                                                                       'early-http', 'early-http-recovery', 'precommit-crash'}
                 and (current_program == 'terminal' or current_publication_program),
                 'closed-current-node-program-selection')
         self.client, self.executable, self.directory = client, executable, directory
@@ -62,6 +65,7 @@ class Node:
         self.current_publication_program = current_publication_program
         self.current_program = current_program
         self.program = {'terminal': CURRENT_NODE_PROGRAM, 'pending-close': PENDING_NODE_PROGRAM,
+                        'pending-migration': MIGRATION_NODE_PROGRAM,
                         'early-http': EARLY_HTTP_NODE_PROGRAM, 'early-http-recovery': EARLY_HTTP_RECOVERY_NODE_PROGRAM,
                         'precommit-crash': PRECOMMIT_NODE_PROGRAM}[current_program]
         self.metadata_sessions = CURRENT_METADATA_SESSIONS
@@ -79,7 +83,7 @@ class Node:
         require(type(restore_authority) is bool, "explicit-restore-authority-session")
         if restore_authority:
             require(self.current_program not in {'early-http', 'early-http-recovery'}, 'early-http-cannot-install-restore-authority')
-            require(self.current_program != 'precommit-crash', 'precommit-cannot-install-restore-authority')
+            require(self.current_program not in {'precommit-crash', 'pending-migration'}, 'program-cannot-install-restore-authority')
             settings = read_json(configuration)
             state = settings.get("state")
             require(not self.current_publication_program
