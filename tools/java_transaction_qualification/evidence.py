@@ -25,7 +25,7 @@ class Evidence:
         self.lock = threading.RLock()
 
     @staticmethod
-    def verify(directory: Path, original: dict, *, sealed=False):
+    def verify(directory: Path, original: dict, *, sealed=False, observe=None):
         """Check original bytes and return only the named observations at final comparison."""
         require(directory.is_dir() and not directory.is_symlink()
                 and isinstance(original, dict) and set(original) == {"files", "bytes", "cases"}
@@ -42,6 +42,8 @@ class Evidence:
             require(path.is_file() and not path.is_symlink(), "original-evidence-regular-file")
             raw = read_file(path, 1048576)
             require(len(raw) == row["bytes"] and digest(raw) == row["digest"], "original-evidence-file-drift")
+            if observe is not None:
+                observe(path.name, raw)
             names.add(row["path"])
             total += len(raw)
             if sealed and path.name.startswith("case-") and path.suffix == ".json":
@@ -179,10 +181,22 @@ class RecordingClient(Client):
         return value
 
 
+def waited_children():
+    """Linux children retired in the observation interval, including helper descendants."""
+    import resource
+    value = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return {"userMicros": round(value.ru_utime * 1_000_000),
+            "systemMicros": round(value.ru_stime * 1_000_000),
+            "inputBlocks": value.ru_inblock, "outputBlocks": value.ru_oublock,
+            "minorFaults": value.ru_minflt, "majorFaults": value.ru_majflt}
+
+
 def native(client: RecordingClient, executable: Path, stage: str, *arguments, timeout=60):
     """One owned native helper; its original output and actual exit are evidence."""
     require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", stage), "native-helper-stage")
     client.cancellation.check()
+    before = waited_children() if stage.startswith("native-recovery-") else None
+    started = time.monotonic_ns()
     process = Process([str(executable), *[str(value) for value in arguments]], client.directory,
                       client.environment, client.cancellation, maximum=1048576)
     result = None
@@ -190,9 +204,14 @@ def native(client: RecordingClient, executable: Path, stage: str, *arguments, ti
         result = process.complete(min(client.deadline, time.monotonic() + timeout))
     finally:
         process.close()
+        elapsed = time.monotonic_ns() - started
+        cost = {}
+        if before is not None:
+            counters = {key: value - before[key] for key, value in waited_children().items()}
+            cost["recoveryInterval"] = {"wallNs": elapsed, "waitedChildren": counters}
         stdout = client.evidence.stream(stage + ".stdout", bytes(process.buffers[0]))
         stderr = client.evidence.stream(stage + ".stderr", bytes(process.buffers[1]))
-        client.evidence.record(stage + "-process", {
+        client.evidence.record(stage + "-process", {**cost,
             "exitStatus": process.owner.process.returncode,
             "reaped": process.closed and process.owner.finished,
             "stdout": stdout, "stderr": stderr})
