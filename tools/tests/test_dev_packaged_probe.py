@@ -67,6 +67,36 @@ class PackagedProbe(unittest.TestCase):
                 with self.assertRaisesRegex(DevError, 'closed-disposable'):
                     guest.workspace_language(name)
 
+    def test_retained_command_preserves_expiry_and_ignores_only_live_countdown(self):
+        from unittest.mock import patch
+        from tools import dev_packaged_transaction as transaction
+        from tools.dev_workflow.common import DevError
+        archive = self.root / 'transaction.zip'
+        transaction.pack(Path(transaction.__file__).parent, archive)
+        with patch.object(sys, 'path', [str(archive), *sys.path]):
+            import dev_packaged_transaction_guest as guest
+            original = {'commandId': 'c', 'attemptId': 'a', 'commit': {'effectIds': ['effect']},
+                        'retention': {'remainingRecoveryMillis': None, 'identityExpiresAtUnixMillis': '900',
+                                      'payloadExpiresAtUnixMillis': '500', 'requiredRecordIds': ['r']},
+                        'retainedResult': None}
+            read = {**original, 'retainedResult': {'kind': 'success'}}
+            for remaining in ('500', '249', '0'):
+                current = {**read, 'retention': {**read['retention'], 'remainingRecoveryMillis': remaining}}
+                guest.verify_original(original, current)
+                self.assertEqual(current['retention']['remainingRecoveryMillis'], remaining)
+                self.assertIsNone(original['retention']['remainingRecoveryMillis'])
+            for remaining in (None, '01', '-1', 42, str(2**64)):
+                with self.subTest(remaining=remaining), self.assertRaisesRegex(DevError, 'recovery-budget'):
+                    guest.verify_original(original, {**read, 'retention': {'remainingRecoveryMillis': remaining}})
+            for field, value in (('identityExpiresAtUnixMillis', '901'), ('payloadExpiresAtUnixMillis', '499'),
+                                 ('requiredRecordIds', ['other'])):
+                with self.subTest(field=field), self.assertRaisesRegex(DevError, 'identical-original'):
+                    guest.verify_original(original, {**current, 'retention': {**current['retention'], field: value}})
+            for field, value in (('commandId', 'changed'), ('attemptId', 'changed'), ('commit', {'effectIds': []}),
+                                 ('retainedResult', {'kind': 'failure'})):
+                with self.subTest(field=field), self.assertRaisesRegex(DevError, 'identical-original'):
+                    guest.verify_original(original, {**current, field: value})
+
     def test_isolated_transaction_compilers_never_select_the_regular_profile(self):
         from types import SimpleNamespace
         from tools import dev_packaged_windows as windows, dev_packaged_transaction as transaction

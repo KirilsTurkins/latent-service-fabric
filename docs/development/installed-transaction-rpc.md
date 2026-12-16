@@ -401,6 +401,12 @@ verifies membership, then asks the node for that one effect. Check
 observations can occur at different times. A provider acknowledgement
 does not establish that the final recipient acted on the message.
 
+Compare the command, attempt and receipt IDs when checking the same
+decision again. `remainingRecoveryMillis` is measured on lookup. It can
+be absent on the initial response and decrease between reads. Looking
+up the original decision does not extend its payload or identity expiry.
+Keep the original key even if the remaining time reaches zero.
+
 Status uses the saved namespace incarnation, publication, entity, caller
 and attempt. The node rechecks the caller's current permissions. Neither
 lookup submits a mutation, clears a pending operation or returns payloads,
