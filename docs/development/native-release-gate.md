@@ -216,6 +216,27 @@ For a VM-only retry, supply the target `artifact_run` and the same
 `upgrade_from` value. An ordinary run without a predecessor leaves the
 cross-version check open.
 
+Verify the two packages again on Linux with the independently approved candidate
+policies for each build. Place the original `local-experimental-v1.json` and
+`external-capsule-v1.json` from the same successful run in a separate directory.
+Use absolute paths and keep the policies, root and verifier outside both packages.
+From the matching source checkout, run
+
+```bash
+python3 -m tools.check_native_upgrade \
+  --prior "$PRIOR_PACKAGE" --prior-policy "$PRIOR_POLICY" \
+  --target "$TARGET_PACKAGE" --target-policy "$TARGET_POLICY" \
+  --receipts "$VM_REPORTS" --trusted-root "$TRUSTED_ROOT" --verifier "$VERIFIER"
+```
+
+This read-only comparison binds both signed checksum files and their attestations
+to the recorded inputs. It checks the pinned VM image, both boot IDs per guest,
+each stage's profile, account and authenticated archive, both upgrade paths and
+the local non-root container recovery. A missing measurement or a mixed pair
+fails the comparison. The VM reports themselves come from the selected trusted
+workflow run. The command cannot authenticate arbitrary replacement reports or
+authorize a release.
+
 ## Real VM evidence
 
 The [candidate workflow](../../.github/workflows/native-runtime.yml) builds and

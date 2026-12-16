@@ -509,6 +509,7 @@ def initial(plan):
                   "invocationId": systemctl("show", "lsf.service", "--property=InvocationID", "--value"),
                   "archiveSha256": verified["archiveSha256"], "sourceCommit": plan["sourceCommit"]})
     passed("non-root-systemd-node-enabled-for-real-reboot")
+    return verified
 
 
 def retained(plan):
@@ -758,16 +759,19 @@ def main():
     try:
         plan = value(PLAN)
         if arguments.phase == "initial":
-            initial(plan)
+            verified = initial(plan)
         else:
-            authenticate(plan)
+            verified = authenticate(plan)
             {"retained": retained, "rootless": rootless, "upgrade": upgrade, "unsupported-host": unsupported_host}[arguments.phase](plan)
+        if os.geteuid() == 0 and STATE.exists():
+            state = value(STATE)
+            require(state["archiveSha256"] == verified["archiveSha256"] and state["sourceCommit"] == plan["sourceCommit"],
+                    "retained-guest-identity-changed")
+            report["retained"] = state["retained"]
         report.update({"passed": True, "profile": plan["profile"], "sourceCommit": plan["sourceCommit"],
+                       "archiveSha256": verified["archiveSha256"],
                        "kernel": os.uname().release, "python": sys.version.split()[0], "uid": os.geteuid(),
                        "bootId": Path("/proc/sys/kernel/random/boot_id").read_text().strip()})
-        if STATE.exists() and os.geteuid() == 0:
-            state = value(STATE)
-            report.update({"archiveSha256": state["archiveSha256"], "retained": state["retained"]})
     except (Failure, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         report.update({"diagnostic": str(error) if isinstance(error, Failure) else "guest-prerequisite-or-contract-failure", "lastCommand": LAST})
     print(json.dumps(report, sort_keys=True))

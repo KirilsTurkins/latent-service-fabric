@@ -103,6 +103,67 @@ def counter_upgrades(report: dict, manifest: dict) -> None:
                 "actual-counter-upgrade-pair-required")
 
 
+def check_guest_results(report: dict, manifest: dict, *, upgrading: bool) -> None:
+    """Check what actually ran before either a candidate or a release VM can pass."""
+    prerequisites = report.get("guestPrerequisites")
+    auth = report.get("authentication")
+    require(isinstance(prerequisites, dict) and isinstance(auth, dict)
+            and prerequisites.get("noGuestPackageInstallation") is True
+            and prerequisites.get("ghTrustedBeforeBundle") is True
+            and prerequisites.get("sshHostKeyPinnedBeforeBoot") is True
+            and prerequisites.get("network") == "qemu-user-restrict-hostforward-ssh-only"
+            and all(isinstance(auth.get(field), str) and verify.SHA256.fullmatch(auth[field])
+                    and prerequisites.get(pin) == auth[field] for field, pin in
+                    (("verifierSha256", "ghSha256"), ("trustedRootSha256", "trustedRootSha256"))),
+            "clean-native-guest-verification-prerequisites-required")
+    for name in ("initialBootId", "rebootedBootId"):
+        require(isinstance(report.get(name), str)
+                and re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", report[name]),
+                "vm-boot-identity-required")
+    require(report["initialBootId"] != report["rebootedBootId"], "real-vm-reboot-required")
+    expected = ["initial", "retained"]
+    if upgrading:
+        expected.append("upgrade")
+    if report["profile"] == "local-experimental-v1":
+        expected.append("rootless")
+    results = report.get("guestResults")
+    require(isinstance(results, list) and len(results) == len(expected), "packaged-native-phase-count")
+    for phase, item in zip(expected, results):
+        boot = report["initialBootId" if phase == "initial" else "rebootedBootId"]
+        require(isinstance(item, dict) and item.get("schemaVersion") == "latent.native-vm-guest.v1"
+                and item.get("phase") == phase and item.get("passed") is True
+                and item.get("profile") == report["profile"] and item.get("bootId") == boot
+                and type(item.get("uid")) is int and (item["uid"] > 0 if phase == "rootless" else item["uid"] == 0)
+                and item.get("sourceCommit") == manifest["sourceCommit"]
+                and item.get("archiveSha256") == manifest["archive"]["sha256"]
+                and "installer-repeats-offline-publisher-verification" in item.get("checks", []),
+                "packaged-native-phase-identity-" + phase)
+    if upgrading:
+        predecessor = report.get("predecessor")
+        upgrade = results[2].get("details", {}).get("upgrade", {})
+        require(predecessor in manifest["compatibility"]["upgradeFrom"]
+                and upgrade.get("fromVersion") == predecessor["version"] and upgrade.get("fromCommit") == predecessor["sourceCommit"]
+                and upgrade.get("toVersion") == manifest["version"] and upgrade.get("toCommit") == manifest["sourceCommit"]
+                and upgrade.get("unsupportedDowngradeRejected") is True, "actual-declared-version-pair-required")
+        counter_upgrades(report, manifest)
+
+
+def check_completed_vm(report: dict, manifest: dict, profile: str, purpose: str) -> dict:
+    require(report.get("schemaVersion") == "latent.native-vm-result.v1" and report.get("profile") == profile
+            and report.get("purpose") == purpose and report.get("passed") is True
+            and report.get("acceptanceComplete") is True and report.get("gaps") == [], "complete-real-native-vm-receipts-required")
+    require(report.get("sourceCommit") == manifest["sourceCommit"] and report.get("harnessSourceCommit") == manifest["sourceCommit"]
+            and report.get("version") == manifest["version"]
+            and report.get("archiveSha256") == manifest["archive"]["sha256"], "vm-receipt-exact-source-and-artifact-required")
+    check_guest_results(report, manifest, upgrading=True)
+    policy = verify.publisher_policy(report["authentication"]["policy"], manifest["version"], purpose == "candidate")
+    require(policy["purpose"] == purpose and policy["sourceCommit"] == manifest["sourceCommit"],
+            "vm-artifact-publisher-identity-required")
+    return {"initialBootId": report["initialBootId"], "rebootedBootId": report["rebootedBootId"],
+            "predecessor": report["predecessor"], "kernel": report["guestResults"][0]["kernel"],
+            "imageSha256": report["image"]["imageSha256"]}
+
+
 def receipts(root: Path, manifest: dict) -> dict:
     require(not verify.upgrade_version(manifest["version"]), "upgrade-test-artifact-is-not-a-release")
     require("developmentTest" not in manifest, "development-test-artifact-is-not-a-release")
@@ -110,35 +171,8 @@ def receipts(root: Path, manifest: dict) -> dict:
     for profile in ("local-experimental-v1", "external-capsule-v1"):
         path = root / (profile + ".json")
         report = document(files.read(path, 262144), 262144)
-        require(report.get("schemaVersion") == "latent.native-vm-result.v1" and report.get("profile") == profile
-                and report.get("purpose") == "release" and report.get("passed") is True
-                and report.get("acceptanceComplete") is True and report.get("gaps") == [], "complete-real-native-vm-receipts-required")
-        require(report.get("sourceCommit") == manifest["sourceCommit"] and report.get("harnessSourceCommit") == manifest["sourceCommit"]
-                and report.get("version") == manifest["version"]
-                and report.get("archiveSha256") == manifest["archive"]["sha256"], "vm-receipt-exact-source-and-artifact-required")
-        for name in ("initialBootId", "rebootedBootId"):
-            require(isinstance(report.get(name), str) and re.fullmatch(r"[0-9a-f-]{36}", report[name]), "vm-boot-identity-required")
-        require(report["initialBootId"] != report["rebootedBootId"], "real-vm-reboot-required")
-        expected = {"initial", "retained", "upgrade"} | ({"rootless"} if profile == "local-experimental-v1" else set())
-        results = report.get("guestResults", [])
-        require(len(results) == len(expected) and {item.get("phase") for item in results} == expected
-                and all(item.get("passed") is True and item.get("sourceCommit") == manifest["sourceCommit"] for item in results),
-                "packaged-artifact-retention-upgrade-and-rootless-required")
-        upgrade = next(item for item in results if item["phase"] == "upgrade").get("details", {}).get("upgrade", {})
-        predecessor = report.get("predecessor")
-        require(predecessor in manifest["compatibility"]["upgradeFrom"]
-                and upgrade.get("fromVersion") == predecessor["version"] and upgrade.get("fromCommit") == predecessor["sourceCommit"]
-                and upgrade.get("toVersion") == manifest["version"] and upgrade.get("toCommit") == manifest["sourceCommit"]
-                and upgrade.get("unsupportedDowngradeRejected") is True, "actual-declared-version-pair-required")
-        counter_upgrades(report, manifest)
-        prerequisite = report.get("guestPrerequisites", {})
-        require(prerequisite.get("noGuestPackageInstallation") is True and prerequisite.get("ghTrustedBeforeBundle") is True
-                and prerequisite.get("sshHostKeyPinnedBeforeBoot") is True, "clean-native-guest-verification-prerequisites-required")
-        policy = verify.publisher_policy(report["authentication"]["policy"], manifest["version"])
-        require(policy["sourceCommit"] == manifest["sourceCommit"], "release-not-candidate-publisher-identity-required")
-        reports[profile] = {"receiptSha256": files.digest(path), "initialBootId": report["initialBootId"],
-                            "rebootedBootId": report["rebootedBootId"], "predecessor": predecessor,
-                            "kernel": results[0]["kernel"], "imageSha256": report["image"]["imageSha256"]}
+        reports[profile] = {**check_completed_vm(report, manifest, profile, "release"),
+                            "receiptSha256": files.digest(path)}
     return reports
 
 
