@@ -20,12 +20,15 @@ def bootstrap(source: Path, epoch: int) -> bytes:
     output = io.BytesIO()
     stamp = datetime.fromtimestamp(max(epoch, 315532800), timezone.utc).timetuple()[:6]
     entries = {"__main__.py": b"from native_runtime.cli import main\nraise SystemExit(main())\n"}
-    for path in sorted((source / "tools/native_runtime").glob("*.py")):
-        require(not path.is_symlink(), "bootstrap-source-must-be-regular")
+    # The installer can be verified and used separately from the runtime tarball.
+    sources = {"LICENSE": source / "LICENSE", "NOTICE": source / "NOTICE"}
+    sources.update({"native_runtime/" + path.name: path for path in (source / "tools/native_runtime").glob("*.py")})
+    for name, path in sources.items():
+        require(path.is_file() and not path.is_symlink(), "bootstrap-source-must-be-regular")
         with path.open("rb") as stream:
             data = stream.read(1_048_577)
         require(len(data) <= 1_048_576, "bootstrap-source-byte-limit")
-        entries["native_runtime/" + path.name] = data
+        entries[name] = data
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name, data in sorted(entries.items()):
             entry = zipfile.ZipInfo(name, date_time=stamp)

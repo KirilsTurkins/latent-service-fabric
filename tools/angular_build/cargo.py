@@ -33,7 +33,8 @@ def observe(output: bytes, tools) -> list[dict]:
         else:
             row.update(digest=facts.archive_digest, digestScope='registry-archive-declared',
                        source=facts.repository or 'urn:lsf:registry:crates.io/' + facts.name)
-        if facts.license_expression in ('MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'CC0-1.0', '0BSD'):
+        if facts.license_expression in ('MIT', 'Apache-2.0', 'Elastic-2.0', 'BSD-2-Clause', 'BSD-3-Clause',
+                                        'ISC', 'CC0-1.0', '0BSD'):
             row['licenseExpression'] = facts.license_expression
         rows.append(row)
     reader.verify_unchanged()

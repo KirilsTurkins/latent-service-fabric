@@ -68,6 +68,21 @@ def hydration_cases():
 
 
 class AngularBuildInputTests(unittest.TestCase):
+    def test_adapter_inventory_retains_the_workspace_license(self):
+        from tools.angular_build.cargo import observe
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory).resolve()
+            tools = SimpleNamespace(environment={'CARGO_HOME': str(target), 'CARGO_TARGET_DIR': str(target)})
+            adapter = 'latent_angular_renderer_adapter'
+            record = {'reason': 'compiler-artifact', 'package_id': 'latent-angular-renderer-adapter',
+                      'manifest_path': str(ROOT / 'tools/angular-renderer-adapter/Cargo.toml'),
+                      'target': {'kind': ['cdylib'], 'crate_types': ['cdylib'], 'name': adapter},
+                      'filenames': [str(target / 'wasm32-unknown-unknown/release' / (adapter + '.wasm'))]}
+            output = canonical(record) + b'\n' + canonical({'reason': 'build-finished', 'success': True})
+            row, = observe(output, tools)
+            self.assertEqual(row['name'], 'latent-angular-renderer-adapter')
+            self.assertEqual(row['licenseExpression'], 'Elastic-2.0')
+
     def test_supplied_html_matches_runtime_transfer_recognition_and_recovers(self):
         recovery = b'<script id="recovered-state" type="text/plain">{"name":"Bob"}</script>'
         for case in hydration_cases():
