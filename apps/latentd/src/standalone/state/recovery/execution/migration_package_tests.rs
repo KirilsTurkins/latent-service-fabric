@@ -23,6 +23,7 @@ async fn a_decoder_or_current_publication_id_alone_cannot_select_a_migration_wri
         checkpoint_digest: "unused".into(),
         checkpoint_manifest_digest: "unused".into(),
         target_writer: None,
+        pending_pause: None,
     };
     assert_eq!(
         catalog

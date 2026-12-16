@@ -89,6 +89,43 @@ impl Codecs {
             review_digest: self.review,
         })
     }
+    fn migration_effects(
+        &self,
+        view: &ReadView,
+        current: &latent_state::recovery::migration::NamespaceMigrationView,
+        replay: bool,
+    ) -> Result<(), StoreError> {
+        use latent_state::namespace::{
+            history::{HistoryEpochs, HistoryStatus},
+            NamespaceStatus,
+        };
+        let inventory = self.closure(view)?.inventory;
+        let Some(pause) = self.action.pending_pause() else {
+            return inventory
+                .require_retirement_drained()
+                .map_err(|_| StoreError::Unavailable);
+        };
+        // This is an in-place schema rewrite, never a restore or a transfer
+        // of delivery authority. Keep every original effect paused until a
+        // separate, authorized dispatcher decision after writer activation.
+        if current.guard.is_some()
+            || current.history.status != HistoryStatus::Ready
+            || current.history.epochs.recovery != HistoryEpochs::default().recovery
+            || (!replay && current.namespace.status != NamespaceStatus::Quiescing)
+        {
+            return Err(StoreError::Unavailable);
+        }
+        latent_effects::dispatch_store::control::ControlCatalog::require_current_pause(
+            view, &pause,
+        )?;
+        super::original_resume::require_unattempted(
+            view,
+            &current.namespace,
+            &inventory,
+            self.authority.deadline,
+        )
+    }
+
     fn require_migration(&self, request: &AggregateMigrationRequest) -> Result<(), StoreError> {
         let operation = &self.catalog.primary().operation;
         if request.operator_id != self.authority.actor
@@ -136,10 +173,7 @@ impl AggregateMigrationOwners for Codecs {
         {
             return Err(StoreError::UnsupportedFormat);
         }
-        self.closure(view)?
-            .inventory
-            .require_retirement_drained()
-            .map_err(|_| StoreError::Unavailable)
+        self.migration_effects(view, observed.current, false)
     }
     fn accept(&self, original: MigrationCommitFence<'_>) -> Result<(), StoreError> {
         self.fence("namespace-schema-migrate", || original.accept())
@@ -161,10 +195,7 @@ impl AggregateMigrationOwners for Codecs {
         {
             return Err(StoreError::UnsupportedFormat);
         }
-        self.closure(view)?
-            .inventory
-            .require_retirement_drained()
-            .map_err(|_| StoreError::Unavailable)
+        self.migration_effects(view, observed.current, observed.original_receipt.is_some())
     }
     fn accept_resume(&self, original: MigrationResumeCommitFence<'_>) -> Result<(), StoreError> {
         self.fence("namespace-resume", || original.accept())

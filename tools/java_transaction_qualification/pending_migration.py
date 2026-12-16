@@ -1,7 +1,7 @@
 """Keep a v1 command and its original unattempted effect through a signed writer cutover."""
 from __future__ import annotations
 
-from . import http, lifecycle, pending_controls as controls
+from . import http, lifecycle, pending_controls as controls, recovery
 from .campaign import command_input, precondition, rpc_result
 from .inputs import require
 from .offline_campaign import OfflineCampaign
@@ -20,6 +20,26 @@ def pending_identity(effect, original):
 def delivery_counts(observed, total):
     require(observed['posts'] == observed['mutations'] == observed['retainedRecords'] == total
             and observed['duplicatePosts'] == 0, 'pending-migration-exact-recipient-counts')
+
+
+def review_pause(owner, migration, receipt):
+    """Prove drain-only and foreign-pause refusal before the single accepted operation."""
+    digest = recovery.original_digest(receipt['receiptId'])
+    require(receipt['action'] == 'DISPATCHER_ACTION_PAUSE' and receipt['clockContinuityProven'] is True
+            and receipt['restoreReviewRequired'] is False, 'original-durable-migration-pause')
+    other = digest[:-1] + ('1' if digest[-1] != '1' else '2')
+    refused = {}
+    for case, reason, extra in [('drain', 'Unavailable', {}), ('foreign', 'Conflict', {'pendingPause': other})]:
+        request = dict(migration, action='stage-migration', **extra)
+        result = owner.native.run(owner.configuration, owner.publication, request)
+        retired = result['retirement']
+        require(result['operationSucceeded'] is False and result['result'] is None
+                and result['failure']['message'] == f'protected-migration:Review({reason})'
+                and retired['clean'] and retired['physicallyRetired'] and retired['acceptedJobs'] == 0,
+                'paused-migration-explicit-plan-refusal')
+        refused[case] = result['failure']
+    owner.client.evidence.passed('signed-migration-refuses-unselected-pause', refused)
+    return digest
 
 
 class PendingMigration(OfflineCampaign):
@@ -58,7 +78,7 @@ class PendingMigration(OfflineCampaign):
         require(len({legacy, compatible, writer}) == 3, 'independent-signed-writers-required')
         _, initial = c.query(0)
         c.establish_originals(legacy, initial)
-        controls.control_dispatcher(self.client, 'pause', 'pause-before-schema-change')
+        pause = controls.control_dispatcher(self.client, 'pause', 'pause-before-schema-change')
         controls.drained_dispatcher(self.client)
         before = self.recipient('pre-cutover')
         delivery_counts(before, 2)
@@ -70,8 +90,8 @@ class PendingMigration(OfflineCampaign):
         switched = self.retained(compatible, old_key, legacy, 1)
         self.client.evidence.passed('signed-v1-pending-compatible-reader', {
             'original': original, 'compatible': switched, 'pendingCommit': old})
-        _, snapshot, _ = self.schema(4)
-        require(self.native.calls == 11 and self.native.inspections == 4,
+        _, snapshot, _ = self.schema(4, pending_pause=pause)
+        require(self.native.calls == 13 and self.native.inspections == 4,
                 'bounded-reopened-migration-archives-and-phases')
         migrated = self.retained(writer, old_key, legacy, 1)
         require(self.recipient('writer-before-edit') == before, 'migration-created-no-remote-request')

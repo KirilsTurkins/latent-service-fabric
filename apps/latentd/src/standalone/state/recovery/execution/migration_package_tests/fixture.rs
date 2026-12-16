@@ -230,6 +230,7 @@ impl Fixture {
         self.idle().await;
         self.reseal(Action::StageMigration {
             target_writer: None,
+            pending_pause: None,
             operation_id: "installed-migration".into(),
             file: self.file(name),
             expected_view: expected,

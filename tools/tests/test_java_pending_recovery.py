@@ -42,6 +42,53 @@ def receipt(plan, *, replay=False):
         'plan': copy.deepcopy(plan), 'acknowledgement': [170] * 32, 'observedAtMillis': 11}}
 
 
+class PendingMigrationChecks(unittest.TestCase):
+    def test_paused_migration_requires_every_effect_field_before_activation(self):
+        from tools.java_transaction_qualification.pending_migration import pending_identity
+        original = {'disposition': 'committed', 'command-id': 'command', 'attempt-id': 'attempt',
+                    'effect-ids': ['old']}
+        value = {'effectId': 'old', 'commandId': 'command', 'commandAttemptId': 'attempt',
+                 'dispatchAttempt': 0, 'disposition': 'EFFECT_DISPOSITION_PENDING', 'providerReceipt': None}
+        pending_identity(value, original)
+        for key, wrong in [('effectId', 'new'), ('commandId', 'other'), ('commandAttemptId', 'changed'),
+                           ('dispatchAttempt', 1), ('providerReceipt', {}), ('disposition', 'uncertain')]:
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                pending_identity(dict(value, **{key: wrong}), original)
+
+    def test_migration_and_restored_activation_use_separate_programs(self):
+        with tempfile.TemporaryDirectory() as root:
+            node = lifecycle.Node(SimpleNamespace(phase4=True), Path(root) / 'node', Path(root),
+                                  current_publication_program=True, current_program='pending-migration')
+            self.assertEqual(node.program, (*lifecycle.PENDING_NODE_PROGRAM[:4], 'compatible-metadata',
+                                           'compatible-runtime', 'writer-metadata', 'writer-runtime'))
+            with self.assertRaises(ValueError):
+                node.start(Path(root) / 'unselected', restore_authority=True)
+            self.assertEqual(node.restore_authority_sessions, 0)
+
+    def test_both_negative_controls_must_refuse_and_retire_the_native_owner(self):
+        from tools.java_transaction_qualification.pending_migration import review_pause
+        digest = 'sha256:' + '3' * 64
+        pause = {'receiptId': digest, 'action': 'DISPATCHER_ACTION_PAUSE',
+                 'clockContinuityProven': True, 'restoreReviewRequired': False}
+
+        def reply(reason, clean=True):
+            return {'operationSucceeded': False, 'result': None,
+                    'failure': {'message': f'protected-migration:Review({reason})'},
+                    'retirement': {'clean': clean, 'physicallyRetired': True, 'acceptedJobs': 0}}
+
+        owner = Mock()
+        owner.native.run.side_effect = [reply('Unavailable'), reply('Conflict')]
+        self.assertEqual(review_pause(owner, {'operationId': 'original'}, pause), digest)
+        first, second = [entry.args[2] for entry in owner.native.run.call_args_list]
+        self.assertEqual(first, {'action': 'stage-migration', 'operationId': 'original'})
+        self.assertNotEqual(second.pop('pendingPause'), digest)
+        self.assertEqual(first, second)
+        for bad in [reply('Unavailable'), reply('Conflict', False)]:
+            owner.native.run.side_effect = [reply('Unavailable'), bad]
+            with self.assertRaises(ValueError):
+                review_pause(owner, {}, pause)
+
+
 class PendingRecoveryControls(unittest.TestCase):
     def test_program_selectors_reject_unknown_untyped_and_legacy_pending_before_process(self):
         with tempfile.TemporaryDirectory() as temporary:

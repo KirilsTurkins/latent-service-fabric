@@ -221,6 +221,27 @@ impl ControlCatalog {
         Ok(Some(receipt))
     }
 
+    /// Match a durable, unrevoked pause at this exact storage view. This
+    /// checks control history only. It grants no operator or send authority.
+    pub fn require_current_pause(view: &ReadView, expected: &[u8; 32]) -> Result<(), StoreError> {
+        let bytes = view.get(&state_key())?.ok_or(StoreError::Unavailable)?;
+        let receipt = DispatcherControlReceipt::decode(&bytes)?;
+        if receipt.digest()? != *expected
+            || receipt.request().action() != DispatcherControlAction::Pause
+            || receipt.restore_review()
+            || !receipt.clock_continuity_proven()
+        {
+            return Err(StoreError::Conflict);
+        }
+        let owner = view.get(&OwnerRecord::key())?.ok_or(StoreError::Corrupt)?;
+        if OwnerRecord::decode(&owner)?.epoch < receipt.generation().owner_epoch()
+            || Self::lookup(view, receipt.request())?.as_ref() != Some(&receipt)
+        {
+            return Err(StoreError::Corrupt);
+        }
+        Ok(())
+    }
+
     pub(crate) fn startup(
         view: &ReadView,
         owner_epoch: u64,

@@ -415,8 +415,8 @@ Code rollback cannot reverse an external action.
 ## Recover a fixed aggregate migration
 
 Use the protected native command on a stopped node. Quiesce the single
-namespace and drain unresolved external work while its original publication
-remains authorized. Select the compatible reader as the current publication
+namespace and normally drain unresolved external work while its original
+publication remains authorized. Select the compatible reader as the current publication
 with schema-migration permission. Include the signed V2 writer and all
 required original decoders in `decoderSources`. Take a verified `snapshot`
 and keep its path, snapshot digest and manifest digest.
@@ -437,6 +437,29 @@ and keep its path, snapshot digest and manifest digest.
    Supply the inspected current view as `expectedView` and the original
    stage view as `migrationExpectedView`. Confirm the receipt before starting
    normal ingress and load a fresh application view.
+
+### Carry unattempted effects across the writer change
+
+On the original installation you can keep unattempted intents through the
+rewrite. Before stopping the runtime, pause the dispatcher with its current
+generation, recover the original control receipt and wait for physical
+owners to retire. Record its `receiptId`. Inspect the original publication
+while it is still authorized. The selected compatible publication's pending
+count covers only that publication. Check the full retained format inventory
+as well.
+
+Supply that exact digest as `pendingPause` on stage, completion and migration
+resume. Use `targetWriter` on stage and completion. Keep the same checkpoint,
+original packages, destination profiles and dispatch policies. The node
+checks every outstanding record for the original namespace, no claim or
+attempt, no send, and no retry or delivery history. Missing decoders, a
+superseded pause, an uncertain clock or a restored history refuse this path.
+Reconcile attempted work separately.
+
+Resuming the namespace leaves the dispatcher paused. Verify the retained
+command, rejection and pending effect identities under current permissions.
+Resume delivery separately only after reviewing the original authorization.
+A replacement publication cannot take over an older effect.
 
 [Installed recovery action schemas](../testing/installed-transaction-recovery.md)
 

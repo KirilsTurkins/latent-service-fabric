@@ -286,6 +286,43 @@ fn an_original_global_plan_cannot_spend_another_stores_margin() {
 }
 
 #[test]
+fn migration_requires_the_latest_original_pause_even_after_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paused.redb");
+    let store = open(&path);
+    seed_owner(&store);
+    let status = |store: &EmbeddedStore, digest: [u8; 32]| {
+        ControlCatalog::require_current_pause(&store.snapshot().unwrap(), &digest)
+    };
+    assert_eq!(status(&store, [1; 32]), Err(StoreError::Unavailable));
+    let first = publish(&store, &request("first", 1)).digest().unwrap();
+    drop(store);
+    let store = open(&path);
+    status(&store, first).unwrap();
+    assert_eq!(status(&store, [2; 32]), Err(StoreError::Conflict));
+    let second = publish(&store, &request("second", 2));
+    assert_eq!(status(&store, first), Err(StoreError::Conflict));
+    status(&store, second.digest().unwrap()).unwrap();
+    let resume = DispatcherControlRequest::new(
+        "operator-tenant".into(),
+        "operator".into(),
+        "resume".into(),
+        second.generation(),
+        DispatcherControlAction::Resume,
+    )
+    .unwrap();
+    let active = publish(&store, &resume);
+    assert_eq!(
+        status(&store, second.digest().unwrap()),
+        Err(StoreError::Conflict)
+    );
+    assert_eq!(
+        status(&store, active.digest().unwrap()),
+        Err(StoreError::Conflict)
+    );
+}
+
+#[test]
 fn unfunded_resume_cannot_use_pause_room_after_reopen_or_lose_the_prior_receipt() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("reserved.redb");

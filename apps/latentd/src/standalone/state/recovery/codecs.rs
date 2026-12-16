@@ -102,6 +102,12 @@ impl Codecs {
         }
         review.update((actor.len() as u64).to_le_bytes());
         review.update(actor.as_bytes());
+        // Preserve the original fingerprint when the explicit option is
+        // absent. A different pause can never complete a staged operation.
+        if let Some(pause) = action.pending_pause() {
+            review.update(b"latent.migration.unattempted-effects.v1\0");
+            review.update(pause);
+        }
         Ok((runtime, review.finalize().into()))
     }
     pub fn check(&self) -> Result<(), StoreError> {

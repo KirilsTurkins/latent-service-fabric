@@ -53,9 +53,9 @@ Current action fields are:
 | `close-effects` | `operationId`, exact inspected `plan`, `acknowledgement` |
 | `review` | exact `expectedView`, `snapshotDigest` and `windowAcknowledgement` |
 | `resume` | `operationId`, exact `expectedView` byte array |
-| `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `targetWriter` |
+| `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `targetWriter` and `pendingPause` |
 | `inspect-migration` | original `operationId` |
-| `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
+| `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest`, optional `pendingPause` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
 
 If export completed but its result was lost, use `inspect-snapshot` with the
@@ -223,6 +223,13 @@ The native owner verifies the signed writer schema, codec, recipe and package.
 The operator still needs migration authority on the installed publication.
 When the installed publication already supplies the reviewed writer, omit
 `targetWriter`.
+
+By default the migration requires all external work to drain. To preserve
+unattempted work on the original node, supply `pendingPause` with the exact
+`sha256:` receipt ID of the current durable dispatcher pause. The digest is
+part of the migration fingerprint. Supply it unchanged on all three steps.
+It requires an explicit `targetWriter` at stage and completion. The restored
+activation path rejects this field. See [the paused writer procedure](../operations/transaction-recovery.md#carry-unattempted-effects-across-the-writer-change).
 
 Use `inspect-migration` after an interrupted or lost migration response. This
 read checks current `namespace-inspect` permission and uses the original

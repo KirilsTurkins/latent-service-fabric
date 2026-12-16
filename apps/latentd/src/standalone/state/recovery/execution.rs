@@ -449,6 +449,7 @@ async fn resume_migration(
         migration_expected_view,
         checkpoint_digest,
         checkpoint_manifest_digest,
+        ..
     } = &codecs.action
     else {
         return Err(super::denied());

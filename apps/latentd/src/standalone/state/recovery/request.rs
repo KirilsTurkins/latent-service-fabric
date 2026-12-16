@@ -137,6 +137,8 @@ pub(super) enum Action {
         checkpoint_manifest_digest: String,
         #[serde(default)]
         target_writer: Option<String>,
+        #[serde(default, deserialize_with = "pending_pause")]
+        pending_pause: Option<[u8; 32]>,
     },
     CompleteMigration {
         operation_id: String,
@@ -146,6 +148,8 @@ pub(super) enum Action {
         checkpoint_manifest_digest: String,
         #[serde(default)]
         target_writer: Option<String>,
+        #[serde(default, deserialize_with = "pending_pause")]
+        pending_pause: Option<[u8; 32]>,
     },
     ResumeMigration {
         operation_id: String,
@@ -155,6 +159,8 @@ pub(super) enum Action {
         migration_expected_view: Vec<u8>,
         checkpoint_digest: String,
         checkpoint_manifest_digest: String,
+        #[serde(default, deserialize_with = "pending_pause")]
+        pending_pause: Option<[u8; 32]>,
     },
     ResumeRestoredMigration {
         operation_id: String,
@@ -376,7 +382,23 @@ impl PublicationEffectCursor {
 
 #[cfg(test)]
 mod restore_target_tests;
+fn pending_pause<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<[u8; 32]>, D::Error> {
+    let digest = String::deserialize(input)?;
+    super::assets::digest_bytes(&digest)
+        .map(Some)
+        .map_err(|_| serde::de::Error::custom("invalid dispatcher pause receipt"))
+}
+
 impl Action {
+    pub(super) fn pending_pause(&self) -> Option<[u8; 32]> {
+        match self {
+            Self::StageMigration { pending_pause, .. }
+            | Self::CompleteMigration { pending_pause, .. }
+            | Self::ResumeMigration { pending_pause, .. } => *pending_pause,
+            _ => None,
+        }
+    }
+
     pub(super) fn inbox_binding(&self) -> Option<&str> {
         match self {
             Self::InspectInboxSource { binding }
@@ -489,6 +511,7 @@ impl Action {
                 migration_expected_view,
                 checkpoint_digest,
                 checkpoint_manifest_digest,
+                ..
             } => {
                 identity(operation_id)?;
                 identity(migration_operation_id)?;
@@ -640,6 +663,7 @@ impl Action {
                 checkpoint_digest,
                 checkpoint_manifest_digest,
                 target_writer,
+                pending_pause,
             }
             | Self::CompleteMigration {
                 operation_id,
@@ -648,7 +672,11 @@ impl Action {
                 checkpoint_digest,
                 checkpoint_manifest_digest,
                 target_writer,
+                pending_pause,
             } => {
+                if pending_pause.is_some() && target_writer.is_none() {
+                    return Err(super::denied());
+                }
                 if let Some(writer) = target_writer {
                     writer
                         .parse::<PublicationId>()
@@ -772,6 +800,9 @@ fn view(bytes: &[u8]) -> Result<(), PlatformError> {
         Err(super::denied())
     }
 }
+
+#[cfg(test)]
+mod pending_pause_tests;
 
 #[cfg(test)]
 mod tests {
