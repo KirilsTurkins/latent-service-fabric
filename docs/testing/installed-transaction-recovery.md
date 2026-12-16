@@ -771,6 +771,39 @@ Check the separate [client process costs](../../benchmarks/state-throughput/READ
 Recipient acceptance covers this controlled endpoint only. Keep all
 generated inputs and receipts private.
 
+## Compare the six installed compilers and hosts
+
+Use the repository's authenticated GitHub CLI in the checkout to read the
+small original artifacts from one successful Developer tools run on
+`development`. Supply the exact checkout SHA. The collector reads data without
+running any downloaded binaries.
+
+```bash
+python3 -m tools.transaction_build_matrix \
+  --developer-run "$DEVELOPER_RUN" --checkout "$SOURCE_COMMIT"
+```
+
+The two templates have separate source, recipe, component, companion,
+packaging and signing identities. The build host reports elapsed time in
+nanoseconds for the first source-to-package build, unchanged verification and
+signing. Controller CPU is in nanoseconds. Child user and system CPU are in
+microseconds. The Linux runner and the node have different lifetimes. These
+figures describe compilation, never guest activation or durable I/O.
+
+For a completed [packaged schedule](../development/installed-transaction-rpc.md#check-the-packaged-workflow),
+append `--packaged-run "$PACKAGED_RUN"`. Use the run with both platforms and
+all six Linux compilers. The comparison checks the original producer job and
+attempt, archive digest, common selection, compiler inventory and template
+revision. It checks each installed component against its actual publication
+and recovered result. A project with its own event profile can legitimately
+produce different package bytes than the build job.
+
+The Windows section sums measured CPU for direct child processes in 100 ns
+ticks. It lists missing samples and the largest observed peak working set.
+That figure excludes WSL2 compilers and node processes. The six client
+selections identify installed SDK files. Use the separate external transport
+campaign below to check their behavior against a live node.
+
 ## Check the executed guest and client combinations
 
 Run the comparison on Linux with the original runtimes on `PATH`. Use the
