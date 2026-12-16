@@ -9,8 +9,8 @@ the [verified candidate script](developer-setup.md#verify-the-workspace-script).
 
 ## If you use Windows
 
-Use PowerShell on Windows x86-64 with working WSL2 and virtualization. Your editor
-and commands stay on Windows; the compiler and node run in the LSF-owned distro.
+Use PowerShell on Windows x86-64 with virtualization and WSL2. The compiler
+and node run in the LSF distro.
 
 <!-- lsf-download: setup-lsf-workspace.ps1 -->
 
@@ -23,6 +23,7 @@ param(
     [string]$Inputs = (Join-Path $env:USERPROFILE 'LSF-inputs-alpha5'),
     [string]$State = (Join-Path $env:LOCALAPPDATA 'LatentDev-tutorial'),
     [switch]$Provision,
+    [switch]$Resume,
     [switch]$Transaction,
     [ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$SelectionSha256,
     [ValidateNotNullOrEmpty()][string]$SshBackend,
@@ -40,7 +41,7 @@ if ($SessionOnly) { return }
 if ($SshBackend -and (!$SelectionSha256 -or $Provision)) { throw 'SSH needs a selection and no provisioning.' }
 $WindowsVerifier = (Get-Command gh.exe -CommandType Application).Source
 $WindowsVerifierSha256 = 'sha256:' + (Get-FileHash -LiteralPath $WindowsVerifier -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($Transaction -or $SelectionSha256 -or (Test-Path -LiteralPath (Join-Path $Inputs 'candidate.json'))) {
+if ($Transaction -or $Resume -or $SelectionSha256 -or (Test-Path -LiteralPath (Join-Path $Inputs 'candidate.json'))) {
     if (!$SelectionSha256) { throw 'Supply the saved selectionSha256.' }
     $Command = if ($Transaction) { 'setup-transaction' } else { 'setup-standard' }
     $Setup = @($Command, '--workspace', $Workspace, '--inputs', $Inputs,
@@ -49,6 +50,7 @@ if ($Transaction -or $SelectionSha256 -or (Test-Path -LiteralPath (Join-Path $In
         '--consent-install')
     if ($SshBackend) { $Setup += @('--ssh-backend', $SshBackend) }
     if ($Provision) { $Setup += '--consent-provision' }
+    if ($Resume) { $Setup += '--resume' }
     $Installed = (dev @Setup | ConvertFrom-Json).result
     $Bundle = $Installed.bundle
     $RuntimeDigest = $Installed.releaseManifestSha256
@@ -129,15 +131,14 @@ $ShippingTemplate = $Index.templates.shipping.identity
 Write-Host 'Workspace ready. Continue with Creating a capsule in this terminal.'
 ```
 
-For your **first workspace**, run this in PowerShell, choosing your downloaded language:
+For your **first workspace**, select the downloaded language.
 
 ```powershell
 . "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Provision
 ```
 
-The leading dot loads the `dev` shortcut and project settings into this terminal.
-`-Provision` creates the shared LSF distro and leaves other distros alone. For later
-workspaces, omit `-Provision` to reuse it.
+The leading dot loads `dev` and project settings. Use `-Provision` once
+to create the shared LSF distro.
 
 ## If you use Linux
 
@@ -155,6 +156,8 @@ Frontend="$Inputs/frontend/bin/latent-dev"
 State="${LSF_STATE:-$HOME/.latent-dev-tutorial}"
 dev() { "$Frontend" --state-root "$State" dev "$@"; }
 if [[ ${1:-} == --session-only ]]; then return; fi
+Resume=()
+if [[ ${1:-} == --resume ]]; then Resume=(--resume); shift; fi
 export Language="${1:-rust}"
 export Workspace="${2:-test-my-greeting}"
 Project="${3:-$HOME/Projects/My greeting}"
@@ -164,10 +167,10 @@ case "$Language" in rust|c|typescript|go|java|dotnet) ;; *) echo 'Choose a suppo
 [[ "$Workspace" =~ ^test-[a-z0-9][a-z0-9-]*$ ]] || { echo 'Use a test- workspace name.' >&2; return 2; }
 [[ "$Port" =~ ^[0-9]+$ ]] && ((Port >= 1024 && Port <= 65535)) || { echo 'Choose a port from 1024 to 65535.' >&2; return 2; }
 [[ $ToolProfile == standard || $ToolProfile == transaction ]] || { echo 'Unknown profile.' >&2; return 2; }
-if [[ $ToolProfile == transaction || $# -ge 6 || -e $Inputs/candidate.json ]]; then
+if [[ $ToolProfile == transaction || ${#Resume[@]} -gt 0 || $# -ge 6 || -e $Inputs/candidate.json ]]; then
     [[ $# -ge 6 && $# -le 7 && $6 =~ ^sha256:[0-9a-f]{64}$ ]] || { echo 'Supply the selectionSha256 and optional SSH file.' >&2; return 2; }
     Setup=("setup-$ToolProfile" --workspace "$Workspace" --inputs "$Inputs" --language "$Language"
-           --port "$Port" --selection-sha256 "$6" --consent-install)
+           --port "$Port" --selection-sha256 "$6" --consent-install "${Resume[@]}")
     if [[ $# == 7 ]]; then
         [[ $7 == /* ]] || { echo 'Use an absolute SSH backend path.' >&2; return 2; }
         Setup+=(--ssh-backend "$7")
@@ -247,7 +250,7 @@ ShippingTemplate=$(template_identity shipping)
 echo 'Workspace ready. Continue with Creating a capsule in this terminal.'
 ```
 
-Run this in Bash, choosing your downloaded language:
+In Bash, choose the downloaded language.
 
 ```bash
 source "$HOME/Downloads/setup-lsf-workspace.sh" rust
@@ -260,15 +263,15 @@ account; use separate accounts when that matters.
 ## Continue with your application
 
 For transactions follow the [stateful setup](../learn/create-a-stateful-capsule.mdx).
+For `setup-pending`, [resume the same candidate](../development/windows-developer-workflow.md#resume-candidate-setup).
 
 After **Workspace ready**, [create a capsule](../component-development/creating-a-capsule.md)
 to build, start the node and send your first request.
 
-If `dev up` exits early, run `dev status --workspace` with the same name.
-Check `cleanShutdown`, `failure` and any `startupFailure` report. Its
-`terminalFailure` identifies the owner and reason. Its `observations`
-identify the affected stages. Incomplete or ambiguous reports are omitted.
-Confirm the process is stopped and reaped before restarting.
+If `dev up` exits, check `dev status --workspace NAME`. Inspect
+`cleanShutdown`, `failure` and any `startupFailure` report for
+`terminalFailure` and stage `observations`. Confirm the process stopped
+and was reaped before restarting.
 
 For `admission-restart-clock-floor`, [wait for the admission lease](../operations/transaction-recovery.md#restart-with-retained-state).
 For `stateClock` permission failures, check signing policy validity.
@@ -282,13 +285,13 @@ see the [edit guide](../learn/deliver-and-recover-a-capsule.md).
 
 To call an existing application on Linux x86-64, [install a client](../learn/install-a-transaction-client.mdx).
 
-Reuse release downloads with another workspace, path and free port. On Windows, try a word counter.
+Reuse downloads with a new workspace, path and port on Windows.
 
 ```powershell
 . "$HOME/Downloads/setup-lsf-workspace.ps1" -Language rust -Workspace test-my-words -Project "$HOME/Projects/My words" -Port 18081
 ```
 
-On Linux, use the same arguments in order.
+On Linux, use positional arguments.
 
 ```bash
 source "$HOME/Downloads/setup-lsf-workspace.sh" rust test-my-words "$HOME/Projects/My words" 18081

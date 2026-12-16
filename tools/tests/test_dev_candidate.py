@@ -250,6 +250,7 @@ class CandidateSetup(unittest.TestCase):
         with patch.object(candidate_inputs.Authority, "runtime", return_value=PIN), \
                 patch.object(candidate_inputs.Authority, "authenticate", return_value=selected) as authenticate, \
                 patch.object(backend.Backend, "call", side_effect=[hello,
+                             dict(workspace="test-counter", reserved=True, resumeNative=False),
                              dict(releaseManifestSha256=PIN)]), \
                 patch.object(bundle, "cache", return_value=cached) as cache, \
                 patch.object(candidate_setup.assets, "install_inputs", return_value={}), \
@@ -378,6 +379,186 @@ class CandidateSetup(unittest.TestCase):
         entries[-1]["sha256"] = digest(encode(index))
         with self.assertRaisesRegex(DevError, "template-identity"):
             candidate_setup.templates(self.root, "c", {"files": entries})
+
+    def test_two_fresh_frontends_can_only_reserve_one_backend(self):
+        from tools.dev_workflow import helper, state
+        remote = self.root / "build host"
+        paths.new_directory(remote)
+        name = "test-new"
+
+        def request(operation, **arguments):
+            return helper.dispatch(dict(workspace=name, operation=operation, arguments=arguments))
+
+        def reserve(claim=PIN, *, resume=False, confirmed=False):
+            return request("install", reserveWorkspace=claim, resume=resume, confirmed=confirmed)
+
+        with patch.object(helper, "root_directory", return_value=remote):
+            # Both read-only probes see an unused name before either creates it.
+            for _ in range(2):
+                request("hello", requireNewWorkspace=True)
+            self.assertFalse(list(remote.iterdir()))
+            with self.assertRaisesRegex(DevError, "confirmed-candidate-workspace-missing"):
+                reserve(resume=True, confirmed=True)
+            self.assertFalse((remote / name).exists())
+            first = reserve()
+            workspace = remote / name
+            owner = state.load(workspace, "owner.json")
+            with self.assertRaisesRegex(DevError, "new-backend-workspace"):
+                request("hello", requireNewWorkspace=True)
+            for resume in (True, False):
+                with self.assertRaisesRegex(DevError, "new-backend-workspace"):
+                    reserve(digest(b"second"), resume=resume)
+            self.assertEqual(reserve(resume=True, confirmed=True), first)
+            self.assertFalse(first["resumeNative"])
+            paths.new_directory(workspace / "runtime")
+            paths.write_new(workspace / "runtime/transaction.json", b"interrupted")
+            self.assertTrue(reserve(resume=True, confirmed=True)["resumeNative"])
+            state.atomic(workspace, "operations.json", {"pending": {"id": "keep"}})
+            with self.assertRaisesRegex(DevError, "candidate-workspace-already-used"):
+                reserve(resume=True, confirmed=True)
+            self.assertEqual(state.load(workspace, "owner.json"), owner)
+            self.assertEqual(state.load(workspace, "operations.json")["pending"]["id"], "keep")
+
+    def test_lost_reservation_keeps_its_slot_and_only_a_definite_conflict_releases_it(self):
+        from tools.dev_workflow import candidate_workspace, state
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        paths.new_directory(self.state)
+        local = state.workspace(self.state, args.workspace, create=True)
+        for uncertain in (True, False):
+            with patch.object(backend.Backend, "call", side_effect=DevError(
+                    state.CANDIDATE_CONFLICT, uncertain=uncertain)), self.assertRaises(DevError):
+                connection = backend.Backend(self.ssh, args.workspace, local)
+                candidate_workspace.bind(local, connection, self.ssh, args)
+            self.assertEqual(state._occupies_slot(local), uncertain)
+            self.assertFalse((local / "backend.json").exists())
+            status = self.invoke("status", "--workspace", args.workspace)
+            self.assertEqual(status["state"], "setup-pending" if uncertain else "setup-conflict")
+            args.resume = True
+        with self.assertRaisesRegex(DevError, "new-backend-workspace"):
+            state.workspace(self.state, args.workspace, create=True)
+        with self.assertRaisesRegex(DevError, "new-backend-workspace"):
+            self.invoke("purge", "--workspace", args.workspace, "--confirm-workspace", args.workspace)
+        with patch.object(state, "MAX_WORKSPACES", 1):
+            state.workspace(self.state, "test-replacement", create=True)
+        paths.write_new(local / "unexpected", b"unrelated")
+        self.assertTrue(state._occupies_slot(local))
+
+    def test_wsl_can_recover_a_created_user_before_installing_into_its_original_reservation(self):
+        from tools.dev_workflow import state, wsl
+        self.record["backend"] = "wsl2"
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        args.ssh_backend = None
+        plan = candidate_setup.Plan(self.inputs, self.record, None, {}, None)
+        paths.new_directory(self.state)
+        distribution = "LSF-Dev-" + "7" * 16
+        directory = str(self.state / distribution)
+        state.atomic(self.state, "wsl.json", dict(schemaVersion="latent.dev.wsl.v1", distribution=distribution,
+                     directory=directory, helperSha256=PIN, registration="existing", state="provisioned", workspaces={}))
+        registrations = {distribution: dict(registration="existing", path=directory, version=2)}
+        local = self.state / args.workspace
+        cached = self.root / ("a" * 64)
+        with patch.object(wsl, "registrations", return_value=registrations), \
+                patch.object(wsl, "_user_call", side_effect=[DevError("lost-user", uncertain=True),
+                                                            {"state": "ready"}]) as user, \
+                patch.object(bundle, "cache", return_value=cached), \
+                patch.object(candidate_setup, "templates", return_value={}), \
+                patch.object(backend.Backend, "call", side_effect=DevError("lost-reserve", uncertain=True)) as rpc:
+            with self.assertRaisesRegex(DevError, "lost-user"):
+                candidate_setup.install(self.state, args, plan)
+            original = state.load(local, state.CANDIDATE_SETUP)
+            self.assertTrue(state.setup_pending(local))
+            self.assertEqual(wsl.status(self.state)["workspaces"][args.workspace], "creating")
+            with self.assertRaisesRegex(DevError, "new-workspace-required"):
+                state.new_workspace(self.state, args.workspace)
+            args.resume = True
+            with self.assertRaisesRegex(DevError, "wsl-workspace-creation-uncertain"):
+                candidate_setup.install(self.state, args, plan)
+            self.assertEqual(wsl.recover(self.state, distribution)["workspaces"][args.workspace], "ready")
+            args.port += 1
+            with self.assertRaisesRegex(DevError, "resume-requires-original"):
+                candidate_setup.install(self.state, args, plan)
+            rpc.assert_not_called()
+            args.port -= 1
+            with self.assertRaisesRegex(DevError, "lost-reserve"):
+                candidate_setup.install(self.state, args, plan)
+            rpc.assert_called_once_with("install", {"reserveWorkspace": original["claim"], "resume": True,
+                                                     "confirmed": False})
+            self.assertEqual([entry.args[2] for entry in user.call_args_list], ["create-user", "user-status"])
+            self.assertEqual(user.call_args_list[0].args[3], user.call_args_list[1].args[3])
+            self.assertEqual(state.load(local, state.CANDIDATE_SETUP), original)
+
+    def test_setup_resumes_only_the_same_controller_selection_and_backend(self):
+        from tools.dev_workflow import candidate_workspace, helper, state
+        remote = self.root / "build host"
+        paths.new_directory(remote)
+        args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])
+        plan = candidate_setup.Plan(self.inputs, self.record, self.ssh, {}, None)
+        paths.new_directory(self.state)
+        cached = self.root / ("a" * 64)
+        tools = dict(bundle=cached.name, hostAbi=TRANSACTION_HOST_ABI, directory="/tools")
+        templates = {"transactional-aggregate": PIN, "order-draft": PIN}
+        failures = ["reserve", "node"]
+        calls = []
+
+        def execute(operation, arguments, **options):
+            calls.append(operation)
+            if operation == "hello":
+                self.assertEqual(arguments, {"requireNewWorkspace": True})
+                helper.dispatch(dict(workspace=args.workspace, operation=operation, arguments=arguments))
+                return dict(candidate_setup.protocol.hello(), os="linux", architecture="x86_64", python="3.13.17")
+            self.assertEqual(operation, "install")
+            if "reserveWorkspace" in arguments:
+                result = helper.dispatch(dict(workspace=args.workspace, operation=operation, arguments=arguments))
+                phase = "reserve"
+            else:
+                result = {"releaseManifestSha256": PIN}
+                phase = "node"
+            if failures and failures[0] == phase:
+                failures.pop(0)
+                raise DevError("lost-" + phase, uncertain=True)
+            return result
+
+        def install():
+            return candidate_setup.install(self.state, args, plan)
+
+        local, guest = self.state / args.workspace, remote / args.workspace
+        with patch.object(helper, "root_directory", return_value=remote), \
+                patch.object(bundle, "cache", return_value=cached), \
+                patch.object(candidate_setup, "templates", return_value=templates), \
+                patch.object(candidate_setup.assets, "install_inputs", return_value={}), \
+                patch.object(candidate_setup.tool_install, "inputs", return_value=tools) as compiler, \
+                patch.object(backend.Backend, "call", side_effect=execute):
+            with self.assertRaisesRegex(DevError, "lost-reserve"):
+                install()
+            original = state.load(guest, "owner.json")
+            self.assertFalse((local / "backend.json").exists())
+            status = self.invoke("status", "--workspace", args.workspace)
+            self.assertEqual(status["state"], "setup-pending")
+            self.assertFalse(status["workflow"]["backendConfirmed"])
+            with self.assertRaisesRegex(DevError, "candidate-setup-pending"):
+                self.invoke("up", "--workspace", args.workspace)
+            args.resume = True
+            for key, changed in (("port", 19090), ("selection_sha256", digest(b"another selection"))):
+                before = getattr(args, key)
+                setattr(args, key, changed)
+                with self.assertRaisesRegex(DevError, "resume-requires-original"):
+                    install()
+                setattr(args, key, before)
+            plan.config["user"] = "another"
+            with self.assertRaisesRegex(DevError, "resume-requires-original"):
+                install()
+            plan.config["user"] = "dev"
+            self.assertEqual(calls, ["hello", "install"])
+            with self.assertRaisesRegex(DevError, "lost-node"):
+                install()
+            self.assertTrue(self.invoke("status", "--workspace", args.workspace)["workflow"]["backendConfirmed"])
+            compiler.assert_not_called()
+            self.assertEqual(install()["transactionTools"], "/tools")
+            self.assertTrue(compiler.call_args.args[2]["resume"])
+            self.assertFalse(state.setup_pending(local))
+            self.assertEqual(state.load(guest, "owner.json"), original)
+            with self.assertRaisesRegex(DevError, "resume-requires-original"):
+                install()
 
     def test_missing_ssh_identity_cannot_consume_a_workspace_slot(self):
         args = cli.parser().parse_args(["dev", *map(str, self.setup_args()), "--consent-install"])

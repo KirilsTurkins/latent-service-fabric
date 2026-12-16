@@ -133,7 +133,7 @@ def status(root: Path) -> dict:
             "workspaces": {name: value["state"] for name, value in sorted(record["workspaces"].items())}}
 
 
-def workspace(root: Path, name: str, helper_sha256: str) -> dict:
+def workspace(root: Path, name: str, helper_sha256: str, *, on_create=None) -> dict:
     from .common import identifier
     identifier(name)
     with state.lock(root, "wsl.lock"):
@@ -149,6 +149,11 @@ def workspace(root: Path, name: str, helper_sha256: str) -> dict:
             value = {"workspace": name, "user": user, "helperSha256": sha(helper_sha256), "nonce": secrets.token_hex(16)}
             workspaces[name] = {"owner": value, "state": "creating"}
             state.atomic(root, "wsl.json", record)
+            if on_create is not None:
+                # The frontend must be able to identify the original selection
+                # even if the Linux user is created and its reply is lost.
+                on_create({"kind": "wsl2", "distribution": record["distribution"],
+                           "user": user, "helperSha256": helper_sha256})
             result = _user_call(root, record, "create-user", value)
             require(result["state"] == "ready",
                     "wsl-workspace-provision-failed-no-adoption")
