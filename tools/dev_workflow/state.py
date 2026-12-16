@@ -82,14 +82,41 @@ def load(root: Path, name: str) -> dict:
     return decode(paths.read(root, name, MAX_DOCUMENT))
 
 
+def helper_purged(root: Path) -> bool:
+    """Only final cleanup writes this exact helper lifecycle, including on older installations."""
+    path = root / "lifecycle.json"
+    if not path.exists():
+        return False
+    paths.private_root(root)
+    expected = encode({"state": "purged", "dataRetained": False, "reaped": True})
+    if path.lstat().st_size != len(expected):
+        return False
+    return paths.read(root, path.name, len(expected)) == expected
+
+
+def _occupies_slot(root: Path) -> bool:
+    # Frontend receipts and Linux helper lifecycles live in separate registries.
+    # An unreadable or partial record is never proof of completed retirement.
+    if not root.is_dir() or not (root / "owner.json").exists():
+        return False
+    try:
+        if (root / "purged.json").exists():
+            receipt = load(root, "purged.json")
+            return not (isinstance(receipt, dict) and receipt.get("workspace") == root.name
+                        and receipt.get("state") == "purged")
+        return not helper_purged(root)
+    except (OSError, ValueError):
+        return True
+
+
 def workspace(root: Path, name: str, *, create: bool = False) -> Path:
     identifier(name)
     paths.private_root(root)
     path = root / name
     if create and not path.exists():
         with lock(root, "registry.lock"):
-            require(sum(1 for item in root.iterdir() if item.is_dir() and (item / "owner.json").exists()
-                        and not (item / "purged.json").exists()) < MAX_WORKSPACES, "workspace-count-limit")
+            require(sum(1 for item in root.iterdir() if _occupies_slot(item)) < MAX_WORKSPACES,
+                    "workspace-count-limit")
             paths.new_directory(path)
             atomic(path, "owner.json", {"schemaVersion": "latent.dev.owner.v1", "id": name,
                                         "nonce": secrets.token_hex(16)})

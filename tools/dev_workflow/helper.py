@@ -259,6 +259,7 @@ def dispatch(request: dict) -> dict:
             original = arguments.get("originalAfterRefusedUpgrade", False)
             require(type(original) is bool, "explicit-original-runtime-recovery-required")
             with state.lock(root):
+                require(not state.helper_purged(root), "workspace-purged-create-new-workspace")
                 return service.start(root, Path(sys.argv[0]).absolute(), original_after_refused_upgrade=original)
         members(arguments, set(), {"runtime", "waitIdle"} if operation == "status" else set())
         runtime = arguments.get("runtime", False)
@@ -290,6 +291,7 @@ def dispatch(request: dict) -> dict:
             result["workflow"] = observe(root)
         return result
     with state.lock(root):
+        require(operation == "purge" or not state.helper_purged(root), "workspace-purged-create-new-workspace")
         if operation.startswith('capture-'):
             from .assets import receive
             from .captured_inputs import DOMAIN

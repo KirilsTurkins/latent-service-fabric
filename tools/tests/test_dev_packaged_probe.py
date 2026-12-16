@@ -46,6 +46,27 @@ class PackagedProbe(unittest.TestCase):
                 compile(archive.read(name), name, 'exec')
         compile(transaction.LAUNCH, 'packaged-transaction', 'exec')
 
+    def test_packaged_observer_accepts_each_direct_compiler_and_only_the_selected_other_targets(self):
+        from unittest.mock import patch
+        from tools import dev_packaged_transaction as transaction
+        from tools.dev_workflow.common import DevError
+        archive = self.root / 'transaction.zip'
+        transaction.pack(Path(transaction.__file__).parent, archive)
+        with patch.object(sys, 'path', [str(archive), *sys.path]):
+            import dev_packaged_transaction_guest as guest
+            for language in transaction.SOURCES:
+                self.assertEqual(guest.workspace_language(f'test-tx-{language}-direct'), language)
+                for target in ('wsl', 'ssh', 'container'):
+                    name = f'test-tx-{language}-{target}'
+                    if language == 'c':
+                        self.assertEqual(guest.workspace_language(name), language)
+                    else:
+                        with self.assertRaisesRegex(DevError, 'closed-disposable'):
+                            guest.workspace_language(name)
+            for name in ('test-tx-unknown-direct', 'test-tx-c-direct/..', 'test-tx-c', None):
+                with self.assertRaisesRegex(DevError, 'closed-disposable'):
+                    guest.workspace_language(name)
+
     def test_isolated_transaction_compilers_never_select_the_regular_profile(self):
         from types import SimpleNamespace
         from tools import dev_packaged_windows as windows, dev_packaged_transaction as transaction

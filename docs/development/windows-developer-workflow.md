@@ -164,7 +164,14 @@ Unicode aliases are rejected. `.git`, `.env`, `.ssh`, `.aws`, `.azure`, generate
 output and dependency trees are excluded. Declared inputs are not a secret
 scanner: authors must deliberately exclude any additional confidential files.
 
-Initial bounds are eight workspaces, one active command/build per workspace,
+The frontend and Linux helper each allow eight active or retained workspaces.
+A stopped workspace keeps its slot. A successful explicit purge releases the
+slot on both sides and retires that workspace name. Use a new name for the
+next application. If a purge is interrupted, check its status and finish
+cleanup before creating another workspace. Keep the original operation
+journal until all outstanding commands have been recovered.
+
+Other bounds are one active command/build per workspace,
 2,048 source files, 16 MiB per source file, 64 MiB per source snapshot, four
 retained snapshots, 256 KiB of supervisor logs, 32 retained operation receipts,
 900 seconds per build and bounded command cleanup. Cancellation gives a Linux

@@ -24,6 +24,37 @@ class FixturePurge(unittest.TestCase):
             secret_fixture.values(root, self.secrets, create=True)
         state.atomic(self.root, "lifecycle.json", {"state": "stopped", "reaped": True})
 
+    def test_completed_purge_releases_both_registries_but_a_partial_one_keeps_its_slot(self):
+        from unittest.mock import patch
+        with patch.object(state, "MAX_WORKSPACES", 2):
+            for lifecycle in ({"state": "stopped", "reaped": True},
+                              {"state": "purged", "dataRetained": True, "reaped": True},
+                              {"state": "purged", "dataRetained": False, "reaped": False}):
+                state.atomic(self.root, "lifecycle.json", lifecycle)
+                with self.assertRaisesRegex(DevError, "workspace-count-limit"):
+                    state.workspace(self.parent, "test-next", create=True)
+            state.atomic(self.root, "lifecycle.json", {"state": "purged", "dataRetained": False, "reaped": True})
+            following = state.workspace(self.parent, "test-next", create=True)
+            state.atomic(self.other, "purged.json", {"workspace": "unrelated", "state": "purged"})
+            with self.assertRaisesRegex(DevError, "workspace-count-limit"):
+                state.workspace(self.parent, "test-front", create=True)
+            state.atomic(self.other, "purged.json", {"workspace": self.other.name, "state": "purged"})
+            state.workspace(self.parent, "test-front", create=True)
+            self.assertTrue(state.helper_purged(self.root))
+            self.assertFalse(state.helper_purged(following))
+
+    @unittest.skipUnless(sys.platform == "linux", "actual Linux native purge")
+    def test_purged_backend_cannot_reenter_after_losing_frontend_receipt(self):
+        from unittest.mock import patch
+        from tools.dev_workflow import helper
+        cleanup.purge(self.root, self.root.name, self.root.name)
+        with patch.object(helper, "root_directory", return_value=self.parent):
+            for op in ("up", "install", "asset-begin", "capture-begin", "build"):
+                request = {"workspace": self.root.name, "operation": op, "arguments": {}}
+                with self.assertRaisesRegex(DevError, "workspace-purged-create-new-workspace"):
+                    helper.dispatch(request)
+        self.assertTrue(state.helper_purged(self.root))
+
     @unittest.skipUnless(sys.platform == "linux", "actual Linux native purge")
     def test_purge_removes_complete_and_partial_private_fixtures_and_is_idempotent(self):
         partial = self.root / "event-fixture-private"
