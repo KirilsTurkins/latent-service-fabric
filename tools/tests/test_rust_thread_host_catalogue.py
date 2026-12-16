@@ -22,6 +22,36 @@ def section(kind: int, payload: bytes) -> bytes:
 
 
 class HostCatalogueTests(unittest.TestCase):
+    def test_timer_host_records_match_captured_programmes_and_keep_compatibility_inputs(self):
+        import json
+        from pathlib import Path
+
+        directory = Path(__file__).resolve().parents[2] / 'crates/latent-component-threading/src/rust_catalogue/timer-progress-v1'
+        origin = json.loads((directory / 'origin.json').read_bytes())
+        bodies = (directory / 'original-body-image.bin').read_bytes()
+        records = (directory / 'catalogue.rs').read_bytes()
+        self.assertEqual(graph.digest(bodies), host.PROGRESS_TIMER_BODY)
+        self.assertEqual(origin['originalBodyImageDigest'], host.PROGRESS_TIMER_BODY)
+        self.assertEqual(origin['originalBodyImageBytes'], len(bodies))
+        self.assertEqual(origin['graphDescriptor'], host.PROGRESS_TIMER_GRAPH)
+        self.assertEqual(origin['typedRecords'], graph.digest(records))
+        for value in (host.PROGRESS_TIMER_BODY, origin['origin']['head'], origin['origin']['sourceRecipeDigest']):
+            self.assertIn(value.encode(), records)
+        self.assertEqual(records.count(b'Root { node:'), origin['roots'])
+        self.assertEqual(records.count(b'Node { kind:'), origin['functions'] + origin['dataDefinitions'])
+        self.assertEqual(records.count(b'Reference { offset:'), origin['relocatedReferences'])
+        inputs = origin['catalogueInputs']
+        self.assertEqual(len(inputs), 2)
+        for key in ('sourceCapture', 'originalCore'):
+            self.assertEqual(len({case[key] for case in inputs}), 2)
+        for case in inputs:
+            self.assertEqual(case['incomingPrivateUses'], case['incomingMatched'])
+            self.assertGreater(case['incomingMatched'], 0)
+            self.assertEqual(case['callbackRegistrationOffsets'], {'progress': 1228, 'release': 1234})
+        for case in origin['applications']:
+            for name in ('delta', 'normalDelta'):
+                self.assertEqual(graph.digest((directory / case[name]).read_bytes()), case[name + 'Digest'])
+
     def test_retained_linux_normal_envelope_matches_exact_hosted_receipt(self):
         import hashlib
         import json
