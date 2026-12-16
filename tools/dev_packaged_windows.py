@@ -167,15 +167,15 @@ def negative_bundles(api, config, *, target='windows-x86_64'):
 
 
 def inputs(api, config, language, index, *, transaction=False):
+    require(language in LANGUAGES, 'supported-packaged-language-required')
     trust = config['trust']
     common = {'version': config['version'], 'trustedRoot': trust['trustedRoot'], 'verifier': trust['guestVerifier'],
               'verifierSha256': trust['guestVerifierSha256'], 'allowCandidate': True, 'consent': True}
     runtime = {**common, 'schemaVersion': 'latent.dev.install-inputs.v1', 'publisherPolicy': trust['runtimePolicy'],
         'releaseDirectory': config['artifacts']['native'], 'profile': 'local-experimental-v1', 'port': 18080 + index}
     tools = {**common, 'schemaVersion': 'latent.dev.tool-inputs.v1', 'publisherPolicy': trust['developerPolicy'],
-        'bundleDirectory': config['artifacts']['cTransaction' if transaction else language], 'language': language}
+        'bundleDirectory': config['artifacts'][language + 'Transaction' if transaction else language], 'language': language}
     if transaction:
-        require(language == 'c', 'explicit-c-transaction-probe-required')
         tools.update(hostAbi='lsf-host-abi-phase4-v1')
     label = language + ('-transaction' if transaction else '')
     runtime_path, tools_path = api.root / f'{label}-runtime.json', api.root / f'{label}-tools.json'

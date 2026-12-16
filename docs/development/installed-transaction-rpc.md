@@ -156,6 +156,24 @@ Linux node. Use the same toolkit commands through direct Linux, SSH, the
 devcontainer or the tool-owned Windows WSL2 backend. The portable runner
 cannot exercise this node profile.
 
+The guest's mandatory imports determine the additional runtime bindings.
+Review the selected component before publishing it. The
+[operator example](https://github.com/KirilsTurkins/latent-service-fabric/blob/development/tools/dev_packaged_transaction_operator.py)
+uses the following settings for the maintained aggregate.
+
+| Guest | Runtime bindings alongside state and staging | Standard cell memory limit |
+| --- | --- | ---: |
+| C, Rust | None | 64 MiB |
+| TypeScript | None | 128 MiB |
+| .NET | Monotonic clock | 128 MiB |
+| Java | Monotonic and wall clocks | 64 MiB |
+| Go | Both clocks and one unsigned random value per request | 64 MiB |
+
+Select the Java guest engine for Java. Each clock or random operation has its
+own installed provider identity, epoch, configuration digest, operation and
+policy. Match the user, service and exact publication. A compiler selection alone
+grants no provider access.
+
 1. With the node stopped, the operator installs the state configuration
    with `formatVersion: 2`, the Phase 4 budget, protected checkpoint and
    store locations and the reviewed event provider. Start with an empty
@@ -196,6 +214,28 @@ emits `built` with `publicationAttempted` set to false. A compiler failure
 leaves the selected deployment unchanged. Review, sign and admit a changed
 component separately. Never replace the original signing receipt or journal
 to make an edit current.
+
+## Check the packaged workflow
+
+After a maintainer approves both candidate policies and the disposable hosts,
+run the [packaged qualification workflow](../../.github/workflows/developer-packaged-qualification.yml)
+for the selected developer tools and development-test node builds. They must
+share the same commit. Choose `all` for both platforms or `linux` for just the
+Linux coverage.
+
+Each direct Linux job uses an isolated, disconnected container with one
+transaction compiler. It verifies the frontend, runtime and compiler, creates
+a project outside the checkout, signs and admits its component, and exercises
+a fresh query, a durable rejection and a committed JetStream intent. The
+runner discards the reply before recording it locally, restarts the node,
+recovers the original command and checks the value and broker acknowledgement
+before purging the workspace. The original source must survive cleanup.
+
+The C control also exercises edit, failed compilation and the last confirmed
+deployment through direct Linux, SSH, the terminal devcontainer and Windows
+with WSL2. Its direct Linux job separately checks all six external SDK selections.
+Keep the six guest results distinct from client execution and from the portable
+runner, which rejects this transaction profile.
 
 ## Test a deployed command from the developer toolkit
 

@@ -46,6 +46,60 @@ class PackagedProbe(unittest.TestCase):
                 compile(archive.read(name), name, 'exec')
         compile(transaction.LAUNCH, 'packaged-transaction', 'exec')
 
+    def test_isolated_transaction_compilers_never_select_the_regular_profile(self):
+        from types import SimpleNamespace
+        from tools import dev_packaged_windows as windows, dev_packaged_transaction as transaction
+        api = SimpleNamespace(root=self.root)
+        trust = {key: key for key in ('trustedRoot', 'guestVerifier', 'guestVerifierSha256', 'runtimePolicy', 'developerPolicy')}
+        self.assertEqual(set(transaction.SOURCES), set(windows.LANGUAGES))
+        for language in windows.LANGUAGES:
+            config = {'trust': trust, 'version': '1.0', 'artifacts': {'native': 'node', language + 'Transaction': language + '-tx'}}
+            runtime, tools = windows.inputs(api, config, language, 19, transaction=True)
+            selected = json.loads(tools.read_bytes())
+            self.assertEqual(selected['language'], language)
+            self.assertEqual(selected['hostAbi'], transaction.ABI)
+            self.assertEqual(selected['bundleDirectory'], language + '-tx')
+            self.assertEqual(json.loads(runtime.read_bytes())['profile'], 'local-experimental-v1')
+        with self.assertRaises(ProbeFailure):
+            windows.inputs(api, config, 'not-a-language', 1, transaction=True)
+
+    def test_disposable_runtime_grants_follow_signed_transaction_imports(self):
+        from unittest.mock import patch
+        from tools import dev_packaged_transaction as transaction
+        from tools.dev_workflow.common import DevError
+        from tools.dev_workflow import transaction_profile
+        archive = self.root / 'transaction.zip'
+        transaction.pack(Path(transaction.__file__).parent, archive)
+        with patch.object(sys, 'path', [str(archive), *sys.path]):
+            import dev_packaged_transaction_operator as operator
+            for language in transaction.SOURCES:
+                node = {'providers': {'bindings': []}}
+                required = operator.configure_runtime(node, language)
+                profile = {'schemaVersion': 'latent.dev.transaction-profile.v1',
+                           'idempotencyProfile': 'js-window-v1:' + 'b' * 64,
+                           'policies': {'state': operator.DATA, 'staging': operator.STAGE, **required}}
+                transaction_profile.policies({'hostAbi': transaction.ABI, 'language': language, 'transactionProfile': profile})
+                self.assertEqual(node['engine']['javaGuest'], language == 'java')
+                self.assertEqual(len(node['providers']['bindings']), len(required))
+                providers = [{**node['providers'][name]['identity'], 'capability': operator.RUNTIME[name][0],
+                              'profile': operator.RUNTIME[name][1], 'configurationEpoch': '1',
+                              'configurationDigest': 'sha256:' + 'e' * 64} for name in required]
+                documents = operator.runtime_documents(language, providers, 'selected-publication')
+                self.assertEqual(len(documents), len(required) * 2)
+                for kind, name, policy in documents:
+                    if kind == 'policy':
+                        rule, = policy['rules']
+                        self.assertEqual(rule['publications'], ['selected-publication'])
+                        self.assertEqual(rule['principals'], [{'kind': 'user', 'subject': operator.USER}])
+                        self.assertEqual(rule['operations'], list(transaction_profile.OPERATIONS[
+                            next(key for key, value in required.items() if value == name)]))
+                with self.assertRaises(DevError):
+                    operator.runtime_documents(language, providers + [{}], 'selected-publication')
+                if providers:
+                    providers[0]['tenant'] = 'another'
+                    with self.assertRaises(DevError):
+                        operator.runtime_documents(language, providers, 'selected-publication')
+
     def test_transaction_tool_input_requires_a_separate_authenticated_profile(self):
         from types import SimpleNamespace
         from tools import dev_packaged_windows as windows

@@ -91,9 +91,12 @@ def verify(root, layout, directory, *, after_edit=False):
             and remote['deployment']['manifest']['spec']['publication'] == deployment['publication'],
             'last-confirmed-deployment-changed')
     transaction_profile.ensure_prepared(control, deployment)
+    language = state.load(root, 'project.json')['descriptor']['language']
+    require(language in operator.SUPPORT, 'reviewed-transaction-runtime-required')
     state.atomic(directory, 'read.json', {'stateReadBytes': 4194304, 'stateWriteBytes': 0, 'effectCount': 0,
-        'memoryBytes': 67108864, 'cpuFuel': 100000000, 'outboundRequests': 0, 'childCalls': 0,
-        'blobReadBytes': 0, 'blobWriteBytes': 0, 'wallTimeLimitMillis': 5000, 'logBytes': 0})
+        'memoryBytes': 134217728 if language in {'dotnet', 'typescript'} else 67108864,
+        'cpuFuel': 100000000 if language in {'c', 'rust'} else 1000000000, 'outboundRequests': 0, 'childCalls': 0,
+        'blobReadBytes': 0, 'blobWriteBytes': 0, 'wallTimeLimitMillis': 120000, 'logBytes': 0})
     read = successful(app.call('transaction', 'query', '--namespace', operator.NAMESPACE, '--incarnation', '1',
         '--route', operator.NAME, '--service', operator.SERVICE, '--contract', operator.CONTRACT,
         '--function', 'query', '--input', '-', '--budget', directory / 'read.json', stdin=b'[]'))
@@ -122,7 +125,7 @@ def run(workspace, mode, packet):
         paths.private_root(directory)
         require(digest(paths.read(directory, 'owner', 32)) == packet['owner'], 'original-event-peer-owner')
         if mode == 'configure':
-            return operator.configure(root, layout, current, directory)
+            return operator.configure(root, layout, current, directory, packet['language'])
         if mode in {'review', 'activate'}:
             return operator.select(root, layout, current, directory, activate=mode == 'activate')
         if mode == 'policy':

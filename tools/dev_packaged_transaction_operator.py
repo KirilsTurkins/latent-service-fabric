@@ -1,8 +1,10 @@
 """Operator actions on the disposable, authenticated aggregate installation only."""
+import re
 import secrets
 import subprocess
 
 from native_vm_counter import state_profile
+from tools.guest_runtime_profiles import RUNTIME
 from tools.dev_workflow import build, helper, paths, service, state, tool_install, tool_inventory, transaction_profile
 from tools.dev_workflow.client import successful
 from tools.dev_workflow.common import TRANSACTION_HOST_ABI, decode, digest, encode, require
@@ -20,34 +22,84 @@ DELIVER = 'aggregate-deliver'
 DISPATCH = 'aggregate-dispatch'
 
 
+# Only the mandatory imports on the delivered transactional-aggregate.
+# The built descriptor and the published package are checked again at review.
+SUPPORT = {'c': (), 'typescript': (), 'rust': (), 'dotnet': ('clockMonotonic',),
+           'java': ('clockMonotonic', 'clockWall'), 'go': ('clockMonotonic', 'clockWall', 'random')}
+
+
+def runtime_policies(language):
+    require(language in SUPPORT, 'unsupported-transaction-guest')
+    return {key: 'aggregate-' + key.lower() for key in SUPPORT[language]}
+
+
+def configure_runtime(node, language):
+    runtime = runtime_policies(language)
+    node.setdefault('engine', {})['javaGuest'] = language == 'java'
+    node['cells'] = [{'class': 'standard', 'capacity': 1, 'queueCapacity': 2,
+                      'maximumMemoryBytes': 134217728 if language in {'dotnet', 'typescript'} else 67108864}]
+    for key, name in runtime.items():
+        node['providers'][key] = {'identity': {'id': name, 'tenant': TENANT, 'service': 'runtime-host', 'epoch': 1}}
+        node['providers']['bindings'].append({'name': name, 'tenant': TENANT, 'consumerService': SERVICE,
+            'providerService': 'runtime-host', 'contract': RUNTIME[key][0], 'providerBinding': name})
+    return runtime
+
+
+def runtime_documents(language, providers, publication):
+    expected = runtime_policies(language)
+    require(len(providers) == len(expected), 'unexpected-aggregate-runtime-providers')
+    result = []
+    for key, name in expected.items():
+        capability, profile, operation, kind = RUNTIME[key]
+        matching = [provider for provider in providers if provider.get('id') == name]
+        require(len(matching) == 1, 'exact-aggregate-runtime-provider-required')
+        provider = matching[0]
+        require(provider['tenant'] == TENANT and provider['service'] == 'runtime-host'
+                and provider['capability'] == capability and provider['profile'] == profile
+                and str(provider['configurationEpoch']) == '1'
+                and re.fullmatch(r'sha256:[a-f0-9]{64}', provider['configurationDigest']),
+                'aggregate-runtime-identity-changed')
+        result.append(('provider-binding', name, {'formatVersion': 1, 'tenant': TENANT, 'capability': capability,
+            'providerProfile': profile, 'configurationDigest': provider['configurationDigest'],
+            'configurationEpoch': 1, 'restriction': {'operations': [operation]}}))
+        result.append(('policy', name, {'formatVersion': 1, 'tenant': TENANT, 'rules': [{
+            'id': name, 'effect': 'allow', 'principals': [{'kind': 'user', 'subject': USER}],
+            'services': [SERVICE], 'publications': [publication], 'capability': capability,
+            'operations': [operation], 'resources': {'kind': kind},
+            'ceiling': {'operations': 4096, 'inputBytes': 8 if kind == 'random' else 0,
+                        'outputBytes': 32768, 'wallTimeMillis': 12000}}]}))
+    return result
+
+
 def inspect(installation, command, path):
     result = subprocess.run([installation / 'bin/latentd', command, '--config', path],
                             capture_output=True, timeout=90, check=True)
     return decode(result.stdout)
 
 
-def configure(root, layout, current, directory):
+def configure(root, layout, current, directory, language):
     selected = tool_install.selection(state.load(root, 'tool-selection.json'))
     payload = root / 'tools' / selected['bundle'] / 'payload'
-    require(selected['hostAbi'] == TRANSACTION_HOST_ABI and selected['language'] == 'c'
+    require(selected['hostAbi'] == TRANSACTION_HOST_ABI and language in SUPPORT and selected['language'] == language
             and selected['directory'] == str(payload) and selected['publisherAuthenticated'] is True,
             'authenticated-transaction-compiler-required')
-    template = decode(paths.read(payload, 'templates/c/transactional-aggregate/template.json'))['project']
-    require(template['hostAbi'] == TRANSACTION_HOST_ABI
+    template = decode(paths.read(payload, f'templates/{language}/transactional-aggregate/template.json'))['project']
+    require(template['hostAbi'] == TRANSACTION_HOST_ABI and template['language'] == language and template['service'] == SERVICE
             and paths.digest_file(payload, 'guest-tools.json', tool_inventory.MAX_DOCUMENT)[0] == selected['inventorySha256']
             and tool_inventory.check(payload, template, 'linux-x86_64') is not None,
             'installed-transactional-template-required')
     signer, = (row for row in template['build']['tools'] if row['name'] == 'test-signer')
     require(paths.digest_file(payload, signer['path'], 268435456)[0] == signer['sha256'], 'fixture-signer-pin')
-    return initialize(root, layout, current, directory, payload / signer['path'])
+    return initialize(root, layout, current, directory, payload / signer['path'], language)
 
 
-def initialize(root, layout, current, directory, signer):
+def initialize(root, layout, current, directory, signer, language):
     node = state.load(layout.node.parent, layout.node.name)
     require(not (root / 'lifecycle.json').exists() and 'state' not in node and 'providers' not in node
             and node['supplyChain']['mode'] == 'trusted-local', 'pristine-local-disposable-runtime-required')
     events = peer.initialize(directory, signer)
     node['providers'] = {'formatVersion': 1, 'bindings': [], 'events': events}
+    runtime = configure_runtime(node, language)
     node['capabilityPolicies'] = {'formatVersion': 1, 'maximumControlJobs': 2}
     node['execution'].update(maximumCpuFuel=2000000000, maximumWallTimeMillis=120000)
     node['budgetProfile'] = {'mode': 'phase4', 'maximumEffectCount': 2, 'maximumOutboundRequests': 1,
@@ -60,7 +112,9 @@ def initialize(root, layout, current, directory, signer):
     require(not (root / 'transaction-caller.json').exists(), 'new-aggregate-user-required')
     state.atomic(root, 'transaction-caller.json', client)
     state.atomic(layout.node.parent, layout.node.name, node)
-    return event_profile(current, events)
+    profile = event_profile(current, events)
+    profile['policies'].update(runtime)
+    return profile
 
 
 def event_profile(current, events):
@@ -97,7 +151,8 @@ def operations(root, node, current, path):
     selected = state.load(root, 'last-publication.json')
     require(selected['componentDigest'] == receipt['artifacts']['component']
             and selected['attempt'] == receipt['attempt'] and descriptor['service'] == SERVICE
-            and descriptor['transactionProfile']['policies'] == {'state': DATA, 'staging': STAGE},
+            and descriptor['transactionProfile']['policies'] == {
+                'state': DATA, 'staging': STAGE, **runtime_policies(descriptor['language'])},
             'single-reviewed-publication-required')
     rows = [dict(tenant=TENANT, componentDigest=selected['componentDigest'], publication=selected['publication'],
         contract=CONTRACT, function=function, deployment=NAME, route=NAME, binding=NAME,
@@ -189,12 +244,16 @@ def policies(hosts, provider, publication):
 
 def apply(root, directory):
     hosts = state.load(directory, 'hosts.json')
-    provider, = service.request(root, 'status')['providers']
+    providers = service.request(root, 'status')['providers']
+    provider, = [item for item in providers if item['id'] == 'aggregate-events']
+    language = state.load(root, 'project.json')['descriptor']['language']
     publication = state.load(root, 'last-publication.json')['publication']
     control, journal = helper.client(root)
     require(journal.read()['pending'] is None, 'reconcile-before-policy-install')
     applied = []
-    for kind, name, value in policies(hosts, provider, publication):
+    documents = policies(hosts, provider, publication) + runtime_documents(
+        language, [item for item in providers if item is not provider], publication)
+    for kind, name, value in documents:
         operation = kind + '-' + name
         state.atomic(directory, operation + '.json', value)
         result = successful(control.call('policy', '--kind', kind, 'apply', '--id', name,
