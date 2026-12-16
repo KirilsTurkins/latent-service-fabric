@@ -264,5 +264,65 @@ class Distribution(unittest.TestCase):
             windows_cost([{"windowsProcess": dict(sample, scope="linux-guest")}])
 
 
+class RecoveryCosts(unittest.TestCase):
+    @staticmethod
+    def records(action="restore", **changes):
+        outcome = {"action": action, "snapshotDigest": sha(7), "importedRows": "13",
+                   "pausedForReconciliation": True}
+        result = {"schemaVersion": "latent.native-transaction-recovery.v2",
+                  "operationSucceeded": True, "result": outcome, "failure": None,
+                  "retirement": {"clean": True, "physicallyRetired": True, "threadsJoined": 4,
+                                 "liveWorkers": 0, "acceptedJobs": 0}, "catalogsRetired": True}
+        raw = encoded({**result, **changes})
+        process = {"reaped": True, "exitStatus": 0, "stdout": {"digest": digest(raw), "bytes": len(raw)},
+                   "recoveryInterval": {"wallNs": 43000000,
+                                        "waitedChildren": dict.fromkeys(check.recovery_costs.COUNTERS, 2)}}
+        return {".input": encoded({"request": {"action": action, "file": "private-path"}}),
+                ".stdout": raw, "-process.json": encoded(process)}
+
+    def test_only_retired_operations_are_measured_without_request_or_failure_text(self):
+        sample = check.recovery_costs.sample
+        restored = sample("restore", self.records())
+        self.assertEqual((restored["importedRows"], restored["threadsJoined"], restored["wallNs"]), (13, 4, 43000000))
+        self.assertNotIn("private-path", str(restored))
+        refusal = self.records("stage-migration", operationSucceeded=False, result=None,
+                               failure={"code": "unavailable", "message": "private", "retryable": False})
+        failed = sample("refused", refusal)
+        self.assertIs(failed["succeeded"], False)
+        self.assertNotIn("private", str(failed))
+        for action, files in [("restore", self.records(catalogsRetired=False)), ("stage-migration", refusal),
+                              ("restore", self.records(retirement=None)), ("review", self.records()),
+                              ("restore", self.records(result={"action": "restore", "snapshotDigest": sha(7),
+                                                               "pausedForReconciliation": False, "importedRows": "13"}))]:
+            with self.assertRaises(ValueError):
+                sample(action, files)
+
+    def test_historical_and_partial_campaigns_do_not_produce_zero_or_partial_costs(self):
+        intervals = check.recovery_costs.Intervals()
+        for ordinal in range(1, 13):
+            intervals.observe(f"native-recovery-{ordinal:02d}-process.json", encoded({"reaped": True}))
+        self.assertIsNone(intervals.summary("pending"))
+        intervals.files[1] = self.records("inspect-namespace", result={
+            "action": "inspect-namespace", "storeCapacity": {"observedFileBytes": 16384}})
+        for name in ("terminal", "pending"):
+            with self.assertRaises(ValueError):
+                intervals.summary(name)
+
+    def test_full_width_wire_counters_retain_exact_units(self):
+        wire = check.recovery_costs.wire_count
+        self.assertEqual(wire(str(2**64 - 1)), 2**64 - 1)
+        for invalid in ("01", "+4", "0.5", str(2**64), True, 13):
+            with self.assertRaises(ValueError):
+                wire(invalid)
+
+    def test_missing_reaping_and_changes_to_original_bytes_or_time_are_refused(self):
+        for old, new in ((b'"reaped":true', b'"reaped":false'), (b'43000000', b'0'),
+                         (b'"userMicros":2', b'"userMicros":true'), (b'"exitStatus":0', b'"exitStatus":1'),
+                         (sha(7).encode(), sha(9).encode())):
+            files = {k: v.replace(old, new) for k, v in self.records().items()}
+            with self.assertRaises(ValueError):
+                check.recovery_costs.sample("restore", files)
+
+
 if __name__ == "__main__":
     unittest.main()

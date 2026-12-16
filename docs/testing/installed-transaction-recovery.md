@@ -865,6 +865,12 @@ two publications' effects to the first acknowledgements and both remote
 records after explicit resume. It makes no requests and issues
 no commands to the installation.
 
+For [recovery timing](../../benchmarks/state-throughput/README.md#measure-stopped-node-recovery),
+add `--require-recovery-costs` to the comparison. The three stopped-node
+schedules must include every measured process. Without this option,
+a schedule recorded without timing returns `null` for `recoveryCosts`.
+A partially measured schedule fails in either mode.
+
 Read `application.rows` for six guest backends. Read `externalClients` for
 six transports targeting one Java component. The admission-only child case
 never starts a guest. The listed compiler inputs include negative fixtures

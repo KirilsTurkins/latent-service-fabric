@@ -338,6 +338,30 @@ against that history. Keep the test dispatcher paused while inspecting or
 retiring the installation. Use the separate paired-delivery workload for
 provider acknowledgements.
 
+## Measure stopped-node recovery
+
+Run the [three signed recovery schedules](../../docs/testing/java-transaction-qualification.md)
+in separate fresh directories. Keep the provider, engine, compiler inputs
+and native tools fixed. Pass `--require-recovery-costs` to the
+[combined comparison](../../docs/testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations).
+Read the ordered `recoveryCosts.actions` for `terminal`, `pending` and
+`migration` under `campaigns`.
+
+| Field | Observation |
+| --- | --- |
+| `wallNs` | Monotonic time from launching the stopped-node control process through output drain and reaping. Excludes conductor waits between operations. |
+| `waitedChildren` | Linux user and system CPU microseconds, page faults and filesystem block I/O counters for children reaped in the interval. Keep other child workloads out of that conductor. |
+| `storeBytes` | Backing file size when inspecting a namespace. This can include reusable space. |
+| `logicalBytes`, `rows`, `archiveBytes` | Row data and encoded snapshot size. Compare creation with the independent inspection of the same snapshot. |
+| `importedRows` | Rows imported into a fresh, paused root. Review and resume are separate operations. |
+
+Keep both refused migration stages in the sequence. A successful process
+exit can carry an operation refusal. The reader checks the disposition
+and retirement of the workers for each call. Block I/O counters do not
+measure bytes or device flush time. These short schedules measure distinct
+operations, so pooling them into one latency percentile would hide the
+cost of restoring, resuming or rejecting a request.
+
 ## Interpret compiler, activation and client measurements
 
 Each transaction template's Linux `buildHost` entry separates the first
