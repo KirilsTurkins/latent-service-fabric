@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 from tools.native_runtime import verify
@@ -136,8 +137,60 @@ def select(cache, selected, index_sha256, language):
     return entries, profile
 
 
-def install(root: Path, cache: Path, selected: dict, args, *, observe=None) -> dict:
-    entries, profile = select(cache, selected, args.index_sha256, args.language)
+def install_download(root: Path, args, *, observe=None) -> dict:
+    """Authenticate just the selected clients. Leave the download and persistent cache untouched."""
+    from . import candidate_inputs as inputs
+
+    require(sys.platform == "linux", "client-download-needs-linux-frontend")
+    require(args.selection_sha256 is not None and args.index_sha256 is None,
+            "client-inputs-require-selection-instead-of-index")
+    directory = paths.absolute(args.inputs.absolute())
+    paths.private_root(directory)
+    destination = paths.absolute(args.destination.absolute())
+    require(not destination.is_relative_to(directory) and not directory.is_relative_to(destination),
+            "external-client-destination-outside-inputs")
+    receipt = inputs.read_receipt(directory, args.selection_sha256)
+    require(isinstance(receipt.get("bundles"), dict) and "clients" in receipt["bundles"],
+            "download-with-clients-required")
+    # The client product is independent of the guest and its setup script.
+    # A client-only download has neither, and older signed downloads can
+    # contain both SDKs without a script. Only the Linux client is read here.
+    members(receipt, {"schemaVersion", "sourceCommit", "version", "backend", "language", "developerRun",
+                      "helperSha256", "trustedRootSha256", "linuxVerifierSha256", "bundles"},
+            {"runtimeRun", "releaseManifestSha256", "workspaceScriptSha256", "aggregatePeerSha256", "profile"})
+    product = inputs.CLIENTS
+    expected = sha(receipt["bundles"][product.directory])
+    roots = paths.read(directory, "trusted_root.jsonl", 262144)
+    require(digest(roots) == sha(receipt["trustedRootSha256"]), "candidate-trust-root-changed")
+    verifier = directory / "gh-linux"
+    identity = sha(receipt["linuxVerifierSha256"])
+    require(paths.digest_file(directory, verifier.name, 134217728)[0] == identity, "candidate-linux-verifier-changed")
+    with paths.opened(directory, verifier.name) as fd:
+        require(os.fstat(fd).st_mode & 0o7777 == 0o700, "candidate-linux-verifier-permissions")
+    try:
+        version = verify.version(receipt["version"])
+    except InstallError as error:
+        raise DevError(str(error)) from None
+    policy = bundle.policy(decode(paths.read(directory, "developer-policy.json", 16384)), version, allow_candidate=True)
+    require(policy["sourceRef"] == inputs.DEVELOPMENT and policy["sourceCommit"] == receipt["sourceCommit"],
+            "candidate-policy-changed")
+    with tempfile.TemporaryDirectory(prefix="lsf-client-") as name:
+        work = Path(name).absolute()
+        paths.write_new(work / "trusted_root.jsonl", roots)
+        paths.write_new(work / "developer-policy.json", encode(policy))
+        authority = inputs.Authority(verifier, identity, work / "trusted_root.jsonl", version,
+                                     developer_policy=work / "developer-policy.json")
+        source = directory / product.directory
+        selected = authority.authenticate(source, product)
+        require(selected["archive"]["sha256"] == expected, "selected-bundle-changed")
+        cache = work / "clients"
+        bundle.extract(source, selected, cache)
+        return install(root, cache, selected, args, observe=observe, verified_index=index_entry(selected)["sha256"])
+
+
+def install(root: Path, cache: Path, selected: dict, args, *, observe=None, verified_index=None) -> dict:
+    pin = args.index_sha256 if verified_index is None else verified_index
+    entries, profile = select(cache, selected, pin, args.language)
     if observe is not None:
         require(args.runtime_manifest is None, "one-client-runtime-selection-required")
         runtime = observed_runtime(observe(), profile, args.runtime_sha256)
@@ -151,7 +204,7 @@ def install(root: Path, cache: Path, selected: dict, args, *, observe=None) -> d
     paths.relative(destination.name)
     result = {"schemaVersion": "latent.dev.external-client-selection.v1", "language": args.language,
               "profile": profile, "runtime": runtime, "sourceCommit": selected["sourceCommit"],
-              "bundle": selected["archive"]["sha256"], "indexSha256": args.index_sha256,
+              "bundle": selected["archive"]["sha256"], "indexSha256": pin,
               "clientSha256": digest(encode(entries)), "version": selected["version"]}
     with paths.directory(destination.parent):
         output = paths.filesystem_path(destination)
@@ -164,6 +217,5 @@ def install(root: Path, cache: Path, selected: dict, args, *, observe=None) -> d
                 paths.filesystem_path(target.parent).mkdir(parents=True, exist_ok=True)
                 paths.write_new(target, read_entry(cache, entry))
             paths.write_new(product / "client-selection.json", encode(result))
-            require(not os.path.lexists(output), "fresh-client-destination-required")
-            os.rename(paths.filesystem_path(product), output)
+            paths.publish_directory(product, destination, "fresh-client-destination-required")
     return result

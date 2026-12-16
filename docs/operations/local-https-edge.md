@@ -38,6 +38,9 @@ The edge image pins Node.js 24.22.3 and its source files:
 docker build --tag lsf-edge:reviewed --file tools/trusted_edge/Dockerfile .
 ```
 
+Build from the checkout root so the image includes `/opt/lsf/LICENSE`
+and `/opt/lsf/NOTICE` beside the edge code.
+
 Create a separate private directory owned by UID/GID 10001, mode 0700. Put your
 certificate chain in `tls/server.pem` and its private key in `tls/server-key.pem`,
 with the `tls` directory mode 0700 and files mode 0600. Use a certificate issued

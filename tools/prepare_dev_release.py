@@ -1,0 +1,195 @@
+"""Prepare the reviewed toolkit selection and original assets. Never tag, upload or publish."""
+from __future__ import annotations
+
+import argparse
+import io
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import zipfile
+
+from tools import dev_candidate, transaction_build_matrix, transaction_installed_matrix
+from tools.dev_workflow import bundle, candidate_inputs as inputs, candidate_release as release, paths
+from tools.dev_workflow.common import DevError, decode, digest, encode, require
+from tools.native_runtime.common import InstallError
+from tools.prepare_dev_packaged_probe import TRUSTED_ROOT_SHA, VERIFIERS
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def member(archive: zipfile.ZipFile, name: str, maximum: int) -> bytes:
+    entries = [item for item in archive.infolist() if item.filename == name]
+    require(len(entries) == 1 and 0 < entries[0].file_size <= maximum, "toolkit-zip-member-required")
+    with archive.open(entries[0]) as stream:
+        raw = stream.read(maximum + 1)
+    require(len(raw) == entries[0].file_size, "toolkit-zip-size-mismatch")
+    return raw
+
+
+def check_notices(archive: zipfile.ZipFile, project: dict, names=("LICENSE", "NOTICE")) -> None:
+    require(release.terms(*(member(archive, name, 65536) for name in names)) == project,
+            "different-distribution-license-or-notice")
+
+
+def starter(directory: Path, trust: inputs.Authority, approved: dict, project: dict) -> None:
+    raw = paths.read(directory, release.STARTER, release.MAX_STARTER)
+    bundle.verify_inventory(raw, paths.read(directory, "attestation.json", 1048576), approved["developer"],
+                            trust.roots, trust.verifier, trust.verifier_digest, subject=release.STARTER)
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        check_notices(archive, project)
+        main = member(archive, "__main__.py", 4096)
+        require("tools/dev_workflow/candidate_release.py" in archive.namelist()
+                and approved["developer"]["sourceCommit"].encode() in main
+                and repr(VERIFIERS["linux"]).encode() in main
+                and digest(member(archive, "trusted_root.jsonl", 262144)) == "sha256:" + TRUSTED_ROOT_SHA,
+                "release-aware-starter-required")
+
+
+def developer(directory: Path, trust: inputs.Authority, product: inputs.Product, project: dict,
+              matrix: dict, installed: dict) -> str | None:
+    selected = trust.authenticate(directory, product)
+    archive = selected["archive"]
+    entries = {item["path"]: item["sha256"] for item in selected["files"]}
+    for name, key in (("licenses/LSF.txt", "sha256"), ("licenses/LSF-NOTICE.txt", "noticeSha256")):
+        require(name in selected["licenses"] and entries[name] == "sha256:" + project[key],
+                "different-developer-license-or-notice")
+    # Inspect only bounded named payloads. Do not extract or execute a frontend,
+    # compiler, client, helper or install script in the release workspace.
+    with paths.opened(directory, archive["name"]) as fd, os.fdopen(fd, "rb", closefd=False) as stream:
+        with zipfile.ZipFile(stream) as contents:
+            check_notices(contents, project, ("licenses/LSF.txt", "licenses/LSF-NOTICE.txt"))
+            if product.directory == "clients":
+                raw = member(contents, "external-clients.json", 65536)
+                require(digest(raw) == entries["external-clients.json"]
+                        and decode(raw)["clients"] == installed["clientSelections"],
+                        "different-installed-client-selection")
+    if product.profile == inputs.TRANSACTION:
+        require(archive["sha256"] == matrix["languages"][product.language]["toolBundle"],
+                "different-transaction-compiler")
+    if product.directory in {"linux", "windows"}:
+        return entries["helper.pyz"]
+    return None
+
+
+def runtime(directory: Path, trust: inputs.Authority, approved: dict, project: dict, installed: dict) -> None:
+    manifest = trust.runtime(directory, approved["runtime"])
+    require(manifest == installed["direct"]["manifest"], "different-installed-test-node")
+    metadata = decode(paths.read(directory, "release.json", 1048576), 1048576)
+    require("sha256:" + metadata["archive"]["sha256"] == installed["direct"]["runtime"],
+            "different-installed-test-archive")
+    files = {row["path"]: row["sha256"] for row in metadata["files"]}
+    require(files.get("LICENSE") == project["sha256"] and files.get("NOTICE") == project["noticeSha256"],
+            "different-native-license-or-notice")
+    raw = paths.read(directory, "lsf-install.pyz", 16 * 1024 * 1024)
+    with zipfile.ZipFile(io.BytesIO(raw)) as installer:
+        check_notices(installer, project)
+
+
+def stage_files(directory: Path, assets: Path, limits: dict) -> dict:
+    role = directory.name
+    require({item.name for item in directory.iterdir()} == set(limits), "unexpected-toolkit-files")
+    records = []
+    for name in sorted(limits):
+        asset = f"dev-{role}-{name}"
+        checksum, size = paths.digest_file(directory, name, limits[name])
+        target = assets / asset
+        require(not os.path.lexists(target), "duplicate-toolkit-asset")
+        (directory / name).rename(target)
+        records.append({"name": name, "asset": asset, "size": size, "sha256": checksum[7:]})
+    return {"policy": "runtime" if role == "native" else "developer", "files": records}
+
+
+def assemble(work: Path, verifier: Path, approved: dict, matrix: dict, observed: dict) -> dict:
+    run = int(matrix["run"])
+    source = approved["developer"]["sourceCommit"]
+    version = approved["developer"]["version"]
+    schedules = observed["schedules"]
+    installed = schedules["linux"]
+    candidates = installed["candidates"]
+    require(candidates["developer"] == run and matrix["checkout"] == source
+            and all(row["candidates"] == candidates for row in schedules.values()),
+            "installed-inputs-must-match-selected-candidates")
+    project = release.terms(paths.read(ROOT, "LICENSE", 65536), paths.read(ROOT, "NOTICE", 65536))
+    roots = paths.read(ROOT, "packaging/dev/qualification-trusted-root.jsonl", 262144)
+    require(digest(roots) == "sha256:" + TRUSTED_ROOT_SHA, "independent-trust-root-changed")
+    paths.write_new(work / "trusted_root.jsonl", roots)
+    paths.write_new(work / "developer-policy.json", encode(approved["developer"]))
+    trust = inputs.Authority(verifier, paths.digest_file(verifier.parent, verifier.name, 134217728)[0],
+                             work / "trusted_root.jsonl", version)
+    tools = dev_candidate.successful_run(verifier, work, str(run), approved["developer"])
+    node = dev_candidate.successful_run(verifier, work, str(candidates["runtime"]), approved["runtime"])
+    output = work / "review"
+    paths.new_directory(output)
+    paths.new_directory(output / "assets")
+    products = release.products()
+    limits = release.file_limits(version)
+    bundles, helpers = {}, set()
+    for role in ("setup", "native", *products):
+        directory = work / role
+        if role == "setup":
+            dev_candidate.download(verifier, directory, tools, "developer-setup-candidate-" + source)
+            starter(directory, trust, approved, project)
+        elif role == "native":
+            dev_candidate.download(verifier, directory, node, "native-runtime-candidate-development-test-" + source)
+            runtime(directory, trust, approved, project, installed)
+        else:
+            product = products[role]
+            dev_candidate.download(verifier, directory, tools, product.artifact + "-candidate-" + source)
+            helper = developer(directory, trust, product, project, matrix, installed)
+            if helper:
+                helpers.add(helper)
+        bundles[role] = stage_files(directory, output / "assets", limits[role])
+    require(len(helpers) == 1, "different-selected-helpers")
+    result = {"schemaVersion": release.SCHEMA, "purpose": release.PURPOSE, "version": version,
+              "sourceCommit": source, "developerRun": run, "nativeRun": candidates["runtime"],
+              "qualificationRun": observed["run"], "policies": approved, "bundles": bundles,
+              "linuxVerifier": release.verifier_reference(VERIFIERS["linux"]), "license": project,
+              "boundary": "Candidate signatures are retained. The test node is only for disposable development."}
+    release.check_selection(result, approved, project, VERIFIERS["linux"])
+    raw = encode(result)
+    require(len(raw) <= release.MAX_SELECTION, "developer-selection-size-limit")
+    paths.write_new(output / release.SELECTION, raw)
+    return {"sourceCommit": source, "selectionSha256": digest(raw), "bundles": len(bundles),
+            "assets": sum(len(item["files"]) for item in bundles.values()), "published": False}
+
+
+def prepare(args) -> dict:
+    output = paths.absolute(args.output.absolute())
+    require(not os.path.lexists(output), "new-review-directory-required")
+    require(not output.resolve().is_relative_to(ROOT), "review-directory-outside-checkout-required")
+    approved = inputs.policies(args.policies.absolute(), args.source_commit, runtime=True)
+    gh = shutil.which("gh")
+    require(gh, "install-github-cli-first")
+    verifier = Path(gh).resolve(strict=True)
+    matrix = transaction_build_matrix.collect(args.developer_run, args.source_commit)
+    observed = transaction_installed_matrix.installed(args.qualification_run, matrix)
+    with paths.directory(output.parent), tempfile.TemporaryDirectory(
+            prefix=".toolkit-", dir=output.parent) as temp:
+        work = Path(temp)
+        paths.private_root(work)
+        result = assemble(work, verifier, approved, matrix, observed)
+        paths.publish_directory(work / "review", output, "new-review-directory-required")
+        return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-commit", required=True, help="exact qualified developer and test-node source")
+    parser.add_argument("--policies", required=True, type=Path, help="independently reviewed candidate policies")
+    parser.add_argument("--developer-run", required=True, type=int)
+    parser.add_argument("--qualification-run", required=True, type=int, help="successful packaged workflow for all hosts")
+    parser.add_argument("--output", required=True, type=Path, help="new directory outside the checkout")
+    args = parser.parse_args()
+    try:
+        result = prepare(args)
+    except (DevError, InstallError) as error:
+        parser.error(str(error))
+    except (ValueError, KeyError, TypeError, IndexError, OSError, zipfile.BadZipFile):
+        parser.error("Check the installed schedules, exact candidate artifacts and available space.")
+    print(encode(result).decode(), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

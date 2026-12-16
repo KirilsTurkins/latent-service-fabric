@@ -24,6 +24,10 @@ on:
       - tools/build_dev_frontend.py
       - tools/build_dev_candidate.py
       - tools/dev_candidate.py
+      - tools/prepare_dev_release.py
+      - tools/tests/test_dev_release.py
+      - LICENSE
+      - NOTICE
       - tools/native_runtime/verify.py
       - tools/prepare_dev_packaged_probe.py
       - tools/dev_frontend_linux.py
@@ -197,6 +201,8 @@ jobs:
         run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_transaction_guest_workflow tools.tests.test_dev_transaction_status tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
       - name: Exercise signed transaction candidate setup and backend selection
         run: python -m unittest tools.tests.test_dev_candidate tools.tests.test_dev_aggregate
+      - name: Check the release selection and offline toolkit handoff
+        run: python -m unittest tools.tests.test_dev_release tools.tests.test_dev_clients
       - name: Exercise library authoring frontend and Java dependency boundaries
         run: python -m unittest tools.tests.test_guest_authoring_frontend tools.tests.test_java_dependency_authoring tools.tests.test_java_resource_runtime tools.tests.test_java_private_resolution
       - name: Exercise owned .NET dependency watch fixture boundaries

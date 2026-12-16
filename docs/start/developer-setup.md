@@ -276,6 +276,8 @@ Save the printed `selectionSha256` as `SelectionSha256` separately. Keep the
 input directory. If an artifact expired, obtain a new approved selection.
 
 [Recheck transferred inputs offline](../how-to/verify-candidate.md) before use.
+For [releases with a signed starter](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit),
+use the tag commit.
 
 ### Verify the workspace script
 

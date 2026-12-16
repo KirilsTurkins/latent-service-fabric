@@ -1,12 +1,14 @@
 """Release identity and real-receipt gates; no publication or network calls."""
 
 import copy
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from tools.native_release_gate import authenticate_developer_selection, receipts, require_remote_tag, reviewed_ci, select_predecessor
+from tools.native_release_gate import (authenticate_developer_selection, receipts, release_notes, require_remote_tag,
+                                       reviewed_ci, select_predecessor)
 from tools.native_runtime.common import InstallError, encode
 from tools.native_runtime.verify import RELEASE_WORKFLOW, REPOSITORY
 from tools.select_native_vm_artifact import candidate_source
@@ -14,6 +16,27 @@ from tools.tests.test_native_runtime import fixture, policy_fixture
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_release_notes_use_exact_tagged_distribution_terms(self):
+        root = Path(__file__).resolve().parents[2]
+        metadata = {"version": "0.1.0-test.1", "sourceCommit": "a" * 40,
+                    "files": [{"path": name, "sha256": hashlib.sha256((root / name).read_bytes()).hexdigest()}
+                              for name in ("LICENSE", "NOTICE")]}
+        ci = "https://github.com/" + REPOSITORY + "/actions/runs/123"
+        notes = release_notes(metadata, ci).decode()
+        self.assertIn("Elastic License 2.0 (ELv2)", notes)
+        self.assertIn("Elastic-2.0", notes)
+        self.assertIn(ci, notes)
+        for i, row in enumerate(metadata["files"]):
+            self.assertIn(f"https://github.com/{REPOSITORY}/blob/{metadata['sourceCommit']}/{row['path']}", notes)
+            for missing in (True, False):
+                changed = copy.deepcopy(metadata)
+                if missing:
+                    changed["files"].pop(i)
+                else:
+                    changed["files"][i]["sha256"] = "0" * 64
+                with self.assertRaisesRegex(InstallError, "license-or-notice-mismatch"):
+                    release_notes(changed, ci)
+
     def test_developer_selection_requires_reviewed_bytes_version_and_release_attestation(self):
         arguments = SimpleNamespace(release_directory=Path("synthetic-release"), version="0.1.0-alpha.4")
         publisher = SimpleNamespace(verifier=Path("independent-gh"), roots=Path("independent-roots"))

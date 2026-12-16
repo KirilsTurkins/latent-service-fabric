@@ -176,6 +176,19 @@ def receipts(root: Path, manifest: dict) -> dict:
     return reports
 
 
+def reviewed_toolkit(selection, version, license_text, notice):
+    """Check the committed selection before requesting the protected publisher."""
+    from tools.dev_workflow import candidate_release
+    from tools.prepare_dev_packaged_probe import VERIFIERS
+
+    try:
+        require(selection.get("version") == version, "toolkit-version-must-match-release")
+        candidate_release.check_selection(selection, selection["policies"],
+                                          candidate_release.terms(license_text, notice), VERIFIERS["linux"])
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise InstallError("review-qualified-toolkit-selection-and-release-terms") from error
+
+
 def gate(arguments):
     verify.version(arguments.version)
     require(verify.SOURCE.fullmatch(arguments.commit) and re.fullmatch(r"[1-9][0-9]{0,14}", arguments.ci_run), "exact-release-gate-inputs-required")
@@ -197,6 +210,8 @@ def gate(arguments):
         predecessor = select_predecessor(github("actions/runs/" + arguments.predecessor_run), compatibility)
     if arguments.publish:
         require(predecessor is not None, "publication-requires-reviewed-compatible-native-pair")
+        reviewed_toolkit(document(files.read(ROOT / "packaging/dev/release-selection.json", 262144), 262144),
+                         arguments.version, files.read(ROOT / "LICENSE", 65536), files.read(ROOT / "NOTICE", 65536))
         environment = github("environments/" + ENVIRONMENT)
         require(any(rule.get("type") == "required_reviewers" and rule.get("reviewers")
                     for rule in environment.get("protection_rules", [])), "configure-required-reviewer-release-environment-before-publication")
@@ -240,6 +255,30 @@ def authenticate_developer_selection(arguments, publisher, policy):
     require(status == 0, "developer-selection-attestation-identity-mismatch")
 
 
+def release_notes(metadata, reviewed_ci_url):
+    """Describe only the verified archive at the reviewed source commit."""
+    entries = {item["path"]: item["sha256"] for item in metadata["files"]}
+    for name in ("LICENSE", "NOTICE"):
+        require(entries.get(name) == files.digest(ROOT / name, 65536), "release-license-or-notice-mismatch")
+    commit = metadata["sourceCommit"]
+    source = f"https://github.com/{verify.REPOSITORY}/blob/{commit}"
+    return (
+        "# Experimental native Linux runtime\n\n"
+        f"Exact source: `{commit}`. Version: `{metadata['version']}`.\n\n"
+        f"Original LSF work in this release uses the [Elastic License 2.0 (ELv2)]({source}/LICENSE) "
+        f"(`Elastic-2.0`). See [NOTICE]({source}/NOTICE) for third-party terms. "
+        "Earlier releases retain their own licenses.\n\n"
+        "Ubuntu 24.04 x86_64 only. No production or hostile-multitenancy certification. "
+        "Verify SHA256SUMS using an independently trusted GitHub CLI, provisioned Sigstore roots "
+        "and the exact repository/release-workflow/tag/source identity before executing lsf-install.pyz. "
+        "The archive includes LICENSE, NOTICE, INSTALL.md, SPDX SBOM, build provenance and all three native executables.\n\n"
+        f"CI: {reviewed_ci_url}. Both packaged-artifact VM profiles, real reboot, "
+        "retained deployments, rootless evaluation and the declared native upgrade pair are bound "
+        "in native-release-acceptance.json and the independently verifiable VM receipts. "
+        "Capsule admission authority is separate from runtime publisher authentication.\n"
+    ).encode()
+
+
 def publish_assets(arguments):
     require(arguments.receipts is not None and arguments.release_directory is not None
             and arguments.acceptance_bundle is not None, "publication-requires-complete-receipts-and-attestation")
@@ -259,18 +298,10 @@ def publish_assets(arguments):
         status, _observed = execute(command, timeout=60, maximum=2_097_152)
         require(status == 0, "acceptance-attestation-identity-mismatch")
         authenticate_developer_selection(arguments, publisher, decision["publisherPolicy"])
+        content = release_notes(release.metadata, decision["reviewedCiUrl"])
     notes = ROOT / "target/native-release-notes.md"
     require(not notes.exists(), "new-owned-release-notes-required")
-    files.create(notes, ("# Experimental native Linux runtime\n\n"
-                         + "Exact source: `" + arguments.commit + "`. Version: `" + arguments.version + "`.\n\n"
-                         + "Ubuntu 24.04 x86_64 only. No production or hostile-multitenancy certification. "
-                         + "Verify SHA256SUMS using an independently trusted GitHub CLI, provisioned Sigstore roots "
-                         + "and the exact repository/release-workflow/tag/source identity before executing lsf-install.pyz. "
-                         + "The archive includes INSTALL.md, SPDX SBOM, build provenance and all three native executables.\n\n"
-                         + "CI: " + decision["reviewedCiUrl"] + ". Both packaged-artifact VM profiles, real reboot, "
-                         + "retained deployments, rootless evaluation and the declared native upgrade pair are bound "
-                         + "in native-release-acceptance.json and the independently verifiable VM receipts. "
-                         + "Capsule admission authority is separate from runtime publisher authentication.\n").encode())
+    files.create(notes, content)
     bundle = ROOT / "target/VM-EVIDENCE.sigstore.json"
     files.create(bundle, files.read(arguments.acceptance_bundle, 1_048_576))
     assets = [arguments.release_directory / name for name in

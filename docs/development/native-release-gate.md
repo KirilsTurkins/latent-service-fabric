@@ -48,9 +48,16 @@ workspace version, Cargo.lock, pinned Rust/wasm-tools and observed ELF identitie
 It builds `latent`, `latentd`, `latent-aot-compiler`, the echo capsule and a
 transactional Rust counter with the guest SDK. The counter includes its lock,
 state schema, binding, WIT, source and separate guest SPDX inventory. The archive
-includes observed
-build provenance and license texts; no private test keys or expiring admission
-policy are runtime assets. This is not a reproducible-build or SLSA-level claim.
+includes observed build provenance and license texts. It excludes private
+test keys and expiring admission policy. No reproducible-build or SLSA level
+is claimed.
+
+Before publication the gate checks the authenticated archive's `LICENSE`
+and `NOTICE` digests against the reviewed checkout. Generated release notes
+link to that exact source and identify Elastic License 2.0 (`Elastic-2.0`)
+for original LSF code. Third-party terms and prior releases remain separate.
+The [promotion procedure](../operations/native-release-promotion.md) checks
+the same files in the toolkit and installers.
 
 Some locked upstream crates omit their monorepo root license. The reviewed
 [license source inventory](../../packaging/linux/license-sources.json) maps only

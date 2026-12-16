@@ -24,11 +24,36 @@ Select `development_test_node: true` for the latter. Independently select the
 repository, workflow, source ref, commit, version and candidate purpose before
 consuming their attestations.
 
-Run `Packaged developer qualification` against those exact successful run IDs
-and policies for Linux, Windows and WSL2. Select only the newly authenticated
-artifacts in `packaging/dev/release-selection.json`, recording their real sizes
-and hashes. Merge that selection through a reviewed PR. Keep the original artifact names,
-source identities and attestations.
+Run `Packaged developer qualification` for all hosts with those approved
+policies and successful run IDs. Wait for every Linux and Windows/WSL2 job.
+Use Python 3.13 and an independently installed GitHub CLI 2.96 or later
+with read access. Set `Source` to the approved development commit, `ToolsRun`
+to its developer run, `QualificationRun` to that packaged run, `Policies` to
+the [approved policy file](../how-to/developer-commands.md#candidate-selection)
+and `Review` to a new directory outside the checkout. Allow enough space
+for all compilers, the root image and the test node.
+
+```bash
+python3.13 -B -m tools.prepare_dev_release \
+  --source-commit "$Source" --policies "$Policies" \
+  --developer-run "$ToolsRun" --qualification-run "$QualificationRun" \
+  --output "$Review" || exit 1
+```
+
+The command reads the test-node run from the approved installation records.
+It checks the installed runtime, six transaction compiler identities and
+six client selections against the signed candidates. Inspect
+`$Review/developer-selection.json` and the printed selection digest.
+The 18 groups include the starter, two frontends, WSL image, six standard
+and six transaction toolchains, the client bundle and the disposable node.
+The 71 files under `$Review/assets` retain the original bytes and proofs.
+Only their public names have a `dev-<role>-` prefix.
+
+Review the version, original source, run IDs and license hashes. Put the
+exact selection in `packaging/dev/release-selection.json` through a reviewed
+PR. Keep the assets outside Git for step 4. Preparation neither tags nor
+publishes anything. If a candidate has expired, rebuild and qualify a
+fresh selection before promotion.
 
 ## 2. Authenticate the actual predecessor
 
@@ -95,10 +120,14 @@ disable protection or manufacture successful receipts. If publication reports
 an uncertain result, inspect the remote release and the gate's retained journal
 before any retry; published assets must not be silently overwritten.
 
-Upload the exact qualified developer assets named by the authenticated selection
-and their verification material. Describe additions, installation paths, the
-upgrade pair and remaining limitations in the release notes. Independently
-verify public asset inventory, sizes, hashes and publisher identities.
+With publication authorization, upload the original files from
+`$Review/assets` under the exact names in the authenticated selection.
+Keep the native publisher's `developer-selection.json` and detached proof.
+Describe additions, installation paths, the upgrade pair and remaining
+limitations alongside the generated ELv2 and notice links. Independently
+verify public names, sizes, hashes and publishers. Test the
+[release download and offline check](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+before directing developers to the release.
 
 ## 5. Publish the matching website
 

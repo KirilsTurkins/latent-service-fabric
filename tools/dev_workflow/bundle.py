@@ -101,9 +101,11 @@ def authenticate(root: Path, selected_policy: Path, roots: Path, verifier: Path,
 
 
 def verify_inventory(checksums: bytes, attestation: bytes, policy_value: dict, roots: Path, verifier: Path,
-                     verifier_sha256: str) -> None:
-    """Use the same isolated, pinned verifier for native and developer inventories."""
-    files = {"SHA256SUMS": checksums, "attestation.json": attestation}
+                     verifier_sha256: str, *, subject: str = "SHA256SUMS") -> None:
+    """Use the same isolated, pinned verifier for release, native and developer subjects."""
+    require(subject in {"SHA256SUMS", "developer-selection.json", "get-lsf-candidate.pyz"},
+            "unexpected-attestation-subject")
+    files = {subject: checksums, "attestation.json": attestation}
     # Independently provisioned verifier remains held against replacement on Windows.
     with paths.opened(verifier.parent, verifier.name), tempfile.TemporaryDirectory(prefix="lsf-dev-verify-") as temporary:
         require(digest(paths.read(verifier.parent, verifier.name, 134217728)) == sha(verifier_sha256),
@@ -119,7 +121,7 @@ def verify_inventory(checksums: bytes, attestation: bytes, policy_value: dict, r
         match = re.match(rb"gh version (\d+)\.(\d+)\.(\d+)\b", observed.stdout)
         require(observed.returncode == 0 and match and tuple(map(int, match.groups())) >= (2, 96, 0),
                 "independent-gh-2-96-or-newer-required")
-        verified = process.run(verification_command(str(verifier), verification_root / "SHA256SUMS",
+        verified = process.run(verification_command(str(verifier), verification_root / subject,
             verification_root / "attestation.json", verification_root / "trusted_root.jsonl", policy_value),
             verification_root, env=environment, timeout=60, maximum=2097152)
         require(verified.returncode == 0, "developer-publisher-attestation-rejected")

@@ -205,11 +205,12 @@ different distro or shut down all WSL instances as application cleanup.
 
 ## Setup commands
 
-These are normally used by the [workspace setup guide](../start/development-workspace.md):
+See [workspace setup](../start/development-workspace.md) for the installation steps.
 
 | Command | What it does |
 | --- | --- |
-| `acquire` | Authenticates a downloaded bundle and puts it in the private cache; it does not download it |
+| `acquire` | Verifies a local bundle and caches it privately |
+| `client` | Installs one [external SDK](../learn/install-a-transaction-client.mdx) from `--inputs` or a verified `--bundle` |
 | `provision` | Imports a verified LSF-owned WSL image with explicit `--consent-provision` |
 | `wsl-workspace` | Creates a private Linux user for one workspace in that distro |
 | `wsl-status` | Observes the owned distro and workspace registrations |

@@ -9,6 +9,7 @@ test('the installed CLI uses all six maintained language identifiers', () => {
   assert.deepEqual(Object.keys(languageLabels), LANGUAGES);
   for (const [file, count, target] of [
     ['start/developer-setup.md', 2, 'guest'],
+    ['how-to/verify-candidate.md', 2, 'guest'],
     ['learn/create-a-stateful-capsule.mdx', 4, 'guest'],
     ['development/windows-developer-workflow.md', 2, 'guest'],
     ['learn/install-a-transaction-client.mdx', 1, 'client'],
@@ -68,6 +69,8 @@ test('guide links retain separate explicit choices, existing anchors and version
     const destination = base + 'start/developer-setup/';
     const query = '?lsf-guest-language=csharp&lsf-client-language=go';
     const fragment = '#download-development-candidates';
+    const review = base + 'how-to/verify-candidate/';
+    assert.equal(guideLink(review, destination, query, base), review + query);
     assert.equal(guideLink(destination + fragment, current, query + '&unrelated=1', base), destination + query + fragment);
     assert.equal(guideLink(destination, current, '?lsf-guest-language=__proto__&lsf-client-language=c', base),
       destination + '?lsf-client-language=c');

@@ -51,6 +51,7 @@ export function downloadCommand(source, host) {
 
 const guides = new Set([
   'start/developer-setup', 'start/development-workspace', 'development/windows-developer-workflow',
+  'how-to/verify-candidate',
   'learn/create-a-stateful-capsule', 'learn/install-a-transaction-client', 'learn/call-a-stateful-capsule',
   'learn/recover-a-draft', 'component-development/transactional-authoring', 'component-development/devcontainer',
 ]);

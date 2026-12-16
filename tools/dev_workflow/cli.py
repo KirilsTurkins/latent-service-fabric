@@ -70,8 +70,11 @@ def parser() -> argparse.ArgumentParser:
     client = dev.add_parser("client", help="select one external SDK against a verified native runtime profile")
     client.add_argument("destination", type=Path)
     client.add_argument("--language", choices=external_client.LANGUAGES, required=True)
-    client.add_argument("--bundle", required=True)
-    client.add_argument("--index-sha256", required=True)
+    source = client.add_mutually_exclusive_group(required=True)
+    source.add_argument("--bundle", help="verified client cache ID, requires --index-sha256")
+    source.add_argument("--inputs", type=Path, help="verified download on Linux, requires --selection-sha256")
+    client.add_argument("--index-sha256", help="reviewed external client index digest from dev acquire")
+    client.add_argument("--selection-sha256", help="original selection digest saved separately at download")
     runtime = client.add_mutually_exclusive_group(required=True)
     runtime.add_argument("--runtime-manifest", type=Path, help="authenticated release.json, requires --runtime-sha256")
     runtime.add_argument("--workspace", help="read the current transaction profile from the verified Linux installation")
@@ -264,6 +267,19 @@ def foreground_up(args, workspace: Path, connection) -> dict:
                     emit({"event": "foreground-stopped", "workspace": args.workspace, "cleanup": stopped})
 
 
+def _client_observer(root: Path, name: str | None):
+    if name is None:
+        return None
+
+    def observe():
+        paths.private_root(root)
+        workspace, connection = _backend(root, name)
+        require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
+        return connection.call("doctor", {"transactionClient": True}, timeout=90)
+
+    return observe
+
+
 def dispatch(args) -> dict:
     if args.command == "dependencies":
         from .dependency_transfer import transfer
@@ -333,6 +349,15 @@ def dispatch(args) -> dict:
     if args.command == "connect":
         config = backend.validate(decode(paths.read(args.backend_config.absolute().parent, args.backend_config.name)))
         require(args.require_backend is None or config["kind"] == args.require_backend, "unexpected-selected-backend")
+    if args.command == "client":
+        from . import external_client
+        if args.inputs is not None:
+            # A separate client host needs no controller state. Resolve an
+            # installed workspace only after authenticating the download.
+            root = paths.absolute((args.state_root or default_root()).absolute())
+            return external_client.install_download(root, args, observe=_client_observer(root, args.workspace))
+        require(args.index_sha256 is not None and args.selection_sha256 is None,
+                "client-bundle-requires-index-instead-of-selection")
     root = _root(args.state_root, create=transaction is None and args.command != "executable-approval-request")
     if args.command == "devcontainer":
         from .devcontainer import generate
@@ -375,13 +400,7 @@ def dispatch(args) -> dict:
         selected = bundle.cached(cache)
         require(selected["archive"]["sha256"] == "sha256:" + args.bundle, "verified-bundle-cache-identity")
         if args.command == "client":
-            from . import external_client
-            if args.workspace is None:
-                return external_client.install(root, cache, selected, args)
-            workspace, connection = _backend(root, args.workspace)
-            require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
-            return external_client.install(root, cache, selected, args,
-                observe=lambda: connection.call("doctor", {"transactionClient": True}, timeout=90))
+            return external_client.install(root, cache, selected, args, observe=_client_observer(root, args.workspace))
         if args.command == "provision":
             require(selected["target"] == "linux-x86_64-wsl-rootfs", "verified-wsl-image-required")
             entry = next((item for item in selected["files"] if item["path"] == "rootfs.tar"), None)

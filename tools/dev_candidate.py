@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import hashlib
 import io
 import os
@@ -111,7 +112,11 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
     with_peer = getattr(args, "aggregate_peer", False)
     require(profile != "standard" or not with_peer, "aggregate-peer-requires-transaction-profile")
     require(native or not with_peer, "aggregate-peer-requires-guest-workspace")
-    require(native == (args.runtime_run is not None), "select-runtime-run-only-for-guest-development")
+    release_commit = getattr(args, "release_commit", None)
+    if release_commit is None:
+        require(native == (args.runtime_run is not None), "select-runtime-run-only-for-guest-development")
+    else:
+        require(args.developer_run is None and args.runtime_run is None, "release-selects-original-candidate-runs")
     approved = policies(args.policies.absolute(), commit, runtime=native)
     target = paths.absolute(args.output.absolute())
     require(not os.path.lexists(target), "new-input-directory-required")
@@ -128,25 +133,42 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
         receipt["profile"] = profile
     with paths.directory(target.parent), tempfile.TemporaryDirectory(
             prefix=".lsf-candidate-", dir=target.parent) as temp:
-        root = Path(temp)
+        root = Path(temp) / "inputs"
+        paths.new_directory(root)
         paths.private_root(root)
         cli = gh(verifier, root, "--version")
         match = re.match(rb"gh version (\d+)\.(\d+)\.(\d+)\b", cli)
         require(match and tuple(map(int, match.groups())) >= (2, 96, 0), "independent-gh-2-96-or-newer-required")
-        tools = successful_run(verifier, root, args.developer_run, approved["developer"])
-        if native:
-            node = successful_run(verifier, root, args.runtime_run, approved["runtime"])
         paths.write_new(root / "developer-policy.json", encode(approved["developer"]))
         paths.write_new(root / "trusted_root.jsonl", roots)
         trust = Authority(verifier, identity, root / "trusted_root.jsonl", version)
+        release = None
+        if release_commit is not None:
+            from tools.dev_workflow.candidate_release import open_release, terms
+            starter = Path(sys.argv[0]).absolute()
+            with zipfile.ZipFile(starter) as archive:
+                project = terms(archive.read("LICENSE"), archive.read("NOTICE"))
+            transfer = partial(gh, verifier)
+            release = open_release(transfer, trust, release_commit, approved, starter, project, linux_pin)
+            receipt["developerRun"] = str(release.index["developerRun"])
+        else:
+            tools = successful_run(verifier, root, args.developer_run, approved["developer"])
         if native:
             paths.write_new(root / "native-policy.json", encode(approved["runtime"]))
-            download(verifier, root / "native", node, "native-runtime-candidate-development-test-" + commit)
-            receipt["runtimeRun"] = args.runtime_run
+            if release:
+                release.download(transfer, root / "native")
+                receipt["runtimeRun"] = str(release.index["nativeRun"])
+            else:
+                node = successful_run(verifier, root, args.runtime_run, approved["runtime"])
+                download(verifier, root / "native", node, "native-runtime-candidate-development-test-" + commit)
+                receipt["runtimeRun"] = args.runtime_run
             receipt["releaseManifestSha256"] = trust.runtime(root / "native", approved["runtime"])
         for product in products:
             directory = root / product.directory
-            download(verifier, directory, tools, product.artifact + "-candidate-" + commit)
+            if release:
+                release.download(transfer, directory)
+            else:
+                download(verifier, directory, tools, product.artifact + "-candidate-" + commit)
             selected = trust.authenticate(directory, product)
             receipt["bundles"][product.directory] = selected["archive"]["sha256"]
             if product.directory in {"linux", "windows"}:
@@ -166,20 +188,20 @@ def prepare(args, commit: str, linux_pin: tuple[str, str], roots: bytes, setup: 
         if with_peer:
             receipt["aggregatePeerSha256"] = stage_peer(root)
         receipt.update(stage_workspace(root, args.backend, setup))
-        # A failed check never installs a frontend or edits an existing input tree.
-        paths.new_directory(target)
-        with paths.directory(target):
-            for entry in root.iterdir():
-                entry.rename(target / entry.name)
-            paths.write_new(target / "candidate.json", encode(receipt))
-    return {**receipt, "selectionSha256": digest(encode(receipt))}
+        paths.write_new(root / "candidate.json", encode(receipt))
+        paths.publish_directory(root, target, "new-input-directory-required")
+    # A release is a transport for the same signed candidates. Preserve the
+    # offline receipt bytes and report the publisher identity separately.
+    return {**receipt, "selectionSha256": digest(encode(receipt)), **(release.identity if release else {})}
 
 
 def download_options() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__,
         epilog="To recheck downloaded inputs offline, see verify --help.")
     parser.add_argument("--policies", required=True, type=Path, help="independently approved policy JSON")
-    parser.add_argument("--developer-run", required=True)
+    origin = parser.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--developer-run", help="successful Developer tools workflow run")
+    origin.add_argument("--release-commit", help="approved release tag commit for a published toolkit selection")
     parser.add_argument("--runtime-run")
     parser.add_argument("--backend", choices=("linux", "wsl2", "ssh", "devcontainer", "client"), required=True)
     parser.add_argument("--language", choices=LANGUAGES)
