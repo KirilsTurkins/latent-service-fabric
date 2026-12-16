@@ -37,6 +37,8 @@ class PackagedProbe(unittest.TestCase):
         trust = {key: key for key in ('trustedRoot', 'guestVerifier', 'guestVerifierSha256', 'runtimePolicy', 'developerPolicy')}
         config = {'trust': trust, 'version': '1.0', 'artifacts': {'native': 'node', 'c': 'standard', 'cTransaction': 'tx'}}
         ordinary = windows.inputs(api, config, 'c', 1)[1]
+        # Linux and the devcontainer have no unrelated stateless C bundle.
+        del config['artifacts']['c']
         selected = windows.inputs(api, config, 'c', 19, transaction=True)[1]
         self.assertNotEqual(ordinary, selected)
         self.assertEqual(json.loads(ordinary.read_bytes())['bundleDirectory'], 'standard')

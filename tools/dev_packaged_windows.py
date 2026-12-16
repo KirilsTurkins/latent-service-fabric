@@ -173,10 +173,10 @@ def inputs(api, config, language, index, *, transaction=False):
     runtime = {**common, 'schemaVersion': 'latent.dev.install-inputs.v1', 'publisherPolicy': trust['runtimePolicy'],
         'releaseDirectory': config['artifacts']['native'], 'profile': 'local-experimental-v1', 'port': 18080 + index}
     tools = {**common, 'schemaVersion': 'latent.dev.tool-inputs.v1', 'publisherPolicy': trust['developerPolicy'],
-        'bundleDirectory': config['artifacts'][language], 'language': language}
+        'bundleDirectory': config['artifacts']['cTransaction' if transaction else language], 'language': language}
     if transaction:
         require(language == 'c', 'explicit-c-transaction-probe-required')
-        tools.update(hostAbi='lsf-host-abi-phase4-v1', bundleDirectory=config['artifacts']['cTransaction'])
+        tools.update(hostAbi='lsf-host-abi-phase4-v1')
     label = language + ('-transaction' if transaction else '')
     runtime_path, tools_path = api.root / f'{label}-runtime.json', api.root / f'{label}-tools.json'
     write_json(runtime_path, runtime)

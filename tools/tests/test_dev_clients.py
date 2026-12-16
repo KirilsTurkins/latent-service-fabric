@@ -57,6 +57,43 @@ class ClientSelection(unittest.TestCase):
             str(self.release), "--runtime-sha256", expected or digest(self.release.read_bytes())])
         return cli.dispatch(args)
 
+    def test_clean_host_schedule_uses_the_installed_manifest_and_exact_client_run(self):
+        from types import SimpleNamespace
+        from tools.dev_packaged_process import ProbeFailure
+        from tools.dev_packaged_transaction import external_clients
+
+        version = self.manifest["version"]
+        source = self.manifest["sourceCommit"]
+        runtime, _ = fixture(version)
+        runtime.update(sourceCommit=source, engine=self.runtime["engine"], files=self.runtime["files"])
+        self.release.write_bytes(encode(runtime))
+        config = {"sourceCommit": source, "version": version,
+                  "artifacts": {"native": self.root, "clients": self.root / "candidate"}}
+        installed = {"schemaVersion": "latent.native-install-result.v1", "sourceCommit": source, "version": version,
+                     "archiveSha256": "sha256:" + runtime["archive"]["sha256"],
+                     "releaseManifestSha256": digest(self.release.read_bytes())}
+
+        def call(*arguments, rejection=None):
+            args = cli.parser().parse_args(["--state-root", str(self.state), "dev", *map(str, arguments)])
+            if rejection is None:
+                return cli.dispatch(args)
+            with self.assertRaises(DevError) as failure:
+                cli.dispatch(args)
+            self.assertIn(failure.exception.code, rejection)
+
+        def acquire(api, cfg, directory, target):
+            self.assertEqual(directory, config["artifacts"]["clients"])
+            return {"sourceCommit": source, "target": target, "purpose": "candidate",
+                    "bundle": self.bundle, "clientIndexSha256": self.pin}
+
+        api = SimpleNamespace(state=self.state, root=self.root, call=call)
+        with self.assertRaisesRegex(ProbeFailure, "client-native-installation"):
+            external_clients(api, config, dict(installed, releaseManifestSha256=self.pin), acquire)
+        self.assertFalse(any(self.root.glob("external-*")))
+        observed = external_clients(api, config, installed, acquire)
+        self.assertFalse(observed["execution"])
+        self.assertEqual(set(observed["clients"]), set(client.LANGUAGES))
+
     def test_select_each_language_and_keep_runtime_identity_separate(self):
         for name in client.LANGUAGES:
             result = self.install(name)

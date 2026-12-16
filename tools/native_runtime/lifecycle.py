@@ -348,6 +348,8 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
             require(status == 0, "service-enable-failed")
         return {"schemaVersion": "latent.native-install-result.v1", "installationId": installed["installationId"],
                 "version": selected, "sourceCommit": release.metadata["sourceCommit"], "profile": profile,
+                "releaseManifestSha256": release.manifest_sha256,
+                "archiveSha256": "sha256:" + release.metadata["archive"]["sha256"],
                 "activationReady": ready, "preflight": preflight, "experimental": True}
 
 

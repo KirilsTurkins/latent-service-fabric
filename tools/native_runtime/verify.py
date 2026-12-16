@@ -277,6 +277,7 @@ class VerifiedRelease:
     checksums: bytes
     attestation: bytes
     authentication: dict
+    manifest_sha256: str
 
 
 @contextmanager
@@ -310,6 +311,9 @@ def release(root: Path, selected: str, trust: PublisherTrust):
             require(actual == expected[name], "signed-artifact-digest-mismatch")
             descriptors[name] = descriptor
         data = os.read(descriptors["release.json"], 1_048_577)
+        # The installed profile and every downstream client selection use the
+        # exact release bytes covered by the signed inventory.
+        require(hashlib.sha256(data).hexdigest() == expected["release.json"], "signed-artifact-digest-mismatch")
         metadata = manifest(document(data), selected)
         development_publisher(metadata, policy)
         require(metadata["sourceCommit"] == policy["sourceCommit"], "attested-release-source-mismatch")
@@ -318,4 +322,4 @@ def release(root: Path, selected: str, trust: PublisherTrust):
                     and os.fstat(descriptors[entry["name"]]).st_size == entry["size"],
                     "manifest-artifact-mismatch")
         yield VerifiedRelease(metadata, descriptors[metadata["archive"]["name"]], publisher_id(policy),
-                              sums, attestation, authentication)
+                              sums, attestation, authentication, "sha256:" + expected["release.json"])

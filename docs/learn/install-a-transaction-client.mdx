@@ -22,8 +22,9 @@ download `developer-external-clients-candidate-<commit>` into
 `$Inputs/clients`. Use the artifact directory containing
 `developer-bundle.json` and `attestation.json`. Set `RuntimeDigest` to the
 trusted SHA-256 of the **verified** native `release.json` including the
-`sha256:` prefix. Get this digest at native verification time or from the
-operator over a trusted channel. A checksum supplied with an unverified
+`sha256:` prefix. The Linux workspace setup saves this value from
+`result.releaseManifestSha256` in the successful `dev install` response.
+On a separate machine, obtain it from the operator over a trusted channel. A checksum supplied with an unverified
 download cannot establish publisher identity.
 
 ```bash

@@ -69,7 +69,7 @@ def run(config, output):
         inputs.mkdir(mode=0o700)
         shutil.copytree(support, inputs / 'support')
         (inputs / 'artifacts').mkdir()
-        for kind in ('linux', 'rust', 'cTransaction', 'native'):
+        for kind in ('linux', 'rust', 'cTransaction', 'clients', 'native'):
             shutil.copytree(config['artifacts'][kind], inputs / 'artifacts' / kind)
         selected = {**config, 'linuxHelperSha256': expected['sha256']}
         write_json(inputs / 'inputs.json', selected)

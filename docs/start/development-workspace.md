@@ -162,7 +162,8 @@ PY
 dev() { "$Frontend" --state-root "$State" dev "$@"; }
 dev doctor
 dev connect --workspace "$Workspace" --backend-config "$Inputs/direct-backend.json"
-dev install --workspace "$Workspace" --runtime-inputs "$Inputs/$Workspace-runtime.json"
+dev install --workspace "$Workspace" --runtime-inputs "$Inputs/$Workspace-runtime.json" > "$Inputs/$Workspace-install.json"
+RuntimeDigest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"]["releaseManifestSha256"])' "$Inputs/$Workspace-install.json")
 dev install-tools --workspace "$Workspace" --tool-inputs "$Inputs/$Workspace-tools.json"
 
 Version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$Inputs/developer-policy.json")
