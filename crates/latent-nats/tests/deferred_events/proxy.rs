@@ -28,6 +28,7 @@ pub struct Proxy {
     pub active: Arc<AtomicUsize>,
     pub release: Arc<Notify>,
     pub forwarded: Arc<Notify>,
+    pub frame_limit_closes: Arc<AtomicUsize>,
     stop: Option<oneshot::Sender<()>>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -101,6 +102,8 @@ impl Proxy {
             release.clone(),
             forwarded.clone(),
         );
+        let frame_limit_closes = Arc::new(AtomicUsize::new(0));
+        let closes = frame_limit_closes.clone();
         let (stop, mut stopped) = oneshot::channel();
         let task = tokio::spawn(async move {
             let mut children = tokio::task::JoinSet::new();
@@ -112,6 +115,7 @@ impl Proxy {
                     result=listener.accept(),if accepted<16=>{
                         let (socket,_)=result.unwrap();accepted+=1;
                         let (acceptor,connector,fault,event,running,unpause,delivered)=(acceptor.clone(),connector.clone(),fault.clone(),event.clone(),running.clone(),unpause.clone(),delivered.clone());
+                        let closes = closes.clone();
                         running.fetch_add(1,Ordering::AcqRel);
                         children.spawn(async move {
                             let _active=Active(running);
@@ -123,8 +127,8 @@ impl Proxy {
                                 let mut down_read=BufReader::with_capacity(8192,down_read);
                                 let mut up_read=BufReader::with_capacity(8192,up_read);
                                 tokio::select! {
-                                    result=forward(&mut down_read,&mut up_write,None)=>result,
-                                    result=forward(&mut up_read,&mut down_write,Some((&fault,&event,&unpause,&delivered)))=>result,
+                                    result=forward(&mut down_read,&mut up_write,None,&closes)=>result,
+                                    result=forward(&mut up_read,&mut down_write,Some((&fault,&event,&unpause,&delivered)),&closes)=>result,
                                 }
                             };
                             let _=tokio::time::timeout(WATCHDOG,exchange).await;
@@ -144,6 +148,7 @@ impl Proxy {
             active,
             release,
             forwarded,
+            frame_limit_closes,
             stop: Some(stop),
             task,
         }
@@ -155,6 +160,7 @@ impl Proxy {
             .unwrap()
             .unwrap();
         assert_eq!(self.active.load(Ordering::Acquire), 0);
+        assert!(self.frame_limit_closes.load(Ordering::Acquire) <= 16);
     }
 }
 impl Drop for Proxy {
@@ -186,6 +192,7 @@ async fn forward<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     reader: &mut R,
     writer: &mut W,
     fault: Option<(&AtomicUsize, &Notify, &Notify, &Notify)>,
+    frame_limit_closes: &AtomicUsize,
 ) -> io::Result<()> {
     for _ in 0..128 {
         let header = line(reader).await?;
@@ -260,5 +267,6 @@ async fn forward<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             }
         }
     }
+    frame_limit_closes.fetch_add(1, Ordering::AcqRel);
     Err(invalid())
 }

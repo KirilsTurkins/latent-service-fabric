@@ -477,7 +477,7 @@ fn actual_schema_epoch_change_refuses_old_writer_and_preserves_historical_receip
         StateSession::open(
             &fixture.store.snapshot().unwrap(),
             fixture.request.scope.clone(),
-            Default::default(),
+            crate::session::SessionLimits::default(),
             |_, _| Ok(())
         ),
         Err(StateError::PermissionDenied)

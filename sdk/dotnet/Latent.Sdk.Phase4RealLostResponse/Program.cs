@@ -20,7 +20,9 @@ static ulong FixtureWallLimitMillis()
     return millis;
 }
 ulong wallTimeLimit = FixtureWallLimitMillis();
-string tenant = Required("LSF_401_TENANT"), key = Environment.GetEnvironmentVariable("LSF_401_BEFORE_COMMIT") == "1"
+string tenant = Required("LSF_401_TENANT");
+string? drain = Environment.GetEnvironmentVariable("LSF_401_DRAIN_SIGNAL");
+string key = drain is not null ? "dotnet-sdk-shutdown" : Environment.GetEnvironmentVariable("LSF_401_BEFORE_COMMIT") == "1"
     ? "dotnet-sdk-before-commit" : "dotnet-sdk-lost-response";
 string service = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_SERVICE") ?? "examples/transaction-java-aggregate";
 string route = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_ROUTE") ?? "transaction-java-aggregate";
@@ -28,8 +30,8 @@ string queryRoute = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_QUERY_
 var ns = new Tx.NamespaceSelector(tenant, Required("LSF_401_NAMESPACE"), Required("LSF_401_INCARNATION"));
 var selector = new Tx.CommandSelector(ns, "update", null, key, null);
 bool cancellation = Environment.GetEnvironmentVariable("LSF_401_CANCEL_AFTER_DISPATCH") == "1";
-var options = new Profile.CallOptions(cancellation ? 15000UL : 5000UL);
-var config = new ClientOptions { Endpoint = "http://" + Required("LSF_401_ENDPOINT"), BearerToken = Required("LSF_401_TOKEN"), DefaultTimeout = TimeSpan.FromSeconds(cancellation ? 15 : 5) };
+var options = new Profile.CallOptions(cancellation || drain is not null ? 15000UL : 5000UL);
+var config = new ClientOptions { Endpoint = "http://" + Required("LSF_401_ENDPOINT"), BearerToken = Required("LSF_401_TOKEN"), DefaultTimeout = TimeSpan.FromSeconds(cancellation || drain is not null ? 15 : 5) };
 var client = await BoundedClient.ConnectAsync(config);
 try
 {
@@ -123,14 +125,29 @@ try
         bool failed = false;
         using var active = new CancellationTokenSource();
         if (cancellation) active.CancelAfter(TimeSpan.FromSeconds(5));
-        try { await client.InvokeCommandAsync(request, options, active.Token); }
+        try
+        {
+            var pending = client.InvokeCommandAsync(request, options, active.Token);
+            if (drain is not null)
+            {
+                var started = Environment.TickCount64;
+                while (!File.Exists(drain))
+                {
+                    Check(Environment.TickCount64 - started < 10000, "missing held command");
+                    await Task.Delay(10);
+                }
+                Check(!pending.IsCompleted && client.Snapshot().InFlight == 1, "command active at shutdown");
+                await client.DisposeAsync();
+            }
+            await pending;
+        }
         catch (Tx.TransactionCancellationException error)
         {
             var failure = error.Failure;
-            Check(cancellation && failure.Transport.Category == Profile.FailureCategory.LocalCancelled, "caller cancellation");
+            Check((drain is not null || cancellation) && failure.Transport.Category == Profile.FailureCategory.LocalCancelled, "local cancellation");
             Check(failure.Transport.Dispatched && failure.Transport.Outcome == Profile.OutcomeKnowledge.Unknown, "dispatched unknown");
             Check(failure.Identity.Command?.ClientKey == key && failure.Observed is null, "original identity without fabricated outcome");
-            Console.WriteLine("CANCELLED_COMMIT_UNKNOWN");
+            if (cancellation) Console.WriteLine("CANCELLED_COMMIT_UNKNOWN");
             failed = true;
         }
         catch (Tx.TransactionException error)
@@ -142,6 +159,7 @@ try
             failed = true;
         }
         Check(failed, "response must be withheld");
+        if (drain is not null) Console.WriteLine("SHUTDOWN_COMMIT_UNKNOWN");
         Console.WriteLine("LOST_RESPONSE_UNKNOWN");
     }
 }

@@ -377,6 +377,18 @@ pub(crate) fn export_snapshot(
     )
 }
 
+fn require_payload_source(view: &ReadView, available: bool) -> Result<bool, SnapshotError> {
+    let includes_payloads =
+        !payload_references::required_owner_page(view, None, 1, MAX_REFERENCE_BYTES)
+            .map_err(SnapshotError::source)?
+            .references
+            .is_empty();
+    if includes_payloads && !available {
+        return Err(SnapshotError::Review(StoreError::UnsupportedFormat));
+    }
+    Ok(includes_payloads)
+}
+
 /// Same bounded producer with typed installed-owner review failures. A catalog,
 /// current-authority or decoder refusal never becomes a physical source fault.
 pub(crate) fn export_reviewed_snapshot(
@@ -408,14 +420,7 @@ pub(crate) fn export_reviewed_snapshot(
     for artifact in &metadata.required_artifacts {
         verify_artifact(artifact).map_err(SnapshotError::Review)?;
     }
-    let includes_payloads =
-        !payload_references::required_owner_page(&view, None, 1, MAX_REFERENCE_BYTES)
-            .map_err(SnapshotError::source)?
-            .references
-            .is_empty();
-    if includes_payloads && payload_source.is_none() {
-        return Err(SnapshotError::Review(StoreError::UnsupportedFormat));
-    }
+    let includes_payloads = require_payload_source(&view, payload_source.is_some())?;
     let mut payloads = SnapshotPayloadInventory::default();
     let mut sink = SnapshotWriter {
         output,
@@ -608,6 +613,29 @@ pub(crate) fn inspect_snapshot_bounded(
     )
 }
 
+/// Shared bounds for both inspection passes and the final private import.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SnapshotLimits {
+    row_bytes: usize,
+    namespace_count: usize,
+}
+
+impl SnapshotLimits {
+    pub(crate) fn new(row_bytes: usize, namespace_count: usize) -> Result<Self, StoreError> {
+        if row_bytes == 0
+            || row_bytes > PAGE_BYTES
+            || namespace_count == 0
+            || namespace_count > SNAPSHOT_NAMESPACES
+        {
+            return Err(StoreError::Capacity);
+        }
+        Ok(Self {
+            row_bytes,
+            namespace_count,
+        })
+    }
+}
+
 pub(crate) fn inspect_snapshot_bounded_with_visit(
     input: &mut (impl Read + Seek),
     deadline: Instant,
@@ -616,23 +644,18 @@ pub(crate) fn inspect_snapshot_bounded_with_visit(
     namespace_count: usize,
     mut visit: impl FnMut(RowKey, Vec<u8>) -> Result<(), StoreError>,
 ) -> Result<SnapshotReceipt, StoreError> {
-    if row_bytes == 0
-        || row_bytes > 4 * 1024 * 1024
-        || namespace_count == 0
-        || namespace_count > SNAPSHOT_NAMESPACES
-    {
-        return Err(StoreError::Capacity);
-    }
+    let limits = SnapshotLimits::new(row_bytes, namespace_count)?;
     input
         .seek(SeekFrom::Start(0))
         .map_err(|_| StoreError::Unavailable)?;
-    let first = inspect_stream(
+    let first = inspect_stream_with_visit(
         input,
         deadline,
         &mut validate_row,
         None,
-        row_bytes,
-        namespace_count,
+        &mut |_, _| Ok(()),
+        None,
+        limits,
     )?;
     // The manifest follows the row stream. A second bounded pass compares its
     // current history projections with the actual archived NSH rows, retaining
@@ -647,33 +670,12 @@ pub(crate) fn inspect_snapshot_bounded_with_visit(
         Some(&first.manifest),
         &mut visit,
         None,
-        row_bytes,
-        namespace_count,
+        limits,
     )?;
     if first != second {
         return Err(StoreError::Corrupt);
     }
     Ok(second)
-}
-
-fn inspect_stream(
-    input: &mut impl Read,
-    deadline: Instant,
-    validate_row: &mut impl FnMut(&RowKey, &[u8]) -> Result<(), StoreError>,
-    expected: Option<&SnapshotManifest>,
-    row_bytes: usize,
-    namespace_count: usize,
-) -> Result<SnapshotReceipt, StoreError> {
-    inspect_stream_with_visit(
-        input,
-        deadline,
-        validate_row,
-        expected,
-        &mut |_, _| Ok(()),
-        None,
-        row_bytes,
-        namespace_count,
-    )
 }
 
 /// The caller has already fully inspected this SAME protected input. Rows move
@@ -687,8 +689,7 @@ pub(crate) fn visit_snapshot_rows_bounded<'owner>(
     mut validate_row: impl FnMut(&RowKey, &[u8]) -> Result<(), StoreError>,
     mut visit: impl FnMut(RowKey, Vec<u8>) -> Result<(), StoreError>,
     payload_sink: Option<&mut (dyn SnapshotPayloadSink + 'owner)>,
-    row_bytes: usize,
-    namespace_count: usize,
+    limits: SnapshotLimits,
 ) -> Result<(), StoreError> {
     input
         .seek(SeekFrom::Start(0))
@@ -700,8 +701,7 @@ pub(crate) fn visit_snapshot_rows_bounded<'owner>(
         Some(&expected.manifest),
         &mut visit,
         payload_sink,
-        row_bytes,
-        namespace_count,
+        limits,
     )?;
     if &actual != expected {
         return Err(StoreError::Corrupt);
@@ -716,24 +716,11 @@ fn inspect_stream_with_visit<'owner>(
     expected: Option<&SnapshotManifest>,
     visit: &mut impl FnMut(RowKey, Vec<u8>) -> Result<(), StoreError>,
     mut payload_sink: Option<&mut (dyn SnapshotPayloadSink + 'owner)>,
-    row_bytes: usize,
-    namespace_count: usize,
+    limits: SnapshotLimits,
 ) -> Result<SnapshotReceipt, StoreError> {
     validate_deadline(deadline)?;
     let mut histories = expected_histories(expected)?;
-    let mut reader = SnapshotReader {
-        input,
-        hash: Sha256::new(),
-        bytes: 0,
-        deadline,
-        row_bytes,
-        namespace_count,
-    };
-    let magic = reader.read(MAGIC.len())?;
-    let includes_payloads = magic == PAYLOAD_MAGIC;
-    if !includes_payloads && magic != MAGIC {
-        return Err(StoreError::UnsupportedFormat);
-    }
+    let (mut reader, includes_payloads) = SnapshotReader::open(input, deadline, limits)?;
     let mut rows = 0u64;
     let mut logical_bytes = 0u64;
     let mut payloads = SnapshotPayloadInventory::default();
@@ -776,22 +763,13 @@ fn inspect_stream_with_visit<'owner>(
         }
         let value = reader.read(value_bytes)?;
         validate_row(&key, &value)?;
-        if let Some((_, expected_bytes, observed, _)) = histories
-            .iter_mut()
-            .find(|(expected_key, _, _, _)| *expected_key == key)
-        {
-            NamespaceHistory::validate_row(&key, &value).map_err(|_| StoreError::Corrupt)?;
-            if value != *expected_bytes {
-                return Err(StoreError::Corrupt);
-            }
-            *observed = true;
-        }
+        verify_history(&mut histories, &key, &value)?;
         if key == crate::store_identity::StoreIdentity::row_key() {
             crate::store_identity::StoreIdentity::validate_row(&key, &value)?;
             source_store_identity = Some(value.clone());
         }
         if family == Family::Namespace && key.key.starts_with(b"ns-v1\0") {
-            if namespaces.len() == namespace_count {
+            if namespaces.len() == limits.namespace_count {
                 return Err(StoreError::Capacity);
             }
             NamespaceCatalog::validate_row(&key, &value).map_err(|_| StoreError::Corrupt)?;
@@ -831,6 +809,24 @@ fn inspect_stream_with_visit<'owner>(
 }
 
 type HistoryExpectation<'a> = (RowKey, &'a [u8], bool, bool);
+
+fn verify_history(
+    histories: &mut [HistoryExpectation<'_>],
+    key: &RowKey,
+    value: &[u8],
+) -> Result<(), StoreError> {
+    if let Some((_, expected_bytes, observed, _)) = histories
+        .iter_mut()
+        .find(|(expected_key, _, _, _)| expected_key == key)
+    {
+        NamespaceHistory::validate_row(key, value).map_err(|_| StoreError::Corrupt)?;
+        if value != *expected_bytes {
+            return Err(StoreError::Corrupt);
+        }
+        *observed = true;
+    }
+    Ok(())
+}
 
 struct SnapshotRowHeader {
     family: Family,
@@ -1000,7 +996,31 @@ struct SnapshotReader<'a, R> {
     bytes: u64,
     deadline: Instant,
 }
-impl<R: Read> SnapshotReader<'_, R> {
+impl<'a, R: Read> SnapshotReader<'a, R> {
+    fn open(
+        input: &'a mut R,
+        deadline: Instant,
+        limits: SnapshotLimits,
+    ) -> Result<(Self, bool), StoreError> {
+        let SnapshotLimits {
+            row_bytes,
+            namespace_count,
+        } = limits;
+        let mut reader = Self {
+            input,
+            hash: Sha256::new(),
+            bytes: 0,
+            deadline,
+            row_bytes,
+            namespace_count,
+        };
+        let magic = reader.read(MAGIC.len())?;
+        let includes_payloads = magic == PAYLOAD_MAGIC;
+        if !includes_payloads && magic != MAGIC {
+            return Err(StoreError::UnsupportedFormat);
+        }
+        Ok((reader, includes_payloads))
+    }
     fn finish(
         mut self,
         rows: u64,

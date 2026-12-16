@@ -24,6 +24,7 @@
     {
       "boundary": "product",
       "expectedIgnored": [
+        "backlog::real_deferred_held_ack_bounds_backlog_then_drains_each_committed_intent",
         "campaign::real_deferred_atomic_state_result_payload_and_broker_receipt_agree",
         "campaign::real_deferred_committed_presend_restart_uses_same_payload_and_advanced_physical_epoch",
         "campaign::real_deferred_current_policy_denial_blocks_before_provider_work",
@@ -43,6 +44,7 @@
         "real_deferred_committed_presend_restart_uses_same_payload_and_advanced_physical_epoch",
         "real_deferred_current_policy_denial_blocks_before_provider_work",
         "real_deferred_declared_rejection_and_positive_technical_abort_publish_nothing",
+        "real_deferred_held_ack_bounds_backlog_then_drains_each_committed_intent",
         "real_deferred_horizon_expiry_revocation_and_recreated_stream_stop_delivery",
         "real_deferred_input_inspection_keeps_original_consumer_position_and_never_pulls",
         "real_deferred_live_publication_keeps_actual_root_role_and_buffers_after_shutdown_cutoff",

@@ -16,6 +16,9 @@ import (
 )
 
 func lostCommandKey() string {
+	if os.Getenv("LSF_401_DRAIN_SIGNAL") != "" {
+		return "go-sdk-shutdown"
+	}
 	if os.Getenv("LSF_401_BEFORE_COMMIT") == "1" {
 		return "go-sdk-before-commit"
 	}
@@ -25,6 +28,40 @@ func lostCommandKey() string {
 func lostSelector(t *testing.T) tx.CommandSelector {
 	return tx.CommandSelector{Namespace: &tx.NamespaceSelector{Tenant: rejectionField(t, "LSF_401_TENANT"), Namespace: rejectionField(t, "LSF_401_NAMESPACE"), Incarnation: rejectionField(t, "LSF_401_INCARNATION")}, Operation: "update", ClientKey: lostCommandKey()}
 }
+func shutdownHeldCommand(t *testing.T, client *transport.Client, ctx context.Context, request tx.InvokeCommandRequest, signal string) error {
+	t.Helper()
+	finished := make(chan error, 1)
+	go func() {
+		_, err := client.InvokeCommand(ctx, request, profile.CallOptions{})
+		finished <- err
+	}()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("held command deadline")
+		case <-finished:
+			t.Fatal("call completed before shutdown")
+		case <-tick.C:
+			if _, err := os.Stat(signal); errors.Is(err, os.ErrNotExist) {
+				continue
+			} else if err != nil {
+				t.Fatal("held command observation failed")
+			}
+			if err := client.Close(); err != nil {
+				t.Fatal("client shutdown did not complete")
+			}
+			select {
+			case err := <-finished:
+				return err
+			case <-ctx.Done():
+				t.Fatal("command did not retire on shutdown")
+			}
+		}
+	}
+}
+
 func TestPhase4LostCommittedResponseAgainstRealNode(t *testing.T) {
 	if os.Getenv("LSF_401_LIVE") != "1" {
 		t.Skip("requires separate node and response-blocking fault fixture")
@@ -32,7 +69,8 @@ func TestPhase4LostCommittedResponseAgainstRealNode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	config := transport.DefaultConfig("http://"+rejectionField(t, "LSF_401_ENDPOINT"), rejectionField(t, "LSF_401_TOKEN"))
-	if os.Getenv("LSF_401_CANCEL_AFTER_DISPATCH") == "1" {
+	signal := os.Getenv("LSF_401_DRAIN_SIGNAL")
+	if signal != "" || os.Getenv("LSF_401_CANCEL_AFTER_DISPATCH") == "1" {
 		config.DefaultTimeout = 15 * time.Second
 	}
 	client, err := transport.New(ctx, config)
@@ -56,7 +94,11 @@ func TestPhase4LostCommittedResponseAgainstRealNode(t *testing.T) {
 		timer := time.AfterFunc(5*time.Second, cancel)
 		defer timer.Stop()
 	}
-	_, err = client.InvokeCommand(ctx, request, profile.CallOptions{})
+	if signal != "" {
+		err = shutdownHeldCommand(t, client, ctx, request, signal)
+	} else {
+		_, err = client.InvokeCommand(ctx, request, profile.CallOptions{})
+	}
 	if err == nil {
 		t.Fatal("response-blocked call unexpectedly succeeded")
 	}
@@ -66,6 +108,9 @@ func TestPhase4LostCommittedResponseAgainstRealNode(t *testing.T) {
 	}
 	if failure.Identity.Command == nil || failure.Identity.Command.ClientKey != key || failure.Observed != nil {
 		t.Fatal("original identity missing or durable outcome fabricated")
+	}
+	if signal != "" {
+		fmt.Println("SHUTDOWN_COMMIT_UNKNOWN")
 	}
 	if cancellation {
 		if !errors.Is(err, context.Canceled) {

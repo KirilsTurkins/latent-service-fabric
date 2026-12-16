@@ -175,6 +175,7 @@ async fn actual_original_result_and_commit_keep_old_schema_under_current_binding
     });
     let same_rows = rows(&fixture.effect).await == before;
     let original = fixture.original.clone();
+    let observed_at = fixture.effect.time.load(Ordering::SeqCst);
     let old_schema = fixture.original_schema.clone();
     let current_schema = fixture.current_schema.clone();
     let failure = result.as_ref().err().map(|error| error.code.wire_code());
@@ -192,11 +193,19 @@ async fn actual_original_result_and_commit_keep_old_schema_under_current_binding
     assert_eq!(observed.unwrap(), original);
     let mut expected_commit = original;
     expected_commit.retained_result = None;
-    expected_commit
-        .retention
-        .as_mut()
+    let retention = expected_commit.retention.as_mut().unwrap();
+    assert_eq!(
+        retention.remaining_recovery_millis,
+        retention
+            .payload_expires_at_unix_millis
+            .unwrap()
+            .checked_sub(observed_at)
+    );
+    retention.payload_available = false;
+    retention.remaining_recovery_millis = retention
+        .identity_expires_at_unix_millis
         .unwrap()
-        .payload_available = false;
+        .checked_sub(observed_at);
     assert_eq!(receipt.unwrap(), expected_commit);
     assert!(same_rows);
 }
@@ -460,6 +469,10 @@ async fn actual_original_schema_result_retains_distinct_body_identity_and_clock_
         .await
         .unwrap();
     assert!(inspection(&metadata).retained_result.is_none());
+    let remaining = inspection(&metadata).retention.as_ref().unwrap();
+    assert!(!remaining.payload_available);
+    assert_eq!(remaining.remaining_recovery_millis, Some(60_000));
+    assert_eq!(remaining.required_record_ids, retention.required_record_ids);
     assert_eq!(inspection(&metadata).source, fixture.original.source);
     metadata.owner.with_current(&mut || {}).unwrap();
     fixture.effect.time.store(

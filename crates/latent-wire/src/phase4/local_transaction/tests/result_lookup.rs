@@ -61,7 +61,10 @@ async fn actual_guest_lost_result_lookup_preserves_original_receipt_under_ordina
         command.fingerprint_sha256,
         original_command.fingerprint_sha256
     );
-    assert_eq!(command.retention, original_command.retention);
+    let mut expected = original_command.retention.clone().unwrap();
+    assert_eq!(expected.remaining_recovery_millis, None);
+    expected.remaining_recovery_millis = Some(10_000);
+    assert_eq!(command.retention.as_ref(), Some(&expected));
     assert_eq!(
         command.retained_result,
         Some(t::command_inspection::RetainedResult::Success(
@@ -115,6 +118,12 @@ async fn actual_guest_lookup_retains_current_read_authority_and_distinct_payload
         )
         .await
         .unwrap();
+    let contract::Response::LookupCommit(answer) = &receipt.response else {
+        panic!("receipt response");
+    };
+    let retention = answer.command.as_ref().unwrap().retention.as_ref().unwrap();
+    assert!(!retention.payload_available);
+    assert_eq!(retention.remaining_recovery_millis, Some(20_000));
     f.clock.0.store(11_001, Ordering::SeqCst);
     assert_eq!(
         body.owner.with_current(&mut || {}).unwrap_err().code,
@@ -126,6 +135,9 @@ async fn actual_guest_lookup_retains_current_read_authority_and_distinct_payload
         panic!("lookup response");
     };
     assert!(value.command.as_ref().unwrap().retained_result.is_none());
+    let current = value.command.as_ref().unwrap().retention.as_ref().unwrap();
+    assert_eq!(current.remaining_recovery_millis, Some(9_999));
+    assert_eq!(current.required_record_ids, retention.required_record_ids);
     assert_eq!(
         value.command.as_ref().unwrap().commit.as_ref(),
         Some(&commit)

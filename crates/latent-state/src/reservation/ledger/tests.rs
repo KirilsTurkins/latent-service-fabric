@@ -59,7 +59,7 @@ fn metadata_delta_changes_only_its_original_effect_counter_without_renewing_cloc
         clock.extend_from_slice(&value.to_le_bytes());
     }
     clock.extend_from_slice(&0u16.to_le_bytes());
-    original[61..63].copy_from_slice(&(CLOCK_BYTES as u16).to_le_bytes());
+    original[61..63].copy_from_slice(&u16::try_from(CLOCK_BYTES).unwrap().to_le_bytes());
     original[63..63 + CLOCK_BYTES].copy_from_slice(&clock);
     let mut decoded = NamespaceLedger::decode(&original).unwrap();
     decoded.adjust_effect_bytes(48, 120).unwrap();
@@ -118,8 +118,10 @@ fn quota_and_arithmetic_refusal_preserve_original_ledger_and_legacy_never_auto_m
         Err(StoreError::Capacity)
     );
     assert_eq!(decoded.encode(), original);
-    let mut quota = crate::namespace::NamespaceQuota::default();
-    quota.effect_bytes = 2047;
+    let quota = crate::namespace::NamespaceQuota {
+        effect_bytes: 2047,
+        ..crate::namespace::NamespaceQuota::default()
+    };
     let namespace = NamespaceRecord::create(
         TenantId("tenant".into()),
         StateNamespaceId("state".into()),

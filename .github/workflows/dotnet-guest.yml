@@ -232,8 +232,8 @@ jobs:
           cmp wit/platform/clock/package.wit sdk/dotnet-guest/runtime/wit/deps/latent-clock.wit
       - name: Install captured NativeAOT namespace and loader inputs
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install the pinned native compiler and closed runtime
         env:
@@ -543,8 +543,8 @@ jobs:
         run: python3 -m pip install --requirement tools/requirements.lock
       - name: Install captured NativeAOT namespace and loader inputs
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install the pinned native compiler and closed runtime
         env:
@@ -740,8 +740,8 @@ jobs:
           python3 -B -m unittest tools.tests.test_sdk_scratch_fixture tools.tests.test_sdk_scratch_probe tools.tests.test_sdk_scratch_qualification -v
       - name: Install captured NativeAOT namespace and loader inputs
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install the pinned native compiler and closed runtime
         env:
@@ -872,8 +872,8 @@ jobs:
           python3 -B -m unittest tools.tests.test_dotnet_published_tasks -v
       - name: Install captured NativeAOT namespace and loader inputs
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install the pinned native compiler and closed runtime
         env:
@@ -1008,8 +1008,8 @@ jobs:
         if: github.ref == 'refs/heads/test/sdk-dotnet-root-return-20261027' || github.ref == 'refs/heads/feat/sdk-dotnet-prefetched-readiness-review-20261028'
         timeout-minutes: 2
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install the pinned native compiler and closed runtime
         if: github.ref == 'refs/heads/test/sdk-dotnet-root-return-20261027' || github.ref == 'refs/heads/feat/sdk-dotnet-prefetched-readiness-review-20261028'

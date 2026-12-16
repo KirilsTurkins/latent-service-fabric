@@ -1145,7 +1145,7 @@ public sealed record ClientFailure(
 /// <param name="Metadata">The independent outcome and audit observations.</param>
 public sealed record ClientResponse<Response>(Response Value, ResponseMetadata Metadata);
 
-/// <summary>The common eight-operation client profile; cancellation is local, not server cleanup.</summary>
+/// <summary>The common client profile. Local cancellation leaves server cleanup unconfirmed.</summary>
 public interface IClientProfile
 {
     /// <summary>Calls Invoke once within a bounded local deadline.</summary>

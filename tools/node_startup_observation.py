@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 
+MAX_DIAGNOSTICS = 262144
+MAX_REPORT = 16384
 SCHEMA = 'latent.startup-failure-observation.v1'
 STAGES = frozenset(('configuration', 'executionProfile', 'auditCatalog', 'supplyChainCatalog',
     'artifactCatalog', 'policyCatalog', 'deploymentCatalog', 'rolloutCatalog',
@@ -59,10 +61,10 @@ def observe(raw):
     fields, unknown enum, duplicate key, incomplete JSON or truncation fails closed.
     """
     absent = {'status': 'unavailable', 'qualification': False}
-    if type(raw) is not bytes or len(raw) > 262144:
+    if type(raw) is not bytes or len(raw) > MAX_DIAGNOSTICS:
         return absent
     candidates = [line for line in raw.splitlines() if SCHEMA.encode() in line]
-    if len(candidates) != 1 or len(candidates[0]) > 16384:
+    if len(candidates) != 1 or len(candidates[0]) > MAX_REPORT:
         return absent
     try:
         value = json.loads(candidates[0], object_pairs_hook=_unique)

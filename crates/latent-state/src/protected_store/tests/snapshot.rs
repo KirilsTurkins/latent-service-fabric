@@ -11,7 +11,8 @@ use crate::recovery::snapshot::{
 };
 use crate::store_identity::StoreIdentity;
 use latent_core::native_capacity::{
-    NativeAdmissionClass, NativeCapacityOwner, NativeReservation, NativeReservationRequest,
+    NativeAdmissionClass, NativeCapacityLimits, NativeCapacityOwner, NativeReservation,
+    NativeReservationRequest,
 };
 use latent_core::{StateNamespaceId, SystemActivationClock, TenantId};
 use sha2::{Digest, Sha256};
@@ -80,7 +81,8 @@ fn source_with_response(
         .unwrap(),
     )
     .unwrap();
-    let native = NativeCapacityOwner::with_clock(Default::default(), Arc::clone(&clock)).unwrap();
+    let deadline = clock.monotonic_now() + std::time::Duration::from_secs(30);
+    let native = NativeCapacityOwner::with_clock(NativeCapacityLimits::default(), clock).unwrap();
     owner.bind_native_capacity(&native).unwrap();
     let original = Arc::new(
         native
@@ -91,7 +93,7 @@ fn source_with_response(
                     work_bytes: 9 * 1024 * 1024,
                     response_bytes,
                 },
-                clock.monotonic_now() + std::time::Duration::from_secs(30),
+                deadline,
             )
             .unwrap(),
     );
@@ -285,7 +287,7 @@ fn unsafe_output_existing_leaf_and_foreign_global_owner_refuse_without_source_qu
         .ready
         .wait_test_metadata_retirement(Instant::now() + WATCHDOG);
     assert_eq!(owner.failure(), None);
-    let foreign = NativeCapacityOwner::new(Default::default()).unwrap();
+    let foreign = NativeCapacityOwner::new(NativeCapacityLimits::default()).unwrap();
     let foreign_reservation = Arc::new(
         foreign
             .reserve(

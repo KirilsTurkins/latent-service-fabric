@@ -1,11 +1,9 @@
 # Bounded Java client
 
-`dev.latent.sdk.transport.RpcClient` implements `Management.ClientProfile`. The
-obsolete `LatentClient`, older invocation records and compatibility constructors
-have been removed during alpha. The eight executable operations are Invoke, Cancel,
-GetActivation, GetPolicy, ListPolicies, ListCapabilities, ApplyPolicy and
-GetPolicyOperation. This is a native HTTP/2 gRPC client, not a CLI subprocess,
-JSON bridge, guest-language runtime or direct provider client.
+`dev.latent.sdk.transport.RpcClient` implements `Management.ClientProfile`
+over HTTP/2 gRPC. Its ten operations are Invoke, Cancel, GetActivation,
+InspectActivationTree, GetPolicy, ListPolicies, ListCapabilities, ApplyPolicy,
+GetPolicyOperation and InspectHttpTarget.
 
 The [shared profile](../profile/README.md) defines the operation/model contract.
 `src/main/java` remains the dependency-free model surface; `src/transport/java`
@@ -258,7 +256,7 @@ inside that application framing. Payload bytes otherwise remain opaque to the
 transport. The example does not make provider HTTP/blob requests itself.
 
 `dev.latent.sdk.examples.ProviderWorkflow` is the native participant for the
-[shared separate-node workflow](https://github.com/KirilsTurkins/latent-service-fabric/blob/feat/sdk-real-node-qualification/docs/testing/sdk-provider-workflow.md):
+[shared separate-node workflow](../../docs/testing/sdk-provider-workflow.md):
 
 ```sh
 python3 tools/run_sdk_provider_workflow.py \
@@ -308,10 +306,7 @@ the runner gets one bounded JSON result and no stderr on success. Failures use
 fixed redacted stage/category diagnostics. It does not alter server audit policy
 or provider grants.
 
-See [validation evidence](EVIDENCE.md). Controlled TCP tests are not real-node
-qualification; parent-owned exact-head CI and acceptance review remain required.
-
-## Phase 4 commands, queries and recovery
+## Commands, queries and recovery
 
 `RpcClient` also implements `dev.latent.sdk.TransactionClient`. Its sixteen
 current StateService, TransactionService and DispatcherService methods return
@@ -331,9 +326,10 @@ has a separate 8 MiB, 4096-node bound. Page cursors remain significant when a
 byte-bounded page contains fewer entries than its requested limit.
 
 `TransactionTransportTest` runs five bounded suites, including four actual HTTP/2 suites, through the maintained
-standalone `build.py test` and Gradle test tasks. This establishes codec and
-transport behavior. The separate-node Phase 4 matrix and authenticated artifact
-workflow remain required for issue #401.
+standalone `build.py test` and Gradle test tasks. To exercise Java against
+a signed guest, follow the [separate-node recovery workflow](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).
+To select an authenticated client bundle for an application, follow the
+[installation guide](../../docs/learn/install-a-transaction-client.mdx).
 
 ### Recover an Order Draft after restart
 

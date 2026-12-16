@@ -282,7 +282,7 @@ fn scoped_fresh_restore_keeps_eight_mib_cache_and_the_original_sixteen_mib_recov
     drop(result);
     setup.retire(snapshot);
     assert_eq!(setup.owner.snapshot().unwrap().accepted, 0);
-    assert_eq!(setup.owner.snapshot().unwrap().custody_active, false);
+    assert!(!setup.owner.snapshot().unwrap().custody_active);
 }
 
 #[test]

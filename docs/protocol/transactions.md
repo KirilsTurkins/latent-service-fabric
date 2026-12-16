@@ -202,7 +202,19 @@ still requires them. Unknown formats reject without deleting bytes. Result-read
 permission is checked currently after format recognition. Linked retention exposes
 payload/identity expiry and remaining recovery; purge cannot remove a dependency
 still needed by a result, deduplication tombstone, intent or checkpoint.
-Independent record formats do not add a workflow, timer or continuation engine.
+On an authorized command lookup, `remainingRecoveryMillis` describes the
+window for the returned data at the host's protected clock sample. A returned
+body uses the original result deadline. A metadata-only command lookup,
+commit lookup, effect inspection or cancellation response uses the command
+identity deadline. Effect delivery and payload eligibility have their own
+limits. The server checks the deadline and permissions again before sending
+the response. It never writes this changing interval into the durable result.
+
+Other views, including namespace inventories and the initial invocation,
+can omit the interval. An absent value means no interval was supplied.
+Never treat it as an infinite window, as evidence of expiration or as
+permission to execute a command. Independent record formats do not add a
+workflow, timer or continuation engine.
 
 The native store keeps independently decoded command (`LCM3`/`LCM4`/`LCM5`), result
 (`LCR3`, pending `LCP1`, expired `LCE1`), namespace accounting (`LCU1`/`LCU2`),
@@ -300,6 +312,11 @@ compiler projections; neither changes WIT authority or lowers typecheck strictne
 
 [Shared vectors](../../sdk/profile/transaction-vectors.json) retain one scenario
 vocabulary across guest models, external client models, HTTP and actual execution.
+The `retainedResults` pairs show an old success and rejection before and
+after response expiry. Each keeps the captured format and original identity.
+Only the committed case has a pending effect. Its payload is still available
+when the command body has expired.
+
 Every result must name its actual boundary and source/compiler/engine/profile
 identity. The vocabulary and digest vectors claim no execution qualification.
 Reproduce definitions with `python tools/generate_transaction_contracts.py --check`.

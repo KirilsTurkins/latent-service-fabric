@@ -17,7 +17,7 @@ from tools.phase3_resource_profile import ACTIVE_COUNTERS
 from tools.tests.qualification_selection import restore_pre_dotnet_reset
 from tools.rust_capsule_project import ROOT, digest, read_file
 from tools.tests.test_sdk_scratch_probe import invocation
-from tools.tests.test_java_scratch_wiring import original_compiler_parent
+from tools.tests.test_java_scratch_wiring import historical_package_sources, original_compiler_parent
 
 WALL = 1_800_000_000_000
 BEFORE = WALL-1
@@ -220,7 +220,7 @@ class JavaResourceConformance(unittest.TestCase):
 
     def test_resource_child_preserves_all_original_jobs_commands_and_deadlines(self):
         path = '.github/workflows/java-guest-feasibility.yml'
-        current = yaml.safe_load(historical_checkout(read_file(ROOT/path)))
+        current = historical_package_sources(yaml.safe_load(historical_checkout(read_file(ROOT/path))))
         from tools.tests.qualification_selection import restore_java_pre_tooling_view
         restore_java_pre_tooling_view(self, current)
         private = current[True]['workflow_dispatch']['inputs'].pop('public_fiber_private_scalar_llvm')

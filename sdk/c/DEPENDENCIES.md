@@ -3,7 +3,7 @@
 Dependency selections updated **2026-11-30**. The advisory review below dates from **2026-09-19**. The machine-readable source is
 [`dependencies.lock.json`](dependencies.lock.json). Download SHA-256 verification
 is mandatory, not a best-effort fallback. The supported native build and
-compatibility evidence is [recorded separately](EVIDENCE.md).
+compatibility checks are in the [C client guide](README.md#build-and-link).
 
 ## Selected graph
 

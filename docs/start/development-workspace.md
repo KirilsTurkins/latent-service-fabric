@@ -228,6 +228,14 @@ has not started yet. Open [Creating a capsule](../component-development/creating
 to create the project, build it, start the node and send your first request.
 The remaining development commands are shared across Windows and Linux.
 
+If `dev up` exits early, run `dev status --workspace` with the same workspace
+name. A stopped node can return `cleanShutdown: false` and a `failure` code.
+For a startup refusal, look under `startupFailure.terminalFailure` for the
+owner and reason, then check `startupFailure.observations` for the affected
+stages. This detail is optional. The helper omits incomplete, ambiguous or
+unrecognized diagnostics. Confirm that the process is stopped and reaped
+before a restart. A diagnostic alone cannot confirm cleanup.
+
 Rust and C use the explicit `trusted-local` profile for your disposable development
 code. The other languages use `signed-fixture` with their compiler's required
 runtime permissions. This fixture approves one build for 30 minutes; a changed

@@ -45,6 +45,42 @@ def matrix():
         guestGenerator="wit-bindgen@" + pins["contracts"]["wit-bindgen-cli"], interfaces=interfaces)
 
 
+def retained_results():
+    """The same old application outcomes before and after the body deadline."""
+    source = dict(publicationId="publication-a", revisionId="old", releaseDigest="sha256:" + "1" * 64,
+                  componentDigest="sha256:" + "2" * 64, routeGeneration="9007199254740993",
+                  contractDigest="sha256:" + "3" * 64, stateSchema="sha256:" + "4" * 64,
+                  inputFormat="input-v1", resultFormat="result-old-v1")
+    rows = []
+    for outcome in ("committed", "rejected"):
+        command = "original-" + outcome
+        committed = outcome == "committed"
+        for now in (1000, 11001):
+            available = now < 11000
+            retention = dict(recordFormat="lsf-command-result-v1", recordVersion=1,
+                             payloadAvailable=available, requiredRecordIds=[command, "attempt-a"],
+                             payloadExpiresAtUnixMillis="11000", identityExpiresAtUnixMillis="21000",
+                             remainingRecoveryMillis=str((11000 if available else 21000) - now))
+            response = dict(kind="response", profile="lsf-transaction-v1", metadataDurable=True,
+                            commandId=command, attemptId="attempt-a", receiptId="receipt-" + outcome,
+                            outcome=outcome, applicationStateCommitted=committed, retention=retention,
+                            sourceIdentity=source.copy(), resultFormat=source["resultFormat"])
+            if available:
+                response["result"] = dict(bytes="AAEC/w==" if committed else "/wE=",
+                                          mediaType="application/octet-stream", metadata=[])
+            if committed:
+                response["commitReceipt"] = dict(commandId=command, attemptId="attempt-a",
+                    transactionId="transaction-a", receiptId=response["receiptId"], committedAtUnixMillis="1000",
+                    committedVersion="aTE6Mg==", effectIds=["effect-a"], sourceIdentity=source.copy())
+                response["effects"] = [dict(effectId="effect-a", commandId=command, commandAttemptId="attempt-a",
+                    dispatchAttempt=0, disposition="pending", occurredAtUnixMillis="1000", providerProfile="provider-v1",
+                    retention=dict(retention, recordFormat="lsf-effect-intent-v1", payloadAvailable=True,
+                                   requiredRecordIds=[command, "attempt-a", "effect-a"],
+                                   payloadExpiresAtUnixMillis="18000", remainingRecoveryMillis=str(21000 - now)))]
+            rows.append(dict(observedAtUnixMillis=str(now), response=response))
+    return rows
+
+
 def vectors():
     key = dict(tenant="tenant", namespace="app", incarnation="i1", recoveryScope="caller/alice", operation="save", clientKey="one")
     body = dict(inputFormat="raw-v1", input=dict(bytes="", mediaType="application/octet-stream", metadata=[]), expectedVersions=[])
@@ -84,7 +120,7 @@ def vectors():
     ]
     return dict(schemaVersion="latent.transaction.boundary-vectors.v1", evidenceKind="contract-vocabulary",
         executionQualified=False, encodings=dict(bytes="canonical-padded-base64", u64="canonical-decimal-string", strings="strict-utf8"),
-        identities=identities, fingerprints=fingerprints,
+        identities=identities, fingerprints=fingerprints, retainedResults=retained_results(),
         unsigned64=["0", "9007199254740991", "9007199254740992", "9223372036854775808", "18446744073709551615"],
         invalidUnsigned64=["", "01", "-1", "18446744073709551616"],
         boundaries=dict(identityUtf8Bytes=256, keyBytes=1024, valueBytes=1048576, metadataPairs=32,

@@ -1,5 +1,7 @@
 // Explicit lost-response and fresh-client recovery on a provisioned node.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { aggregateTarget, fixtureWallLimitMillis } from "./phase4-aggregate.mjs";
 import { RpcClient } from "../../dist/node/index.js";
@@ -8,7 +10,10 @@ import { currentProfile, CommandOutcome } from "../../dist/transactions.js";
 function required(name) { const value = process.env[name]; assert.ok(value, `missing fixture field: ${name}`); return value; }
 function bytes(value) { assert.match(value, /^(?:[0-9a-f]{2})+$/); return Buffer.from(value, "hex"); }
 test("lost committed response preserves unknown outcome and explicit recovery", { skip: process.env.LSF_401_LIVE !== "1" }, async () => {
-  const tenant = required("LSF_401_TENANT"), key = process.env.LSF_401_BEFORE_COMMIT === "1" ? "typescript-sdk-before-commit" : "typescript-sdk-lost-response";
+  const tenant = required("LSF_401_TENANT");
+  const drain = process.env.LSF_401_DRAIN_SIGNAL;
+  const key = drain ? "typescript-sdk-shutdown" :
+    process.env.LSF_401_BEFORE_COMMIT === "1" ? "typescript-sdk-before-commit" : "typescript-sdk-lost-response";
   const command = { namespace: { tenant, namespace: required("LSF_401_NAMESPACE"), incarnation: required("LSF_401_INCARNATION") }, operation: "update", clientKey: key };
   const client = new RpcClient({ endpoint: `http://${required("LSF_401_ENDPOINT")}`, tenant, credential: Buffer.from(required("LSF_401_TOKEN")) });
   try {
@@ -28,11 +33,24 @@ test("lost committed response preserves unknown outcome and explicit recovery", 
       const controller = cancellation ? new AbortController() : undefined;
       const timer = cancellation ? setTimeout(() => controller.abort(), 5000) : undefined;
       let failure;
-      try { await client.invokeCommand(request, cancellation ? { signal: controller.signal } : undefined); assert.fail("response-blocked call unexpectedly succeeded"); } catch (error) { failure = error?.failure; }
-      finally { if (timer) clearTimeout(timer); }
+      try {
+        const pending = client.invokeCommand(request, cancellation ? { signal: controller.signal } : undefined)
+          .then(() => assert.fail("response-blocked call unexpectedly succeeded"), error => error?.failure);
+        if (drain) {
+          const until = performance.now() + 10000;
+          while (!existsSync(drain)) {
+            assert.ok(performance.now() < until, "missing held command");
+            await delay(10);
+          }
+          assert.equal(client.usage().activeCalls, 1);
+          await client.shutdown();
+        }
+        failure = await pending;
+      } finally { if (timer) clearTimeout(timer); }
       assert.ok(failure); assert.equal(failure.dispatched, true); assert.equal(failure.outcome, OutcomeKnowledge.Unknown);
       if (cancellation) { assert.equal(failure.category, FailureCategory.LocalCancelled); console.log("CANCELLED_COMMIT_UNKNOWN"); }
       assert.equal(failure.transactionIdentity?.command?.clientKey, key); assert.equal(failure.observedTransaction, undefined);
+      if (drain) console.log("SHUTDOWN_COMMIT_UNKNOWN");
       console.log("LOST_RESPONSE_UNKNOWN");
     }
   } finally {

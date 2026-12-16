@@ -12,6 +12,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import stateful_reference_matrix as application
+from tools import transaction_recovery_metrics as recovery_costs
 from tools.phase4_client_campaign import retry_history
 from tools.phase4_client_metrics import summarize
 from tools.java_transaction_qualification.evidence import Evidence
@@ -95,7 +96,7 @@ def admission(result):
             [("forbidden-child-contracts", 0), ("child-import-check", 0)], "conformance-child-admission")
 
 
-def observations(name, root, result):
+def observations(name, root, result, *, observe=None):
     if name == "child":
         admission(result)
         return {}
@@ -110,7 +111,7 @@ def observations(name, root, result):
     inventory = decode(raw)
     require(inventory["cases"] == result["measuredCases"]
             and set(PROFILES[name][2].split()) <= set(inventory["cases"]), "conformance-required-observations")
-    return Evidence.verify(directory, inventory, sealed=True)
+    return Evidence.verify(directory, inventory, sealed=True, observe=observe)
 
 
 def run(name, directory, abi, selected):
@@ -132,11 +133,14 @@ def run(name, directory, abi, selected):
         keys.add("recovery_helper")
     require(tools.keys() == keys and all(is_digest(v) for v in tools.values()), "conformance-native-tools")
     inputs = components(name, result, abi, selected)
-    cases = observations(name, directory, result)
+    recovery = recovery_costs.Intervals() if name in recovery_costs.ACTIONS else None
+    cases = observations(name, directory, result, observe=recovery.observe if recovery else None)
     summary = {"claim": qualified, "receipt": digest(raw), "tools": tools, "sources": sources,
                "collector": fingerprint(result["collectorDigests"]), "compilerInputs": inputs,
                "cliProcesses": result["cliProcesses"], "caseCount": len(cases),
                "checkedCases": PROFILES[name][2].split()}
+    if recovery:
+        summary["recoveryCosts"] = recovery.summary(name)
     if name not in ("child", "early"):
         summary["endpoint"] = fingerprint(result["currentHttpEndpoint"])
     if name == "migration":
@@ -186,10 +190,11 @@ def migration(result, cases):
     return fingerprint(sorted(effects))
 
 
-def held_command(language, observation, original_version):
+def held_command(language, observation, original_version, *, shutdown=False):
     index = LANGUAGES.index(language)
-    require(observation["clientKey"] == language + "-sdk-before-commit"
-            and observation["localOutcome"] == "CANCELLED_COMMIT_UNKNOWN"
+    key = language + ("-sdk-shutdown" if shutdown else "-sdk-before-commit")
+    marker = "SHUTDOWN_COMMIT_UNKNOWN" if shutdown else "CANCELLED_COMMIT_UNKNOWN"
+    require(observation["clientKey"] == key and observation["localOutcome"] == marker
             and observation["commands"] == str(1 + 2 * index) and observation["pending"] == str(1 + index)
             and read_kind(observation["lookup"], "transaction lookup", missing=True) == "missing"
             and observation["before"] == observation["after"]
@@ -274,6 +279,7 @@ def clients(result, cases, products):
     for language in LANGUAGES:
         source = campaign["participants"][language]
         held = held_command(language, cases[language + "-before-commit"], source["expectedVersion"])
+        shutdown = held_command(language, cases[language + "-shutdown"], source["expectedVersion"], shutdown=True)
         markers = participant(language, source, cases, identities)
         lineage = cases[language + "-fenced-retry"]
         retry = retry_history(lineage["original"], lineage["latest"], language + "-sdk-stale-edit",
@@ -286,7 +292,7 @@ def clients(result, cases, products):
         rows.append({"client": language, "products": fingerprint(products[language]),
                      "guest": "java", "component": campaign["guestComponentDigest"],
                      "publication": campaign["targetPublication"], "withheld": markers,
-                     "beforeCommit": held, "retry": retry, "processUsage": costs})
+                     "beforeCommit": held, "shutdown": shutdown, "retry": retry, "processUsage": costs})
     require(len(retries) == len(LANGUAGES) and not retries & identities["commands"], "client-retry-coverage")
     settlement(cases, identities, result["currentHttpEndpoint"]["endpointIncarnation"])
     return rows
@@ -298,6 +304,8 @@ def compare(args):
     selected, runs = {}, {}
     for name in PROFILES:
         summary, result, cases = run(name, getattr(args, name), abi, selected)
+        if name in recovery_costs.ACTIONS and args.require_recovery_costs:
+            require(summary["recoveryCosts"] is not None, "missing-recovery-costs")
         runs[name] = summary
         if name == "external":
             root = args.client_products.absolute()
@@ -313,6 +321,8 @@ def compare(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     application.arguments(parser)
+    parser.add_argument("--require-recovery-costs", action="store_true",
+                        help="Require all three stopped-node schedules to have measured process costs")
     for name in (*PROFILES, "client-products"):
         parser.add_argument("--" + name, type=Path, required=True)
     try:

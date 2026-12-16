@@ -28,7 +28,7 @@ fn reviewed(
         .unwrap()
 }
 
-fn pause_review(gates: &Rendezvous, notice: mpsc::Sender<PauseTicket>) {
+fn pause_review(gates: &Rendezvous, notice: &mpsc::Sender<PauseTicket>) {
     let (registration, mut tracked) = gates.track(()).unwrap();
     tracked.commit(Stage::Entered).unwrap();
     let mut pause = Box::pin(tracked.pause());
@@ -173,7 +173,7 @@ fn detached_uncertain_source_fault_retains_original_capacity_until_worker_return
     let worker_returned = Arc::clone(&returned);
     let weak = Arc::downgrade(&original);
     let job = reviewed(&owner, target.path(), original, metadata, move |_| {
-        pause_review(&worker_gates, notice);
+        pause_review(&worker_gates, &notice);
         worker_returned.store(true, Ordering::SeqCst);
         // A controlled original source-I/O uncertainty injection. It does not
         // certify a real device fault, nonexecution, abort or safe retry.
@@ -222,7 +222,7 @@ fn elapsed_original_deadline_during_held_review_is_healthy_and_never_reissued() 
         Arc::clone(&original),
         metadata,
         move |_| {
-            pause_review(&worker_gates, notice);
+            pause_review(&worker_gates, &notice);
             Ok(SnapshotClosure {
                 inventory: RetainedInventory::default(),
                 required_artifacts: artifacts,

@@ -322,6 +322,19 @@ impl Catalogs {
         let mut providers = None;
         let mut telemetry = None;
         let opened = async {
+            // A local payload provider may open the store before the state
+            // kernel. Check coverage first, then admit from a new sample and
+            // the actual checkpoint in the kernel. Offline recovery retains
+            // its separate authorization and clock checks.
+            if state.is_some() && !recovery_only {
+                platform(
+                    Stage::StateClock,
+                    super::effects::ProtectedEffectClock::preflight(
+                        clock.as_ref(),
+                        supply_chain.as_deref().ok_or_else(mode_error)?,
+                    ),
+                )?;
+            }
             let artifacts = Arc::new(platform(
                 Stage::ArtifactCatalog,
                 if let Some(authority) = &supply_chain {

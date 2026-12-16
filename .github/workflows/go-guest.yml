@@ -401,8 +401,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Install captured Go compiler namespace
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Restore compiled Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -919,8 +919,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install -r tools/requirements.lock
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mv -- "$RUNNER_TEMP/go-native-transfer/go-capsule-authoring" "$RUNNER_TEMP/go-capsule-authoring"
           python3 -B - <<'PY'
@@ -1110,8 +1110,8 @@ jobs:
       - name: Install only existing locked Python and compiler namespace prerequisites
         run: |
           python3 -m pip install -r tools/requirements.lock
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check historical binding and fresh-host receipt controls
         run: python3 -B -m unittest tools.tests.test_go_entropy_retained tools.tests.test_go_standard_entropy tools.tests.test_go_entropy_replay -v

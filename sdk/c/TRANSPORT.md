@@ -6,7 +6,7 @@ The owner uses the native nghttp2 C HTTP/2 library with nanopb C protobuf
 descriptors/runtime. It sends unary gRPC frames on one nonblocking TCP socket.
 There is no automatic retry, library retry layer, DNS lookup, proxy, redirect,
 HTTP/1 fallback, subprocess, background thread or connection per deployment.
-Generated paths select the eight common RPCs and the sixteen current Phase 4
+Generated paths select the ten common RPCs and the sixteen
 transaction, query, recovery, namespace and dispatcher RPCs. A new explicit request
 may open a replacement connection after failure; failed calls are never replayed.
 
@@ -28,7 +28,7 @@ The implementation adds neither a remote node listener nor mTLS/cluster routing.
 ## Public surfaces and lifetimes
 
 `latent_transport_create` returns an owner plus optional structured construction
-failure. It copies retained configuration and does not connect. All eight methods
+failure. It copies retained configuration and does not connect. All ten methods
 in `latent_transport_profile_vtable()` accept their existing DTO, optional local
 call options, completion callback and user data. The additive
 `latent_transport_transaction(owner)` view and

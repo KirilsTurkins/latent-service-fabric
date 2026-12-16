@@ -717,11 +717,15 @@ The runner compares the build inventory before and after the campaign. It uses
 a real Rust, C, Go, Node.js, Java and .NET client against one signed Java
 aggregate. First, a bounded loopback relay forwards the real HTTP/2 headers
 and holds the entire unary command body on a unique key until the client
-cancels the in-flight call. The client must report an unknown outcome. The
-operator checks the original lookup, unchanged version, command count and
-pending count before continuing. That key is never submitted again. This
-isolates cancellation before application admission. The separate precommit
-crash campaign covers already admitted requests.
+cancels the call. A second request uses its own key. Once the relay has
+received that complete body it signals the client to shut down the whole
+transport with the call still in flight. The client must retain the key,
+report an unknown outcome and retire its resources in both cases.
+
+After each interruption the operator checks the original lookup, unchanged
+version, command count and pending count. Neither key is submitted again.
+These operations isolate cancellation and shutdown before application
+admission. The separate precommit crash campaign covers admitted requests.
 
 Each client then loses the reply to a business rejection and to a subsequent
 successful edit. A local cancellation or dropped future leaves the result
@@ -864,6 +868,12 @@ and effect through the compatible reader and the V2 writer. It binds the
 two publications' effects to the first acknowledgements and both remote
 records after explicit resume. It makes no requests and issues
 no commands to the installation.
+
+For [recovery timing](../../benchmarks/state-throughput/README.md#measure-stopped-node-recovery),
+add `--require-recovery-costs` to the comparison. The three stopped-node
+schedules must include every measured process. Without this option,
+a schedule recorded without timing returns `null` for `recoveryCosts`.
+A partially measured schedule fails in either mode.
 
 Read `application.rows` for six guest backends. Read `externalClients` for
 six transports targeting one Java component. The admission-only child case

@@ -24,6 +24,40 @@ def encoded(value=None):
     return json.dumps(report() if value is None else value).encode() + b'\n'
 
 
+class SupervisorStartupObservation(unittest.TestCase):
+    def drain(self, stderr, stdout=b""):
+        from tools.dev_workflow import node_output
+
+        # Use the same stream decoder on every frontend platform. Fragment
+        # records across reads and finish each pipe with its own EOF.
+        child = SimpleNamespace(stdout=object(), stderr=object())
+
+        def chunks(process):
+            for stream, data in ((process.stderr, stderr), (process.stdout, stdout)):
+                for offset in range(0, len(data), 97):
+                    yield stream, data[offset:offset + 97]
+                yield stream, b""
+
+        with patch.object(node_output, "pipe_chunks", chunks):
+            output = node_output.NodeOutput(child, ["private-token"])
+            output.finish()
+            return output.startup_failure()
+
+    def test_only_the_closed_report_survives_the_node_exit(self):
+        raw = b"private-token\n" + encoded() + b"latentd: startup: unavailable\n"
+        self.assertEqual(self.drain(raw), report())
+        self.assertIsNone(self.drain(b"", raw))
+
+    def test_ambiguous_truncated_oversized_and_post_ready_reports_are_omitted(self):
+        for raw in (encoded() * 2, encoded()[:-1], encoded() + b"truncated",
+                    encoded() + b"x" * 17000 + b"\n", b"a private line\n" * 18000 + encoded(),
+                    encoded({**report(), "message": "private-token"})):
+            with self.subTest(length=len(raw)):
+                self.assertIsNone(self.drain(raw))
+        ready = b'{"schemaVersion":"latent.standalone.status.v1","event":"started"}\n'
+        self.assertIsNone(self.drain(encoded(), ready))
+
+
 class NodeStartupObservation(unittest.TestCase):
     def test_closed_native_report_is_distinct_from_legacy_single_line_and_has_no_success_credit(self):
         raw = encoded() + b'latentd: startup: unavailable\n'

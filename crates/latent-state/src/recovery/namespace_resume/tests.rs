@@ -15,22 +15,7 @@ struct Fixture {
     _root: tempfile::TempDir,
 }
 
-fn fixture(restored: bool) -> Fixture {
-    let root = tempfile::tempdir().unwrap();
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(root.path().join("resume.redb"))
-        .unwrap();
-    let store = EmbeddedStore::open_file(
-        file,
-        StoreLimits {
-            cache_bytes: 1024 * 1024,
-            ..StoreLimits::default()
-        },
-    )
-    .unwrap();
+fn install_quota(store: &EmbeddedStore) {
     let quota = crate::tenant::TenantQuota {
         tenant: TenantId("tenant".into()),
         limits: crate::tenant::TenantUsage {
@@ -51,7 +36,26 @@ fn fixture(restored: bool) -> Fixture {
     let view = store.snapshot().unwrap();
     let installed = crate::tenant::prepare_install(&view, &[quota]).unwrap();
     drop(view);
-    installed.publish(&store, || Ok::<_, ()>(())).unwrap();
+    installed.publish(store, || Ok::<_, ()>(())).unwrap();
+}
+
+fn fixture(restored: bool) -> Fixture {
+    let root = tempfile::tempdir().unwrap();
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(root.path().join("resume.redb"))
+        .unwrap();
+    let store = EmbeddedStore::open_file(
+        file,
+        StoreLimits {
+            cache_bytes: 1024 * 1024,
+            ..StoreLimits::default()
+        },
+    )
+    .unwrap();
+    install_quota(&store);
     let mut namespace = NamespaceRecord::create(
         TenantId("tenant".into()),
         StateNamespaceId("business".into()),
@@ -235,7 +239,11 @@ fn explicit_namespace_resume_preserves_restored_ids_and_original_lost_response_r
     assert!(original.encode().unwrap().starts_with(b"NRS\x02"));
     // Another real lifecycle transition must not replace the original receipt.
     drop(view);
-    let quiesced = quiesce_again(&fixture);
+    verify_quiesced_replay(&fixture, &original, &bytes);
+}
+
+fn verify_quiesced_replay(fixture: &Fixture, original: &NamespaceResumeReceipt, bytes: &[u8]) {
+    let quiesced = quiesce_again(fixture);
     let view = fixture.store.snapshot().unwrap();
     assert!(matches!(
         NamespaceResumePlan::prepare(&view, &fixture.request, |_, _, _| Err(
@@ -245,7 +253,7 @@ fn explicit_namespace_resume_preserves_restored_ids_and_original_lost_response_r
     ));
     let replay = NamespaceResumePlan::prepare(&view, &fixture.request, |_, _, actual| {
         assert_eq!(actual.namespace, &quiesced);
-        assert_eq!(actual.original_receipt.unwrap(), &original);
+        assert_eq!(actual.original_receipt.unwrap(), original);
         Ok(())
     })
     .unwrap();

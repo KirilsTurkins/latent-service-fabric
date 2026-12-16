@@ -87,6 +87,19 @@ pub struct NamespaceResumeRequest {
 }
 
 impl NamespaceResumeRequest {
+    fn read_namespace(
+        &self,
+        view: &ReadView,
+        key: &RowKey,
+    ) -> Result<(NamespaceRecord, Vec<u8>), StoreError> {
+        let original = view.get(key)?.ok_or(StoreError::Conflict)?;
+        let namespace = NamespaceRecord::decode(&original).map_err(|_| StoreError::Corrupt)?;
+        if namespace.tenant != self.scope.tenant || namespace.id != self.scope.namespace {
+            return Err(StoreError::Corrupt);
+        }
+        Ok((namespace, original))
+    }
+
     pub fn validate(&self) -> Result<(), StoreError> {
         for identity in [
             &self.operation_id,
@@ -262,18 +275,18 @@ impl NamespaceResumeReceipt {
         Ok(receipt)
     }
     pub fn validate_row(key: &RowKey, bytes: &[u8]) -> Result<(), StoreError> {
+        Self::decode_row(key, bytes).map(|_| ())
+    }
+
+    fn decode_row(key: &RowKey, bytes: &[u8]) -> Result<Self, StoreError> {
         if key.family != Family::Maintenance || !key.key.starts_with(RECEIPT_PREFIX) {
             return Err(StoreError::UnsupportedFormat);
         }
         let receipt = Self::decode(bytes)?;
-        if key.family != Family::Maintenance
-            || key.key.len() != RECEIPT_PREFIX.len() + 32
-            || !key.key.starts_with(RECEIPT_PREFIX)
-            || key.key[RECEIPT_PREFIX.len()..] != receipt.key_digest
-        {
+        if key.key[RECEIPT_PREFIX.len()..] != receipt.key_digest {
             return Err(StoreError::Corrupt);
         }
-        Ok(())
+        Ok(receipt)
     }
     fn validate(&self) -> Result<(), StoreError> {
         self.namespace.validate().map_err(|_| StoreError::Corrupt)?;
@@ -347,11 +360,7 @@ impl NamespaceResumePlan {
             key: namespace_record_key(&request.scope.tenant, &request.scope.namespace)
                 .map_err(|_| StoreError::Invalid)?,
         };
-        let original = view.get(&namespace_key)?.ok_or(StoreError::Conflict)?;
-        let namespace = NamespaceRecord::decode(&original).map_err(|_| StoreError::Corrupt)?;
-        if namespace.tenant != request.scope.tenant || namespace.id != request.scope.namespace {
-            return Err(StoreError::Corrupt);
-        }
+        let (namespace, original) = request.read_namespace(view, &namespace_key)?;
         let (history, history_bytes) = NamespaceHistory::capture(view, &namespace)?;
         let guard_bytes = view.get(&guard_key())?;
         let guard = guard_bytes
@@ -363,10 +372,9 @@ impl NamespaceResumePlan {
         let fingerprint = request.fingerprint()?;
         let prior = original_receipt
             .as_deref()
-            .map(NamespaceResumeReceipt::decode)
+            .map(|bytes| NamespaceResumeReceipt::decode_row(&receipt_key, bytes))
             .transpose()?;
         if let Some(prior) = &prior {
-            NamespaceResumeReceipt::validate_row(&receipt_key, original_receipt.as_ref().unwrap())?;
             if prior.fingerprint != fingerprint {
                 return Err(StoreError::Conflict);
             }
@@ -437,8 +445,13 @@ impl NamespaceResumePlan {
             });
         }
         let mut plan = Self::activate(batch, namespace, history, fingerprint)?;
+        plan.account_metadata(view, &request.scope.tenant)?;
+        Ok(plan)
+    }
+
+    fn account_metadata(&mut self, view: &ReadView, tenant: &TenantId) -> Result<(), StoreError> {
         let mut delta = crate::tenant::TenantDelta::default();
-        for row in &plan.batch.mutations {
+        for row in &self.batch.mutations {
             let old = view.get(&row.key)?;
             if let Some(bytes) = old {
                 delta.removed.metadata_rows += 1;
@@ -449,9 +462,7 @@ impl NamespaceResumePlan {
                 delta.added.metadata_bytes += crate::tenant::row_charge(&row.key, bytes)?;
             }
         }
-        crate::tenant::prepare_update(view, &request.scope.tenant, delta)?
-            .append_to(&mut plan.batch)?;
-        Ok(plan)
+        crate::tenant::prepare_update(view, tenant, delta)?.append_to(&mut self.batch)
     }
 
     fn activate(

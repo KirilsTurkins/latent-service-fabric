@@ -319,7 +319,7 @@ impl RestoreStageOwners for StageOwners {
     ) -> Result<(), StoreError> {
         let pause = self.receipt_pause.lock().unwrap().take();
         if let Some((gates, notice)) = pause {
-            pause_review(&gates, notice);
+            pause_review(&gates, &notice);
         }
         self.verify_view(
             staged,
@@ -394,7 +394,7 @@ impl RestoreStageOwners for StageOwners {
             }
         };
         if let Some((_, gates, notice)) = pause {
-            pause_review(&gates, notice);
+            pause_review(&gates, &notice);
         }
         self.current_role()?;
         self.current_audit()?;
@@ -432,12 +432,11 @@ impl Setup {
             Arc::new(move || current.current()),
         )?;
         let (snapshot, result) = wait(job).unwrap();
-        match result? {
-            Ok(_) => Ok(snapshot),
-            Err(_) => {
-                self.retire(snapshot);
-                Err(ProtectedStoreError::Store(StoreError::Corrupt))
-            }
+        if result?.is_ok() {
+            Ok(snapshot)
+        } else {
+            self.retire(snapshot);
+            Err(ProtectedStoreError::Store(StoreError::Corrupt))
         }
     }
 }

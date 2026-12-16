@@ -483,7 +483,7 @@ fn stage(
                 RestoreWriteKind::InstallControls,
             )
         })
-        .map_err(|error| RestoreStageError::Review(protected_error(error)))?;
+        .map_err(|error| RestoreStageError::Review(protected_error(&error)))?;
     verify_staged(
         destination,
         file,
@@ -678,7 +678,7 @@ fn import_rows(
                 )
             },
         )
-        .map_err(|error| RestoreStageError::Review(protected_error(error)))?;
+        .map_err(|error| RestoreStageError::Review(protected_error(&error)))?;
     let mut imported_rows = 0;
     let mut payloads = if review.snapshot.manifest.payloads.is_some() {
         accept(
@@ -725,7 +725,7 @@ fn import_rows(
                             RestoreWriteKind::ImportRow,
                         )
                     })
-                    .map_err(protected_error)?;
+                    .map_err(|error| protected_error(&error))?;
                 imported_rows += 1;
             }
             Ok(())
@@ -783,7 +783,7 @@ fn install_histories(
                 RestoreWriteKind::InstallControls,
             )
         })
-        .map_err(|error| RestoreStageError::Review(protected_error(error)))?;
+        .map_err(|error| RestoreStageError::Review(protected_error(&error)))?;
     Ok(())
 }
 
@@ -869,7 +869,7 @@ fn complete_and_seal(
                 )
             },
         )
-        .map_err(|error| RestoreStageError::Review(protected_error(error)))?;
+        .map_err(|error| RestoreStageError::Review(protected_error(&error)))?;
     let view = destination
         .store
         .engine()
@@ -1100,10 +1100,10 @@ fn accept(
     }
     Ok(())
 }
-fn protected_error(error: super::ProtectedFencedStoreError<StoreError>) -> StoreError {
+fn protected_error(error: &super::ProtectedFencedStoreError<StoreError>) -> StoreError {
     match error {
         super::ProtectedFencedStoreError::Fence(error)
-        | super::ProtectedFencedStoreError::Store(ProtectedStoreError::Store(error)) => error,
+        | super::ProtectedFencedStoreError::Store(ProtectedStoreError::Store(error)) => *error,
         super::ProtectedFencedStoreError::Store(_) => StoreError::CommitUncertain,
     }
 }

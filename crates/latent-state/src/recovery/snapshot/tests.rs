@@ -219,14 +219,14 @@ fn export(fixture: &Fixture) -> (Vec<u8>, SnapshotReceipt) {
     (bytes, receipt)
 }
 
-#[test]
-fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
+mod linked_payload {
+    use super::*;
     use crate::payload_references::{
         LocalPayloadIdentity, PayloadOwner, PayloadOwnerKind, PreparedPayloadReferences,
     };
 
-    const DATA: &[u8] = b"retained archive payload";
-    struct Source;
+    pub(super) const DATA: &[u8] = b"retained archive payload";
+    pub(super) struct Source;
     impl SnapshotPayloadSource for Source {
         fn stream(
             &mut self,
@@ -242,40 +242,70 @@ fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
         }
     }
 
-    let fixture = fixture();
-    let payload = LocalPayloadIdentity {
-        tenant: "tenant".into(),
-        provider: "local".into(),
-        provider_epoch: 1,
-        provider_configuration: [67; 32],
-        blob_namespace: "private".into(),
-        digest: Sha256::digest(DATA).into(),
-        size: DATA.len() as u64,
-        media_type: "text/plain".into(),
-    };
-    let updates = [PayloadOwnerKind::Result, PayloadOwnerKind::Effect].map(|kind| {
-        (
-            None,
-            Some(PayloadReference {
-                owner: PayloadOwner {
-                    tenant: "tenant".into(),
-                    namespace: "business".into(),
-                    incarnation: 1,
-                    kind,
-                    identity: [3; 32],
-                    generation: 1,
-                    format: "retained-v1".into(),
-                },
-                payload: payload.clone(),
-            }),
-        )
-    });
-    let view = fixture.store.snapshot().unwrap();
-    let prepared = PreparedPayloadReferences::prepare(&view, &updates).unwrap();
-    let mut batch = AtomicBatch::default();
-    prepared.append_to(&mut batch).unwrap();
-    drop(view);
-    fixture.store.apply(batch).unwrap();
+    #[derive(Default)]
+    pub(super) struct Destination {
+        staged: Vec<u8>,
+        pub(super) sealed: usize,
+    }
+    impl SnapshotPayloadSink for Destination {
+        fn start(&mut self, _: &PayloadReference) -> Result<(), StoreError> {
+            assert!(self.staged.is_empty());
+            Ok(())
+        }
+        fn write(&mut self, chunk: &[u8]) -> Result<(), StoreError> {
+            self.staged.extend_from_slice(chunk);
+            Ok(())
+        }
+        fn seal(&mut self) -> Result<(), StoreError> {
+            assert_eq!(self.staged, DATA);
+            self.sealed += 1;
+            self.staged.clear();
+            Ok(())
+        }
+    }
+    pub(super) fn linked_fixture() -> Fixture {
+        let fixture = fixture();
+        let payload = LocalPayloadIdentity {
+            tenant: "tenant".into(),
+            provider: "local".into(),
+            provider_epoch: 1,
+            provider_configuration: [67; 32],
+            blob_namespace: "private".into(),
+            digest: Sha256::digest(DATA).into(),
+            size: DATA.len() as u64,
+            media_type: "text/plain".into(),
+        };
+        let updates = [PayloadOwnerKind::Result, PayloadOwnerKind::Effect].map(|kind| {
+            (
+                None,
+                Some(PayloadReference {
+                    owner: PayloadOwner {
+                        tenant: "tenant".into(),
+                        namespace: "business".into(),
+                        incarnation: 1,
+                        kind,
+                        identity: [3; 32],
+                        generation: 1,
+                        format: "retained-v1".into(),
+                    },
+                    payload: payload.clone(),
+                }),
+            )
+        });
+        let view = fixture.store.snapshot().unwrap();
+        let prepared = PreparedPayloadReferences::prepare(&view, &updates).unwrap();
+        let mut batch = AtomicBatch::default();
+        prepared.append_to(&mut batch).unwrap();
+        drop(view);
+        fixture.store.apply(batch).unwrap();
+        fixture
+    }
+}
+
+#[test]
+fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
+    use linked_payload::{linked_fixture, Destination, Source, DATA};
+    let fixture = linked_fixture();
     let mut bytes = Vec::new();
     let selected = |_: &ReadView| {
         Ok(SnapshotClosure {
@@ -319,27 +349,6 @@ fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
         inspect_snapshot(&mut input, deadline(), |_, _| Ok(())).unwrap(),
         receipt
     );
-    #[derive(Default)]
-    struct Destination {
-        staged: Vec<u8>,
-        sealed: usize,
-    }
-    impl SnapshotPayloadSink for Destination {
-        fn start(&mut self, _: &PayloadReference) -> Result<(), StoreError> {
-            assert!(self.staged.is_empty());
-            Ok(())
-        }
-        fn write(&mut self, chunk: &[u8]) -> Result<(), StoreError> {
-            self.staged.extend_from_slice(chunk);
-            Ok(())
-        }
-        fn seal(&mut self) -> Result<(), StoreError> {
-            assert_eq!(self.staged, DATA);
-            self.sealed += 1;
-            self.staged.clear();
-            Ok(())
-        }
-    }
     let mut destination = Destination::default();
     visit_snapshot_rows_bounded(
         &mut input,
@@ -348,8 +357,7 @@ fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
         |_, _| Ok(()),
         |_, _| Ok(()),
         Some(&mut destination),
-        PAGE_BYTES,
-        SNAPSHOT_NAMESPACES,
+        SnapshotLimits::new(PAGE_BYTES, SNAPSHOT_NAMESPACES).unwrap(),
     )
     .unwrap();
     assert_eq!(destination.sealed, 2);
@@ -367,8 +375,7 @@ fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
             |_, _| Ok(()),
             |_, _| Ok(()),
             Some(&mut destination),
-            PAGE_BYTES,
-            SNAPSHOT_NAMESPACES,
+            SnapshotLimits::new(PAGE_BYTES, SNAPSHOT_NAMESPACES).unwrap(),
         ),
         Err(StoreError::Corrupt)
     );
@@ -377,6 +384,22 @@ fn linked_snapshot_requires_and_verifies_each_retained_payload_frame() {
         inspect_snapshot(&mut Cursor::new(bytes), deadline(), |_, _| Ok(())),
         Err(StoreError::Corrupt)
     );
+}
+
+#[test]
+fn import_limits_match_inspection_limits() {
+    for (row_bytes, namespaces) in [
+        (0, 1),
+        (PAGE_BYTES + 1, 1),
+        (1, 0),
+        (1, SNAPSHOT_NAMESPACES + 1),
+    ] {
+        assert_eq!(
+            SnapshotLimits::new(row_bytes, namespaces),
+            Err(StoreError::Capacity)
+        );
+    }
+    assert!(SnapshotLimits::new(PAGE_BYTES, SNAPSHOT_NAMESPACES).is_ok());
 }
 
 #[test]
@@ -523,7 +546,7 @@ fn full_unit_manifest_cannot_omit_a_tenant_or_relabel_its_original_history() {
         let manifest = changed.encode().unwrap();
         let mut altered = bytes.clone();
         altered.truncate(bytes.len() - original_manifest_length - 32 - 4);
-        altered.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
+        altered.extend_from_slice(&u32::try_from(manifest.len()).unwrap().to_le_bytes());
         altered.extend_from_slice(&manifest);
         altered.extend_from_slice(&Sha256::digest(&manifest));
         assert_eq!(
@@ -655,7 +678,7 @@ fn truncated_old_format_changed_identity_and_trailing_streams_never_yield_receip
     // Different manifest size is rebuilt explicitly, never accepted via padding.
     let start = altered.len() - original_manifest_length - 32 - 4;
     altered.truncate(start);
-    altered.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
+    altered.extend_from_slice(&u32::try_from(manifest.len()).unwrap().to_le_bytes());
     altered.extend_from_slice(&manifest);
     altered.extend_from_slice(&Sha256::digest(&manifest));
     assert_eq!(
@@ -674,7 +697,7 @@ fn manifest_history_matches_archived_rows_and_only_exact_supported_absence_falls
         let start = bytes.len() - original.encode().unwrap().len() - 32 - 4;
         let manifest = changed.encode().unwrap();
         bytes.truncate(start);
-        bytes.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&u32::try_from(manifest.len()).unwrap().to_le_bytes());
         bytes.extend_from_slice(&manifest);
         bytes.extend_from_slice(&Sha256::digest(&manifest));
         bytes

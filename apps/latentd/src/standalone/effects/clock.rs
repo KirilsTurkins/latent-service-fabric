@@ -29,17 +29,37 @@ pub struct ProtectedEffectClock {
 }
 
 impl ProtectedEffectClock {
+    /// Refuse an already uncovered policy before a provider can initialize
+    /// the protected state store. This observation is never a clock anchor.
+    pub(in crate::standalone) fn preflight(
+        original: &dyn ActivationClock,
+        authority: &SupplyChainAuthority,
+    ) -> Result<(), PlatformError> {
+        Self::covered_pair(original, &authority.covered_clock_source()).map(|_| ())
+    }
+
+    fn covered_pair(
+        original: &dyn ActivationClock,
+        coverage: &CoveredClockSource,
+    ) -> Result<(ClockSample, CoveredClock), PlatformError> {
+        let sample = original.sample();
+        let covered = coverage.sample()?;
+        if !covered_sample(sample, covered) {
+            return Err(unavailable());
+        }
+        Ok((sample, covered))
+    }
+
     pub(in crate::standalone) fn admit(
         original: Arc<dyn ActivationClock>,
         authority: Arc<SupplyChainAuthority>,
         checkpoint: Option<&ExternalCheckpoint>,
     ) -> Result<Arc<Self>, PlatformError> {
-        let sample = original.sample();
         let coverage = authority.covered_clock_source();
-        let covered = coverage.sample()?;
+        let (sample, covered) = Self::covered_pair(original.as_ref(), &coverage)?;
         let floor = checkpoint.map_or(0, ExternalCheckpoint::clock_floor_millis);
         let epoch = checkpoint.map_or(0, ExternalCheckpoint::protected_clock_epoch);
-        if sample.unix_millis() < floor || !covered_sample(sample, covered) {
+        if sample.unix_millis() < floor {
             return Err(unavailable());
         }
         if covered.authority_epoch < epoch {

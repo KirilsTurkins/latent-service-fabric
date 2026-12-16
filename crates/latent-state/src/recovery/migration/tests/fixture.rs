@@ -242,8 +242,13 @@ fn create_namespace(store: &EmbeddedStore, entity: Option<String>) -> StateScope
 
 fn put_original(store: &EmbeddedStore, scope: &StateScope, recipe: AggregateMigrationRecipe) {
     let view = store.snapshot().unwrap();
-    let mut session =
-        StateSession::open(&view, scope.clone(), Default::default(), |_, _| Ok(())).unwrap();
+    let mut session = StateSession::open(
+        &view,
+        scope.clone(),
+        crate::session::SessionLimits::default(),
+        |_, _| Ok(()),
+    )
+    .unwrap();
     session
         .put(
             &view,
@@ -384,7 +389,7 @@ impl Fixture {
             metadata,
             &mut archive,
             deadline(),
-            |view| self.closure(view, required),
+            |view| closure(view, required),
             |_| Ok(()),
         )
         .unwrap();
@@ -412,7 +417,7 @@ impl Fixture {
             deadline(),
             |key, bytes| row(view, key, bytes),
             |view| {
-                self.closure(view, self.metadata.required_artifacts.clone())
+                closure(view, self.metadata.required_artifacts.clone())
                     .map_err(MigrationError::source)
             },
             |_| Ok(()),
@@ -477,14 +482,6 @@ impl Fixture {
         })
         .unwrap();
         census.finish().unwrap();
-    }
-
-    pub fn closure(
-        &self,
-        view: &ReadView,
-        required: Vec<RequiredArtifact>,
-    ) -> Result<SnapshotClosure, StoreError> {
-        closure(view, required)
     }
 }
 

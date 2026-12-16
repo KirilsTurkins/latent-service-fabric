@@ -12,7 +12,7 @@ use super::{
     NamespaceLifecycleLimits, Owner, Stamp,
 };
 
-const SLOT_BYTES: u64 = 3072;
+const SLOT_BYTES: u16 = 3072;
 const PIN_BYTES: u64 = 128;
 const OWNER_BYTES: u64 = 4096;
 const MAXIMUM_BYTES: u64 = 16 * 1024 * 1024;
@@ -37,7 +37,7 @@ pub(super) fn memory_bytes(limits: NamespaceLifecycleLimits) -> Result<u64, Name
     let namespaces = u64::try_from(limits.namespaces).map_err(|_| NamespaceError::Capacity)?;
     let owners = u64::try_from(limits.owners).map_err(|_| NamespaceError::Capacity)?;
     let bytes = namespaces
-        .checked_mul(SLOT_BYTES)
+        .checked_mul(u64::from(SLOT_BYTES))
         .and_then(|bytes| {
             owners
                 .checked_mul(PIN_BYTES)

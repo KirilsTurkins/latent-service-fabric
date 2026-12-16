@@ -79,7 +79,7 @@
       },
       {
         "name": "Install captured NativeAOT namespace and loader inputs",
-        "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        "run": "sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
       },
       {
         "env": {
@@ -247,7 +247,7 @@
   },
   "jobId": "toolchain",
   "kind": "job",
-  "reviewReason": "Reuse the existing signed dotnet HTTP results in the six-language SDK report",
+  "reviewReason": "Install the same guest build prerequisites from Ubuntu 24.04 signed sources. Fail on index errors and exclude unrelated runner package feeds.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-guest.yml"
 }

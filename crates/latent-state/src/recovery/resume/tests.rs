@@ -6,7 +6,8 @@ use crate::{
     namespace::catalog::{NamespaceCatalog, NamespaceMutation, NamespaceOperationContext},
     namespace::NamespaceTransition,
     recovery::migration::{
-        tests::fixture::Fixture, AggregateMigrationRecipe, MigrationError, MigrationPhase,
+        tests::fixture::{closure, Fixture},
+        AggregateMigrationRecipe, MigrationError, MigrationPhase,
     },
 };
 use std::time::{Duration, Instant};
@@ -111,7 +112,7 @@ fn count_and_java_activate_once_with_original_cells_progress_and_tenant_census()
         assert_eq!(fixture.cell(), cell);
         fixture.require_census();
         let view = fixture.store.snapshot().unwrap();
-        let retained = fixture.closure(&view, vec![]).unwrap().inventory;
+        let retained = closure(&view, vec![]).unwrap().inventory;
         assert!(retained
             .require_decoders(&fixture.metadata.decoder_formats)
             .is_err());
@@ -335,7 +336,9 @@ fn original_expiry_and_exact_tenant_metadata_high_water_refuse_before_activation
             &fixture.store.snapshot().unwrap(),
             &request,
             &fixture.schema,
-            Instant::now() - Duration::from_millis(1),
+            Instant::now()
+                .checked_sub(Duration::from_millis(1))
+                .unwrap(),
             |_, _, _| Ok(())
         ),
         Err(MigrationError::Deadline)

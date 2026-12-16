@@ -23,7 +23,7 @@ fn ready_delivery_retires_callback_kind_before_exclusive_custody_without_early_r
                 "activeAtDelivery": observed.active,
                 "unclaimedAccepted": observed.unclaimed.accepted,
                 "unclaimedBytes": observed.unclaimed.retained_operation_bytes,
-                "keeperHeldUntilClaim": observed.unclaimed_keeper,
+                "keeperHeldUntilClaim": observed.held.keeper,
                 "custodyAccepted": observed.custody.is_ok(),
                 "physicallyRetired": report.physically_retired,
                 "threadsJoined": report.threads_joined,
@@ -35,12 +35,12 @@ fn ready_delivery_retires_callback_kind_before_exclusive_custody_without_early_r
         assert!(observed.initially_pending);
         assert_eq!(observed.unclaimed.accepted, 1);
         assert!(observed.unclaimed.retained_operation_bytes >= 128);
-        assert!(observed.unclaimed_keeper && observed.unclaimed_result);
+        assert!(observed.held.keeper && observed.held.result);
         assert_eq!(observed.unclaimed_custody, Err(StoreIoError::CustodyBusy));
         assert_eq!(observed.delivered, Some(Ok(128)));
         assert_eq!(observed.accepted, 0);
         assert_eq!(observed.operation_bytes, 0);
-        assert!(observed.keeper_released && observed.result_released);
+        assert!(observed.released.keeper && observed.released.result);
         assert_eq!(observed.active, [0; 4], "{}", kind_name(kind));
         assert_eq!(observed.custody, Ok(()), "{}", kind_name(kind));
     }
@@ -56,14 +56,14 @@ fn panicking_callback_retires_its_kind_before_error_delivery_without_reopening_q
     assert!(observed.initially_pending);
     assert_eq!(observed.unclaimed.accepted, 1);
     assert!(observed.unclaimed.retained_operation_bytes >= 128);
-    assert!(observed.unclaimed_keeper && !observed.unclaimed_result);
+    assert!(observed.held.keeper && !observed.held.result);
     assert_eq!(
         observed.delivered,
         Some(Err(StoreIoError::RecoveryRequired))
     );
     assert_eq!(observed.accepted, 0);
     assert_eq!(observed.operation_bytes, 0);
-    assert!(observed.keeper_released && observed.result_released);
+    assert!(observed.released.keeper && observed.released.result);
     assert_eq!(observed.active, [0; 4]);
     assert!(observed.unclaimed.admission_closed && observed.unclaimed.quarantined);
     assert_eq!(

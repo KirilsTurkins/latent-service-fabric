@@ -12,6 +12,7 @@ static latent_string str(const char *v) { return (latent_string){v,strlen(v)}; }
 static int digit(char c) { if (c >= '0' && c <= '9') return c-'0'; if (c >= 'a' && c <= 'f') return c-'a'+10; return -1; }
 static bool equal_hex(const uint8_t *v, size_t n, const char *hex) { if (strlen(hex)!=n*2) return false; for(size_t i=0;i<n;i++) { int a=digit(hex[2*i]),b=digit(hex[2*i+1]); if(a<0 || b<0 || v[i]!=(uint8_t)(a*16+b)) return false; } return true; }
 static const char *command_key(void) {
+    if (getenv("LSF_401_DRAIN_SIGNAL")) return "c-sdk-shutdown";
     const char *before=getenv("LSF_401_BEFORE_COMMIT");
     return before && !strcmp(before,"1") ? "c-sdk-before-commit" : "c-sdk-lost-response";
 }
@@ -133,7 +134,8 @@ int main(void) {
     latent_transport_config config=latent_transport_defaults(); config.endpoint=str(url); config.tenant=str(tenant); config.bearer_token=(latent_bytes){(const uint8_t *)token,strlen(token)};
     const char *cancellation=getenv("LSF_401_CANCEL_AFTER_DISPATCH");
     bool cancel_after_dispatch=cancellation && strcmp(cancellation,"1")==0;
-    if (cancel_after_dispatch) config.timeout_millis=15000;
+    const char *signal = getenv("LSF_401_DRAIN_SIGNAL");
+    if (cancel_after_dispatch || signal) config.timeout_millis=15000;
     latent_transport *owner=NULL; assert(latent_transport_create(&config,&owner,NULL)); const latent_transaction_client_vtable *api=latent_transport_transaction_vtable();
     latent_transaction_command_selector selector={.has_namespace=true,.namespace={str(tenant),str(required("LSF_401_NAMESPACE")),str(required("LSF_401_INCARNATION"))},.operation=TEXT("update"),.client_key=str(command_key())};
     observed out={0}; latent_profile_call *call;
@@ -184,7 +186,18 @@ int main(void) {
         latent_transaction_invoke_command_request req={.has_profile=true,.profile=latent_transaction_current_profile(),.has_command=true,.command=selector,.input_format=TEXT("lsf-wit-values-v1"),.expected_versions=&expected,.expected_versions_count=1,
             .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=str(command_key()),.has_target=true,.target={.tenant=str(tenant),.service=phase4_aggregate_service(),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("update"),.has_route=true,.route=phase4_aggregate_route(false)},.payload=BYTES("[{\"delta\":1,\"reject\":false}]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.state_write_bytes=2097152,.effect_count=1,.has_wall_time_limit_millis=true,.wall_time_limit_millis=phase4_aggregate_command_wall_limit()}}};
         call=api->invoke_command(latent_transport_transaction(owner),&req,NULL,invoked,&out); assert(call);
-        if (cancel_after_dispatch) {
+        if (signal) {
+            FILE *barrier = NULL;
+            for (unsigned i = 0; i < 1000 && !barrier; ++i) {
+                assert(latent_transport_poll(owner,10) && out.calls == 0);
+                barrier = fopen(signal, "rb");
+            }
+            assert(barrier && fclose(barrier) == 0);
+            assert(latent_transport_get_usage(owner).in_flight == 1);
+            assert(latent_transport_shutdown(owner, 1000));
+            assert(out.calls == 1);
+            puts("SHUTDOWN_COMMIT_UNKNOWN");
+        } else if (cancel_after_dispatch) {
             struct timespec begin, now; assert(clock_gettime(CLOCK_MONOTONIC,&begin)==0);
             do { assert(latent_transport_poll(owner,10)); assert(out.calls==0); assert(clock_gettime(CLOCK_MONOTONIC,&now)==0); } while ((now.tv_sec-begin.tv_sec)*1000000000LL + now.tv_nsec-begin.tv_nsec < 5000000000LL);
             api->cancel_local(call);

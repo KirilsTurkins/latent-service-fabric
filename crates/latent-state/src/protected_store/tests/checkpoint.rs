@@ -262,6 +262,77 @@ fn legacy_checkpoint_owner_refuses_custody_watermark_without_inventory_proof() {
     assert!(!finish(&reopened).clean);
 }
 
+fn check_inventory_fences(
+    reopened: &ProtectedStoreOwner,
+    checkpoint: ProtectedCheckpoint,
+    original: &Arc<latent_core::native_capacity::NativeReservation>,
+    watermark: InboxCustodyWatermark,
+    record: &ExternalCheckpoint,
+) -> ProtectedCheckpoint {
+    let (checkpoint, mismatch) = wait(
+        reopened
+            .inspect_checkpoint_with_inbox_inventory(
+                checkpoint,
+                Arc::clone(original),
+                4096,
+                observed,
+                |_| {
+                    Ok(Some(InboxCustodyWatermark {
+                        generation: 1,
+                        digest: [9; 32],
+                    }))
+                },
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        mismatch,
+        Err(ProtectedStoreError::Store(StoreError::Conflict))
+    );
+    let (checkpoint, inspection) = wait(
+        reopened
+            .inspect_checkpoint_with_inbox_inventory(
+                checkpoint,
+                Arc::clone(original),
+                4096,
+                observed,
+                move |view| {
+                    assert_eq!(observed(view)?, Some((3, 4000)));
+                    Ok(Some(watermark))
+                },
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(inspection.unwrap().checkpoint, Some(record.clone()));
+    let (checkpoint, mismatch) = wait(
+        reopened
+            .advance_checkpoint_with_inbox_inventory(
+                checkpoint,
+                Some(record.clone()),
+                2,
+                Arc::clone(original),
+                4096,
+                observed,
+                |_| {
+                    Ok(Some(InboxCustodyWatermark {
+                        generation: 1,
+                        digest: [9; 32],
+                    }))
+                },
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        mismatch,
+        Err(ProtectedStoreError::Store(StoreError::Conflict))
+    );
+
+    checkpoint
+}
+
 #[test]
 fn custody_checkpoint_open_compares_same_view_inventory_and_legacy_operations_stay_closed() {
     for matching in [true, false] {
@@ -317,66 +388,8 @@ fn custody_checkpoint_open_compares_same_view_inventory_and_legacy_operations_st
         .unwrap();
         if matching {
             result.unwrap();
-            let (checkpoint, mismatch) = wait(
-                reopened
-                    .inspect_checkpoint_with_inbox_inventory(
-                        checkpoint,
-                        Arc::clone(&original),
-                        4096,
-                        observed,
-                        |_| {
-                            Ok(Some(InboxCustodyWatermark {
-                                generation: 1,
-                                digest: [9; 32],
-                            }))
-                        },
-                    )
-                    .unwrap(),
-            )
-            .unwrap();
-            assert_eq!(
-                mismatch,
-                Err(ProtectedStoreError::Store(StoreError::Conflict))
-            );
-            let (checkpoint, inspection) = wait(
-                reopened
-                    .inspect_checkpoint_with_inbox_inventory(
-                        checkpoint,
-                        Arc::clone(&original),
-                        4096,
-                        observed,
-                        move |view| {
-                            assert_eq!(observed(view)?, Some((3, 4000)));
-                            Ok(Some(watermark))
-                        },
-                    )
-                    .unwrap(),
-            )
-            .unwrap();
-            assert_eq!(inspection.unwrap().checkpoint, Some(record.clone()));
-            let (checkpoint, mismatch) = wait(
-                reopened
-                    .advance_checkpoint_with_inbox_inventory(
-                        checkpoint,
-                        Some(record.clone()),
-                        2,
-                        Arc::clone(&original),
-                        4096,
-                        observed,
-                        |_| {
-                            Ok(Some(InboxCustodyWatermark {
-                                generation: 1,
-                                digest: [9; 32],
-                            }))
-                        },
-                    )
-                    .unwrap(),
-            )
-            .unwrap();
-            assert_eq!(
-                mismatch,
-                Err(ProtectedStoreError::Store(StoreError::Conflict))
-            );
+            let checkpoint =
+                check_inventory_fences(&reopened, checkpoint, &original, watermark, &record);
             assert_eq!(fs::read(&path).unwrap(), encoded);
             // A new dispatcher may legitimately advance its owner epoch before
             // this protected floor is persisted; custody must stay unchanged.

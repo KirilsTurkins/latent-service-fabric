@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from . import paths, state
-from .common import require
+from .common import decode, digest, require
 
 
 def snapshot_bound(directory: Path) -> int:
@@ -41,6 +41,19 @@ def prune_snapshots(root: Path, *, incoming: str) -> None:
         candidates = [item for item in candidates if item != path]
 
 
+def legacy_failure(root: Path) -> str | None:
+    """Identify a prior supervisor's private diagnostic before any removal."""
+    path = root / "node-start-failure.json"
+    if not path.exists() and not path.is_symlink():
+        return None
+    raw = paths.read(root, path.name, 262144)
+    report = decode(raw)
+    require(isinstance(report, dict) and set(report) == {"code", "diagnostics"}
+            and isinstance(report["code"], str) and isinstance(report["diagnostics"], str)
+            and len(report["diagnostics"]) <= 8192, "unrecognized-node-failure-record")
+    return digest(raw)
+
+
 def purge(root: Path, workspace: str, confirmation: str) -> dict:
     from tools.native_runtime import files, lifecycle
     from tools.native_runtime.layout import Layout
@@ -68,6 +81,7 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
     # Validate every private fixture before deleting any owned runtime or build
     # state. Reject an existing foreign file or link before the first removal.
     fixtures = fixture_cleanup.plan(root)
+    prior_failure = legacy_failure(root)
     snapshots = root / 'snapshots'
     snapshot_entries = list(snapshots.iterdir()) if snapshots.exists() else []
     require(len(snapshot_entries) <= 4, 'snapshot-retention-inventory-invalid')
@@ -121,6 +135,9 @@ def purge(root: Path, workspace: str, confirmation: str) -> dict:
         paths.read(root, "test-signing-intent.json")
         files.remove_tree(root / "test-signing", maximum=8192)
     removed_fixtures = fixture_cleanup.purge(root, fixtures)
+    if prior_failure is not None:
+        require(legacy_failure(root) == prior_failure, "node-failure-record-changed")
+        (root / "node-start-failure.json").unlink()
     state.atomic(root, "lifecycle.json", {"state": "purged", "dataRetained": False, "reaped": True})
     return {"workspace": workspace, "state": "purged", "runtime": receipt, "sourceTreeRetained": True,
             "fixtureDirectoriesRemoved": removed_fixtures}

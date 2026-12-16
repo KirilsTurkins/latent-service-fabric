@@ -376,8 +376,8 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
         except BaseException as error:
             current["failure"] = (error.code if isinstance(error, DevError)
                                   else str(error) if isinstance(error, InstallError) else type(error).__name__)
-            state.atomic(root, "node-start-failure.json", {"code": current["failure"],
-                "diagnostics": output.logs()[-8192:] if output else "node-process-not-started"})
+            # Persist the failure code and, after draining, its public startup
+            # stages. Raw node logs stay in the live supervisor only.
             state.atomic(root, "lifecycle.json", {**current, "state": "failed", "cleanup": "pending"})
             return 1
         finally:
@@ -390,6 +390,10 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
                 reaped = True
                 if output:
                     output.finish()
+                    if current["state"] == "starting":
+                        failure = output.startup_failure()
+                        if failure is not None:
+                            current["startupFailure"] = failure
             finally:
                 owner.close()
                 selector.close()

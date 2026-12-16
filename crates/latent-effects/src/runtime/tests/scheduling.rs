@@ -12,6 +12,7 @@ async fn indexed_hot_tenant_backlog_does_not_starve_cold_tenant_or_allocate_back
         .seed(41, "cold-tenant", "new-publication", profile("test.v1"))
         .await;
     let (adapter, mut entered) = Adapter::new("test.v1", Some("hot-tenant"));
+    let started = std::time::Instant::now();
     let mut dispatcher = fixture
         .start(config(), vec![adapter.clone()], None)
         .await
@@ -24,6 +25,7 @@ async fn indexed_hot_tenant_backlog_does_not_starve_cold_tenant_or_allocate_back
         second
     };
     wait_disposition(&fixture, &cold, Disposition::ProviderAcknowledged).await;
+    let independent = started.elapsed();
     assert_eq!(adapter.sent.load(Ordering::SeqCst), 2);
     let snapshot = dispatcher.refresh_counts().await.unwrap();
     assert_eq!(snapshot.durable.pending, 39);
@@ -43,7 +45,20 @@ async fn indexed_hot_tenant_backlog_does_not_starve_cold_tenant_or_allocate_back
             .clean
     );
     assert_eq!(adapter.sent.load(Ordering::SeqCst), 2);
+    assert_eq!(adapter.physical.load(Ordering::SeqCst), 0);
     fixture.finish().await;
+    println!(
+        "{}",
+        serde_json::json!({
+            "schemaVersion": "latent.dispatch-tenant-progress.v1",
+            "fromStartupToIndependentAckMicros": independent.as_micros(),
+            "heldTenant": {"active": snapshot.durable.active, "pending": snapshot.durable.pending},
+            "acknowledged": snapshot.durable.acknowledged,
+            "workers": snapshot.live_workers, "retainedAttemptBytes": snapshot.retained_attempt_bytes,
+            "liveTenants": snapshot.live_tenants, "claims": snapshot.claims,
+            "accepted": snapshot.accepted_effects, "retired": true,
+        })
+    );
 }
 
 #[tokio::test]

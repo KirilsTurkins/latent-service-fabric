@@ -23,6 +23,13 @@ state in place. Start the same workspace with its original runtime selection
 and configuration. Keep the protected state, checkpoint, and audit history
 together when using a persistent Linux installation. [Workspace lifecycle](../development/windows-developer-workflow.md#implemented-controller-contracts)
 
+If `dev status` reports `stateClock` with `permission-denied`, check the
+[signing policy and its validity window](../reference/publisher-trust.md).
+For a rapid restart, also allow the persisted
+[clock lease](../reference/standalone-node.md) to expire. Never change the
+machine clock or remove an existing
+[checkpoint](../development/transaction-checkpoint.md) to force startup.
+
 After a rootless upgrade refuses retained-state preflight, use the verified
 candidate bootstrap to run the still-selected original release as the original
 ordinary user. Set `LSF_ROOT` to the existing rootless installation directory.
@@ -152,6 +159,16 @@ If the command supplied an entity or approved shared recovery scope, preserve
 those selectors with `--entity` or `--shared-recovery-scope`. An explicit
 `--attempt-id` selects a real retained historical attempt; it does not create one.
 Lookup reads the protected recovery lane without invoking the guest.
+
+Check `data.command.retention` in the JSON reply. While the result body is
+available, `remainingRecoveryMillis` counts down to its original deadline.
+After body expiry the same lookup can return only the receipt and metadata.
+Its interval then refers to the later identity deadline. Check
+`payloadAvailable` and both absolute deadlines before comparing samples.
+The CLI represents the interval as a decimal string. A missing or null
+interval gives no timing estimate. Allow for transit time and changes to
+permissions. A pending effect can still pin its own payload after the
+command response expires.
 
 | Observation | Next step |
 | --- | --- |

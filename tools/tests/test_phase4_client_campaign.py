@@ -41,12 +41,12 @@ class RequestBarrier(unittest.TestCase):
     def frame(kind, payload, stream=1, flags=0):
         return len(payload).to_bytes(3, "big") + bytes((kind, flags)) + stream.to_bytes(4, "big") + payload
 
-    def send(self, payload):
+    def send(self, payload, ready=None):
         client = SimpleNamespace(makefile=lambda _: io.BytesIO(self.PREFACE + payload))
         sent = bytearray()
         node = SimpleNamespace(sendall=sent.extend, shutdown=lambda _: None)
         held, problems = threading.Event(), []
-        relay.hold_request(client, node, problems, held, "rust-sdk-before-commit")
+        relay.hold_request(client, node, problems, held, "rust-sdk-before-commit", ready=ready)
         return sent, held.is_set(), problems
 
     def test_fragmented_request_keeps_control_frames_and_no_application_bytes(self):
@@ -60,6 +60,29 @@ class RequestBarrier(unittest.TestCase):
         self.assertFalse(problems)
         self.assertTrue(held)
         self.assertEqual(sent, self.PREFACE + headers + control + reset)
+
+    def test_shutdown_only_starts_after_the_exact_unary_command_is_held(self):
+        headers = self.frame(1, b"head", flags=4)
+        with tempfile.TemporaryDirectory() as temporary:
+            ready = Path(temporary) / "ready"
+            for key in (b"other", b"rust-sdk-before-commit"):
+                data = bytes([0]) + len(key).to_bytes(4, "big") + key
+                _, held, _ = self.send(headers + self.frame(0, data, flags=1), ready)
+                self.assertEqual(held, key == b"rust-sdk-before-commit")
+                self.assertEqual(ready.exists(), held)
+
+    def test_empty_end_stream_after_complete_body_preserves_the_connection(self):
+        message = b"rust-sdk-before-commit"
+        data = bytes([0]) + len(message).to_bytes(4, "big") + message
+        headers = self.frame(1, b"head", flags=4)
+        reset = self.frame(3, bytes(4))
+        with tempfile.TemporaryDirectory() as temporary:
+            ready = Path(temporary) / "ready"
+            sent, held, problems = self.send(headers + self.frame(0, data)
+                                             + self.frame(0, b"", flags=1) + reset, ready)
+            self.assertTrue(ready.exists() and held)
+            self.assertFalse(problems)
+            self.assertEqual(sent, self.PREFACE + headers + reset)
 
     def test_invalid_or_unrelated_body_cannot_prove_precommit(self):
         headers = self.frame(1, b"head", flags=4)
@@ -178,8 +201,8 @@ class RetriedClients(unittest.TestCase):
                                   reaped=0, child_usage={k: 1 for k in metrics.USAGE}, output=b"not published")
         rows = [metrics.sample(case, process) for case in metrics.SCHEDULE]
         totals = metrics.summarize(rows)
-        self.assertEqual((totals["processes"], totals["userMicros"], totals["peakChildRssKiB"]), (17, 17, 1))
-        self.assertEqual(totals["wallMicros"], 17 * 42000)
+        self.assertEqual((totals["processes"], totals["userMicros"], totals["peakChildRssKiB"]), (18, 18, 1))
+        self.assertEqual(totals["wallMicros"], 18 * 42000)
         for invalid in (rows[:-1], list(reversed(rows)), [dict(rows[0], majorFaults=True), *rows[1:]],
                         [dict(rows[0], maxChildRssKiB=0), *rows[1:]], [dict(rows[0], output="injected"), *rows[1:]]):
             with self.assertRaises(ValueError):

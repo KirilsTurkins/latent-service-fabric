@@ -97,9 +97,10 @@ def pending_claim(record, publication, component, original_key, *, after_crash=F
     require(isinstance(retained, dict) and set(retained) == RETENTION
             and type(retained['recordVersion']) is int and retained['recordVersion'] in {3, 4}
             and retained['recordFormat'] == f"lsf-command-v{retained['recordVersion']}"
-            and retained['payloadAvailable'] is False and retained['remainingRecoveryMillis'] is None
+            and retained['payloadAvailable'] is False and decimal(retained['remainingRecoveryMillis'])
             and decimal(retained['payloadExpiresAtUnixMillis']) and decimal(retained['identityExpiresAtUnixMillis'])
             and int(retained['payloadExpiresAtUnixMillis']) <= int(retained['identityExpiresAtUnixMillis'])
+            and int(retained['remainingRecoveryMillis']) <= int(retained['identityExpiresAtUnixMillis'])
             and isinstance(retained['requiredRecordIds'], list) and len(retained['requiredRecordIds']) == 3
             and all(hex_id(value) for value in retained['requiredRecordIds'])
             and len(set(retained['requiredRecordIds'])) == 3

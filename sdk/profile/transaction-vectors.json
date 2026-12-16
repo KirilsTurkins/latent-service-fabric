@@ -143,6 +143,258 @@
       "sha256": "sha256:f88c7aea37b30f6ff68dbe9806a4e13f4b47ad44677b0233ce9f75cb12d76c38"
     }
   ],
+  "retainedResults": [
+    {
+      "observedAtUnixMillis": "1000",
+      "response": {
+        "kind": "response",
+        "profile": "lsf-transaction-v1",
+        "metadataDurable": true,
+        "commandId": "original-committed",
+        "attemptId": "attempt-a",
+        "receiptId": "receipt-committed",
+        "outcome": "committed",
+        "applicationStateCommitted": true,
+        "retention": {
+          "recordFormat": "lsf-command-result-v1",
+          "recordVersion": 1,
+          "payloadAvailable": true,
+          "requiredRecordIds": [
+            "original-committed",
+            "attempt-a"
+          ],
+          "payloadExpiresAtUnixMillis": "11000",
+          "identityExpiresAtUnixMillis": "21000",
+          "remainingRecoveryMillis": "10000"
+        },
+        "sourceIdentity": {
+          "publicationId": "publication-a",
+          "revisionId": "old",
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "componentDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "routeGeneration": "9007199254740993",
+          "contractDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "stateSchema": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "inputFormat": "input-v1",
+          "resultFormat": "result-old-v1"
+        },
+        "resultFormat": "result-old-v1",
+        "result": {
+          "bytes": "AAEC/w==",
+          "mediaType": "application/octet-stream",
+          "metadata": []
+        },
+        "commitReceipt": {
+          "commandId": "original-committed",
+          "attemptId": "attempt-a",
+          "transactionId": "transaction-a",
+          "receiptId": "receipt-committed",
+          "committedAtUnixMillis": "1000",
+          "committedVersion": "aTE6Mg==",
+          "effectIds": [
+            "effect-a"
+          ],
+          "sourceIdentity": {
+            "publicationId": "publication-a",
+            "revisionId": "old",
+            "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "componentDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "routeGeneration": "9007199254740993",
+            "contractDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "stateSchema": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+            "inputFormat": "input-v1",
+            "resultFormat": "result-old-v1"
+          }
+        },
+        "effects": [
+          {
+            "effectId": "effect-a",
+            "commandId": "original-committed",
+            "commandAttemptId": "attempt-a",
+            "dispatchAttempt": 0,
+            "disposition": "pending",
+            "occurredAtUnixMillis": "1000",
+            "providerProfile": "provider-v1",
+            "retention": {
+              "recordFormat": "lsf-effect-intent-v1",
+              "recordVersion": 1,
+              "payloadAvailable": true,
+              "requiredRecordIds": [
+                "original-committed",
+                "attempt-a",
+                "effect-a"
+              ],
+              "payloadExpiresAtUnixMillis": "18000",
+              "identityExpiresAtUnixMillis": "21000",
+              "remainingRecoveryMillis": "20000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "observedAtUnixMillis": "11001",
+      "response": {
+        "kind": "response",
+        "profile": "lsf-transaction-v1",
+        "metadataDurable": true,
+        "commandId": "original-committed",
+        "attemptId": "attempt-a",
+        "receiptId": "receipt-committed",
+        "outcome": "committed",
+        "applicationStateCommitted": true,
+        "retention": {
+          "recordFormat": "lsf-command-result-v1",
+          "recordVersion": 1,
+          "payloadAvailable": false,
+          "requiredRecordIds": [
+            "original-committed",
+            "attempt-a"
+          ],
+          "payloadExpiresAtUnixMillis": "11000",
+          "identityExpiresAtUnixMillis": "21000",
+          "remainingRecoveryMillis": "9999"
+        },
+        "sourceIdentity": {
+          "publicationId": "publication-a",
+          "revisionId": "old",
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "componentDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "routeGeneration": "9007199254740993",
+          "contractDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "stateSchema": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "inputFormat": "input-v1",
+          "resultFormat": "result-old-v1"
+        },
+        "resultFormat": "result-old-v1",
+        "commitReceipt": {
+          "commandId": "original-committed",
+          "attemptId": "attempt-a",
+          "transactionId": "transaction-a",
+          "receiptId": "receipt-committed",
+          "committedAtUnixMillis": "1000",
+          "committedVersion": "aTE6Mg==",
+          "effectIds": [
+            "effect-a"
+          ],
+          "sourceIdentity": {
+            "publicationId": "publication-a",
+            "revisionId": "old",
+            "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "componentDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "routeGeneration": "9007199254740993",
+            "contractDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "stateSchema": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+            "inputFormat": "input-v1",
+            "resultFormat": "result-old-v1"
+          }
+        },
+        "effects": [
+          {
+            "effectId": "effect-a",
+            "commandId": "original-committed",
+            "commandAttemptId": "attempt-a",
+            "dispatchAttempt": 0,
+            "disposition": "pending",
+            "occurredAtUnixMillis": "1000",
+            "providerProfile": "provider-v1",
+            "retention": {
+              "recordFormat": "lsf-effect-intent-v1",
+              "recordVersion": 1,
+              "payloadAvailable": true,
+              "requiredRecordIds": [
+                "original-committed",
+                "attempt-a",
+                "effect-a"
+              ],
+              "payloadExpiresAtUnixMillis": "18000",
+              "identityExpiresAtUnixMillis": "21000",
+              "remainingRecoveryMillis": "9999"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "observedAtUnixMillis": "1000",
+      "response": {
+        "kind": "response",
+        "profile": "lsf-transaction-v1",
+        "metadataDurable": true,
+        "commandId": "original-rejected",
+        "attemptId": "attempt-a",
+        "receiptId": "receipt-rejected",
+        "outcome": "rejected",
+        "applicationStateCommitted": false,
+        "retention": {
+          "recordFormat": "lsf-command-result-v1",
+          "recordVersion": 1,
+          "payloadAvailable": true,
+          "requiredRecordIds": [
+            "original-rejected",
+            "attempt-a"
+          ],
+          "payloadExpiresAtUnixMillis": "11000",
+          "identityExpiresAtUnixMillis": "21000",
+          "remainingRecoveryMillis": "10000"
+        },
+        "sourceIdentity": {
+          "publicationId": "publication-a",
+          "revisionId": "old",
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "componentDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "routeGeneration": "9007199254740993",
+          "contractDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "stateSchema": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "inputFormat": "input-v1",
+          "resultFormat": "result-old-v1"
+        },
+        "resultFormat": "result-old-v1",
+        "result": {
+          "bytes": "/wE=",
+          "mediaType": "application/octet-stream",
+          "metadata": []
+        }
+      }
+    },
+    {
+      "observedAtUnixMillis": "11001",
+      "response": {
+        "kind": "response",
+        "profile": "lsf-transaction-v1",
+        "metadataDurable": true,
+        "commandId": "original-rejected",
+        "attemptId": "attempt-a",
+        "receiptId": "receipt-rejected",
+        "outcome": "rejected",
+        "applicationStateCommitted": false,
+        "retention": {
+          "recordFormat": "lsf-command-result-v1",
+          "recordVersion": 1,
+          "payloadAvailable": false,
+          "requiredRecordIds": [
+            "original-rejected",
+            "attempt-a"
+          ],
+          "payloadExpiresAtUnixMillis": "11000",
+          "identityExpiresAtUnixMillis": "21000",
+          "remainingRecoveryMillis": "9999"
+        },
+        "sourceIdentity": {
+          "publicationId": "publication-a",
+          "revisionId": "old",
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "componentDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "routeGeneration": "9007199254740993",
+          "contractDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "stateSchema": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "inputFormat": "input-v1",
+          "resultFormat": "result-old-v1"
+        },
+        "resultFormat": "result-old-v1"
+      }
+    }
+  ],
   "unsigned64": [
     "0",
     "9007199254740991",

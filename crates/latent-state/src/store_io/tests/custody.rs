@@ -349,7 +349,7 @@ fn custody_panic_quarantines_without_reopening_admission_or_skipping_native_clea
 #[test]
 fn custody_native_destructor_panic_retains_original_capacity_without_retirement_proof() {
     use latent_core::native_capacity::{
-        NativeAdmissionClass, NativeCapacityOwner, NativeReservationRequest,
+        NativeAdmissionClass, NativeCapacityLimits, NativeCapacityOwner, NativeReservationRequest,
     };
     struct Native;
     impl Drop for Native {
@@ -359,7 +359,7 @@ fn custody_native_destructor_panic_retains_original_capacity_without_retirement_
     }
     let (store, _, _) = store();
     let owner = StoreIoOwner::new(store, exclusive_limits(), |_| Ok(())).unwrap();
-    let global = NativeCapacityOwner::new(Default::default()).unwrap();
+    let global = NativeCapacityOwner::new(NativeCapacityLimits::default()).unwrap();
     let original = Arc::new(
         global
             .reserve(

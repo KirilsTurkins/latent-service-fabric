@@ -51,6 +51,14 @@ async fn actual_original_effect_rpc_read_uses_current_user_policy_and_recovery_o
         .find_map(|(_, bytes)| latent_commit::atomic::CommandRecord::decode(bytes).ok())
         .unwrap();
     assert_eq!(receipt.command_id, committed.id().hex());
+    let remaining = receipt.retention.as_ref().unwrap();
+    assert_eq!(
+        remaining.remaining_recovery_millis,
+        committed
+            .identity_expires()
+            .checked_sub(effect.time.load(std::sync::atomic::Ordering::SeqCst))
+    );
+    assert!(remaining.required_record_ids.contains(&receipt.effect_id));
     assert_eq!(receipt.record_version, effect.version);
     assert_eq!(receipt.disposition, t::EffectDisposition::Pending as i32);
     assert_eq!(receipt.command_attempt_id, "1");

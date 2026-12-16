@@ -467,8 +467,8 @@ jobs:
       - name: Qualify exact-approved contained processors and signed generated Java source
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python3 tools/qualify_java_annotation_processors.py \
             --output "$RUNNER_TEMP/java-annotation-processors" \
@@ -837,8 +837,8 @@ jobs:
           set -euo pipefail
           python3 -m pip install --requirement tools/requirements.lock
           python3 -m unittest tools.tests.test_java_dependency_suite
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap protobuf-compiler pkg-config libssl-dev
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap protobuf-compiler pkg-config libssl-dev
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           curl --fail --location --retry 3 --max-time 180 \
             https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
@@ -936,8 +936,8 @@ jobs:
           path: ${{ runner.temp }}/java-scratch-prepared
       - name: Install the same namespace prerequisite on this separate child host
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check exact source preservation and concrete error categories
         run: python3 -m unittest tools.tests.test_sdk_scratch_fixture tools.tests.test_sdk_scratch_probe tools.tests.test_sdk_scratch_qualification tools.tests.test_java_scratch_wiring
@@ -1002,9 +1002,9 @@ jobs:
         name: java-scratch-prepared-${{ github.sha }}
         path: ${{ runner.temp }}/java-scratch-prepared
     - name: Install the same namespace prerequisite on this separate child host
-      run: 'sudo apt-get update
+      run: 'sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update
 
-        sudo apt-get install --yes bubblewrap
+        sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap
 
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 

@@ -26,18 +26,18 @@ this does not imply published packages, remote node listeners or guest runtimes.
 | Java | [Native client](java-client/README.md) | Lossless unsigned values, local future cancellation and owned channel/executor closure. |
 | C#/.NET | [Native client](dotnet/README.md) | Live recovery tokens, single-consumption ValueTask and async disposal. |
 
-The [common client profile](profile/README.md) supplies the same eight-operation
-facade in all six languages: invocation, cancellation/status, policy, redacted
-provider inspection, preconditioned mutation and recovery. Each native transport
-implements that profile. The profile's fast semantic fixtures and each
-transport's network tests cover separate parts of the contract.
+The [common client profile](profile/README.md) supplies ten operations in
+all six languages. They cover invocation, cancellation, status, activation
+trees, policy, provider and HTTP target inspection, preconditioned changes
+and recovery. The [operation index](profile/client-profile.json) gives the
+exact RPC paths and request and response types.
 
 Development also provides a distinct [transaction client surface](../docs/development/transaction-clients.md)
 in all six languages for installed command/query, original-result lookup, state
 inspection, paged effect history and preconditioned effect controls. Browser
 applications use an authenticated result route with the original command key
 and optional effect ID. External RPC clients use the existing bounded
-transports and requires the explicitly installed transaction profile; it is
+transports and require the explicitly installed transaction profile; it is
 outside the published alpha.5 SDK baseline. Preserve original command identities
 after uncertainty as described in [transaction recovery](../docs/operations/transaction-recovery.md).
 The wider signed-node, application/browser and packaged matrices retain their
@@ -122,7 +122,7 @@ ID, set a deadline and recover an uncertain response without duplicate execution
 
 ### C callback contract
 
-Use `<latent/profile.h>` for all eight operations. Local handles require explicit
+Use `<latent/profile.h>` for all ten common operations. Local handles require explicit
 release after completion; request data is borrowed through the initiating call,
 and response data is borrowed only during the callback. Copy retained values.
 Callbacks may run inline. See the complete
@@ -138,13 +138,11 @@ C ABI is claimed, and no Protobuf field numbers or types change in this cleanup.
 
 ## Executable contract fixtures
 
-The [.NET transport](dotnet/README.md) implements the complete native profile
-with one bounded owned HTTP/2 connection.
-Its [retained qualification](dotnet/EVIDENCE.md) separates the original
-controlled-peer checks from an actual 18-assertion separate-node provider run.
-The current profile-only transport suite passes 518 controlled-peer checks. It is a Linux host
-client, not a .NET guest binding. The maintained six-language real-node gate
-completed in PR #366; subsequent changes still require fresh matching validation.
+For a live node, follow the [provider workflow](../docs/testing/sdk-provider-workflow.md)
+and the [transaction recovery workflow](../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks).
+The former exercises an eight-call provider scenario. The latter runs each
+external client against a signed guest, interrupts delivery, restarts the
+node and checks the original outcomes and effects.
 
 `tools/validate_sdks.sh` compiles and runs the Go, TypeScript, Java, .NET and
 C contract suites. Rust equivalents run through `cargo test -p latent-sdk`.
@@ -156,11 +154,9 @@ lost-response recovery, distinct outcomes, capacity, deadlines and shutdown.
 Model fixtures establish representable values; transport validation rejects
 present-invalid requests without normalizing them into absence.
 
-The shared profile suite contains 67 protobuf-selected vectors, 16 strict unsigned
-decimal boundaries, and local cancellation/response ownership/recovery fixtures
-in every language. The existing runners execute these suites, including ordinary
-public Rust crate tests. See the [profile validation commands](profile/README.md#executable-semantic-fixtures)
-and [bounded local evidence](profile/EVIDENCE.md) for exact coverage and limits.
+Each language runs the [executable semantic fixtures](profile/README.md#executable-semantic-fixtures),
+including strict unsigned decimal boundaries, cancellation, response ownership
+and recovery. The public Rust crate exercises the same fixtures.
 
 ## Management boundary
 

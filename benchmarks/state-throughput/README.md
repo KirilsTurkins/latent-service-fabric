@@ -281,6 +281,40 @@ and pending effect pairs. Delivery stays paused. This schedule covers
 postcommit cancellation. Use the commit barrier and staged-cancellation
 tests for earlier boundaries.
 
+## Hold a JetStream acknowledgement
+
+Use the [deferred event runner](../../docs/development/deferred-jetstream.md#run-the-delivery-checks)
+on Linux. Read the `latent.jetstream-backlog.v1` line from the native test.
+The proxy forwards one real publish to JetStream and holds its acknowledgement.
+While that call owns the connection, the protected store accepts 31 more
+commands with distinct keys and seven-byte intents. Compare the samples at
+1, 8 and 32 commands. Only the pending rows and durable payload bytes should
+grow. A claim, buffer charge, publisher and connection belong to the active
+attempt, never to each waiting row.
+
+The proxy closes a connection after 128 frames in either direction.
+The test records durable uncertainty for the interrupted publications. It
+advances the fixture clock only to the scheduled retry time and checks
+the original IDs, duplicate acknowledgements and stream positions 1 through
+32. `heldMicros` measures the time behind the acknowledgement barrier.
+`drainMicros` includes the first pass, the intervening broker and store
+inspections and the scheduled retries. The fixture clock does not measure
+real retry backoff. The final check requires all physical owners to retire.
+
+For the independent tenant control, run the dispatcher with its bounded
+test adapter.
+
+```bash
+cargo test --locked --release -p latent-effects --lib \
+  indexed_hot_tenant_backlog_does_not_starve -- --nocapture
+```
+
+Read `latent.dispatch-tenant-progress.v1`. The first tenant has 40 durable
+records with one active send held. The other tenant must receive an
+acknowledgement before that send is released. The timer starts at dispatcher
+startup and includes scanning and scheduling. Use the signed workload below
+to measure guest cell retirement separately.
+
 ## Saturate the effect byte budget
 
 Use the same inputs with `--hold-backlog` on a **fresh disposable installation**.
@@ -338,6 +372,30 @@ against that history. Keep the test dispatcher paused while inspecting or
 retiring the installation. Use the separate paired-delivery workload for
 provider acknowledgements.
 
+## Measure stopped-node recovery
+
+Run the [three signed recovery schedules](../../docs/testing/java-transaction-qualification.md)
+in separate fresh directories. Keep the provider, engine, compiler inputs
+and native tools fixed. Pass `--require-recovery-costs` to the
+[combined comparison](../../docs/testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations).
+Read the ordered `recoveryCosts.actions` for `terminal`, `pending` and
+`migration` under `campaigns`.
+
+| Field | Observation |
+| --- | --- |
+| `wallNs` | Monotonic time from launching the stopped-node control process through output drain and reaping. Excludes conductor waits between operations. |
+| `waitedChildren` | Linux user and system CPU microseconds, page faults and filesystem block I/O counters for children reaped in the interval. Keep other child workloads out of that conductor. |
+| `storeBytes` | Backing file size when inspecting a namespace. This can include reusable space. |
+| `logicalBytes`, `rows`, `archiveBytes` | Row data and encoded snapshot size. Compare creation with the independent inspection of the same snapshot. |
+| `importedRows` | Rows imported into a fresh, paused root. Review and resume are separate operations. |
+
+Keep both refused migration stages in the sequence. A successful process
+exit can carry an operation refusal. The reader checks the disposition
+and retirement of the workers for each call. Block I/O counters do not
+measure bytes or device flush time. These short schedules measure distinct
+operations, so pooling them into one latency percentile would hide the
+cost of restoring, resuming or rejecting a request.
+
 ## Interpret compiler, activation and client measurements
 
 Each transaction template's Linux `buildHost` entry separates the first
@@ -368,9 +426,9 @@ GC time and individual store flush latency remain unobserved here.
 
 Run [the six-client recovery scenario](../../docs/testing/installed-transaction-recovery.md#recover-with-all-six-external-sdks)
 on Linux with the exact prepared SDK products. Keep the node, CLI, recipient
-and test harness measurements separate. Each language starts 17 client
-processes sequentially. In order they exercise cancellation with the command
-body held before admission, lost rejection and commit
+and test harness measurements separate. Each language starts 18 client
+processes sequentially. In order they exercise caller cancellation and
+transport shutdown on separate requests held before admission, lost rejection and commit
 replies, delegated commit and rejection reads, both revoked permissions,
 original commit and rejection recovery, two
 unauthorized principals, conflicting input, a fresh query, a stale edit
@@ -378,7 +436,7 @@ and explicit retry, pending history, administrative control and settled
 history. The stale edit and its retry share one process.
 
 Read `campaign.clientUsage` for totals and the
-`external-process-usage` case for the 102 individual samples. Each Linux
+`external-process-usage` case for the 108 individual samples. Each Linux
 subreaper measures its own waited-for children with `RUSAGE_CHILDREN`.
 User and system CPU time include language startup. Wall time includes
 the supervisor and retirement. `peakChildRssKiB` is the maximum reported

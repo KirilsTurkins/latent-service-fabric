@@ -521,6 +521,38 @@ impl NamespaceCatalog {
         Ok(receipt)
     }
 
+    fn mutation_batch(
+        namespace_key: RowKey,
+        operation_key: RowKey,
+        previous: Option<Vec<u8>>,
+        receipt: &NamespaceOperationReceipt,
+    ) -> Result<AtomicBatch, NamespaceError> {
+        let encoded_record = receipt.record.encode()?;
+        let encoded_receipt = receipt.encode()?;
+        Ok(AtomicBatch {
+            expectations: vec![
+                ExpectedRow {
+                    key: namespace_key.clone(),
+                    value: previous,
+                },
+                ExpectedRow {
+                    key: operation_key.clone(),
+                    value: None,
+                },
+            ],
+            mutations: vec![
+                RowMutation {
+                    key: namespace_key,
+                    value: Some(encoded_record),
+                },
+                RowMutation {
+                    key: operation_key,
+                    value: Some(encoded_receipt),
+                },
+            ],
+        })
+    }
+
     /// Preparation can perform bounded reads. Authorization/cancellation and
     /// active owner checks must be repeated in the store's actual commit callback.
     pub fn prepare(
@@ -601,30 +633,7 @@ impl NamespaceCatalog {
             record,
             request,
         };
-        let encoded_record = receipt.record.encode()?;
-        let encoded_receipt = receipt.encode()?;
-        let mut batch = AtomicBatch {
-            expectations: vec![
-                ExpectedRow {
-                    key: namespace_key.clone(),
-                    value: previous,
-                },
-                ExpectedRow {
-                    key: operation_key.clone(),
-                    value: None,
-                },
-            ],
-            mutations: vec![
-                RowMutation {
-                    key: namespace_key,
-                    value: Some(encoded_record),
-                },
-                RowMutation {
-                    key: operation_key,
-                    value: Some(encoded_receipt),
-                },
-            ],
-        };
+        let mut batch = Self::mutation_batch(namespace_key, operation_key, previous, &receipt)?;
         batch.expectations.extend(migration_history);
         crate::tenant::prepare_metadata_update(&view, &receipt.context.tenant, &batch)
             .and_then(|accounting| accounting.append_to(&mut batch))

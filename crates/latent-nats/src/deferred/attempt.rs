@@ -289,6 +289,16 @@ async fn within_retry_window<T>(
     }
 }
 
+fn inbox(inner: &Inner) -> crate::Result<String> {
+    let sequence = inner
+        .next
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |number| {
+            number.checked_add(1)
+        })
+        .map_err(|_| EventError::BudgetExhausted)?;
+    Ok(format!("{}.{sequence:016x}", inner.inbox_namespace))
+}
+
 #[cfg(test)]
 mod retry_tests {
     use super::*;
@@ -327,7 +337,9 @@ mod retry_tests {
             Ok(())
         };
         let mut qualified = true;
-        let deadline = std::time::Instant::now() - std::time::Duration::from_millis(1);
+        let deadline = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_millis(1))
+            .unwrap();
         assert_eq!(
             within_retry_window(Some(deadline), publish, &mut qualified).await,
             Err(EventError::Uncertain)
@@ -335,14 +347,4 @@ mod retry_tests {
         assert!(!qualified);
         assert!(!polled.load(Ordering::Acquire));
     }
-}
-
-fn inbox(inner: &Inner) -> crate::Result<String> {
-    let sequence = inner
-        .next
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |number| {
-            number.checked_add(1)
-        })
-        .map_err(|_| EventError::BudgetExhausted)?;
-    Ok(format!("{}.{sequence:016x}", inner.inbox_namespace))
 }

@@ -58,11 +58,16 @@ impl EffectAuthorityOwner {
             maximum_physical,
             clock_floor,
             Some(RetainedAuthority {
-                original: Arc::clone(&original),
+                original,
                 _memory: memory,
             }),
         )?;
-        original
+        owner
+            .0
+            .retained
+            .as_ref()
+            .ok_or(AuthorityError::Unavailable)?
+            .original
             .with_live(|| ())
             .map_err(|_| AuthorityError::Unavailable)?;
         Ok(owner)

@@ -146,13 +146,25 @@ fn commit(store: &EmbeddedStore, view: &ReadView, session: StateSession) -> Resu
         })
 }
 
+fn shared_payload() -> crate::payload_references::LocalPayloadIdentity {
+    use sha2::{Digest, Sha256};
+    crate::payload_references::LocalPayloadIdentity {
+        tenant: "tenant".into(),
+        provider: "local".into(),
+        provider_epoch: 1,
+        provider_configuration: [3; 32],
+        blob_namespace: "owned".into(),
+        digest: Sha256::digest(b"shared").into(),
+        size: 6,
+        media_type: "application/octet-stream".into(),
+    }
+}
+
 #[test]
 fn state_payload_descriptor_binds_exact_cell_version_schema_and_bytes() {
     use crate::payload_references::{
-        validate_state_linked_row, LocalPayloadIdentity, PayloadReference,
-        PreparedPayloadReferences, StatePayloadLink,
+        validate_state_linked_row, PayloadReference, PreparedPayloadReferences, StatePayloadLink,
     };
-    use sha2::{Digest, Sha256};
     let fixture = Fixture::new();
     fixture.write(&[(b"first", Some(b"shared")), (b"second", Some(b"shared"))]);
     let first = state_key(&fixture.scope, b"first").unwrap();
@@ -162,16 +174,7 @@ fn state_payload_descriptor_binds_exact_cell_version_schema_and_bytes() {
     let (second_owner, _) = describe_state_payload_owner(&view, &second).unwrap();
     assert_ne!(first_owner.identity, second_owner.identity);
     assert_eq!(first_owner.format, fixture.scope.state_schema);
-    let physical = LocalPayloadIdentity {
-        tenant: "tenant".into(),
-        provider: "local".into(),
-        provider_epoch: 1,
-        provider_configuration: [3; 32],
-        blob_namespace: "owned".into(),
-        digest: Sha256::digest(b"shared").into(),
-        size: 6,
-        media_type: "application/octet-stream".into(),
-    };
+    let physical = shared_payload();
     let reference = PayloadReference {
         owner: first_owner,
         payload: physical,

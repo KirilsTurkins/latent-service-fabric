@@ -47,7 +47,7 @@
       },
       {
         "name": "Install captured Go compiler namespace",
-        "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+        "run": "sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o APT::Update::Error-Mode=any update\nsudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
       },
       {
         "name": "Restore compiled Rust dependencies",
@@ -286,7 +286,7 @@
   },
   "jobId": "upstream-probe",
   "kind": "job",
-  "reviewReason": "Reuse the existing signed go HTTP results in the six-language SDK report",
+  "reviewReason": "Install the same guest build prerequisites from Ubuntu 24.04 signed sources. Fail on index errors and exclude unrelated runner package feeds.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-guest.yml"
 }

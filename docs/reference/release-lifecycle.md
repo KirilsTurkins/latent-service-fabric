@@ -79,7 +79,7 @@ The corresponding Rust host methods are `ArtifactRepository::publish_managed`,
 `get_selected_lifecycle`, `get_selected_operation`, `change_selected_lifecycle`
 and `renew_selected_evidence`. Generic repositories return explicit unsupported
 errors until implemented. Release-service RPC clients are generated from
-Protobuf; the shared eight-operation SDK profile has its separately declared scope. The delivered
+Protobuf; the shared ten-operation SDK profile has its separately declared scope. The delivered
 [operator CLI](operator-cli.md) exposes publication, lifecycle/status and
 operation lookup, revoke/retire and evidence renewal. Its
 [workflow contract](../package-operations.md) preserves caller-selected

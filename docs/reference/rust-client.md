@@ -113,7 +113,7 @@ An unknown bounded audit status stays opaque; it never becomes a known audit
 acknowledgement or discards an independently observed mutation receipt.
 
 The obsolete `LatentClient`, minimal transport error and duplicate `_until`
-interfaces have been removed. Import `management::ClientProfile` for all eight
+interfaces have been removed. Import `management::ClientProfile` for all ten
 operations. `network::RpcFailure` remains the bounded configuration/shutdown
 failure type; RPC operations return the complete profile error. Display text
 omits untrusted server text and credentials; inspect typed fields deliberately.
