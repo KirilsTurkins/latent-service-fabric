@@ -6,10 +6,10 @@ from pathlib import Path
 import zipfile
 
 if __package__:
-    from .dev_packaged_guest import guest_argv
+    from .dev_packaged_guest import export, guest_argv
     from .dev_packaged_process import Command, MAX_COMMANDS, digest, read_json, require, write_json
 else:
-    from dev_packaged_guest import guest_argv
+    from dev_packaged_guest import export, guest_argv
     from dev_packaged_process import Command, MAX_COMMANDS, digest, read_json, require, write_json
 
 ARCHIVE = 'sha256:61c3d55f69f61ec616b75782250936445f2819e9e5f2ae6159b10a31abd2200c'
@@ -265,6 +265,33 @@ def deploy(api, config, item):
             'transaction-namespace-restart-required')
 
 
+def lookup_outcomes(api, item):
+    """Resolve both decisions by original key after restart. Never issue another update."""
+    workspace = item['workspace']
+    rejected = item['rejected']['transactionCommand']
+    lost = item['discarded']
+    effect, = lost['commit']['effectIds']
+
+    def lookup(key, *args, **options):
+        return api.call('status', '--workspace', workspace, '--client-key', key, *args, **options)
+
+    terminal = lookup(rejected['clientKey'])['transactionCommand']
+    require(terminal['disposition'] == 'COMMAND_OUTCOME_REJECTED' and terminal['effectIds'] == []
+            and terminal['applicationStateCommitted'] is False
+            and all(terminal[key] == rejected[key] for key in ('attemptId', 'commandId', 'receiptId', 'clientKey')),
+            'recover-original-rejected-command')
+    refused = lookup(rejected['clientKey'], '--effect-id', effect,
+                     rejection={'transaction-status-effect-not-in-original-commit'})
+    accepted = lookup(lost['operation'], '--effect-id', effect)
+    current = accepted['transactionCommand']
+    require(current['disposition'] == 'COMMAND_OUTCOME_COMMITTED' and current['applicationStateCommitted'] is True
+            and current['clientKey'] == lost['operation'] and current['effectIds'] == [effect]
+            and all(current[key] == lost['commit'][key] for key in ('attemptId', 'commandId', 'receiptId'))
+            and accepted['effect']['effectId'] == effect and accepted['effect'] == item['observedEffect'],
+            'recover-original-committed-command-and-effect')
+    return {'rejected': terminal, 'committed': current, 'wrongEffect': refused['code']}
+
+
 def exercise(api, config, item):
     name = item['workspace']
 
@@ -294,6 +321,7 @@ def exercise(api, config, item):
                 and observation['transactionCommand']['commandId'] == discarded['commandId']
                 and observation['effect']['dispatchAttempt'] == 1, 'installed-aggregate-observation-changed')
         item['observedEffect'] = observation['effect']
+        item['originalOutcomes'] = lookup_outcomes(api, item)
     item['freshRead'] = scenario('0')
     item['retained'] = guest(api, config, item, 'retained')
     require(item['retained']['accepted'] == discarded['accepted'], 'original-stream-message-must-survive-restart')
@@ -338,14 +366,37 @@ def watch(api, config, item, *, tool_root=None):
     item['preservedSource'] = digest(code)
 
 
-def campaign(api, config, helper_sha, target, *, backend_config=None, project_parent=None, language='c'):
+def portable_refusal(api, item, bundle):
+    """Use the Windows frontend on the exact build, with no Linux connection."""
+    require(item['target'] == 'wsl' and item['workspace'] == 'test-tx-c-wsl'
+            and item['language'] == 'c' and not api.running, 'stopped-wsl-aggregate-required')
+    exported = export(api, item)
+    workspace = 'test-portable-stateful'
+    backend = api.state / workspace / 'backend.json'
+    require(not backend.exists(), 'independent-portable-workspace-required')
+    # The profile check must reject the project before any native host starts.
+    # Supply the real, digest-checked files, so missing inputs cannot stand in for refusal.
+    result = api.call('test', '--workspace', workspace, '--environment', 'portable',
+                      '--project', item['project'], '--artifacts', exported['directory'],
+                      '--portable-bundle', bundle, '--controlled-development', timeout=330,
+                      rejection={'portable-transaction-profile-not-qualified'})
+    require(not backend.exists() and not (api.state / workspace / 'test-report.json').exists(),
+            'transaction-cannot-run-or-fall-back-from-portable')
+    return {'export': exported, 'bundle': bundle, 'refusal': result}
+
+
+def campaign(api, config, helper_sha, target, *, backend_config=None, project_parent=None, language='c',
+             portable_bundle=None):
     require(target in {'direct', 'ssh', 'wsl', 'container'}, 'closed-transaction-platform')
+    require((target == 'wsl') == (portable_bundle is not None), 'portable-bundle-only-for-wsl-control')
     item = application(api, config, helper_sha, target, backend_config, project_parent, language)
     source = Path(item['project']) / SOURCES[language]
     item['originalSource'] = digest(source)
     name = item['workspace']
     deploy(api, config, item)
     exercise(api, config, item)
+    if target == 'wsl':
+        item['portableBoundary'] = portable_refusal(api, item, portable_bundle)
     # One watch/edit/failure path per advertised backend. Each additional
     # recipe executes admission, query, rejection and lost-commit recovery.
     if language == 'c':
