@@ -10,34 +10,23 @@
 
 ## Implementation status and restore identity
 
-Development now has an explicitly installed protected command/query/effect
-runtime; the [installed runtime](../docs/development/installed-transaction-rpc.md)
-and [recovery qualification](../docs/testing/installed-transaction-recovery.md)
-describe its current scope. The original decision and threat table below retain
-their accepted wording and do not establish completed collective qualification.
+The [installed transaction runtime](../docs/development/installed-transaction-rpc.md)
+provides the command, query and deferred effect paths described below.
+See [recovery qualification](../docs/testing/installed-transaction-recovery.md)
+for the supported boundary.
 
 The decision table below names TinyGo. The maintained [Go guest SDK](../sdk/go-guest/README.md)
 builds with upstream Go and the reviewed `wasiOnIdle` scheduler overlay.
-For incoming messages the standalone configuration still refuses transactional
-triggers while durable source custody is unresolved. Signed outbound JetStream
-effects have a separate [installation contract](../docs/development/deferred-jetstream.md).
+[Transactional JetStream input](../docs/runtime/nats-triggers.md#transactional-inbox-status)
+requires enrollment of the protected source and an explicitly configured
+consumer. Signed outbound JetStream effects have a separate
+[installation contract](../docs/development/deferred-jetstream.md).
 
-There is a specific implementation variance to reconcile before closing the
-restore/collective gates: this decision calls for older-history restore to change
-namespace incarnation. The installed [history owner](../crates/latent-state/src/namespace/history.rs)
-instead preserves business incarnation and original command/effect/inbox IDs,
-advances a separate recovery epoch to `max(snapshot,current)+1`, invalidates old
-live tokens and starts restored histories paused. The
-[restore-window owner](../crates/latent-state/src/recovery/restore.rs) checks the
-same source identity/namespace roster/incarnation; it refuses arbitrary identity
-replacement. [Namespace history](../docs/architecture/namespace-history-epochs.md)
-and [reviewed restore](../docs/architecture/reviewed-older-history-restore.md)
-describe the implemented contract.
-
-This note records the source difference without silently changing the accepted
-decision. An explicit scoped ADR decision must reconcile the restore identity
-contract before #398/#399/#407 acceptance; focused engine tests or this audit
-cannot approve that architectural change or qualify a public restore profile.
+[ADR-0065](0065-preserve-business-identity-across-restore.md) supersedes the
+older-history restore rule below, including its threat table entry. A restore
+keeps the business incarnation and original command, inbox and effect
+identities, advances a separate recovery epoch and opens paused. Ordinary
+restart preserves both incarnation and epoch.
 
 ## Context and availability
 

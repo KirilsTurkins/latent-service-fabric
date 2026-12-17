@@ -5,9 +5,16 @@
 - Owner: [#381](https://github.com/KirilsTurkins/latent-service-fabric/issues/381)
 - Contract: [#380](https://github.com/KirilsTurkins/latent-service-fabric/issues/380)
 
+## Current engine
+
+The beta [store owner](../docs/development/shared-state-store-owner.md) uses
+redb 5.0.1. The [engine qualification](../docs/testing/transaction-store-engine.md)
+distinguishes the build pin, storage profile and retained record format.
+The original comparison and measurements below describe the initial selection.
+
 ## Decision
 
-Use redb **4.3.0**, pinned exactly, for one node-owned state/command/outbox
+The initial selection used redb **4.3.0**, pinned exactly, for one node-owned state/command/outbox
 database. Closed family tags share one physical transaction. Guest bindings
 receive host-scoped views and staged changes, never engine objects, paths or a
 second database. The implementation belongs behind `latent-state`; command and
