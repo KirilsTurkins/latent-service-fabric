@@ -634,7 +634,7 @@ def event_baseline(event_name, event, head):
 def reviewed_import(baseline: str) -> str | None:
     """The last pre-policy release needs the reviewed development sources for its first import."""
     if baseline == '0ad80497604b2815487e4e5c870aa8fa1f1a0a61':
-        return '8958b9eff8cbb0c83ccfb066592bcd8183775687'  # merged and tested in #2461
+        return 'a1377b7e46139d70d00bd78dab039b16a7d0581f'  # tested development candidate in #2464
     return None
 
 def verify_source_tree(repo, baseline_revision, *, qualified=False):
