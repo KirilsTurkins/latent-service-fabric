@@ -351,6 +351,17 @@ def edit(language, before):
             before.replace(marker, (replacement.removesuffix('0') + end).encode()))
 
 
+def watch_result(event):
+    # A save can overlap the watcher's read. It reports the unstable snapshot
+    # and samples again without building. Keep that event in the transcript,
+    # and wait under the original deadline for the actual compiler result.
+    kind = event.get('event')
+    if (kind == 'edit-failed' and event.get('phase') == 'source' and event.get('uncertain') is False
+            and event.get('code') == 'source-changed-during-snapshot'):
+        return False
+    return kind in ('built', 'edit-failed', 'deployed')
+
+
 def watch(api, config, item, *, tool_root=None):
     workspace = item['workspace']
     project = Path(item['project'])
@@ -366,14 +377,15 @@ def watch(api, config, item, *, tool_root=None):
                 'watch-original-compiled-component-required')
         after = len(process.events())
         code.write_bytes(updated)
-        changed = process.until(lambda event: event.get('event') == 'built', 1200, after=after)
+        changed = process.until(watch_result, 1200, after=after)
+        require(changed['event'] == 'built', 'edited-source-compiler-build-required')
         component = changed['build']['artifacts']['component']
         require(component != initial['build']['artifacts']['component'] and changed['publicationAttempted'] is False,
                 'edited-component-must-remain-unpublished')
         after = len(process.events())
         code.write_bytes(broken)
-        failure = process.until(lambda event: event.get('event') == 'edit-failed', 1200, after=after)
-        require(failure['phase'] == 'build' and failure['uncertain'] is False
+        failure = process.until(watch_result, 1200, after=after)
+        require(failure['event'] == 'edit-failed' and failure['phase'] == 'build' and failure['uncertain'] is False
                 and failure['code'] == 'guest-build-failed-last-deployment-retained', 'real-compiler-failure-required')
         require(not any(event.get('event') == 'deployed' for event in process.events()), 'no-automatic-switch-on-edit')
         item['afterEdit'] = guest(api, config, item, 'after-edit')
@@ -382,7 +394,7 @@ def watch(api, config, item, *, tool_root=None):
         # publication. Require that the watcher actually resumes on the edit.
         after = len(process.events())
         code.write_bytes(updated)
-        restored = process.until(lambda event: event.get('event') in ('built', 'edit-failed'), 1200, after=after)
+        restored = process.until(watch_result, 1200, after=after)
         require(restored['event'] == 'built' and restored['publicationAttempted'] is False
                 and restored['build']['artifacts']['component'] == component
                 and not any(event.get('event') == 'deployed' for event in process.events()),

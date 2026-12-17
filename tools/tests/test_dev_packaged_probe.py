@@ -337,19 +337,24 @@ class PackagedProbe(unittest.TestCase):
                   'code': 'guest-build-failed-last-deployment-retained'}
         retained = {'retainedCount': '1', 'deploymentGeneration': '3', 'afterEdit': False}
         original = {**retained, 'afterEdit': True}
+        saving = {'event': 'edit-failed', 'phase': 'source', 'code': 'source-changed-during-snapshot',
+                  'uncertain': False}
+
         def run(restored, after):
             code.write_bytes(b'if (frame->reject)')
             item = {'workspace': workspace, 'language': 'c', 'project': str(self.root), 'build': initial['build'],
                     'retained': retained, 'active': {'node': 'first'}, 'installedOperator': True,
                     'originalOutcomes': {'rejected': 'first', 'committed': 'second'}}
             events = []
-            remaining = iter([initial, changed, failed, restored])
+            remaining = iter([initial, saving, changed, saving, failed, saving, restored])
             def until(check, timeout, *, after=0):
                 self.assertEqual(after, len(events))
-                value = next(remaining)
-                self.assertTrue(check(value))
-                events.append(value)
-                return value
+                self.assertEqual(timeout, 1200)
+                for value in remaining:
+                    events.append(value)
+                    if check(value):
+                        return value
+                self.fail('missed terminal watch result')
             api = Mock(running={workspace: SimpleNamespace(events=lambda: events, until=until)})
             api.start.return_value = item['active']
             api.down.return_value = {'cleanShutdown': True, 'dataRetained': True}
@@ -362,7 +367,9 @@ class PackagedProbe(unittest.TestCase):
             self.assertEqual(code.read_bytes(), b'if (frame->reject || frame->delta == 0)')
             self.assertEqual(item['correctedBuild'], 'two')
         run(changed, original)
-        for restored in (initial, failed, {**changed, 'publicationAttempted': True}):
+        for restored in (initial, failed, {**changed, 'publicationAttempted': True}, {'event': 'deployed'},
+                         {**saving, 'phase': 'build'}, {**saving, 'code': 'source-path-forbidden'},
+                         {**saving, 'uncertain': True}):
             with self.assertRaisesRegex(ProbeFailure, 'corrected-build'):
                 run(restored, original)
         with self.assertRaisesRegex(ProbeFailure, 'restart-must-preserve-original-deployment'):
