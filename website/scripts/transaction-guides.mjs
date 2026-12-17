@@ -113,7 +113,29 @@ export async function releasedTransactions(page, base, snapshot) {
   }
   return {version, source: exampleSource, guestLanguages: 6, clientLanguages: 6};
 }
+async function operatorSections(page, base) {
+  const targets = [
+    ['native-counter', 'installation', 'check-a-native-counter-after-installation'],
+    ['transaction-inbox', 'operations/transaction-recovery', 'recover-an-original-inbox-delivery'],
+    ['transaction-store', 'operations/transaction-recovery', 'stage-and-review-an-older-history-restore'],
+  ];
+  for (const [task, route, anchor] of targets) {
+    const response = await page.goto(base + 'guides/?topic=transactions-effects&audience=operator', {waitUntil: 'domcontentloaded'});
+    assert.equal(response.status(), 200);
+    await waitForHydration(page);
+    await expect(page.locator('#guide-audience')).toHaveValue('operator');
+    const link = page.locator(`[data-guide="${task}"] a[href$="#${anchor}"]`);
+    const url = new URL(`docs/${route}/#${anchor}`, base);
+    await expect(link).toHaveAttribute('href', url.pathname + url.hash);
+    await link.click();
+    await page.waitForURL(url.href);
+    await expect(page.locator('article #' + anchor)).toBeVisible();
+  }
+  return targets.length;
+}
+
 export async function transactionGuides(page, base, revision, bundle) {
+  const operatorLinks = await operatorSections(page, base);
   await openGuide(page, base, 'transactional-guest', 'create-a-stateful-capsule', 'java', 'guest');
   const aggregate = region(page, 'guest/transactional-aggregate', 'capsule');
   await selected(aggregate, 'java');
@@ -209,7 +231,7 @@ export async function transactionGuides(page, base, revision, bundle) {
   await selected(guest, 'csharp');
   await selected(recovery, 'rust');
   await selected(query, 'rust');
-  return {guestLanguages: keys.length, clientLanguages: keys.length,
+  return {operatorLinks, guestLanguages: keys.length, clientLanguages: keys.length,
     guestSetupMatchesSource: true, clientSetupMatchesBuild: true, downloadKeepsLanguage: true,
     mobileSetupHosts: 4, downloadBackends: 4, editorMatchesBuildTab: true, sharedQueryAndRecovery: true, separateTargetsAfterReload: true};
 }

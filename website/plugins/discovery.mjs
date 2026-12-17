@@ -1,3 +1,4 @@
+import {slug} from 'github-slugger';
 import {prepare} from '../lib/prepare.mjs';
 import {readSource, repositoryRoot, requireValue} from '../lib/repository.mjs';
 
@@ -11,7 +12,49 @@ const languageQueries = new Map([
   ['docs/learn/call-a-stateful-capsule.mdx', 'lsf-client-language'],
   ['docs/learn/recover-a-draft.mdx', 'lsf-client-language'],
 ]);
-// The original review matrix remains a review contract, not the catalogue's ceiling.
+// Keep the original review outcomes in the acceptance matrix. Readers choose
+// a task using the features in the current guides.
+const taskTitles = {
+  'evaluate-boundary': 'Choose a release and a development environment',
+  'install-auth-readiness': 'Install a node, sign in and check readiness',
+  'contributor-checks': 'Choose checks for a contribution',
+  'author-capsule': 'Build a capsule from a WIT contract',
+  'package-sign-publish': 'Sign, deploy and invoke a capsule',
+  'rollout-uncertain-recovery': 'Recover an interrupted rollout or rollback',
+  ...Object.fromEntries(Object.entries(languages).map(([id, name]) => [id, `Connect to a node from ${name}`])),
+  'grants-bindings': 'Grant a capability to a capsule',
+  'http-streaming': 'Stream an HTTP response within a budget',
+  'local-s3-blobs': 'Read and write local or S3 objects',
+  'local-vault-secrets': 'Use local secrets or Vault',
+  'nats-events-triggers': 'Publish events and recover a trigger delivery',
+  'local-calls-descendants': 'Call a second service on the same node',
+  'randomness-metrics': 'Request random bytes and record metrics',
+  'operator-security-recovery': 'Diagnose denied calls and resource limits',
+  'angular-build-profile': 'Build an Angular application for LSF',
+  'angular-publication-routing': 'Publish Angular routes and assets',
+  'angular-browser-workflow': 'Verify rendering and hydration in a browser',
+  'reference-contracts': 'Find WIT, RPC, SDK and configuration contracts',
+  'trust-resource-architecture': 'Trace permissions and resource ownership',
+  'retained-performance-evidence': 'Interpret a performance measurement',
+  'later-phase-boundary': 'Compare single-node transactions with planned clustering and workflows',
+};
+
+const operatorTasks = [
+  ['native-counter', 'Check the bundled counter after installation', 'docs/installation.md', [
+    'Check a native counter after installation',
+    'Recover and read after restart',
+  ]],
+  ['transaction-inbox', 'Check a redelivery and its deferred effects', 'docs/operations/transaction-recovery.md', [
+    'Recover an original inbox delivery',
+    'Inspect the commit and effect separately',
+  ]],
+  ['transaction-store', 'Operate and restore a transaction store', 'docs/operations/transaction-recovery.md', [
+    'Observe state store pressure',
+    'Recover a fixed aggregate migration',
+    'Stage and review an older-history restore',
+  ]],
+];
+
 const integrationGuides = [
   ['development-changes', 'Choose workflows added since alpha.5', 'evaluate-install-contribute', ['capsule-author', 'operator', 'contributor'], [],
     ['start/development-changes']],
@@ -71,12 +114,23 @@ export default function discovery(_context, _options, prepared = prepare()) {
     requireValue(source, `Guide catalogue page is not published: ${sourcePath}`);
     return {title: source.title, route: source.route, role, languageQuery: languageQueries.get(sourcePath)};
   };
-  const guides = coverage.rows.map(row => ({id: row.id, title: row.outcomes[0], topic: row.area, audience: row.audience,
+  const guides = coverage.rows.map(row => ({id: row.id, title: taskTitles[row.id], topic: row.area, audience: row.audience,
     languages: row.id === 'author-capsule' ? Object.values(languages) : languages[row.id] ? [languages[row.id]] : [],
     pages: row.pages.map(page => pageFor(page.path, page.role))}));
+  requireValue(guides.every(guide => guide.title), 'Missing task title for a reviewed guide');
   guides.push(...integrationGuides.map(([id, title, topic, audience, supportedLanguages, pages]) => ({
     id, title, topic, audience, languages: supportedLanguages, pages: pages.map(page => pageFor(`docs/${page}${page.endsWith('.mdx') ? '' : '.md'}`, 'guide')),
   })));
+  for (const [id, title, sourcePath, sections] of operatorTasks) {
+    const source = index.pages.find(item => item.source === sourcePath);
+    requireValue(source, `Missing operations guide: ${sourcePath}`);
+    const pages = sections.map(heading => {
+      const anchor = slug(heading);
+      requireValue(source.anchors.includes(anchor), `Missing guide section: ${sourcePath}#${anchor}`);
+      return {title: heading, route: `${source.route}#${anchor}`, role: 'guide'};
+    });
+    guides.push({id, title, topic: 'transactions-effects', audience: ['operator'], languages: [], pages});
+  }
   requireValue(new Set(guides.map(guide => guide.id)).size === guides.length, 'Duplicate guide catalogue task');
   return {name: 'lsf-discovery', async contentLoaded({actions}) { actions.setGlobalData({guides, languageValues}); }};
 }

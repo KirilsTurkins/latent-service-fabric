@@ -3,8 +3,9 @@
 ## Available today
 
 The [standalone node](reference/standalone-node.md) runs stateless capsules in
-fixed execution cells, serves static releases and supports selected Angular
-rendering profiles. Operators can [deliver signed packages](package-delivery.md),
+fixed execution cells. Enable the [transaction profile](architecture/state-and-effects.md)
+on Linux for durable commands, queries and deferred effects. The node also
+serves static releases and supports selected Angular rendering profiles. Operators can [deliver signed packages](package-delivery.md),
 shift traffic, observe a canary and roll back a deployment.
 Use [installation](installation.md) for versioned binaries and
 [Changes since alpha.5](start/development-changes.md) for the beta feature guide.

@@ -150,6 +150,8 @@ try {
       await page.getByRole('status').getByText(/not published/).waitFor();
       assert.equal(await page.locator('[data-search-version]').count(), 0);
       await page.goto(`${prefix}guides/`, {waitUntil: 'networkidle'});
+      assert.equal(await page.locator('[data-guide="client-go"] h2').innerText(), 'Connect to a node from Go');
+      assert.match(await page.locator('[data-guide="later-phase-boundary"] h2').innerText(), /single-node transactions/);
       await page.getByLabel('SDK language', {exact: true}).selectOption('Go');
       assert.deepEqual((await page.locator('[data-guide]').evaluateAll(nodes => nodes.map(node => node.dataset.guide))).sort(),
         ['application-libraries', 'author-capsule', 'client-go', 'libraries-go', 'order-draft', 'packaged-resources', 'transaction-client',
@@ -157,7 +159,7 @@ try {
       await page.getByLabel('Topic', {exact: true}).selectOption('angular-browser');
       await page.getByRole('status').getByText(/No tasks match/).waitFor();
       await page.getByRole('link', {name: 'Clear filters', exact: true}).click();
-      await page.getByRole('status').getByText(/55 tasks/).waitFor();
+      await page.getByRole('status').getByText(/58 tasks/).waitFor();
       await page.getByLabel('Topic', {exact: true}).selectOption('static-web-delivery');
       await page.locator('[data-guide="deliver-website"]').getByRole('link', {name: 'Deliver a website', exact: true}).click();
       await page.waitForURL(`${prefix}docs/how-to/deliver-a-website/`);
