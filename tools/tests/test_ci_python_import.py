@@ -11,9 +11,9 @@ class ReviewedImportTests(unittest.TestCase):
         from tools.ci_python_policy import reviewed_import, verify_source_tree
 
         self.assertIsNone(reviewed_import('a' * 40))
-        self.assertIsNone(reviewed_import('8958b9eff8cbb0c83ccfb066592bcd8183775687'))
+        self.assertIsNone(reviewed_import('a1377b7e46139d70d00bd78dab039b16a7d0581f'))
         self.assertEqual(reviewed_import('0ad80497604b2815487e4e5c870aa8fa1f1a0a61'),
-                         '8958b9eff8cbb0c83ccfb066592bcd8183775687')
+                         'a1377b7e46139d70d00bd78dab039b16a7d0581f')
         with TemporaryDirectory() as work:
             repo = Path(work)
 
