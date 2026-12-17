@@ -57,3 +57,38 @@ def host_units(payload, author, descriptor, name):
         require(b"Go host unit tests" in output and output.count(b"--- PASS: TestGreet/") == 7,
                 "installed-go-host-helper-tests")
     require(identity(author, descriptor) == before, "host-tests-modified-captured-inputs")
+
+
+def task_delay_fixtures(root, source, payload, descriptor):
+    import json
+    from tools.build_process import run_bounded
+    from tools.dev_workflow import node_test_profile, paths
+    from tools.dev_workflow.common import DevError, decode
+    from tools.dotnet_guest.runtime import ACTIVATION, TASK_IMPORTS
+    from tools.guest_compatibility_build import interface_names
+
+    for consent, reason in ((False, "explicit-disposable-test-fixture-consent-required"),
+                            (True, "dotnet-task-delay-requires-prepare-test-with-app-task-delay-fixtures-json")):
+        try:
+            node_test_profile.prepare(root, descriptor, consent=consent, admission="signed-fixture", tool_root=payload)
+        except DevError as error:
+            require(error.code == reason, "task-delay-fixture-refusal-reason")
+        else:
+            raise DevError("task-delay-authority-installed-implicitly")
+    require(not (root / "test-profile.json").exists(), "unexpected-task-test-profile")
+    component = source / descriptor["artifacts"]["component"]
+    raw = run_bounded([str(payload.resolve() / "sdk/bin/wasm-tools"), "component", "wit",
+                       str(component), "--json"], root, build_environment(root), 60, 4 * 1024 * 1024)
+    emitted = set(interface_names(json.loads(raw.stdout))["imports"])
+    require(ACTIVATION in emitted and emitted <= TASK_IMPORTS, "unexpected-managed-task-component-imports")
+    return decode(paths.read(source, "app/task-delay-fixtures.json"))
+
+
+def check_task_delay(report):
+    rows = report["tests"]["results"]
+    require([row["category"] for row in rows] == ["success", "declared-error", "success"]
+            and len({row["activationId"] for row in rows if row["activationId"]}) == 3,
+            "task-delay-pending-cancel-recovery")
+    for row in [*rows, *report["retained"]["results"]]:
+        require(row["status"] == "passed" and str(row["consumption"]["outboundRequests"]) == "0",
+                "task-delay-required-zero-outbound")

@@ -65,6 +65,8 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
                             "linux-x86_64", host_abi=host_abi)
     index = decode(paths.read(payload, "templates.json"))
     expected_templates = {"transactional-aggregate", "order-draft"} if phase4 else {"greeting", "word-count", "shipping"}
+    if language == "dotnet" and not phase4:
+        expected_templates.add("task-delay")
     require(set(index["templates"]) == expected_templates, "maintained-templates-for-selected-abi-required")
     output.mkdir(mode=0o700, parents=True)
     temporary = Path(tempfile.mkdtemp(prefix="lsf-" + language + "-dev-tests-"))
@@ -170,7 +172,14 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
                     testSigner=signed["signer"], portable="unsupported", nodeQualified=False)
             if source_node is not None:
                 from tools.dev_node_application_probe import run as run_node
-                receipt["templates"][name]["node"] = run_node(root, source_node, payload, descriptor, output / name / "node")
+                options = {}
+                if name == "task-delay":
+                    from tools.dev_authoring_checks import check_task_delay, task_delay_fixtures
+                    options["fixtures"] = task_delay_fixtures(root, source, payload, descriptor)
+                node = run_node(root, source_node, payload, descriptor, output / name / "node", **options)
+                if name == "task-delay":
+                    check_task_delay(node)
+                receipt["templates"][name]["node"] = node
             if language == "go" and name == "greeting":
                 contract = author / "app/wit/world.wit"
                 original_wit = contract.read_bytes()

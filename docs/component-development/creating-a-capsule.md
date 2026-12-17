@@ -67,7 +67,9 @@ For [SSH](../how-to/developer-commands.md#configure-an-ssh-backend), select
 `--backend ssh` instead. Append the absolute backend file path on Linux or
 `-SshBackend $BackendFile` on Windows. Do not request WSL provisioning.
 The script sets `$StandardTools` to the Linux compiler directory and exposes
-the three template digests below. Transaction templates require a
+the template digests below. Current .NET development bundles also provide
+[Task.Delay without TCP](dotnet-authoring.md#wait-for-a-timer-without-a-tcp-grant).
+Transaction templates require a
 [separate workspace](../learn/create-a-stateful-capsule.mdx).
 
 ## 1. A greeting capsule
@@ -108,6 +110,10 @@ If the handler calls a library of your own, add its declaration and review the
 captured inputs now. The [dependency walkthrough](application-dependencies.md#add-a-library-to-your-capsule)
 includes a private library with a resource, an ordinary HTTP call and a
 deployment check. Continue below for the standalone greeting.
+
+You can run the [Go greeting tests](go-authoring.md#test-the-greeting-before-building)
+or [Rust tutorial tests](rust-authoring.md#run-the-tutorial-unit-tests-offline)
+before building. Only run host tests on code you trust.
 
 ## 3. Build and prepare the node
 

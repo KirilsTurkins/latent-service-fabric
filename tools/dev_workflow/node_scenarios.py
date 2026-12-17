@@ -239,6 +239,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
             supported.add("clock")
         if "random" in installed:
             supported.add("random")
+        if "activationRuntime" in installed:
+            supported.add("activation-runtime")
         if "http" in installed:
             supported.add("buffered-http-fixture")
         if "events" in installed:

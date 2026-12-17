@@ -82,6 +82,39 @@ no network access.
 
 Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers nullable options, `ulong`, disposable view/page owners and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
+### Wait for a timer without a TCP grant
+
+In a fresh standard .NET workspace configured with the
+[development toolkit](../start/development-workspace.md), check that
+`TaskDelayTemplate` is set. Use the template identity from that same bundle.
+Review the generated handler, WIT contract and `app/task-delay-fixtures.json`
+before consenting to a disposable signed test node.
+
+```sh
+dev init "$Project" --bundle "$Bundle" --template dotnet/task-delay --template-sha256 "$TaskDelayTemplate"
+dev trust --workspace "$Workspace" --project "$Project"
+dev build --workspace "$Workspace" --project "$Project"
+dev prepare-test --workspace "$Workspace" --consent-test-fixtures --admission signed-fixture --fixtures "$Project/app/task-delay-fixtures.json"
+```
+
+[Start the node, deploy and test](creating-a-capsule.md#4-start-deploy-and-test)
+in that workspace. The `examples:task-delay/api@1.0.0` operation `run` first
+checks that the delay is pending. The `wait` case returns `Delay completed.`.
+The `cancel` case uses `CancelAfter` and verifies the original cancellation token
+before returning the declared error `Delay cancelled.`. A second `wait` checks
+that no static state carried over. The outbound request limit is zero.
+
+The async WIT export uses the managed activation adapter for bounded Task
+delays and joins inside a single invocation. It requires the monotonic and
+wall clocks, CLR initialization randomness and the activation runtime. If
+preparation reports missing fixtures, review the file and pass it explicitly
+with `--fixtures`. No HTTP, TCP, persistent worker or durable timer is needed.
+Do not start background work that must outlive the invocation.
+
+For a source project, run `python3 tools/dotnet_capsule.py new my-delay --template task-delay`
+or use `new my-delay --runtime-profile dotnet-managed-tasks-v1`. Both create
+the same starter. The ordinary greeting remains synchronous.
+
 ### Use a standard IPv4 TCP client
 
 Add `--runtime-profile dotnet-standard-tcp-v1` to the project creation command in step 1.

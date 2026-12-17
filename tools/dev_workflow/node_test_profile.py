@@ -134,6 +134,18 @@ def configuration(original: dict, descriptor: dict, fixtures: dict | None = None
     return value, {name: list(profile) for name, profile in selected.items()}
 
 
+def require_task_fixtures(root: Path, descriptor: dict, fixtures: dict | None) -> None:
+    if descriptor.get("language") != "dotnet" or not (root / "last-build.json").exists():
+        return
+    from . import build
+    source, _ = build.accepted(root, state.load(root, "project.json"))
+    app = source / descriptor["build"]["workingDirectory"]
+    if decode(paths.read(app, "capsule-project.json")).get("runtimeProfile") == "dotnet-managed-tasks-v1":
+        require(fixtures and "activationRuntime" in fixtures and "random" in fixtures
+                and "clockWall" in fixtures.get("runtimeClocks", ()),
+                "dotnet-task-delay-requires-prepare-test-with-app-task-delay-fixtures-json")
+
+
 def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "trusted-local",
             tool_root: Path | None = None, fixtures: dict | None = None,
             local_service_refusal_observation: bool = False) -> dict:
@@ -150,6 +162,8 @@ def prepare(root: Path, descriptor: dict, *, consent: bool, admission: str = "tr
         from . import node_fixtures
         node_fixtures.validate(fixtures)
         require(admission == "signed-fixture", "node-fixtures-require-signed-test-admission")
+    if admission == "signed-fixture":
+        require_task_fixtures(root, descriptor, fixtures)
     lifecycle = state.load(root, "lifecycle.json") if (root / "lifecycle.json").exists() else {"state": "stopped"}
     require(lifecycle["state"] == "stopped", "stop-test-node-before-profile-configuration")
     require(not (root / "last-deployment.json").exists(), "prepare-test-profile-before-first-deployment")

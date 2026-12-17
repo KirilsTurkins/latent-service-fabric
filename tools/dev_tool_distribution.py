@@ -268,6 +268,11 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
     examples = ({"transactional-aggregate": ("query", [([], None, 0)]),
                  "order-draft": ("query", [(["demo"], None, 0)])}
                 if host_abi == TRANSACTION_HOST_ABI else TUTORIAL_CASES)
+    if language == "dotnet" and host_abi == HOST_ABI:
+        examples = {**examples, "task-delay": ("run", [
+            (["wait"], [{"ok": "Delay completed."}], 0),
+            (["cancel"], [{"err": "Delay cancelled."}], 3),
+            (["wait"], [{"ok": "Delay completed."}], 0)])}
     for name, (function, cases) in examples.items():
         directory = payload / "templates" / language / name
         directory.mkdir(mode=0o700, parents=True)
@@ -307,13 +312,17 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                     clocks.append("latent:clock/wall@0.1.0")
                 if language == "go":
                     clocks.append("latent:random/random@0.1.0")
+                if name == "task-delay":
+                    from tools.dotnet_guest.runtime import TASK_IMPORTS
+                    clocks = sorted(TASK_IMPORTS)
+                    entries[-1]["requires"].extend(("random", "activation-runtime", "fresh-state"))
                 entries[-1]["requires"].append("clock")
                 entries[-1]["execution"] = {"grants": clocks}
                 if language == "go":
                     entries[-1]["requires"].append("random")
         if host_abi == TRANSACTION_HOST_ABI:
             entries.extend(command_scenarios(directory, name, entries[0]))
-        if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
+        if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"} and name != "task-delay":
             grants = entries[0]["execution"]["grants"]
             # The maintained runtimes cannot initialize when their required
             # clock/entropy providers explicitly deny access. Their component

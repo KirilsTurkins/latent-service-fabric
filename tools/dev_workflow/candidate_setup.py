@@ -130,8 +130,12 @@ def templates(cached: Path, language: str, selected: dict,
     require(digest(raw) == entries["templates.json"], "template-index-changed")
     index = decode(raw)["templates"]
     result = {}
-    require(isinstance(index, dict) and set(index) == set(profile.templates), "selected-template-set-required")
-    for name in profile.templates:
+    names = profile.templates
+    # Older authenticated .NET bundles carry the original three tutorials.
+    if language == "dotnet" and profile == candidate_inputs.STANDARD and "templates/dotnet/task-delay/template.json" in entries:
+        names = (*names, "task-delay")
+    require(isinstance(index, dict) and set(index) == set(names), "selected-template-set-required")
+    for name in names:
         path = f"templates/{language}/{name}"
         item = index[name]
         require(item["path"] == path and sha(item["identity"]) == entries[path + "/template.json"],
@@ -146,7 +150,8 @@ def setup_result(args, plan: Plan, config: dict, compiler: dict, identities: dic
               "releaseManifestSha256": plan.receipt["releaseManifestSha256"]}
     if plan.profile == candidate_inputs.STANDARD:
         return dict(result, standardTools=compiler["directory"], greetingTemplate=identities["greeting"],
-                    wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"])
+                    wordCountTemplate=identities["word-count"], shippingTemplate=identities["shipping"],
+                    **({"taskDelayTemplate": identities["task-delay"]} if "task-delay" in identities else {}))
     return dict(result, transactionTools=compiler["directory"], transactionTemplate=identities["transactional-aggregate"],
                 orderDraftTemplate=identities["order-draft"])
 

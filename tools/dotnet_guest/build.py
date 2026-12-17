@@ -113,6 +113,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             for name in ("contracts.json", "wit-lock.json", "surface.json"):
                 (output / name).write_bytes(read_file(derived / name))
             surface = read_json(derived / "surface.json")
+            from tools.dotnet_guest.runtime import TASK_IMPORTS, TASK_PROFILE
+            if project.get("runtimeProfile") == TASK_PROFILE and not TASK_IMPORTS <= set(surface["imports"]):
+                raise ValueError("Task.Delay requires both clocks, random and activation runtime. Restore the "
+                                 "task-delay WIT imports and review task-delay-fixtures.json before prepare-test.")
             recipe = guest_compatibility_build.capture_host_recipe(output, recipe_files, recipe, surface)
             stage = "compiler-inputs"
             verified = verify_inputs(observed.dependency_root, 'dotnet')
