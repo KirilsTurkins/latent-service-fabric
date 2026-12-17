@@ -23,6 +23,10 @@ def sdk_inputs(root: Path) -> dict[str, bytes]:
     return vendor
 
 
+def greeting_sources(root: Path) -> dict[str, bytes]:
+    return snapshot(root / "sdk/go-guest/templates/greeting")
+
+
 def authoring_inputs(root: Path) -> dict[str, bytes]:
     files = sdk_inputs(root)
     for template in AUTHORING_TEMPLATES:
@@ -30,6 +34,7 @@ def authoring_inputs(root: Path) -> dict[str, bytes]:
         source = "sdk/go-guest/templates/" + template + ".go"
         files[world.as_posix()] = read_file(root / world)
         files[source] = read_file(root / source)
+    files.update({"sdk/go-guest/templates/greeting/" + name: raw for name, raw in greeting_sources(root).items()})
     for path in ("sdk/profile/transaction-requirements-v1.json",
                  "examples/rust-capsules/transactional-aggregate/state-schema.json", "examples/echo-contract/capsule.json"):
         files[path] = read_file(root / path)
@@ -78,6 +83,8 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
                   "go.mod": vendor["sdk/go-guest/runtime-deps/go.mod"],
                   "go.sum": vendor["sdk/go-guest/runtime-deps/go.sum"],
                   "wit/world.wit": world.encode(), ".gitignore": b"/target/\n"})
+    if template == "greeting":
+        files.update({"src/greeting/" + name: raw for name, raw in greeting_sources(ROOT).items()})
     packages = ["clock", "random"]
     if activation:
         packages.append("activation-runtime")
@@ -111,8 +118,22 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
             files[EVENT_REQUIREMENTS] = json.dumps(requirements, indent=2).encode() + b"\n"
     files["sdk-lock.json"] = json.dumps(lock, indent=2).encode() + b"\n"
     go_version = json.loads(vendor["sdk/go-guest/toolchain.lock.json"])["go"]["version"]
+    helper = ""
+    if template == "greeting":
+        helper = (
+            "## Test the greeting locally\n\n"
+            "Edit the pure function and table in `src/greeting/`. The WIT adapter in `src/main.go` "
+            "translates its result. Update that adapter when you rename a WIT operation. "
+            f"From this directory with {go_version} on PATH, run the trusted host tests offline.\n\n"
+            "```bash\n"
+            "GOWORK=off GOENV=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -mod=readonly ./src/greeting\n"
+            "```\n\n"
+            "The explicit package and module mode avoid treating the SDK snapshot in `vendor/lsf` as "
+            "Go vendoring. No WIT generator or node is needed. This runs local test code on your host. "
+            "Use the component scenarios separately to check the adapter. With the installed toolkit, "
+            "use `go_sdk host-test \"$GO_PROJECT\" --installed-go` after defining the function below.\n\n")
     files["README.md"] = (f"# {name}\n\nEdit `src/main.go` and `wit/world.wit`. Keep `vendor/lsf` unchanged.\n"
-        "Generated export package names follow WIT. Keep the SDK requirements in `go.mod` and `go.sum`.\n\n"
+        f"Generated export package names follow WIT. Keep the SDK requirements in `go.mod` and `go.sum`.\n\n{helper}"
         "For a Linux frontend project set `GO_TOOLS` to the verified directory from `dev install-tools` "
         "and `GO_PROJECT` to the directory containing `latent.project.json`. Use the installed recipe.\n\n"
         "```bash\n"

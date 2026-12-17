@@ -13,9 +13,10 @@ class ScratchFixture(unittest.TestCase):
                 with self.subTest(language=language):
                     app, receipt = fixture.project(language, Path(temporary)/language)
                     source = read_file(app/fixture.SOURCES[language])
-                    self.assertIn(b'Please enter a name.', source)
-                    self.assertIn(b'Use a name of at most 100 bytes.', source)
-                    self.assertIn(b'Hello, ', source)
+                    greeting = read_file(app/'src/greeting/greeting.go') if language == 'go' else source
+                    self.assertIn(b'Please enter a name.', greeting)
+                    self.assertIn(b'Use a name of at most 100 bytes.', greeting)
+                    self.assertIn(b'Hello, ', greeting)
                     self.assertIn(b'scratch-state-reused' if language in ('go', 'java', 'dotnet')
                                   else b'SCRATCH_CALLS' if language == 'rust' else b'scratch_calls', source)
                     self.assertIn(b'unexpected-success', source)

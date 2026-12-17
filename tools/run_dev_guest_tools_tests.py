@@ -168,9 +168,22 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             if source_node is not None:
                 from tools.dev_node_application_probe import run as run_node
                 receipt["templates"][name]["node"] = run_node(root, source_node, payload, descriptor, output / name / "node")
+            if language == "go" and name == "greeting":
+                contract = author / "app/wit/world.wit"
+                original_wit = contract.read_bytes()
+                contract.write_bytes(original_wit.replace(b"greet: func", b"salute: func"))
+                try:
+                    compile_current()
+                except DevError as error:
+                    require(any(item["path"] == "app/src/main.go" and "Salute" in item["message"]
+                                for item in error.diagnostics), "renamed-go-export-must-point-to-adapter")
+                else:
+                    raise DevError("missing-go-export-was-accepted")
+                finally:
+                    contract.write_bytes(original_wit)
             if name == "greeting":
                 source_name = "app/src/" + {"rust": "lib.rs", "c": "main.c", "java": "dev/latent/app/Capsule.java",
-                    "dotnet": "Main.cs", "go": "main.go", "typescript": "main.ts"}[language]
+                    "dotnet": "Main.cs", "go": "greeting/greeting.go", "typescript": "main.ts"}[language]
                 original = (author / source_name).read_bytes()
                 (author / source_name).write_bytes(original + b"\nthis is not valid source;\n")
                 try:

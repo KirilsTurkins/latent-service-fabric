@@ -91,10 +91,10 @@ def project(language: str, directory: Path):
         require(source.count(declaration) == 1, 'fallback-c-template-include')
         source = source.replace(declaration, declaration + '\n' + C, 1)
     else:
-        anchor = '\tname = strings.TrimSpace(name)'
+        anchor = '\tmessage, err := greeting.Greet(name)'
         hook = '\tif strings.HasPrefix(name,"fallback:") { return wit.Ok[string,string](fallbackCase(strings.TrimPrefix(name,"fallback:"))) }\n'
         require(source.count('import (') == 1, 'fallback-go-template-imports')
-        source = source.replace('import (', 'import (\n"os"\n"errors"\n"syscall"\n"strconv"', 1) + GO
+        source = source.replace('import (', 'import (\n"strings"\n"os"\n"errors"\n"syscall"\n"strconv"', 1) + GO
     require(source.count(anchor) == 1, 'fallback-original-template-anchor')
     source = source.replace(anchor, hook + anchor, 1)
     (app / source_path).write_bytes(source.encode())

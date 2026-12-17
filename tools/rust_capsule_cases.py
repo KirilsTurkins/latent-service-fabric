@@ -23,6 +23,19 @@ TUTORIAL_CASES = {
 RUST_FAULT_FUEL = 1_000_000
 
 
+def go_greeting_boundaries(client, target, result):
+    """Match the remaining helper table rows without changing cross-language counts."""
+    limit = '\u00e9' * 50
+    cases = [('', 'err', 'Please enter a name.'), ('\t\u2003\n', 'err', 'Please enter a name.'),
+             ('\u2003' + limit + '\t', 'ok', 'Hello, ' + limit + '!'),
+             (limit + 'a', 'err', 'Use a name of at most 100 bytes.')]
+    result['goGreetingBoundaries'] = []
+    for ordinal, (argument, arm, value) in enumerate(cases):
+        row = call(client, target, 'greeting', 'greet', [argument], f'go-greeting-edge-{ordinal}')
+        assert_value(client, row, [{arm: value}], 0 if arm == 'ok' else 3)
+        result['goGreetingBoundaries'].append(row)
+
+
 def tutorials(client, targets, result):
     for template, (function, cases) in TUTORIAL_CASES.items():
         for ordinal, (arguments, expected, code) in enumerate(cases):
@@ -35,6 +48,8 @@ def tutorials(client, targets, result):
         row = call(client, targets[template], template, function, first[0], f"authoring-{template}-warm")
         result["invocations"].append(row)
         assert_value(client, row, first[1])
+    if result.get("language") == "go":
+        go_greeting_boundaries(client, targets["greeting"], result)
 
 
 def faults(client, target, probe, result, population, *, language="rust"):

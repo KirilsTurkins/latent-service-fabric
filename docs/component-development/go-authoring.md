@@ -1,5 +1,31 @@
 # Go compiler and runtime profile
 
+## Test the greeting before building
+
+The greeting separates `src/greeting/greeting.go` from the generated export
+package in `src/main.go`. Start in the directory containing `go.mod` (usually
+`app/`). With Go 1.27.5, run only the trusted helper tests on the host.
+
+```sh
+GOWORK=off GOENV=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -mod=readonly ./src/greeting
+```
+
+With a verified Go toolkit on Linux or WSL, set `GO_TOOLS` to its installation
+directory and `GO_PROJECT` to the frontend project root. The installed command
+uses a private, empty module cache and reports the test exit status.
+
+```sh
+"$GO_TOOLS/sdk/bin/python" -I -B "$GO_TOOLS/recipe/tools/go_capsule.py" host-test "$GO_PROJECT" --installed-go
+```
+
+The package uses only the standard library. Read-only module mode keeps Go
+from treating `vendor/lsf` as a Go vendor tree. Leave the SDK copy intact.
+You can add other local packages under `src/` and import them via
+`wit_component/src/...`. Direct exports still work. External modules need
+[reviewed inputs](go-dependencies.md). Rename the adapter when you rename a
+WIT operation. Run the component scenarios separately to check the WIT result,
+the runtime grants and node behavior.
+
 ## Standard TCP projects
 
 Run the following command from an installed Go toolkit to create a project

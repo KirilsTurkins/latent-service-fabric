@@ -77,7 +77,7 @@ def install(project: Path, outside: Path, go: Path) -> dict:
     source = before['src/main.go']
     hook = b'func Greet(name string) wit.Result[string, string] {'
     require(source.count(hook) == 1 and source.count(b'import (') == 1, 'go-standard-log-original-template')
-    source = source.replace(b'import (', b'import (\n    ordinary "' + IDENTITY.encode() + b'"')
+    source = source.replace(b'import (', b'import (\n    "strings"\n    ordinary "' + IDENTITY.encode() + b'"')
     source = source.replace(hook, hook + b'\n    if strings.HasPrefix(name, "log:") {\n'
         b'        return wit.Ok[string, string](ordinary.Exercise(strings.TrimPrefix(name, "log:")))\n    }')
     (project / 'src/main.go').write_bytes(source)

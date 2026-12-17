@@ -87,7 +87,7 @@ class GoNodeStop(unittest.TestCase):
             self.assertEqual(set(actual), set(original))
             self.assertEqual([name for name in actual if actual[name] != original[name]], ['sdk-lock.json', 'src/main.go'])
             for value in ('nodeStopTimer(time.Hour)', 'work.Wait()', 'go func()', 'nodeStopCalls != 1',
-                          'nodeStopInitialized != 42', '"Please enter a name."', '"Hello, "'):
+                          'nodeStopInitialized != 42', 'greeting.Greet(name)', 'err.Error()'):
                 self.assertIn(value, actual['src/main.go'].decode())
             self.assertNotIn('Gosched', actual['src/main.go'].decode())
             self.assertNotIn('lsfRegister', actual['src/main.go'].decode())

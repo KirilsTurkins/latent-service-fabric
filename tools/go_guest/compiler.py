@@ -6,11 +6,27 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 
 from tools.build_observation import file_identity
 from tools.go_guest.runtime import PREIMAGES, checked_sources, overlay
 from tools.go_guest.sdk import export_declarations, install
 from tools.rust_capsule_project import digest, inventory, read_file, snapshot, write_json
+
+
+def check_export_names(stub: str, package: Path, directories: dict, sources: dict) -> None:
+    implementations = {path: raw for path, raw in sources.items()
+                       if path.endswith(".go") and not path.endswith("_test.go")
+                       and directories.get(Path(path).parent.as_posix()) == package}
+    for name in re.findall(r'(?m)^func ([A-Z]\w*)\(.*\{\n\tpanic\("not implemented"\)', stub):
+        # Only diagnose certainly absent names. Leave signature, build tags
+        # and syntax to Go, including comments between func and its name.
+        if not any(re.search(rb'\b' + name.encode() + rb'\b', raw) for raw in implementations.values()):
+            adapter, raw = next(iter(implementations.items()))
+            line = next((i for i, row in enumerate(raw.splitlines(), 1) if row.startswith(b"func ")), 1)
+            message = f"WIT requires func {name} in {package.name}. Update the Go adapter after editing wit/world.wit."
+            print(f"src/{adapter}:{line}:1: error: {message}", file=sys.stderr)
+            raise ValueError(f"src/{adapter}: {message}")
 
 
 class Compiler:
@@ -169,11 +185,13 @@ class Compiler:
             relative = Path(name).parent.as_posix()
             if package[1].startswith("export_"):
                 destination = generated / package[1]
-            elif self.application_closure is not None:
+            elif relative != "." or self.application_closure is not None:
+                # The application module already owns src/. Local Go packages
+                # need no resolver. External modules still require a reviewed lock.
                 destination = generated / "src" / relative
             else:
                 raise ValueError("Go entrypoint must implement its generated export package")
-            if relative in directories and directories[relative] != destination:
+            if relative in directories and (directories[relative] != destination or package_names[relative] != package[1]):
                 raise ValueError("selected-Go-source-directory-has-colliding-packages")
             directories[relative] = destination
             package_names[relative] = package[1]
@@ -194,10 +212,12 @@ class Compiler:
             stub = destination / "wit_bindings.go"
             if destination.parent == generated and destination.name.startswith("export_") and destination.name not in replaced:
                 if not stub.is_file() or 'panic("not implemented")' not in stub.read_text():
-                    raise ValueError("Go export stub does not match the authoritative WIT")
-                # This is a generated stub in this fresh compiler-owned output,
-                # never a user source or shared module cache.
-                stub.write_text(export_declarations(stub.read_text()), encoding="utf-8")
+                    raise ValueError(f"src/{name}: Go export package {destination.name} does not match the WIT world")
+                # Report a renamed operation at the source adapter before Go
+                # reports an undefined symbol in the generated dispatcher.
+                declarations = stub.read_text()
+                check_export_names(declarations, destination, directories, sources)
+                stub.write_text(export_declarations(declarations), encoding="utf-8")
                 replaced.add(destination.name)
             target = destination / Path(name).name
             if target.exists():

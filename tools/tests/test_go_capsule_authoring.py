@@ -14,6 +14,30 @@ from tools.go_guest.sdk import install, CAPABILITIES, explicit_resource_owners
 
 
 class GoAuthoringTests(unittest.TestCase):
+    def test_scaffold_helper_and_renamed_adapter(self):
+        from tools.go_capsule_project import authoring_inputs, ROOT
+        from tools.go_guest.compiler import check_export_names
+        with tempfile.TemporaryDirectory() as temporary:
+            files = snapshot(create(Path(temporary) / "app", "greeting"))
+            validate(files)
+            inputs = authoring_inputs(ROOT)
+            for name in ("greeting.go", "greeting_test.go"):
+                self.assertEqual(inputs["sdk/go-guest/templates/greeting/" + name], files["src/greeting/" + name])
+            self.assertNotIn(b"wit.", files["src/greeting/greeting.go"])
+            self.assertIn(b"go test -mod=readonly ./src/greeting", files["README.md"])
+            self.assertNotIn("latent.dependencies.json", files)
+            package = Path(temporary) / "export_examples_greeting_api"
+            sources = {path[4:]: raw for path, raw in files.items() if path.startswith("src/")}
+            stub = 'func Greet(name string) wit.Result[string, string] {\n\tpanic("not implemented")\n}\n'
+            locations = {".": package, "greeting": Path(temporary) / "src/greeting"}
+            check_export_names(stub, package, locations, sources)
+            renamed = stub.replace("Greet", "Salute")
+            sources["main_test.go"] = b"func Salute() {}"
+            with self.assertRaisesRegex(ValueError, "src/main.go: WIT requires func Salute"):
+                check_export_names(renamed, package, locations, sources)
+            sources["main.go"] = sources["main.go"].replace(b"func Greet", b"func Salute")
+            check_export_names(renamed, package, locations, sources)
+
     def test_installed_generator_creates_a_standard_network_project(self):
         from tools.dev_tool_distribution import recipe
         from tools.go_guest import network_context

@@ -42,7 +42,7 @@ class StandardEntropy(unittest.TestCase):
             self.assertFalse((base / 'outside/library').exists()); self.assertFalse((base / 'outside/resource').exists())
             self.assertEqual((app / 'sdk-lock.json').read_bytes(), sdk)
             modified = (app / 'src/main.go').read_bytes()
-            modified = modified.replace(b'\n    entropy "' + fixture.PARENT.encode() + b'"', b'', 1)
+            modified = modified.replace(b'\n    "strings"\n    entropy "' + fixture.PARENT.encode() + b'"', b'', 1)
             added = b'\n    if strings.HasPrefix(name, "entropy:") { return wit.Ok[string, string](entropy.Run(strings.TrimPrefix(name, "entropy:"))) }'
             self.assertEqual(modified.replace(added, b'', 1), original)
             self.assertFalse(result['customReader']); self.assertFalse(result['randomPayloadRetained'])

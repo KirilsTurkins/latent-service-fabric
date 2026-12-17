@@ -59,7 +59,7 @@ def install(project: Path, outside: Path):
     original = source.read_bytes()
     hook = b'func applicationPrefix(name string) string {'
     require(original.count(hook) == 1, 'Go-generator-source-hook')
-    greeting = b'return wit.Ok[string, string](applicationPrefix(name) + name + "!")'
+    greeting = b'return wit.Ok[string, string](applicationPrefix(name) + strings.TrimPrefix(message, "Hello, "))'
     require(original.count(greeting) == 1, 'Go-generator-original-greeting')
     source.write_bytes(original.replace(greeting, b'if strings.HasPrefix(name, "generated-go:") {\n'
         b'        return wit.Ok[string, string](ApprovedGeneratedText(strings.TrimPrefix(name, "generated-go:")))\n    }\n    ' + greeting))

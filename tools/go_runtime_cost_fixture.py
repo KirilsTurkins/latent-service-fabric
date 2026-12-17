@@ -123,7 +123,7 @@ def project(directory: Path, profile: str):
     source = read_file(app / 'src/main.go').decode()
     anchor = 'func Greet(name string) wit.Result[string, string] {\n'
     require(source.count(anchor) == source.count('import (\n') == 1, 'Go-cost-original-template-shape')
-    source = source.replace('import (\n', 'import (\n    "runtime"\n    "strconv"\n', 1)
+    source = source.replace('import (\n', 'import (\n    "strings"\n    "runtime"\n    "strconv"\n', 1)
     source = source.replace(anchor, GO + '\n' + anchor +
         '    if strings.HasPrefix(name, "cost:") { return costCase(strings.TrimPrefix(name, "cost:")) }\n', 1)
     (app / 'src/main.go').write_bytes(source.encode())

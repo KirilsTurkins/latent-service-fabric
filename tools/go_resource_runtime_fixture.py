@@ -154,7 +154,7 @@ def project(directory: Path, outside: Path, *, late_completion=False, runtime_pr
     for name,raw in DATA.items():(outside/'data'/name).write_bytes(raw)
     source=before['src/main.go'];marker=b'func Greet(name string) wit.Result[string, string] {'
     require(source.count(marker)==source.count(b'import (')==1,'resource-Go-original-template')
-    source=source.replace(b'import (',b'import (\n    resource "'+PACKAGES[0].encode()+b'"',1)
+    source=source.replace(b'import (',b'import (\n    "strings"\n    resource "'+PACKAGES[0].encode()+b'"',1)
     source=source.replace(marker,marker+b'\n    if strings.HasPrefix(name, "resource-runtime:") { return wit.Ok[string, string](resource.Run(strings.TrimPrefix(name, "resource-runtime:"))) }',1)
     (app/'src/main.go').write_bytes(source)
     wit=before['wit/world.wit'];require(wit.count(b'world service {')==1,'resource-Go-original-world')

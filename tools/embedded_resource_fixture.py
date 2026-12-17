@@ -53,7 +53,7 @@ def source_project(language: str, directory: Path, outside: Path):
         name = 'src/main.go'; marker = b'func Greet(name string) wit.Result[string, string] {'
         original = initial[name]
         require(original.count(b'import (') == original.count(marker) == 1, 'embedded-resource-Go-template')
-        updated = original.replace(b'import (', b'import (\n    resource "'+first.encode()+b'"', 1)
+        updated = original.replace(b'import (', b'import (\n    "strings"\n    resource "'+first.encode()+b'"', 1)
         updated = updated.replace(marker, marker+b'\n    if strings.HasPrefix(name, "resources:") { return wit.Ok[string, string](resource.Run(strings.TrimPrefix(name, "resources:"))) }', 1)
         asset_root = child
     elif language == 'rust':
