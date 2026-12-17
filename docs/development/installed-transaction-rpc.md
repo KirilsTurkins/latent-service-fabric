@@ -20,6 +20,33 @@ namespace incarnation and result-read policy. The companion's formats are
 selected deployment and preserves its operation narrowing. Additional grant
 constraints refuse until their adapter is implemented.
 
+## Check the Linux workspace filesystem
+
+The installed helper places each node under `.lsf-dev` in its Linux account's
+home directory. The store and checkpoint directories require local ext4
+storage. Check this before creating the workspace. Moving the source project
+or changing the frontend's `--state-root` leaves the node in the same place.
+
+On direct Linux run the following as the account that will run the helper.
+For SSH and devcontainer setups use the remote Linux account. With managed
+WSL2 the helper uses the distribution's Linux home, even when your project
+is on a Windows drive.
+
+```bash
+helper_home=$(getent passwd "$(id -u)" | cut -d: -f6)
+if [ -n "$helper_home" ] && [ -d "$helper_home/.lsf-dev" ]; then
+    helper_home="$helper_home/.lsf-dev"
+fi
+test -n "$helper_home" && findmnt --noheadings --output TARGET,FSTYPE --target "$helper_home"
+```
+
+Look for `ext4` and confirm with the operator that the device is local.
+If you see `overlay`, `tmpfs` or a network mount, ask for a private home on
+a local ext4 volume before setup. A container's writable layer can report
+`overlay` even when the host uses ext4.
+
+## Prepare managed directories
+
 After installing the state configuration with `createIfMissing` set to `true`,
 prepare the managed state and checkpoint directories in the stopped developer
 workspace.
@@ -32,6 +59,12 @@ This command uses the selected workspace's installed native runtime and its
 protected configuration. It checks the current release and managed roots before
 creating directories. Configure the signed operation and current namespace
 permissions separately.
+
+If the command reports `service-identity-preflight-failed-installation-unactivated`,
+leave the node stopped. This is a general preflight refusal. Check the
+filesystem above, root ownership and the installed node configuration.
+Directories may already exist after a failed preflight. Preserve them and
+the original workspace identity while investigating.
 
 The maintained guest builders include the exact captured `state-schema.json`
 and `transaction-profile.json` in the signed package. When a package carries a
@@ -47,8 +80,7 @@ namespace inspection response reports the same identity. It grants no access.
 Every request still needs the actual current publication and policy decision.
 The selected redb 5.0.1 engine has a different configuration digest from 4.3.0.
 Existing signed provider bindings for the older digest must be reissued through
-the normal authorization process before they can authorize the new engine;
-they are not silently accepted as equivalent.
+the normal authorization process before they can authorize the new engine.
 
 Configured recovery storage must admit the signed metadata capture: 32 MiB per
 job and at least 32 MiB retained capacity cover its current bounded envelope.

@@ -22,14 +22,16 @@ Call the guest with [any client SDK](./install-a-transaction-client.mdx).
 
 ## 2. Prepare a workspace outside the repository
 
+[Check for local ext4](../development/installed-transaction-rpc.md#check-the-linux-workspace-filesystem)
+on the Linux node host. For SSH and devcontainers check the remote account.
+
 [Download a transaction candidate](../start/developer-setup.md#download-development-candidates)
 with `--aggregate-peer`. Save `selectionSha256` as `SelectionSha256`.
 Use the matching Development frontend, compiler, helper and disposable node.
 
-The [pinned NATS archive](../development/installed-transaction-rpc.md#private-aggregate-stream)
-runs on the Linux build host, including with a Windows frontend. For an
-operator-managed stream use the [separate handoff](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
-and keep that installation separate.
+The [pinned broker](../development/installed-transaction-rpc.md#private-aggregate-stream)
+runs on Linux even with a Windows frontend. Use a [separate installation](../development/installed-transaction-rpc.md#publish-and-bind-a-disposable-aggregate)
+for an operator-managed stream.
 
 [Verify the workspace script](../start/developer-setup.md#verify-the-workspace-script)
 and set `WorkspaceScript` to its path. It runs `dev setup-transaction`
@@ -48,10 +50,9 @@ source "$WorkspaceScript" rust test-stateful "$HOME/Projects/My counter" 18083 t
 </TabItem>
 <TabItem value="windows" label="Windows and WSL2">
 
-On the first setup include `-Provision` to create the tool-owned WSL2
-distribution. Omit it on later setups with the same helper. Use a new
-private state directory when switching images. The compiler and node
-run in Linux.
+Use `-Provision` once per helper to create the managed WSL2 distribution.
+Use a new private state directory when switching images. The compiler
+and node run in Linux.
 
 ```powershell lsf-command=guest
 . "$WorkspaceScript" -Language rust -Workspace test-stateful `
@@ -99,11 +100,10 @@ The portable test host does not support these scenarios.
 
 ### Prepare a private event stream
 
-On a fresh, stopped workspace, review the
-[fixture limits and permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
-The following command is for the operator of this disposable node. Run it
-once. It starts a loopback TLS broker long enough to create and inspect
-one stream, then stops the broker. The node stays stopped.
+Review the [fixture limits and permissions](../development/installed-transaction-rpc.md#private-aggregate-stream).
+As operator, run this once in a fresh, stopped workspace. It starts a
+loopback TLS broker, creates and inspects one stream, then stops the broker.
+The node stays stopped.
 
 ```shell
 dev prepare-aggregate --workspace "$Workspace" --consent-test-fixtures --step configure --peer-archive "$Inputs/nats-server-v2.14.6-linux-amd64.tar.gz" --output "$Inputs/aggregate-profile.json"
@@ -156,12 +156,10 @@ operator to admit the publication and authorize each operation.
 
 ## 4. Admit the signed publication
 
-Keep two terminals open. The first is for commands. The second runs the
-node in the foreground. In the second terminal use the same inputs and
-private state directory. In the new terminal set `LSF_INPUTS` in Bash or
-`$Inputs` in PowerShell and
-[check the same script](../start/developer-setup.md#verify-the-workspace-script)
-using the saved digest. Then run the appropriate session command once.
+Keep the first terminal for commands. Open a second for the foreground
+node. Use the same private state directory and inputs. Set `LSF_INPUTS`
+in Bash or `$Inputs` in PowerShell, [verify the script](../start/developer-setup.md#verify-the-workspace-script)
+against the saved digest and run the matching command once.
 
 ```bash
 source "$WorkspaceScript" --session-only

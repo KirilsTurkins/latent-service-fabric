@@ -29,27 +29,24 @@ watch mode, see [editing and recovery](../learn/deliver-and-recover-a-capsule.md
 
 | Command | Use it to | Main arguments |
 | --- | --- | --- |
-| `doctor` | Inspect host prerequisites; add a workspace to inspect its node | `--workspace NAME` is optional |
+| `doctor` | Inspect host prerequisites and optionally a workspace node | `--workspace NAME` is optional |
 | `init` | Create a project from an authenticated language template | Destination, `--bundle`, `--template`, `--template-sha256` |
 | `dependencies` | Verify a captured project offline or copy its build inputs | `--project`, optional `--expect-lock`, `--expect-snapshot` and `--copy-to` |
 | `trust` | Approve the project's current build recipe | `--workspace`, `--project`, optional `--expect-snapshot` |
 | `build` | Compile the reviewed project using installed tools | `--workspace`, `--project` |
-| `executable-approval-request` | Explicitly inspect the last owned failed/reaped Rust build's private executable-input request | `--workspace`; no path selector |
+| `executable-approval-request` | Inspect the last failed Rust build's private request after reaping | `--workspace`; no path selector |
 | `prepare-test` | Prepare a stopped disposable node to accept the selected build | `--workspace`, `--consent-test-fixtures`, `--admission trusted-local` or `signed-fixture`; optional `--fixtures FILE` |
 | `editor` | Write optional VS Code process tasks without running them | `--workspace`, `--project`, `--frontend` |
 
-`prepare-test` requires a workspace name starting with `test-`. Select the
-admission profile from the tutorial; do not change it to bypass a rejected build.
-When the recipe or selected tools change, review the change and run `trust` again.
-Changing ordinary application source does not itself approve a new recipe.
+Use `prepare-test` in a `test-` workspace with the tutorial's admission
+profile. Keep that profile if a build fails. For recipe or tool changes,
+review and renew `trust`. Source edits alone never approve a recipe.
 
-The maintained Rust adapter accepts an explicit `--executable-approval
-sha256:...` on `build` or `up --watch`, after review of that exact private request.
-It changes neither the project descriptor nor SDK locks. Changed source, recipe
-or compiler inputs invalidate the selection; watch never reapproves it. See
-[captured Cargo dependencies](../component-development/rust-dependencies.md)
-for request review, cache binding and supported compiler containment. These
-commands need the matching current frontend/helper protocol.
+After reviewing the exact Rust request, pass `--executable-approval sha256:...`
+to `build` or `up --watch` with a matching frontend and helper. The project descriptor
+and SDK locks stay intact. Changes to source, recipe or compiler inputs invalidate
+approval. Watch cannot renew it. See [captured Cargo dependencies](../component-development/rust-dependencies.md)
+for review, cache binding and compiler containment.
 
 Generate editor tasks after creating and trusting the project:
 
@@ -134,13 +131,12 @@ with process memory separately.
 
 ## Test a stateful command
 
-In a stopped, configured development workspace, use
-`dev prepare-state-roots --workspace "$Workspace"` to prepare managed
-state and checkpoint directories. A command test can change durable state.
-Use a disposable node workspace and explicitly select the scenario with
-`--allow-transaction-commands --select CASE_ID`. Follow the
-[installed transaction guide](../development/installed-transaction-rpc.md)
-for namespace setup and the six aggregate templates. Add
+[Check the Linux helper's storage](../development/installed-transaction-rpc.md#check-the-linux-workspace-filesystem)
+before setup. On a stopped, configured test node, run
+`dev prepare-state-roots --workspace "$Workspace"` for state and checkpoint
+directories. [Set up the namespace](../development/installed-transaction-rpc.md)
+for your aggregate template. Commands can change durable state. Use a disposable
+workspace and select one case with `--allow-transaction-commands --select CASE_ID`. Add
 `--with-aggregate-peer` only for the first update with the private fixture.
 Check the returned acknowledgement separately. After a lost reply,
 [inspect the original command](../operations/transaction-recovery.md)
