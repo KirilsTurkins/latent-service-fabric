@@ -111,6 +111,9 @@ captured inputs now. The [dependency walkthrough](application-dependencies.md#ad
 includes a private library with a resource, an ordinary HTTP call and a
 deployment check. Continue below for the standalone greeting.
 
+For C, TypeScript, Java and C#, [generate editor files offline](../development/editor-task-integration.md#generate-types-offline)
+to resolve WIT imports and SDK helpers against this project. Refresh them after
+changing the contract or reviewing new packages.
 You can run the [Go greeting tests](go-authoring.md#test-the-greeting-before-building)
 or [Rust tutorial tests](rust-authoring.md#run-the-tutorial-unit-tests-offline)
 before building. Only run host tests on code you trust.

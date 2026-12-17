@@ -10,6 +10,9 @@ For application development, use [Creating a capsule](creating-a-capsule.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,
 `deploy` and `test`. You do not need the source-build commands below for it.
 
+For WIT declarations and strict editor types, use the
+[installed editor command](../development/editor-task-integration.md#typescript) after `dev init`.
+
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who
 need to work below the packaged workflow.
