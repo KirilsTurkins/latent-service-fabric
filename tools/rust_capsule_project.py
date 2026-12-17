@@ -296,15 +296,28 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     else:
         code = read_file(source / "component.rs").decode()
     wit = read_file(source / "world.wit")
+    host_tests = ""
+    if template in TUTORIALS:
+        host_tests = (
+            "\n## Run trusted unit tests on the host\n\n"
+            "On Linux x86-64 or inside WSL, set `RUST_TOOLS` to the verified Rust toolkit from "
+            "`dev install-tools` and `RUST_PROJECT` to the directory containing `latent.project.json`.\n\n"
+            "```sh\n"
+            '"$RUST_TOOLS/sdk/bin/python" -I -B "$RUST_TOOLS/recipe/tools/rust_capsule.py" host-test "$RUST_PROJECT"\n'
+            "```\n\n"
+            "Append `--filter tests::` or a test name to select tests. This explicitly runs your code "
+            "on the host with Cargo offline, locked and limited to the library. It uses a fresh "
+            "target directory and the installed starter dependencies. Only run it for trusted code. "
+            "A standalone checkout with a populated Cargo cache can use "
+            "`cargo test --locked --offline --lib` here.\n\n"
+            "Check the Wasm component and the deployment separately with `dev build` and `dev test`.\n")
     vendor = sdk_files()
     files = {"src/lib.rs": code.encode(), "wit/world.wit": wit,
              "Cargo.lock": locked_dependencies(name),
              "rust-toolchain.toml": read_file(ROOT / "rust-toolchain.toml"),
              ".gitignore": b"/target/\n",
-             "README.md": (f"# {name}\n\nEdit `src/lib.rs` and `wit/world.wit`; keep `vendor/lsf` unchanged.\n"
-                           "Build with the LSF Rust capsule authoring command described in\n"
-                           "`docs/component-development/rust-authoring.md` in the SDK checkout.\n"
-                           "No provider or capability grant is installed by this project.\n").encode()}
+             "README.md": (f"# {name}\n\nEdit `src/lib.rs` and `wit/world.wit`. Keep `vendor/lsf` unchanged.\n"
+                           "No provider or capability grant is installed by this project.\n" + host_tests).encode()}
     files.update({"vendor/lsf/" + path: data for path, data in vendor.items()})
     transaction_features = ', features = ["transaction"]' if template == "transactional-aggregate" else ""
     if standard.has_logging(selected_runtime):

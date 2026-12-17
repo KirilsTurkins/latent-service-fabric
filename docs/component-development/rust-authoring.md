@@ -4,6 +4,30 @@ For application development, use [Creating a capsule](creating-a-capsule.md).
 That shared tutorial has all six language choices and uses `dev init`, `build`,
 `deploy` and `test`. You do not need the source-build commands below for it.
 
+## Run the tutorial unit tests offline
+
+Only run trusted Rust code on your host. For a greeting, word-count or
+shipping project from `dev init`, use the matching installed Rust toolkit in
+Linux x86-64 or a Linux shell inside WSL. Set `RUST_TOOLS` to the installation
+directory and `RUST_PROJECT` to the directory with `latent.project.json`.
+
+```sh
+rust_sdk() { "$RUST_TOOLS/sdk/bin/python" -I -B "$RUST_TOOLS/recipe/tools/rust_capsule.py" "$@"; }
+rust_sdk host-test "$RUST_PROJECT"
+# In the shipping starter, select one test by name.
+rust_sdk host-test "$RUST_PROJECT" --filter quotes_standard
+```
+
+This runs `cargo test --offline --locked --lib` in a temporary project copy
+using the installed Cargo, compiler, host linker and starter registry.
+It prints the Rust test output and returns Cargo's exit code. For example,
+changing the first expected shipping quote from 650 to 651 reports the
+assertion in `src/lib.rs` and exits with 101. Restore 650 and rerun the test.
+Source paths are relative to `app/`. Host tests can access your machine and
+are never run automatically by build, watch or deployment. Test the packaged
+component and the running node separately. Projects with captured third-party
+dependencies are outside the starter command's scope.
+
 This reference is for compiler integration, custom package signing and direct
 node admission. The complete source recipe is retained here for developers who
 need to work below the packaged workflow.

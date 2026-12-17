@@ -161,6 +161,21 @@ class RustFaultFuelBudgetTests(unittest.TestCase):
 
 
 class RustProjectTests(unittest.TestCase):
+    def test_installed_host_unit_tests_are_offline_and_explicit(self):
+        from tools.rust_host_tests import command
+        sdk = Path("sdk")
+        expected = [str(sdk / "rust/bin/cargo"), "test", "--offline", "--locked", "--lib"]
+        self.assertEqual(command(sdk, None), expected)
+        self.assertEqual(command(sdk, "tests::quotes"), expected + ["tests::quotes"])
+        for invalid in ("--config", "--release", "arg one", ""):
+            with self.assertRaises(ValueError):
+                command(sdk, invalid)
+        with tempfile.TemporaryDirectory() as temporary:
+            for name in project.TUTORIALS:
+                root = project.create(Path(temporary) / name, name)
+                self.assertIn(b"host-test", (root / "README.md").read_bytes())
+                self.assertIn(b"#[cfg(test)]", (root / "src/lib.rs").read_bytes())
+
     def test_published_project_keeps_its_binding_generator_pin_after_the_cli_split(self):
         toolchain = {"contracts": {}, "rust": {"dependencies": {"wit-bindgen": "0.62.0"}}}
         self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")

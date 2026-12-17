@@ -100,6 +100,9 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             descriptor = project.load(author)[0]
             require(descriptor["language"] == language and descriptor["hostAbi"] == host_abi,
                     "maintained-template-language-and-abi-required")
+            if not phase4 and language in {"rust", "go"}:
+                from tools.dev_authoring_checks import host_units
+                host_units(payload, author, descriptor, name)
             trusted = project.trust_identity(descriptor)
             def compile_current():
                 record, content = snapshot.observe(author, descriptor["inputRoots"], tuple(descriptor["exclude"]))

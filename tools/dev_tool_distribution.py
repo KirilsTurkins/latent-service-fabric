@@ -129,11 +129,12 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
     selected_recipe = owner.selected_recipe(ROOT) if language == "rust" else owner.RECIPE
     names = {*selected_recipe, *FRONTEND_DEPENDENCY_RECIPE, *AUTHORING_FRONTEND_RECIPE,
              "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
+             "tools/dev_workflow/tool_inventory.py", "tools/dev_workflow/tool_manifest.py",
              "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
              "tools/dev_workflow/transaction_binding.py",
              "examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"}
     if language == "rust":
-        names.update(("tools/dev_workflow/tool_manifest.py", "tools/dev_workflow/diagnostics.py"))
+        names.update(("tools/guest_authoring_install.py", "tools/rust_host_tests.py", "tools/dev_workflow/diagnostics.py"))
     # The guest compiler selects a frozen manifest from the WIT imports. Its
     # compatibility report must work for each supported surface after install.
     names.update(guest_compatibility_build.HOST_MANIFESTS.values())
@@ -180,7 +181,6 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
         names.add("tools/dev_managed_tools.py")
     if language == "go":
         names.update(go_capsule_project.authoring_inputs(ROOT))
-        names.update(('tools/dev_workflow/tool_inventory.py', 'tools/dev_workflow/tool_manifest.py'))
     if language == "typescript":
         from tools.typescript_guest import runtime_profile, splicer_input
         from tools.typescript_guest.activation_engine import engine_input_paths

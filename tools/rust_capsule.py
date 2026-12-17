@@ -16,6 +16,9 @@ from tools.rust_capsule_build import build
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    host = commands.add_parser("host-test", help="Run trusted host unit tests offline using the installed Rust SDK")
+    host.add_argument("project", type=Path)
+    host.add_argument("--filter", help="Run host library tests whose names contain this substring")
     new = commands.add_parser("new", help="Create a new independent Cargo project")
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=project.AUTHORING_TEMPLATES, default="greeting")
@@ -104,6 +107,9 @@ def main(argv: list[str] | None = None) -> int:
     args = command_line.parse_args(argv)
     authoring = args.command in {"add", "update", "remove", "lock", "resolve", "review-lock", "dependencies", "test", "watch"}
     try:
+        if args.command == "host-test":
+            from tools.rust_host_tests import run
+            return run(args.project, args.filter)
         if args.command == "new":
             result = project.create(args.directory, args.template, args.name, runtime_profile=args.runtime_profile,
                                     **({'event_profile': args.event_profile} if args.event_profile is not None else {}))
