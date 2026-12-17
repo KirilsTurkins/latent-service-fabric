@@ -1,20 +1,12 @@
-# Managed accepted-work closing
+# Verify accepted work at .NET root return
 
-`dotnet-managed-accepted-work-v1` is a compiler-selected derivation for an
-asynchronous component root that explicitly declares the activation runtime,
-monotonic clock, wall clock and random interfaces. Other selections retain their
-existing adapter worlds. This change requires a new guest compilation; an older
-component or native receipt does not qualify it.
+The compiler selects `dotnet-managed-accepted-work-v1` for an async root
+with the activation, monotonic clock, wall clock and random interfaces.
+Rebuild the guest when changing this selection. The
+[application guide](../component-development/dotnet-task-runtime.md) covers
+declarations, deployment and the root-return test.
 
-The compiler authenticates the complete original WASI CoreLib and copies its
-finite registry into a private derived assembly. The derivation changes eighteen
-enumerated Task, builder, queue and context producer bodies, in addition to the
-five existing finite-wait bodies. It preserves the other 44,723 original method
-bodies and all original assembly references. A generated receipt binds every
-original producer body, the derived assembly, captured tool inputs and the actual
-NativeAOT reference. The System.Net.Http derivation retains the actual discarded
-`SendContent` Task; its original transport and request-future error channel stay
-authoritative.
+## Track the original owners
 
 An accepted scheduled Task is registered before scheduling. The original unwrap
 promise retains its completion owner; an independently scheduled inner Task keeps
@@ -37,8 +29,6 @@ Prefetched siblings, required continuation results and active Timer callbacks
 retain custody until their actual owners settle. The
 [timer source](../../sdk/dotnet-guest/tools/http-errors/ManagedWorkTimers.cs)
 keeps provisional timer reservations through cancellation/disposal races.
-These later implementation controls do not turn the original CLR-reference or
-signed programme below into qualification of the current combined source.
 
 The private owner key is added to the original immutable ExecutionContext map.
 The original application AsyncLocal entries and notification arrays remain in
@@ -55,62 +45,21 @@ quiescence. Physical I/O drain follows managed join. Only then are the root and
 metadata owners settled. Dropping a Store or aborting an Exchange is not a
 successful managed join.
 
-`tools/dotnet_managed_work_controls.py` now runs seventeen actual CLR Task controls using
-the production registry source with explicitly separate test dispatcher and ledger
-ports. They cover native admission refusal, real unwrap-inner completion, queue
-rollback, continuation failure before acceptance, queue removal, required async
-work, live descendants during Closing, independent-work refusal, original fault
-identity, observed faults, bounded metadata and opaque or pre-install work.
-These controls do not qualify the production WASI dispatcher, context lowering or
-native ledger. The separate metadata derivation and genuine wit-bindgen C#
-compilation controls also do not execute a guest.
+## Check the failure paths
 
-The owning signed mixed-content campaign preserves its twenty result oracles,
-ten independent-tenant outcomes and original resource ceilings. Its revised
-positive accepted-child premise requires an actual Closing observation while the
-body remains pending. The child sends a checkpoint, receives the controller's
-released 4,109-byte body and awaits a `finally` checkpoint before root success.
-The peer must record pending body, child checkpoint, gate release, completed body
-and finally checkpoint in that order. This adds two charged contacts: 26 mixed
-contacts and 8 tenant contacts. The original two simultaneous requests, eight
-outbound requests per invocation, fuel, memory and deadlines remain unchanged.
+- Queue a task that starts a second task and unwrap the result twice.
+  Observe the independently scheduled inner task and both unwrap results.
+  Losing one alias must not retire another.
+- Let a callback queue work before its root returns. Hold the callback at
+  a timer or provider read and verify that the invocation stays live.
+  Release the wait and check the result, context and physical cleanup.
+- Refuse capacity and exercise a callback fault. Only a confirmed failed
+  insertion may return the reservation immediately. A fault that no caller
+  observed still needs to reach the join.
+- Cancel with outstanding I/O. Inspect managed callbacks and physical I/O
+  separately before accepting shutdown. Invoke again to check that the next
+  tenant receives a fresh Store.
 
-The original `9af3b431816650679c85f3da6ee4f5ad28a8473e` run and its `fc20` node-only
-continuation remain failures. Their request-limit and accepted-child traps do not
-become passing evidence from this source change. The initial managed `5da` attempt
-also remains failed at its unchanged mode 8 oracle. After the source-bound failed
-request abort-cleanup repair, the [owning actual evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-http-mixed-signed-2026-10-21.json)
-at source `bac0d48fb447e1e021624b44712c3bd405542f02`, run `39560991123`,
-job `119091932506`, passes every original 20 mixed and 10 independent-tenant case.
-It includes actual mode 8 typed failure and mode 11 Closing/child/body/finally
-completion, 34 authorized contacts, 30 complete owner retirements and two clean,
-reaped nodes. The native products retain their original `6fd19eab` attribution.
-No post-retired Store callback, unrestricted managed thread, guest timer/queue
-exhaustion or whole Task-runtime qualification is claimed here.
-
-
-Queue removal and enqueue-failure rollback now retain the exact managed queue
-record until the original owner-settlement call returns successfully. A typed
-host settlement error occurs before native token removal and is propagated
-unchanged by the private bridge. A terminal trap can instead occur after a
-successful native settlement; retained managed state is then uncertain and
-must not authorize retry, callback replay, refund or successful root cleanup.
-This ordering change adds no retry loop or owner allowance.
-
-Two added source controls reject the original early-erasure implementation at
-`managed-work-control-queue-token-lost`. The corrected source retains the same
-queued token and original Task owner after the modeled typed refusal, performs
-one settlement attempt and zero control dispatches, and refuses both managed
-join and finalization. The fifteen original controls remain present and pass.
-The read-only queued-token observer exists only in the host test port, never
-in the production copied CoreLib.
-
-The [bounded CLR reference](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-queued-owner-ack-reference-2026-10-24.json)
-uses the existing SDK10.0.303 installation, changing only the staged test copy's
-global.json SDK value; the normal repository and maintained driver remain
-pinned to10.0.100. All seventeen current controls pass and both original-source
-counterfactual cases fail causally within the existing300-second aggregate and
-120-second command bounds. It uses explicit native-ledger, dispatcher and
-context ports, not the real WASI/CoreLib producer. No new NativeAOT component,
-pinned-driver qualification, signed execution, full cost or whole #746
-acceptance is inferred; historical signed receipts keep their original source.
+Use [managed work controls](../../tools/dotnet_managed_work_controls.py) to
+isolate the registry and the [.NET workflow](../../.github/workflows/dotnet-guest.yml)
+for the signed NativeAOT paths.

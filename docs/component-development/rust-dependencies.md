@@ -313,14 +313,10 @@ controls alone, establishes execution for the recorded inputs.
 
 The cancellation-only loop requests zero additional Wasm memory pages through
 stable `memory_grow::<0>`, with both its zero operand and result passed through
-`black_box`. It adds no pages, capability or compiler feature flag. In the
-pinned Wasmtime 48.0.8, bulk copying is charged per byte; the earlier copy loop
-exhausted its original fuel before the running-state observer could cancel it.
-The replacement retains the original fuel, memory, wall-clock, observation and
-single-cancellation bounds. Current hosted evidence must still show an actually
-running activation, an accepted cancellation, its cancelled terminal result,
-retired ownership and a fresh successful call. Source controls do not qualify
-that execution.
+`black_box`. It adds no pages or capabilities. A bulk copy can spend the
+fuel budget before the observer sees a running invocation. Check the
+running state before cancelling. Confirm the cancellation was accepted,
+the result is cancelled, ownership retired and the next call succeeds.
 
 If actual core-module compilation succeeds but component assembly rejects it,
 the Rust builder retains at most 64 MiB of the original core with its source

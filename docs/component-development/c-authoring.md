@@ -128,11 +128,9 @@ HEAD and close the response body before returning metadata. They require a
 HEAD grant; a GET grant does not imply one. For a constructed URL, the backend
 omits a literal fragment from the request target without changing the caller's
 URL; query bytes and percent-encoded characters remain intact. The provider
-still applies its existing destination and encoded-path restrictions. The
-[signed C qualification](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42399974726)
-passed normal HEAD metadata, denial under a GET-only grant with no peer contact,
-HTTP 404 and a fresh successful HEAD on source `ee0b60add5af`. This finite
-local-node result is not a release-publication or complete C runtime qualification.
+still applies its existing destination and encoded-path restrictions. Test
+the HEAD path separately from a GET-only grant. In the denied case the
+peer should see no contact.
 
 For an ordinary GET with a positive `url->offset`, the backend sends a single
 open-ended byte `Range`; the HTTP destination must explicitly allow the `range`
@@ -286,17 +284,6 @@ The first callback used caller-owned state. The second inspected the parsed HTTP
 response, then created and disposed a nested parser while the outer callback
 was running. The missing URL, denied URL, file and glob cases each returned
 after the first callback. Both rebuilt clients passed all ten signed cases.
-
-The [catalogue-free signed programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-outside-capture-signed-2026-10-31.json)
-adds two identity variants of one developer-owned library, not two additional
-independent clients. Both normal builds used a copied SDK source root without
-documentation or catalogue data, with the original outside inputs removed after
-capture. Ordinary constructor/request/destructor calls and the embedded UTF-8
-resource passed both signed runs, followed by idle retirement and clean shutdown.
-SDK, compiler-tool and native-binary receipt identities match the paired run;
-retained native binary bytes were not independently rehashed. These finite
-programmes do not qualify the full #690 HTTP/lifecycle/cancellation/uncertain-POST
-matrix or the complete C cost model.
 
 ## Plain HTTP with neon
 

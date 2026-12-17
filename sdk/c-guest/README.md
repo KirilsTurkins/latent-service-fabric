@@ -13,8 +13,11 @@ The explicit [transactional aggregate template](../../docs/component-development
 uses `lsf/state.h` and `lsf/intents.h` with generated state 0.2 owners and the
 canonical shared transaction type. Callback frames retain borrowed inputs and
 leases until physical retirement, returned buffers have explicit deep close,
-and pages retain their original view. The host owns commitment. The separately
-admitted Phase 4 profile and signed Linux-node matrix are tracked by #389.
+and pages retain their original view. The host owns commitment.
+
+Follow the [stateful guest walkthrough](../../docs/learn/create-a-stateful-capsule.mdx)
+to build and run the capsule. For the calling process, use the separate
+[client walkthrough](../../docs/learn/call-a-stateful-capsule.mdx).
 
 The maintained toolchain is Zig 0.16.0 (`zig cc`, default C11, `wasm32-wasi`, `-O2`),
 wit-bindgen 0.62.0 and wasm-tools 1.256.0. Generated bindings preserve WIT
@@ -26,10 +29,7 @@ unsupported public shapes; see the [guest reference](../../docs/component-develo
 An explicit [C23 resource selection](../../docs/component-development/c-compiled-resources.md)
 enables ordinary `#embed` over captured immutable data and projects declared
 dependency resources into the shared package index. It installs no runtime
-filesystem or writable scratch. The retained
-[source-bound C23 signed receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c23-resources-passed-2026-10-19.json)
-records the earlier resource campaign; the C11 and facility receipts retain
-their own scope. Ordinary closed `fopen`/`tmpfile` behavior is documented in
+filesystem or writable scratch. See the boundaries for `fopen` and `tmpfile` in
 [packaged resources](../../docs/component-development/packaged-resources.md).
 
 The base reactor has a 64 KiB stack, a finite memory maximum and no thread runtime.
@@ -204,9 +204,7 @@ supplied buffer length, reports the full `sockaddr_in` size and clears address
 padding. It works after send-half-close and consumes no provider operation.
 A closed descriptor reports `EBADF`. A new or refused socket reports
 `ENOTCONN`. A terminal I/O error on a previously established connection
-reports `EIO`. The table reuses a closed slot with its peer information cleared. The
-[signed standalone run](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-peer-address-2026-12-03.json) records both connections, the
-unconnected activation and the refusal after revocation.
+reports `EIO`. The table clears peer information before reusing a closed slot.
 
 Selected C source can use `getaddrinfo` and `freeaddrinfo` for strictly dotted
 decimal IPv4 addresses and decimal ports from 0 through 65535. With a service
@@ -393,7 +391,6 @@ code cache; it does not claim production sizing or a full 100k-scale result.
 Failed builds retain `BUILD-FAILED.json` and bounded compiler logs. Observations
 bind captured inputs, actual tools and outputs; they are operator assertions,
 not authenticated source or a complete transitive SBOM. Demo signing occurs
-only after compilation in a separate process. The human newcomer review remains
-the separate #345 gate.
+only after compilation in a separate process.
 
 For source and archive builds, run the [C capsule checks](../../docs/development/c-capsule-qualification.md).

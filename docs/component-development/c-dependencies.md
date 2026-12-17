@@ -257,14 +257,6 @@ through the normal workspace recovery commands before any retry. These commands
 require an authenticated frontend project descriptor; a flat direct capsule uses
 the signing and node workflow in [C authoring](c-authoring.md).
 
-The [October 2 lifecycle controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-dependency-authoring-lifecycle-2026-10-02.json)
-record 19 new authoring cases and 47 existing C/static/dependency regressions on
-pinned Linux Python 3.13.5, with no skips. They exercise real declaration edits,
-capture, lock verification, private HTTPS success/denial, trust invalidation and
-the nested recipe's input consumer. Their component/archive tests explicitly
-stop at the compiler boundary; final-source compilation and signed-node/watch
-qualification remain necessary before those paths are considered complete.
-
 The build materializes only the verified offline closure, compiles actual
 captured sources through the maintained Zig C/component recipe and binds its
 source/include/configuration, compiler, runtime and library identities to
@@ -383,6 +375,7 @@ Source invocations retain the same-tree controller seam. Staged recipes require
 both explicit frontend options and never search for another controller through
 `PATH` or Python imports. Executable selection does not authorize a changed
 application recipe or dependency graph; use the existing `dev trust` workflow.
+
 ## Signed dependency watch qualification
 
 The Developer tools C job runs `tools/run_c_dependency_watch_ci.py` after the

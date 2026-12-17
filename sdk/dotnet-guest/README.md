@@ -13,8 +13,11 @@ The explicit [transactional aggregate template](../../docs/component-development
 adds disposable `State.Command`, `State.Query`, `State.Page` and logical
 `Intent` owners. Nullable options preserve absence, bytes preserve opaque
 versions, and `ulong` preserves every sequence bit. Generated resource drop order
-and WIT metadata remain exact. The separately admitted Phase 4 profile and
-signed Linux-node transaction execution matrix are tracked by #389.
+and WIT metadata remain exact.
+
+Follow the [stateful guest walkthrough](../../docs/learn/create-a-stateful-capsule.mdx)
+to build and run the capsule. For the calling process, use the separate
+[client walkthrough](../../docs/learn/call-a-stateful-capsule.mdx).
 
 ## SslStream client TLS
 
@@ -195,4 +198,3 @@ nine SDK builds, the ten shared runtime cases, disposable-owner misuse tests,
 signed enforced-node workflow, memory/deadline/cancellation/trap recovery and
 the six verbatim Bash guide steps. CI retains failed attempts and immutable
 source inputs too. Local typechecks alone are not qualification evidence.
-Release publication remains on hold; this does not close human review #345.

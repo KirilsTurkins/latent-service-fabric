@@ -40,28 +40,10 @@ provider at build time. Fresh activation Stores own their stream/error state.
 This synchronous path requires no new timer, runtime scheduling permission or
 authority ledger; concurrent/async logging qualification remains separate.
 
-The [source evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-standard-logging-source-2026-10-16.json)
-contains the actual locked TeaVM model, 39 host source checks, undeclared
-compilation without a log facade, real WIT/C/Java generation and 12 reference
-JDK runs. These are source and reference controls. The existing Java gate now
-also builds an outside-checkout signed logging component and selects 16 actual
-invocations: UTF-8 stdout, stderr/newline, primitive/append formatting, exact
-256-byte boundary, malformed bytes, exhausted budget, host message rejection,
-sink rejection/refund, trusted correlation and fresh stream state. All original
-nine SDK components, commands and job limits remain.
-
-The later [full Java job passed](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38965794539/job/117191817850)
-at source `774560a985638cc285c1947db9d7fc8b32d269dd`, testing merge
-`af31844bbe2678d414ec97c374c875f2a135fcaa`. Its signed standard-console test
-completed the sixteen invocations above, and all thirteen SDK runtime tests
-passed with no ignores. Retained receipts verify unchanged before/after inputs
-and all 354 selected source paths against the branch and tested merge. In the
-reviewed current development composition, the only selected-path difference is
-the separately reviewed optional scalar-alias provider schema; it changes no
-required/default selection or logging SDK, compiler or fixture bytes. The dated
-source evidence remains source/reference proof, distinct from this signed
-execution. These observations bind to those exact inputs; future changes to
-selected inputs require their own qualification. Deployment and release installation require their own checks.
+Use the [Java workflow](../../.github/workflows/java-guest-feasibility.yml)
+to check compilation and the signed guest. Include a missing log grant,
+a message at the byte ceiling and the first write over budget. Inspect
+each stream's error state as well as the actual host records.
 
 The contract is compared with the
 [JDK PrintStream documentation](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintStream.html)

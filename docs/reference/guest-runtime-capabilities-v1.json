@@ -194,7 +194,7 @@
       },
       "evidence": [
         "docs/development/go-runtime-admission.md",
-        "docs/development/go-runtime-costs.md",
+        "docs/development/go-runtime-queued-ownership.md",
         "docs/testing/evidence/go-queued-work-signed-2026-10-21.json",
         "docs/component-development/go-authoring.md"
       ],

@@ -26,8 +26,10 @@ adds `state.Command`, `state.Query`, `state.Page` and the logical `intents.Inten
 builder. Versions remain `Uint8Array`, full-width sequences remain `bigint`,
 and declared enum errors remain typed results. Shared owner cells retain the
 original view during page calls and exclude close while calls/pages remain live.
-The separately admitted Phase 4 profile and signed Linux-node execution matrix
-are tracked by #389.
+
+Follow the [stateful guest walkthrough](../../docs/learn/create-a-stateful-capsule.mdx)
+to build and run the capsule. For the calling process, use the separate
+[client walkthrough](../../docs/learn/call-a-stateful-capsule.mdx).
 
 The [standalone reachability example](../../docs/component-development/typescript-node-net.md#run-the-signed-reachability-example-on-a-standalone-node)
 creates an external project, builds its published npm client, and grants that
@@ -167,7 +169,5 @@ Only `qualification.json` with `status: passed` is complete execution evidence.
 own diagnostics. Synthetic value/broker models live only under `tests/model`;
 they are neither exported by the SDK nor captured in application projects.
 Their unit tests are supplementary, not provider or node qualification.
-Newcomer review #345 and release publication
-approval remain separate requirements.
 
 Ordinary Date/performance compatibility uses the explicitly selected [standard clock boundary](../../docs/component-development/typescript-standard-clocks.md). Undeclared current-time reads fail concretely; deterministic Date arguments/parsing remain available. Its finite signed campaign is pending.

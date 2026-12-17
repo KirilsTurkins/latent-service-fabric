@@ -198,20 +198,14 @@ existing build deadline and activation limits are unchanged. This restriction is
 applied when the initializer is reached, and does not qualify timer execution.
 
 Keep the selected world and exported contracts in the project tenant's namespace.
-The isolated example signer uses tenant `examples`. The normal full activation
-build and its first signed execution attempt are recorded in
-[Java activation fibers](../runtime/java-activation-fibers.md); that invocation
-failed and does not establish complete CompletableFuture execution support.
-
-Historical compiler failures, bounded observations and the successful remedy are
-recorded in [Java activation fibers](../runtime/java-activation-fibers.md#compiler-diagnostics-and-measured-construction).
-They retain their original source, limits and completion boundaries.
+The isolated example signer uses tenant `examples`. See
+[Java activation fibers](../runtime/java-activation-fibers.md) for scheduling,
+initialization, accepted work and failure handling.
 
 `--read-only-cache /path/to/modules-2` selects a verified immutable Gradle
 dependency cache. Gradle writes locks and updates to the build's private home.
-Choose one cache mode per build. Profile selection does not change invocation
-limits or establish complete Java concurrency qualification; the measured
-boundaries are described in [Java activation fibers](../runtime/java-activation-fibers.md).
+Choose one cache mode per build. The runtime budget remains independent
+of compiler caching.
 
 ## 3. Sign for this local experiment
 
@@ -497,10 +491,8 @@ sources and resource digests are bound to compiler evidence. Existing projects
 keep their immutable SDK locks; selecting a new SDK port requires a reviewed
 SDK snapshot rather than modifying an old vendored lock.
 
-[The immutable-resource qualification history](../testing/java-library-ingestion.md#historical-immutable-resource-qualification)
-retains the class-library model, original two-library result, source identities
-and finite signed-node observations. It does not replace the remaining complete
-runtime and hostile-input requirements.
+Check the [resource and dependency workflow](../testing/java-library-ingestion.md)
+when a JAR loads data during initialization.
 
 A private Maven feed uses the environment pair
 `LSF_REGISTRY_<REPOSITORY_ID>_USERNAME` and
@@ -519,45 +511,26 @@ trust settings unchanged. A changed certificate invalidates the reviewed native
 inputs; resolve and review again. Private keys and uncaptured or transient paths
 are rejected, and the private truststore is destroyed with the resolution stage.
 
-[The measured private Maven fixture](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-private-maven-capture-2026-10-02.json)
-used the maintained CLI with a real authenticated HTTPS repository, the pinned
-JDK and Gradle, and a newly selected private JAR. All seven controls passed:
-wrong or missing credentials, an incomplete pair and an untrusted CA fail;
-offline verification succeeds after the peer stops; changed certificate or JAR
-bytes fail and restoring the original bytes restores the captured identity.
-The fixture preserved SDK and JDK inputs and found no credential or private TLS
-key in the captured project. This capture proof does not qualify installed
-frontend test/watch or annotation-processor execution.
+For a private repository, check resolution with missing credentials and
+an untrusted issuer as well as a valid identity. Stop the repository and
+repeat offline verification. Review changes to JAR or trust material
+before accepting an updated capture. Keep credentials and private keys
+out of the project.
 
 Contributors can repeat the selected pure-library, resource and declared-error
 boundary with the separate [native dependency control](../testing/java-library-ingestion.md).
 It captures two public direct libraries, their transitive closure and two
 independent local JARs before a network-disabled compile and signed node run.
 
-The [15 October native control](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-dependency-ingestion-2026-10-15.json)
-records a fresh network-disabled build and enforced ordinary-node execution of
-that exact library graph, resource and declared-error recovery. The independent
-approved annotation-processor control also passed actual source-ownership
-negatives, host containment and three signed-node calls with clean shutdown.
-Both controls retain their actual source, component and native-product identities;
-the remaining installed/private and failure-lifecycle gates stay explicit.
-
 ## Source-pinned compiler profile and measured component construction
 
 The Java SDK builder can seal the authenticated `lsf-private-scalar-v1`
 compiler and sysroot into the existing `sdk/managed.zip` distribution, together
 with its canonical inventory, source-bound qualification receipts and notices.
-The existing installer expands regular files; normal Java compiler admission
-checks the complete installed inventory and source-owned profile. Explicit
-original WASI-SDK29 remains supported, and the independent historical
-feasibility helper keeps its original explicit SDK. This uses the existing SDK
-builder and installer; it does not publish a release or add an application
-compiler-selection option.
-
-[Compiler evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-private-scalar-compiler-2026-10-25.json)
-binds the authenticated compiler, unchanged generated C and successful component
-construction. [The detailed record](../runtime/java-activation-fibers.md#compiler-diagnostics-and-measured-construction)
-keeps measured sizes, original failures, distribution checks and qualification limits.
+The installer expands regular files and checks the installed inventory
+and compiler profile. The builder also accepts the explicit WASI SDK 29
+path. For a construction failure, check the selected inputs and
+[compiler diagnostics](../runtime/java-activation-fibers.md#compiler-diagnostics-and-measured-construction).
 
 Prepared compiler inputs use the existing untrusted compiler archive cache,
 under `LSF_DEV_COMPILER_CACHE/java-prepared/<sha256>.archive`. Successful
@@ -574,39 +547,13 @@ entries or supply the existing builder-only `LSF_DEV_JAVA_COMPILER_INPUT`
 directory containing `producer.zip` and `public-compiler.json`. Both files must
 match the checked-in identities. Missing or altered inputs fail closed;
 there is no alternate compiler, permissive version gate or automatic rebuild.
-The source control exercised archived-input seeding, a real filesystem cache
-hit with expired source dates, tamper refusal, a tokenless cold miss and an
-otherwise matching expired origin refusal. No compiler or product check was
-repeated for this cache-only source change.
-
-## Retained public fibers through the normal signed node
-
-[The 26 October runtime receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-retained-fibers-runtime-2026-10-26.json)
-records all twelve original signed calls on a source-matched v11 host without
-Java/component recompilation.
-
-## Published worker libraries through the normal signed node
-
-[The worker-library receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-published-workers-runtime-2026-10-26.json)
-records twelve signed calls using ordinary Commons Lang3 3.14.0 and Hutool Core
-5.8.40 factories, one normally compiled component and a source-matched v12 host.
-All returned `42`, created fresh Stores and reached zero in the seven reported idle
-counters. Original Maven archives and deterministic selected JARs are separately
-bound. No application executor was injected; fixture callbacks use the existing
-declared activation wait and private JDK wait reference.
-
-The receipt also preserves 36 earlier thread/I/O/JDK-timer calls as separate v11
-evidence from the failed normal authoring run. Neither those observations nor the
-new twelve are retagged as later native cohorts. See the [runtime matrix](runtime-capabilities.md#java) for the scope of the Java profile.
 
 ## Concurrent socket reads and writes
 
-The signed socket workload uses a Java monitor to signal that the reader thread
-has started. The peer holds its reply until a sibling thread writes on the same
-socket and the runtime reports a pending read. On three fresh nodes the sibling
-wrote byte 46, the waiting reader received byte 47, and each invocation charged
-one connection. The [signed socket runs](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-socket-monitor-rendezvous-2026-12-05.json)
-record the peer events, consumption, and counters after cleanup.
+A socket can have one read and one write in progress. To check a library
+that shares the connection, let the peer hold its reply until a sibling
+has written on the same socket. Confirm the original pending read and
+the single connection independently.
 
 A sibling can call `Socket.close()` while a read or write is blocked. Grant
 `shutdown` and `close` on the same endpoint. The SDK marks the Java socket
@@ -673,22 +620,18 @@ have all completed. A caller that retains the Thread can still join it again.
 Starting it again throws `IllegalThreadStateException`. A failed or uncertain
 settlement keeps its original owner through cleanup.
 
-The signed Java application joined one worker twice and observed both the worker
-and its 64 KiB payload through weak references. While the join callback was still
-on the stack, both remained reachable. On a later timer turn the collector cleared
-both references on each of two tenants. The original component retained both
-objects at that same point. Both builds rejected restart and a fresh invocation
-on each tenant saw no previous worker state. The [signed observations and per-call costs](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-completed-thread-gc-2026-12-04.json)
-include both components, the ordinary JDK reference and the original guest limits.
+A worker and its captured data can remain reachable until the join callback
+returns. Check collection after the scheduler runs again. Use a fresh
+activation to check that worker-local state cannot reach the next tenant.
 
 ## Ordinary scheduled executors and published timers
 
-[The scheduled-library receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-scheduled-libraries-runtime-2026-10-26.json)
-records sixteen signed calls on a source-matched v14 host: twelve unchanged
-Commons TimedSemaphore default-factory calls and four pending default
-CompletableFuture/shutdown-rejection calls. All returned `42`, created fresh
-Stores and retired the seven reported idle counters. Actual JDK/source/model
-controls passed. The test exercised these scheduling paths only.
+Select the [Java fiber runtime](../runtime/java-activation-fibers.md#executors-and-futures)
+for ordinary scheduled work. Libraries such as Commons TimedSemaphore can
+use their default factory. Allow capacity for the scheduled executor,
+timer and worker. A submission after shutdown can be rejected. Check
+the [scheduled library cases](../../.github/workflows/java-scheduled-library.yml)
+when changing a library or its initialization path.
 
 ### Buffer lifetime across a scheduled mail task
 

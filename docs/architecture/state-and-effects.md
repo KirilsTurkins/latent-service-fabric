@@ -2,15 +2,15 @@
 
 [ADR-0062](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
 defines host-owned serializable commands, durable outcomes and independent bounded
-queries. Its [executable reference model](../../crates/latent-commit/src/model/mod.rs)
-and schedules establish decision consistency, not storage/power-loss, authenticated
-runtime or physical cleanup proof. Runtime enablement belongs to the implementation
-owners below. Stateless activations retain their existing capability profile.
+queries. Use the [executable reference model](../../crates/latent-commit/src/model/mod.rs)
+to reason about decision order and the [storage profile](../testing/transaction-store-engine.md)
+to check persistence assumptions. Stateless activations keep their existing
+capability profile.
 Development additionally installs the explicit `lsf-host-abi-phase4-v1` command,
 query and intent profile through the
 [configured transaction runtime](../development/installed-transaction-rpc.md).
 It requires protected storage, current namespace/result/effect authority and
-the signed companion; it is not enabled by an ordinary stateless deployment.
+the signed companion. An ordinary stateless deployment does not enable it.
 Management receipts and the audit journal alone do not provide an application
 transaction. See the [activation lifecycle](../activation-lifecycle.md) and
 [transaction recovery](../operations/transaction-recovery.md).
@@ -111,8 +111,10 @@ For an installed logical-runtime profile, root method/Promise/Task return alone
 is insufficient. Required accepted work/continuations settle under the original
 authority, budget, deadline and language-specific error rules before staging
 closes. The owned plan has no mutable guest references; late staging/wakeups cannot
-change it. #388 proves any newly advertised composition. Separate SDK runtime
-ports #736/#741–#746 are not prerequisites of core Phase 4.
+change it. A library using ordinary HTTP inside the handler performs an immediate
+operation. To deliver work after commit, stage an intent through the signed
+transaction binding. Review [the guest authoring limits](../component-development/transactional-authoring.md)
+before combining a library with a transaction.
 
 Cancellation winning before the final fence prevents commitment. Once irreversible
 I/O may have started, timeout/disconnect/dropped waiters are not abort proof. Keep
@@ -268,29 +270,17 @@ and [fixed migration](fixed-aggregate-offline-migration.md) pages for their exac
 installed owner and format boundaries. They share one engine but do not share
 an implicit permission or automatic resume policy.
 
-## Implementation and evidence owners
+## Follow a command through the system
 
-| Required work | Owners |
-| --- | --- |
-| Decision/model and engine/contracts | #380/#381/#382: this ADR/model, one qualified embedded store, exact WIT/RPC and six-compiler/boundary vectors. |
-| Shared state and command lifecycle | #383/#384/#385/#386/#387/#388: protected owner, sealed namespace authority, bounded serializable OCC, physical atomic envelope, recovery/rejection/attempt fences and shared activation/cleanup. |
-| Independent query and shared HTTP | #408/#409: fresh views/stale edits and reusable application command/query/authorized result recovery. |
-| Six guest integrations | #389/#718: Rust, C, TypeScript, Go, Java and C#/.NET actual components/templates; #718 is the Java slice. |
-| External work and entities | #390/#391/#392/#393/#394/#395: authority/independent lifetime, bounded dispatcher/claims/uncertainty, real JetStream/qualified HTTP, active entity lanes and transactional inbox/acknowledgement. |
-| Durable lifecycle and operations | #396/#397/#398/#399/#400: immutable payloads, linked quotas/retention/GC/recovery reserve, schema/format migration/rollback, backup/paused restore and scoped CLI/management/audit. |
-| Clients and application | #401/#402: six existing external transports separately from guests, and one maintained stateful/browser product over shared query/HTTP with six-language examples. |
-| Integrated acceptance | #403/#404/#405/#406/#407: crash/adversarial and separate language maps, measurements, native/developer distribution/upgrades, versioned published guides and complete collective decision for epic #379. |
+| Task | Where to start | What to check |
+| --- | --- | --- |
+| Implement the guest | [Create a stateful capsule](../learn/create-a-stateful-capsule.mdx) | Select the command, query and intent bindings. Review the schema and permissions and close each read view or page. |
+| Call from another process | [Install](../learn/install-a-transaction-client.mdx) and [call with a client](../learn/call-a-stateful-capsule.mdx) | Keep the original command identity and the caller's result-read authority through a lost reply. |
+| Serve a browser | [HTTP contract](../development/transaction-http-v1.md) and [stateful reference](../../examples/stateful-reference/README.md) | Distinguish stale edits from technical conflicts. Recover a command through the same tenant and authorized user. |
+| Inspect a pending effect | [Recovery guide](../operations/transaction-recovery.md) | Read the durable outcome before deciding whether another provider attempt is safe. |
+| Change or restore a store | [Retention](transaction-retention.md) and [checkpoint](../development/transaction-checkpoint.md) | Check identity holds, pending payloads, recovery reserve and the restore epoch before restarting dispatch. |
 
-The [ADR threat/failure table](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md#threat-and-failure-handoff)
-assigns storage, authority, cancellation, retry, restore, migration, clock and future
-cluster fences. Each child owns focused positive/negative/physical-cleanup proof;
-#403 aggregates it without becoming an implementation prerequisite. The first
-public recovery slice lands incrementally through #400/#401, without replacing
-the all-six guest/client, provider, operations, browser and guide gates.
-
-Model schedules do not authorize production storage, unsupported platforms,
-clustering or a release. Phase 5 owns replication/failover; Phase 6 owns durable
-cross-invocation workflows/continuations/compensation. The separate SDK Libraries
-milestone is not a completion prerequisite. Historical evidence/ADRs retain their
-original identities, supported stateless APIs stay valid, and final public release
-requires separate authorization.
+The [failure analysis](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md#threat-and-failure-handoff)
+covers storage, authority, cancellation, retry, restore, migration and clock
+failures. The runtime has a single writer. Cross-node failover and durable
+application continuations remain outside this profile.

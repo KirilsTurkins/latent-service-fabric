@@ -178,8 +178,8 @@ before copying payload. Actual peer retirement precedes the cleanup claim, while
 the retained facade still holds its original memory charge. Finalizing the
 original budget does not release that owner or permit its frozen report to change.
 Only a distinct fresh activation opens the second connection, and it performs no
-second mutation. Broader language middleware and protocol retry behavior remain
-part of the unqualified workload matrix.
+second mutation. Test the middleware separately for application-level
+retries. See the [client matrix](../testing/outbound-stream-conformance.md#finite-protocol-and-language-matrix).
 
 The signed node cases bind their observed component digest, frozen network WIT,
 binary builders, package source and exact provider configuration before signing.
@@ -199,7 +199,7 @@ configured observer reports unavailable without fabricating zero counters. The
 CLI accepts only the ten defined stream counters and that exact unavailable
 reason; unknown fields and provider error text remain rejected.
 
-The #737 decision defines the profile. Follow [operator installation](outbound-stream-operator.md)
-for #739 and the [adversarial controls](../testing/outbound-stream-conformance.md)
-for #740. The development node rejects the ABI's `host-tls` choice. The
-signed encrypted clients in the language report negotiate TLS inside the guest.
+Follow [operator installation](outbound-stream-operator.md) and the
+[client checks](../testing/outbound-stream-conformance.md). The
+development node rejects the ABI's `host-tls` choice. The signed
+encrypted clients negotiate TLS inside the guest.

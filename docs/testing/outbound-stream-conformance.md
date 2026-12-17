@@ -1,15 +1,11 @@
 # Outbound-stream adversarial conformance
 
-This is the shared fixture and signed-node test owner for the
-[accepted outbound profile](../runtime/outbound-stream-profile.md) and
-[#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740).
-It does not replace the individual language ports, the protected operator
-workflow, or #694's cross-language aggregate. The
-[qualification status](../runtime/outbound-stream-qualification.md) and
-[kernel accounting contract](../runtime/outbound-stream-kernel-accounting.md)
-retain their original evidence and outstanding gates.
-
-The [six-language socket report](sdk-network-qualification.md) collects the original signed client jobs for a single source revision.
+Use the [bounded stream profile](../runtime/outbound-stream-profile.md)
+when checking a library that opens a TCP socket. Start with a controlled
+loopback peer and a development provider. Compare what the client saw
+with what the peer accepted and what the node still owns. If a reply
+is lost after the peer accepts a message, the application cannot infer
+that sending it again is safe.
 
 ## Execution boundaries
 
@@ -17,105 +13,35 @@ The [six-language socket report](sdk-network-qualification.md) collects the orig
 | --- | --- | --- |
 | [Gated SMTP peer](../../tools/outbound_stream_adversarial.py) and its [tests](../../tools/tests/test_outbound_stream_adversarial.py) | Real bounded loopback exchanges, controlled reply loss/reset/half-close, finite hostile responses, native Python client behavior and actual peer descriptor closure. | A signed component, any of the six language ports, guest parser/TLS bounds, provider retirement or kernel final free. |
 | [Signed-node controls](../../crates/latent-wasmtime/tests/local_service/outbound/conformance.rs) in the existing `local_service` target | Signed/admitted canonical resource guests, real node/broker/provider/transport, terminal traps, resource misuse, oversized writes, partial-frame EOF, actual owner checks and subsequent fresh work. | Unchanged language libraries, cross-tenant isolation, a production installation, or measured allocator/kernel peaks. |
-| Individual language and operator owners | Their exact source-bound execution receipts, interpreted within their declared scope. | A pass inherited from another language, a peer-only observation, or a historical receipt relabelled as current. |
+| [Installed clients](sdk-network-qualification.md) and [operator checks](../runtime/outbound-stream-operator.md) | The actual client, runtime, endpoint grants and provider used in the run. | Compatibility of a different version, profile or host. |
 
 The signed fixture uses the existing qualification provider installation and
 normal package admission, activation manager, scheduler and Wasmtime backend.
-Its node-load sample is the existing synthetic healthy fixture; actual quota,
-authority and owner checks are not replaced. The signed source observation
-includes the component builders, parent/child outbound test sources, owner
-composition, network WIT and actual endpoint configuration. This is not a
-whole-checkout build provenance or an independent approval.
+The node-load sample is synthetic. The test still exercises quota,
+authority and ownership on the node. Check the component builder,
+network WIT and actual endpoint configuration when reproducing a run.
 
 ## Finite protocol and language matrix
 
-The accepted profile owns compiler/runtime pins and the finite default-path
-workloads: Rust `TcpStream`/lettre, C POSIX sockets/libcurl SMTP, Go
-`net.Conn`/`smtp.Dial`, Java `Socket`/Angus, TypeScript `net.Socket`/Nodemailer,
-and .NET `NetworkStream`/MailKit. This owner adds no package allow-list and
-selects no substitute runtime or version.
+Use [Choose network access](../how-to/choose-network-access.md) to
+prepare each project. Run the same application against a reference
+implementation and as a signed component. Keep the selected transport,
+peer barriers, application bytes and policy fixed for the comparison.
 
-The following observations exercised standard socket APIs inside admitted
-components. Each link identifies its own compiler, runtime and node inputs.
-
-| Language | Standard I/O observed on the signed node | Approved SMTP workload |
+| Language | Standard socket check | Mail and TLS boundary |
 | --- | --- | --- |
-| C | A numeric libcurl multi handle drove two pending transfers. The sibling completed after a callback refused data, and removing a waiting handle closed its socket. [Simultaneous transfers](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-simultaneous-http-2026-12-06.json) Two pthreads each completed a blocking easy transfer while the other held an open socket. Callback refusal and premature EOF affected the original handle. [Pthread transfers](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-blocking-pthreads-2026-12-06.json) The named IPv4 libcurl client passed 45 signed cases across four independently granted nodes. Two same-origin requests reused one TLS connection. A forced reconnect opened a second connection. An HTTPS redirect kept authorization on the original origin and removed it on a granted second origin. A denied redirect made no contact with its target. [Redirect and callback results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-https-redirects-and-responses-2026-12-06.json) [HTTPS connection reuse](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-persistent-https-2026-12-06.json) A separately admitted C resource service ran its own pthread after a cancelled POST. Libcurl completed a fresh HTTP request after the foreign worker trapped. [Single-cell tenant recovery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-foreign-pthread-recovery-2026-12-06.json) | libcurl 8.23.0 delivered over guest TLS 1.2 and 1.3. On loss of the final reply the peer accepted the message once and the original stream journal recorded one uncertain final write. [Stock, signed and peer results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json) |
-| Go | Two outside modules use the published go-smtp client with an RxGo worker and backoff timer. Both signed nodes exercised the normal TCP grant, HTTP-only denial and revocation. [Installed TCP](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-published-smtp-outside-module-2026-12-04.json) | Stock and signed clients delivered over TLS 1.3, handled recipient refusal and lost the final reply after a single 56-byte peer commit. A fresh call delivered again. [Installed delivery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-installed-smtp-delivery-2026-12-06.json) |
-| Java | Ordinary Socket and InetSocketAddress preserved the hostname grant. A second thread wrote while the first waited for a reply on the same connection. All five default socket factory overloads matched stock JDK 25. An address made from caller-supplied bytes required a numeric grant. [Default factories](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-default-socket-factory-2026-12-06.json) [Hostnames](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-socket-hostnames-2026-12-05.json) Â· [Duplex](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-socket-monitor-rendezvous-2026-12-05.json) | The published Angus WriteTimeoutSocket closed a blocked write on its own scheduled deadline. A subsequent call succeeded. [Angus SMTPTransport](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/49176289055/job/151278471745) then sent a fixed MIME message with the ordinary socket and timeout settings. The ungranted port saw zero contacts. [Angus reader](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-published-angus-reader-2026-12-03.json) Â· [Successful writes](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-angus-owned-socket-deadline-2026-12-06.json) Â· [Pending read and write deadlines](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/java-angus-pending-socket-close-2026-12-06.json) |
-| Rust | Stock and signed TcpStream clones shared nonblocking mode and distinguished a pending read from data and EOF. Two independently named packages using lettre 0.11.25 and socket2 0.6.5 matched stock plaintext SMTP for delivery, recipient refusal and a lost final reply. [TCP controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-tcp-nonblocking-2026-12-06.json) Â· [SMTP results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-lettre-standard-smtp-2026-12-06.json) Â· [Required guest STARTTLS](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json) | Two independently published Rust services reused one cell after plaintext and STARTTLS reply loss, a foreign trap, certificate refusal and stream revocation. [Single-cell Rust recovery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/rust-smtp-foreign-resource-recovery-2026-12-06.json) Hostname resolution, pooling and kernel final-free measurements remain open. |
-| TypeScript | The published is-port-reachable client connected on the installed node. Ordinary Node socket iteration delivered both chunks and released the stream on early return. [Installed client](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/stream-operator-standard-client-2026-12-03.json) Â· [Socket iteration](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-socket-async-iteration-2026-12-05.json) The signed guest also ran the released Nodemailer MIME encoders, SMTP DATA framing and attachment type lookup. The POSIX path operations and stream pipelines use guest-local memory. [MIME byte streams](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json) Â· [Promise pipelines, abort and closure on three nodes](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json) | Nodemailer 10.6.3 parsed the SMTP endpoint that the signed client connected to. Stock Node and the capsule exchanged data over direct TLS 1.3 and upgraded TLS 1.2, and both rejected the wrong peer name. The published DKIM stream also matched stock Node on split and joined bodies and on an empty body. Hashing used the existing pinned `@noble/hashes` library. [Body hashes and capability-scoped randomness](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-body-hash-2026-12-08.json) Stock Node and the signed component delivered the same plaintext message using `createTransport` and `sendMail`. [Loopback SMTP delivery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-delivery-2026-12-12.json) [Mail address and TLS results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-addressing-2026-12-08.json) |
-| .NET | Two outside NuGet packages connected using IPv4 strings and address lists, read a split reply and observed EOF after a send half-close. Both ran 17 signed cases. [NativeAOT socket results](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-numeric-name-connect-2026-12-06.json) MailKit 5.0.0 completed SMTP over buffered and unbuffered TCP streams with the configured guest host name. A timed-out read recovered on the same connection. A stalled write delivered a verified 32,768-byte prefix before retirement. [Signed SMTP and deadlines](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-mailkit-networkstream-deadlines-2026-12-06.json) | MailKit sent a MimeKit message over the public stream overload, reported recipient and DATA rejections, and raised a protocol exception after the peer accepted a message and lost the final reply. The fresh invocation delivered once. [MailKit delivery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json) The managed TCP profile also runs the ordinary host-and-port overload for all four delivery outcomes. Numeric APM connect preserved its callback state and execution context. [Direct MailKit connections](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-mailkit-default-host-delivery-2026-12-07.json) MailKit delivered a complete message through guest SslStream over direct TLS 1.3 and STARTTLS 1.2. Both runtimes rejected the wrong peer name. [Verified TLS delivery](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/dotnet-mailkit-tls-2026-12-08.json) |
+| C | Check concurrent libcurl multi handles, callback refusal and early EOF. A refused transfer must leave its sibling usable. | [libcurl SMTP](#released-c-smtp-client) checks the envelope, bytes and lost final reply. Guest TLS and named IPv4 need the corresponding build inputs. |
+| Go | Exercise `net.Conn` from outside modules with a worker and backoff timer. Keep the original error after a reply is lost. | Compare plaintext and [guest STARTTLS](../development/go-smtp-starttls.md) separately. Check recipient refusal, a single peer commit after reply loss and recovery on a fresh call. |
+| Java | Check the hostname grant across `InetSocketAddress` and `Socket`. Keep a read pending during a second thread's write. | Exercise Angus `WriteTimeoutSocket` and the public `SMTPTransport` constructor. Use separate JSSE tests for certificate validation. |
+| Rust | Check that `TcpStream` clones share nonblocking mode and distinguish a pending read, bytes and EOF. | Check lettre over plaintext and [required STARTTLS](../component-development/rust-authoring.md#required-starttls-with-lettre-and-rustls). Reuse the cell after reply loss, certificate refusal and revocation. |
+| TypeScript | Test `net.Socket` iteration, split replies and early iterator return with the [import runtime](../component-development/typescript-node-net.md). | Compare the Nodemailer `createTransport` and `sendMail` plaintext message with Node. Test MIME encoding, DKIM body hashes, direct TLS and STARTTLS independently. |
+| .NET | Exercise IPv4 strings and address lists, send half-close, split replies and recovery after a timed-out read. | Configure a [public guest name](../component-development/dotnet-authoring.md#configure-the-public-name-seen-by-a-socket-guest) before constructing MailKit. Check the stream and host/port overloads, recipient and DATA rejections and a lost final reply. |
 
-Each language uses its own emitted component. Provider rotation, quarantine and
-kernel retirement remain shared qualifications under the provider and operator
-owners.
-
-The configured standalone TCP provider has run the published Go SMTP client.
-The ordinary outside module owns the unchanged mail source and the application
-calls its exported function. The resolver captured `go-smtp` v0.26.0,
-RxGo v2.5.0 and backoff v4.3.0 through that module. The build used the
-reviewed input store after the module's original directory was removed. A
-second application used a different module coordinate. In each signed
-component, the RxGo stage exercised its worker and timer before dialing.
-Six calls produced two permitted connections and zero contacts on the
-alternate endpoint. The missing-grant, HTTP-only, alternate-port and revoked
-cases each consumed zero outbound requests. All observed stream owners
-retired and both nodes shut down cleanly.
-
-The standalone TypeScript port ran the published `is-port-reachable` client.
-
-The [signed Nodemailer run](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/typescript-nodemailer-delivery-2026-12-12.json)
-used one numeric loopback destination and one outbound request. The peer checked
-the envelope, subject and complete body before acknowledging delivery. Stock
-Node and the signed client received the same response. Both the connect grant
-and provider must cover the whole connection. The original five-second grant
-expired during DATA even with a ten-second provider lifetime. This test declares
-ten seconds for both and retains the two-second idle limit. It uses no relay,
-credentials or external delivery. Direct TLS and STARTTLS are separate tests.
-
-Two Go programmes have exercised the unchanged `go-smtp` v0.25.0 client on the
-reference provider. The Go 1.27.4 component completed seven calls using the
-ordinary factories, with a separate RxGo/backoff worker before connection. Its
-TLS 1.3 delivery returned successfully from `Client.SendMail` after the
-loopback peer accepted one message and sent its `250` reply. All seven calls
-retired their user-space owners.
-
-In the earlier lost-reply programme the client reported an unknown delivery outcome
-after the peer accepted one message and disconnected before acknowledging it.
-The peer observed no second attempt during the 250 ms observation window.
-A fresh activation made a separate connection and completed NOOP and QUIT.
-The two calls retired their user-space Store, instance, stream and I/O owners.
-The logged receipt records the component and dependency digests, compiler
-inputs, runtime limits and the outstanding kernel and TLS qualification.
-[Retained Go receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-published-smtp-lost-reply-2026-11-10.json)
-and [original job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42785338745/job/129725019256).
-
-The Go 1.27.4 component also ran unchanged `go-smtp` v0.26.0 after the peer
-accepted a message and lost its reply. The ordinary client reported an unknown
-outcome. The application could then explicitly submit the same message again.
-With a one-request allowance the peer saw one connection and one delivery.
-With two requests it saw two connections and two deliveries, and acknowledged
-the second. The activation ledger charged one and two requests respectively.
-Revoking the grant before another invocation produced a permission denial before
-Store creation, with zero connections and zero charges. A fresh ordinary client
-completed NOOP and QUIT. Each case observed a further 250 ms for unexpected
-connections and ended with zero user-space owners.
-
-The TypeScript reference-provider programme ran `is-port-reachable` 4.0.0 on
-the maintained `net.Socket` path. A separate signed call paused the reader,
-received one payload byte and EOF after resuming, and released its original
-user-space owners.
-[TypeScript socket results](https://github.com/KirilsTurkins/latent-service-fabric/blob/d063d716d40eb566069229050bcf244c78252f2d/docs/testing/evidence/typescript-socket-paused-end-2026-11-23.json)
-
-For the full matrix, each language owner must supply its actual signed
-component, exact library/transitive/compiler/port/patch/engine/ABI identities,
-standard-I/O smoke, default factory execution and outside-checkout
-catalogue-absent/renamed private dependency controls. Optional injected
-transport tests remain separate. Host TLS production installation is still
-gated; guest TLS and STARTTLS need their selected language owner and secret
-permissions. The plaintext fixture does not advertise or implement STARTTLS.
-
+Use loopback without credentials for cleartext. Compare connection
+attempts, accepted mutations and acknowledged replies separately.
+For a denied name, check DNS queries as well as connections. For TLS,
+verify that a wrong peer name fails and a fresh authorized exchange
+succeeds. The language tests do not enable host-managed TLS.
 ## Controlled peer barriers
 
 `GatedSmtpPeer` extends the existing `SmtpPeer`; the caller retains its selector
@@ -244,7 +170,7 @@ bounded to five bytes: any byte beyond the expected four-byte request fails.
 The invocation and peer futures are joined in one scope; a ten-second watchdog
 fails rather than detaching a peer or treating time elapsed as cleanup.
 
-## Run and retain evidence
+## Run the peer and signed checks
 
 From a checkout, run the ordinary Python fixture controls:
 
@@ -258,18 +184,10 @@ python3 -m unittest tools.tests.test_outbound_stream_fixture \
 Use the [local runner](../development/local-tests.md) and its existing
 `latent-wasmtime.test.local_service` suite for the signed controls. Prepare one
 fresh source-matched inventory, then select a fully qualified case under
-`outbound::conformance::` with `--case`; use the same case selection for
-prepare/check/run. The existing suite's normal CI discovery also includes the
-new cases. No new workflow, exact ordinary-case inventory or build per fixture
-is required. Preserve the actual executed revision, inventory/executable
-identity, selected cases, failures and cleanup result; a runner diagnostic is
-not by itself the complete #740 qualification report.
-
-Source presence and a passing peer test do not assert that the Rust controls
-compiled or executed. Retain hosted signed-node results before crediting those
-rows. Report missing runs as pending, not successful skips. Original historical
-receipts stay attributed to their original source.
-
+`outbound::conformance::` with `--case`. Use the same case for prepare,
+check and run. Inspect the selected executable and test result to
+confirm that the signed case ran. The Python peer controls exercise
+only the other end of the connection.
 ## Released C SMTP client
 
 The named IPv4 C profile builds the published libcurl 8.23.0 SMTP client. The application supplies the
@@ -281,28 +199,27 @@ peer committed all 42 bytes and closed before the final reply. Each transfer ope
 One cold hostname resolution issued two DNS queries. A denied hostname and the unsupported SMTPS
 scheme each produced zero queries and zero contacts.
 
-Run the named mode of `tools/qualify_c_libcurl.py` for both builds and their wire comparison. The
-separate numeric C poll qualification checks normal readable/writable flags for each requested watch,
-their target aliases and the absence of unsupported STREAMS band events.
-
-The authenticated libcurl fixture allows ten seconds for the complete transfer and fifteen seconds
-for the signed invocation. Its installed stream has a two-second idle limit and a ten-second absolute
-limit. Three independent nodes each passed all 31 cases. A wrong hostname returned curl error 60,
-a wrong pin returned error 90, and a fresh SMTP transaction still delivered after the preceding
-transaction lost its final reply.
-
+Use `--named-ipv4` with [the libcurl runner](../../tools/qualify_c_libcurl.py)
+for the stock and signed builds and the wire comparison. Use the
+separate numeric poll checks for readable and writable flags. Add
+`--guest-tls` with the reviewed Mbed TLS archive for the authenticated
+client. The latter uses ten seconds for the transfer, fifteen seconds
+for the invocation and a two-second idle limit within the ten-second
+stream lifetime. Check curl error 60 for a wrong hostname and 90 for
+a wrong pin. After losing a final reply, start a new transaction with
+a separate message.
 ## Reading the approved profile results
 
-Choose the row that matches the actual library and transport. A socket connection by itself does not test mail delivery. For SMTP, observe the envelope, recipient, message body and final acknowledgement.
-
-| Question | Results to inspect |
-| --- | --- |
-| Did the library reach only the approved destination? | [Installed clients and grants](sdk-network-qualification.md) and [certificate replacement](sdk-network-qualification.md#certificate-replacement-controls) |
-| Could a malformed response or a lost reply cause another delivery? | [Bounded SMTP parser](sdk-network-qualification.md#smtp-response-limits) and [explicit Go resubmission](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-published-smtp-explicit-resubmission-2026-12-02.json) |
-| Did failures leave the next caller blocked? | [Signed tenant isolation and queue exhaustion](../runtime/outbound-stream-qualification.md#signed-tenant-isolation-and-capacity) and [libcurl recovery](sdk-network-qualification.md#libcurl-recovery-on-the-same-cell) |
-| When could a cancelled connection slot be reused? | [Broker cancellation and slot reuse](../runtime/outbound-stream-qualification.md#broker-cancellation-and-slot-reuse) and [booted Linux observations](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2413-c510e97/linux-streams.json) |
-| What did a request cost? | [Guest, node and session memory](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2413-c510e97/socket-clients.md#build-and-memory-observations), [same-component controls](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2413-c510e97/README.md#same-component-controls) and [shared provider tests](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/sdk-pr-2413-c510e97/README.md#shared-stream-provider-tests) |
-
+1. Find the language, library and transport in the
+   [installed client catalogue](../compatibility-catalogue/socket-clients-2026-12-13.md).
+   Match the component, compiler and grants to the run under review.
+2. Check the [network measurements](sdk-network-qualification.md) for
+   client and node resources. Use the [provider checks](../runtime/outbound-stream-qualification.md)
+   to distinguish logical retirement, released descriptors and observed
+   physical frees.
+3. For an operator change, check [rotation and recovery](../runtime/outbound-stream-operator.md)
+   against a fresh tenant and the retired identity. An interrupted write
+   keeps its original outcome even after a successful reconnect.
 The Java client uses the public transport constructor. It connects over
 cleartext TCP without credentials. JSSE certificate tests use a separate
 component. Reflective transport selection by protocol name remains outside
@@ -310,12 +227,10 @@ the [managed service profile](../component-development/java-dependencies.md#mana
 
 ## Production boundaries
 
-The [signed client catalogue](../compatibility-catalogue/socket-clients-2026-12-13.md)
-covers all six languages. Its [source observations](evidence/sdk-network-installed-2026-12-13.json)
-include guest TLS, operator recovery, provider replacement and fresh tenant
-calls where those cases ran. Read the [provider measurements](../runtime/outbound-stream-qualification.md)
-separately. Each result applies to its recorded build, limits and failure cases.
-
+[Machine-readable observations](evidence/sdk-network-installed-2026-12-13.json)
+cover guest TLS, operator recovery, provider replacement and fresh tenant
+calls where those cases ran. Results apply to the recorded builds,
+limits and failure cases.
 The [host TLS accounting plan](../runtime/outbound-stream-host-tls-accounting-plan.md)
 and [kernel accounting requirements](../runtime/outbound-stream-kernel-accounting.md)
 remain open. Bounded wire responses alone cannot bound a guest parser.

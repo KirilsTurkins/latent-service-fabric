@@ -51,7 +51,9 @@ Request body replacement follows the [Fetch Standard's constructor order](https:
 
 Native `URLSearchParams` bodies use the [Fetch Standard's body extraction](https://fetch.spec.whatwg.org/#concept-bodyinit-extract): the existing runtime's native URL-encoded serializer supplies the bytes, with duplicate/order, space/plus and UTF-8 encoding retained. Request and Response constructors copy the encoded bytes immediately; later parameter mutation cannot change a request or clone. An absent Content-Type becomes `application/x-www-form-urlencoded;charset=UTF-8`; explicit media types are preserved. The original 1-MiB ceiling applies to the encoded bytes, and upload chunks remain at most 64 KiB. GET/HEAD still reject even an empty non-null form body. Body extraction does not call an overridden per-object stringifier/iterator or accept a forged tag, and adds no method/destination authority, retry or replay. This is a finite body-type source/reference control, not emitted-component, native URL implementation or signed POST qualification. Streaming, FormData and Blob remain unsupported.
 
-Ordinary encoding, copied-body consumption and media types have Node reference controls. The internal-list control follows the Fetch Standard separately: Node 24.19.0 calls an overridden per-object stringifier, while this profile uses the captured native serializer.
+The runtime uses the captured native serializer even if application code
+overrides `toString` on a particular instance. Check copied-body
+consumption and media types against the [Fetch profiles](typescript-fetch-profiles.md).
 
 `Headers` accepts two-item iterable pairs as well as arrays and records. Omitted
 or undefined initialization creates empty headers; null and other primitive
@@ -114,36 +116,32 @@ already have occurred.
 
 Snapshot-time network use fails before Promise or provider work is admitted.
 Pure `Headers`/`Response` construction and global API lookup are available for
-module initialization. Top-level `new Request(...)` remains unsupported: every
-Request creates a dependent native AbortSignal, whose mutable listener/weak-link
-graph requires invocation admission. The engine refuses that graph while Wizer
-creates a shared snapshot; the Fetch construction fixture must not bypass or
-weaken this refusal. Request construction is exercised inside the async export
-instead. Arbitrary Request-constructing dependency initializers are therefore
-still an unmet #691 compatibility boundary. No request, credential, active
-Promise or live host resource enters the initialized component snapshot. Each
-invocation receives fresh mutable module/client state.
+module initialization. Construct `Request` inside the async export.
+Each instance creates a dependent native `AbortSignal`. Its listeners
+and weak links need an active invocation and cannot enter a shared
+snapshot. A dependency that constructs a request at module scope must
+defer construction too. Keep credentials, pending promises and live
+resources out of the snapshot. Each invocation gets fresh mutable
+module and client state.
 
 ## Synthetic response construction
 
 `new Response(body, init)` accepts a null or omitted initializer, reads its
 `status` property once, and applies Web IDL unsigned-short conversion before
-the Fetch 200–599 status check. The typed HTTP provider remains separate: a
-malformed provider status is rejected rather than coerced into another status,
-and the acquired body owner is disposed. Source controls compare ordinary cases
-with Node 24.19.0 and use the Web IDL rule for negative modulo and BigInt, where
-that Node version differs. These controls are not signed component qualification.
+the Fetch 200–599 status check. Negative integer conversion follows
+Web IDL unsigned-short rules. A BigInt input fails conversion.
+The provider validates response status independently. A malformed status
+fails and the acquired body owner is disposed.
 
 For the selected body types, `new Response` and `Response.json` convert
-`ResponseInit` members in Web IDL order: `headers`, `status`, then
-`statusText`. Header values become ByteStrings during conversion; status and
-reason-phrase checks, header syntax and pair-length validation follow later.
+`ResponseInit` members in Web IDL order, starting with `headers`, then
+`status`, then `statusText`. Header values become ByteStrings during conversion.
+Reason-phrase checks, header syntax and pair-length validation follow later.
 The converted header values are captured before later getters can mutate the
 input. `Response.json` converts its initializer before serializing its value.
 The sequence converter caches each iterator's `next` method and does not close
-the iterators when conversion fails. Node 24.19 rereads `next`; Web IDL is the
-reference for that edge case. Node also rejects null for `Response.json`'s
-initializer, although Web IDL treats it as an empty dictionary.
+the iterators when conversion fails. A null initializer for
+`Response.json` is an empty dictionary.
 
 The temporary converted header snapshot is limited to 16,448 record fields and
 1,081,344 normalized name/value characters. Sequence initializers retain the

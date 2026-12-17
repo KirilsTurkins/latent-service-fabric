@@ -1,8 +1,8 @@
 # Go maintenance worker ownership
 
-The opt-in `go-component-activation-v5` profile extends the initializer, timer
-and checkpoint profiles with ownership for the pinned Go runtime's internal
-maintenance goroutines. Select it explicitly when creating a Go project:
+The `go-component-activation-v5`, v6 and v7 profiles reserve capacity for
+the Go runtime's internal maintenance goroutines. The following example
+selects v5 from a source checkout.
 
 ```powershell
 python tools/go_capsule.py new C:\work\managed-go --runtime-profile go-component-activation-v5
@@ -11,15 +11,15 @@ python tools/go_capsule.py new C:\work\managed-go --runtime-profile go-component
 The project still needs the activation WIT import, installed runtime provider,
 policy binding and deployment grants described in the
 [activation profile](../runtime/go-activation.md). A standard library import
-creates no host authority. The default profile and v1–v4 remain unchanged.
+creates no host authority.
 
-Before runtime initialization allocates maintenance workers, the compiler
-overlay reserves eight `ManagedIdleWorker` capacity slots in the original
-activation ledger. This is reserved capacity, including unused slots; it is
-not an assertion that eight workers actually exist. These slots share the
-operator's existing task ceiling with application goroutines. A ceiling below
-eight refuses startup; application work needs additional capacity. There is
-no new ledger, automatic task-limit increase or separate activation budget.
+## Budget maintenance and application work
+
+Before runtime initialization allocates workers, the compiler overlay reserves
+eight `ManagedIdleWorker` slots in the activation ledger. This includes unused
+slots. A task ceiling below eight refuses startup. Application goroutines need
+additional capacity. With v6 and v7, also allow for the queue reservations
+described in the [activation guide](../runtime/go-activation.md#size-the-invocation).
 
 The source-pinned runtime worker list can consume only those pre-admitted
 slots, before the original goroutine allocation. Exhaustion traps before
@@ -48,25 +48,11 @@ Store destruction. A trap or cancellation before orderly retirement leaves
 uncertain reservations to original Store cleanup. A fresh invocation gets a
 fresh Store and initialization state.
 
-## Qualification boundary
+## Diagnose a root that cannot return
 
-The additive Go workflow compiles an unchanged ordinary-source fixture with
-real `runtime.GC`, `runtime.Pinner`, channels, `sync.WaitGroup`, initializer
-goroutines and timers. Its native reference runs the three ordinary result
-modes in fresh processes. The signed-node gate separately checks repeated
-fresh invocations, accepted sibling drain, capacity refusal at seven slots,
-panic, application cleanup refusal, unknown parked application work,
-cancellation, original deadline and fresh execution after failures. Each
-terminal path must pass original ledger finalization and physical backend
-idle checks. Earlier Go profiles keep all their existing gates and limits.
-
-Source and selection tests do not establish actual component execution. The
-original managed-v5 signed campaign passed job118157357263 on its retained
-source/native tuple. Later actual campaigns independently passed ordinary
-[synchronization33](go-synchronization.md),
-[cross-tenant admission12](go-runtime-admission.md),
-[queued-owner34 observations/20guests](go-runtime-queued-ownership.md) and
-[timer43/native17](go-managed-timers.md), each with its own source and original
-limits. These results do not relabel earlier compiled/not-run receipts or
-historical failed guests. The [real live-node-stop](go-node-stop.md) campaign
-remains pending and is not replaced by those earlier idle-node shutdowns.
+Check for blocked application goroutines, an initializer waiting on a ticker
+and callbacks that may still start. Stop the producer and let its consumers
+exit. A parked application worker keeps its owner until it exits. Giving it a
+runtime-like name has no effect. If a runtime update changes the classified
+entry points, review the [compiler overlay](../../tools/go_guest/managed_idle.py)
+against the locked runtime before accepting the new worker set.

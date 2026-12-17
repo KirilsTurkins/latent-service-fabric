@@ -111,15 +111,15 @@ They require the exact authenticated original core, context/bootstrap and final
 component routing graph; unsupported shapes fail rather than becoming a generic
 thread facility. See [component transformation](../../crates/latent-component-threading/README.md),
 [C preparation](../development/c-thread-preparation.md) and
-[Rust owned-thread evidence](../testing/rust-owned-thread-native-source.md).
+[Rust worker verification](../testing/rust-owned-thread-native-source.md).
 
 These selections retain original Task/Native admission and physical stack
 ownership. They do not grant authority, qualify all pthread/std::thread/executor
 APIs, capture a durable continuation or enable arbitrary shared-memory Wasm
 threads. Language qualification remains specific to its source/profile.
 
-The workspace uses a [maintained Wasmtime 48.0.8 source package](../../crates/vendor/wasmtime/README.latent.md),
-not an interchangeable registry package with the same version string. Its
+The workspace uses the [maintained Wasmtime source package](../../crates/vendor/wasmtime/README.latent.md)
+pinned by [Cargo.toml](../../Cargo.toml). Its
 selected `DynamicValueMemory` / `Func::call_async_with_memory` and native-memory
 hooks preadmit actual allocation layouts on ordinary accounted paths. The exact
 `DYNAMIC_VALUE_MEMORY_COHORT` participates in engine/preparation identity, so an

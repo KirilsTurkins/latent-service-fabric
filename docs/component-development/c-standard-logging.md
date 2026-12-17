@@ -1,68 +1,11 @@
-# C standard stdio logging profile
-
-The explicit `c-standard-stdio-v1` compiler profile routes ordinary dependency
-`printf`, `fprintf`, `puts` and supported stdout/stderr writes through
-`latent:log/log@0.1.0`. It uses the pinned C libc and compiler beneath unchanged
-dependency code. It adds no filesystem or ambient WASI host.
-
-**Qualification: signed-node qualification for this finite profile.** The
-[corrected hosted programme](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38931008953/job/117074690334)
-passed all 41 expected invocation outcomes at source
-`760b47fb0d7aeb9c273c66b7d17bef762dbad980`. Its exact component and retirement
-observations are recorded below. This slice does
-not complete [facilities #681](https://github.com/KirilsTurkins/latent-service-fabric/issues/681)
-or [C runtime #744](https://github.com/KirilsTurkins/latent-service-fabric/issues/744).
-
-The [first actual attempt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-logging-failed-2026-10-16.json)
-passed the clock/entropy programme and stdio C compilation, then found an
-unresolved `fd_close` during component assembly. Failed assembly retains the
-bounded original core for import inspection.
-
-The [follow-up run](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38845078653/job/116793655937)
-rejected the `--wrap` argument in Zig's driver before compiling the stdio guest.
-An actual pinned-compiler probe then showed that the accepted single-hyphen
-form did not route the calls: the complete fixture still failed component
-encoding on `fd_close`. The selected profile now uses a closed four-function
-core adapter. It forwards the descriptor calls to explicit exports of the
-existing bounded implementation in the same main module. It owns no memory,
-resource or host grant. Default and clock/entropy profiles do not use it.
-
-The current `Compiler.compile` implementation compiled the captured outside
-library and complete logging fixture, encoded and validated the component with
-the pinned tools, and rejected ambient WASI in its public surface. The SDK and
-captured dependency remained byte-identical throughout. This is a compiler
-source control; it did not execute Wasm or qualify namespace containment or
-signed runtime behavior. See the [closed-adapter evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-logging-closed-adapter-2026-10-16.json).
-The subsequent signed execution is recorded separately below.
-
-The next [signed-node attempt](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/38860192883/job/116840734073)
-compiled, validated and signed the logging component. Its first missing-grant
-call was correctly rejected before guest admission with zero fuel, memory and
-log-byte consumption. The fixture had incorrectly expected an initializer to
-execute without that grant. The corrected programme requires the original
-pre-admission denial, then checks the ordinary initializer after explicit
-authorization. That fixture correction preserves the adapter and admission
-rules. The
-[retained admission receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-logging-admission-failed-2026-10-16.json)
-records the component identity, actual rejection and source-control boundary.
-
-The corrected hosted programme at the exact source above passed all 14 stdio
-invocations alongside the 27 existing authoring and recovery cases. Both
-ungranted calls were rejected before guest execution; the granted initializer
-and all eleven edge probes passed. The signed logging component was
-`sha256:ae20ca5ac59f2f1c525c5216490921b52433e7cb63bbb36fcd01b0068b8d33ff`.
-All 59 retained helper identities matched that source's Git blobs. The public
-workflow recorded clean node shutdown, a reaped process and all controlled peer
-holds closed. These observations qualify the explicit signed source fixture;
-publisher authentication and release publication remain separate boundaries.
+# Send C stdout and stderr to the log provider
 
 Set `runtimeProfile` to `c-standard-stdio-v1` in `capsule-project.json` and in any
 captured dependency selection. Resolve and review the new lock, then use the
 normal build, signing and admission workflow. The operator must separately
 authorize the log capability and provide a finite `logBytes` budget. Neither
-the profile nor the derived WIT installs a grant. Existing closed projects and
-the separate [clock/entropy profile](c-standard-facilities.md) retain their
-previous contracts.
+the profile nor the derived WIT installs a grant. For an application that
+also needs clocks or entropy, use the [combined facilities profile](c-standard-facilities.md#combined-ordinary-libc-facilities).
 
 | API boundary | Finite semantics |
 | --- | --- |
@@ -92,18 +35,14 @@ profile. Tampering with the adapter or borrowing the clock profile invalidates
 the build. The reactor initializer runs in guest activation memory, not on the
 build host. No logging handle survives activation retirement.
 
-The contributor fixture captures an independently named outside-project C
-library, removes its original files and compiles from verified captured bytes.
-Its default-priority initializer also calls ordinary `printf`; a separate
-missing-grant invocation must be rejected before guest execution. After an
-explicit operator grant, a separate invocation must observe the initializer's
-accepted ordinary write. The ordinary `printf` entry likewise requires authority.
-Eleven additional actual component probes cover descriptor,
-UTF-8, vector, size, memory, empty-write, budget, seek and stderr behavior;
-subsequent fresh invocations and normal node shutdown remain mandatory. The
-fixture explicitly selects a 16-KiB log budget while preserving its existing
-fuel, memory and deadline limits. The existing complete C authoring controls
-run alongside it, using the same frozen default native products.
+## Check an application library
+
+Use [the C workflow](../../.github/workflows/c-guest-authoring.yml) to
+exercise ordinary stdio in a captured library and its initializer. Without
+the log grant, admission must fail before guest execution. With the grant,
+check the initializer's first record, stream severity, UTF-8 across vectors,
+the byte ceiling and the error from a refused write. Invoke again to check
+that buffering and error state do not leak to the next call.
 
 Writable files, stdin, scratch storage, process environment, locale emulation,
 binary stdio, concurrent libc calls, pthreads and async log helpers remain

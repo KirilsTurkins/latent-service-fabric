@@ -8,7 +8,7 @@ before allocation; growth pays for old and replacement buffers while both exist.
 The activation owner combines the backend's own guest-memory report with the
 original ledger, whose peak includes native owners and result encoding.
 
-The pinned Wasmtime 48.0.7 extension reserves actual strings, containers, names,
+The [Wasmtime extension](../runtime/wasmtime.md) reserves strings, containers, names,
 flags and boxed values before allocation. Parameter copies have an independent
 refundable scope. It preserves the original host-call fuel calculation for UTF-8,
 UTF-16 and Latin-1 decoding. Tiny dynamic values keep the original memory and fuel

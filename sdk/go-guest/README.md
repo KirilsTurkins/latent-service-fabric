@@ -19,8 +19,11 @@ The explicit [transactional aggregate template](../../docs/component-development
 adds `state.Command`, `state.Query`, `state.Page` and the logical `intents.Builder`
 builder. Copies share one owner cell; pages retain their original view and
 explicit close releases access only. Optional values keep presence and sequence
-values retain `uint64`. The separately admitted Phase 4 profile and signed
-Linux-node transaction execution matrix are tracked by #389.
+values retain `uint64`.
+
+Follow the [stateful guest walkthrough](../../docs/learn/create-a-stateful-capsule.mdx)
+to build and run the capsule. For the calling process, use the separate
+[client walkthrough](../../docs/learn/call-a-stateful-capsule.mdx).
 
 This profile uses pinned upstream Go 1.27.5 with the reviewed `wasiOnIdle`
 scheduler source overlay and
@@ -30,22 +33,15 @@ closed runtime adapter. Runtime clocks and entropy are explicit LSF imports,
 requiring installed providers, policy bindings and per-deployment grants.
 The first node call without those grants must fail closed.
 
-Go 1.27.3 fixed the upstream certificate-verification advisory GO-2026-6809.
-The historical [1.27.3 source audit](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/go-1.27.3-source-audit-2026-10-21.json)
-authenticates its 29 selected upstream files and scheduler postimages; it does
-not authenticate the current 1.27.5 toolchain. Earlier signed receipts and
-diagnostic catalogues retain their original compiler version.
-
-The Go 1.27.5 network profile verifies all four selected standard-library files
-before generating the declared-stream overlay. Go changed address conversion in
-three direct dial methods. Ordinary `DialContext` still uses the declared stream
-provider. Direct `DialTCP` returns the profile's unsupported-operation error.
+The network profile authenticates Go's selected standard-library inputs
+before generating the declared-stream overlay. Use `DialContext` for
+a granted destination. Direct `DialTCP` returns the profile's unsupported
+operation error.
 
 The opt-in [maintenance worker profile](../../docs/development/go-managed-idle.md)
 reserves finite original-ledger capacity for the pinned runtime's internal
-workers and fences retirement. Its signed programmes retain their original
-runtime/native tuples; live-node-stop and the complete cost/fairness matrix
-remain separate requirements.
+workers and fences retirement. The [live shutdown checks](../../docs/development/go-node-stop.md)
+cover stopping a node while those activations hold timers.
 
 For workloads using the standard library, see the [checkpoint coverage](../../docs/runtime/go-activation.md)
 for loop back edges, iterators, JSON scanning and Base64 processing. The
@@ -162,12 +158,11 @@ did not happen.
 
 ## Evidence and limitations
 
-The separate [declared-stream source port](../../docs/development/go-standard-network.md)
-requires the explicit streams WIT import and complete managed v5 profile. Its
-private connection owner and ordinary `net` projection are construction
-prerequisites; they do not install a provider or qualify TCP/DNS/TLS, signed
-clients or physical/kernel accounting. Undeclared streams keep the existing
-SDK path, and native/fake socket fallback remains refused.
+The [declared stream profile](../../docs/development/go-standard-network.md)
+requires the exact streams WIT import and activation v5 or v7. Use
+`--standard-net` to select v7 and declare the network requirement.
+Publish to the development stream provider with a grant for the exact peer.
+The guest cannot fall back to a native or simulated socket.
 
 `BUILD-COMPLETE.json` means compilation and packaging succeeded, not that the
 guest ran or that the ticket is qualified. `SDK-BUILD.json` deliberately records

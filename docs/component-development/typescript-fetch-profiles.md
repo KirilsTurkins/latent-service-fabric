@@ -41,15 +41,13 @@ deadline impose additional limits. Each header-iterator step re-sorts at most 64
 entries and allocates temporary arrays within the original guest memory limit.
 These API constants are not measurements of native or kernel memory. The
 explicit published-client execution profile uses
-64 task slots, 64 queued work slots and 256 native-owner slots; this is no claim
-that every compatible package requires that profile or that these are minima.
-The phase-client programme additionally declares the uniform initial
-`typescript-phase-published-clients-fuel-v1` allowance of two billion fuel units.
-The prior one-billion run completed Ky JSON at944,147,189 units and exhausted
-that allowance while handling Ky's404 response. That failed run remains failed;
-the larger initial allowance passed the signed programme. Ky404 used
-1,008,907,090 units, confirming finite completion just above the prior limit. It changes no
-shared default, body/owner/memory limit, deadline, grant or helper budget.
+64 task slots, 64 queued work slots and 256 native-owner slots. These
+are test settings. Measure the requirements of your own package and
+include error paths. A client may consume more fuel decoding a 404
+than processing a successful JSON response. The phase-client checks use
+`typescript-phase-published-clients-fuel-v1` with two billion fuel units.
+This allowance leaves the normal deadlines, grants and memory limits
+in force.
 
 ## Add a dependency and authorize its work
 
@@ -118,10 +116,9 @@ WIT parsing checks the declarations, not a provider or signed execution.
 
 The greeting template starts with `limits.outboundRequests` set to zero. Set a
 finite nonzero request budget in `$APP/capsule-project.json` for the intended
-calls, within the node and policy ceilings; this budget is not a network grant.
-Choose CPU and owner limits that the deployment admits. In particular, the
-historical Ky 404 programme required the separately declared fuel allowance
-described above, rather than the greeting template's default.
+calls, within the node and policy ceilings. Authorize network access
+separately. Check CPU and owner limits against the deployment profile
+before running a client such as Ky.
 
 Add Ky through the normal capture workflow, using `--condition browser` on
 `resolve` if selecting the browser condition used by the published-client

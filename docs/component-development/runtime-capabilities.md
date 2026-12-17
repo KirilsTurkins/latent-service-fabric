@@ -3,9 +3,12 @@
 Start with the [dependency workflow](../how-to/add-application-libraries.md).
 Choose a profile for the APIs the library and its dependencies actually call.
 Verify the final imports and run the relevant operations on the target node.
-The [machine-readable matrix](../reference/guest-runtime-capabilities-v1.json)
-records the source and limits of each tested combination. It does not control
-which libraries can be resolved, compiled or admitted.
+The tables below describe the current project choices. The
+[machine-readable matrix](../reference/guest-runtime-capabilities-v1.json)
+records individual source revisions and limits. It is a snapshot of
+the combinations tested at those revisions. It neither restricts
+package selection nor grants access. To run a check on the current
+build, use the [guest runtime checks](../testing/guest-runtime-checks.md).
 
 ## Java
 
@@ -32,7 +35,7 @@ which libraries can be resolved, compiled or admitted.
 | --- | --- | --- |
 | Read resources or entropy | [Packaged resources](packaged-resources.md) and [entropy](rust-standard-entropy.md) | Compile-time inclusion does not expose a filesystem |
 | Call an HTTP API | [WASI HTTP clients](rust-authoring.md#selected-ordinary-wasi-http-clients) and [default executor pools](../testing/rust-owned-thread-source.md#two-default-threadpools-with-wasi-http) | The sibling pool example needs ten Native owners. The smaller default limit cannot run that example unchanged |
-| Use workers and timers | [Selected threading runtime](../testing/rust-thread-development-integration.md) | Use the matching sysroot, compiler checkpoints and executor. Tokio and Rayon are outside this profile |
+| Use workers and timers | [Selected threading runtime](../testing/rust-owned-thread-source.md) | Use the matching sysroot, compiler checkpoints and executor. Tokio and Rayon are outside this profile |
 | Open a stream | [Standard TCP](../../sdk/rust-standard-runtime/README.md#outbound-tcp-through-the-standard-library), [named addresses](../../sdk/rust-standard-runtime/README.md#named-ipv4-tcp) and [lettre STARTTLS](rust-authoring.md#required-starttls-with-lettre-and-rustls) | Select the recipe for the required transport. The address reference preserves the original authority |
 
 ## C
@@ -73,6 +76,6 @@ Check [runtime ownership](../runtime/activation-runtime.md) for what happens at
 root return, cancellation and timeout. A completed callback does not prove that
 every native allocation has retired. A lost reply does not authorize replay.
 
-When changing a profile, update the matching [machine-readable entry](../reference/guest-runtime-capabilities-v1.json)
-and its limits. Keep package observations in the [compatibility catalogue](../compatibility-catalogue/README.md).
-The source baseline identifies the build tested for each observation.
+When a profile changes, update the relevant guide and table here.
+Record a new measurement against its own source baseline. Keep
+package observations in the [compatibility catalogue](../compatibility-catalogue/README.md).

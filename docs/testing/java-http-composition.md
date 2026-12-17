@@ -1,20 +1,12 @@
 # Signed Java domain and ordinary HTTP adapter regression
 
-This maintained synthetic fixture qualifies the development source recorded by
-its `latent.java-http.qualification.v1` receipt. It does not require the reporting
-application, its secrets, or an email-provider account. The alpha.4 report remains
-historical: runtime/SDK `2d6cc2eafc0a17dfe573be4252fa49835bebbbd6`, application head
-`80793e79392696f47cc7ec739a0139368c06ab53`, actual CI checkout
-`d38e168c7bfc270e5e257f6b2c3b591dca24e104`, first HTTP status 503. The historical
-private application has not been reexecuted by this fixture.
-
-The [executed C4/3b7 evidence](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/evidence/java-composed-c4-3b7/README.md)
-retains four actual Java builds, exact source/runtime identities and successful
-standalone, former-profile, composed HTTP, context, generated-client and canary
-campaigns. Its original failed aggregate remains failed. Reused native binaries,
-new Java component bytes and the corrected finite canary window are recorded
-separately; native frontend and transactional qualification keep their own scope.
-
+Use this synthetic fixture to check a [Java HTTP adapter](../component-development/java-http-composition.md)
+against the domain it calls. It needs no private application, provider
+credentials or mail account. It compiles four Java projects and tests
+the signed components on a standalone node. The
+`latent.java-http.qualification.v1` result identifies the exact
+sources and runtime. Check [transactions](java-transaction-qualification.md)
+separately.
 ## Reproduction and allocation decision
 
 The domain exports a list of a 13-field record, including UTF-8 strings and a
@@ -62,7 +54,7 @@ unavailable reporting application.
 
 Install the pinned [contributor toolchain](../development/toolchain.md), including
 Java, Gradle, WASI SDK and the current binding generators. Prepare the same
-executables used by the Java authoring owner:
+executables used by the Java authoring checks.
 
 ```bash
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
@@ -90,15 +82,11 @@ declares one less. The SDK creator retains its original one-billion default and
 the node retains its original ten-billion ceiling. Generator checks run against
 the exact generated adapter before this recorded fixture declaration edit.
 `projects/qualification-budgets.json` preserves both descriptor digests and every
-original non-CPU dimension. It is source evidence, with execution unqualified
-until the new components are independently built, signed, admitted and observed.
-The [failed one-billion attempt](java-composition-evidence/2026-10-02-canary-fuel-failure.json)
-remains a failure: its real service child exhausted its halved fuel grant during
-promotion and released its cells. Drain qualification
-continues to require both physical owners and quota reservations after promotion,
-followed by original cancellation and physical release; no failed attempt is
-retried or relabelled as a drain success.
-
+original non-CPU dimension. Inspect the signed execution and check that the
+service child fits its share of the fuel grant during promotion.
+An exhausted child can release its cells without testing drain.
+Require both physical owners and quota reservations after promotion,
+then cancel and check actual release.
 To exercise the delivered native `latent-dev` frontend against this same running
 standalone node, add `--native-frontend /absolute/path/latent-dev` and
 `--native-frontend-build-receipt /absolute/path/build.json`. The original native
@@ -116,10 +104,6 @@ routes, denied/missing grants, full-width values and UTF-8, declared errors and
 Java exceptions, malformed/over-limit strings/lists/records, fresh invocation
 after rejection, physical cancellation cleanup, canary, stale target, drain and
 rollback. The [Java CI owner](../../.github/workflows/java-guest-feasibility.yml)
-retains public source/build/outcome artifacts even on failure. A passing build
-or the standalone/outbound-HTTP owners alone does not qualify composition.
-
-No release/backport is selected automatically: review this development fix and
-its exact-head evidence before deciding a maintenance-release target. Private
-application qualification remains a separate optional operator run when the
-source and policies are available. No performance or delivery guarantee is made.
+retains public build and outcome artifacts even on failure. Check both
+the standalone and composed calls before interpreting a successful
+build as a working adapter.

@@ -55,26 +55,8 @@ inputs and runtime selection bind that transformation. The SDK binding check
 and original-source recheck remain separate. Neither original WIT nor the
 vendored SDK is edited during compilation.
 
-The [first hosted qualification failure](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-facilities-failed-2026-10-16.json)
-records the unavailable POSIX CPU-clock declaration. The replacement runtime
-probe calls the pinned raw WASI clock API with CPU-clock ID 2, requires
-`ENOTSUP`, and verifies that its output remains unchanged. This does not add a
-POSIX CPU clock or turn the original compiler rejection into a pass.
-
-The later native attempt compiled all five C applications and reached signed
-node execution. Its ungranted clock activations were rejected before guest
-execution. The random-grant probe incorrectly expected a guest declared error;
-the corrected probe requires the original rejected admission receipt for every
-ungranted capability, with known outcome and zero guest fuel and memory. Failed
-denial observations are retained before assertions. The [corrected native programme](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-facilities-passed-2026-10-16.json)
-passed all 38 invocations: three rejected grant admissions, eight facility
-checks, and the 27 existing tutorial and recovery cases. The five ordinary
-default native products, compiler inputs and actual components are digest
-bound. The source library was removed before compilation. Provider idle checks,
-clean node shutdown, compiler retirement and all three held peer connections
-were confirmed within the original limits. This is an isolated signed fixture;
-it does not claim authenticated publisher access or a production release.
-
+A raw WASI CPU-clock request with ID 2 returns `ENOTSUP` and leaves the
+output unchanged. The profile does not emulate a POSIX CPU clock.
 The initial profile supports one selected lower-kebab-case world declaration
 in a root WIT file. Explicit profile imports in that file, duplicate world
 declarations and ambiguous selection are rejected. The real WIT parser and
@@ -108,28 +90,10 @@ typed capabilities still needs its own installed provider, binding and explicit
 grant. Profile selection supplies no authority and installs no ambient WASI host.
 All existing clock, entropy, log encoding, byte and operation bounds apply.
 
-The contributor qualifier accepts `--combined-profile` alongside the same native
-tuple and compiler arguments above. It captures an outside library, deletes its
-original sources, and builds and signs the five original authoring controls.
-Four activations, each omitting exactly one grant while retaining the other three,
-must be rejected before guest execution
-with zero guest fuel and memory. Six combined cases then check initializer state,
-ordered calls, wall time, stderr and existing entropy/clock errors; ordinary
-tutorial calls also use the combined library. Provider idle samples follow the
-denials and successful combined cases. The original 27 authoring, fault and peer
-outcomes remain required, with clean node and peer shutdown.
-
-The C workflow adds this programme after the original clock/entropy and stdio
-programmes, reusing their exact native tuple within the unchanged job and node
-deadlines. The [combined-profile signed receipt](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-combined-passed-2026-10-19.json)
-records the actual 37 successful outcomes: four independent pre-admission grant
-denials, six combined calls and the 27 original outcomes. All invocation
-processes retired, all 16 sampled provider inventories were idle, and the node
-and three held peer connections shut down cleanly. The compiler library's
-original files were removed before compilation. The original clock/entropy
-38-case and stdio 41-case campaigns also passed on the same ordinary native
-tuple. This evidence retains its exact historical source and component identities;
-it does not qualify later recipe changes or the separate C23 resource campaign.
+Add `--combined-profile` to the contributor command above to exercise all
+four grants in the same component. Omit one grant at a time and check for
+refusal before guest entry. With all grants, check initializer state, wall
+time, ordering of log records and the configured entropy limits.
 
 ## Standard sockets and stream grants
 
@@ -139,13 +103,11 @@ when the application calls the generated `latent:network/streams` binding
 directly. A typed HTTP permission for `GET /status` on that host and port
 leaves both socket paths denied.
 
-With only the HTTP policy, `connect` returned `EACCES` and `getpeername`
-returned `ENOTCONN`. The direct binding reported `denied` with zero accepted
-bytes. With a stream grant, two fresh activations each delivered `xyz` to
-the selected peer. Neither interface contacted a second listening port.
-Missing and revoked grants stopped before guest execution. The [eight signed
-observations](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
-include both policy decisions, peer counts, and the five native product digests.
+With HTTP authority alone, socket `connect` reports `EACCES` and
+`getpeername` reports `ENOTCONN`. The direct stream binding reports
+`denied` with zero accepted bytes. Use the
+[development stream provider](../reference/standalone-streams.md) and
+grant the specific TCP endpoint. Check a second port to verify the scope.
 
 ### Optional nonblocking streams
 
@@ -272,16 +234,14 @@ bytes to the peer with a declared content length and with HTTP/1.1 chunked
 framing. Returning `CURL_READFUNC_ABORT` after resuming ended the transfer
 with error 42. The peer received three bytes and closed without a complete
 request. The subsequent GET succeeded.
-[Stock and signed uploads](https://github.com/KirilsTurkins/latent-service-fabric/blob/c74b3fbfa1e4514aa031ded6006f05b6beff587a/docs/testing/evidence/c-libcurl-upload-2026-12-05.json) ·
 [libcurl read callbacks](https://curl.se/libcurl/c/CURLOPT_READFUNCTION.html) ·
 [libcurl pause and resume](https://curl.se/libcurl/c/curl_easy_pause.html)
 
-The opt-in named IPv4 build compiles released libcurl at `-O2` with
-`-fno-unroll-loops`. The derived client contains 158,619 instructions under
-the cooperative verifier's 163,840-instruction limit. The previous build
-produced 163,887. All 18 signed hostname cases passed on a disk-backed node,
-including the three SMTP dispositions checked against stock libcurl. Every
-case finished with zero stream owners and zero quarantined connections.
+The opt-in named IPv4 build compiles libcurl at `-O2` with
+`-fno-unroll-loops` to stay within the cooperative verifier's instruction
+budget. For a larger captured dependency, check the
+[development verification limits](../development/c-thread-preparation.md#development-verification-for-larger-c-libraries)
+before selecting a different profile.
 
 ### HTTPS with guest-side TLS
 
