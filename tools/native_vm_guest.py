@@ -555,6 +555,24 @@ def initial(plan):
     return verified
 
 
+def archive_purged_fixture(plan, installation):
+    # This disposable VM runs two independent system installations. The alpha.5
+    # reader validates every engine before it checks for a completed purge.
+    # Preserve the first test's exact tombstone outside the next test prefix.
+    marker = PREFIX / "installed.json"
+    archived = ROOT / "purged-beta-installation.json"
+    record = value(marker)
+    require(record.get("status") == "purged" and record.get("system") is True
+            and record.get("installationId") == installation
+            and record.get("currentVersion") == plan["version"]
+            and record["releases"][plan["version"]]["metadata"]["sourceCommit"] == plan["sourceCommit"]
+            and not any(os.path.lexists(path) for path in
+                        (archived, PREFIX / "transaction.json", PREFIX / "purge.json", PREFIX / "current")),
+            "fresh-predecessor-requires-purged-target-fixture")
+    marker.rename(archived)
+    passed("preserved-purged-target-marker-before-independent-predecessor-install")
+
+
 def retained(plan):
     state = value(STATE)
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
@@ -595,6 +613,8 @@ def retained(plan):
     require(all(not path.exists() for path in (CONFIG, Path("/var/lib/lsf"), Path("/var/cache/lsf")))
             and (ROOT / "outside/sentinel").read_bytes() == b"not-owned-by-installation", "purge-boundary")
     passed("separate-purge-validates-id-and-paths-and-resumes-without-outside-deletion")
+    if plan.get("firstState"):
+        archive_purged_fixture(plan, state["installationId"])
     if "predecessor" in plan:
         # The upgrade scenario runs in another process on this same boot.
         write(ROOT / "recent-starts.json", {"bootId": boot, "starts": SERVICE_STARTS[-3:]})
