@@ -5,8 +5,9 @@ or recovering them from storage. Use the same frontend platform as the
 original download. Keep a private local directory, preserve executable
 permissions and stop writes to the copy during verification.
 
-Use the [independently verified downloader](../start/developer-setup.md#download-development-candidates)
-from the same commit, the original approved `Policies` file and the
+Use the verified starter from the [release](../start/developer-setup.md#download-your-toolkit)
+or [Development run](../start/developer-setup.md#download-development-candidates)
+that supplied the inputs. Keep the approved `Policies` file and the
 `SelectionSha256` you saved separately. Run it outside the copied directory
 with a separately installed GitHub CLI. You can disconnect from the network.
 
@@ -122,8 +123,16 @@ python3.13 -I -B starter/get-lsf-candidate.pyz \
 The downloader authenticates the tagged
 selection and checks the starter before fetching the selected bundles.
 It verifies the original candidate signatures and prints the release
-commit, original run IDs and two digests. Keep `developerSelectionSha256`
-for the publisher's full selection. Save `selectionSha256` separately
-as `SelectionSha256` for the offline check above and for installing your
-chosen products. The test node remains limited to disposable development.
-Installation is a separate step.
+commit and original run IDs. Save the following values outside the input
+directory before closing the terminal.
+
+| Printed value | What to keep it for |
+| --- | --- |
+| `developerSelectionSha256` | Compare the full publisher selection with the release notes |
+| `selectionSha256` | Set `SelectionSha256` for offline checks and installation of your selected products |
+| `workspaceScriptSha256` | For Linux, WSL2 or SSH guest setup, set `WorkspaceScriptSha256` and [verify the script](../start/developer-setup.md#verify-the-workspace-script) |
+| `helperSha256` | For a remote workspace, pin the [SSH helper](developer-commands.md#configure-an-ssh-backend) |
+
+The test node is for disposable development. Continue with the
+[stateful workspace](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
+or [install a client](../learn/install-a-transaction-client.mdx#get-the-client-bundle).

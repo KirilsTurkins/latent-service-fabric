@@ -1,7 +1,7 @@
 # Get the developer tools
 
 Build an application without an LSF checkout or a local guest compiler.
-For **0.1.0-beta.0**, choose a signed release below once published, or use
+For **0.1.0-beta.0**, use the [signed release](#download-your-toolkit) or
 [approved Development candidates](#download-development-candidates).
 Keep the toolkit, test node and compiler from the same selection.
 If you have alpha.5, use its versioned guide for stateless work.

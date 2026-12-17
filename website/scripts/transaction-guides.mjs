@@ -22,12 +22,12 @@ async function openGuide(page, base, task, slug, language, target) {
   await page.locator('[data-doc-version="development"]').waitFor();
 }
 
-function region(page, id, name) {
-  return page.locator(`[data-example="${id}"][data-example-region="${name}"][data-document-version="development"]`);
+function region(page, id, name, version = 'development') {
+  return page.locator(`[data-example="${id}"][data-example-region="${name}"][data-document-version="${version}"]`);
 }
 
-async function checkSource(page, id, name, key, revision, bundle) {
-  const block = region(page, id, name);
+async function checkSource(page, id, name, key, revision, bundle, version) {
+  const block = region(page, id, name, version);
   await selected(block, key);
   const control = tab(block, key);
   const panel = block.getByRole('tabpanel');
@@ -88,6 +88,31 @@ async function setupCommands(page, aggregate, base, copy) {
   }
 }
 
+// Released guides must keep the original snapshot's code and language choices.
+export async function releasedTransactions(page, base, snapshot) {
+  const {version, exampleSource} = snapshot.manifest;
+  const root = new URL(`docs/${version}/`, base);
+  const query = '?lsf-guest-language=java&lsf-client-language=go';
+  for (const [slug, id, name, language] of [
+    ['create-a-stateful-capsule', 'guest/transactional-aggregate', 'capsule', 'java'],
+    ['recover-a-draft', 'client/order-draft-recovery', 'recover-order-draft', 'go'],
+  ]) {
+    const response = await page.goto(new URL(`learn/${slug}/${query}`, root).href, {waitUntil: 'domcontentloaded'});
+    assert.equal(response.status(), 200);
+    await waitForHydration(page);
+    const block = region(page, id, name, version);
+    await selected(block, language);
+    if (language === 'java') {
+      const setup = page.getByRole('link', {name: 'signed release toolkit', exact: true});
+      await expect(setup).toHaveAttribute('href', root.pathname + 'how-to/verify-candidate/' + query + '#download-a-release-with-a-signed-toolkit');
+    }
+    for (const key of Object.keys(languages)) {
+      await tab(block, key).click();
+      await checkSource(page, id, name, key, exampleSource, undefined, version);
+    }
+  }
+  return {version, source: exampleSource, guestLanguages: 6, clientLanguages: 6};
+}
 export async function transactionGuides(page, base, revision, bundle) {
   await openGuide(page, base, 'transactional-guest', 'create-a-stateful-capsule', 'java', 'guest');
   const aggregate = region(page, 'guest/transactional-aggregate', 'capsule');

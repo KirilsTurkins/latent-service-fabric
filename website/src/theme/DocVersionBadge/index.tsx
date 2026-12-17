@@ -21,7 +21,7 @@ export default function DocVersionBadge(props: Props): ReactNode {
     <OriginalBadge {...props} />
     <aside className="alert alert--secondary margin-bottom--md" aria-label="Documentation support" data-doc-version={publication?.version ?? 'development'}>
       <strong>{publication ? learningPage ? `Version ${publication.runtimeVersion}` : `${publication.runtimeVersion} · ${publication.profile}` : 'Development preview'}</strong>
-      <p>{publication ? learningPage ? 'These instructions are for this version. Select Development for the latest guides.' : publication.verification : 'These guides describe current development. Start with “Build your first application” for the packaged tools, or select a released version from the menu.'}</p>
+      <p>{publication ? learningPage ? 'These instructions are for this version. Select Development for the latest guides.' : publication.verification : 'These guides describe current development. Use the packaged tools to create your first application, or select a released version from the menu.'}</p>
       <div>
         {!learningPage && <>
           <a href={`${source}/tree/${publication?.documentationSource ?? current.revision}`}>Exact documentation source</a>

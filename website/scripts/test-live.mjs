@@ -13,7 +13,7 @@ const production = 'https://kirilsturkins.github.io/latent-service-fabric/';
 const base = process.env.LSF_DOCS_LIVE_FIXTURE_URL ?? production;
 assert.ok(base === production || /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/latent-service-fabric\/$/.test(base));
 process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(websiteRoot, '.generated/browsers');
-const {transactionGuides} = await import('./transaction-guides.mjs');
+const {transactionGuides, releasedTransactions} = await import('./transaction-guides.mjs');
 const {chromium} = await import('@playwright/test');
 async function json(relative, maximum) {
   const controller = new AbortController();
@@ -42,6 +42,7 @@ assert.ok(snapshots.length > 0);
 assert.deepEqual(manifest.versions.map(version => version.snapshotIdentity), snapshots.map(snapshot => snapshot.manifest.snapshotIdentity));
 const latest = snapshots[0].manifest.version;
 const releasedExamples = [];
+const releasedStatefulGuides = [];
 let transactions;
 const errors = [];
 const browser = await chromium.launch({headless: true, timeout: 15000});
@@ -60,7 +61,8 @@ page.on('pageerror', error => errors.push(error.message));
 async function visit(relative) {
   assert.equal((await page.goto(base + relative, {waitUntil: 'networkidle'})).status(), 200);
 }
-async function version(label, identity) {
+async function version(identity) {
+  const label = identity === 'development' ? 'Development' : identity;
   const dropdown = page.locator('.navbar__item.dropdown').filter({has: page.locator('[aria-haspopup="true"]')});
   await dropdown.getByRole('button').hover();
   const link = dropdown.getByRole('link', {name: label, exact: true});
@@ -79,9 +81,13 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('article img')].some(item => item.complete && item.naturalWidth > 0));
   for (const snapshot of snapshots) {
     const selected = snapshot.manifest;
-    await version(`${selected.version} (alpha)`, selected.version);
+    await version(selected.version);
     await checkLicense(page, selected.runtimeSource);
     assert.ok(new URL(page.url()).pathname.includes(`/docs/${selected.version}/`));
+    if (snapshot.examples.bundle.examples.some(example => example.id === 'guest/transactional-aggregate')) {
+      releasedStatefulGuides.push(await releasedTransactions(page, base, snapshot));
+      await visit(`docs/${selected.version}/architecture/overview/`);
+    }
     if (snapshot.examples.bundle.examples.some(example => example.id === 'guest/tutorial-greeting')) {
       await visit(`docs/${selected.version}/learn/author-your-first-capsule/`);
       const greeting = page.locator('[data-example="guest/tutorial-greeting"]');
@@ -100,7 +106,7 @@ try {
       await visit(`docs/${selected.version}/architecture/overview/`);
     }
   }
-  await version('Development', 'development');
+  await version('development');
   await checkLicense(page, source);
   await visit('docs/development/website-code-examples/');
   const example = page.locator('[data-example="guest/rust-echo"]');
@@ -135,7 +141,7 @@ const receipt = {schema: 1, source, url: base, browser: browser.version(), ciRun
   livePublication: base === production, home: true, nestedReload: true, asset: true,
   versionSwitch: true, developmentSourceExample: true, copiedCode: true,
   selectedVersionSearch: true, selectedSearchVersion: latest, releasedExamples,
-  releasedVersions: snapshots.map(snapshot => snapshot.manifest.version),
+  releasedVersions: snapshots.map(snapshot => snapshot.manifest.version), releasedStatefulGuides,
   transactions, catalogue: true, missingRoute404: true, browserErrors: 0};
 const output = path.join(websiteRoot, '.generated/live-review');
 fs.mkdirSync(output, {recursive: true});

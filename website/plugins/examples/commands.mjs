@@ -61,7 +61,9 @@ const guides = new Set([
 export function guideLink(href, pathname, search, docsBase) {
   if (!search || !href?.startsWith(docsBase) || !pathname.startsWith(docsBase)) return href;
   const [path] = href.split('#', 1);
-  const isGuide = value => guides.has(value.slice(docsBase.length).replace(/\/$/, ''));
+  const channel = pathname.slice(docsBase.length).match(/^[0-9][a-zA-Z0-9._-]{0,79}\//)?.[0] ?? '';
+  const prefix = docsBase + channel;
+  const isGuide = value => value.startsWith(prefix) && guides.has(value.slice(prefix.length).replace(/\/$/, ''));
   if (!isGuide(path) || !isGuide(pathname)) return href;
   const query = new URLSearchParams(search);
   const choices = new URLSearchParams();

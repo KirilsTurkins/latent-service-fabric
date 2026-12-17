@@ -100,7 +100,7 @@ provider reports zero. Absence means capacity could not be observed.
 Java and .NET retain the three-, four- and five-argument constructors.
 .NET also retains the matching deconstruction forms.
 
-This additive wire field changes generated alpha SDK models. Rust exhaustive
+This additive wire field changes generated SDK models. Rust exhaustive
 struct literals must include the new field or `..Default::default()`; exhaustive
 patterns must include it or use `..`. Go unkeyed composite literals must add
 the new element (keyed literals remain valid). The

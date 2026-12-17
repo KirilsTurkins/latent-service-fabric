@@ -12,7 +12,7 @@ import discoveryPlugin from './plugins/discovery.mjs';
 
 const prepared = prepare();
 type Snapshot = {index: typeof prepared.index & {documentPrefix: string}; assets: typeof prepared.assets;
-  examples: typeof prepared.examples; manifest: {runtimeVersion: string}};
+  examples: typeof prepared.examples};
 const snapshots = prepared.snapshots as Snapshot[];
 const theme = preparePalette();
 function selected(file: {path: string}) {
@@ -75,7 +75,7 @@ const config: Config = {
       sidebarPath: './sidebars.ts',
       lastVersion: 'current',
       versions: {current: {label: 'Development', path: '', banner: 'none'}, ...Object.fromEntries(snapshots.map(snapshot => [snapshot.index.channel,
-        {label: `${snapshot.manifest.runtimeVersion} (alpha)`, path: snapshot.index.channel, banner: 'none'}]))},
+        {label: snapshot.index.channel, path: snapshot.index.channel, banner: 'none'}]))},
       editUrl: ({docPath, version}: {docPath: string; version: string}) => `${repositoryUrl}/edit/${version === 'current' ? prepared.index.revision : snapshots.find(snapshot => snapshot.index.channel === version)!.index.revision}/docs/${docPath}`,
     },
     blog: false,
@@ -102,8 +102,8 @@ const config: Config = {
     announcementBar: {
       backgroundColor: 'var(--lsf-raised)',
       textColor: 'var(--lsf-text)',
-      id: 'development-foundation',
-      content: 'LSF is in alpha. Start with “Build your first application”; use the version menu to choose your documentation.',
+      id: 'toolkit-version',
+      content: 'Choose your toolkit version in the menu. Start with “Create your first application” for a step-by-step guide.',
       isCloseable: false,
     },
     navbar: {

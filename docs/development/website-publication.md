@@ -48,9 +48,9 @@ identity, complete site-tree digest and publisher run/attempt/source. The
 publisher checks that record, direct routes and the source manifest, then an
 unprivileged real browser verifies home/nested navigation, an actual image,
 version switching, a source-backed Rust example, copied code, selected-version
-search, catalogue filtering and a real missing-route 404. The older alpha's
-missing SDK examples remain unavailable; development code is never presented as
-historical alpha code.
+search, catalogue filtering and a real missing-route 404. Each version uses
+its own example inventory. An example missing from a release remains
+unavailable in that channel.
 
 ## Restore a known complete site
 

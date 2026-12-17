@@ -229,6 +229,16 @@ the node's original disposition. The broker progress confirms settlement
 separately. If the broker redelivers that sequence, the authorized input route
 can recover the same disposition and settle it without another business edit.
 
+To observe a redelivery, use an isolated test stream with one committed,
+unsettled edit. Record its sequence and effect IDs. Resume the original
+consumer on a fresh node with access to that retained history. After one
+redelivery, shut down cleanly and compare the local trigger report with a
+second broker inspection. Expect `executions` to be 1, `backendStarts` to
+be 0 and `recoveredTerminalDeliveries` to be 1. Check that the effect IDs
+are unchanged. If `acknowledgement` is still `uncertain`, keep the original
+identity and inspect again. These counters restart with the node. The
+[ordinary stateless trigger](../runtime/nats-triggers.md#transactional-inbox-status)
+can run its guest again on redelivery.
 For a retained attempt, compare `selectedDelivery.retention` (or
 `latestDeliveryRetention` for the latest broker delivery) before and after a
 restart. The fields are unsigned decimal strings. `attemptGeneration` and

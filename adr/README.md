@@ -106,7 +106,7 @@ business incarnation and advances the separate recovery epoch.
 - [ADR-0039: Bound the shared HTTP listener and preserve selected admission](0039-bound-the-shared-http-listener-and-preserve-selected-admission.md)
 - [ADR-0040: Run the closed Angular adapter in fresh generic Stores](0040-run-the-closed-angular-adapter-in-fresh-generic-stores.md)
 
-### Documentation and current alpha contracts
+### Documentation and compatibility
 
 - [ADR-0041: Publish single-source, version-bound documentation](0041-publish-single-source-version-bound-documentation.md)
 - [ADR-0042: Bound Angular render data through the capability broker](0042-bound-angular-render-data-through-the-capability-broker.md)

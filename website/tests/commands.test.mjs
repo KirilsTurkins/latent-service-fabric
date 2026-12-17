@@ -75,9 +75,20 @@ test('guide links retain separate explicit choices, existing anchors and version
     assert.equal(guideLink(destination, current, '?lsf-guest-language=__proto__&lsf-client-language=c', base),
       destination + '?lsf-client-language=c');
     for (const link of [undefined, '#here', 'https://other.invalid' + destination, destination + '?fixed=1',
-      base + '0.1.0-alpha.5/start/developer-setup/', base + 'roadmap/']) {
+      base + '0.1.0-alpha.5/start/developer-setup/', base + '0.1.0-beta.0/start/developer-setup/',
+      base + 'roadmap/']) {
       assert.equal(guideLink(link, current, query, base), link);
     }
     assert.equal(guideLink(destination, base + 'roadmap/', query, base), destination);
+    const versioned = base + '0.1.0-beta.0/';
+    const guest = versioned + 'learn/create-a-stateful-capsule/';
+    const client = versioned + 'learn/install-a-transaction-client/';
+    const setup = versioned + 'start/developer-setup/';
+    assert.equal(guideLink(setup + fragment, guest, query, base), setup + query + fragment);
+    assert.equal(guideLink(client, guest, query, base), client + query);
+    for (const other of [destination, base + '0.1.0-alpha.5/start/developer-setup/',
+      base + '0.1.0-beta.0-docs.1/start/developer-setup/', versioned + 'roadmap/']) {
+      assert.equal(guideLink(other, guest, query, base), other);
+    }
   }
 });

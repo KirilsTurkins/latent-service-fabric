@@ -46,22 +46,20 @@ and distinguish local feedback from complete acceptance.
 
 Read the [ADR index](adr/README.md) and current implementation guide together.
 Acceptance of a decision does not establish feature availability. Resolve a
-changed invariant through an explicitly scoped ADR; do not silently rewrite an
-accepted decision to match code. The recorded
-[restore identity variance](adr/0062-host-own-serializable-transactions-and-durable-outcomes.md#implementation-status-and-restore-identity)
-is an outstanding example of that distinction.
+changed invariant through an explicitly scoped ADR. For example, the
+[restore identity decision](adr/0065-preserve-business-identity-across-restore.md)
+supersedes only the older-history restore rule of ADR-0062.
 
 ## Interface rules
 
-LSF is in alpha. Remove obsolete APIs, adapters, formats, command aliases and
-deprecated code when their replacements are adopted; no deprecation waiting
-period or compatibility with superseded Phase 1/2 behavior is required. Update
-callers, generated surfaces, tests and current documentation in the same change.
-Record breaking changes and any required fresh-state setup explicitly. Keep only
-compatibility that serves a current supported contract, such as a specifically
-qualified native upgrade pair or retained transaction format. Alpha status is
-not permission to discard durable command outcomes, pending effects or protected
-recovery state. Review [state/schema compatibility](docs/architecture/application-schema-compatibility.md)
+LSF is in beta. Remove obsolete APIs, adapters, formats and command aliases
+when their replacements are adopted. Update callers, generated surfaces, tests
+and current documentation in the same change.
+
+Record breaking changes and any required fresh-state setup explicitly. Preserve
+supported upgrade pairs and retained transaction formats. Never discard durable
+command outcomes, pending effects or protected recovery state to simplify an
+upgrade. Review [state/schema compatibility](docs/architecture/application-schema-compatibility.md)
 and [deployment/migration rules](docs/architecture/versioning-and-deployment.md)
 before changing persistent formats or recommending a fresh state directory.
 Historical evidence records what was tested at its original revision; it does

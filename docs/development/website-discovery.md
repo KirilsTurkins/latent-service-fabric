@@ -40,11 +40,17 @@ size before using an index.
 Queries execute in the reader's browser. Selecting a different version cancels
 the previous request and loads only the selected channel from the same origin.
 The site sends no search terms to a search service. A search URL can include
-`search/?q=publication&version=0.1.0-alpha.5`. Results are
+`search/?q=publication&version=0.1.0-beta.0`. Results are
 restricted to that selected channel and labelled with its version and profile.
 Unknown versions and empty results have explicit recovery states. The navbar
 preserves the selected documentation channel; optional local storage failure
 does not prevent a version-labelled URL from working.
+
+Stateful guides carry explicit guest and client language choices across
+links within the same documentation version. For example, choosing a Java
+guest and a Go caller keeps those selections independent through setup
+and recovery. A link to another version leaves that version's defaults or
+stored preferences intact.
 
 ## Add or revise a discoverable guide
 

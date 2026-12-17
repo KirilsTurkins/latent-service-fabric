@@ -181,6 +181,28 @@ command has an empty effect list. Recover that command again after another
 authorized edit changes the draft. The result route returns the original
 rejection.
 
+### Observe two edits to one entity
+
+Alice's draft uses entity `alice` in namespace `order-drafts-alice`. With
+two tabs showing the same draft, change the units to different values and
+save both. Keep each command ID. Look up both replies and reload the draft.
+At most one of the two edits can commit against the original version.
+The node serializes local execution for that entity and still checks the
+expected version. Arrival order at the browser cannot tell you which edit won.
+
+A busy entity has a bounded queue. New requests and observers waiting on
+duplicates both count towards the limits. On backpressure, stop submitting
+edits, let the queue drain and check the original command before deciding
+what to do next. Closing a tab cannot free a running guest or its cleanup
+work. Independent keys can make progress within the shared limits.
+
+For a reproducible pressure test from a source checkout, run
+`cargo test -p latent-state --lib --locked entity_lanes`. Check [lane
+ownership](../development/entity-lanes.md#check-lane-ownership) for queue
+limits, independent keys and cancellation. The [dormant entity
+exercise](../../benchmarks/state-throughput/README.md#dormant-namespaces-and-entities)
+shows why stored drafts need no resident guest or per-entity worker. The
+lane table empties after physical cleanup and the drafts survive a reopen.
 ## Recover the original result
 
 If the command response is lost, choose **Recover original command** before

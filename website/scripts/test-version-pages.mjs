@@ -22,7 +22,7 @@ async function selectVersion(page, label) {
   const target = new URL(await link.getAttribute('href'), page.url());
   await link.click();
   await page.waitForURL(url => url.pathname === target.pathname);
-  const version = label === 'Development' ? 'development' : label.replace(/ \(alpha\)$/, '');
+  const version = label === 'Development' ? 'development' : label;
   await page.locator(`[data-doc-version="${version}"]`).waitFor();
   await waitForHydration(page);
 }
@@ -80,13 +80,13 @@ try {
         const go = block.getByRole('tab', {name: 'Go', exact: true});
         await go.click();
         await expect(go).toHaveAttribute('aria-selected', 'true');
-        await selectVersion(page, `${second.version} (alpha)`);
+        await selectVersion(page, second.version);
         await verify(second);
         assert.match(await panel.innerText(), /requested language is unavailable.*Showing Rust/s);
         await page.reload({waitUntil: 'domcontentloaded'});
         await waitForHydration(page);
         await verify(second);
-        await selectVersion(page, `${first.version} (alpha)`);
+        await selectVersion(page, first.version);
         await block.getByRole('tab', {name: 'Rust', exact: true}).click();
         await verify(first);
         await selectVersion(page, 'Development');
@@ -103,7 +103,7 @@ try {
         await checkLicense(page, built.manifest.revision);
         assert.ok(built.manifest.versions.length > 0);
         for (const released of built.manifest.versions) {
-          await selectVersion(page, `${released.version} (alpha)`);
+          await selectVersion(page, released.version);
           assert.ok(new URL(page.url()).pathname.includes(`/docs/${released.version}/architecture/overview/`));
           const support = page.getByRole('complementary', {name: 'Documentation support'});
           assert.equal(await support.getAttribute('data-doc-version'), released.version);
