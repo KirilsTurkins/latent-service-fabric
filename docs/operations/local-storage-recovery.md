@@ -8,7 +8,7 @@ helper requires `state.checkpointRoot` to select `/var/lib/lsf/state-checkpoint`
 both private directories and the existing, nonempty `state/transaction-state.redb`.
 Snapshot and restore refuse incomplete layouts and removal of the state
 configuration over retained storage. A successful copy does not authorize
-a namespace incarnation change or dispatcher reconciliation. For Development
+a namespace incarnation change or dispatcher reconciliation. For protected
 transactions, use the
 [protected checkpoint contract](../development/transaction-checkpoint.md) and
 [snapshot custody requirements](../development/protected-snapshots.md) under the

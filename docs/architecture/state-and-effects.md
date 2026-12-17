@@ -6,7 +6,7 @@ queries. Use the [executable reference model](../../crates/latent-commit/src/mod
 to reason about decision order and the [storage profile](../testing/transaction-store-engine.md)
 to check persistence assumptions. Stateless activations keep their existing
 capability profile.
-Development additionally installs the explicit `lsf-host-abi-phase4-v1` command,
+The node can also install the explicit `lsf-host-abi-phase4-v1` command,
 query and intent profile through the
 [configured transaction runtime](../development/installed-transaction-rpc.md).
 It requires protected storage, current namespace/result/effect authority and
@@ -82,8 +82,7 @@ acceptance. This source description does not approve that architectural change.
 [Open the command/recovery diagram at full size](../assets/transaction-command-recovery.svg).
 
 This is the successful business-command path in the explicitly installed
-Development profile, not a workflow checkpoint or a claim of complete packaged
-qualification. Rejections and conflicts retain their own dispositions below.
+transaction profile. Rejections and conflicts retain their own dispositions below.
 Reply delivery, effect completion and physical cleanup remain separate from
 the local durable commit.
 

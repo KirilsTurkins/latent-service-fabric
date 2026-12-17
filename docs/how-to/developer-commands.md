@@ -61,7 +61,7 @@ down. Existing task files are preserved. Opening the folder starts no task.
 
 ## Move a reviewed project offline
 
-Use the Development frontend after [capturing the dependencies](add-application-libraries.md).
+After [capturing the dependencies](add-application-libraries.md), review the selected inputs.
 Run `dev dependencies --project "$Project"` without starting a node.
 Review `result.capture.lockDigest` and `result.snapshot` independently.
 The lock describes the dependency selection. The snapshot also covers the
@@ -92,9 +92,7 @@ for the language-specific inputs.
 | `test` | Run the selected scenario suite | `--workspace`, `--environment node` or `portable`; optional repeated `--select CASE_ID` |
 | `invoke` | Call one deployed function | `--workspace`, `--service`, `--contract`, `--function`, `--input` |
 
-On the current [Development frontend](../component-development/creating-a-capsule.md#use-a-standard-development-candidate),
-check the greeting in your working tree against the deployed build.
-The released alpha.5 frontend supports the workspace-only form.
+Check the greeting in your working tree against the deployed build.
 
 ```bash
 dev test --workspace "$Workspace" --environment node --project "$Project" --select greeting-0
@@ -118,7 +116,7 @@ before selecting this environment.
 
 ## Measure runtime use
 
-On the Development frontend, add `--measure-runtime` to a signed node
+Add `--measure-runtime` to a signed node
 `test` or to `up --watch` with focused post-deployment cases. Select one
 to sixteen cases. With the node running, inspect the last confirmed deployment.
 
@@ -150,8 +148,7 @@ For a current source frontend, use `dev doctor --workspace "$Workspace"` to
 observe prerequisites and `dev preflight --input "$Composition" --workspace
 "$Workspace"` to check a selected composition without deploying or invoking it.
 [Inspect a composition](inspect-a-composition.md) distinguishes structural
-support, actual preparation, current live observations and execution. These
-newer checks require the matching Development frontend.
+support, actual preparation, current live observations and execution.
 
 ```bash
 dev status --workspace "$Workspace"

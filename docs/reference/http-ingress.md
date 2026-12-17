@@ -109,7 +109,7 @@ application sessions are needed.
 
 ## Ownership and bounds
 
-Development also supports explicit `httpIngress.crossOriginAssets` grants for
+The node also supports explicit `httpIngress.crossOriginAssets` grants for
 non-document assets from one exact signed publication. Follow the
 [cross-origin asset workflow](../operations/cross-origin-static-assets.md) for
 HTTPS/public-origin prerequisites, exact authority/tenant/publication/origin

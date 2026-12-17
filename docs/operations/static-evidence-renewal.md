@@ -4,13 +4,11 @@ Use this runbook for an already published static site, including a site whose
 GET and HEAD routes need recovery after audit capacity exhaustion. For a first
 publication, start with [release an existing frontend build](static-release-workflow.md).
 
-**Version boundary:** audit-aware preflight, the `audit-journal` inventory row,
-and the local maintenance/archive commands below describe current development,
-not the released alpha.4 or alpha.5 binaries. Use a reviewed matching node, CLI
-and helper checkout that includes these changes. Do not point a newer helper at
-an older node and interpret missing counters as spare capacity. The earlier
-[evidence-renewal command](../reference/operator-cli.md) remains distinct from
-these new maintenance commands. Check your installed commands with `--help`.
+Use the matching beta node, CLI and helper checkout for audit preflight,
+the `audit-journal` inventory row and local archive commands. An older
+node can omit counters. Never interpret a missing counter as spare capacity.
+The [evidence-renewal command](../reference/operator-cli.md) and the journal
+maintenance commands have separate effects. Check each with `--help`.
 
 ## Two different operations
 

@@ -6,16 +6,15 @@ output. LSF packages those files, checks approved evidence and selects an exact
 publication through GET/HEAD routes.
 
 Run these tools on Linux. On Windows, use your WSL environment. Install Node.js
-24, Python 3.12 or newer and the [authenticated released CLI](../installation.md).
-Use the `0.1.0-alpha.5` CLI and matching helper checkout. The
+24, Python 3.13 and the [authenticated CLI](../installation.md).
+Use the `0.1.0-beta.0` CLI and matching helper checkout. The
 [website delivery guide](../how-to/deliver-a-website.md) covers installation,
 framework compatibility and the complete path to a running site.
 Keep organization credentials and signing files outside the build checkout.
 
-For multiple independently built capsules, the development
-[paired-artifact policy recipe](paired-capsule-signing.md) reuses the authoritative
-publisher/builder canonicalization. It distinguishes the new development command
-from this workflow's released CLI commands.
+For multiple independently built capsules, follow the
+[paired-artifact policy recipe](paired-capsule-signing.md) to generate the
+canonical publisher and builder policy for each artifact.
 
 ## Prepare the reviewed files
 
@@ -39,7 +38,7 @@ non-hermetic inputs, incomplete dependencies and unchecked reproducibility. It
 does not claim to have run or reproduced your framework build. Review both the
 package and the observation before sending them to your signing authority.
 
-Current development helpers also save `capture-budget.json` and return the
+The helpers also save `capture-budget.json` and return the
 versioned `captureBudget` inspection before signing. Review its selected profile,
 logical path count/bytes, exact manifest usage, largest assets and remaining
 headroom using the [static budget guide](../component-development/static-sites.md#review-budget-headroom-before-signing).
@@ -119,13 +118,10 @@ publication; it is not a reset of operation history.
 
 ## Renew evidence and recover
 
-For the current-development audit-aware procedure, follow
-[renew static-site evidence without losing audit history](static-evidence-renewal.md).
-It adds live capacity preflight, stopped-node rollover and partial GET/HEAD
-recovery to the renewal commands below. Those maintenance and inventory features
-are not in the released alpha.4/alpha.5 binaries; use matching tools and node.
-Evidence renewal and audit rollover solve different problems: rollover preserves
-history and frees active-epoch capacity, but does not extend evidence validity.
+Follow the [audit maintenance runbook](static-evidence-renewal.md) for live
+capacity checks, stopped-node rollover and partial GET/HEAD recovery.
+Rollover preserves history and frees active-epoch capacity. Renew evidence
+separately to extend its validity.
 
 Before evidence or trust snapshots expire, obtain new organization approval and
 sign the **unchanged** package into a fresh evidence directory. Verify it under

@@ -8,14 +8,14 @@ describe provenance and never determine application eligibility.
 
 ## Select the installed resolver
 
-On a direct Linux x86-64 build host, start with a fresh Go greeting from the
+On a direct Linux x86-64 build host, create a Go greeting with the
+[beta toolkit](../start/developer-setup.md) or an approved
 [standard Development candidate](creating-a-capsule.md#use-a-standard-development-candidate).
-The released alpha.5 toolkit predates `--installed-go`. The maintained component compiler uses
-`go-component-async-v1`. Its native module resolver version comes from
+The component compiler uses `go-component-async-v1`. Its native module resolver version comes from
 `app/vendor/lsf/sdk/go-guest/toolchain.lock.json`, checked against `app/sdk-lock.json`.
 
 Keep Linux Bubblewrap and `ldd` available for the isolated build. In your
-standard candidate Bash session, point the resolver at the installed compiler
+workspace Bash session, point the resolver at the installed compiler
 and the outer project. For a manual installation use `result.directory` from
 `dev install-tools` and the same project path.
 

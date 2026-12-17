@@ -8,16 +8,18 @@ and signed runtime qualification.
 ## Maintained application and runtime examples
 
 - [Echo contract](echo-contract/README.md): executable Rust component; build with `make echo-capsule`. The [standalone quickstart](../docs/development/standalone-quickstart.md) publishes, deploys and invokes it through the authenticated node.
-- [Stateful order draft](stateful-reference/README.md): shared business contract, schema and Angular UI with six guest implementations. It uses explicit transaction/query/intent profiles, signed companions and installed state/effect authority; complete application and packaged qualification remain separate.
+- [Stateful order draft](stateful-reference/README.md) shares a business contract, schema and Angular UI across six guest implementations. [Deploy the application](../docs/operations/run-stateful-order-draft.md) and [recover a lost reply](../docs/learn/recover-a-draft.mdx) from any supported client.
 - [Angular reference application](angular-reference-application/README.md): finite SSR/client application using the selected renderer and browser boundary.
 - [Java schema transition](java-transaction-schema/README.md): captured legacy/compatible/writer sources and explicit migration boundaries; a source build does not approve a migration or restore.
 - [Static release](static-release/README.md) and [static API](static-api/README.md): publication and browser-facing fixtures with their declared package/serving profiles.
 - [Outbound HTTP](outbound-http/README.md), [streaming HTTP](streaming-http/README.md), [local blobs](local-blobs/README.md) and [local secrets](local-secrets/README.md): configured capability-provider examples using actual bounded host owners.
 
-These examples use their named profiles and current source. Published alpha.5
-commands and older receipts do not qualify newer Development transaction or
-language-runtime paths. Check each example's exact inputs and remaining
-acceptance requirements before selecting a run.
+Select the matching beta compiler and host profile for each example.
+[Create a stateful capsule](../docs/learn/create-a-stateful-capsule.mdx) starts
+with a disposable counter. For external applications,
+[call the node with a client SDK](../docs/learn/call-a-stateful-capsule.mdx).
+Check the [executed combinations](../docs/testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations)
+before selecting a deployment target.
 
 ## Contract and package fixtures
 

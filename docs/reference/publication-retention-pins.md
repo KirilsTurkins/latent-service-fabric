@@ -2,15 +2,13 @@
 
 ## Delivery boundary
 
-Issue #662 now has native pin/unpin, durable visibility removal, capsule and
-componentless-web payload reclamation, authenticated typed management methods,
-and the explicit `latent release retention` operator commands. Destructive
-maintenance requires the real finite administrative audit journal; disabled
-audit is refused. Follow the [operator deletion guide](../operations/publication-deletion.md),
-not direct native calls with a no-op preflight callback. A tombstone alone never
-refunds payload capacity. Independent history compaction and complete signed
-operator release/deletion/restore qualification remain unfinished. Existing
-orphan reclamation is unchanged, and manual catalog deletion is unsupported.
+Operators can pin a publication, remove visibility with a durable tombstone and
+reclaim eligible capsule and componentless-web payloads. Use the authenticated
+management methods or `latent release retention` commands in the
+[operator deletion guide](../operations/publication-deletion.md). Destructive
+maintenance requires a finite administrative audit journal. A tombstone alone
+never refunds payload capacity. Independent histories remain charged. Do not
+edit the catalog manually.
 
 A pin is **negative retention authority only**. It neither grants execution or
 HTTP serving nor restores an expired, revoked or retired release. Generation
@@ -100,7 +98,7 @@ Admission evidence, trust/revocation history and administrative audit have their
 own owners and retention rules. Pin receipts neither replace audit nor permit
 pruning any of those histories. This foundation does not change their retention.
 
-## Native qualification and remaining issue scope
+## Native qualification
 
 Run the registered Linux host suite with the exact source and the explicit
 `development-test-host` fault-injection feature:
@@ -117,11 +115,11 @@ not claims of power-loss testing. The componentless-web fixture injects a
 non-cryptographic host authority; it does not qualify signature policy. Suite
 registration alone is not execution evidence.
 
-Issue #662 still requires independent history pruning and a supported
-signed end-to-end operator qualification of the implemented finite audit and CLI workflow. The
-capsule and web cleanup stages below exercise native payload unlink/sync/refund,
-recovery and coupled restore; they do not complete the whole issue or qualify
-independent evidence/lifecycle pruning or signed end-to-end operator workflows.
+The [signed deletion and restore test](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42144250944/job/127652737301)
+exercises the operator CLI and stopped, coupled restore. The native tests below
+cover unlink, synchronization, refund and recovery. The same [history capacity
+limits](../operations/publication-retention.md#payload-deletion-is-separate-from-history-compaction)
+apply after reclamation.
 
 ## Native deletion assessment and physical ownership
 

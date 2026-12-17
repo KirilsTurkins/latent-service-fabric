@@ -1,11 +1,10 @@
 # Sign independently built related capsules
 
-This development workflow extends the existing [signing contract](../reference/publisher-trust.md)
+This workflow extends the existing [signing contract](../reference/publisher-trust.md)
 and [static delivery workflow](static-release-workflow.md). Each capsule keeps its
 own package, component, source snapshot, compiler observation and signatures.
 Related artifacts do not share a component identity or gain interchangeable trust.
-The `canonical-policy` command requires a CLI built from this development source;
-it is not a command in the released alpha.4 or alpha.5 CLI.
+Use the `canonical-policy` command from the [beta CLI](../installation.md).
 
 ## Prepare approved public inputs
 

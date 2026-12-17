@@ -4,7 +4,7 @@ Capability accounting applies to RPC validation, request normalization,
 admission, the original activation ledger and managed Wasmtime execution.
 The default remains the [basic execution profile](resource-budgets.md). This accounting
 foundation does not install providers or authorize a guest to call a service.
-Development's explicit Phase 4 profile extends the same ledger with state and
+The explicit transaction profile extends the same ledger with state and
 intent counters; it requires the separately installed transaction runtime.
 The [local invocation adapter](local-service-invocation.md) supplies the execution path.
 
@@ -43,7 +43,7 @@ The source [budget profile](../../crates/latent-core/src/budget/profile.rs) and
 | `phase3` | Child calls, outbound requests and blob read/write bytes. Nonzero state/effect requests are rejected. |
 | `phase4` | The `phase3` counters plus state read/write bytes and staged effect count. |
 
-For an explicitly configured Development transaction node, the `budgetProfile`
+For a transaction-enabled node, the `budgetProfile`
 value must include all three transaction ceilings, even when a ceiling is zero:
 
 ```json

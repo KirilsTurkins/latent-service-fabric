@@ -18,8 +18,8 @@ never test a live credential as proof.
 LSF is an experimental prerelease without production security certification.
 Security claims apply to the exact source, host and installed profile being
 qualified. Use the versioned guides for [published releases](https://github.com/KirilsTurkins/latent-service-fabric/releases)
-and the [Development changes guide](docs/start/development-changes.md) for opt-in
-features and remaining acceptance gates. A signed package, recognized ABI,
+and the [beta changes guide](docs/start/development-changes.md) for opt-in
+features and platform limits. A signed package, recognized ABI,
 successful build or passing scan alone does not qualify a runtime or release.
 
 Capsule code and input, request metadata, registry/provider responses, detached
@@ -114,7 +114,7 @@ waiter loss is not cell-reuse proof; credentials stay out of public observations
 
 ## Protected transactions and recovery
 
-Development's explicitly [installed transaction runtime](docs/development/installed-transaction-rpc.md)
+The explicitly [installed transaction runtime](docs/development/installed-transaction-rpc.md)
 requires protected storage, enforced admission, audit, capability policy, an exact
 signed operation companion and current namespace/result/effect authority.
 Ordinary stateless deployment does not enable it. The host atomically commits

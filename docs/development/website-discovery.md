@@ -29,7 +29,7 @@ build directories are never added to the corpus. An archived page can remain
 readable while opting out of search using Docusaurus `noIndex: true` front matter.
 
 The index is limited to 6,000 records and 16 MiB. This byte budget accommodates
-the current guides and three retained release snapshots, including alpha.5,
+the current guides and three retained release snapshots
 without silently omitting older searchable guides. Individual rendered sections are
 limited to 256 KiB and split into 6,000-character search records without dropping
 their remaining text. Exceeding these limits fails the build and requires review.
@@ -39,7 +39,7 @@ also checks the revision, base path, channel inventory and byte limit.
 
 Queries execute in the reader's browser. Only the static same-origin index is
 downloaded; there is no search backend, third-party query collection, account or
-secret. Query URLs use `search/?q=publication&version=0.1.0-alpha.3`. Results are
+secret. Query URLs use `search/?q=publication&version=0.1.0-alpha.5`. Results are
 restricted to that selected channel and labelled with its version and profile.
 Unknown versions and empty results have explicit recovery states. The navbar
 preserves the selected documentation channel; optional local storage failure

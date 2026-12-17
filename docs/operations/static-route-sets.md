@@ -2,11 +2,10 @@
 
 Use the route-set tool when one static publication serves both GET and HEAD.
 It records the full intent before changing a route and helps a CI job continue
-after interruption. You need Node.js 22 or newer, a matching `latent` binary
-and helper checkout, an operator profile for your tenant, and an already
-published static site. Audit-aware preflight below requires the current-development
-node inventory and helper; it is not available in the released alpha.4/alpha.5
-binaries. Missing observations must not be treated as spare capacity. Follow
+after interruption. Use Node.js 24, the beta `latent` binary and matching
+helper checkout, an operator profile for your tenant, and an already
+published static site. Preflight requires the node's audit inventory.
+Missing observations must never be treated as spare capacity. Follow
 [renew static-site evidence](static-evidence-renewal.md) for the complete renewal,
 stopped-node maintenance and recovery sequence.
 On Windows, run these commands inside the Linux backend or WSL where your node

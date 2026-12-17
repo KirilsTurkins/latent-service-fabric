@@ -2,7 +2,7 @@
 
 Standalone node composition root and product command entry point. It validates explicit versioned configuration, constructs fixed shared runtime/control/provider resources and exposes the selected RPC/HTTP listeners. Dormant deployments add metadata/code, not an application-owned process, heap, thread or listener.
 
-Development also contains opt-in protected transaction storage, deferred dispatch and native recovery composition. Those paths have explicit installation/readiness and acceptance requirements and are outside the published alpha.5 toolkit; their presence is not blanket completion of Phase 4.
+For [transactional workloads](../../docs/development/installed-transaction-rpc.md), configure protected storage, the signed companion, namespace permissions and any deferred dispatcher. Check readiness before sending a command. [Recovery](../../docs/operations/transaction-recovery.md) uses the original command identity.
 
 ## Responsibilities and architecture
 
@@ -56,8 +56,8 @@ capacity until actual retirement. Output rechecks publication authority, includi
 HEAD/304 and preflight; removing configuration grants requires stop/restart.
 
 Use the [operator guide](../../docs/operations/cross-origin-static-assets.md) and
-[qualification record](../../docs/testing/cross-origin-static-assets.md). This is
-not released alpha.5 behavior, session authentication or production TLS approval.
+[qualification record](../../docs/testing/cross-origin-static-assets.md).
+Session authentication and production TLS require separate controls.
 Bearer and ordinary same-origin behavior are unchanged.
 
 ## Dependencies and build

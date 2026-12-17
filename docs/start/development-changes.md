@@ -14,7 +14,7 @@ profile. See the [Elastic License 2.0](../../LICENSE) for this version.
 
 ## Choose the next task
 
-| Task | Development guide |
+| Task | Beta guide |
 | --- | --- |
 | Add an application library, capture a private dependency or build offline | [Add application libraries](../how-to/add-application-libraries.md), with separate recipes for all six languages |
 | Use immutable application data | [Packaged resources](../component-development/packaged-resources.md); standard lookup support depends on the language profile |
@@ -91,7 +91,7 @@ not roll back business state or external actions. Older-history restore preserve
 business incarnation, advances the [recovery epoch](../architecture/namespace-history-epochs.md)
 and keeps dispatch paused pending reconciliation.
 
-## Check a development build
+## Check a build
 
 The [compatibility catalogue](../compatibility-catalogue/README.md) compares
 dependency, HTTP, runtime and socket profiles. The [packaged workflow](../development/packaged-developer-qualification.md)
@@ -101,4 +101,4 @@ not install a Windows production node.
 
 For protected state, follow the [installed transaction workflow](../development/installed-transaction-rpc.md)
 and [recovery guide](../operations/transaction-recovery.md). See the
-[roadmap](../roadmap.md) for remaining state, cluster and workflow work.
+[roadmap](../roadmap.md) for current limits and plans for clustering and workflows.

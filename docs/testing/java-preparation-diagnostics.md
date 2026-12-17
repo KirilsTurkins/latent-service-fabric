@@ -52,7 +52,7 @@ build attempt; no success marker or receipt may be fabricated.
 
 ## Prepare without capability application
 
-Run in a private, unprivileged Linux environment using Python 3.13.5. Mount the
+Run in a private, unprivileged Linux environment using Python 3.13.17. Mount the
 original six native executables, compiler captures and signed releases read-only.
 Use a fresh private output directory and the actual original qualified native
 receipt, not a reconstructed metadata document:

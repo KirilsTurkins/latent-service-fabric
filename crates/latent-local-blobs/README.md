@@ -8,7 +8,7 @@ create a second store, reader or retention owner.
 
 Only reference/range models are available on other targets. The filesystem and
 provider implementation is Linux-gated and the package is not published to
-crates.io. This is a Development source boundary, separate from alpha.5.
+crates.io. See the [blob model](../../docs/architecture/blob-model.md) for custody and retention.
 
 ## Responsibilities and architecture
 

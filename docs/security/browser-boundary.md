@@ -47,14 +47,13 @@ untrusted applications even when they share an LSF tenant.
 
 ## Requests, CORS and CSRF
 
-Development nodes with the native #660 implementation can opt in to
+The beta node can opt in to
 [publication-scoped cross-origin static assets](../operations/cross-origin-static-assets.md)
 as specified in [ADR-0049](../../adr/0049-scope-cross-origin-assets-to-publications.md).
 The [native qualification](../testing/cross-origin-static-assets.md) is distinct
 from the original separate-peer feasibility experiment. Grants are default-empty,
 require HTTPS/public-origins, and never authorize bearer or application routes.
-The rules below remain the default and apply outside that exact static exception;
-the published alpha.5 toolkit does not include the extension.
+The following rules apply outside that exact static exception.
 
 - An Origin must equal the exact serialized configured origin. `null`, lists,
   alternative/default-port spellings, trailing slashes and foreign origins are
@@ -109,7 +108,7 @@ route, media or current publication eligibility checks. See
 
 ### Response headers
 
-The optional Development `cross-origin-assets-v1` path has a separate
+The optional `cross-origin-assets-v1` path has a separate
 [operator workflow](../operations/cross-origin-static-assets.md). Its exact
 `httpIngress.crossOriginAssets` grant covers only eligible non-document assets
 of one publication under HTTPS/public-origin authority, with credentials omitted.
@@ -153,12 +152,12 @@ Use AOT Angular, external same-origin bootstrap/CSS and URLs derived from the
 admitted publication. The controlled fixture uses no inline component styles.
 This work does not rewrite Angular output to fit that policy.
 
-The complete development discovery contract is
+The response discovery contract is
 `latent.browser.response-ownership.v1`, in
 [the machine-readable ownership table](../../contracts/http/browser-response-ownership-v1.json).
-It describes the existing alpha.4 `buffered-v1`/`same-origin-v1` response policy;
-development adds early helpers and bounded operator reasons, without granting
-new guest header authority. Native classification, Java authoring tests and this
+It describes the `buffered-v1`/`same-origin-v1` response policy.
+Early helpers and bounded operator reasons grant no additional guest header
+authority. Native classification, Java authoring tests and this
 table are checked together. Names/prefixes collide case-insensitively; actual
 guest fields must already be canonical lowercase HTTP tokens.
 
@@ -209,16 +208,14 @@ under the actual admitted tenant/activation scope and current diagnostic-read
 authorization. Execution success is distinct from accepted HTTP output. This
 does not expose a raw internal diagnostic in HTTP: public output remains the
 fixed 502 with the 12-byte ASCII body `Bad gateway\n` (empty for HEAD), host
-security headers and `no-store`. Alpha.4 and development share these delivery
-failure bytes; a transport-level rejection instead has an empty body. Use the local SDK
+security headers and `no-store`. A transport-level rejection has an empty body. Use the local SDK
 reason and this ownership table to correct output rather than copying raw
 application values into error messages.
 
 ### Referrer decision and application-side mitigation
 
-The reviewed development decision for #713 is to defer an operator-selectable
-`no-referrer` response profile. Alpha.4 and current development both ship the
-fixed `Referrer-Policy: same-origin`; there is no node configuration or web
+The beta node uses a fixed `Referrer-Policy: same-origin` response header.
+There is no node configuration or web
 manifest field for choosing another value. A future choice needs a closed
 versioned identity, cache-policy association and actual unsafe-method/browser
 qualification. Referrer suppression also interacts with the

@@ -135,14 +135,14 @@ after restart. Volatile loss counters cannot establish prior-session completenes
 so `previousSessionLossUnknown` is explicitly true after reopening.
 
 Retention rejects new records when the active epoch is full. There is no
-automatic pruning, overwrite, rotation or remote exporter. Current development
-adds an explicit [stopped-node audit-journal lifecycle](operations/audit-journal-lifecycle.md):
+automatic pruning, overwrite, rotation or remote exporter. During
+[stopped-node maintenance](operations/audit-journal-lifecycle.md),
 the filesystem owner seals an epoch, preserves its original bytes in finite
 local custody, and opens a linked successor without resetting global sequences.
 Local custody is limited to four epochs and 1 GiB of record bytes; explicit
 verified transfer of the oldest archive releases local capacity only after its
-durable external copy is verified. These commands are not in the released
-alpha.4/alpha.5 binaries. Reducing configured limits never discards history.
+durable external copy is verified. Reducing configured limits never discards
+history.
 
 The table below bounds the active epoch, not total archived history. Rollover
 requires the whole node and its restart supervision to be stopped, exclusive

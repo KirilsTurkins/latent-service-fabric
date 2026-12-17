@@ -1,9 +1,8 @@
 # Inspect a composition
 
 Check a selected component, HTTP route or typed child before sending application
-traffic. This guide uses the Development frontend and operator CLI; install the
-pinned [source toolchain](../development/toolchain.md) when your alpha.5 binaries
-do not contain these commands.
+traffic. Use the [beta frontend](../start/developer-setup.md) and the
+[matching operator CLI](../installation.md).
 
 ## Check prerequisites and declarations
 

@@ -62,7 +62,7 @@ The [local activation manager](../activation-lifecycle.md) supplies these
 capabilities with the activation's shared accounting owner inside the delivered
 [standalone node](../reference/standalone-node.md). The standalone provider
 configuration and application ingress remain distinct authority boundaries.
-Development's explicitly installed [transaction profile](../protocol/transactions.md)
+The explicitly installed [transaction profile](../protocol/transactions.md)
 adds command/query state and staged intents through its signed companion and
 protected owner. Ordinary stateless capability grants do not enable it.
 Cluster transport and durable workflow suspension remain unimplemented;

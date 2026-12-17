@@ -1,7 +1,7 @@
 # Workspace package architecture
 
 Use this guide to find the implementation owner before changing a Rust package.
-The [package index](../../crates/README.md) links all 56 workspace members,
+The [package index](../../crates/README.md) links all 58 workspace members,
 including applications, SDKs and tools outside `crates/`. Each package README
 maps its public surface, modules, execution/ownership flow, dependency and feature
 gates, source tests and related specifications.
@@ -11,8 +11,8 @@ root workspace: the native VM fixture generator and Rust shadow-stack source
 transform. Their manifests select separate builds; neither is an additional
 production execution backend.
 
-These pages describe Development. The [release changes guide](../start/development-changes.md)
-separates it from the published toolkit. Interface scaffolds and optional research
+The [release changes guide](../start/development-changes.md) covers the beta
+runtime and tool selections. Interface scaffolds and optional research
 contracts are identified explicitly; a manifest value or generated service does
 not establish an installed implementation.
 
@@ -86,7 +86,7 @@ reused. A transport timeout alone cannot supply that proof. See
 
 ### Commit a command and dispatch an effect
 
-The opt-in Development transaction composition installs one protected state
+The opt-in transaction composition installs one protected state
 engine and fixed storage workers. A selected command gets current namespace and
 publication authority, an original command identity and bounded optimistic state
 access. Guest completion hands staged values/intents back to the host.

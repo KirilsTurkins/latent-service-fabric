@@ -5,13 +5,12 @@ capsule is stored code, contracts and configuration. A request creates a
 short-lived activation inside a fixed pool of sandboxed execution cells.
 The node retires that activation's execution resources through explicit cleanup.
 
-The current development implementation includes authenticated invocation and
+The standalone node includes authenticated invocation and
 management, package admission, rollout and recovery, capability providers,
 shared HTTP ingress, static-site delivery and the supported Angular SSR profile.
 An explicitly selected Phase 4 configuration also installs protected state,
-transactional commands, fresh queries and durable deferred effects. Those
-Development profiles have separate acceptance requirements and are not supplied
-by the published alpha.5 toolkit. See [Changes since alpha.5](../start/development-changes.md).
+transactional commands, fresh queries and durable deferred effects. See the
+[beta guide](../start/development-changes.md) for installation, recovery and limits.
 See [Run your first node](../start/first-node.md) for a working local example.
 
 ## From source to service
@@ -137,7 +136,7 @@ files without executing a guest. The supported
 [Angular renderer](../component-development/angular-build.md) runs inside a
 component activation and supplies server-rendered HTML alongside browser assets.
 This profile does not run a general Node.js server or arbitrary npm middleware.
-Development's [cross-origin asset grants](../operations/cross-origin-static-assets.md)
+The [cross-origin asset grants](../operations/cross-origin-static-assets.md)
 authorize eligible non-document files from an exact signed publication under
 HTTPS and explicit caller origins. They are separate from document navigation,
 end-user authentication and capsule API access. Retired publication visibility

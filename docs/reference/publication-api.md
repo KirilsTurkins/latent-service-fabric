@@ -6,7 +6,7 @@ digest still identifies executable bytes. A package digest identifies immutable
 package content, and a publication reference identifies its catalog association.
 None of these identifiers is an execution grant.
 
-## Development publication maintenance
+## Publication maintenance
 
 The [ReleaseService definition](../../api/proto/latent/control/v1/release.proto)
 also exposes four implemented publication-maintenance methods:

@@ -275,7 +275,7 @@ If the response disappears, stop the sequence. Use
 caller after reconnecting or restarting. Keep the original operation,
 command, attempt and receipt IDs. Recovery reads the original disposition.
 A missing local reply never authorizes a new submission.
-With a matching Development frontend and helper, use the original
+To inspect deferred work, use the original
 `clientKey` and then the ID in `transactionCommand.effectIds`.
 
 ```shell

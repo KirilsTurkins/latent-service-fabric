@@ -134,12 +134,11 @@ There is no automatic pagination, cursor restart, retry, stale-precondition
 replacement, operation-ID generation, or hidden reconciliation request. Source
 compilation, signing/key creation, watch, cluster registration,
 and benchmark commands remain outside this CLI. Capability policy, shared HTTP ingress, web publication and native SDK
-transports are implemented. Development's explicit `--phase4` selection adds
+transports are implemented. The explicit `--phase4` selection adds
 namespace management, original command/commit/effect inspection and checked
 operator effect actions through the configured transaction runtime. Follow
 [transaction recovery](../operations/transaction-recovery.md) for the sequence
-and authority requirements. It is outside alpha.5 and retains its separate
-acceptance gates; clustering remains planned.
+and authority requirements.
 
 ## Check a deployment offline
 
@@ -148,7 +147,7 @@ capsule. Supply `--capsule FILE` to compare the service, tenant scope,
 release digest, grants and resource ceilings. Add `--component FILE` to hash
 the proposed component. Omit `--phase4` for an ordinary stateless pair.
 
-For a Development native package, set `PREFIX` to the verified installation
+For the native package, set `PREFIX` to the verified installation
 prefix, such as `/opt/lsf` or `$HOME/lsf-evaluation`. The supplied counter
 includes a command and a fresh query. Check all five files together.
 
@@ -188,9 +187,8 @@ remain separate checks.
 
 ## Local audit maintenance and archive commands
 
-These **current-development** Linux commands are not in the released alpha.4 or
-alpha.5 CLI. They operate through effective-UID ownership of private filesystem
-paths, not through tenant RPC credentials. Stop the whole node and its restart
+These Linux commands require effective-UID ownership of private filesystem
+paths. Tenant RPC credentials cannot grant that access. Stop the whole node and its restart
 supervisor before journal maintenance. Every invocation requires
 `--local-operator` and accepts `--deadline-seconds 1..120` (default 60). The
 deadline is cooperative; a blocked physical I/O owner is not reported as released.
