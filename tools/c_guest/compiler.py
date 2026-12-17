@@ -61,6 +61,64 @@ def _link_response_bytes(paths: list[Path]) -> bytes:
     return b''.join(parts)
 
 
+def timed_threads(profile):
+    return profile in {standard_facilities.PROFILE, standard_facilities.COMBINED_PROFILE,
+                       standard_facilities.FETCH_STANDARD_PROFILE, *standard_facilities.STREAM_PROFILES}
+
+
+def thread_options(runtime, profile, includes, defines, *, timed, time_alias_digest):
+    from tools.c_guest import threading
+    includes = (*includes, runtime)
+    if timed:
+        previous = time_alias_digest == digest(threading.SELECT_TIME_RESPONSE)
+        symbols = threading.SELECT_TIME_SYMBOLS if previous else threading.TIME_SYMBOLS
+        defines = threading.linked_defines(defines, timed_clock=True,
+                                           time_response=time_alias_digest is not None, time_symbols=symbols)
+    else:
+        defines = threading.linked_defines(defines)
+    if threading.captured_rwlock_port(runtime):
+        defines = threading.rwlock_defines(defines)
+    if threading.captured_semaphore_port(runtime):
+        defines = threading.semaphore_defines(defines)
+    if threading.captured_barrier_port(runtime):
+        defines = threading.barrier_defines(defines)
+    ports = threading.captured_optional_ports(runtime)
+    if any(value.split('=', 1)[0] == 'LSF_C_SOURCE_CHECKPOINTS' for value in defines):
+        raise ValueError('c-threading-reserved-checkpoint-define')
+    if profile == threading.SOURCE_CHECKPOINT_PROFILE:
+        if ports.get('sourceCheckpoints') != threading.SOURCE_CHECKPOINTS:
+            raise ValueError('c-source-checkpoints-require-captured-runtime-and-isolation')
+        defines = (*defines, 'LSF_C_SOURCE_CHECKPOINTS=1')
+    if 'intAtomics' in ports:
+        if any(value.split('=', 1)[0] == 'LSF_C11_INT_ATOMICS' for value in defines):
+            raise ValueError('c-threading-compiler-owned-atomic-profile')
+        includes = (runtime / 'atomics', *includes)
+        defines = (*defines, 'LSF_C11_INT_ATOMICS=1')
+    if 'spinlock' in ports:
+        defines = threading.spin_defines(defines)
+    return includes, defines, ports
+
+
+def target_options(standard):
+    return ["-std=" + standard, "-target", "wasm32-wasi"]
+
+
+def source_options(includes, embed_directories, defines):
+    flags = []
+    for directory in includes:
+        flags.extend(["-I", str(directory)])
+    flags.extend("--embed-dir=" + str(directory) for directory in embed_directories)
+    flags.extend("-D" + define for define in defines)
+    return flags
+
+
+def threaded_flags(zig_root):
+    flags = ["-matomics", "-mbulk-memory", "-pthread", "-fno-lto"]
+    for family in ("wasm-wasi-musl", "generic-musl"):
+        flags.extend(["-isystem", str(zig_root / "lib/libc/include" / family)])
+    return flags
+
+
 class Compiler:
     """One caller-owned finite build. No shell, guest execution or download."""
 
@@ -454,53 +512,32 @@ class Compiler:
             public = threading.public_export(graph, world)
             runtime = self.sdk / 'runtime'
             sources = [*sources, runtime / 'threads.c', runtime / 'tls-keys.c', runtime / 'template-copy.c']
-            include_directories = (*include_directories, runtime)
-            timed_clock = runtime_profile in {standard_facilities.PROFILE, standard_facilities.COMBINED_PROFILE,
-                                               standard_facilities.FETCH_STANDARD_PROFILE,
-                                               *standard_facilities.STREAM_PROFILES}
+            timed_clock = timed_threads(runtime_profile)
             if timed_clock:
                 self.select_threading_clock_inputs()
                 time_response = self.threading_time_alias
-                previous = (time_response is not None and
-                            self.threading_time_alias_identity['digest'] == digest(threading.SELECT_TIME_RESPONSE))
-                symbols = threading.SELECT_TIME_SYMBOLS if previous else threading.TIME_SYMBOLS
-                defines = threading.linked_defines(defines, timed_clock=True,
-                                                   time_response=time_response is not None, time_symbols=symbols)
-            else:
-                defines = threading.linked_defines(defines)
-            if threading.captured_rwlock_port(runtime):
-                defines = threading.rwlock_defines(defines)
-            if threading.captured_semaphore_port(runtime):
+            include_directories, defines, ports = thread_options(
+                runtime, threading_profile, include_directories, defines, timed=timed_clock,
+                time_alias_digest=self.threading_time_alias_identity['digest'] if time_response else None)
+            if 'semaphore' in ports:
                 self.select_threading_semaphore_inputs()
-                defines = threading.semaphore_defines(defines)
-            if threading.captured_barrier_port(runtime):
+            if 'barrier' in ports:
                 self.select_threading_barrier_inputs()
-                defines = threading.barrier_defines(defines)
-            ports = threading.captured_optional_ports(runtime)
-            if any(value.split('=', 1)[0] == 'LSF_C_SOURCE_CHECKPOINTS' for value in defines):
-                raise ValueError('c-threading-reserved-checkpoint-define')
             if threading_profile == threading.SOURCE_CHECKPOINT_PROFILE:
-                if self.isolation is None or ports.get('sourceCheckpoints') != threading.SOURCE_CHECKPOINTS:
+                if self.isolation is None:
                     raise ValueError('c-source-checkpoints-require-captured-runtime-and-isolation')
                 # Generated bindings, libc and the SDK PAL finish their internal operations atomically.
                 # All other C here comes from the authenticated application or its dependency roots.
                 checkpoint_sources = tuple(path for path in sources if not path.is_relative_to(self.sdk))
-                defines = (*defines, 'LSF_C_SOURCE_CHECKPOINTS=1')
             if 'intAtomics' in ports:
-                if any(value.split('=', 1)[0] == 'LSF_C11_INT_ATOMICS' for value in defines):
-                    raise ValueError('c-threading-compiler-owned-atomic-profile')
                 atomic_object, atomic_observed = self.compile_private_atomics(destination)
-                include_directories = (runtime / 'atomics', *include_directories)
-                defines = (*defines, 'LSF_C11_INT_ATOMICS=1')
-            if 'spinlock' in ports:
-                defines = threading.spin_defines(defines)
         numeric_resolver = (runtime_profile in standard_facilities.STREAM_PROFILES and
                             self.sdk / 'src' / standard_facilities.RESOLVER_SOURCE in sources)
         defines = standard_facilities.compiler_defines(runtime_profile, defines, numeric_resolver=numeric_resolver,
                                                       linked_trap=threaded and trap)
         self.validate_static_libraries(static_libraries, destination)
         core, component = destination / "core.wasm", destination / "component.wasm"
-        command = ["cc", "-std=" + language_standard, "-target", "wasm32-wasi", "-O2",
+        command = ["cc", *target_options(language_standard), "-O2",
                    "-Wall", "-Wextra", "-Werror", "-mexec-model=reactor",
                    "-Wl,--no-entry", "-Wl,--export-memory", "-Wl,-z,stack-size=65536",
                    f"-Wl,--max-memory={memory_bytes}", "-I", str(generated),
@@ -527,20 +564,14 @@ class Compiler:
         if threaded:
             # The post-link template-copy body is deliberately opaque to its
             # callers; LTO could propagate its temporary refusal into them.
-            thread_flags = ['-matomics', '-mbulk-memory', '-pthread', '-fno-lto']
-            for family in ('wasm-wasi-musl', 'generic-musl'):
-                thread_flags.extend(['-isystem', str(self.paths['zig'].parent / 'lib/libc/include' / family)])
+            thread_flags = threaded_flags(self.paths['zig'].parent)
             # One authenticated original-memory reservation: 4KiB guard,
             # 64KiB private root stack, then 64KiB canonical System stack.
             # Canonical realloc clears context slots and cannot borrow a
             # root/child frame suspended during host result lowering.
             command[command.index('-Wl,-z,stack-size=65536')] = '-Wl,-z,stack-size=135168'
             command.extend([*thread_flags, *('-Wl,--export=' + name for name in threading.EXPORTS)])
-        for directory in include_directories:
-            command.extend(["-I", str(directory)])
-        for directory in embed_directories:
-            command.append('--embed-dir=' + str(directory))
-        command.extend("-D" + define for define in defines)
+        command.extend(source_options(include_directories, embed_directories, defines))
         if time_response is not None:
             command.append('@' + str(time_response))
         command.extend(map(str, static_libraries))
@@ -549,18 +580,14 @@ class Compiler:
         command.extend([str(generated / "probe.c"), str(generated / "probe_component_type.o"),
                         "-o", str(core)])
         if self.isolation is not None:
-            preprocessor = ["cc", "-std=" + language_standard, "-target", "wasm32-wasi", "-I", str(generated),
+            preprocessor = ["cc", *target_options(language_standard), "-I", str(generated),
                             "-I", str(self.sdk / "include")]
             if use_closed_headers:
                 preprocessor[preprocessor.index('-I'):preprocessor.index('-I')] = [
                     '-I', str(self.closed_header_stage.directory)]
             if runtime_profile in standard_facilities.STREAM_PROFILES:
                 preprocessor.extend(['-include', str(self.sdk / standard_facilities.STREAM_HEADER)])
-            for directory in include_directories:
-                preprocessor.extend(["-I", str(directory)])
-            for directory in embed_directories:
-                preprocessor.append('--embed-dir=' + str(directory))
-            preprocessor.extend("-D" + define for define in defines)
+            preprocessor.extend(source_options(include_directories, embed_directories, defines))
             if time_response is not None:
                 preprocessor.append('@' + str(time_response))
             preprocessor.extend(thread_flags)

@@ -79,6 +79,8 @@ def install(directory: Path, wasi_sdk: Path):
 def parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    editor = commands.add_parser("editor", help="Refresh offline C# design-time project and run Roslyn")
+    editor.add_argument("project", type=Path)
     tools = commands.add_parser("install-tools")
     tools.add_argument("directory", type=Path)
     tools.add_argument("--wasi-sdk", type=Path, required=True)
@@ -144,6 +146,9 @@ def parser():
 def main(argv: list[str] | None = None) -> int:
     command_line = parser()
     args = command_line.parse_args(argv)
+    if args.command == "editor":
+        from tools.guest_editor import command
+        return command(args.project, "dotnet")
     authoring = args.command in {'add', 'update', 'remove', 'resolve', 'review-lock', 'dependencies', 'test', 'watch'}
     try:
         if authoring:

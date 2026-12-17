@@ -18,6 +18,8 @@ from tools.c_guest.standard_facilities import STREAM_PROFILES
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    editor = commands.add_parser("editor", help="Refresh offline clangd headers and compilation database")
+    editor.add_argument("project", type=Path)
     new = commands.add_parser("new", help="Create an independent C project")
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
@@ -102,6 +104,9 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     command_line = parser()
     args = command_line.parse_args(argv)
+    if args.command == "editor":
+        from tools.guest_editor import command
+        return command(args.project, "c")
     authoring = args.command in {"add", "update", "remove", "resolve", "review-lock", "dependencies", "test", "watch", "generator-request", "generate"}
     try:
         if args.command == "new":

@@ -1,5 +1,7 @@
 """Pinned maintained TypeScript/Jco/ComponentizeJS, without ambient guest WASI."""
 from __future__ import annotations
+from collections.abc import Callable
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
@@ -74,6 +76,181 @@ def native_clock_configuration(configuration: dict, profile: str, graph: dict, w
             raise ValueError('standard-clock-requires-verified-native-clock-interfaces')
         selected = list(CLOCK_INTERFACES)
     return {**configuration, 'nativeClockInterfaces': selected}
+
+
+@dataclass
+class TypeGenerator:
+    """The application WIT projection and strict configuration shared with editors."""
+    run: Callable
+    wasm: Path
+    node: Path
+    jco: Path
+    runtime_profile: str
+    standard_global_provider: dict | None
+    diagnostics: Path
+    standard_global_types_receipt: dict | None = None
+
+    def generate(self, work: Path, output: Path, application_world: str,
+                 application_canonical: str, application_graph: dict, *,
+                 application_modules=None, guest_tls=False, borrow_probe=False, packaged_files=None):
+        from tools.typescript_guest import runtime_profile as runtime, borrow_probe_profile
+        # The engine may add private imports. Only project the original application contract.
+        binding_canonical, binding_graph, binding_world = application_canonical, application_graph, application_world
+        wasm = self.wasm
+        tls_decl = None
+        declaration_world = binding_world
+        if guest_tls:
+            from tools.typescript_guest import tls_profile
+            if (self.runtime_profile != runtime.IMPORT_PROFILE or borrow_probe or
+                    not {'latent:random/random@0.1.0', 'latent:network/streams@0.1.0'} <=
+                    runtime.public_graph(application_graph, application_world)['imports'].keys()):
+                raise ValueError('TypeScript TLS requires declared random and standard streams')
+            private_wit, binding_world = tls_profile.internal_world(
+                work / 'wit', application_world, output / 'tls-bindings-wit', 'application')
+            binding_canonical = self.run('tls-binding-wit', wasm, 'component', 'wit',
+                                            private_wit, '--no-docs').decode()
+            binding_graph = semantic(json.loads(self.run('tls-binding-types', wasm, 'component', 'wit',
+                                                            private_wit, '--json')))
+        projected = output / "stackful.wit"
+        projected.write_text(binding_canonical if self.runtime_profile == runtime.IMPORT_PROFILE else re.sub(r"\basync\s+func\b", "func", binding_canonical), encoding="utf-8")
+        actual = semantic(json.loads(self.run("projected-types", wasm, "component", "wit", projected, "--json")))
+        if actual != (binding_graph if self.runtime_profile == runtime.IMPORT_PROFILE else projection(binding_graph)):
+            raise ValueError("stackful projection changed the authoritative type graph")
+        generated = work / "generated"
+        # The selected engine genuinely returns ordinary Promises. Generate
+        # source declarations from the original async contract; only the
+        # compiler's core binding ABI uses the established projection.
+        declaration_wit = work / 'wit' if self.runtime_profile in runtime.NATIVE_PROFILES else projected
+        self.run("generate-types", self.node, self.jco, "types", declaration_wit, "--world-name", declaration_world, "--name", "capsule", "--out-dir", generated)
+        second = output / "generated-check"
+        self.run("regenerate-types", self.node, self.jco, "types", declaration_wit, "--world-name", declaration_world, "--name", "capsule", "--out-dir", second)
+        # Preserve raw generated declarations separately from the reviewed
+        # compiler spelling projection and compare both independent outputs.
+        write_json(output / "raw-generated-bindings.json", tree_identity(generated))
+        runtime_declaration = clock_declaration = None
+        if self.runtime_profile in runtime.NATIVE_PROFILES:
+            from tools.typescript_guest import standard_global_types
+            runtime_declaration = read_file(ROOT/standard_global_types.RUNTIME)
+            if self.runtime_profile in runtime.CLOCK_PROFILES:
+                clock_declaration = read_file(ROOT/standard_global_types.CLOCK)
+            runtime_declaration, clock_declaration, self.standard_global_types_receipt = standard_global_types.compose(
+                self.standard_global_provider, runtime_declaration, clock_declaration)
+            if self.standard_global_types_receipt is not None:
+                write_json(output/standard_global_types.RECEIPT, self.standard_global_types_receipt)
+                # Retain attempted declarations even when the strict TSC stage
+                # fails. This unknown selection is never successful build proof.
+                if self.diagnostics != output:
+                    write_json(self.diagnostics/standard_global_types.RECEIPT, self.standard_global_types_receipt)
+        for directory in (generated, second):
+            for path in sorted(directory.rglob("*.d.ts")):
+                original = path.read_text(encoding="utf-8")
+                adapted = declaration_aliases(original)
+                if adapted != original:
+                    path.write_text(adapted, encoding="utf-8")
+            if self.runtime_profile in runtime.NATIVE_PROFILES:
+                (directory/'activation-runtime-globals.d.ts').write_bytes(runtime_declaration)
+                if self.runtime_profile in runtime.CLOCK_PROFILES:
+                    (directory/'clock-runtime-globals.d.ts').write_bytes(clock_declaration)
+        imports = (import_identities(application_graph, application_world) if guest_tls else
+                   import_identities(binding_graph, binding_world))
+        if borrow_probe:
+            if set(imports) != {borrow_probe_profile.ORIGINAL, borrow_probe_profile.GATE, borrow_probe_profile.DIAGNOSTIC}:
+                raise ValueError('compiler-owned-borrow-probe-import-graph')
+            for directory in (generated, second):
+                borrow_probe_profile.declarations(directory)
+        from tools.typescript_guest import fetch_profile
+        from tools.typescript_guest import console_profile
+        if fetch_profile.selected(self.runtime_profile, imports):
+            declaration = read_file(ROOT/'sdk/typescript-guest/activation/fetch-globals.d.ts')
+            if read_file(work/'vendor/lsf/sdk/typescript-guest/activation/fetch-globals.d.ts') != declaration:
+                raise ValueError('captured TypeScript fetch declarations differ from the selected backend')
+            for directory in (generated, second):
+                (directory/'fetch-runtime-globals.d.ts').write_bytes(declaration)
+        console_configuration = None
+        if console_profile.selected(imports):
+            declaration = read_file(ROOT/'sdk/typescript-guest/capabilities/console-globals.d.ts')
+            if read_file(work/'vendor/lsf/sdk/typescript-guest/capabilities/console-globals.d.ts') != declaration:
+                raise ValueError('captured TypeScript console declarations differ from the selected backend')
+            if read_file(work/'vendor/lsf/wit/platform/log/package.wit') != read_file(ROOT/'wit/platform/log/package.wit'):
+                raise ValueError('captured TypeScript log interface differs from the selected backend')
+            standard = semantic(json.loads(self.run('standard-console-types', wasm, 'component', 'wit',
+                work/'vendor/lsf/wit/platform/log', '--json')))
+            console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
+            for directory in (generated, second):
+                (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
+        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, timer_promises_profile, url_profile, util_profile, zlib_profile
+        buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
+        for directory in (generated, second):
+            (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
+        from tools.typescript_guest.rollup_tool import declaration as library_type
+        def captured_type(path):
+            source = work / 'vendor/lsf' / path
+            return library_type(ROOT, path, read_file(source) if source.is_file() else None)
+
+        net_declaration = captured_type(net_profile.DECLARATION)
+        for directory in (generated, second):
+            (directory/'net-runtime.d.ts').write_bytes(net_declaration)
+        paths = {}
+        if self.runtime_profile == runtime.IMPORT_PROFILE:
+            stream_profile.declarations((generated, second), paths, ROOT, work / "vendor/lsf")
+            crypto_profile.declarations((generated, second), paths, ROOT, captured_type(crypto_profile.DECLARATION))
+            zlib_profile.declarations((generated, second), paths, ROOT)
+            util_profile.declarations((generated, second), paths, ROOT)
+            timer_promises_profile.declarations((generated, second), paths, ROOT)
+            if packaged_files is not None and (work / "vendor/lsf" / fs_profile.DECLARATION).is_file():
+                fs_profile.declarations((generated, second), paths, ROOT)
+        path_profile.declarations((generated, second), paths, ROOT)
+        url_profile.declarations((generated, second), paths, ROOT)
+        if self.runtime_profile == runtime.IMPORT_PROFILE and application_modules and self.standard_global_provider is None:
+            from tools.typescript_guest.rollup_tool import DECLARATIONS
+            captured_types = work / 'vendor/lsf' / DECLARATIONS
+            if captured_types.is_file():
+                types = read_file(captured_types)
+                if types != library_type(ROOT, DECLARATIONS, types):
+                    raise ValueError('typescript-captured-library-types')
+                for directory in (generated, second):
+                    (directory / 'node-library-types.d.ts').write_bytes(types)
+        if guest_tls:
+            tls_decl = captured_type(tls_profile.DECLARATION)
+            if read_file(work / 'vendor/lsf' / tls_profile.DECLARATION) != tls_decl:
+                raise ValueError('captured TypeScript TLS declaration changed')
+            for directory in (generated, second):
+                (directory / 'tls-runtime.d.ts').write_bytes(tls_decl)
+            paths['tls'] = paths['node:tls'] = ['./generated/tls-runtime.d.ts']
+        first_identity = tree_identity(generated)
+        if first_identity != tree_identity(second):
+            raise ValueError("generated binding drift between identical inputs")
+        for path in sorted(generated.rglob("*.d.ts")):
+            match = re.search(r"@module Interface ([^ ]+)", path.read_text())
+            if match:
+                paths[match[1]] = ["./" + path.relative_to(work).as_posix()]
+        missing = [name for name in imports if name not in paths]
+        if missing:
+            raise ValueError("unsupported or colliding generated WIT import identities: " + ", ".join(missing))
+        paths['buffer'] = paths['node:buffer'] = ['./generated/buffer-runtime.d.ts']
+        paths['net'] = paths['node:net'] = ['./generated/net-runtime.d.ts']
+        # Compiler-generated wrappers use stackful calls: asynchronous host WIT
+        # still suspends in Wasmtime, never a hidden JavaScript event loop.
+        config = {"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
+                  "strict": True, "noEmit": True, "lib": ["ES2022"], "types": [], "paths": paths},
+                  "include": ["src/**/*.ts", "generated/**/*.d.ts"]}
+        if application_modules is not None:
+            config["compilerOptions"]["customConditions"] = application_modules["conditions"]
+        write_json(work / "tsconfig.json", config)
+        return Declarations(config, binding_world, imports, first_identity, console_configuration,
+                            buffer_declaration, net_declaration, tls_decl)
+
+
+@dataclass(frozen=True)
+class Declarations:
+    config: dict
+    world: str
+    imports: list
+    identity: dict
+    console: dict | None
+    buffer: bytes
+    net: bytes
+    tls: bytes | None
 
 
 class Compiler:
@@ -325,156 +502,24 @@ class Compiler:
                 {'path': 'wit/'+name, 'content': raw.decode('utf-8')} for name, raw in sorted(files.items())]})
             source, graph, world = selected, actual, selected_world
             canonical = command.run('selected-runtime-wit', wasm, 'component', 'wit', selected, '--no-docs').decode()
-        # Only application bindings are projected. The exact native activation
-        # async-lower imports remain in the selected engine metadata and cannot
-        # be replaced by synchronous generated JS wrappers during world merge.
-        binding_canonical, binding_graph, binding_world = (
-            (application_canonical, application_graph, application_world)
-            if self.runtime_profile in runtime.NATIVE_PROFILES else (canonical, graph, world))
-        declaration_world = binding_world
+        from tools.typescript_guest import (buffer_profile, crypto_profile, fetch_profile, fs_profile,
+            net_profile, path_profile, stream_profile, timer_promises_profile, url_profile, util_profile, zlib_profile)
+        if application_modules != self.application_modules:
+            raise ValueError('captured-typescript-module-layout-not-prepared')
         if guest_tls:
             from tools.typescript_guest import tls_profile
-            if (self.runtime_profile != runtime.IMPORT_PROFILE or borrow_probe or
-                    not {'latent:random/random@0.1.0', 'latent:network/streams@0.1.0'} <=
-                    runtime.public_graph(application_graph, application_world)['imports'].keys()):
-                raise ValueError('TypeScript TLS requires declared random and standard streams')
-            private_wit, binding_world = tls_profile.internal_world(
-                work / 'wit', application_world, output / 'tls-bindings-wit', 'application')
-            binding_canonical = command.run('tls-binding-wit', wasm, 'component', 'wit',
-                                            private_wit, '--no-docs').decode()
-            binding_graph = semantic(json.loads(command.run('tls-binding-types', wasm, 'component', 'wit',
-                                                            private_wit, '--json')))
             owned_backend = self.recipe / 'node_tls.mjs'
             if not owned_backend.exists():
                 owned_backend.write_bytes(read_file(ROOT / tls_profile.BACKEND))
-        projected = output / "stackful.wit"
-        projected.write_text(binding_canonical if self.runtime_profile == runtime.IMPORT_PROFILE else re.sub(r"\basync\s+func\b", "func", binding_canonical), encoding="utf-8")
-        actual = semantic(json.loads(command.run("projected-types", wasm, "component", "wit", projected, "--json")))
-        if actual != (binding_graph if self.runtime_profile == runtime.IMPORT_PROFILE else projection(binding_graph)):
-            raise ValueError("stackful projection changed the authoritative type graph")
-        generated = work / "generated"
-        # The selected engine genuinely returns ordinary Promises. Generate
-        # source declarations from the original async contract; only the
-        # compiler's core binding ABI uses the established projection.
-        declaration_wit = work / 'wit' if self.runtime_profile in runtime.NATIVE_PROFILES else projected
-        command.run("generate-types", self.node, self.jco, "types", declaration_wit, "--world-name", declaration_world, "--name", "capsule", "--out-dir", generated)
-        second = output / "generated-check"
-        command.run("regenerate-types", self.node, self.jco, "types", declaration_wit, "--world-name", declaration_world, "--name", "capsule", "--out-dir", second)
-        # Preserve raw generated declarations separately from the reviewed
-        # compiler spelling projection and compare both independent outputs.
-        write_json(output / "raw-generated-bindings.json", tree_identity(generated))
-        runtime_declaration = clock_declaration = None
-        if self.runtime_profile in runtime.NATIVE_PROFILES:
-            from tools.typescript_guest import standard_global_types
-            runtime_declaration = read_file(ROOT/standard_global_types.RUNTIME)
-            if self.runtime_profile in runtime.CLOCK_PROFILES:
-                clock_declaration = read_file(ROOT/standard_global_types.CLOCK)
-            runtime_declaration, clock_declaration, self.standard_global_types_receipt = standard_global_types.compose(
-                self.standard_global_provider, runtime_declaration, clock_declaration)
-            if self.standard_global_types_receipt is not None:
-                write_json(output/standard_global_types.RECEIPT, self.standard_global_types_receipt)
-                # Retain attempted declarations even when the strict TSC stage
-                # fails. This unknown selection is never successful build proof.
-                if self.commands.output != output:
-                    write_json(self.commands.output/standard_global_types.RECEIPT, self.standard_global_types_receipt)
-        for directory in (generated, second):
-            for path in sorted(directory.rglob("*.d.ts")):
-                original = path.read_text(encoding="utf-8")
-                adapted = declaration_aliases(original)
-                if adapted != original:
-                    path.write_text(adapted, encoding="utf-8")
-            if self.runtime_profile in runtime.NATIVE_PROFILES:
-                (directory/'activation-runtime-globals.d.ts').write_bytes(runtime_declaration)
-                if self.runtime_profile in runtime.CLOCK_PROFILES:
-                    (directory/'clock-runtime-globals.d.ts').write_bytes(clock_declaration)
-        imports = (import_identities(application_graph, application_world) if guest_tls else
-                   import_identities(binding_graph, binding_world))
-        if borrow_probe:
-            if set(imports) != {borrow_probe_profile.ORIGINAL, borrow_probe_profile.GATE, borrow_probe_profile.DIAGNOSTIC}:
-                raise ValueError('compiler-owned-borrow-probe-import-graph')
-            for directory in (generated, second):
-                borrow_probe_profile.declarations(directory)
-        from tools.typescript_guest import fetch_profile
-        from tools.typescript_guest import console_profile
-        if fetch_profile.selected(self.runtime_profile, imports):
-            declaration = read_file(ROOT/'sdk/typescript-guest/activation/fetch-globals.d.ts')
-            if read_file(work/'vendor/lsf/sdk/typescript-guest/activation/fetch-globals.d.ts') != declaration:
-                raise ValueError('captured TypeScript fetch declarations differ from the selected backend')
-            for directory in (generated, second):
-                (directory/'fetch-runtime-globals.d.ts').write_bytes(declaration)
-        console_configuration = None
-        if console_profile.selected(imports):
-            declaration = read_file(ROOT/'sdk/typescript-guest/capabilities/console-globals.d.ts')
-            if read_file(work/'vendor/lsf/sdk/typescript-guest/capabilities/console-globals.d.ts') != declaration:
-                raise ValueError('captured TypeScript console declarations differ from the selected backend')
-            if read_file(work/'vendor/lsf/wit/platform/log/package.wit') != read_file(ROOT/'wit/platform/log/package.wit'):
-                raise ValueError('captured TypeScript log interface differs from the selected backend')
-            standard = semantic(json.loads(command.run('standard-console-types', wasm, 'component', 'wit',
-                work/'vendor/lsf/wit/platform/log', '--json')))
-            console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
-            for directory in (generated, second):
-                (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
-        from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, timer_promises_profile, url_profile, util_profile, zlib_profile
-        buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
-        for directory in (generated, second):
-            (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
-        from tools.typescript_guest.rollup_tool import declaration as library_type
-        def captured_type(path):
-            source = work / 'vendor/lsf' / path
-            return library_type(ROOT, path, read_file(source) if source.is_file() else None)
-
-        net_declaration = captured_type(net_profile.DECLARATION)
-        for directory in (generated, second):
-            (directory/'net-runtime.d.ts').write_bytes(net_declaration)
-        paths = {}
-        if self.runtime_profile == runtime.IMPORT_PROFILE:
-            stream_profile.declarations((generated, second), paths, ROOT, work / "vendor/lsf")
-            crypto_profile.declarations((generated, second), paths, ROOT, captured_type(crypto_profile.DECLARATION))
-            zlib_profile.declarations((generated, second), paths, ROOT)
-            util_profile.declarations((generated, second), paths, ROOT)
-            timer_promises_profile.declarations((generated, second), paths, ROOT)
-            if packaged_files is not None and (work / "vendor/lsf" / fs_profile.DECLARATION).is_file():
-                fs_profile.declarations((generated, second), paths, ROOT)
-        path_profile.declarations((generated, second), paths, ROOT)
-        url_profile.declarations((generated, second), paths, ROOT)
-        if self.rollup is not None and application_modules and self.standard_global_provider is None:
-            from tools.typescript_guest.rollup_tool import DECLARATIONS
-            captured_types = work / 'vendor/lsf' / DECLARATIONS
-            if captured_types.is_file():
-                types = read_file(captured_types)
-                if types != library_type(ROOT, DECLARATIONS, types):
-                    raise ValueError('typescript-captured-library-types')
-                for directory in (generated, second):
-                    (directory / 'node-library-types.d.ts').write_bytes(types)
-        if guest_tls:
-            tls_decl = captured_type(tls_profile.DECLARATION)
-            if read_file(work / 'vendor/lsf' / tls_profile.DECLARATION) != tls_decl:
-                raise ValueError('captured TypeScript TLS declaration changed')
-            for directory in (generated, second):
-                (directory / 'tls-runtime.d.ts').write_bytes(tls_decl)
-            paths['tls'] = paths['node:tls'] = ['./generated/tls-runtime.d.ts']
-        first_identity = tree_identity(generated)
-        if first_identity != tree_identity(second):
-            raise ValueError("generated binding drift between identical inputs")
-        for path in sorted(generated.rglob("*.d.ts")):
-            match = re.search(r"@module Interface ([^ ]+)", path.read_text())
-            if match:
-                paths[match[1]] = ["./" + path.relative_to(work).as_posix()]
-        missing = [name for name in imports if name not in paths]
-        if missing:
-            raise ValueError("unsupported or colliding generated WIT import identities: " + ", ".join(missing))
-        paths['buffer'] = paths['node:buffer'] = ['./generated/buffer-runtime.d.ts']
-        paths['net'] = paths['node:net'] = ['./generated/net-runtime.d.ts']
-        # Compiler-generated wrappers use stackful calls: asynchronous host WIT
-        # still suspends in Wasmtime, never a hidden JavaScript event loop.
-        config = {"compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
-                  "strict": True, "noEmit": True, "lib": ["ES2022"], "types": [], "paths": paths},
-                  "include": ["src/**/*.ts", "generated/**/*.d.ts"]}
-        if application_modules != self.application_modules:
-            raise ValueError('captured-typescript-module-layout-not-prepared')
-        if application_modules is not None:
-            config["compilerOptions"]["customConditions"] = application_modules["conditions"]
-        write_json(work / "tsconfig.json", config)
+        generator = TypeGenerator(self.run, wasm, self.node, self.jco, self.runtime_profile,
+                                  self.standard_global_provider, self.commands.output)
+        declarations = generator.generate(work, output, application_world, application_canonical, application_graph,
+            application_modules=application_modules, guest_tls=guest_tls, borrow_probe=borrow_probe,
+            packaged_files=packaged_files)
+        self.standard_global_types_receipt = generator.standard_global_types_receipt
+        generated, second = work / "generated", output / "generated-check"
+        projected, binding_world = output / "stackful.wit", declarations.world
+        imports = declarations.imports
         allowed = output / "imports.json"
         write_json(allowed, imports)
         bundle = output / "application.mjs"
@@ -496,7 +541,7 @@ class Compiler:
             standard_random = semantic(json.loads(command.run('standard-random-types', wasm,
                                                               'component', 'wit', contract, '--json')))
         entropy_configuration = entropy_profile.configuration(
-            {**configured, **(console_configuration or {})}, application_graph, application_world, standard_random)
+            {**configured, **(declarations.console or {})}, application_graph, application_world, standard_random)
         standard_net = None
         if self.runtime_profile == runtime.IMPORT_PROFILE and net_profile.INTERFACE in runtime.public_graph(application_graph, application_world)['imports']:
             if read_file(work/'vendor/lsf'/net_profile.WIT) != read_file(ROOT/net_profile.WIT):
@@ -506,7 +551,7 @@ class Compiler:
         entropy_configuration = net_profile.configuration(entropy_configuration, application_graph, application_world,
             standard_net, runtime_profile=self.runtime_profile)
         if 'standardNetProfile' in entropy_configuration:
-            entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT, net_declaration)
+            entropy_configuration['standardNetIdentities'] = net_profile.identities(ROOT, declarations.net)
         if 'standardTlsProfile' in entropy_configuration:
             raise ValueError('application-cannot-override-standard-tls-backend')
         if guest_tls:
@@ -528,7 +573,7 @@ class Compiler:
         bundled = json.loads(read_file(output / 'application.mjs.inputs.json', 8 * 1024 * 1024))
         buffer_selection = buffer_profile.check_selection(bundled, digest(read_file(ROOT/buffer_profile.BACKEND)),
             buffer_profile.global_identities(ROOT))
-        buffer_profile.verify_captured_declaration(buffer_selection, buffer_declaration,
+        buffer_profile.verify_captured_declaration(buffer_selection, declarations.buffer,
             lambda: read_file(work/'vendor/lsf'/buffer_profile.DECLARATION))
         if buffer_selection is not None:
             write_json(output/'typescript-buffer-selection.json', buffer_selection)
@@ -551,9 +596,9 @@ class Compiler:
         util_profile.save(bundled, ROOT, work, output)
         timer_promises_profile.save(bundled, ROOT, work, output)
         fs_profile.save(bundled, fs_selection, ROOT, work, output)
-        net_selection = net_profile.selected(bundled, net_profile.identities(ROOT, net_declaration))
+        net_selection = net_profile.selected(bundled, net_profile.identities(ROOT, declarations.net))
         if net_selection is not None:
-            if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != net_declaration:
+            if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != declarations.net:
                 raise ValueError('captured TypeScript net declarations or private probe profile differ')
             write_json(output/'typescript-net-selection.json', net_selection)
         if bundled['standardEntropyProfile'] != entropy_configuration['standardEntropyProfile']:
@@ -590,7 +635,7 @@ class Compiler:
                     "--world", embedding_world, "-o", embedded)
         command.run("compose", wasm, "component", "new", embedded, "-o", application_component)
         if guest_tls:
-            tls_profile.compose(self, *guest_tls, application_component, component, declaration=tls_decl)
+            tls_profile.compose(self, *guest_tls, application_component, component, declaration=declarations.tls)
         command.run("validate", wasm, "validate", "--features", "all", component)
         surface = command.run("surface", wasm, "component", "wit", component).decode()
         if "import wasi:" in surface:
@@ -605,7 +650,7 @@ class Compiler:
                     source_splicer_digest=(digest(self.source_splicer_original[3])
                         if self.source_splicer_original is not None else None)):
                 raise ValueError('compiled TypeScript selected-world type graph changed')
-        return component, first_identity
+        return component, declarations.identity
 
     def check_unchanged(self):
         if self.source_splicer_original is not None:

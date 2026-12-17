@@ -37,7 +37,7 @@ def manifest(value: dict) -> dict:
     return value
 
 
-def unpack(sdk: Path, destination: Path, check) -> Path:
+def unpack(sdk: Path, destination: Path, check, *, include=None) -> Path:
     require(not destination.exists(), "managed-tool-staging-must-be-fresh")
     value = manifest(decode(paths.read(sdk, "managed-inputs.json", MAX_DOCUMENT), MAX_DOCUMENT,
                             maximum_items=MAX_FILES * 5 + 8))
@@ -51,6 +51,9 @@ def unpack(sdk: Path, destination: Path, check) -> Path:
                 mode = actual.external_attr >> 16
                 require(actual.filename == expected["path"] and actual.file_size == expected["size"]
                     and stat.S_ISREG(mode) and not actual.flag_bits & 1, "managed-tool-archive-entry")
+                # Language services only need selected verified SDK files (e.g. javac, no Gradle or WASI).
+                if include is not None and not include(expected["path"]):
+                    continue
                 target = destination / expected["path"]
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 checksum, copied = hashlib.sha256(), 0

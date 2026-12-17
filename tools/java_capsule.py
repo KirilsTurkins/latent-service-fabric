@@ -15,6 +15,8 @@ from tools.java_capsule_build import build
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    editor = commands.add_parser("editor", help="Refresh offline Java IDE roots and run javac")
+    editor.add_argument("project", type=Path)
     new = commands.add_parser("new", help="Create an independent Java project")
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
@@ -116,6 +118,9 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     command_line = parser()
     args = command_line.parse_args(argv)
+    if args.command == "editor":
+        from tools.guest_editor import command
+        return command(args.project, "java")
     authoring = args.command not in {'new', 'new-server', 'build'}
     try:
         if authoring:

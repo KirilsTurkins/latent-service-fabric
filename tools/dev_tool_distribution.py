@@ -133,6 +133,8 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
              "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
              "tools/dev_workflow/transaction_binding.py",
              "examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"}
+    if language in {"c", "java", "dotnet", "typescript"}:
+        names.update(("tools/guest_authoring_install.py", "tools/guest_editor.py", f"tools/{language}_guest/editor.py"))
     if language == "rust":
         names.update(("tools/guest_authoring_install.py", "tools/rust_host_tests.py", "tools/dev_workflow/diagnostics.py"))
     # The guest compiler selects a frozen manifest from the WIT imports. Its
