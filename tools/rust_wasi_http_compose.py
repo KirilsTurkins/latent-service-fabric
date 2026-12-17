@@ -209,6 +209,24 @@ def compose(commands, tools: dict, component: Path, public_surface: dict, prepar
         'librarySourceRewritten': False, 'signedExecutionQualification': False}
     if worker_http:
         worker_composer.observed(prepared.path)
+        # Only bounded digests from the actual compiler graph. Host checks remain independent.
+        from tools.dotnet_guest.internal_io import sections
+        def framing(parent, kind, child):
+            offset = 8
+            for tag, payload, whole in sections(parent):
+                if tag == kind and payload == child:
+                    shell = parent[:offset] + bytes([kind, 0]) + parent[offset + len(whole):]
+                    return {'offset': offset, 'kind': kind, 'bytes': len(shell), 'digest': digest(shell),
+                            'parent': digest(parent), 'child': digest(child)}
+                offset += len(whole)
+            raise ValueError('missing-encoded-worker-child')
+        original_main = max(original_cores, key=len)
+        app, = [child for kind, child, _ in sections(selected_bytes)
+                if kind == 4 and original_main in core_modules(child)]
+        record['workerRoutingObservation'] = {
+            'outer': framing(selected_bytes, 4, app), 'application': framing(app, 1, original_main),
+            'runtime': digest(read_file(prepared.adapter, MAX_COMPONENT)),
+            'root': digest(read_file(selected_root, MAX_COMPONENT))}
         record['workerComposer'] = {**worker_composer.IDENTITY, 'version': worker_composer.VERSION}
     (output/'rust-http-composition.wac').write_bytes(source)
     (output/'rust-http-root-source.json').write_bytes(inventory(root_files))
