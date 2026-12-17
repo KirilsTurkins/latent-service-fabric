@@ -102,12 +102,6 @@ decoding, due ordering, actual atomic snapshot/reopen, stale receipt fencing,
 send/claim restart boundaries, qualified retry, bounded history, policy/expiry,
 clock regression and older-checkpoint rejection.
 
-Measured on 2026-10-01: all 40 effect tests passed on Windows and the pinned
-Linux Rust 1.97.1 image, with strict all-target/all-feature Clippy on both hosts.
-All 73 state tests and strict Clippy also passed on Linux. This includes the
-native full-store receipt pressure schedule and the shared engine reservation
-port from `fbe2c8e2`. Exact Linux discovery is registered in the workspace suite.
-
 ## Fixed dispatcher and node lifecycle
 
 `DispatcherOwner` uses the transaction runtime's same `Arc<ProtectedStoreOwner>`.
@@ -157,18 +151,11 @@ cutoff before state-store retirement. The state composition supplies existing
 provider adapters, authority and protected clock/checkpoint evidence. Stateless
 compositions retain an absent optional effect runtime.
 
-Measured on the pinned Linux image: all 48 effect cases passed with strict
-all-target/all-feature Clippy; all 75 state cases and combined strict Clippy also
-passed. Actual schedules cover a live provider through expired drain, dropped
-dispatcher owner, forbidden alias recovery, native queue saturation, current
-revocation, paused/unsafe clock, hot-tenant fairness, old/new decoder compatibility,
-bounded required-profile pages and external-checkpoint recovery after real store
-close/reopen. Provider doubles witness physical payload destruction through
-shared rendezvous; these cases are native dispatcher tests, not broker, HTTP
-endpoint or packaged guest qualification. Concrete transports and their controlled
-real endpoint evidence belong to #392/#393; ordinary state-runtime composition,
-management authorization and terminal payload retirement also consume their
-respective Phase 4 ports before aggregate delivery is complete.
+Dispatcher tests hold a live provider past drain, drop the dispatcher
+owner and verify physical cleanup. Other cases exercise queue saturation,
+revocation, clock refusal, tenant fairness, decoder compatibility and
+checkpoint recovery after reopening the store. See [JetStream](deferred-jetstream.md)
+and [HTTP](deferred-http.md) for what each provider can confirm.
 
 ## Attributed node controls
 
@@ -213,14 +200,14 @@ physical retirement and fixed thread joins separately.
 Pause remains available with an unproven or backwards clock. Resume requires
 protected continuity, no sticky failure and no restore-review fence. Restore
 composition installs `start_in_restore_review` before readiness, or the trusted
-`require_restore_review` safety port before exposure. Generic resume cannot clear
-that fence; #399's separately reviewed restore protocol must provide any future
-clear/resume authority. A known durable resume whose later safety fence prevents
-publication remains a known receipt and reports `published: false`.
+`require_restore_review` safety port before exposure. Generic resume
+cannot clear this fence. Complete [restore review and reconciliation](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore)
+first. A durable resume still has a known receipt if a later safety fence
+blocks publication. The response then reports `published: false`.
 
-The common authenticated RPC/CLI composition and #397 reserved recovery lane
-consume these ports. This domain implementation does not by itself qualify the
-public management workflow, ordinary-queue saturation or backup/restore review.
+The [dispatcher RPCs and CLI](dispatcher-management-contract.md) use the
+[reserved recovery capacity](shared-state-store-owner.md#physically-reserved-recovery-admission)
+to keep control operations available under ordinary load.
 
 ## Original command role and clock
 
@@ -251,15 +238,10 @@ command slot and grant no writer permission. The sealed source exposes the exact
 installed effect registry and checks registry owner identity; it does not create
 a second authority. Its clock getter fails closed after physical role close.
 
-Pinned Rust1.97.1 Linux: all70 effect cases and strict all-target/all-feature
-Clippy passed, including four real protected-store command schedules: zero
-adapters with bounded sources and clock rollback, control/restore fences, sticky
-deadline with exclusive role retention, and detached native writer/buffer
-retirement before rejecting an old command fence. The earlier adapter factory
-passed all-feature standalone compilation. Checking the newly added command
-wrapper was interrupted by Docker becoming read-only (SIGBUS and filesystem
-error 30), so that full application check remains pending. Full guest admission
-and response/recovery capacity remain their integration owners.
+The protected-store tests cover command sources with no adapters, clock
+rollback, control and restore fences, and exclusive ownership after a
+missed deadline. A detached native writer and its buffers must physically
+retire before another owner can replace them.
 
 ## Shared native capacity for ordinary attempts
 
@@ -332,9 +314,5 @@ physical writer and retained-resource ledger. `recovery_snapshot` projects their
 bounded counters. These compatibility methods supply no result or mutation
 authority and cannot turn a late capacity description into resource admission.
 
-The merged source retains the five compatibility recovery schedules and all six
-prior dedicated-partition schedules, alongside the real-engine pressure tests.
-Their fixed-worker, queue, accepted-owner and byte ceilings remain unchanged.
-All 245 state library cases pass on pinned Rust 1.97.1 Linux after reconciliation;
-the [original source-bound handoff](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/phase4-handoffs/2026-10-10/pr796-reconciliation.md) records
-the complete scope. Earlier campaigns qualify their recorded source revisions.
+See [observe state store pressure](../operations/transaction-recovery.md#observe-state-store-pressure)
+for the counters to check before admitting more work.

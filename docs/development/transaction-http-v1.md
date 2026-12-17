@@ -1,9 +1,8 @@
 # Direct transaction HTTP binding v1
 
-PR #828 connects this profile to the installed transaction owners introduced by
-PR #823. It serves direct commands, fresh queries and explicit original-result
-reads through the existing shared HTTP listener. Namespace creation remains an
-explicit authorized management operation; restart captures its actual incarnation.
+The shared HTTP listener serves commands, fresh queries and explicit
+original-result reads through the [installed transaction runtime](phase4-runtime.md).
+An authorized operator creates the namespace. Restart captures its incarnation.
 
 The `transaction-http-v1` application profile uses the shared HTTP ingress and
 the normal activation owner. Its fixed target is the selected deployment,
@@ -183,5 +182,6 @@ never projects the invocation result as a successful command response.
 
 Historical guest headers, cookies and session material are
 never copied into this response. HEAD retains the representation length while
-sending no body. Portable tests verify ownership and denial between write polls;
-real signed-node socket qualification remains required.
+sending no body. Check socket delivery and revocation alongside
+[the browser recovery exercise](../learn/recover-a-draft.mdx) and
+[installed tests](../testing/installed-transaction-recovery.md#check-the-executed-guest-and-client-combinations).

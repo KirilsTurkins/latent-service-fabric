@@ -1,7 +1,6 @@
 # Ephemeral entity lane integration
 
-`latent_state::entity_lanes` provides bounded local execution eligibility for
-[issue #394](https://github.com/KirilsTurkins/latent-service-fabric/issues/394).
+`latent_state::entity_lanes` bounds local execution for each active entity.
 The owner table contains accepted queues and physical execution/cleanup owners.
 It starts empty after restart and removes a key when both its queue and physical
 owner retire. It creates no entity tasks, workers, guest cells, heaps or timers.
@@ -60,7 +59,7 @@ sponsor the original command only after authorization. A full queue can therefor
 refuse another request even when the reported attached-observer count is zero.
 [Node queue and observer ownership](../../crates/latent-node/src/transaction_runtime/entity_queue.rs)
 
-## Focused validation and remaining integration
+## Check lane ownership
 
 The portable library tests cover serialization, unchanged publication pins,
 distinct-key progress, round-robin scheduling, tenant active limits, queue/key/byte
@@ -77,8 +76,6 @@ cargo test -p latent-state --lib --locked
 cargo clippy -p latent-state --all-targets --all-features --locked -- -D warnings -A clippy::elidable_lifetime_names
 ```
 
-The Clippy allowance applies to pre-existing explicit lifetimes on placeholder
-traits. The [node queue tests](../../crates/latent-node/src/transaction_runtime/entity_queue/tests.rs)
-exercise the integrated admission path. Storage durability and signed-component
-trap, commit and cleanup require separate runs. The installed execution path
-uses the physical lane guard through retirement.
+The [node queue tests](../../crates/latent-node/src/transaction_runtime/entity_queue/tests.rs)
+exercise admission. The [transaction runtime](phase4-runtime.md) holds
+the lane guard through physical retirement, including after a guest trap.

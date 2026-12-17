@@ -56,12 +56,19 @@ refused or conflicted commit retains the old owner. Physical readers and other
 durable owners continue to pin the bytes; removal of the state link alone does
 not delete the blob or grant access to it.
 
-The lower-level commit and recovery owners can retain verified local payload
-attachments, but attaching them through the guest transaction runtime remains
-unimplemented. Orphan reconciliation and complete backup/migration closure also
-remain separate work. On Linux, `python3 tools/qualify_local_payload_recovery.py`
-exercises committed local result, state and pending-effect attachments across
-protected startup and checks that subsequent physical corruption refuses recovery.
+The Linux [transaction host](../../crates/latent-node/src/transaction_runtime/host.rs)
+checks the captured local payload against the original session, activation,
+tenant and publication. It tracks [staged writes, effects and results](../../crates/latent-node/src/transaction_runtime/local_payloads.rs)
+separately. [Completion](../../crates/latent-node/src/transaction_runtime/completion.rs)
+passes the retired capability session and its attachments to the same atomic
+writer. Supplying a digest alone cannot create a reference.
+
+After replacing a cell, expiring a result or restoring a snapshot,
+[inspect the remaining owners](../testing/installed-transaction-recovery.md#preserve-payloads-during-recovery)
+before reclaiming bytes. Pending effects and snapshots can still pin the
+same content. On Linux, `python3 tools/qualify_local_payload_recovery.py`
+checks state, result and pending-effect attachments across protected startup
+and checks that corrupt bytes prevent recovery.
 
 The local provider also exposes a tenant-scoped, bounded reference inventory for
 trusted recovery owners. Each cursor and returned page retains a native work

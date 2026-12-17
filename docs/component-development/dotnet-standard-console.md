@@ -53,85 +53,41 @@ only the port reference directly checks an unfinished tail at canonical flush.
 There is no claim that the unchanged raw Console stream adds a final UTF-8
 validation or remote delivery acknowledgment at `Flush` or disposal.
 
-## Qualification boundary
+## Compiler and resource requirements
 
-`tools/qualify_dotnet_standard_console.py` creates a developer-owned NuGet parent
-and transitive child with an embedded UTF-8 resource, uses normal dependency
-add/resolve/exact-review, removes the original library and feed, then compiles
-the actual component offline. It reuses the identity-checked native tuple and
-four unchanged companion builds from the ordinary .NET qualification only after
-the prepared source inventory matches its recorded digest and the current .NET
-qualification inputs exactly. It signs
-the five-build release set and retains all original 27 node outcomes before
-adding two missing-log-grant denials, an independent missing-random-grant denial,
-three phase calls and twelve Console outcomes: eight ordinary
-API/error cases plus trap/fuel and fresh-Store recovery. Each added completed
-activation is followed by the existing physical-owner sample. The fuel case
-uses twice the measured initializer fuel, strictly below the original ceiling;
-it cannot fail merely because of an arbitrary budget below managed startup cost.
+The installed compiler derives the closed and closed-logging adapters from
+the authenticated `vendor/lsf/sdk/dotnet-guest/runtime/wit` in the selected
+SDK. It checks the complete adapter graph against that WIT. Four private
+WASI I/O operations complete synchronously. Only those types can lose their
+async bit. The core-module bytes and synchronous BCL imports stay unchanged.
+The compiler validates the derived component independently and records the
+original adapter, WIT and resulting adapter identities. The HTTP and runtime
+adapters keep their async interfaces.
 
-The unchanged 75-minute owning .NET workflow runs this campaign after its existing
-default HttpClient and NuGet/resource campaigns. Those prior commands, budgets,
-14 original HTTP cases and both 15-case synchronous/pre-cancellation programmes
-remain intact. Artifacts retain source/build/recipe identities, exact decoded
-results, policy, consumption, idle samples and clean shutdown.
+The test library uses an embedded UTF-8 resource. Its string-hash
+initialization requires a separate finite noncryptographic random grant.
+That grant cannot authorize secure random APIs. The node checks clock,
+random and log permissions independently.
 
-The phase calls enter a separate class, read only the captured resource, then
-perform one plain `Console.Write` before the unchanged original initializer and
-eight cases. Only the write phase may consume log bytes. Caught failures return
-closed exception-type labels without messages or stack traces, and still fail
-the original positive result assertion; they cannot qualify a failed case.
+## Check the logging path
 
-Current local evidence comprises thirteen Python source/protocol controls and eight
-native reference tests of the actual port against a bounded fake log import.
-The reference does not qualify WASI/BCL lowering or a signed component. The
-[first actual NativeAOT campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39277107487/job/118144257047)
-compiled, signed and admitted the component, but its first initializer call
-trapped before any log write (50,922,019 fuel; 54,132,736 peak memory bytes).
-That result does not identify a cause within resource lookup, formatting or
-Console startup. A subsequent
-[phase campaign](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39286123571/job/118172594415)
-passed the entry-only call, then trapped at the resource-only call with no log
-write; the plain write phase was not reached. The fixture now explicitly declares
-and separately grants the same finite noncrypto entropy port already required by
-the normal CLR embedded-resource qualification for string-hash initialization.
-This does not enable secure random APIs. The existing clock grant is preserved;
-missing LOG is tested while RANDOM is granted, and missing RANDOM is tested while
-CLOCK and LOG are granted, before restoring the exact complete list. The new
-campaign requires 45 total outcomes. Resource and Console acceptance at that revision was still pending; the
-later successful45-outcome metadata-derived replay is recorded below.
-The console profile covers activation-local logging. Check the provider before using asynchronous exporters. This profile adds no scratch filesystem.
+Run the focused checks from the repository root.
 
-The later [private unchanged-component observation](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39305529665/job/118241478853)
-passed entry and resource lookup, then observed the exact engine category
-`cannot-block-sync-task` at the BCL's canonical `blocking-flush` call. The
-original `ae70bb14` component and its public failure remain unchanged. This
-observation is diagnostic evidence; it does not qualify the Console campaign.
+```sh
+python3 -m unittest tools.tests.test_dotnet_standard_console
+```
 
-The closed and closed-logging compiler paths now derive synchronous component
-types for the four immediately completing private WASI I/O operations. The
-installed adapter's complete graph must match the captured source world. Only
-the four known operation types may lose their async bit, every core-module byte
-is retained, and the derived component is validated and decoded independently.
-An explicit material receipt binds the original adapter, source WIT and derived
-adapter. The BCL's original synchronous imports remain unchanged. The separately
-admitted runtime/HTTP adapters keep their existing async projection and root
-ownership machinery. No BCL method, engine reentrancy flag, grant or resource
-limit is changed. The [successful45-outcome replay](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/39314452672/job/118272183568)
-verified the eight Console cases, denials, trap/fresh recovery and physical
-cleanup (artifact12217781637). It retained the original NativeAOT/core bytes
-and bound the new metadata-only composition, package and signature separately;
-it was not a new BCL/NativeAOT compilation.
+For signed execution, the [.NET workflow](../../.github/workflows/dotnet-guest.yml)
+runs [the Console test](../../tools/qualify_dotnet_standard_console.py) after
+preparing the pinned compiler and native inputs. It captures the parent
+NuGet package and its transitive dependency, removes the original library
+and feed, and builds offline. It verifies the source inventory before
+reusing the native tools and four companion builds.
 
-The repaired closed adapter is also derived from the application's authenticated
-`vendor/lsf/sdk/dotnet-guest/runtime/wit`, through `compiler.sdk`, rather than a
-repository SDK directory. This is required by the installed toolkit layout.
-The old `645f912b0b` source failed that shipped build after NativeAOT succeeded;
-the relocated real-codec control reproduces the old failure and passes with the
-captured SDK. Its WIT inventory remains `sha256:ff7c9a9871a8504f491f8e07e5523da740f0a9d75eae364b8db783891416a0bb`,
-and deriving the retained actual adapter gives the same
-`sha256:3ff945edeed5e593e0b23f8685c07fbea678fdb7323326a9f43b2b523ba61412`
-as the successful 45-outcome signed replay. This path repair does not recompile
-the original BCL or add authority. Two mocked captured-NuGet compiler controls
-now explicitly model the closed-IO projection seam; their original imported
-contract and undeclared-authority rejection assertions remain.
+The 45 outcomes include the original 27 node cases, three authorization
+denials, three startup probes and twelve Console cases. The probes check
+entry, resource lookup and a plain `Console.Write` separately. Only the
+write can consume log bytes. The Console cases cover normal API calls,
+malformed data, traps and recovery in a fresh Store. Check the physical
+owners after each completed activation. A host-port test with a fake log
+import cannot establish how the compiled BCL behaves.

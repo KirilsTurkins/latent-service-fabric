@@ -22,17 +22,14 @@ that horizon or resuming too late blocks instead of sending. Captured attempt
 limits terminate repeated claims. Concrete transport workers must intersect
 attempt deadlines with the retained retry horizon as well as effect expiry.
 
-These are internal checked transitions, not a standalone dispatcher. The actual
-store must apply them by durable compare-and-set and persist the returned record
-before send. Fixed workers, indexed due-work scans, payload ownership, provider
-transport, standalone lifecycle and operator recovery remain required by #391.
-Tests cover record/transition schedules only; encoded record round trips are not
-engine crash-recovery or provider-delivery evidence. No guest command replay or
-application scheduling API is introduced.
+The [installed dispatcher](durable-dispatch-storage.md) applies transitions
+by durable compare-and-set. It persists the claim and send boundary before
+the provider performs I/O. Use [operator recovery](../operations/transaction-recovery.md#inspect-the-commit-and-effect-separately)
+to inspect an uncertain delivery. Replaying a guest command is unsafe.
+
+Run the record and transition tests from a prepared checkout.
 
 ```sh
 cargo test -p latent-effects --lib --locked
 cargo clippy -p latent-effects --all-targets --locked -- -D warnings
 ```
-
-The registered suite requires nine authority cases and ten dispatch cases.

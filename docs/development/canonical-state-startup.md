@@ -1,12 +1,9 @@
 # Canonical protected state startup
 
-Development connects the checked `state` configuration to the real standalone
-startup, installed transaction RPCs, shared HTTP transaction routes and separately
-authorized deferred HTTP dispatch. The earlier startup-only milestone's
-empty-operation restriction is superseded by
-[installed transaction RPCs](installed-transaction-rpc.md) and
-[deferred HTTP installation](deferred-http-installation.md). The complete native,
-application and packaged acceptance gates remain open.
+The standalone node checks the `state` configuration before it admits
+[transaction RPCs](installed-transaction-rpc.md) or
+[shared HTTP routes](transaction-http-v1.md). Outbound effects need
+[separate authorization](deferred-http-installation.md).
 
 ## Configuration boundary
 
@@ -111,36 +108,10 @@ native fences. Require the actual restore receipt's `destinationIdentity` to
 match the requested value, then use that actual identity as the restored node's
 `state.storeIdentity`. An inspection result alone does not approve restoration.
 
-## Source-bound qualification
+## Check a restart
 
-Source `1e9fa9cdfa02e2a1e8098d2325908cc460fa2de2` passed 1,994 active
-cases across eleven libraries, retained 66 ignores and completed 36 supervised
-executions, including three Rust guest controls; all six default roles built
-from that source. The signed early HTTP programme passed at the preceding
-milestone, while complete terminal and pending recovery programmes failed at
-their first current-authority restart. These results do not qualify later code.
-
-The later restore-target milestone tested source
-`bd7da024e55a955cba0ca0a7fae6cd5b728dbfcf`, tree
-`eaf48f2df5b2e46df483670d20efa3ba8f04a209`: seven new identity/target controls
-and all 378 active `latentd` cases passed, with 30 ignores unchanged. Native
-formatting and strict maintained Clippy passed. Its integrated commit
-`bad50d1e64df83a9c7c5bb45a1aae2ca2cb923be` has that tested tree. The unchanged
-collector passed 46 focused Python controls on source
-`e5f947af2da815488ce99c74027626c9d341c807`.
-
-Fresh complete eleven-library and six-role evidence, signed terminal/pending
-recovery programmes, packaged distributions and broader-ticket acceptance
-remain required on the delivered final source. The
-[parent's detailed record](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/canonical-state-startup.md)
-retains the original registration notes and qualification identities.
-
-## Earlier source record
-
-The detailed unexecuted schedules and remaining-work notes from the original
-startup/capture milestone are retained at their
-[original source](https://github.com/KirilsTurkins/latent-service-fabric/blob/1e9fa9cdfa02e2a1e8098d2325908cc460fa2de2/docs/development/canonical-state-startup.md).
-They describe that milestone's boundary, not current installation support or a
-fresh passing result. Current receipts keep their own source and environment;
-this guide does not upgrade historical compiler/model evidence into native or
-packaged acceptance.
+Follow [restart with retained state](../operations/transaction-recovery.md#restart-with-retained-state)
+to confirm the installation, protected roots, namespace incarnation and
+original results. After an [older-history restore](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore),
+verify the new recovery epoch and reconcile pending work before resuming.
+For repeatable failure cases see [installed recovery tests](../testing/installed-transaction-recovery.md#find-the-focused-native-cases).

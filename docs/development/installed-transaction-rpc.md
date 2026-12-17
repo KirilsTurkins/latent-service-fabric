@@ -126,14 +126,14 @@ means the qualified recipient returned a validated rejection. Both retain the
 new execution authority. Other known failures keep the generic
 `provider-failure` code.
 
-State-only commands and fresh queries use this installation boundary. The merged
+State-only commands and fresh queries use this installation boundary. The
 [deferred HTTP installation](deferred-http-installation.md) and
 [transaction HTTP routes](transaction-http-v1.md) compose the same runtime with
 shared ingress and separately authorized dispatch. The
 [stateful reference application](../../examples/stateful-reference/README.md)
-derives declarations from its exact signed companion; installing those
-declarations does not grant namespace or effect access. Issues #409 and #718
-retain wider runtime/application qualification requirements.
+derives declarations from its exact signed companion. Each namespace
+and effect still needs a current grant. For an installed example see
+[run the stateful order draft](../operations/run-stateful-order-draft.md).
 
 ## Submit a command and read a fresh view
 

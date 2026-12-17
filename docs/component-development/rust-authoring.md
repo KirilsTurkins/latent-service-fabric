@@ -22,8 +22,6 @@ The ordinary recipe below keeps its selected stateless profile. Explicit
 selection and source-bound finite evidence. The [runtime matrix](runtime-capabilities.md)
 distinguishes those paths from the remaining general thread/executor/reactor
 work. Adding a Cargo dependency does not select a runtime or install authority.
-The [original October 12 reconciliation](https://github.com/KirilsTurkins/latent-service-fabric/blob/200c17c26b24d6bf06d8d28102362ea714c1f4eb/docs/development/rust-runtime-reconciliation/2026-10-12/README.md)
-retains its historical clock-only boundary.
 
 Use Linux, Python 3.13.17, Rust 1.97.1, wasm-tools 1.256.0 and wit-bindgen-cli
 0.62.0. The maintained Rust macro dependency is independently pinned to 0.63.0;

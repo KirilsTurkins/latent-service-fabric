@@ -38,9 +38,7 @@ against that delegation before transport admission, including media and sorted
 metadata. `into_value` transfers the verified request buffer into the transport
 owner without allocating a second body. The focused ownership schedule rejects
 changed effect identity, media, metadata and bytes and verifies the transferred
-buffer keeps its allocation. Windows library validation passes all 44 portable
-cases and strict all-target Clippy; the eight Linux runtime schedules retain
-their separate platform requirement.
+buffer keeps its allocation.
 
 Durable expiry, bounded per-attempt timeout and originating activation lifetime
 are separate. A persisted clock floor and an affirmative continuity witness are
@@ -55,12 +53,11 @@ waiter turns accepted network work into proof of nonexecution. The dispatcher
 must still claim committed records once, fence stale completions, persist their
 disposition, and follow each adapter's qualified reconciliation/retry semantics.
 
-This module is an implementation slice of issue #390. Production integration
-with namespace authority, the atomic outbox store and standalone provider
-workers remains required by #384/#386/#390/#391. Its rule installation API is a
-trusted host port, not a substitute for authenticated policy admission. The
-tests establish in-process authority and physical-owner behavior; they provide
-no engine durability, network delivery, clean-host or power-loss evidence.
+The [namespace lifecycle](namespace-authority.md) and [atomic outbox](atomic-command-envelope.md)
+supply the durable identity. The [dispatcher](durable-dispatch-storage.md)
+checks current authority again before it hands a request to a provider.
+Installing rules through this trusted host API still requires authenticated
+policy admission.
 
 Run the focused checks from a prepared contributor checkout:
 
@@ -69,17 +66,10 @@ cargo test -p latent-effects --lib --locked
 cargo clippy -p latent-effects --all-targets --locked -- -D warnings
 ```
 
-The registered `latent-effects.lib.latent-effects` suite requires all seventeen
-authority cases alongside the bounded payload and storage cases. Phase 4 uses
-explicitly unordered effect dispatch; sequence
-numbers allocate identity and do not promise provider completion ordering.
-
-The staging refresh and strict final fence were validated with all 43 effect
-library cases and strict all-target Clippy on Windows on 2026-10-01. The three
-new schedules cover immutable provenance and expiry under narrowing/widening,
-incompatible profiles and clock/expiry failures, and a policy change between
-refresh and final acceptance. The local Linux rerun was blocked before execution
-by a Docker Desktop engine HTTP 500; it supplies no new Linux evidence.
+Effect sequence numbers allocate identity. They give no guarantee of
+provider completion order. Tests cover provenance after a policy narrows
+or widens, incompatible profiles, clock failures and revocation between
+refresh and final acceptance.
 
 ## Rechecking a retained transport grant
 
@@ -106,13 +96,6 @@ allocates no physical permit, queue, retry or worker and never refreshes a
 lease. It must run outside the already held `accept_with` fence. The maintained
 NATS adapter invokes it before setup and immediately before publication.
 
-All 57 portable Windows effect library cases passed on Rust 1.97.1, including
-three new current-grant schedules, with zero ignored or filtered cases; strict
-all-target/all-feature effect Clippy passed. The exact Linux inventory is now
-73 cases. New native transport execution remains separately qualified by the
-owned provider fixture; these metadata tests do not establish broker or HTTP
-endpoint qualification.
-
 ## Accepted namespace closure and retained provider grants
 
 Namespace management uses `prepare_namespace_close` inside its actual final
@@ -137,15 +120,9 @@ callback errors and protected-root checks cannot release it early. This bridge
 is separate from publication policy mutation, whose trusted installation owner
 must publish the corresponding current effect rule revocation.
 
-On the pinned Linux Rust 1.97.1 image, all 95 effect library cases and all 19
-state-management cases passed; the latter selected the actual native management
-adapter rather than unrelated Wire cases. Strict all-target/all-feature effect
-Clippy passed. The new Wire schedule creates a real namespace, retains an
-accepted provider grant, commits authenticated quiescence, and proves its
-original grant is denied while the physical permit remains charged. These
-checks establish the metadata/engine bridge; the provider's held-TLS schedule
-separately establishes transport behavior.
-
+The namespace test keeps an accepted provider grant while an authorized
+operator quiesces its namespace. Quiescence denies the old grant. The
+physical permit stays charged until the provider retires.
 
 `DispatchContext::retain_owner` binds one already reserved original request or
 global owner before any grant is issued. Refused replacement or late retention
@@ -161,14 +138,8 @@ already quarantined physical permit, bounded by the existing physical/global
 capacity limits. Dropping all grants or response waiters cannot refund that
 unresolved capacity; process loss remains the conservative recovery boundary.
 
-All 97 effect library cases and strict all-target/all-feature Clippy passed on
-the pinned Linux Rust 1.97.1 image. The two new cases use real shared native
-
-The original management port milestone recorded 97 effect cases and strict
-all-target/all-feature Clippy on pinned Linux Rust 1.97.1. Provider branch
-validation is recorded separately. The two new cases use real shared native
-reservations to check replacement refusal, retained grant capacity after
-positive context retirement, and exact owner quarantine after unexpected drop.
+Shared native reservations protect against replacement, premature release
+while a grant survives and reuse after an unexpected drop.
 
 ## Fresh provider receipt lookup
 
@@ -187,11 +158,6 @@ finite original receipt-retention contract; absent/expired/ambiguous status
 remains uncertain. The current gate uses Policy -> Namespace -> Effects -> Native
 order, without disk/network I/O, audit flush or await inside the fence.
 
-Four authority schedules verify revoked/expired execution versus fresh lookup,
-original management withdrawal/native expiry, exact provider/credential/payload
-association and missing current-fence rejection. These are authority schedules;
-the concrete authenticated management and native provider schedules establish
-their separate production boundaries.
-
-All 101 effect library cases and strict all-target/all-feature effect Clippy
-passed on the pinned Linux Rust 1.97.1 image after this source addition.
+See [operator reconciliation](../operations/transaction-recovery.md#choose-operator-actions-deliberately)
+and the provider rules for [HTTP](deferred-http.md) and
+[JetStream](deferred-jetstream.md).

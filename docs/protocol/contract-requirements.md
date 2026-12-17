@@ -477,60 +477,31 @@ does not by itself enable Angular T1, additional renderer imports or providers.
 The [management reference](../reference/management-services.md#web-publication-and-preparation)
 defines the trust fence, finite ownership and uncertainty boundary.
 
-### Phase 4 transaction definitions and State capability audit (#382, #397)
+### State and stream audit classes
 
-The descriptor baseline adds `latent/control/v1/state.proto` and
-`latent/transaction/v1/transaction.proto`. Their four `StateService` and seven
-`TransactionService` methods describe bounded namespace/entity selection,
-explicit management operations, commands, fresh queries and outcome/effect
-recovery. The golden preserves all earlier field numbers, types, oneofs,
-existing enum values and service signatures.
+The [audit descriptor](../../api/proto/latent/control/v1/audit.proto) assigns
+`AUDIT_CAPABILITY_RESOURCE_CLASS_STATE = 11` and
+`AUDIT_CAPABILITY_RESOURCE_CLASS_STREAM = 12`. For a stream,
+`HOST_COMPLETED` describes completion of the local operation. Check the
+protocol response or acknowledgement separately.
 
-`AuditCapabilityResourceClass` appends `STATE` at value 11 for the typed State
-capability decision already emitted by this delivery. Values 0 through 10 and
-the rest of the earlier audit descriptor remain unchanged. The other twelve
-earlier file descriptors are unchanged in full. The strict descriptor validator
-continues to reject any unreviewed semantic change.
+## Select the exact publication
 
-This record freezes transport definitions. The companion
-[transaction contract](transactions.md) defines host authority, durable formats
-and recovery identities; these definitions grant no access and do not install a
-transactional runtime. Later methods or fields require another reviewed baseline
-update.
-This record freezes transport definitions. The companion
-[transaction contract](transactions.md) defines host authority,
-durable formats and recovery identities; adding a descriptor grants no access
-and does not install a transactional runtime. Later management deliveries append
-their methods and fields through separately reviewed descriptor updates.
-
-## Alpha removal of component-only release selectors
-
-The SDK stream substrate adds `AUDIT_CAPABILITY_RESOURCE_CLASS_STREAM = 11`
-to the capability audit enum. Values 0 through 10 and all message fields keep
-their existing wire numbers. Stream evidence remains distinct from an HTTP
-response or protocol acknowledgement; `HOST_COMPLETED` records only the
-local host operation. The descriptor baseline deliberately includes this
-additive enum value.
-
-Release get, lifecycle inspection, revoke/retire and evidence renewal now require
-an exact authenticated-tenant `PublicationRef`. Their obsolete request `digest`
-field 1 is removed and reserved by number and name. The CLI requires
-`--publication ID`; positional component digests fail before dispatch. An old
-wire message containing only field 1 decodes without a publication and is
-rejected rather than resolved through a unique-component fallback.
+Release get, lifecycle inspection, revoke, retire and evidence renewal require
+an exact `PublicationRef` scoped to the authenticated tenant. The request
+reserves field 1 and the name `digest`. The CLI requires `--publication ID`.
+A component digest alone fails before dispatch, even if only one publication
+has that digest.
 
 Output component digests remain checksums. Publication/operation identities,
 mutation preconditions, tenant isolation and current authority checks remain
 explicit. See the [current publication API](../reference/publication-api.md).
-This alpha change supersedes the earlier release-selector compatibility record;
-no deprecation interval or obsolete client compatibility is promised.
 
 ## Additive privileged activation-tree inspection
 
-Issue #709 adds `NodeService.InspectActivationTree` and its four messages and
-three closed diagnostic enums. Every earlier declaration, field number and RPC
-is preserved. Producer details use `activation.diagnostic.v1` internally;
-public invocation and browser errors continue to discard that detail.
+`NodeService.InspectActivationTree` uses four messages and three diagnostic
+enums. Producer details use `activation.diagnostic.v1` internally.
+Public invocation and browser errors omit those details.
 Unknown enum numbers and optional zero values survive all six common models
 and native transports. See [activation inspection](../reference/activation-inspection.md).
 
@@ -540,11 +511,9 @@ derive lineage from the actual parent owner and authenticated tenant.
 
 ## Additive immutable target inspection
 
-Issue #716 adds the unary `NodeService.InspectHttpTarget` method, eight bounded
-inspection messages and three observation enums. The descriptor contract
-preserves every existing file, message, field number, enum value and RPC. The
-node descriptor additionally imports the existing release descriptor for exact
-publication identities.
+The unary `NodeService.InspectHttpTarget` method uses eight bounded
+inspection messages and three observation enums. The node descriptor
+imports the release descriptor for exact publication identities.
 
 The authenticated tenant administrator receives coherent, stale or unavailable
 observations of the selected catalog and policy owners. Optional preparation
@@ -558,48 +527,21 @@ their separate meanings. Live grant checks are explicitly absent; an inspection
 does not grant execution or mutation authority. Public invocation and browser
 error projections retain their existing disclosure rules.
 
-## Phase 4 transaction and management descriptor additions
+## Transaction and management descriptors
 
-The Buf 1.72.0 descriptor baseline adds `latent/transaction/v1/transaction.proto`,
-`latent/control/v1/state.proto` and `latent/control/v1/dispatcher.proto`. The seven
-transaction, six state and three dispatcher methods use independent bounded
-messages. Every prior file, field, enum value and service signature is preserved.
-The audit descriptor adds state and dispatcher targets at fields 25 and 26,
-state resource class 11 and control actions 13 through 29; all prior audit rows
-remain exact.
+The [transaction](../../api/proto/latent/transaction/v1/transaction.proto),
+[state](../../api/proto/latent/control/v1/state.proto) and
+[dispatcher](../../api/proto/latent/control/v1/dispatcher.proto) services
+expose seven, six and three RPCs respectively. Each uses independent
+bounded messages. [Audit](../../api/proto/latent/control/v1/audit.proto)
+uses state and dispatcher targets at fields 25 and 26, state resource
+class 11 and control actions 13 through 29 for these operations.
 
 These definitions describe [transaction and recovery contracts](transactions.md).
 They do not establish that a host implements the profile or grant access from
 a namespace, command, effect or receipt identifier. WIT guest ABI versions and
 durable storage formats retain their separate compatibility boundaries.
 
-## Additive immutable target inspection
-
-Issue #716 adds the unary `NodeService.InspectHttpTarget` method, eight bounded
-inspection messages and three observation enums. The descriptor contract
-preserves every existing file, message, field number, enum value and RPC. The
-node descriptor additionally imports the existing release descriptor for exact
-publication identities.
-
-The authenticated tenant administrator receives coherent, stale or unavailable
-observations of the selected catalog and policy owners. Optional preparation
-inspects the same admitted readiness owner without materialization or guest and
-provider execution. The reply reports actual provider imports and validated
-structural type imports separately, and preserves numeric option presence and
-future enum values. See [target inspection](../reference/target-inspection.md).
-
-Engine configuration digests and internal sealed metadata fingerprints retain
-their separate meanings. Live grant checks are explicitly absent; an inspection
-does not grant execution or mutation authority. Public invocation and browser
-error projections retain their existing disclosure rules.
-The additive baseline also includes the three `DispatcherService` management
-methods and their typed request, response, generation, snapshot and operation
-receipt messages, together with the typed audit state and dispatcher targets.
-The 2026-10-03 regeneration used Buf 1.72.0 and retained all field names, numbers,
-types, nested messages, oneof membership, enum values and service signatures
-from both the earlier transaction source and current development. These are
-contract definitions; they do not qualify installed dispatch or transport
-execution.
 `PlanEffectMutation` prepares a finite descriptive plan. Effect redrive,
 reconciliation and termination require that complete original plan when calling
 `MutateState`. Receipt recovery preserves the original action, record version,
@@ -609,11 +551,6 @@ operation. It supplies neither a grant nor provider proof. Provider confirmation
 administrator declaration and scheduled redrive remain separate typed facts.
 Historical effect records without the new record version remain readable and
 cannot authorize a new mutation.
-
-The golden matches the frozen sixteen-operation client descriptor and was
-reviewed against every prior named row using actual Buf output. The
-[transaction reference](transactions.md) describes the separate guest ABI,
-durable-format, authority and production qualification boundaries.
 
 ## Captured transaction staging observation
 
@@ -634,33 +571,18 @@ grant or mutation proof. Existing namespace-policy field 11, field numbers,
 presence rules and historical meanings remain unchanged. Older clients can
 ignore the addition; absence is an unavailable observation.
 
-The October 11, 2026 descriptor regeneration uses pinned Buf 1.72.0 and verifies
-every prior descriptor semantic before admitting only this field and its
-synthetic optional oneof. All six transaction client models and maintained
-Protobuf producers follow the same authoritative source.
-
 ## Retired command floor release
 
-The October 12, 2026 regeneration adds only
-`AuditControlAction.AUDIT_CONTROL_ACTION_COMMAND_FLOOR_RELEASE` at number 30 and
-`StateMutationKind.STATE_MUTATION_KIND_RELEASE_EXPIRED_COMMAND_FLOOR` at number 6.
-Pinned Buf 1.72.0 output was compared against every prior descriptor semantic;
-removing exactly these two entries restores the previous golden byte meanings.
-All existing enum numbers, fields, reservations and sixteen client operations
-remain unchanged. The six transaction models and Node descriptor retain both
-additions and exact current source identities. A descriptive enum value grants
-no floor-release authority; the protected clock, native owner and audited
-maintenance receipt still determine whether a release can run.
+The audit action for a floor release is
+`AUDIT_CONTROL_ACTION_COMMAND_FLOOR_RELEASE` (30). The corresponding state
+mutation is `STATE_MUTATION_KIND_RELEASE_EXPIRED_COMMAND_FLOOR` (6).
+The protected clock, native owner and audited maintenance receipt still
+determine whether this operation can proceed.
 
 ## Original command cancellation audit
 
-`AuditControlAction.AUDIT_CONTROL_ACTION_COMMAND_CANCEL` adds the previously
-unused number 31. Its durable action is `command-cancel`; all previous enum
-numbers, durable action spellings, messages, services and historical records
-retain their meanings. Removing only this enum entry restores the previous
-descriptor contract. The selected SDK model surfaces and transaction profiles
-are unchanged; the current supporting-source digest follows the new audit
-definition.
+`AUDIT_CONTROL_ACTION_COMMAND_CANCEL` is action 31. The durable audit
+record uses `command-cancel`.
 
 The existing command cancellation RPC requests cancellation on the original
 managed owner after fresh authorization and protected original-record lookup.
@@ -670,24 +592,16 @@ observation nor a cancellation request proves a durable abort.
 
 ## Exact publication preparation
 
-The October 21, 2026 descriptor regeneration records the additive
-`ReleaseService.PrepareRelease` RPC introduced by #1255. Its request carries
-the exact publication, lifecycle generation and maximum wait at fields 1â€“3.
-Its response carries publication, lifecycle generation, component digest and
-prepared status at fields 1â€“4. Preparation preserves the existing tenant,
-publication and lifecycle checks; the request supplies no execution grant.
-
-Pinned Buf 1.72.0 output was compared against the complete previous descriptor.
-Removing exactly this RPC and its two new messages restores every previous
-descriptor semantic. No existing field, service signature, reservation or enum
-value changes. The .NET generation lock follows the same authoritative source:
-the pinned Grpc.Tools 2.71.0 generators reproduced all sixteen previous outputs
-before regeneration, and only `Release.cs` changes with the current proto.
+`ReleaseService.PrepareRelease` accepts the exact publication, lifecycle
+generation and maximum wait in fields 1 through 3. Its response reports
+the publication, lifecycle generation, component digest and prepared status
+in fields 1 through 4. Preparation checks tenant, publication and lifecycle
+and grants no execution authority.
 
 ## Runtime retirement diagnostics
 
-The December 2 descriptor adds `DIAGNOSTIC_REASON_RUNTIME_OWNERS_OUTSTANDING`
-at value 27. The existing `configured_bound` and `calculated_requirement`
+`DIAGNOSTIC_REASON_RUNTIME_OWNERS_OUTSTANDING` has value 27.
+The `configured_bound` and `calculated_requirement`
 fields carry the zero retirement bound and the outstanding owner count at
 refusal. Older clients can retain the numeric reason. The six generated
 client profiles name the new value.
@@ -701,11 +615,8 @@ carries the observation.
 
 ## Runtime resource diagnostic reasons
 
-The October 25, 2026 descriptor update records the additive `DiagnosticReason`
-values 17 through 26 for the original runtime owner limits, native thread-start
-limit, native-memory exhaustion and engine stack exhaustion. Removing only these
-ten values restores the previous descriptor golden exactly. Existing numbers,
-fields, reservations, messages and service signatures remain unchanged.
+`DiagnosticReason` values 17 through 26 identify the runtime owner limits,
+native thread-start limit, native-memory exhaustion and engine stack exhaustion.
 
 The six generated client models expose the same constants and retain unknown
 numeric values. These labels grant no authority and do not replace the original
@@ -713,22 +624,14 @@ invocation outcome, establish API attribution, or prove physical retirement.
 
 ## Bounded publication maintenance
 
-The publication-retention operator adds audit actions 32 through 35 for pin,
-unpin, delete and reclaim; the `PublicationMaintenanceKind` enum; fifteen new
-request, response and record messages; and four unary `ReleaseService` methods:
+The publication operator uses audit actions 32 through 35 for pin, unpin,
+delete and reclaim. `PublicationMaintenanceKind` selects the operation.
+The four unary `ReleaseService` methods are
 `GetPublicationRetention`, `MaintainPublications`,
 `AssessPublicationReclamation` and `GetPublicationMaintenanceOperation`.
 
-The normalized descriptor generated by pinned Buf 1.72.0 was compared with the
-complete previous golden. Removing exactly those 24 additive descriptors
-restores every previous descriptor value and its ordering; existing field and
-enum numbers, service signatures, oneofs and reservations remain unchanged.
-The transaction requirements record follows the changed audit source digest,
-and the .NET generated-protocol lock follows the changed release definition.
-These protocol additions grant no maintenance authority: authenticated tenant
-scope, exact selection and fences, durable audit admission and native reference
-checks remain required.
-
+Publication maintenance requires authenticated tenant scope, exact
+selection and fences, durable audit admission and native reference checks.
 
 ## Optional outbound-stream quarantine observation
 
@@ -744,8 +647,8 @@ profile models preserve field presence; no new permission or readiness follows.
 Field 5, `stream_waiting_reads`, is an optional `uint64` in the same node-only
 response. It counts authorized blocking reads awaiting readiness on their
 original sockets. Its value is bounded by both connections and pending
-operations. Older protobuf readers discard the field. The pinned Buf 1.72.0
-descriptor and client profiles preserve absence and observed zero for each field.
+operations. Older readers ignore the field. The descriptor and client
+profiles distinguish absence from an observed zero.
 
 Field 6, `stream_available_connection_slots`, reports how many entries the
 current provider generation could reuse at inspection time. Each unpolled

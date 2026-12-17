@@ -57,17 +57,14 @@ Phase 4 commitment always uses the complete host envelope.
 Query mode rejects staging and sealing and creates no durable command, result,
 inbox or outbox records, or state generation changes.
 
-## Evidence and integration boundary
+## Check isolation
 
-On 2026-09-30, all 35 state-library tests passed on Windows and actual Linux
-with the pinned Rust 1.97.1 Bookworm image. Strict Linux all-target Clippy passed.
-Sixteen new engine-backed schedules cover the isolation, page/cursor, quota,
-malformed-record, maximum-size, overflow and physical-view accounting cases.
+Engine tests cover isolation, page and cursor consistency, quotas, malformed
+records, maximum sizes, overflow and physical view accounting.
 The concurrent history uses an explicit barrier: both writers read the same
 version before competing, exactly one commits and the other conflicts.
 
-This evidence covers the state read/staging and engine OCC layer. The protected
-physical-view owner, sealed namespace policy adapter and complete envelope are
-integrated by their respective Phase 4 owners. It does not claim a guest runtime,
-six-language node execution, complete query ticket delivery, or power-loss
-qualification. Existing signed qualification receipts are unchanged.
+The [store owner](shared-state-store-owner.md) retains the physical view.
+[Namespace authority](namespace-authority.md) and the [commit envelope](atomic-command-envelope.md)
+apply the final checks. For the application-level conflict and recovery
+steps see [the two-tab exercise](../learn/recover-a-draft.mdx).

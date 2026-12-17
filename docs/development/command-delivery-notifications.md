@@ -63,7 +63,7 @@ activation manager and atomic commit fence. This module has no cancellation
 operation. Unknown/expired history, an absent notifier or waiter cancellation
 cannot produce a new retry request or replace the server-issued abort fence.
 
-## Validation and remaining integration
+## Check notification behavior
 
 The focused node tests use the actual embedded engine and complete envelopes:
 simultaneous claim CAS and duplicate delivery races, one immutable effect set,
@@ -73,18 +73,9 @@ current caller/read callbacks, stable subject token rotation, explicit shared
 scope denial, private proven-abort retry generations, fixed-capacity pressure,
 slot reuse, generation exhaustion and reentrant/panicking executor callbacks.
 
-The 17 new cases passed with Rust 1.97.1 on Linux; the complete 94-case node
-library passed on Windows. The suite catalogue preserves the original 77 case
-names and registers all 17 discovered native cases. Standard node Clippy,
-formatting, documentation and CI command ownership checks passed. An exploratory
-strict node Clippy run retained its existing out-of-scope warnings; this source
-milestone adds no warning in the new notification modules.
-
-These tests establish the bounded notification ports and actual atomic record
-behavior. They do not establish an implemented `TransactionService`, standalone
-command admission/scheduling, physical commit/cancellation arbitration or any
-guest-language compatibility. Manager/wire integration must connect these ports
-to the existing protected storage workers and real authenticated authority;
-durable result lookup cannot be replaced by cached notification data. The shared
-transaction runtime and all six real guest qualifications remain separate
-acceptance work for #387/#388/#389/#718. The Phase 4 issues remain open.
+The registry only tells waiters when to check again. The
+[completion coordinator](command-completion-coordinator.md) reads the durable
+disposition and rechecks the caller's authority. A lost notification or
+a disconnected client cannot authorize another execution. For the
+installed path, see [original-result lookup](installed-transaction-rpc.md)
+and [recovery after a withheld reply](../testing/installed-transaction-recovery.md#withhold-a-single-client-reply).

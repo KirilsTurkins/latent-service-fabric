@@ -64,32 +64,17 @@ Deadline expiry/quarantine never constitutes physical retirement, and late
 retirement cannot produce a clean report. Metadata poisoning rejects further
 admission and leaves shutdown conservative while real buffers retire.
 
-## Evidence and integration boundary
+## Check capacity under pressure
 
-Pinned Rust 1.97.1 Windows: all 102 core library cases and strict all-target,
-all-feature core Clippy passed, including ten native-capacity cases. They exercise separate
-ordinary/recovery quotas, actual response allocation, finite buffer shells,
-concurrent aliases, original deadlines, finalized activation ledgers, an actual
-paused buffer destructor, wait detachment, sticky drain and poisoned acceptance.
-Three test-only string/binding changes preserve existing core regression
-semantics while allowing the complete strict core check to pass.
+The core tests cover independent ordinary and recovery quotas, actual response
+allocations, finite buffer pools, concurrent aliases, original deadlines and
+cancellation. A paused destructor keeps its reservation even after the caller
+detaches. Poisoned admission and an incomplete drain remain visible.
 
-The real protected Linux saturation case and application integration checks
-remain pending shared Docker filesystem recovery. The node coordinator and
-#400 authenticated management adapters consume this port and must retain guards
-through actual worker and frame cleanup. This focused resource port does not
-
-The same source passed all 102 core, 113 state and 70 effect library cases on
-the pinned Linux image
-`sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97`
-with Rust `1.97.1-x86_64-unknown-linux-gnu`, offline locked dependencies, and no
-ignored or filtered library cases. Strict all-target/all-feature Clippy also
-passed for all three crates. This includes the actual protected-engine recovery
-saturation schedule and the native command-source ownership schedules.
-
-The node coordinator and #400 authenticated management adapters consume this
-port and must retain guards through actual worker and frame cleanup. Their
-combined public application qualification remains an integration step. This
-focused resource port does not
-complete #397's durable quota accounting, linked retention, compaction, physical
-disk pressure or audited terminalization acceptance criteria.
+On Linux the [protected store](shared-state-store-owner.md#physically-reserved-recovery-admission)
+can admit a recovery read when ordinary workers and their queue are full.
+The node and [management service](dispatcher-management-contract.md) retain
+the original guards until the worker and response frames retire. Use
+[store pressure observations](../operations/transaction-recovery.md#observe-state-store-pressure)
+to distinguish reserved capacity from a stalled device. For durable quotas,
+linked history and compaction, see [retention](../architecture/transaction-retention.md).

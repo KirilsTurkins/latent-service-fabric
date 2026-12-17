@@ -190,13 +190,13 @@ implicitly. See [contracts and bindings](contracts-and-bindings.md).
 ## Phase 4 retained state and outcome compatibility
 
 [ADR-0062](../../adr/0062-host-own-serializable-transactions-and-durable-outcomes.md)
-decides the application-transaction handoff. The current catalog formats above
-remain management formats, not application state/outbox qualification. Phase 4
-#398/#405 must version application state schema independently of durable intent,
-result, inbox, ordering, checkpoint and payload-reference formats. Compatibility
-checks include every retained decoder, pending record and required binding/schema/
-publication association. Compatible upgrades preserve them; decoder removal or
-retirement that would strand work refuses before a route transition.
+defines the host's responsibility for application transactions. The catalog
+versions management records. The [state compatibility check](../development/canonical-state-startup.md)
+treats business schemas, durable intents, results, inboxes, ordering,
+checkpoints and payload references separately. Each retained record still
+needs its decoder and the exact binding, schema and publication associations.
+An upgrade or retirement that would strand work fails before the route
+changes.
 
 Stable namespace/incarnation and caller-scoped command identity survive compatible
 revision switches. Exact source/revision pins remain historical receipt/audit

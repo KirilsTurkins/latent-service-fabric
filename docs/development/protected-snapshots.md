@@ -1,8 +1,7 @@
 # Protected snapshot custody
 
-The snapshot producer for issues [#398](https://github.com/KirilsTurkins/latent-service-fabric/issues/398)
-and [#399](https://github.com/KirilsTurkins/latent-service-fabric/issues/399) uses
-the existing protected database and its fixed Recovery workers. It does not
+The snapshot producer uses the existing protected database and its fixed
+recovery workers. It does not
 open another source engine, copy a live database file or accept client paths.
 The management service resolves a bounded configured destination identity to a
 private operator root and supplies the original authenticated read/audit owner.

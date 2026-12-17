@@ -3,8 +3,8 @@
 The response-expiry and explicit reviewed-retention ports use the existing
 [atomic command envelope](../../crates/latent-commit/src/atomic/mod.rs),
 [protected storage owner](../../crates/latent-state/src/protected_store.rs) and
-[serializable transaction contract](state-and-effects.md). They contribute the
-linked retention and physical recovery-capacity parts of #397.
+[serializable transaction contract](state-and-effects.md). The host preserves
+the identities needed to reconcile linked work after a response body expires.
 
 ## Result windows for new commands
 

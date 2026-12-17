@@ -66,36 +66,23 @@ last metadata destructor. This resident charge supplies no namespace permission
 and does not renew the original startup deadline. Later operations still require
 their own current policy, request and lifecycle authority.
 
-## Validation
+## Check protected roots
 
-The previous `latent-protected-files` library suite contained 18 tests. On
-2026-09-30 the normal Linux run passed 17 tests, and the existing privileged
-ownership test passed when selected explicitly with `--ignored`. Four new
-tests verify creation/reopen without truncation, unsafe names/types/links/modes
-and lengths, leaf replacement and foreign-root fences, and permission growth
-and ancestor replacement. Strict Clippy passed for all targets.
+On Linux run the library suite with a private test directory. The ownership
+case needs the separate privileged fixture described in the
+[store tests](shared-state-store-owner.md#validation-and-node-handoff).
 
-These checks ran in the pinned Rust 1.97.1 Bookworm image
-`sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97`.
-The source and Cargo registry were read-only mounts, and each compilation used
-a session-owned target volume. The security fixtures were created on the Linux
-container filesystem. This is descriptor-security evidence; it does not claim
-power-loss durability, disk-full behavior or complete storage-owner delivery.
+```sh
+cargo test -p latent-protected-files --lib --locked
+```
 
-Three additional exclusive-create cases are registered for existing empty and
-malformed leaves, simultaneous creation with one winning inode, and unsafe
-bounds or changed ancestors before creation. Native execution and strict lint
-of these additions remain pending; compilation is paused for local disk space.
+The tests cover creation and reopening without truncation, unsafe names,
+links, types, permissions, lengths, replacement of a file or ancestor, and
+two creators racing for the same inode. An existing empty or malformed
+file must survive a failed exclusive create.
 
-Ten startup-memory cases are registered: checked limits, original owner/class
-affinity, independent real buffer permits and rollback, expired-owner retention,
-and Linux native open, cancellation, original-deadline, late-readiness and
-paused-destructor schedules. Their native execution and strict Clippy remain
-pending under the shared compiler hold; source registration is not execution
-evidence.
-
-Six resident namespace-metadata cases are registered for exact original owner
-and Recovery class, real buffer pressure, retained handles and unresolved
-completions, a paused last-stamp destructor, maximum record/owner bounds, and
-startup expiry without a new authority grant. Native execution and strict
-Clippy of these additions remain pending under the shared compiler hold.
+The [storage owner](shared-state-store-owner.md) accounts separately
+for startup memory, real buffer permits and retained namespace metadata.
+Cancelling startup cannot release a live owner or grant fresh authority.
+For the installed workspace, [check the Linux filesystem](installed-transaction-rpc.md#check-the-linux-workspace-filesystem)
+before preparing state directories.

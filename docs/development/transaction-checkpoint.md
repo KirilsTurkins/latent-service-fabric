@@ -99,17 +99,11 @@ Updates compare the exact original supported checkpoint before writing. They
 synchronize the file and verify the bytes and original fences afterward. Any
 partial write, synchronization failure or lost fence after a write is uncertain
 and gates further work on the same storage owner. The failed file remains;
-another initialization never replaces it. These boot floors do not detect every
-possible rollback within one owner epoch. Older-history restore still needs the
-explicit reconciliation and recovery approval required by #399.
+another initialization never replaces it. These boot floors cannot detect
+every rollback within one owner epoch.
 
-The source registers four portable codec cases, ten native checkpoint/identity
-cases and two protected-root ancestry cases. Native execution and strict Clippy
-for this addition are held by the current local disk limit. The earlier
-exclusive-create and generic resource ports retain their separate measured
-proofs. This checkpoint source does not establish completed standalone startup,
-backup/restore, power-loss durability or full CI qualification.
-The protected effect bootstrap adds three portable clock-boundary cases and
-three Linux cases using an actual protected authority for retirement, regression
-and lease-loss/renewal. Their native execution and the actual standalone caller
-composition are also pending.
+At [startup](canonical-state-startup.md), check the protected clock and
+checkpoint before admitting dispatch. A regression or lost lease can block
+execution even when the store is readable. After an [older-history restore](../operations/transaction-recovery.md#stage-and-review-an-older-history-restore),
+retain the original identities, reconcile the restored work and obtain
+explicit recovery approval before resuming.

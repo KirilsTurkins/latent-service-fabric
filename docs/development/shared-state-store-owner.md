@@ -153,10 +153,6 @@ receipt become positive only after the native destructor, original keeper and
 physical reservation actually retire. Recovery resource reads and destruction
 remain usable with all ordinary workers and queue slots occupied. An operation
 panic preserves sticky quarantine while actual native destruction still runs.
-All 134 registered state cases and strict all-target Clippy passed on pinned
-Linux Rust 1.97.1, including four real protected-store/file ownership schedules.
-This focused qualification does not replace complete CI or standalone startup
-and recovery integration.
 
 `apply_fenced` runs the host's short no-I/O authority/attempt/OCC acceptance fence
 inside the real abortable writer. Engine conflict, validation and quota failures
@@ -179,9 +175,8 @@ operation pin and accepting prior-owner proof. Dropping a receipt detaches
 observation without cancelling cleanup. Unexpected operation-pin drop
 quarantines and preserves its bounded reservation/root until process loss.
 
-The pin and receipt qualification passed all 73 state tests and strict Linux
-all-target/all-feature Clippy. Deterministic schedules prove receipt readiness
-waits through a paused destructor, detached waiters retain physical bytes, and
+In the retirement tests a paused destructor delays its receipt,
+detached waiters retain physical bytes, and
 operation pins preserve the real root lock through deadline quarantine while
 remaining able to retire after logical close.
 
@@ -226,9 +221,7 @@ view or engine handle. The physical view retires and protected root/lock fences
 are checked before readiness. The row-codec port delegates its bounded family
 walk to this same coherent path.
 
-The additive view-validator qualification passed all 71 state tests and strict
-all-target/all-feature Clippy on the same pinned Linux image. Its schedules pause
-validation to prove readiness stays pending, exclusive root ownership persists,
+The tests pause validation to prove readiness stays pending, exclusive root ownership persists,
 and a one-view native cap is available only after validation retires. A broken
 cross-family link rejects readiness while preserving every existing row.
 
@@ -245,50 +238,30 @@ counts, reject malformed/inconsistent/oversized progress and unchanged row
 ceilings before promotion, and terminate owned native child processes at first
 header creation, the durable v1 seed, durable upgrade intent and final v2
 publication. They also exercise an actual backend sync failure during metadata
-publication. Process termination proves only the observed process/reopen
-behavior, not power-loss durability. These new cases and the current discovered
-inventory still require exact-source Native execution; the earlier measurements
-below do not qualify them.
+publication. These process cuts establish what survives a process exit
+and reopen. They cannot establish power-loss durability.
 
-Measured on 2026-10-01: all 66 `latent-state` tests passed on the pinned Linux
-Rust 1.97.1 image, and all 18 `latent-protected-files` cases passed, including the
-explicit privileged ownership case. Strict all-target/all-feature Clippy passed
-for both crates. The 53 portable state tests passed on Windows; Windows Clippy
-uses the existing testkit's `unnecessary_wraps` allowance. Foundation, repository
-and UTF-8 CI inventory checks also passed. The state CI inventory lists the 66
-discovered test names rather than compiling the former placeholder.
+Use a prepared Linux x86-64 checkout with the locked dependencies
+available offline. Set `LATENT_STATE_TEST_ROOT` to an existing private
+directory on local ext4. If you run in a container, use a local ext4 volume.
+The writable image layer and tmpfs cannot host the protected store.
 
-The Linux image was
-`sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97`.
-Source and the Cargo registry were mounted read-only. The session-owned build
-and ext4 fixture volumes were `latent-p4-store-io-target-20260930` and
-`latent-p4-store-io-fixtures-20260930`; `LATENT_STATE_TEST_ROOT=/store` selects
-that fixture instead of an unsupported container overlay/tmpfs directory.
-The validation commands were:
-
-```text
+```sh
+cargo test -p latent-state -p latent-protected-files --lib --all-features --locked --offline
 cargo clippy -p latent-state -p latent-protected-files --all-targets --all-features --locked --offline -- -D warnings
-cargo test -p latent-state -p latent-protected-files --all-targets --all-features --locked --offline
-cargo test -p latent-protected-files --locked --offline tests::unexpected_file_and_directory_owners_are_rejected -- --ignored
-cargo test -p latent-state --lib --all-features --locked --offline -- --list
 ```
 
-The node must retain this owner through its startup/readiness/drain lifecycle,
-register the current family codecs, lift native `StoreError` out of logical
-session errors, and use these ports for namespace, command and guest operations.
-The shared owner is implemented here; standalone activation readiness, complete
-command envelopes, retention/restore and six-language runtime conformance remain
-their Phase 4 integration tickets. This document makes no packaged-node or
-power-loss qualification claim.
+The test for unexpected owners changes file ownership in a temporary
+directory. Run just this case as root on a disposable Linux fixture.
 
-The current-development CI follow-up preserves the SDK dependency and compiler
-cache gates. The real concurrent child-import acceptance case that failed in
-the remote Rust job passed on pinned Linux after the reviewed session
-currentness fix. All nine signed clock/session-currentness cases also passed,
-with no ignored or filtered cases. That fix waits only before admission on the
-original currentness fence; it preserves cancellation and the original lease
-and creates the guest once. Existing child-failure diagnostics remain bounded
-and are reported only if the unchanged acceptance assertion fails.
+```sh
+cargo test -p latent-protected-files --lib --locked --offline tests::unexpected_file_and_directory_owners_are_rejected -- --ignored --exact
+```
+
+[Node startup](canonical-state-startup.md) registers the family codecs
+and retains this owner through readiness and drain. The
+[commit envelope](atomic-command-envelope.md) preserves native storage
+errors separately from business outcomes.
 
 The dispatcher obtains one `ProtectedStoreDispatcher` registration from this
 same physical store. Cloned readiness handles cannot advance a new dispatch
@@ -297,8 +270,6 @@ protected root pin retire on a fixed storage worker only after provider work
 and attempt pins have actually retired. An unexpected registration drop gates
 the store and preserves its pin for recovery. This protects against overlapping
 dispatcher startup without introducing another engine or process registry.
-The actual Linux registration lifecycle test and all 74 state cases passed,
-along with strict all-target/all-feature Clippy on the pinned image above.
 
 Dispatcher startup inherits the protected store's original bound
 `NativeCapacityOwner` before reserving that physical role or starting workers.
@@ -324,9 +295,7 @@ response. It uses the pre-reserved retirement signal and no waiter, so the
 existing `retire()` receipt remains the single bounded future observer. The
 generic paused-destructor test verifies this distinction; the real Linux test
 drops an accepted paused read's response, closes admission, and proves the view
-and root remain owned until actual fixed-worker retirement. All 75 state cases
-and strict combined state/effects Clippy passed on the pinned Linux image.
-
+and root remain owned until actual fixed-worker retirement.
 
 ## Physically reserved recovery admission
 
@@ -357,21 +326,13 @@ recovery queue, accepted owners, bytes, reads and writes separately. Queue and
 retirement metadata account both finite classes. No recovery job changes engine
 durability settings or evicts guaranteed records.
 
-Windows Rust 1.97.1: all 93 state library cases and strict all-target/all-feature
-state/effects Clippy passed, including four deterministic physical recovery
-schedules. A fifth focused portable schedule passed after adding isolation from
-an ordinary paused native destructor. They demonstrate ordinary saturation, retained detached buffers,
-finite recovery caps and unavailable/invalid configuration, and read progress
-past an actual live writer without a second write. The sixth registered case
-uses the real protected Linux engine and verifies the committed row while all
-three ordinary workers and their queue are paused. Its Linux execution is pending
-the shared Docker filesystem recovery. This admission port does not by itself
-
-three ordinary workers and their queue are paused. All 113 state cases, together
-with 102 core and 70 effect cases, passed on the pinned Linux image with no
-ignored or filtered cases. Combined strict all-target/all-feature Clippy passed
-for all three crates. This admission port does not by itself
-complete #397's durable quota, linked retention or compaction requirements.
+Recovery has finite capacity even when all ordinary slots are in use.
+The Linux pressure test reads a committed row while all three ordinary
+workers and their queue are paused. Other tests hold a live writer,
+pause an ordinary destructor and detach a caller that still owns buffers.
+A recovery read can proceed without opening a second writer. A full
+recovery partition still refuses work. See the [retention rules](../architecture/transaction-retention.md)
+for durable quotas, linked records and compaction.
 
 ## Original capacity retained by a native view
 
@@ -391,18 +352,12 @@ reservation lifetime is independent of a terminal ledger or waiter deadline.
 
 The portable schedule
 `original_capacity_keeper_survives_detached_native_retirement_until_actual_destruction`
-passed on Windows with Rust 1.97.1. It binds a real `NativeReservation` before
-allocation, drops the returned owner, pauses the actual native destructor on
+binds a real `NativeReservation` before allocation, drops the returned
+owner, pauses the actual native destructor on
 the existing storage worker, and proves the global slot, storage bytes, engine
 and witness remain owned until explicit physical release. The keeper observes
 native destruction while the physical storage slot is still charged, and only
-then can a new ordinary global reservation be admitted. The exact Linux state
-inventory includes this new case; its Linux execution still requires the
-qualified native environment.
-
-The same exact source also passed all 95 portable Windows state library cases
-with zero ignored or filtered cases, plus strict all-target/all-feature state
-Clippy. UTF8 CI coverage and all seven suite inventory cases passed.
+then can a new ordinary global reservation be admitted.
 
 ## Original capacity retained by accepted storage work
 
@@ -429,10 +384,6 @@ remains charged at both boundaries. The keeper observes buffer destruction
 before storage-slot refund, and fresh global admission becomes possible only
 after actual retirement.
 
-On the pinned Linux Rust 1.97.1 image, all 117 state library cases passed with
-zero ignored or filtered cases, including this schedule and the original native
-view keeper schedule. Strict all-target/all-feature state Clippy also passed.
-
 ## Physical recovery operation retirement
 
 `reserve_recovery_operation_retaining` reserves an affine operation pin in the
@@ -447,7 +398,6 @@ The underlying `reserve_recovery_retained` uses separate preallocated retirement
 slots within the existing recovery limits. The deterministic schedule
 `recovery_native_owner_retires_on_reserved_worker_when_ordinary_capacity_is_full`
 fills both ordinary workers and their accepted quota, then proves actual recovery
-native destruction and pin retirement on the reserved worker. All 118 state
-library cases and strict all-target/all-feature state Clippy passed on the pinned
-Linux Rust 1.97.1 image. This establishes finite native recovery ownership, not
-progress through a stalled device or proof for an unretired provider operation.
+native destruction and pin retirement on the reserved worker. This cannot
+guarantee progress through a stalled device or prove retirement of a live
+provider operation.
