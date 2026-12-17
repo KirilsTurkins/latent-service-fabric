@@ -105,6 +105,9 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             if not phase4 and language in {"rust", "go"}:
                 from tools.dev_authoring_checks import host_units
                 host_units(payload, author, descriptor, name)
+            elif not phase4:
+                from tools.dev_editor_checks import check_editor
+                check_editor(payload, author, descriptor, name)
             trusted = project.trust_identity(descriptor)
             def compile_current():
                 record, content = snapshot.observe(author, descriptor["inputRoots"], tuple(descriptor["exclude"]))

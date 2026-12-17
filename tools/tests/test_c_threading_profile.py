@@ -95,12 +95,18 @@ class CThreadingProfile(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'compiler-owned-tls-symbol'):
                 threading.linked_defines((name + '=foreign',))
         self.assertNotIn('errno', expected)
-        from tools.c_guest.compiler import Compiler
+        from tools.c_guest.compiler import Compiler, source_options, thread_options
         import inspect
         selected = inspect.getsource(Compiler.compile)
-        self.assertIn('defines = threading.linked_defines(defines)', selected)
-        self.assertIn('preprocessor.extend("-D" + define for define in defines)', selected)
-        self.assertIn('command.extend("-D" + define for define in defines)', selected)
+        self.assertIn('include_directories, defines, ports = thread_options(', selected)
+        self.assertIn('preprocessor.extend(source_options(', selected)
+        self.assertIn('command.extend(source_options(', selected)
+        runtime = c_capsule_project.ROOT / 'sdk/c-guest/runtime'
+        includes, defines, _ = thread_options(runtime, threading.PROFILE, (), ('OWNED=7',),
+                                               timed=False, time_alias_digest=None)
+        flags = source_options(includes, (), defines)
+        for define in threading.linked_defines(('OWNED=7',)):
+            self.assertEqual(flags.count('-D' + define), 1)
         self.assertIn('or static_libraries', selected)
         self.assertNotIn('--allow-multiple-definition', selected)
         self.assertIn('"-Wl,-z,stack-size=65536"', selected)

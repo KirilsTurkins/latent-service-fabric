@@ -390,6 +390,12 @@ public final class Capsule implements Bindings.Exports {
         shutil.rmtree(library / 'source')
         shutil.rmtree(library / 'classes')
         report['originalInputsRemovedBeforeCompile'] = True
+        reviewed_lock = application / 'latent.dependencies.lock.json'
+        original_lock = digest(reviewed_lock)
+        author('offline-editor', 'editor', application)
+        require(digest(reviewed_lock) == original_lock, 'java-editor-changed-reviewed-lock')
+        require(len(list((application / '.latent/editor/java/reviewed').glob('*.jar'))) == 2,
+                'java-editor-needs-reviewed-direct-and-transitive-jars')
         packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
         source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
         report['observer'] = digest(frontend)

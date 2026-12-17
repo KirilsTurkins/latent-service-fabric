@@ -521,6 +521,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/compiler-archives
           key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+      - name: Provide clangd for offline C editor checks
+        if: matrix.language == 'c'
+        run: |
+          if ! command -v clangd-18 >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends clangd-18
+          fi
       - name: Compile actual projects with isolated tools and separate operator packaging
         run: python tools/run_dev_guest_tools_tests.py --language "$LSF_DEV_LANGUAGE" --payload target/dev-tools/payload --packager target/dev-tools/latent-test --source-node target/dev-tools/source-node --output "$RUNNER_TEMP/dev-projects"
       - name: Package the Linux controller for installed dependency workflows
