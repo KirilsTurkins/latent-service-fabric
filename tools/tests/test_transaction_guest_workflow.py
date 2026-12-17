@@ -379,12 +379,14 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                                  (distribution.ROOT / relative).read_bytes())
 
     def test_one_capture_produces_separate_authenticated_inputs_for_each_profile(self):
-        from tools.build_dev_guest_tools import assemble_profiles
+        from tools.build_dev_guest_tools import ROOT, assemble_profiles
+        from tools.dev_distribution import project_notices
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             payload = root / "payload"
             observations = root / "projects"
             observations.mkdir()
+            project_notices(ROOT, payload / "licenses")
             for item in ("sdk/bin/python", "recipe/tools/dev_guest_recipe.py", "sdk/bin/capsule-contracts",
                          "sdk/bin/capsule-test-signer", "sdk/bin/wasm-tools", "sdk/bin/wit-bindgen",
                          "licenses/license.txt", "sbom.spdx.json"):
@@ -406,6 +408,8 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             ):
                 target = source / "expanded"
                 bundle.extract(source, candidate, target)
+                for name, copy in (("LICENSE", "LSF.txt"), ("NOTICE", "LSF-NOTICE.txt")):
+                    self.assertEqual((target / "licenses" / copy).read_bytes(), (ROOT / name).read_bytes())
                 inventory = json.loads((target / "guest-tools.json").read_bytes())
                 provenance = json.loads((target / "build-provenance.json").read_bytes())
                 self.assertEqual(candidate["hostAbi"], abi)
