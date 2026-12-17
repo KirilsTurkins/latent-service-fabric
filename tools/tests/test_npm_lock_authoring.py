@@ -87,6 +87,63 @@ class NpmLockAuthoring(unittest.TestCase):
         self.assertEqual(accepted.read_bytes(), b'previous reviewed lock')
         self.assertEqual((self.app / 'sdk-lock.json').read_bytes(), self.sdk)
 
+    def test_offline_steps_from_either_frontend_path_preserve_the_last_review(self):
+        fixture.NpmDependencyAuthoring.nested(self)
+        (self.app / 'package.json').unlink()
+        (self.app / 'package-lock.json').unlink()
+
+        def inspect(expected, command):
+            before = authoring.source_files(self.app)
+            with patch.object(native, 'run_bounded', side_effect=AssertionError('inspection started npm')), \
+                 patch.object(locking, 'run_bounded', side_effect=AssertionError('inspection started npm')):
+                for path in (self.app, self.owner):
+                    code, out, err = fixture.NpmDependencyAuthoring.call(self, 'dependencies', path)
+                    self.assertEqual((code, err), (0, ''))
+                    result = json.loads(out)
+                    self.assertEqual(result['status'], expected)
+                    self.assertFalse(result['compilerExecution'])
+                    self.assertNotIn('candidateDigest', result)
+                    self.assertEqual(bool(result['capturedInputIdentity']), expected == 'verified')
+                    if command:
+                        self.assertTrue(result['nextCommand'].startswith(command + ' PROJECT'))
+                    else:
+                        self.assertIsNone(result['nextCommand'])
+                    receipt = Path(result.pop('receipt'))
+                    self.assertEqual(json.loads(receipt.read_bytes()), result)
+            self.assertEqual(before, authoring.source_files(self.app))
+
+        inspect('undeclared', 'add')
+        authoring.edit(self.owner, 'add', identity='outside-module', local=self.library)
+        inspect('lock-required', 'lock')
+        with self.assertRaisesRegex(ValueError, 'lock PROJECT'):
+            project.validate(authoring.source_files(self.app))
+        self.lock()
+        inspect('capture-required', 'resolve')
+        candidate = self.root / 'candidate.json'
+        with patch.object(native, 'run_bounded', side_effect=self.resolver_command):
+            native.resolve(self.app, candidate, node=self.node, npm=self.npm)
+        inspect('review-required', 'review-lock')
+        self.assertFalse((self.owner / 'latent.dependencies.lock.json').exists())
+        authoring.review(self.owner, candidate, fixture.digest(candidate.read_bytes()))
+        inspect('verified', None)
+        accepted = (self.owner / 'latent.dependencies.lock.json').read_bytes()
+        authoring.edit(self.app, 'remove', identity='outside-module')
+        inspect('lock-stale', 'lock')
+        self.lock()
+        inspect('capture-required', 'resolve')
+        self.assertEqual((self.owner / 'latent.dependencies.lock.json').read_bytes(), accepted)
+
+    def test_status_distinguishes_a_missing_lock_from_malformed_or_credentialed_inputs(self):
+        self.assertEqual(authoring.status(self.app)['status'], 'capture-required')
+        path = self.app / 'package-lock.json'
+        for value in (b'{}', canonical({'lockfileVersion': 3, 'packages': {'': {},
+                'node_modules/test': {'resolved': 'https://user:password@example.invalid/pkg.tgz'}}})):
+            path.write_bytes(value)
+            with self.assertRaises(DependencyError):
+                authoring.status(self.app)
+        path.unlink()
+        self.assertEqual(authoring.status(self.owner)['status'], 'lock-required')
+
     def test_first_add_creates_only_native_application_declaration(self):
         (self.app / 'package.json').unlink(); (self.app / 'package-lock.json').unlink()
         authoring.edit(self.app, 'add', identity='outside-module', local=self.library)

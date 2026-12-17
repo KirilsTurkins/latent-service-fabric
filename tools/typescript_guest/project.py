@@ -182,6 +182,9 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         validate_manifest(decode_json(files["latent.dependencies.json"]), "typescript")
         if not {"package.json", "package-lock.json", "npm-resolved.lock.json"} <= files.keys():
             raise ValueError("captured npm graph requires native application declarations and locks")
+    if not captured and "package.json" in files:
+        step = "lock PROJECT" if "package-lock.json" not in files else "dependencies PROJECT"
+        raise ValueError(f"npm packages need a reviewed dependency capture. Run typescript_capsule.py {step}.")
     for path in files:
         if path.startswith("vendor/lsf/"):
             continue

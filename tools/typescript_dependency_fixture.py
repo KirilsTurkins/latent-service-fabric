@@ -47,28 +47,31 @@ export function prefix() {
 ''', encoding='ascii')
     from tools import typescript_dependency_authoring as authoring
     from tools.npm_lock_authoring import create_lock
+    if authoring.status(project)['status'] != 'undeclared':
+        raise ValueError('npm-expected-pristine-starter')
     authoring.edit(project, 'add', identity='outside-qualification-module', local=library)
+    if authoring.status(project)['status'] != 'lock-required':
+        raise ValueError('npm-expected-pending-lock')
     node = Path(shutil.which('node') or 'missing-node')
     npm = (node.parent / 'node_modules/npm/bin/npm-cli.js' if os.name == 'nt' else Path(shutil.which('npm') or 'missing-npm').resolve())
     native_lock = create_lock(project, node=node, npm=npm)
+    if authoring.status(project)['status'] != 'capture-required':
+        raise ValueError('npm-expected-pending-capture')
     candidate = project / 'target/qualification.candidate.json'
     candidate.parent.mkdir(exist_ok=True)
     lock = resolve(project, candidate, node=node, npm=npm)
+    if authoring.status(project)['status'] != 'review-required':
+        raise ValueError('npm-expected-pending-review')
     review(project, candidate, digest(candidate.read_bytes()))
     reviewed_source = (project / 'package.json').read_bytes()
     accepted = (project / 'latent.dependencies.lock.json').read_bytes()
     changes = []
-    from tools.application_dependency_store import DependencyError
     for operation in ('update', 'remove'):
         try:
             authoring.edit(project, operation, identity='outside-qualification-module',
                            version='2.0.0' if operation == 'update' else None)
-            try:
-                authoring.status(project)
-            except DependencyError as error:
-                if str(error) != 'dependency-native-lock-drift':
-                    raise
-            else:
+            stale = authoring.status(project)
+            if stale['status'] != 'lock-stale' or stale['capturedInputIdentity'] is not None:
                 raise ValueError('changed npm declaration reused the accepted graph')
             if (project / 'latent.dependencies.lock.json').read_bytes() != accepted:
                 raise ValueError('npm editing replaced the accepted dependency lock')

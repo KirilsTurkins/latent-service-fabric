@@ -185,7 +185,9 @@ def capture(output, commands, node, npm):
                     previous = read_file(app / dependencies.LOCK)
                     arguments = ('update', app, root_name, '--version', version) if phase == 'updated' else ('remove', app, root_name)
                     author(commands, phase + '-normal-edit', *arguments, confidential=confidential)
-                    author(commands, phase + '-stale-selection', 'dependencies', app, expected=1, confidential=confidential)
+                    author(commands, phase + '-stale-selection', 'dependencies', app, confidential=confidential)
+                    from tools.typescript_dependency_authoring import status
+                    require(status(app)['status'] == 'lock-stale', 'private-npm-stale-selection-not-detected')
                     require(read_file(app / dependencies.LOCK) == previous, 'private-npm-stale-selection-replaced-lock')
                     if phase == 'removed':
                         (app / 'src/main.ts').write_bytes(original_source)

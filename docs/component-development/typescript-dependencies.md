@@ -2,7 +2,7 @@
 
 Use `typescript_capsule.py add PROJECT PACKAGE --version EXACT_VERSION` or `--path LOCAL_PACKAGE` to edit the ordinary root `package.json`, then generate and review a native npm v2/v3 `package-lock.json`. Keep them separate from `vendor/lsf/sdk/typescript-guest/tools/package-lock.json`, which pins the SDK compiler. Package coordinates identify provenance; no application catalogue entry is required.
 
-Create/update the native lock in a separate fetch step with lifecycle scripts disabled, then capture and review the selected closure:
+Generate the native lock in a separate fetch step with lifecycle scripts disabled. Inspect the resolved candidate before accepting its SHA-256 digest.
 
 ```powershell
 python tools/typescript_capsule.py add ./my-typescript '@jridgewell/trace-mapping' --version 0.3.31
@@ -13,6 +13,26 @@ python tools/typescript_capsule.py review-lock ./my-typescript --candidate ./npm
 python tools/typescript_capsule.py dependencies ./my-typescript
 python tools/typescript_capsule.py build ./my-typescript --tools ./reviewed-typescript-tools --output ./my-typescript/target/build-1 --repository https://github.com/example/application
 ```
+
+## Inspect progress without fetching
+
+Run `typescript_capsule.py dependencies PROJECT` from the toolkit at any point.
+`PROJECT` can name the directory with `latent.project.json` or its `app/`
+directory. The receipt includes `status` and `nextCommand`.
+
+| Status | Next step |
+| --- | --- |
+| `undeclared` | There is no npm declaration. Add a package if needed. |
+| `lock-required` | Run `lock PROJECT` to create the npm lock. |
+| `lock-stale` | Run `lock PROJECT` again after changing the declaration. |
+| `capture-required` | Run `resolve PROJECT --candidate NEW_FILE` with a fresh file path. |
+| `review-required` | Inspect the candidate and its digest, then run `review-lock PROJECT --candidate FILE --expect REVIEWED_SHA256`. |
+| `verified` | The current captured inputs match the reviewed lock. Frontend trust is separate. |
+
+The file and digest in the review hint are placeholders. Use the exact
+candidate you inspected. Inspection is offline, writes only the normal
+receipt and runs no package hooks. A pending edit preserves the last accepted
+lock. Missing or corrupt captured objects still fail verification.
 
 ## Call a local JavaScript library from TypeScript
 
