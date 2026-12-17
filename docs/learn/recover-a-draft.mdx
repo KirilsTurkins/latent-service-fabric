@@ -15,9 +15,10 @@ with the draft profiles and template instead of the aggregate.
 Follow [Run a stateful order draft](../operations/run-stateful-order-draft.md)
 to create the Alice and Bob projects, sign and admit them, install their
 namespace grants, connect the HTTPS and JetStream recipients and publish
-the Angular frontend. For the client exercise, use the Rust backend for
-`examples/order-drafts-alice`. You can choose any of the six client languages
-independently of the guest.
+the Angular frontend. With the default Rust backend, use the
+[route](../operations/run-stateful-order-draft.md#give-the-client-its-route)
+`order-draft-rust-alice` and the incarnation of `examples/order-drafts-alice`.
+You can choose any of the six client languages independently of the guest.
 
 With the installed compiler bundle, [create both named drafts](../component-development/transactional-authoring.md#create-a-named-order-draft)
 using the operator's public profiles. Start the browser exercise on fresh

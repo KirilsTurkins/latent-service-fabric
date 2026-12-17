@@ -12,13 +12,35 @@ its independently approved publisher policy and `--allow-candidate` in the
 verification and installation commands. [Verify the candidate publisher](../development/native-release-gate.md#publisher-identity-and-offline-verification)
 
 For a developer workspace, use the Windows x86-64 frontend with its owned WSL2
-workspace, or select a direct Linux or SSH backend. Follow the
-[workspace setup](../start/development-workspace.md) for your host. Keep
-the test node, compiler and templates from the same signed selection.
+workspace, or select a direct Linux or SSH backend. Use the
+[transaction workspace setup](../learn/create-a-stateful-capsule.mdx#2-prepare-a-workspace-outside-the-repository)
+with a fresh project path and workspace for each guest. Stop before preparing
+the private aggregate stream. This draft uses the operator's two destinations.
+Keep the test node, compiler and templates from the same signed selection.
 
 Configure the protected state store and checkpoint, enforced supply-chain
 policy, audit owner, and current capability policies. Use a separate test
 namespace. [Configure installed transactions](../development/installed-transaction-rpc.md)
+
+## Select the two destinations
+
+On the stopped node, set `NodeConfig` to the protected configuration with
+the [HTTPS recipient](../development/deferred-http-installation.md) and
+[JetStream publisher](../development/deferred-jetstream.md) installed.
+Run the inspections as the node operator.
+
+```bash
+latentd inspect-configured-http-effects --config "$NodeConfig"
+latentd inspect-configured-event-effects --config "$NodeConfig"
+```
+
+For each draft, select the approved HTTP and event entries in `adapters`.
+Record their
+`profile.idempotency_profile` values as `HttpProfile` and `EventProfile`.
+The prefixes are `qualified-http-v1:` and `js-window-v1:` respectively.
+Give the author those public values. Keep tokens and inspection files on
+the protected host. The inspection identifies the configured destination.
+It grants no authority to send and does not check reachability.
 
 ## Create and admit the guest
 
@@ -38,9 +60,19 @@ schema.
 
 ```bash
 python tools/stateful_reference_project.py \
-  --language "$GuestLanguage" --draft-id alice --output "../order-draft-$GuestLanguage"
+  --language "$GuestLanguage" --draft-id alice \
+  --http-profile "$HttpProfile" --event-profile "$EventProfile" \
+  --output "../order-draft-$GuestLanguage"
+```
+
+Set `HttpProfile` and `EventProfile` to Bob's approved values before creating
+his project.
+
+```bash
 python tools/stateful_reference_project.py \
-  --language "$GuestLanguage" --draft-id bob --output "../order-draft-bob-$GuestLanguage"
+  --language "$GuestLanguage" --draft-id bob \
+  --http-profile "$HttpProfile" --event-profile "$EventProfile" \
+  --output "../order-draft-bob-$GuestLanguage"
 ```
 
 Each named draft has its own service and deployment. For example, the Go
@@ -50,12 +82,9 @@ its service identity. Use a distinct name for each guest and draft pair.
 
 Use the [guest authoring workflow](../component-development/transactional-authoring.md)
 for the selected compiler, package, signing and admission steps. Install each
-build's actual publication and signed transaction companion. For the two
-deferred notifications, set `--http-profile` and `--event-profile` to the
-qualified adapter profiles observed from the node when creating the project.
-Install the separate staging and dispatch policies for the
-[HTTPS recipient](../development/deferred-http-installation.md) and
-[JetStream publisher](../development/deferred-jetstream.md).
+build's actual publication and signed transaction companion. Compare the signed
+requirements with both provider profiles before activating the guest.
+Install the separate staging and dispatch policies for each destination.
 
 For Java, set `engine.javaGuest` to `true` in the protected node configuration
 before starting the node and preparing the backend. Apply the scoped runtime
@@ -81,6 +110,31 @@ to derive the shared ingress routes from the signed companion and actual
 publication, revision and generation. The
 [transaction HTTP binding](../development/transaction-http-v1.md) defines the
 command, query and original-result routes and their separate permissions.
+
+## Give the client its route
+
+Read the signed `transaction-binding.json` from the admitted package. Check
+its `capsule`, `deployment` and `namespace` against the active selection.
+The editor and recovery examples send the deployment as `ROUTE` and add
+`examples/` to it for the service. They use `order-drafts-alice` separately
+as the namespace. Select the row for the installed **guest**. A client
+in another language uses the same row.
+
+| Default Alice guest | Service | `ROUTE` |
+| --- | --- | --- |
+| Rust | `examples/order-draft-rust-alice` | `order-draft-rust-alice` |
+| C | `examples/order-draft-c-alice` | `order-draft-c-alice` |
+| TypeScript | `examples/order-draft-typescript-alice` | `order-draft-typescript-alice` |
+| Go | `examples/order-draft-go-alice` | `order-draft-go-alice` |
+| Java | `examples/order-draft-java-alice` | `order-draft-java-alice` |
+| C# | `examples/order-draft-dotnet-alice` | `order-draft-dotnet-alice` |
+
+For a custom project name use the actual selection. A mismatch between
+`capsule` and `examples/$ROUTE` means these clients would address a
+different service. Stop and review the deployment before sending an edit.
+Give the [client operator](../learn/call-a-stateful-capsule.mdx#prepare-a-fresh-draft)
+the management endpoint, route, original namespace incarnation and current
+authorized publication. Provision Alice's credential separately.
 
 ## Install the signed Angular frontend
 

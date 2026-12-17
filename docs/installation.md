@@ -53,7 +53,32 @@ application packages independently of how you install LSF itself.
 
 Download the archive, `release.json`, `lsf-install.pyz`, `SHA256SUMS` and
 `SHA256SUMS.sigstore.json` from the selected release. Do not use the `dev-native-`
-assets for a server: those belong to the disposable development toolkit.
+assets for a server. They belong to the disposable development toolkit.
+
+On a connected machine with a trusted GitHub CLI, this Bash command selects
+just the five server files from the beta release. Use a private transfer
+directory and check the version against the approval for your server.
+
+```bash
+set -eu
+umask 077
+VERSION=0.1.0-beta.0
+Transfer=$(mktemp -d "$HOME/lsf-release.XXXXXXXX")
+Archive="lsf-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+gh release download "$VERSION" --repo KirilsTurkins/latent-service-fabric \
+  --dir "$Transfer" --pattern "$Archive" --pattern release.json \
+  --pattern lsf-install.pyz --pattern SHA256SUMS --pattern SHA256SUMS.sigstore.json
+for file in "$Archive" release.json lsf-install.pyz SHA256SUMS SHA256SUMS.sigstore.json
+do
+  test -s "$Transfer/$file"
+done
+printf 'Files to verify in %s\n' "$Transfer"
+```
+
+A completed download only confirms that all five files arrived. On the target,
+use a new private directory owned by the installer account. For systemd that
+account is root. Obtain the approved tag commit and trust roots separately.
+Authenticate the checksum file and verify the downloads before running the installer.
 
 The [bundled installation instructions](../packaging/linux/INSTALL.md) cover the
 complete procedure, including exact command syntax and verification inputs:

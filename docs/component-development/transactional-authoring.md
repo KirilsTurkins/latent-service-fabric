@@ -75,16 +75,19 @@ The six maintained compiler jobs also run `tools/compile_transaction_guests.py` 
 ### Select the transaction compiler bundle
 
 The Developer tools workflow captures the compiler once for each language.
-A development candidate run produces separate archives and attestations for
-the stateless tutorials and the transaction templates. Select
-`developer-<language>-transaction-tools-candidate-<commit>` for
-`transactional-aggregate` and `order-draft`.
+Use the [signed developer download](../how-to/verify-candidate.md#download-a-release-with-a-signed-toolkit)
+with `--profile transaction` for both `transactional-aggregate` and
+`order-draft`. The downloader places the verified compiler under
+`<language>-transaction` in the input directory. A Development candidate
+run calls this archive `developer-<language>-transaction-tools-candidate-<commit>`.
 Use `rust`, `c`, `go`, `typescript`, `java` or `dotnet` for the language.
 
 With a fresh `test-` workspace, the [workspace setup](../start/development-workspace.md)
 accepts `-Transaction` on Windows or `transaction` as the fifth argument on Linux.
-Place the reviewed candidate under `<language>-transaction` in the input directory.
 Use the returned `TransactionTemplate` and `OrderDraftTemplate` identities.
+For a named draft, proceed to [its two delivery profiles](#create-a-named-order-draft)
+before creating the project. The aggregate's private event stream alone
+cannot supply the draft's HTTPS destination.
 
 For manual setup, point both `dev acquire` and the tool input's
 `bundleDirectory` at that same candidate. Set `hostAbi` in the tool input
@@ -211,12 +214,24 @@ additional runtime policy fields as for the aggregate.
 }
 ```
 
-```powershell
-$Identity = $Index.templates.'order-draft'.identity
-dev init "$Project" --bundle $Bundle --template "$Language/order-draft" `
-    --template-sha256 $Identity --transaction-profile ./alice-draft.json
-dev trust --workspace $Workspace --project "$Project"
-dev build --workspace $Workspace --project "$Project"
+In the setup terminal, use the returned `OrderDraftTemplate` for your
+selected transaction compiler. For manual setup read that identity from
+`templates.order-draft.identity` in the verified bundle's `templates.json`.
+From the folder containing the public profile run these commands in Bash
+or PowerShell. Use a fresh project destination.
+
+```shell
+dev init "$Project" --bundle "$Bundle" --template "$Language/order-draft" --template-sha256 "$OrderDraftTemplate" --transaction-profile ./alice-draft.json
+```
+
+Check the generated `app/transaction-binding.json` against the operator's
+[service and namespace](../operations/run-stateful-order-draft.md#give-the-client-its-route)
+and review `latent.project.json` before trusting the build.
+
+```shell
+dev trust --workspace "$Workspace" --project "$Project"
+dev build --workspace "$Workspace" --project "$Project"
+dev doctor --workspace "$Workspace" --transaction
 ```
 
 Use lowercase ASCII letters and digits with single hyphens between groups.

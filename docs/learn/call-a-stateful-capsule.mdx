@@ -29,9 +29,13 @@ lost reply without sending a second edit.
 | --- | --- |
 | `ENDPOINT` | Numeric management address such as `http://127.0.0.1:50051` using the assigned port |
 | `INCARNATION` | Original decimal incarnation of `examples/order-drafts-alice` |
-| `ROUTE` | Service name without the tenant, for example `order-drafts-alice` |
+| `ROUTE` | [Installed service name](../operations/run-stateful-order-draft.md#give-the-client-its-route) without the tenant, for example `order-draft-rust-alice` for the default Rust guest |
 | `PUBLICATION` | Current publication authorized to read the original result |
 | `ALICE_INPUT` | Private file with Alice's current token on the first line, terminated by LF |
+
+Keep the route selected by the operator even if your client uses a different
+language. For example, a Go client editing the default Rust draft still uses
+`order-draft-rust-alice`. The namespace stays `order-drafts-alice`.
 
 The example targets `examples:order-draft/api@1.0.0` and entity `alice`.
 It requires revision `"0"` and explicitly checks that both the draft and

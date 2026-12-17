@@ -109,7 +109,9 @@ through the restart. Set the variables below from the original records.
 `ENDPOINT` is the current numeric loopback management URL starting with
 `http://`. Use the original decimal namespace `INCARNATION`, the current
 Alice `PUBLICATION`, both original edit keys and the committed command and
-attempt IDs. `ROUTE` is the service name, typically `order-drafts-alice`.
+attempt IDs. Set `ROUTE` to the [installed Alice service name](../operations/run-stateful-order-draft.md#give-the-client-its-route)
+without the tenant, such as `order-draft-rust-alice` for the default Rust
+guest. The client already selects the `order-drafts-alice` namespace.
 
 ```bash
 selectors=("$ENDPOINT" "$INCARNATION" "$PUBLICATION" "$COMMITTED_KEY" \
