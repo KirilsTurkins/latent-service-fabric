@@ -61,7 +61,7 @@ class EmbeddedResources(unittest.TestCase):
                 code = (app/record['sourceFile']).read_bytes()
                 self.assertIn(b'resources:',code)
                 if language == 'go':
-                    original = code.replace(b'\n    resource "'+fixture.PACKAGES['go'][0].encode()+b'"',b'',1)
+                    original = code.replace(b'\n    "strings"\n    resource "'+fixture.PACKAGES['go'][0].encode()+b'"',b'',1)
                     original = original.replace(b'\n    if strings.HasPrefix(name, "resources:") { return wit.Ok[string, string](resource.Run(strings.TrimPrefix(name, "resources:"))) }',b'',1)
                 elif language == 'rust':
                     original = code.replace(b'    if let Some(mode) = name.strip_prefix("resources:") { return Ok(outside_embedded_resource_library::run(mode)); }\n',b'',1)

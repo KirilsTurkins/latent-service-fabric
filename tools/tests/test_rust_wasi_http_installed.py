@@ -68,22 +68,25 @@ class InstalledRustHttp(unittest.TestCase):
         self.assertEqual((self.root/'packaging/compile-only-signing.stderr').read_bytes(),refused.stderr)
         self.assertEqual(record['controllerPackaging']['sha256'],digest((artifact/'controller-packaging.json').read_bytes()))
 
-    def test_selected_installed_rust_imports_include_linux_dispatch_without_controller_only_inventory(self):
+    def test_selected_installed_rust_imports_include_linux_dispatch_and_host_test_inventory(self):
         import json
         from tools import dev_tool_distribution as distribution
         payload=self.root/'isolated-payload';payload.mkdir()
         distribution.recipe(payload,'rust',rust_http_runtime=True)
         recipe=payload/'recipe'
-        self.assertFalse((recipe/'tools/dev_workflow/tool_inventory.py').exists())
-        self.assertEqual((recipe/'tools/dev_workflow/tool_manifest.py').read_bytes(),
-                         (inputs.ROOT/'tools/dev_workflow/tool_manifest.py').read_bytes())
+        # The installed host-test command checks the payload before running Cargo.
+        # The controller still verifies the outer inventory independently.
+        for name in ('tool_inventory.py', 'tool_manifest.py'):
+            self.assertEqual((recipe/'tools/dev_workflow'/name).read_bytes(),
+                             (inputs.ROOT/'tools/dev_workflow'/name).read_bytes())
         for name in ('build_process.py','build_process_linux.py','build_process_signals.py'):
             self.assertEqual((recipe/'tools'/name).read_bytes(),(inputs.ROOT/'tools'/name).read_bytes())
         script=('import sys,importlib,json;sys.path.insert(0,sys.argv[1]);'
             'mods=("tools.dev_guest_recipe","tools.rust_capsule_build","tools.dev_rust_http_runtime",'
             '"tools.rust_wasi_http_compose","tools.application_dependency_approval",'
             '"tools.rust_application_dependencies","tools.captured_compiler_isolation",'
-            '"tools.dev_workflow.tool_manifest","tools.build_process_linux");'
+            '"tools.dev_workflow.tool_manifest","tools.build_process_linux",'
+            '"tools.dev_workflow.tool_inventory","tools.guest_authoring_install","tools.rust_host_tests");'
             '[importlib.import_module(name) for name in mods];print(json.dumps(mods))')
         result=subprocess.run([sys.executable,'-I','-B','-c',script,str(recipe)],
             cwd=self.root,env={**os.environ,'PYTHONPATH':''},capture_output=True,timeout=30)

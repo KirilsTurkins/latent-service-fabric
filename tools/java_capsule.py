@@ -15,6 +15,8 @@ from tools.java_capsule_build import build
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    editor = commands.add_parser("editor", help="Refresh offline Java IDE roots and run javac")
+    editor.add_argument("project", type=Path)
     new = commands.add_parser("new", help="Create an independent Java project")
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
@@ -116,6 +118,10 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     command_line = parser()
     args = command_line.parse_args(argv)
+    if args.command == "editor":
+        from tools.guest_editor import command
+        from tools.java_guest import editor
+        return command(args.project, "java", editor)
     authoring = args.command not in {'new', 'new-server', 'build'}
     try:
         if authoring:
@@ -203,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
             from tools.dev_workflow import paths
             result = dependencies.failure(args.command, error)
             try:
+                from tools.java_application_dependencies import DuplicateEntry
+                if isinstance(error, DuplicateEntry):
+                    detail = dependencies.record(args.project, error.details)
+                    result['localDetails'] = dependencies.STATE + '/' + detail.name
+                    result['hint'] = 'Open localDetails relative to the project root. Remove one owner, resolve and review again.'
                 dependencies.record(args.project, result)
                 if args.command == 'resolve' and result['reason'] not in {
                         'java-lock-candidate-exists', 'java-dependency-candidate-use-fresh-attempt',

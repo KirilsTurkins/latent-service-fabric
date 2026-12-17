@@ -93,6 +93,54 @@ class JavaDependencyAuthoring(unittest.TestCase):
         value['build']['workingDirectory'] = 'app'
         (self.owner / 'latent.project.json').write_bytes(common.encode(value))
 
+    def test_java_25_conflict_is_local_attributable_and_recoverable(self):
+        self.nested()
+        entry = 'com/example/data/SomeType.class'
+        notice = {'META-INF/NOTICE': b'credits'}
+        self.child.write_bytes(deterministic_jar({entry: self.header(), **notice}))
+        self.primary.write_bytes(deterministic_jar({
+            **notice, 'META-INF/MANIFEST.MF': b'Multi-Release: true\r\n\r\n',
+            'META-INF/versions/25/' + entry: self.header() + b'modified',
+            'META-INF/versions/26/' + entry: b'newer version ignored'}))
+        self.selected()
+        self.accept()
+        accepted = (self.owner / inputs.LOCK).read_bytes()
+        with patch.object(native, 'run_bounded_result', side_effect=AssertionError('started JVM')):
+            code, out, err = self.command('dependencies', self.app)
+        self.assertEqual((code, out), (1, ''))
+        error = json.loads(err)
+        self.assertEqual(error['reason'], 'java-duplicate-class-or-resource')
+        self.assertLess(len(err), 600)
+        for value in (entry, 'private-primary', 'private-child', self.root.name):
+            self.assertNotIn(value, err)
+        receipt = self.owner / error['localDetails']
+        self.assertEqual(receipt.parent, self.owner / authoring.STATE)
+        self.assertNotIn(self.root.name, receipt.read_text())
+        self.assertNotIn(self.child.name, receipt.read_text())
+        detail = json.loads(receipt.read_bytes())
+        self.assertEqual((detail['entry'], detail['release']), (entry, 25))
+        primary, child = 'unknown/private-primary/1', 'unknown/private-child/1'
+        owners = {item['id']: item for item in detail['owners']}
+        self.assertEqual(owners[primary]['dependencyPath'], [primary])
+        self.assertEqual(owners[child]['dependencyPath'], [primary, child])
+        self.assertEqual((owners[primary]['selectedVersion'], owners[child]['selectedVersion']), (25, 0))
+        authoring.edit(self.app, 'remove', identity=primary)
+        candidate, _ = self.capture('replacement.json')
+        self.assertEqual((self.owner / inputs.LOCK).read_bytes(), accepted)
+        authoring.review(self.app, candidate, digest(candidate.read_bytes()))
+        self.assertEqual(authoring.status(self.owner)['status'], 'verified')
+        self.assertNotEqual((self.owner / inputs.LOCK).read_bytes(), accepted)
+
+    def test_version_26_only_and_shared_notice_do_not_collide(self):
+        entry = 'com/example/SomeType.class'
+        self.child.write_bytes(deterministic_jar({entry: self.header(), 'META-INF/NOTICE': b'first'}))
+        self.primary.write_bytes(deterministic_jar({
+            'META-INF/NOTICE': b'second', 'META-INF/MANIFEST.MF': b'Multi-Release: true\n',
+            'META-INF/versions/26/' + entry: b'not a Java 25 class'}))
+        self.selected()
+        self.accept()
+        self.assertEqual(authoring.status(self.owner)['status'], 'verified')
+
     def test_actual_cli_captures_reviews_and_rebuilds_local_transitives_without_a_host_jvm(self):
         for identity, jar, extra in (('unknown/private-child/1', self.child, []),
                                      ('unknown/private-primary/1', self.primary, ['--depends', 'unknown/private-child/1'])):

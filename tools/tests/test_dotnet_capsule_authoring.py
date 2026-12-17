@@ -50,6 +50,77 @@ class DotnetAuthoringTests(unittest.TestCase):
     def files(self):
         return snapshot(create(self.root / "project", "greeting"))
 
+    def test_explicit_delay_starter_selects_managed_tasks_without_sockets_or_grants(self):
+        from tools.dev_workflow import node_fixtures
+        from tools.dotnet_guest import managed_work
+        from tools.dev_tool_distribution import recipe
+        payload = self.root / "installed"
+        recipe(payload, "dotnet")
+        app = self.root / "delay"
+        subprocess.run([sys.executable, "-I", "-B", str(payload / "recipe/tools/dotnet_capsule.py"),
+                        "new", str(app), "--runtime-profile", runtime.TASK_PROFILE],
+                       cwd=self.root, check=True, capture_output=True)
+        files = snapshot(app)
+        self.assertEqual(files, snapshot(create(self.root / "named", "task-delay")))
+        project, lock, _ = validate(files)
+        self.assertEqual(lock["template"]["name"], "task-delay")
+        self.assertEqual(project["limits"]["outboundRequests"], 0)
+        self.assertEqual(project["runtimeProfile"], runtime.TASK_PROFILE)
+        world = files["wit/world.wit"].decode()
+        self.assertIn("run: async func", world)
+        imports = [line.strip()[7:-1] for line in world.splitlines() if line.strip().startswith("import ")]
+        self.assertEqual(set(imports), runtime.TASK_IMPORTS)
+        self.assertTrue(managed_work.selected(imports))
+        self.assertEqual(runtime.select(imports, [], managed_work=True), "runtime-managed")
+        self.assertEqual({name.split("/")[2] for name in files if name.startswith("wit/deps/")},
+                         {"clock", "activation-runtime", "random"})
+        fixtures = node_fixtures.validate(json.loads(files["task-delay-fixtures.json"]))
+        self.assertEqual(set(fixtures), {"runtimeClocks", "activationRuntime", "random"})
+        self.assertIn(b"--consent-test-fixtures", files["README.md"])
+        self.assertIn(b"Task.Delay(", files["src/Main.cs"])
+        for template, profile in (("task-delay", runtime.SOCKET_PROFILE), ("http-status", runtime.TASK_PROFILE)):
+            with self.assertRaisesRegex(ValueError, "without TCP"):
+                create(self.root / "invalid", template, runtime_profile=profile)
+        ordinary = self.files()
+        self.assertNotIn(b"async func", ordinary["wit/world.wit"])
+        self.assertNotIn("task-delay-fixtures.json", ordinary)
+        self.assertNotIn("runtimeProfile", json.loads(ordinary["capsule-project.json"]))
+
+    def test_signed_task_scenarios_require_fixture_consent_and_no_network(self):
+        from tools.dev_tool_distribution import compiler_inventory, templates
+        from tools.dev_workflow import node_test_profile, scenarios, common, candidate_setup, candidate_inputs
+        from unittest.mock import patch
+        payload = self.root / "payload"
+        for name in ("sdk/bin/python", "recipe/tools/dev_guest_recipe.py", "sdk/bin/capsule-contracts",
+                     "sdk/bin/capsule-test-signer", "sdk/bin/wasm-tools", "sdk/bin/wit-bindgen"):
+            path = payload / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"synthetic inventory bytes never executed")
+        compiler_inventory(payload, "a" * 40, "dotnet")
+        index = templates(payload, "a" * 40, "dotnet")
+        self.assertEqual(set(index), {"greeting", "shipping", "word-count", "task-delay"})
+        selected = {"files": [{"path": name, "sha256": common.digest((payload / name).read_bytes())}
+                    for name in ["templates.json", *(item["path"] + "/template.json" for item in index.values())]]}
+        found = candidate_setup.templates(payload, "dotnet", selected, candidate_inputs.STANDARD)
+        self.assertEqual(found["task-delay"], index["task-delay"]["identity"])
+        root = payload / index["task-delay"]["path"]
+        document = json.loads((root / "tests/scenarios.json").read_bytes())
+        scenarios.validate(document, "node")
+        self.assertEqual([row["expect"]["category"] for row in document["scenarios"]],
+                         ["success", "declared-error", "success"])
+        for row in document["scenarios"]:
+            self.assertEqual(set(row["execution"]["grants"]), runtime.TASK_IMPORTS)
+            self.assertIn("activation-runtime", row["requires"])
+        fixtures = json.loads((root / "app/task-delay-fixtures.json").read_bytes())
+        descriptor = json.loads((root / "template.json").read_bytes())["project"]
+        (root / "last-build.json").write_bytes(b"{}")
+        (root / "project.json").write_bytes(b"{}")
+        with patch("tools.dev_workflow.build.accepted", return_value=(root, {})):
+            for missing in fixtures:
+                with self.assertRaisesRegex(common.DevError, "task-delay-fixtures"):
+                    node_test_profile.require_task_fixtures(root, descriptor, {k: v for k, v in fixtures.items() if k != missing})
+            node_test_profile.require_task_fixtures(root, descriptor, fixtures)
+
     def test_installed_generator_creates_a_managed_socket_project(self):
         from tools.dev_tool_distribution import recipe
 

@@ -48,6 +48,8 @@ and SDK locks stay intact. Changes to source, recipe or compiler inputs invalida
 approval. Watch cannot renew it. See [captured Cargo dependencies](../component-development/rust-dependencies.md)
 for review, cache binding and compiler containment.
 
+For C, TypeScript, Java and C#, the matching installed SDK can
+[generate editor files and check types offline](../development/editor-task-integration.md).
 Generate editor tasks after creating and trusting the project:
 
 ```bash

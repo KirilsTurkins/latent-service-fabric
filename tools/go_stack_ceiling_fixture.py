@@ -28,7 +28,7 @@ def source(variant):
 
 def create(path: Path, variant: str):
     raw = source(variant)
-    app = create_project(path,'greeting',name='go-stack-'+variant,runtime_profile=PROFILE)
+    app = create_project(path,'word-count',name='go-stack-'+variant,runtime_profile=PROFILE)
     project = json.loads((app/'capsule-project.json').read_bytes())
     project.update(tenant='tests',service='caller',world='tests:caller/service@1.0.0',limits=LIMITS)
     (app/'capsule-project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8',newline='\n')

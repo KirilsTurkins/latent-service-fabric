@@ -251,7 +251,7 @@ def capture(output, commands, go):
         hook = b'func Greet(name string) wit.Result[string, string] {'
         require(original_source.count(hook) == 1 and original_source.count(b'import (') == 1,
                 'private-Go-original-template-required')
-        selected = original_source.replace(b'import (', b'import (\n    ordinary "' + root_module.encode() + b'"')
+        selected = original_source.replace(b'import (', b'import (\n    "strings"\n    ordinary "' + root_module.encode() + b'"')
         selected = selected.replace(hook, hook + b'\n    if strings.HasPrefix(name, "private-go:") {\n'
             b'        return wit.Ok[string, string](ordinary.Describe(strings.TrimPrefix(name, "private-go:")))\n    }')
         (app / 'src/main.go').write_bytes(selected)

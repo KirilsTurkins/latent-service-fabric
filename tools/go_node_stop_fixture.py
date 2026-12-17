@@ -51,7 +51,7 @@ def project(directory: Path):
     hook = '    if strings.HasPrefix(name, "node-stop:") { return nodeStopCase(strings.TrimPrefix(name, "node-stop:")) }\n'
     require(original.count(anchor) == 1 and original.count('import (\n') == 1,
             'Go-node-stop-original-template-shape')
-    source = original.replace('import (\n', 'import (\n    "sync"\n    "time"\n', 1)
+    source = original.replace('import (\n', 'import (\n    "strings"\n    "sync"\n    "time"\n', 1)
     source = source.replace(anchor, GO + '\n' + anchor + hook, 1)
     (app / 'src/main.go').write_bytes(source.encode())
     # This fixture owns its declared source identity; no captured SDK input changes.

@@ -146,5 +146,8 @@ def scaffold(template_root: Path, destination: Path, manifest: dict, expected: s
     snapshot.materialize(destination, record, content)
     paths.write_new(destination / "latent.project.json", encode(project))
     if ".gitignore" not in content:
-        paths.write_new(destination / ".gitignore", b".latent/\noutput/\n*.log\n")
+        ignored = b".latent/\noutput/\n*.log\n"
+        if project["language"] == "typescript":
+            ignored += b"/tsconfig.json\n/node_modules\n"
+        paths.write_new(destination / ".gitignore", ignored)
     return {"project": project["name"], "template": expected, "trustRequired": True}

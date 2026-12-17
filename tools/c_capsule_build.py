@@ -94,6 +94,25 @@ def binding_check(work: Path, lock: dict, commands: Commands, generator: Path) -
     return digest(inventory({path.name: read_file(path) for path in output.iterdir()}))
 
 
+def source_profile(work, temporary, project, files, runtime_profile, defines):
+    """One profile projection for compiler and language-service binding generation."""
+    sources = []
+    compile_wit = work / "wit"
+    if runtime_profile in standard_facilities.PROFILE_IMPORTS:
+        sources.extend(work / "vendor/lsf/sdk/c-guest/src" / adapter
+                       for adapter in standard_facilities.captured_sources(runtime_profile, files))
+        compile_wit = standard_facilities.stage(compile_wit, project["world"], temporary / "standard-wit",
+                                               work / "vendor/lsf/wit/platform", profile=runtime_profile)
+        profile_defines = ('_POSIX_C_SOURCE=200809L', '_DEFAULT_SOURCE')
+        defines = (*defines, *(value for value in profile_defines if not any(
+            item.split('=', 1)[0] == value.split('=', 1)[0] for item in defines)))
+    if project.get("threadingProfile", "single-threaded") != "single-threaded":
+        from tools.c_guest import threading
+        compile_wit = threading.stage(compile_wit, project['world'], temporary / 'threaded-wit',
+                                      work / 'vendor/lsf/wit/platform')
+    return compile_wit, defines, sources
+
+
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None, repository: str,
           *, installed: dict[str, Path] | None = None, _deadline: float | None = None) -> Path:
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
@@ -189,18 +208,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             stage = "compile"
             sources = [work / name for name in files if name.startswith("src/") and name.endswith(".c")]
             sources.extend(application.sources)
-            compile_wit, defines = work / "wit", application.defines
-            if runtime_profile in standard_facilities.PROFILE_IMPORTS:
-                sources.extend(work / "vendor/lsf/sdk/c-guest/src" / adapter
-                               for adapter in standard_facilities.captured_sources(runtime_profile, files))
-                compile_wit = standard_facilities.stage(compile_wit, project["world"], temporary / "standard-wit",
-                                                       work / "vendor/lsf/wit/platform", profile=runtime_profile)
-                profile_defines = ('_POSIX_C_SOURCE=200809L', '_DEFAULT_SOURCE')
-                defines = (*defines, *(value for value in profile_defines if not any(
-                    item.split('=', 1)[0] == value.split('=', 1)[0] for item in defines)))
-            if threaded:
-                compile_wit = threading.stage(compile_wit, project['world'], temporary / 'threaded-wit',
-                                              work / 'vendor/lsf/wit/platform')
+            compile_wit, defines, adapters = source_profile(work, temporary, project, files, runtime_profile,
+                                                           application.defines)
+            sources.extend(adapters)
             component_path, generated = compiler.compile(sources, compile_wit, project["world"], temporary / "compiled",
                                                           memory_bytes=project['limits']['memoryBytes'] if threaded else 64 * 1024 * 1024,
                                                           include_directories=application.includes,

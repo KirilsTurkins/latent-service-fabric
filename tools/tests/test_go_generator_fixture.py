@@ -30,7 +30,7 @@ class GeneratedGoFixture(unittest.TestCase):
             root = Path(temporary)
             app = create(root/'project', 'greeting')
             source = app/'src/main.go'
-            source.write_bytes(source.read_bytes().replace(b'"Hello, " + name + "!"', b'applicationPrefix(name) + name + "!"')
+            source.write_bytes(source.read_bytes().replace(b'return wit.Ok[string, string](message)', b'return wit.Ok[string, string](applicationPrefix(name) + strings.TrimPrefix(message, "Hello, "))')
                 + b'\nfunc applicationPrefix(name string) string { return "Hello, " }\n')
             original_sdk = (app/'sdk-lock.json').read_bytes()
             def execute(executable, arguments, inputs, outputs, receipt, **options):
@@ -65,8 +65,8 @@ class GeneratedGoFixture(unittest.TestCase):
             self.assertIn(result['nonce'].encode(), (app/'src/generated/approved_value.go').read_bytes())
             self.assertIn(b'ApprovedGeneratedText(strings.TrimPrefix(name, "generated-go:"))', source.read_bytes())
             self.assertIn(b'func applicationPrefix(name string) string { return "Hello, " }', source.read_bytes())
-            self.assertLess(source.read_bytes().index(b'if len(name) > 100'), source.read_bytes().index(b'"generated-go:"'))
-            self.assertIn(b'return wit.Ok[string, string](applicationPrefix(name) + name + "!")', source.read_bytes())
+            self.assertLess(source.read_bytes().index(b'if err != nil'), source.read_bytes().index(b'"generated-go:"'))
+            self.assertIn(b'return wit.Ok[string, string](applicationPrefix(name) + strings.TrimPrefix(message, "Hello, "))', source.read_bytes())
             validate(snapshot(app))
             (app/'src/generated/approved_value.go').write_bytes(b'package modified\n')
             with self.assertRaisesRegex(ValueError, 'generated-inputs-drift'):

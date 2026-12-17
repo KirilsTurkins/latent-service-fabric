@@ -65,6 +65,7 @@ if ($Transaction -or $Resume -or $Reopen -or $SelectionSha256 -or (Test-Path -Li
         $GreetingTemplate = $Installed.greetingTemplate
         $WordCountTemplate = $Installed.wordCountTemplate
         $ShippingTemplate = $Installed.shippingTemplate
+        $TaskDelayTemplate = if ($Installed.PSObject.Properties['taskDelayTemplate']) { $Installed.taskDelayTemplate }
         if ($Language -in @('rust','c')) { $Admission = 'trusted-local' }
     }
     if (!$Reopen) { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Project) | Out-Null }
@@ -192,6 +193,7 @@ if [[ $ToolProfile == transaction || -n $SetupMode || $# -ge 6 || -e $Inputs/can
         GreetingTemplate=$(setup_field greetingTemplate)
         WordCountTemplate=$(setup_field wordCountTemplate)
         ShippingTemplate=$(setup_field shippingTemplate)
+        TaskDelayTemplate=$(python3 -Ic 'import json,sys; print(json.load(sys.stdin)["result"].get("taskDelayTemplate",""))' <<<"$Installed")
         if [[ $Language == rust || $Language == c ]]; then Admission=trusted-local; fi
     fi
     if [[ $SetupMode != --reopen ]]; then mkdir -p "$(dirname "$Project")"; fi

@@ -19,6 +19,8 @@ class TypeScriptCatalogueFreeTests(unittest.TestCase):
     def test_complete_real_recipe_engine_and_static_python_closure_without_catalogue(self):
         files = stage.source_files(ROOT)
         self.assertTrue(set(stage.RECIPE) <= files.keys())
+        self.assertEqual({name for name in files if name.endswith('_guest/editor.py')},
+                         {'tools/typescript_guest/editor.py'})
         self.assertTrue(set(stage.engine_input_paths(stage.IMPORT_PROFILE)) <= files.keys())
         self.assertTrue(stage.EXTRA <= files.keys())
         self.assertNotIn('tools/compatibility_catalogue.py', files)

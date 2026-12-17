@@ -272,7 +272,10 @@ def status(project: Path) -> dict:
     validate_generated_inputs(snapshot(app))
     verified = inputs.verify_inputs(owner, 'java')
     if verified is not None:
+        from tools.java_application_dependencies import inspect_classpath
         current_application(app, verified.lock)
+        inspect_classpath(verified)
+        unchanged(owner, sdk)
     return {'formatVersion': 1, 'stage': 'java-dependency-status', 'status': 'verified' if verified else 'undeclared',
             **public(owner, sdk), 'capturedInputIdentity': verified.identity if verified else None,
             'executableInputs': verified.lock['executableInputs'] if verified else [], 'compilerExecution': False}

@@ -8,6 +8,23 @@ Application Gradle plugins and arbitrary Maven scripts do not execute. Annotatio
 processors require explicit captured class selection and a separate exact
 execution approval; automatic host service discovery stays disabled.
 
+## Diagnose duplicate classes and resources offline
+
+Run `java_capsule.py dependencies PROJECT` from the installed recipe after
+reviewing your lock. The command inspects captured bytes without loading
+classes or starting a JVM. On `java-duplicate-class-or-resource`, open the
+`localDetails` JSON file relative to the project root. Keep it private.
+It names the logical entry, both artifact IDs, their selected versions and a
+dependency path from a root to each owner. For example, a version-25 entry
+in a multi-release JAR can conflict with the base entry in another JAR.
+A selected version of 0 means the base entry.
+
+The compiler and inspector both select the highest supported version up to
+Java 25. A version-26-only class is invisible to both. Per-JAR metadata such
+as `META-INF/NOTICE` can appear in both archives. Identical class bytes still
+conflict. Remove or exclude one owner, resolve to a fresh candidate, inspect
+and review the new lock, then rerun `dependencies`.
+
 The activation-aware compiler supports `ClassLoader.getSystemClassLoader().loadClass(name)`
 for ordinary binary names that are linked into the component. Looking up a class
 preserves its identity and defers initialization until active use. An absent

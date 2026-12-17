@@ -257,6 +257,12 @@ def main() -> int:
         review('initial')
         fixture.remove_original(inputs)
         report['originalInputsRemovedBeforeCompile'] = True
+        reviewed_lock = application / 'latent.dependencies.lock.json'
+        original_lock = digest(reviewed_lock)
+        author('offline-editor', 'editor', application)
+        require(digest(reviewed_lock) == original_lock, 'dotnet-editor-changed-reviewed-lock')
+        require(any((application / '.latent/editor/dotnet/references').rglob('*.dll')),
+                'roslyn-editor-needs-reviewed-nuget-assemblies')
         packaged, report['packagedFrontend'] = source_probe.packaged_frontend(args.source_node, args.helper_sha256)
         source_probe.watch_observer(frontend, python, [packaged], report['packagedFrontend']['executable'], events)
         report['observer'] = digest(frontend)

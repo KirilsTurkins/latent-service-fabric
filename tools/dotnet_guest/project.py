@@ -8,7 +8,8 @@ from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, de
     fresh, inventory, read_file, snapshot, template_source)
 from tools import guest_tls_library
 from tools.dotnet_guest import tls
-from tools.dotnet_guest.runtime import ACTIVATION, EXAMPLES, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILES, STREAM, WALL
+from tools.dotnet_guest.runtime import (ACTIVATION, EXAMPLES, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM,
+                                        SOCKET_PROFILES, STREAM, TASK_PROFILE, WALL)
 
 CLOCK = "latent:clock/monotonic@0.1.0"
 
@@ -74,6 +75,9 @@ def authoring_inputs(root: Path) -> dict[str, bytes]:
         source = 'sdk/dotnet-guest/templates/' + template + '.cs'
         files[world.as_posix()] = read_file(root / world)
         files[source] = read_file(root / source)
+    for name in ('task-delay.cs', 'task-delay.wit', 'task-delay-fixtures.json'):
+        path = 'sdk/dotnet-guest/templates/' + name
+        files[path] = read_file(root / path)
     for name in ('sdk/profile/transaction-requirements-v1.json',
                  'examples/rust-capsules/transactional-aggregate/state-schema.json',
                  'examples/echo-contract/capsule.json'):
@@ -89,25 +93,35 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
         public_host_name(guest_host_name)
         if runtime_profile not in SOCKET_PROFILES:
             raise ValueError('guestHostName requires the standard socket runtime profile')
-    if runtime_profile is not None and (runtime_profile not in SOCKET_PROFILES or template == "transactional-aggregate"):
+    task_delay = template == "task-delay" or runtime_profile == TASK_PROFILE
+    if task_delay:
+        if template not in {"task-delay", "greeting"} or runtime_profile not in (None, TASK_PROFILE):
+            raise ValueError("the Task.Delay starter requires the managed tasks profile without TCP")
+        template = "task-delay"
+    elif runtime_profile is not None and (runtime_profile not in SOCKET_PROFILES or template == "transactional-aggregate"):
         raise ValueError("unsupported C# runtime profile for this template")
     if event_profile is not None and (template != "transactional-aggregate" or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit .NET transaction event profile required")
-    if template not in AUTHORING_TEMPLATES:
+    if not task_delay and template not in AUTHORING_TEMPLATES:
         raise ValueError("unknown C# capsule template")
     name = "my-" + template if name is None else name
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
-    source = template_source(ROOT, template)
+    templates = ROOT / "sdk/dotnet-guest/templates"
+    world = (read_file(templates / "task-delay.wit") if task_delay else
+             declare_runtime(read_file(template_source(ROOT, template) / "world.wit").decode(), runtime_profile).encode())
     vendor = sdk_inputs(ROOT)
     files = {"vendor/lsf/" + path: data for path, data in vendor.items()}
-    files.update({"src/Main.cs": read_file(ROOT / "sdk/dotnet-guest/templates" / (template + ".cs")),
+    files.update({"src/Main.cs": read_file(templates / (template + ".cs")),
         "Capsule.csproj": project_xml(vendor["sdk/dotnet-guest/probes/smoke/Smoke.csproj"]),
         "global.json": vendor["sdk/dotnet-guest/global.json"],
-        "wit/world.wit": declare_runtime(read_file(source / "world.wit").decode(), runtime_profile).encode(),
+        "wit/world.wit": world,
         ".gitignore": b"/target/\n"})
     packages = ["clock"]
+    if task_delay:
+        files["task-delay-fixtures.json"] = read_file(templates / "task-delay-fixtures.json")
+        packages.extend(("activation-runtime", "random"))
     if template == "http-status":
         packages.append("http-v2")
     if runtime_profile in SOCKET_PROFILES:
@@ -123,6 +137,9 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if task_delay:
+        limits["outboundRequests"] = 0
+        project["runtimeProfile"] = TASK_PROFILE
     if tls_ca is not None:
         project['guestTls'] = tls.PROFILE
         files[tls.CA_PATH] = guest_tls_library.certificate(read_file(tls_ca, guest_tls_library.MAX_CA_BYTES))
@@ -150,6 +167,31 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
         "`tools/dotnet_capsule.py build` creates the pinned NativeAOT project from these sources.\n"
         "The GC monotonic-clock import requires an explicit operator grant.\n"
         "No .NET process, thread pool, timer or event loop belongs to a deployed capsule.\n").encode()
+    if task_delay:
+        files["README.md"] += b"""
+## Run the Task.Delay scenarios
+
+The `run` operation accepts `wait` or `cancel`. The async WIT root lets the managed adapter
+wait for an incomplete Task without a network capability. This example uses a bounded
+`Task.Delay`, a cancellation token, `CancelAfter` and `GetAwaiter().GetResult()`.
+Keep all work inside the invocation. Background services and durable timers are unsupported.
+
+Review `task-delay-fixtures.json` first. It requests real runtime clocks, a bounded
+random byte provider for CLR initialization and activation-owned tasks and timers.
+No grants have been installed. Use a fresh stopped disposable test workspace.
+For a frontend project, set `Project` to its root and `Workspace` to the test workspace.
+
+```sh
+dev trust --workspace "$Workspace" --project "$Project"
+dev build --workspace "$Workspace" --project "$Project"
+dev prepare-test --workspace "$Workspace" --consent-test-fixtures --admission signed-fixture --fixtures "$Project/app/task-delay-fixtures.json"
+```
+
+Run `dev up --workspace "$Workspace"` in a second terminal. Then run
+`dev deploy --workspace "$Workspace"` and `dev test --workspace "$Workspace" --environment node`.
+The scenarios check a completed delay, a declared cancellation and a fresh invocation.
+Keep the outbound request budget at zero.
+"""
     if runtime_profile in SOCKET_PROFILES:
         files["README.md"] += (
             f"\nThe `{runtime_profile}` profile runs synchronous IPv4 stream operations on the activation. "
@@ -191,9 +233,12 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if not {"capsule-project.json", "sdk-lock.json", "src/Main.cs", "wit/world.wit"} <= files.keys():
         raise ValueError("incomplete C# capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
-    if (not isinstance(project, dict) or set(project) - {"guestHostName", "guestTls"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
+    if (not isinstance(project, dict) or set(project) - {"guestHostName", "guestTls", "runtimeProfile"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
+    if "runtimeProfile" in project and (project["runtimeProfile"] != TASK_PROFILE
+                                       or "guestTls" in project or "guestHostName" in project):
+        raise ValueError("unsupported C# runtime profile")
     if "guestTls" in project:
         if project["guestTls"] != tls.PROFILE:
             raise ValueError("unsupported C# guest TLS profile")

@@ -217,9 +217,9 @@ def project(language: str, directory: Path) -> tuple[Path, dict]:
         hook = '    if let Some(mode) = name.strip_prefix("scratch:") { return Ok(scratch_case(mode)); }\n'
         source = source.replace(anchor, hook+anchor, 1)+RUST
     elif language == 'go':
-        anchor = '\tname = strings.TrimSpace(name)'
+        anchor = '\tmessage, err := greeting.Greet(name)'
         hook = '\tif strings.HasPrefix(name,"scratch:") { return wit.Ok[string,string](scratchCase(strings.TrimPrefix(name,"scratch:"))) }\n'
-        source = source.replace('import (', 'import (\n"os"\n"errors"\n"syscall"\n"strconv"', 1)
+        source = source.replace('import (', 'import (\n"strings"\n"os"\n"errors"\n"syscall"\n"strconv"', 1)
         source = source.replace(anchor, hook+anchor, 1)+GO
     elif language == 'java':
         anchor = '        String trimmed = Text.trim(name);'

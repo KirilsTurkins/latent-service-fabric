@@ -664,9 +664,8 @@ Source bytes and generated bindings are checked again after successful compile.
 Interrupt watch to request owned shutdown. After a closed terminal or lost
 connection, run status and, for a pending mutation, recover the original operation
 before continuing. Closing an editor is not proof that the Linux node stopped.
-The [executed Windows editor integration](editor-task-integration.md) covers
-actual task execution, live compiler diagnostics, last-good deployment, task
-termination, explicit down, retained restart and untrusted folder opening.
+The [editor setup guide](editor-task-integration.md) covers offline language
+services, task execution, live diagnostics and shutdown.
 Watch uses build start/end markers to flush and clear its background problem
 matcher while the task remains running. The separate clean-machine newcomer
 walkthrough and final authenticated package qualification passed; their exact

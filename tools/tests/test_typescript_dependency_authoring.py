@@ -114,7 +114,7 @@ class NpmDependencyAuthoring(unittest.TestCase):
             for name, row in locked['packages'].items():
                 if not name:
                     continue
-                original = Path(row['resolved'].removeprefix('file:'))
+                original = native.local_path(row['resolved'], Path(cwd))
                 shutil.copytree(original, Path(cwd) / name)
             raw = b''
         else:
@@ -176,7 +176,9 @@ class NpmDependencyAuthoring(unittest.TestCase):
         candidate, new_lock = self.capture()
         self.assertEqual((self.owner / inputs.LOCK).read_bytes(), old_lock)
         self.assertNotEqual(json.loads(old_lock)['manifestDigest'], new_lock['manifestDigest'])
-        with self.assertRaises(DependencyError): authoring.status(self.owner)
+        pending = authoring.status(self.owner)
+        self.assertEqual(pending['status'], 'review-required')
+        self.assertIsNone(pending['capturedInputIdentity'])
         authoring.review(self.owner, candidate, digest(candidate.read_bytes()))
         updated = (self.owner / inputs.LOCK).read_bytes()
         self.select(libraries=False)

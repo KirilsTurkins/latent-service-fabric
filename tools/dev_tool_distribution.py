@@ -129,11 +129,14 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
     selected_recipe = owner.selected_recipe(ROOT) if language == "rust" else owner.RECIPE
     names = {*selected_recipe, *FRONTEND_DEPENDENCY_RECIPE, *AUTHORING_FRONTEND_RECIPE,
              "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
+             "tools/dev_workflow/tool_inventory.py", "tools/dev_workflow/tool_manifest.py",
              "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
              "tools/dev_workflow/transaction_binding.py",
              "examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"}
+    if language in {"c", "java", "dotnet", "typescript"}:
+        names.update(("tools/guest_authoring_install.py", "tools/guest_editor.py", f"tools/{language}_guest/editor.py"))
     if language == "rust":
-        names.update(("tools/dev_workflow/tool_manifest.py", "tools/dev_workflow/diagnostics.py"))
+        names.update(("tools/guest_authoring_install.py", "tools/rust_host_tests.py", "tools/dev_workflow/diagnostics.py"))
     # The guest compiler selects a frozen manifest from the WIT imports. Its
     # compatibility report must work for each supported surface after install.
     names.update(guest_compatibility_build.HOST_MANIFESTS.values())
@@ -180,7 +183,6 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
         names.add("tools/dev_managed_tools.py")
     if language == "go":
         names.update(go_capsule_project.authoring_inputs(ROOT))
-        names.update(('tools/dev_workflow/tool_inventory.py', 'tools/dev_workflow/tool_manifest.py'))
     if language == "typescript":
         from tools.typescript_guest import runtime_profile, splicer_input
         from tools.typescript_guest.activation_engine import engine_input_paths
@@ -268,6 +270,11 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
     examples = ({"transactional-aggregate": ("query", [([], None, 0)]),
                  "order-draft": ("query", [(["demo"], None, 0)])}
                 if host_abi == TRANSACTION_HOST_ABI else TUTORIAL_CASES)
+    if language == "dotnet" and host_abi == HOST_ABI:
+        examples = {**examples, "task-delay": ("run", [
+            (["wait"], [{"ok": "Delay completed."}], 0),
+            (["cancel"], [{"err": "Delay cancelled."}], 3),
+            (["wait"], [{"ok": "Delay completed."}], 0)])}
     for name, (function, cases) in examples.items():
         directory = payload / "templates" / language / name
         directory.mkdir(mode=0o700, parents=True)
@@ -307,13 +314,17 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                     clocks.append("latent:clock/wall@0.1.0")
                 if language == "go":
                     clocks.append("latent:random/random@0.1.0")
+                if name == "task-delay":
+                    from tools.dotnet_guest.runtime import TASK_IMPORTS
+                    clocks = sorted(TASK_IMPORTS)
+                    entries[-1]["requires"].extend(("random", "activation-runtime", "fresh-state"))
                 entries[-1]["requires"].append("clock")
                 entries[-1]["execution"] = {"grants": clocks}
                 if language == "go":
                     entries[-1]["requires"].append("random")
         if host_abi == TRANSACTION_HOST_ABI:
             entries.extend(command_scenarios(directory, name, entries[0]))
-        if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
+        if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"} and name != "task-delay":
             grants = entries[0]["execution"]["grants"]
             # The maintained runtimes cannot initialize when their required
             # clock/entropy providers explicitly deny access. Their component

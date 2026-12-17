@@ -42,6 +42,32 @@ def resolver(project: Path, go: Path | None, installed: bool):
         yield binary
 
 
+def host_test(project: Path, go: Path | None, installed: bool) -> int:
+    """Explicit trusted host code, with fresh Go caches and no package downloads."""
+    import sys
+    from tools.build_observation import build_environment
+    from tools.build_process import run_bounded_result
+
+    _, app, _ = authoring.seal(project)
+    if not (app / 'src/greeting/greeting_test.go').is_file():
+        raise DependencyError('go-host-test-requires-greeting-helper')
+    with resolver(project, go, installed) as selected, tempfile.TemporaryDirectory(prefix='lsf-go-host-') as temporary:
+        root = Path(temporary)
+        binary = native.resolver_path(selected)
+        env = build_environment(root)
+        env.update(GOWORK='off', GOENV='off', GOTOOLCHAIN='local', GOPROXY='off', GOSUMDB='off',
+                   GOVCS='*:off', CGO_ENABLED='0', GOCACHE=str(root / 'cache'), GOPATH=str(root / 'modules'),
+                   HOME=temporary, USERPROFILE=temporary)
+        if command(binary, ['version'], root, env).stdout.decode().split()[2:3] != [resolver_guidance(project)['requiredGo']]:
+            raise DependencyError('go-module-resolver-version-not-pinned')
+        print('Go host unit tests (trusted local code, offline Go modules)', flush=True)
+        result = run_bounded_result([str(binary), 'test', '-mod=readonly', '-v', './src/greeting'],
+                                    app, env, 300, 4 * 1024 * 1024)
+        sys.stdout.buffer.write(result.stdout)
+        sys.stderr.buffer.write(result.stderr)
+        return result.returncode
+
+
 def resolver_guidance(project: Path) -> dict:
     _, app, _ = authoring.seal(project)
     pins = json.loads(read_bytes(app / 'vendor/lsf/sdk/go-guest/toolchain.lock.json'))

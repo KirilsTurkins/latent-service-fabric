@@ -100,6 +100,8 @@ class CatalogueFreeSource(unittest.TestCase):
             receipt = staging.stage(ROOT, root)
             self.assertEqual(staging.verify(root), receipt)
             self.assertLessEqual(receipt['fileCount'], staging.MAX_FILES)
+            self.assertEqual({name for name in receipt['files'] if name.endswith('_guest/editor.py')},
+                             {'tools/dotnet_guest/editor.py'})
             self.assertEqual({name for name in receipt['files'] if not name.endswith('.py')}, staging.DATA)
             self.assertFalse(any(part in {'docs', 'reference', 'catalogue', 'catalog', '.git', 'target'}
                                  for name in receipt['files'] for part in Path(name).parts))

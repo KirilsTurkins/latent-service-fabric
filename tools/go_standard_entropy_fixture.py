@@ -92,7 +92,7 @@ def install(project: Path, outside: Path, go: Path) -> dict:
     source = initial['src/main.go']
     marker = b'func Greet(name string) wit.Result[string, string] {'
     require(source.count(b'import (') == source.count(marker) == 1, 'go-entropy-original-greeting-shape')
-    source = source.replace(b'import (', b'import (\n    entropy "' + PARENT.encode() + b'"', 1)
+    source = source.replace(b'import (', b'import (\n    "strings"\n    entropy "' + PARENT.encode() + b'"', 1)
     source = source.replace(marker, marker + b'\n    if strings.HasPrefix(name, "entropy:") { return wit.Ok[string, string](entropy.Run(strings.TrimPrefix(name, "entropy:"))) }', 1)
     (project / 'src/main.go').write_bytes(source)
     for identity, directory in ((PARENT, parent), (CHILD, child)):

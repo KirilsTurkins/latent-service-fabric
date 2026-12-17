@@ -128,10 +128,11 @@ func Prefix() string {
 ''', encoding='utf-8')
     source = project / 'src/main.go'
     before = source.read_bytes()
-    after = before.replace(b'import (', b'import (\n    "github.com/mattn/go-runewidth"\n    developer "' + identity.encode() + b'"')
-    after = after.replace(b'"Hello, " + name + "!"', b'applicationPrefix(name) + name + "!"')
-    if after == before or b'"Hello, " + name + "!"' in after:
+    after = before.replace(b'import (', b'import (\n    "strings"\n    "github.com/mattn/go-runewidth"\n    developer "' + identity.encode() + b'"')
+    hook = b'return wit.Ok[string, string](message)'
+    if after == before or after.count(hook) != 1:
         raise ValueError('Go dependency qualification source hook changed')
+    after = after.replace(hook, b'return wit.Ok[string, string](applicationPrefix(name) + strings.TrimPrefix(message, "Hello, "))')
     after += b'''
 func applicationPrefix(name string) string {
     developer.Exercise(name)

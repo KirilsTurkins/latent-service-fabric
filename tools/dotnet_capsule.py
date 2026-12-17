@@ -79,17 +79,20 @@ def install(directory: Path, wasi_sdk: Path):
 def parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    editor = commands.add_parser("editor", help="Refresh offline C# design-time project and run Roslyn")
+    editor.add_argument("project", type=Path)
     tools = commands.add_parser("install-tools")
     tools.add_argument("directory", type=Path)
     tools.add_argument("--wasi-sdk", type=Path, required=True)
     new = commands.add_parser("new")
     new.add_argument("directory", type=Path)
-    new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
+    new.add_argument("--template", choices=(*AUTHORING_TEMPLATES, "task-delay"), default="greeting")
     new.add_argument("--name")
-    from tools.dotnet_guest.runtime import SOCKET_PROFILES
+    from tools.dotnet_guest.runtime import SOCKET_PROFILES, TASK_PROFILE
     new.add_argument('--tls-ca', type=Path, help='Capture one public DER CA for standard client SslStream')
     new.add_argument('--guest-host-name', help='Public guest DNS name for the standard socket runtime')
-    new.add_argument('--runtime-profile', choices=SOCKET_PROFILES, help='Declare bounded standard TCP and optionally CLR task and timer support')
+    new.add_argument('--runtime-profile', choices=(*SOCKET_PROFILES, TASK_PROFILE),
+                     help='Select a standard TCP profile or the network-free Task.Delay starter')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
     resolve_ = commands.add_parser('resolve')
     resolve_.add_argument('project', type=Path)
@@ -143,6 +146,10 @@ def parser():
 def main(argv: list[str] | None = None) -> int:
     command_line = parser()
     args = command_line.parse_args(argv)
+    if args.command == "editor":
+        from tools.guest_editor import command
+        from tools.dotnet_guest import editor
+        return command(args.project, "dotnet", editor)
     authoring = args.command in {'add', 'update', 'remove', 'resolve', 'review-lock', 'dependencies', 'test', 'watch'}
     try:
         if authoring:

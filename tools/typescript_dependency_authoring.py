@@ -165,6 +165,7 @@ def edit(project: Path, operation: str, *, identity: str, version: str | None = 
         return {'formatVersion': 1, 'stage': 'npm-' + operation, 'status': 'edited',
                 'configurationDigest': digest(raw), 'sdkLockDigest': digest(sdk[0]),
                 'nativeLockRequired': True, 'reviewRequired': True, 'previousLockPreserved': True,
+                'nextCommand': NEXT_COMMAND['lock-required'],
                 'compilerExecution': False}
 
 
@@ -226,15 +227,83 @@ def review(project: Path, candidate: Path, expected: str) -> dict:
                 'frontendTrustRequired': True}
 
 
+NEXT_COMMAND = {
+    'undeclared': 'add PROJECT PACKAGE --version VERSION',
+    'lock-required': 'lock PROJECT',
+    'lock-stale': 'lock PROJECT',
+    'capture-required': 'resolve PROJECT --candidate NEW_FILE',
+    'review-required': 'review-lock PROJECT --candidate FILE --expect REVIEWED_SHA256',
+}
+
+
+def _pending(app, files, manifest, accepted, error):
+    """Explain ordinary edits without turning invalid captures into verified ones."""
+    from tools.typescript_application_dependencies import FIELDS, native_lock
+    if 'package.json' not in files:
+        if manifest or accepted or 'package-lock.json' in files or 'npm-resolved.lock.json' in files:
+            raise DependencyError('npm-application-package-declaration-missing')
+        return 'undeclared'
+    declaration = configuration(app)
+    if 'package-lock.json' not in files:
+        return 'lock-required'
+    native = files['package-lock.json']
+    root = native_lock(native)['packages']['']
+    if (any(root.get(key, {}) != declaration.get(key, {}) for key in FIELDS)
+            or any(key in root and root[key] != declaration.get(key) for key in ('name', 'version'))):
+        return 'lock-stale'
+    if not manifest:
+        return 'capture-required'
+    raw = files.get('npm-resolved.lock.json')
+    if raw is None:
+        return 'capture-required'
+    graph = decode_json(raw)
+    if (not isinstance(graph, dict) or graph.get('formatVersion') != 1
+            or not isinstance(graph.get('nodes'), list)
+            or any(not isinstance(graph.get(key), str) or not SHA.fullmatch(graph[key])
+                   for key in ('originalManifestDigest', 'nativeLockDigest', 'filesDigest'))):
+        raise DependencyError('npm-native-graph-invalid')
+    if graph['originalManifestDigest'] != digest(files['package.json']) or graph['nativeLockDigest'] != digest(native):
+        return 'capture-required'
+    if accepted is not None:
+        # A new resolve changes the native graph before the old accepted
+        # lock is replaced. A damaged lock or CA alone is never this state.
+        previous = decode_json(accepted)
+        if not isinstance(previous, dict) or not isinstance(previous.get('nativeLocks'), list):
+            raise error
+        matches = [item for item in previous['nativeLocks'] if isinstance(item, dict)
+                   and Path(item.get('path', '')).name == 'npm-resolved.lock.json']
+        if (len(matches) != 1 or not SHA.fullmatch(str(matches[0].get('digest')))
+                or matches[0]['digest'] == digest(raw)):
+            raise error
+    from tools.typescript_registry_tls import validate as validate_registry_trust
+    validate_registry_trust(app, graph.get('fetchTrust'))
+    return 'review-required'
+
+
 def status(project: Path) -> dict:
     owner, app, sdk = seal(project)
     from tools.typescript_generator_authoring import validate_generated_inputs
-    validate_generated_inputs(source_files(app))
-    verified = inputs.verify_inputs(owner, 'typescript')
-    if verified is not None:
-        current_application(app, verified.lock)
-    return {'formatVersion': 1, 'stage': 'npm-dependency-status', 'status': 'verified' if verified else 'undeclared',
-            **public(owner, sdk), 'capturedInputIdentity': verified.identity if verified else None,
+    files = source_files(app)
+    validate_generated_inputs(files)
+    details = public(owner, sdk)
+    verified = None
+    try:
+        verified = inputs.verify_inputs(owner, 'typescript')
+    except DependencyError as error:
+        if str(error) not in {'dependency-lock-missing-resolve-and-review', 'dependency-native-lock-drift',
+                              'dependency-native-lock-missing', 'dependency-lock-drift-resolve-and-review'}:
+            raise
+        state = _pending(app, files, details['manifestDigest'], optional(owner, inputs.LOCK), error)
+    else:
+        if verified is not None:
+            current_application(app, verified.lock)
+            state = 'verified'
+        else:
+            state = _pending(app, files, None, None, None)
+    unchanged(owner, sdk)
+    return {'formatVersion': 1, 'stage': 'npm-dependency-status', 'status': state,
+            **details, 'nextCommand': NEXT_COMMAND.get(state),
+            'capturedInputIdentity': verified.identity if verified else None,
             'executableInputs': verified.lock['executableInputs'] if verified else [], 'compilerExecution': False}
 
 

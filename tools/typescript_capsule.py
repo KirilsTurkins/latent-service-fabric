@@ -40,6 +40,8 @@ def install(directory: Path):
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    editor = commands.add_parser("editor", help="Refresh offline TypeScript configuration and WIT declarations")
+    editor.add_argument("project", type=Path)
     tools = commands.add_parser("install-tools", help="Install the exact compiler lock in a fresh directory")
     tools.add_argument("directory", type=Path)
     new = commands.add_parser("new", help="Create an independent editable project")
@@ -123,6 +125,10 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None):
     command_line = parser()
     args = command_line.parse_args(argv)
+    if args.command == "editor":
+        from tools.guest_editor import command
+        from tools.typescript_guest import editor
+        return command(args.project, "typescript", editor)
     authoring = args.command in {'add', 'update', 'remove', 'lock', 'resolve', 'review-lock', 'dependencies', 'test', 'watch', 'generator-request', 'generate'}
     try:
         if args.command == "install-tools":

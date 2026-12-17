@@ -308,6 +308,11 @@ def qualify(output: Path, *, offline=False, language="rust", typescript_tools=No
                     stage = "approved-typescript-generator"
                     result["approvedGenerator"] = install_typescript_generator(project, output / "outside-project-generator")
                 stage = "standalone-builds"
+            if language == "go" and template == "greeting" and not application_dependencies:
+                # The qualification owns this freshly created, trusted starter.
+                commands.run("go-host-unit-tests", sys.executable, "-B", ROOT / "tools/go_capsule.py",
+                             "host-test", project)
+                result["goHostUnitTests"] = "passed"
             if language == "go" and application_dependencies and template == "greeting":
                 from tools.go_dependency_fixture import install
                 stage = "application-dependency-capture"

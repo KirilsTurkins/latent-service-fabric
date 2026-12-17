@@ -23,6 +23,9 @@ def resolver_arguments(command) -> None:
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    host = commands.add_parser("host-test", help="Run the trusted greeting helper's Go host unit tests offline")
+    host.add_argument("project", type=Path)
+    resolver_arguments(host)
     new = commands.add_parser("new", help="Create an independent Go project")
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
@@ -100,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
     args = command_line.parse_args(argv)
     authoring = args.command in {'add', 'update', 'remove', 'lock', 'resolve', 'review-lock', 'dependencies', 'test', 'watch', 'generator-request', 'generate'}
     try:
+        if args.command == 'host-test':
+            from tools.go_native_authoring import host_test
+            return host_test(args.project, args.go, args.installed_go)
         if authoring:
             from tools import go_dependency_authoring as dependencies
             from tools.build_snapshot import canonical

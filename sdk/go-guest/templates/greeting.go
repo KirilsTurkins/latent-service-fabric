@@ -2,19 +2,17 @@
 package export_examples_greeting_api
 
 import (
+	"wit_component/src/greeting"
+
 	wit "go.bytecodealliance.org/pkg/wit/types"
-	"strings"
 )
 
 func Greet(name string) wit.Result[string, string] {
-	name = strings.TrimSpace(name)
-	if len(name) == 0 {
-		return wit.Err[string, string]("Please enter a name.")
+	message, err := greeting.Greet(name)
+	if err != nil {
+		return wit.Err[string, string](err.Error())
 	}
-	if len(name) > 100 {
-		return wit.Err[string, string]("Use a name of at most 100 bytes.")
-	}
-	return wit.Ok[string, string]("Hello, " + name + "!")
+	return wit.Ok[string, string](message)
 }
 
 // lsf-example-end: capsule
