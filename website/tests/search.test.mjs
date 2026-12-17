@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import MiniSearch from 'minisearch';
 import {pageRecords, buildSearch, validateSearch} from '../lib/search-build.mjs';
-import {channelFromPath, searchDocuments, searchOptions, searchState, SEARCH_LIMITS} from '../lib/search.mjs';
+import {channelFromPath, matchesSearch, searchFile, searchDocuments, searchOptions, searchState, SEARCH_LIMITS} from '../lib/search.mjs';
 
 const html = (code, extra = '') => `<html><head>${extra}</head><body><nav>PRIVATE_NAV_SENTINEL</nav><article><div class="theme-doc-markdown"><h1>Client guide</h1><p>Invoke a capsule.</p><h2 id="invoke">Invoke</h2><pre><code>${code}</code></pre><div hidden>Go: invokeLegacy()</div><script>PRIVATE_SCRIPT_SENTINEL</script></div></article></body></html>`;
 const page = (version = 'development') => ({source: 'docs/client.md', route: `/docs/${version}/client/`, title: 'Client guide', channel: version});
@@ -52,6 +52,44 @@ test('stale built content or a changed index fails the publication check', t => 
   const index = path.join(output, 'search-index.json');
   fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace('development', 'wrong-version'));
   assert.throws(() => validateSearch(output, manifest), /differs from the actual built/);
+});
+
+test('release and development searches load only the selected version and reject stale channels', t => {
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'lsf-channels-'));
+  t.after(() => fs.rmSync(output, {recursive: true, force: true}));
+  const version = '0.1.0-beta.0';
+  const pages = [page(), page(version)];
+  for (const input of pages) {
+    const filename = path.join(output, input.route, 'index.html');
+    fs.mkdirSync(path.dirname(filename), {recursive: true});
+    fs.writeFileSync(filename, html(input.channel === version ? 'releasedToken' : 'previewToken'));
+  }
+  const manifest = {revision: 'c'.repeat(40), baseUrl: '/project/', pages, versions: [{version, runtimeVersion: version}]};
+  const receipt = buildSearch(output, manifest);
+  assert.deepEqual(validateSearch(output, manifest), receipt);
+  const channels = ['development', version];
+  assert.deepEqual(receipt.channels.map(entry => entry.channel), channels);
+  assert.equal(receipt.indexedPages, 2);
+  assert.throws(() => searchFile('../bogus'));
+  for (const channel of channels) {
+    const raw = fs.readFileSync(path.join(output, searchFile(channel)), 'utf8');
+    assert.ok(!raw.includes(channel === version ? 'previewToken' : 'releasedToken'));
+    const record = JSON.parse(raw);
+    const matches = data => matchesSearch(data, manifest.revision, manifest.baseUrl, channels, channel);
+    assert.ok(matches(record));
+    for (const change of [{schema: 1}, {sourceRevision: 'd'.repeat(40)}, {baseUrl: '/'}, {channels: [channel]},
+      {channel: channel === version ? 'development' : version}, {records: SEARCH_LIMITS.records + 1}]) {
+      assert.equal(matches({...record, ...change}), false);
+    }
+    const index = MiniSearch.loadJSON(record.index, searchOptions);
+    const hits = searchDocuments(index, channel === version ? 'releasedToken' : 'previewToken', channel);
+    assert.ok(hits.length && hits.every(hit => hit.route === page(channel).route + '#invoke'));
+  }
+  const archived = path.join(output, searchFile(version));
+  fs.copyFileSync(path.join(output, searchFile('development')), archived);
+  assert.throws(() => validateSearch(output, manifest), /differs from the actual built/);
+  assert.throws(() => validateSearch(output, {...manifest, pages: [pages[0]], versions: []}), /Stale search version/);
+  assert.throws(() => validateSearch(output, {...manifest, versions: []}), /Unregistered search version/);
 });
 
 test('the growing corpus preserves section anchors beyond the previous record ceiling within the byte bound', t => {

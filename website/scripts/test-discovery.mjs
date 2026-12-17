@@ -7,7 +7,7 @@ import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {repositoryRoot, websiteRoot} from '../lib/repository.mjs';
 
-// The local index can approach 16 MiB. Give its first parse a finite, separate
+// A channel index can approach 8 MiB. Give its first parse a finite, separate
 // allowance under shared-runner load without changing the result assertion.
 const DEVELOPMENT_SEARCH_TIMEOUT_MS = 30_000;
 const SEARCH_DIAGNOSTIC_TIMEOUT_MS = 2_000;
@@ -17,9 +17,9 @@ function watchSearchRequests(page) {
   const observation = {requests: [], additionalRequests: false};
   const watched = new WeakMap();
   page.on('request', request => {
-    if (!new URL(request.url()).pathname.endsWith('/search-index.json')) return;
+    if (!/\/search-index(?:-[0-9][a-zA-Z0-9._-]{0,79})?\.json$/.test(new URL(request.url()).pathname)) return;
     if (observation.requests.length === MAX_SEARCH_REQUESTS) { observation.additionalRequests = true; return; }
-    const entry = {state: 'pending', status: null, durationMs: null, started: Date.now()};
+    const entry = {name: new URL(request.url()).pathname.split('/').at(-1), state: 'pending', status: null, durationMs: null, started: Date.now()};
     observation.requests.push(entry);
     watched.set(request, entry);
   });
@@ -126,6 +126,8 @@ try {
       await page.getByRole('button', {name: 'Search', exact: true}).click();
       await waitForDevelopmentSearch(page, searchObservation, errors);
       assert.equal(new URL(page.url()).searchParams.get('q'), 'publication');
+      const downloaded = () => [...new Set(searchObservation.requests.map(item => item.name))];
+      assert.deepEqual(downloaded(), ['search-index.json']);
       // Exercise the oldest retained release even when the rolling window changes.
       const oldest = built.manifest.versions.at(-1)?.version;
       assert.ok(oldest, 'A versioned search needs at least one retained release');
@@ -133,6 +135,7 @@ try {
       await page.getByRole('status').getByText(new RegExp(`results? in ${RegExp.escape(oldest)}[.]`)).waitFor();
       assert.ok(await page.locator('[data-search-version]').count() > 0);
       assert.deepEqual(await page.locator('[data-search-version]').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.searchVersion))]), [oldest]);
+      assert.deepEqual(downloaded(), ['search-index.json', `search-index-${oldest}.json`]);
       await audit('released-search');
       await page.locator('.lsf-search-results a').first().click();
       await page.locator(`[data-doc-version="${oldest}"]`).waitFor();
