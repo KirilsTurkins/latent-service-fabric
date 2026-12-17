@@ -155,8 +155,9 @@ make validate WORKSPACE_ROOT=target/make/toolchain-review
 
 Use a clean tracked checkout and a fresh owned root under `target/`.
 `make validate` runs source/documentation/CI contracts, shared Rust build/lint/helper
-checks, contract fixtures and client SDKs, then explicit workspace/AOT preparation
-and checked workspace/doctest/signing execution. A missing or stale `Cargo.lock`
+checks, contract fixtures and client SDKs. It prepares the fixed native stream
+component with the pinned `wasm-tools`, builds the workspace and AOT inputs,
+then compares discovery with workspace, doctest and signing results. A missing or stale `Cargo.lock`
 fails locked commands. The [Make command guide](make-commands.md) describes focused
 targets and the separate website validation path; this is not every CI or release gate.
 

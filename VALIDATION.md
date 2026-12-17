@@ -216,8 +216,9 @@ make validate WORKSPACE_ROOT=target/make/my-review-run
 
 [The Makefile](Makefile) requires clean tracked source and a fresh owned output
 root. It runs source/docs/CI contracts, shared Rust build/lint/helper checks,
-contract and client SDK validation, then explicit workspace/AOT preparation,
-exact discovery and checked workspace, doctest and signing execution. Use the
+contract and client SDK validation, then explicit preparation of the stream
+component, Cargo inventory and AOT inputs. It compares actual workspace,
+doctest and signing results against discovery at the same commit. Use the
 [Make command guide](docs/development/make-commands.md) for individual targets
 and retained logs. This is not every Actions matrix, website/browser, packaged
 or native-release programme.

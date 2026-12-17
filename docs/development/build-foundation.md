@@ -117,7 +117,8 @@ make validate WORKSPACE_ROOT=target/make/foundation-review
 
 Use a clean tracked checkout and a fresh owned output root. The
 [Make command guide](make-commands.md) describes source/Rust/contracts/client
-checks followed by explicit workspace/AOT preparation, exact discovery and the
+checks followed by preparation of the native stream component, workspace
+and AOT inputs, exact discovery and the
 separate workspace, doctest and signing result checks. `make validate-source`
 and `make check-rust` select narrower source and build/helper checks. Neither is
 a declaration of complete runtime, provider/browser or packaged acceptance.
